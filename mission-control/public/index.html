@@ -116,6 +116,34 @@
   dialog .actions button.go { background: var(--ink); color: #fff; }
   .error { color: var(--stop); margin-top: 0.6rem; min-height: 1.3rem; }
 
+  .tabs { display: flex; gap: 0.2rem; border-bottom: 2px solid var(--ink); margin-bottom: 1rem; }
+  .tabs button { background: none; border: 0; border-bottom: 4px solid transparent; padding: 0.45rem 0.9rem; margin-bottom: -2px; color: var(--muted); font-family: var(--head); font-size: 1.05rem; font-weight: 600; }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+  .watch { background: var(--panel); border: 1px solid var(--line); padding: 1rem 1.1rem; margin-top: 0.6rem; }
+  .watch + .watch { margin-top: 1rem; }
+  .watch h3 { margin: 1.1rem 0 0.4rem; }
+  .watch h3:first-child { margin-top: 0; }
+  .health { display: flex; align-items: baseline; gap: 0.7rem; flex-wrap: wrap; }
+  .health .big { font-family: var(--head); font-size: 1.5rem; font-weight: 600; }
+  .health .big.up { color: var(--pass); } .health .big.down { color: var(--stop); } .health .big.pending, .health .big.maintenance { color: #8a5c00; } .health .big.unknown { color: var(--muted); }
+  .monitor { border-top: 1px solid var(--line); padding: 0.6rem 0; }
+  .monitor:first-of-type { border-top: 0; }
+  .figures { display: flex; gap: 1.4rem; flex-wrap: wrap; margin: 0.3rem 0; font-size: 0.9rem; }
+  .figures strong { font-family: var(--code); }
+  .beats { display: flex; gap: 2px; height: 1.4rem; align-items: stretch; margin-top: 0.3rem; }
+  .beats i { flex: 1; max-width: 0.5rem; min-width: 2px; background: var(--line); border-radius: 1px; }
+  .beats i.up { background: var(--pass); } .beats i.down { background: var(--stop); } .beats i.pending, .beats i.maintenance { background: var(--run); }
+  .note { border-left: 3px solid var(--line); padding: 0.3rem 0.8rem; margin: 0.4rem 0; color: var(--muted); font-size: 0.9rem; }
+  .note code { font-family: var(--code); font-size: 0.82rem; color: var(--ink); }
+  table.bugs { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin-top: 0.4rem; }
+  table.bugs th { text-align: left; font-weight: 600; color: var(--muted); font-size: 0.8rem; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--line); }
+  table.bugs td { padding: 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.bugs tr.closed td { color: var(--muted); }
+  table.bugs td.n { font-family: var(--code); text-align: right; white-space: nowrap; }
+  table.bugs td.seen { white-space: nowrap; }
+  table.bugs .linked { display: block; background: none; border: 0; padding: 0; color: var(--link); text-align: left; text-decoration: underline; margin-bottom: 0.2rem; }
+  @media (max-width: 60rem) { table.bugs thead { display: none; } table.bugs tr { display: block; border-bottom: 1px solid var(--line); padding: 0.4rem 0; } table.bugs td { display: block; border: 0; padding: 0.15rem 0.3rem; } table.bugs td.n { text-align: left; } table.bugs td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-family: var(--body); } }
+
   @media (max-width: 60rem) {
     .shell { grid-template-columns: 1fr; }
     nav.projects { position: static; flex-direction: row; flex-wrap: wrap; }
@@ -136,6 +164,11 @@
 <div class="shell">
   <nav class="projects" id="projects" aria-label="Projects"></nav>
   <main>
+    <div class="tabs" role="tablist" aria-label="View">
+      <button role="tab" id="tab-tickets" aria-selected="true" aria-controls="panel-tickets">Tickets</button>
+      <button role="tab" id="tab-monitoring" aria-selected="false" aria-controls="panel-monitoring">Monitoring</button>
+    </div>
+    <div id="panel-tickets" role="tabpanel" aria-labelledby="tab-tickets">
     <section aria-live="polite">
       <h2>Working now</h2>
       <div id="now"></div>
@@ -144,6 +177,11 @@
       <h2 id="list-title">Tickets</h2>
       <div class="rows" id="rows"></div>
     </section>
+    </div>
+    <div id="panel-monitoring" role="tabpanel" aria-labelledby="tab-monitoring" hidden>
+      <h2 id="watch-title">Monitoring</h2>
+      <div id="watch"></div>
+    </div>
   </main>
 </div>
 <aside class="sheet" id="sheet" aria-label="Ticket"></aside>
@@ -177,7 +215,7 @@
 <script>
 const PHASES = ["Plan", "Design", "Build", "Test", "Deploy", "Maintain"];
 const WORDS = { waiting: "Waiting for the orchestrator", queued: "Queued", building: "In progress", review: "Ready to merge", merged: "Merged", blocked: "Blocked", done: "Done earlier" };
-const view = { apps: [], app: null, tickets: [], open: null };
+const view = { apps: [], app: null, tickets: [], open: null, tab: "tickets", watch: [] };
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -381,6 +419,90 @@ function openNew() {
   document.getElementById("new").showModal();
 }
 
+const HEALTH = { up: "Up", down: "Down", pending: "Not sure yet", maintenance: "In maintenance", unknown: "No checks yet" };
+const percent = (value) => (typeof value === "number" ? `${(value * 100).toFixed(value >= 0.9995 ? 0 : 2)}%` : "–");
+const when = (iso) => (iso ? `${day(iso)} ${clock(iso)}` : "");
+const code = (text) => el("code", {}, text);
+
+function overall(monitors) {
+  for (const word of ["down", "pending", "maintenance", "up"]) if (monitors.some((monitor) => monitor.status === word)) return word;
+  return "unknown";
+}
+
+function uptimeBlock(report) {
+  const up = report.uptime;
+  const live = report.liveCheck;
+  const liveNote = live.state === "ok" && live.lastRun ? el("p", { class: "note" }, `The hourly live check last ran ${ago(live.lastRun.at)} ago (${live.lastRun.result}). It found the app ${live.down ? "unreachable" : "answering"}${live.streak ? `, with ${live.streak} failed check(s) in a row` : ""}.`) : null;
+  if (up.state === "unset") return [
+    el("div", { class: "health" }, el("span", { class: "big unknown" }, "Uptime not watched yet")),
+    el("p", { class: "note" }, "No uptime check is connected to this project. Start Uptime Kuma, make a status page holding this app's monitor, then add ", code('"uptime": { "url": "http://127.0.0.1:3011", "statusPage": "<slug>" }'), " to ", code(report.settings.file), ". See sensors/uptime-kuma/README.md."),
+    liveNote ?? el("p", { class: "note" }, "The hourly live check has not run for this project either."),
+  ];
+  if (up.state === "unreachable") return [
+    el("div", { class: "health" }, el("span", { class: "big unknown" }, "Uptime check not answering")),
+    el("p", { class: "note" }, `Uptime Kuma did not answer: ${up.message}. Is its container running, and does the status page exist?`),
+    liveNote,
+  ];
+  if (up.monitors.length === 0) return [el("p", { class: "note" }, "The status page has no monitors on it. Add this app's monitor to it in Uptime Kuma.")];
+  const word = overall(up.monitors);
+  return [
+    el("div", { class: "health" }, el("span", { class: `big ${word}` }, HEALTH[word]), el("span", { class: "muted" }, `checked ${ago(up.monitors[0].checkedAt)} ago`)),
+    up.monitors.map((monitor) => el("div", { class: "monitor" },
+      el("div", {}, el("strong", {}, monitor.name), " ", el("span", { class: `word ${monitor.status === "up" ? "merged" : monitor.status === "down" ? "blocked" : "building"}` }, HEALTH[monitor.status] ?? monitor.status), monitor.since ? el("span", { class: "muted" }, ` since ${when(monitor.since)}`) : monitor.sameSince ? el("span", { class: "muted" }, ` for every check since ${when(monitor.sameSince)}`) : null),
+      el("div", { class: "figures" }, el("span", {}, "Uptime 24 h ", el("strong", {}, percent(monitor.uptime.day))), el("span", {}, "7 days ", el("strong", {}, percent(monitor.uptime.week))), el("span", {}, "30 days ", el("strong", {}, percent(monitor.uptime.month)))),
+      monitor.history.length ? el("div", { class: "beats", role: "img", "aria-label": `Last ${monitor.history.length} checks: ${monitor.history.filter((beat) => beat.status === "down").length} down` }, monitor.history.map((beat) => el("i", { class: beat.status, title: `${when(beat.at)} ${beat.status}${beat.ping ? `, ${beat.ping} ms` : ""}` }))) : null,
+      monitor.history.length ? el("div", { class: "muted small" }, `Last ${monitor.history.length} checks, oldest left, from ${when(monitor.history[0].at)}`) : null,
+    )),
+    liveNote,
+  ];
+}
+
+function errorsNote(report) {
+  const errors = report.errors;
+  const ran = errors.lastRun ? ` The error sensor last ran ${ago(errors.lastRun.at)} ago (${errors.lastRun.result}).` : "";
+  if (errors.state === "unset") return el("p", { class: "note" }, "No error tracker is connected to this project, so only errors that already became tickets are listed. Add ", code('"errors": { "url": "http://127.0.0.1:8000", "org": "<org>", "project": "<project>" }'), " to ", code(report.settings.file), ". See sensors/glitchtip/README.md.", ran);
+  if (errors.state === "no-token") return el("p", { class: "note" }, "The error tracker is set up, but mission control has no token to read it. Put ", code("ACHENTIC_GLITCHTIP_TOKEN"), " in ", code("~/.achentic/env"), " for the user that runs mission control, then restart it.", ran);
+  if (errors.state === "unreachable") return el("p", { class: "note" }, `GlitchTip did not answer: ${errors.message}. Only errors that already became tickets are listed.${ran}`);
+  return ran ? el("p", { class: "muted small" }, ran.trim()) : null;
+}
+
+function bugTable(report) {
+  if (report.bugs.length === 0) return el("p", { class: "idle" }, "No bugs or errors recorded for this project.");
+  return el("table", { class: "bugs" },
+    el("thead", {}, el("tr", {}, ["Bug or error", "Found by", "Times", "Last seen", "Tickets"].map((name) => el("th", {}, name)))),
+    el("tbody", {}, report.bugs.map((bug) => el("tr", { class: bug.open ? "" : "closed" },
+      el("td", {}, el("strong", {}, bug.title), bug.where ? el("div", { class: "muted small" }, bug.where) : null, el("div", { class: "muted small" }, [bug.shortId, bug.status, bug.open ? "" : "closed"].filter(Boolean).join(" · ")), bug.link ? el("a", { href: bug.link, target: "_blank", rel: "noopener noreferrer", class: "small" }, "Open in GlitchTip") : null),
+      el("td", { "data-label": "Found by" }, bug.source === "live" ? "Live check" : "Error tracker"),
+      el("td", { class: "n", "data-label": "Times" }, Number.isFinite(bug.count) ? String(bug.count) : "–"),
+      el("td", { class: "seen", "data-label": "Last seen" }, bug.lastSeen ? when(bug.lastSeen) : bug.firstSeen ? `first ${when(bug.firstSeen)}` : "–"),
+      el("td", {}, bug.tickets.length ? bug.tickets.map((item) => el("button", { class: "linked", onclick: () => openTicket(report.app, item.id) }, `${item.id}: ${phaseWord(item)}`)) : el("span", { class: "muted" }, "No ticket")),
+    ))));
+}
+
+function renderWatch() {
+  document.getElementById("watch-title").textContent = view.app ? `Monitoring ${view.app}` : "Monitoring, all projects";
+  const box = document.getElementById("watch");
+  if (view.watch.length === 0) {
+    box.replaceChildren(el("p", { class: "idle" }, "No project has run yet."));
+    return;
+  }
+  box.replaceChildren(...view.watch.map((report) => el("div", { class: "watch" },
+    view.app ? null : el("h3", {}, report.app),
+    report.settings.broken ? el("p", { class: "note" }, code(report.settings.file), " is not valid JSON, so the uptime check and the error tracker are not read.") : null,
+    el("h3", {}, "Is it up?"), uptimeBlock(report),
+    el("h3", {}, "Bugs and errors"), errorsNote(report), bugTable(report),
+  )));
+}
+
+function chooseTab(tab) {
+  view.tab = tab;
+  for (const name of ["tickets", "monitoring"]) {
+    document.getElementById(`tab-${name}`).setAttribute("aria-selected", String(name === tab));
+    document.getElementById(`panel-${name}`).hidden = name !== tab;
+  }
+  refresh();
+}
+
 function choose(app) {
   view.app = app;
   refresh();
@@ -393,12 +515,18 @@ async function refresh() {
     const lists = await Promise.all(wanted.map(async (app) => (await call(`/api/apps/${encodeURIComponent(app.name)}/tickets`)).map((ticket) => ({ ...ticket, app: app.name }))));
     view.tickets = lists.flat();
     renderProjects(); renderNow(); renderRows();
+    if (view.tab === "monitoring") {
+      view.watch = await Promise.all(wanted.map((app) => call(`/api/apps/${encodeURIComponent(app.name)}/monitoring`)));
+      renderWatch();
+    }
     if (view.open && view.tickets.some((ticket) => ticket.id === view.open.id && ticket.status === "building")) openTicket(view.open.app, view.open.id);
   } catch (error) {
     document.getElementById("clock").textContent = error.message;
   }
 }
 
+document.getElementById("tab-tickets").addEventListener("click", () => chooseTab("tickets"));
+document.getElementById("tab-monitoring").addEventListener("click", () => chooseTab("monitoring"));
 document.getElementById("new-cancel").addEventListener("click", () => document.getElementById("new").close());
 document.getElementById("new-form").addEventListener("submit", async (event) => {
   event.preventDefault();

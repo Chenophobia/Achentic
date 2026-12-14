@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileIdea, listApps, overview, ticket, tickets } from "./lib/data.mjs";
+import { monitoring } from "./lib/monitoring.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BODY_LIMIT = 20_000;
@@ -83,8 +84,9 @@ async function post(config, req, res, app, parts) {
   return send(res, 404, { error: "No such action." });
 }
 
-function get(config, res, app, parts) {
+async function get(config, res, app, parts) {
   if (parts.length === 1 && parts[0] === "tickets") return send(res, 200, tickets(app));
+  if (parts.length === 1 && parts[0] === "monitoring") return send(res, 200, await monitoring(app, { token: config.glitchtipToken, ttlMs: config.monitoringTtlMs }));
   if (parts.length === 2 && parts[0] === "tickets") {
     const found = ticket(app, config.claudeHome, parts[1]);
     return found ? send(res, 200, found) : send(res, 404, { error: "No such ticket." });
@@ -131,6 +133,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     home: env.ACHENTIC_HOME ?? join(homedir(), ".achentic"),
     claudeHome: env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
     token: env.ACHENTIC_MC_TOKEN ?? "",
+    glitchtipToken: env.ACHENTIC_GLITCHTIP_TOKEN ?? "",
   };
   const host = env.ACHENTIC_MC_HOST ?? "127.0.0.1";
   const port = Number(env.ACHENTIC_MC_PORT ?? 4400);

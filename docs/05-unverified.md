@@ -417,3 +417,15 @@ Not checked: how it looks in PowerPoint itself; LibreOffice is not installed, so
 Also untested: the GitHub-issues poller sketch and gate script in [03-setup-runbook.md](03-setup-runbook.md). The CLI flags in them (`--permission-mode auto`, `--permission-prompts none`, `--max-turns`, `--bare`, `--max-budget-usd`) come from the docs as reported by researchers; confirm against `claude --help` on your install.
 
 The reconciliation of pstack with Pocock's skills is this project's own judgment. Neither author mentions the other.
+
+## Mission control Monitoring tab — 2026-12-14
+
+A Monitoring tab beside Tickets, per project: up or down and since when, uptime over 24 hours, 7 and 30 days, the last 100 checks, every bug and error with count and last seen, and the tickets each became with their phase. Settings in `~/.achentic/<app>/monitoring.json`. Uptime Kuma's compose now listens on 3011, since the Mac mini's apps use 3001.
+
+| Run | Result |
+|---|---|
+| `node --test` over all four test folders | 39 pass, including 4 new in `mission-control/test/monitoring.test.mjs` |
+| The tab, driven in headless Chromium against the test's fake Uptime Kuma and GlitchTip, desktop and phone width | All four states render (working, nothing set up, trackers not answering, settings file not JSON); a linked ticket opens its ticket page; no console errors |
+| Uptime Kuma's status-page, heartbeat and badge routes, and GlitchTip's issue fields | Read from their source (Uptime Kuma tag 2.5.12, GlitchTip backend master). Not called on a running instance |
+
+Not proven: anything against a real Uptime Kuma or GlitchTip, since neither runs anywhere yet. Whether GlitchTip's project issue list without a query includes resolved issues (the tab falls back to the sensor's own record for those). Uptime Kuma's heartbeat times are read as UTC. The "Open in GlitchTip" link uses the address in `monitoring.json`, so from another machine on the tailnet it only works if that address is reachable there. The new compose port was not started.

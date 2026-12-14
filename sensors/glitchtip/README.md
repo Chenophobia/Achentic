@@ -35,6 +35,7 @@ This is the small setup from GlitchTip's own install guide: one web container an
 2. Create an organization and one project per app. Note the two slugs.
 3. Copy the project's DSN. It goes into the app's environment as `ERROR_DSN`.
 4. Profile → Auth Tokens → create a token with the scopes `event:read` and `event:write`. It goes into `~/.achentic/env` as `ACHENTIC_GLITCHTIP_TOKEN`. Keep it out of any repository.
+5. For mission control's Monitoring tab, add `"errors": { "url": "http://127.0.0.1:8000", "org": "<org-slug>", "project": "<project-slug>" }` to `~/.achentic/<app>/monitoring.json`. It reads the token from the same `ACHENTIC_GLITCHTIP_TOKEN`; restart mission control after adding it.
 
 If the apps run in Docker, the DSN host must be reachable from their containers, not `localhost`.
 
