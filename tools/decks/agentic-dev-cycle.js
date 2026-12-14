@@ -17,12 +17,12 @@ const THEME = {
 };
 
 const pres = new pptxgen();
-pres.layout = "LAYOUT_WIDE"; // 13.33 x 7.5
+pres.layout = "LAYOUT_WIDE";
 pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFace };
 pres.title = "Agentic dev cycle";
 const C = pres.SchemeColor;
 const INK = C.text1, WHITE = C.background1, SLATE = C.text2, MIST = C.background2;
-const GREEN = C.accent1, AMBER = C.accent2, BLUE = C.accent3, RED = C.accent4, GRAY = C.accent5;
+const GREEN = C.accent1, AMBER = C.accent2, BLUE = C.accent3, RED = C.accent4, GRAY = C.accent5, PURPLE = C.accent6;
 
 pres.defineSlideMaster({
   title: "DARK",
@@ -36,7 +36,7 @@ pres.defineSlideMaster({
   title: "CONTENT",
   background: { color: THEME.colors.lt1 },
   objects: [
-    { placeholder: { options: { name: "title", type: "title", x: 0.6, y: 0.4, w: 12.1, h: 1.0, fontSize: 36, bold: true, color: INK, align: "left", valign: "middle", margin: 0 }, text: "" } },
+    { placeholder: { options: { name: "title", type: "title", x: 0.6, y: 0.4, w: 12.1, h: 0.9, fontSize: 34, bold: true, color: INK, align: "left", valign: "middle", margin: 0 }, text: "" } },
   ],
   slideNumber: { x: 12.2, y: 6.95, w: 0.6, h: 0.3, fontSize: 10, color: GRAY, align: "right" },
 });
@@ -44,7 +44,7 @@ pres.defineSlideMaster({
   title: "DARK_CONTENT",
   background: { color: THEME.colors.dk1 },
   objects: [
-    { placeholder: { options: { name: "title", type: "title", x: 0.6, y: 0.4, w: 12.1, h: 1.0, fontSize: 36, bold: true, color: WHITE, align: "left", valign: "middle", margin: 0 }, text: "" } },
+    { placeholder: { options: { name: "title", type: "title", x: 0.6, y: 0.4, w: 12.1, h: 0.9, fontSize: 34, bold: true, color: WHITE, align: "left", valign: "middle", margin: 0 }, text: "" } },
   ],
   slideNumber: { x: 12.2, y: 6.95, w: 0.6, h: 0.3, fontSize: 10, color: MIST, align: "right" },
 });
@@ -57,18 +57,14 @@ function card(s, x, y, w, h, fill) {
 function txt(s, t, o) {
   s.addText(t, Object.assign({ isTextBox: true, margin: 0, valign: "top", color: INK, fontSize: 14, objectName: name("text") }, o));
 }
+function mono(s, t, o) {
+  txt(s, t, Object.assign({ fontFace: "Courier New", fontSize: 12 }, o));
+}
 function dot(s, label, x, y, fill, d = 0.5, fs = 16) {
   s.addText(String(label), { shape: pres.ShapeType.ellipse, x, y, w: d, h: d, fill: { color: fill }, line: { color: fill, width: 0 }, color: WHITE, bold: true, fontSize: fs, align: "center", valign: "middle", margin: 0, objectName: name("dot") });
 }
-function content(section, title, master = "CONTENT") {
-  const s = pres.addSlide({ masterName: master, sectionTitle: section });
-  s.addText(title, { placeholder: "title" });
-  return s;
-}
-
-const PURPLE = C.accent6;
-function mono(s, t, o) {
-  txt(s, t, Object.assign({ fontFace: "Courier New", fontSize: 12 }, o));
+function pill(s, label, x, y, w, h, fill, fg = WHITE, fs = 13) {
+  s.addText(label, { shape: pres.ShapeType.roundRect, rectRadius: 0.08, x, y, w, h, fill: { color: fill }, line: { color: fill, width: 0 }, color: fg, bold: true, fontSize: fs, align: "center", valign: "middle", margin: 0, objectName: name("pill") });
 }
 function arrow(s, x, y, w = 0.25, col = GRAY) {
   s.addShape(pres.ShapeType.rightArrow, { x, y, w, h: 0.28, fill: { color: col }, line: { color: col, width: 0 }, objectName: name("arrow") });
@@ -78,6 +74,9 @@ function node(s, title, sub, x, y, w, h, fill, fg = WHITE) {
   txt(s, title, { x: x + 0.1, y: y + 0.12, w: w - 0.2, h: 0.4, fontSize: 15, bold: true, color: fg, align: "center", valign: "middle" });
   txt(s, sub, { x: x + 0.1, y: y + 0.55, w: w - 0.2, h: h - 0.65, fontSize: 12, color: fg, align: "center" });
 }
+function bullets(items, o = {}) {
+  return items.map((t, i) => ({ text: t, options: Object.assign({ bullet: true, breakLine: i < items.length - 1 }, o) }));
+}
 const hdr = (t) => ({ text: t, options: { bold: true, color: WHITE, fill: { color: THEME.colors.dk1 }, fontSize: 14 } });
 function table(s, head, rows, o, style = () => ({})) {
   const body = rows.map((r, i) => r.map((t, j) => ({
@@ -86,73 +85,137 @@ function table(s, head, rows, o, style = () => ({})) {
   })));
   s.addTable([head.map(hdr), ...body], Object.assign({ valign: "middle", margin: [0, 8, 0, 8], border: { type: "none" }, objectName: name("table") }, o));
 }
+function content(section, title, master = "CONTENT") {
+  const s = pres.addSlide({ masterName: master, sectionTitle: section });
+  s.addText(title, { placeholder: "title" });
+  return s;
+}
 
-// ───────── 1 Title
+const PHASES = [
+  { name: "Plan", who: "You", col: AMBER },
+  { name: "Design", who: "Builder agent", col: PURPLE },
+  { name: "Build", who: "Builder agent", col: PURPLE },
+  { name: "Test", who: "Scripts, then verifier", col: GREEN },
+  { name: "Deploy", who: "You", col: AMBER },
+  { name: "Maintain", who: "Sensors", col: BLUE },
+];
+const STRIP_W = 1.9, STRIP_STEP = 2.04;
+function strip(s, active, y = 1.45) {
+  PHASES.forEach((p, i) => {
+    const on = i === active;
+    pill(s, `${i + 1}  ${p.name}`, 0.6 + i * STRIP_STEP, y, STRIP_W, 0.42, on ? p.col : MIST, on ? WHITE : GRAY);
+  });
+}
+function legend(s, y) {
+  [["You", AMBER], ["Agent: uses tokens", PURPLE], ["Script: no tokens", GREEN], ["Sensor: watches the live app", BLUE]].forEach(([t, col], i) => {
+    dot(s, "", 0.6 + i * 3.05, y, col, 0.28);
+    txt(s, t, { x: 1.0 + i * 3.05, y, w: 2.6, h: 0.28, fontSize: 14, valign: "middle", color: SLATE });
+  });
+}
+
+function phaseSlide(i, title, d) {
+  const s = content("The six phases", title);
+  strip(s, i);
+  card(s, 0.6, 2.15, 6.4, 3.6, MIST);
+  txt(s, "What happens", { x: 0.9, y: 2.35, w: 5.8, h: 0.35, fontSize: 16, bold: true });
+  txt(s, bullets(d.what), { x: 0.9, y: 2.85, w: 5.8, h: 2.8, fontSize: 16, color: SLATE, paraSpaceAfter: 12 });
+  card(s, 0.6, 5.95, 3.1, 0.8, MIST);
+  txt(s, "WHO", { x: 0.85, y: 6.03, w: 2.6, h: 0.25, fontSize: 10, bold: true, color: GRAY });
+  txt(s, d.who, { x: 0.85, y: 6.3, w: 2.7, h: 0.4, fontSize: 14, bold: true, color: PHASES[i].col });
+  card(s, 3.9, 5.95, 3.1, 0.8, MIST);
+  txt(s, "SAVED AS", { x: 4.15, y: 6.03, w: 2.6, h: 0.25, fontSize: 10, bold: true, color: GRAY });
+  (d.saved.includes("/") ? mono : txt)(s, d.saved, { x: 4.15, y: 6.3, w: 2.75, h: 0.4, fontSize: d.saved.includes("/") ? 12 : 14, valign: "top" });
+
+  card(s, 7.3, 2.15, 5.4, 2.95, INK);
+  txt(s, "Skills used here", { x: 7.6, y: 2.35, w: 4.8, h: 0.35, fontSize: 16, bold: true, color: WHITE });
+  const runs = [];
+  d.skills.forEach(([label, list], k) => {
+    runs.push({ text: label, options: { bold: true, color: PHASES[i].col === AMBER ? "E3B341" : WHITE, breakLine: true, fontSize: 12 } });
+    runs.push({ text: list, options: { color: MIST, breakLine: k < d.skills.length - 1, paraSpaceAfter: 8 } });
+  });
+  txt(s, runs, { x: 7.6, y: 2.8, w: 4.8, h: 2.2, fontSize: 14, paraSpaceAfter: 2 });
+
+  card(s, 7.3, 5.3, 5.4, 1.45, MIST);
+  txt(s, "ORCHESTRATOR", { x: 7.6, y: 5.42, w: 4.8, h: 0.25, fontSize: 10, bold: true, color: GREEN });
+  txt(s, d.orch, { x: 7.6, y: 5.72, w: 4.8, h: 0.95, fontSize: 14, color: INK });
+  return s;
+}
+
 pres.addSection({ title: "Overview" });
 {
   const s = pres.addSlide({ masterName: "DARK", sectionTitle: "Overview" });
   s.addText("Write a ticket. Press merge.", { placeholder: "title" });
-  s.addText("A personal agentic dev cycle. pstack builds, scripts check, a second agent judges, sensors watch the live app.", { placeholder: "body" });
-  dot(s, "✓", 0.8, 1.2, GREEN, 0.8, 30);
-  txt(s, "Status 2026-11-23  ·  loop proven on 4 real tickets, started by hand  ·  nothing scheduled yet", { x: 0.8, y: 6.5, w: 11.7, h: 0.4, fontSize: 12, color: MIST });
+  s.addText("The AI work cycle in six phases: who does each one, which skills run in it, and where the orchestrator sits.", { placeholder: "body" });
+  PHASES.forEach((p, i) => dot(s, i + 1, 0.8 + i * 0.7, 1.2, p.col, 0.55, 18));
+  txt(s, "Status 2026-11-26  ·  loop proven on real tickets, started by hand  ·  nothing scheduled yet", { x: 0.8, y: 6.5, w: 11.7, h: 0.4, fontSize: 12, color: MIST });
 }
 
-// ───────── 2 Loop
 {
-  const s = content("Overview", "One ticket, six steps, two of them yours");
-  const steps = [
-    ["Ticket", "Open a GitHub issue from anywhere: goal, done-check, proof", AMBER],
-    ["Build", "Builder agent follows a pstack playbook", PURPLE],
-    ["Gates", "Six scripts. Exit code decides", GREEN],
-    ["Browser", "Real clicks in headless Chrome", GREEN],
-    ["Verdict", "A second agent tries to break it", PURPLE],
-    ["Merge", "You read the verdict and merge", AMBER],
+  const s = content("Overview", "Every ticket moves through the same six phases");
+  const lines = [
+    "An idea becomes a ticket with a pass/fail done-check",
+    "Builder traces the code, writes its plan first",
+    "Builder changes code on a branch, writes a report",
+    "Six gates, browser drive, a second agent tries to break it",
+    "You read the verdict, merge and push",
+    "Sensors watch the live app and file new tickets",
   ];
-  const w = 1.85, gap = 0.2, y = 1.9, h = 3.1;
-  steps.forEach(([t, d, col], i) => {
+  const w = 1.85, gap = 0.2, y = 1.65, h = 3.25;
+  PHASES.forEach((p, i) => {
     const x = 0.6 + i * (w + gap);
     card(s, x, y, w, h, MIST);
-    dot(s, i + 1, x + 0.25, y + 0.3, col, 0.6, 20);
-    txt(s, t, { x: x + 0.25, y: y + 1.15, w: w - 0.4, h: 0.45, fontSize: 20, bold: true });
-    txt(s, d, { x: x + 0.25, y: y + 1.7, w: w - 0.4, h: 1.3, fontSize: 14, color: SLATE });
+    dot(s, i + 1, x + 0.25, y + 0.3, p.col, 0.6, 20);
+    txt(s, p.name, { x: x + 0.25, y: y + 1.1, w: w - 0.4, h: 0.45, fontSize: 20, bold: true });
+    txt(s, p.who, { x: x + 0.25, y: y + 1.55, w: w - 0.4, h: 0.3, fontSize: 12, bold: true, color: p.col });
+    txt(s, lines[i], { x: x + 0.25, y: y + 1.95, w: w - 0.4, h: 1.25, fontSize: 14, color: SLATE });
+    if (i < PHASES.length - 1) arrow(s, x + w - 0.02, y + 0.46, 0.24);
   });
-  const legend = [["You", AMBER], ["Agent: uses tokens", PURPLE], ["Script: no tokens", GREEN]];
-  legend.forEach(([t, col], i) => {
-    dot(s, "", 0.6 + i * 3.6, 5.45, col, 0.3);
-    txt(s, t, { x: 1.05 + i * 3.6, y: 5.45, w: 3, h: 0.3, fontSize: 14, valign: "middle" });
-  });
-  txt(s, "A failure at steps 3 to 5 goes back to the builder, up to three attempts. Then the ticket is blocked and you are told.", { x: 0.6, y: 6.15, w: 11.6, h: 0.6, fontSize: 14, color: GRAY, italic: true });
+  s.addShape(pres.ShapeType.leftArrow, { x: 2.6, y: 5.1, w: 10.1, h: 0.42, fill: { color: THEME.colors.lt2 }, line: { color: THEME.colors.lt2, width: 0 }, objectName: name("loop") });
+  txt(s, "A failure in the live app becomes a new ticket in Plan", { x: 3.2, y: 5.1, w: 9.0, h: 0.42, fontSize: 14, italic: true, color: BLUE, valign: "middle" });
+  legend(s, 5.9);
+  txt(s, "A failed check in Test goes back to Build, same agent session, up to three attempts. Then the ticket is blocked and you are told.", { x: 0.6, y: 6.4, w: 11.5, h: 0.45, fontSize: 14, color: GRAY });
 }
 
-// ───────── 3 Parts
 {
-  const s = content("Overview", "Six parts, each small enough to read");
-  const parts = [
-    ["Template", "template/", "Start of every app: strict TypeScript, six gates, CI file, agent rules", "Proven", GREEN],
-    ["Orchestrator", "orchestrator/", "Script that walks one ticket through build, checks and verdict", "Proven on 3 tickets", GREEN],
-    ["Sandbox mode", "ACHENTIC_SANDBOX=1", "Confines every command the agents run", "Proven", GREEN],
-    ["Live check", "sensors/", "Hourly: does the live app work for a user? Files a ticket if not", "Built, tested locally", BLUE],
-    ["Uptime check", "sensors/uptime-kuma/", "Every minute: is it up, are the jobs alive? Alerts only", "Built, setup is yours", BLUE],
-    ["Agent user", "setup/agent-user/", "Separate macOS account that owns nothing valuable", "Written, not run", AMBER],
+  const s = content("Overview", "Where the orchestrator sits: one run covers Design to Test");
+  PHASES.forEach((p, i) => pill(s, `${i + 1}  ${p.name}`, 0.6 + i * STRIP_STEP, 1.5, STRIP_W, 0.42, p.col));
+  const brk = (label, sub, from, to, col) => {
+    const x = 0.6 + from * STRIP_STEP, w = (to - from) * STRIP_STEP + STRIP_W;
+    card(s, x, 2.1, w, 1.05, col);
+    txt(s, label, { x: x + 0.15, y: 2.18, w: w - 0.3, h: 0.4, fontSize: 15, bold: true, color: WHITE, align: "center", valign: "middle" });
+    txt(s, sub, { x: x + 0.15, y: 2.58, w: w - 0.3, h: 0.5, fontSize: 12, color: WHITE, align: "center" });
+  };
+  brk("Intake", "script: GitHub issue → ticket file", 0, 0, GRAY);
+  brk("Orchestrator", "script, no AI, every 30 minutes, one ticket per run", 1, 3, INK);
+  brk("You", "merge, push, restart", 4, 4, AMBER);
+  brk("Sensors", "scripts, every minute / hour", 5, 5, BLUE);
+
+  txt(s, "WHAT ONE ORCHESTRATOR RUN DOES", { x: 0.6, y: 3.45, w: 8, h: 0.3, fontSize: 12, bold: true, color: GRAY });
+  const steps = [
+    ["Lock, check", "clean tree, on main, under the daily cap"],
+    ["Branch", "agent/TN-6 from main"],
+    ["Builder", "/pstack:poteto-mode: Design + Build"],
+    ["Branch check", "commit, clean tree, gate files untouched"],
+    ["Gates + browser", "gates.sh, then drive.mjs all"],
+    ["Verifier", "new process, other model, cannot edit"],
+    ["Fail?", "resume builder with the finding, max 3 attempts"],
+    ["Pass", "commit phase files, mark review, tell Discord"],
   ];
-  const w = 3.83, h = 2.3, gx = 0.3, gy = 0.3;
-  parts.forEach(([t, where, d, state, col], i) => {
-    const x = 0.6 + (i % 3) * (w + gx), y = 1.7 + Math.floor(i / 3) * (h + gy);
-    card(s, x, y, w, h, MIST);
-    txt(s, t, { x: x + 0.3, y: y + 0.2, w: w - 0.6, h: 0.4, fontSize: 20, bold: true });
-    mono(s, where, { x: x + 0.3, y: y + 0.62, w: w - 0.6, h: 0.3, color: GRAY });
-    txt(s, d, { x: x + 0.3, y: y + 1.0, w: w - 0.6, h: 0.75, fontSize: 14, color: SLATE });
-    txt(s, state, { x: x + 0.3, y: y + 1.8, w: w - 0.6, h: 0.3, fontSize: 14, bold: true, color: col });
+  steps.forEach(([a, b], k) => {
+    const col = k % 2, row = Math.floor(k / 2);
+    const x = 0.6 + col * 6.15, y = 3.85 + row * 0.66;
+    dot(s, k + 1, x, y + 0.04, k === 2 || k === 5 ? PURPLE : GREEN, 0.42, 13);
+    txt(s, a, { x: x + 0.55, y, w: 1.6, h: 0.5, fontSize: 14, bold: true, valign: "middle" });
+    txt(s, b, { x: x + 2.15, y, w: 3.85, h: 0.5, fontSize: 13, color: SLATE, valign: "middle" });
   });
+  txt(s, "It talks to agents only by starting claude -p and reading what it prints. It never pushes, merges or deploys.", { x: 0.6, y: 6.55, w: 11.5, h: 0.35, fontSize: 14, color: GRAY, italic: true });
 }
 
-// ───────── 4 What talks to what
-pres.addSection({ title: "How it works" });
 {
-  const s = content("How it works", "What talks to what");
+  const s = content("Overview", "What talks to what");
   txt(s, "BUILD LOOP  ·  every 30 minutes, one ticket", { x: 0.6, y: 1.45, w: 8, h: 0.3, fontSize: 12, bold: true, color: GRAY });
   const chain = [
-    ["You", "GitHub issue\nor ticket file", AMBER],
+    ["You", "GitHub issue\nor mission control", AMBER],
     ["Orchestrator", "script\nmakes a branch", GREEN],
     ["Builder", "claude -p\nSonnet + pstack", PURPLE],
     ["Gates", "gates.sh\nsix checks", GREEN],
@@ -170,88 +233,168 @@ pres.addSection({ title: "How it works" });
 
   txt(s, "WATCH LOOP  ·  the live app", { x: 0.6, y: 4.0, w: 8, h: 0.3, fontSize: 12, bold: true, color: GRAY });
   const y2 = 4.4, h2 = 1.05, w2 = 2.3;
-  node(s, "Live check", "hourly, clicks through the live app", 0.6, y2, w2, h2, GREEN);
+  node(s, "Live check", "hourly, clicks through the live app", 0.6, y2, w2, h2, BLUE);
   arrow(s, 2.98, y2 + 0.38);
-  node(s, "Broken twice", "writes a ticket → build loop", 3.3, y2, w2, h2, MIST, INK);
-  node(s, "Uptime Kuma", "every minute, health address", 0.6, y2 + 1.25, w2, h2, GREEN);
+  node(s, "Broken twice", "writes a ticket → Plan", 3.3, y2, w2, h2, MIST, INK);
+  node(s, "Uptime Kuma", "every minute, health address", 0.6, y2 + 1.25, w2, h2, BLUE);
   arrow(s, 2.98, y2 + 1.63);
   node(s, "Down", "Discord alert only, never a ticket", 3.3, y2 + 1.25, w2, h2, MIST, INK);
 
   card(s, 6.2, 4.4, 6.5, 2.3, MIST);
-  txt(s, "Three rules", { x: 6.5, y: 4.55, w: 5.9, h: 0.35, fontSize: 16, bold: true });
-  txt(s, [
-    { text: "Agents never talk to each other. The script starts each one and reads what it prints", options: { bullet: true, breakLine: true } },
-    { text: "State lives in files: tickets, verdicts, a small state folder", options: { bullet: true, breakLine: true } },
-    { text: "Every step is posted to your Discord channel", options: { bullet: true, breakLine: true } },
-    { text: "Only you push, merge or deploy", options: { bullet: true } },
-  ], { x: 6.5, y: 4.95, w: 5.9, h: 1.65, fontSize: 14, color: SLATE, paraSpaceAfter: 4 });
+  txt(s, "Rules that hold it together", { x: 6.5, y: 4.55, w: 5.9, h: 0.35, fontSize: 16, bold: true });
+  txt(s, bullets([
+    "Agents never talk to each other",
+    "State lives in files: tickets, phase notes, verdicts",
+    "Every step is posted to your Discord channel",
+    "Mission control shows it all on one page",
+    "Only you push, merge or deploy",
+  ]), { x: 6.5, y: 4.95, w: 5.9, h: 1.7, fontSize: 14, color: SLATE, paraSpaceAfter: 3 });
 }
 
-// ───────── 5 How an agent is called
+pres.addSection({ title: "The six phases" });
+
+phaseSlide(0, "Plan: an idea becomes a ticket that can pass or fail", {
+  what: [
+    "Write the goal, a done-check that can pass or fail, and the proof you want",
+    "File it from mission control, a GitHub issue labelled \"agent\", or a ticket file",
+    "Intake turns issues into tickets/ready/TN-6.md every 30 minutes",
+    "Idea too vague for one ticket? Run Pocock's interview first",
+  ],
+  who: "You (or a sensor)",
+  saved: "1-plan/ticket.md",
+  skills: [
+    ["PSTACK", "sharpen · in-your-own-words · how · why"],
+    ["PLAYBOOK", "investigation"],
+    ["POCOCK, TYPED BY YOU", "grill-with-docs → to-spec → to-tickets"],
+  ],
+  orch: "Not running yet. It numbers the ticket when it enters the queue and takes the lowest number first.",
+});
+
+phaseSlide(1, "Design: the builder writes its plan before touching code", {
+  what: [
+    "Builder traces the code that the ticket touches",
+    "Writes what it found, the shapes it considered and the one it chose",
+    "Lists the files it expects to touch and the risks",
+    "Same agent run as Build: no pause for approval, so no second run per ticket",
+  ],
+  who: "Builder: Sonnet + pstack",
+  saved: "2-design/design.md",
+  skills: [
+    ["PSTACK", "architect · arena · statechart · figure-it-out"],
+    ["PLAYBOOKS", "prototype · multi-phase plan"],
+    ["PRINCIPLES", "foundations · design space · domain model · types · boundaries"],
+  ],
+  orch: "Starts the builder on branch agent/TN-6. Sends it back if the design note is missing.",
+});
+
+phaseSlide(2, "Build: code changes on a branch, with a report", {
+  what: [
+    "Builder changes the code and commits on agent/TN-6",
+    "pstack picks the playbook: Feature, Bug fix or Refactoring",
+    "pstack may start helper agents, or build rival versions on hard tickets",
+    "Report says what changed, how it was proved, what could not be verified",
+  ],
+  who: "Builder + any helpers",
+  saved: "3-build/report.md",
+  skills: [
+    ["PSTACK", "poteto-mode · tdd · swarm · unslop · no-comments"],
+    ["PLAYBOOKS", "feature · bug fix · refactoring · TypeScript rules"],
+    ["PRINCIPLES", "subtract first · laziness · reader load · root causes"],
+  ],
+  orch: "Branch check: a commit, a clean tree, both notes. A touched gate file blocks the ticket at once.",
+});
+
+phaseSlide(3, "Test: scripts check it, a second agent tries to break it", {
+  what: [
+    "Six gates: types, lint, no comments, dead code, duplication, tests",
+    "Browser drive clicks through the app in headless Chrome, saves screenshots",
+    "Verifier, which did not write the code, tries inputs the author skipped",
+    "Ends in one line: PASS, PASS+NOTES or FAIL",
+  ],
+  who: "Scripts, then verifier: Opus",
+  saved: "4-test/verdict.md",
+  skills: [
+    ["PSTACK", "interrogate · blast-radius · verify-<app>"],
+    ["ONCE PER APP, THEN DAILY", "create- and maintain-verification-skill"],
+    ["PRINCIPLES", "prove it works · test behaviour, not implementation"],
+  ],
+  orch: "Runs gates and drive itself, starts the verifier. FAIL → back to Build. PASS → commits gates.txt, browser.txt, verdict.md.",
+});
+
+phaseSlide(4, "Deploy: you read the verdict and merge", {
+  what: [
+    "Read 4-test/verdict.md in mission control or on the branch",
+    "Merge agent/TN-6 and push",
+    "GitHub Actions runs the same gates on a clean machine",
+    "Restart the app. The ticket is done once its verdict is on main",
+  ],
+  who: "You",
+  saved: "the merge commit",
+  skills: [
+    ["PSTACK PLAYBOOKS", "shipping · opening-a-pr · babysit"],
+    ["WHEN", "only in a session where you ask for a PR or a ship"],
+    ["CI", "GitHub Actions: gates only, no AI"],
+  ],
+  orch: "Stops before this phase. It never pushes, merges or deploys, and the agent user has no GitHub credentials.",
+});
+
+phaseSlide(5, "Maintain: sensors watch the live app", {
+  what: [
+    "Uptime Kuma, every minute: down means a Discord alert, never a ticket",
+    "Live check, hourly: broken twice in a row files a ticket",
+    "GlitchTip, hourly: each new error files a ticket",
+    "Not per ticket. Findings go back to Plan, at most 2 sensor tickets a day",
+  ],
+  who: "Sensors",
+  saved: "a new ticket in Plan",
+  skills: [
+    ["PSTACK", "correct · maintain-verification-skill · reflect · recall"],
+    ["POCOCK, TYPED BY YOU", "triage · improve-codebase-architecture"],
+    ["WHAT FOR", "repeated mistake → new check; daily feature-map audit"],
+  ],
+  orch: "Pings Uptime Kuma after every run. Silence from it is an alert. Sensor tickets join its queue.",
+});
+
 {
-  const s = content("How it works", "How an agent is called: one command, no chat");
-  card(s, 0.6, 1.7, 6.2, 4.3, INK);
+  const s = content("The six phases", "One command starts the builder. pstack picks the skills");
+  table(s, ["Phase", "pstack skills and playbooks", "Pocock (typed by you)"], [
+    ["1 Plan", "sharpen, in-your-own-words, how, why, investigation", "grill-with-docs, to-spec, to-tickets"],
+    ["2 Design", "architect, arena, statechart, figure-it-out, prototype, multi-phase plan", ""],
+    ["3 Build", "poteto-mode → feature / bug fix / refactoring, tdd, swarm, no-comments, unslop", ""],
+    ["4 Test", "interrogate, blast-radius, create-verification-skill, forensics", ""],
+    ["5 Deploy", "shipping, opening-a-pr, babysit", ""],
+    ["6 Maintain", "correct, maintain-verification-skill, reflect, recall", "triage, improve-codebase-architecture"],
+  ], { x: 0.6, y: 1.5, w: 12.1, colW: [1.5, 6.9, 3.7], rowH: 0.55 }, (i, j) => (j === 0 ? { color: PHASES[i].col } : j === 2 ? { color: SLATE } : {}));
+  card(s, 0.6, 5.55, 12.1, 1.2, MIST);
+  txt(s, [
+    { text: "The orchestrator only types /pstack:poteto-mode. ", options: { bold: true } },
+    { text: "pstack decides which skills to load. Mission control reads each run's record and shows the skills that actually loaded under each phase. Pocock is used at five points and always started by you.", options: {} },
+  ], { x: 0.9, y: 5.7, w: 11.5, h: 0.95, fontSize: 14, color: INK, valign: "middle" });
+}
+
+{
+  const s = content("The six phases", "A ticket's whole history travels with its code");
+  card(s, 0.6, 1.6, 5.6, 3.65, INK);
   mono(s, [
-    { text: 'claude -p "/pstack:poteto-mode', options: { breakLine: true, color: WHITE, bold: true } },
-    { text: '   Implement the ticket in', options: { breakLine: true } },
-    { text: '   tickets/ready/TN-4.md …"', options: { breakLine: true } },
-    { text: "  --model sonnet", options: { breakLine: true } },
-    { text: "  --permission-mode acceptEdits", options: { breakLine: true } },
-    { text: '  --allowedTools "Bash(node *)" …', options: { breakLine: true } },
-    { text: "  --settings agent-settings.json", options: { breakLine: true } },
-    { text: "  --add-dir <pstack plugin folder>", options: { breakLine: true } },
-    { text: "  --output-format json", options: {} },
-  ], { x: 0.9, y: 1.95, w: 5.6, h: 3.8, fontSize: 14, color: MIST, paraSpaceAfter: 5 });
-  table(s, ["", "Builder", "Verifier"], [
-    ["Model", "Sonnet", "Opus"],
-    ["Session", "One; a retry resumes it", "Always new"],
-    ["May edit", "Yes, in the repo", "No"],
-    ["Ends with", "A report", "VERDICT: PASS / FAIL"],
-  ], { x: 7.1, y: 1.7, w: 5.6, colW: [1.3, 2.15, 2.15], rowH: 0.55 });
-  txt(s, [
-    { text: "-p means headless: run, print, exit", options: { bullet: true, breakLine: true } },
-    { text: "The prompt's first word loads pstack, which picks Feature, Bug fix or Refactoring", options: { bullet: true, breakLine: true } },
-    { text: "The orchestrator reads result, cost and session id from the JSON", options: { bullet: true } },
-  ], { x: 7.1, y: 4.65, w: 5.6, h: 1.6, fontSize: 14, color: SLATE, paraSpaceAfter: 4 });
-  txt(s, "Pocock's skills are never called by the script. You type them when an idea is too vague for a ticket: grill-with-docs → to-spec → to-tickets.", { x: 0.6, y: 6.3, w: 11.6, h: 0.55, fontSize: 14, color: GRAY });
+    { text: "docs/work/TN-6/", options: { bold: true, color: WHITE, breakLine: true } },
+    { text: "  1-plan/ticket.md", options: { color: "E3B341", breakLine: true } },
+    { text: "  2-design/design.md", options: { color: "C297FF", breakLine: true } },
+    { text: "  3-build/report.md", options: { color: "C297FF", breakLine: true } },
+    { text: "  4-test/gates.txt", options: { color: "56D364", breakLine: true } },
+    { text: "  4-test/browser.txt", options: { color: "56D364", breakLine: true } },
+    { text: "  4-test/verdict.md", options: { color: "56D364" } },
+  ], { x: 0.9, y: 1.9, w: 5.0, h: 3.4, fontSize: 16, paraSpaceAfter: 10 });
+  txt(s, "Committed on the ticket's branch, arrives on main with the merge. Done = verdict.md is on main.", { x: 0.6, y: 5.45, w: 5.6, h: 0.8, fontSize: 14, color: SLATE });
+  table(s, ["Example", "TN-6  Note count in the heading"], [
+    ["Id", "Project initials + number, given by the orchestrator"],
+    ["Title", "First heading of the ticket file"],
+    ["Ticket file", "tickets/ready/TN-6.md"],
+    ["Branch", "agent/TN-6"],
+    ["Phase files", "docs/work/TN-6/"],
+    ["Shown in", "Mission control, Discord, logs: id and title"],
+  ], { x: 6.6, y: 1.6, w: 6.1, colW: [1.6, 4.5], rowH: 0.62 });
 }
 
-// ───────── 6 Tokens
-{
-  const s = content("How it works", "Only two steps spend tokens");
-  card(s, 0.6, 1.7, 3.6, 4.6, INK);
-  txt(s, "$3–4", { x: 0.9, y: 1.95, w: 3.0, h: 1.2, fontSize: 60, bold: true, color: WHITE });
-  txt(s, "per simple ticket, API-equivalent; a hard one up to $15. On Max it is not billed: it comes out of the weekly limit.", { x: 0.9, y: 3.25, w: 3.0, h: 1.2, fontSize: 14, color: MIST });
-  txt(s, "≈ $47", { x: 0.9, y: 4.55, w: 3.0, h: 0.6, fontSize: 28, bold: true, color: WHITE });
-  txt(s, "for all ~26 runs so far, one of them $15", { x: 0.9, y: 5.2, w: 3.0, h: 0.6, fontSize: 14, color: MIST });
-  table(s, ["Uses Claude Max quota", "Measured"], [
-    ["Builder (pstack defaults)", "$1–2.50; once $13.60"],
-    ["Verifier (Opus)", "$1.20–1.70, 1–2 min"],
-    ["A retry", "about $1 more"],
-  ], { x: 4.5, y: 1.7, w: 4.2, colW: [2.2, 2.0], rowH: 0.55 }, (i, j) => (j === 0 ? { color: PURPLE } : {}));
-  txt(s, "Brakes", { x: 4.5, y: 4.15, w: 4.2, h: 0.35, fontSize: 16, bold: true });
-  txt(s, [
-    { text: "3 tickets a day", options: { bullet: true, breakLine: true } },
-    { text: "3 attempts a ticket", options: { bullet: true, breakLine: true } },
-    { text: "One ticket at a time", options: { bullet: true, breakLine: true } },
-    { text: "2 sensor tickets a day", options: { bullet: true, breakLine: true } },
-    { text: "$25 / $8 runaway guard per run", options: { bullet: true } },
-  ], { x: 4.5, y: 4.55, w: 4.2, h: 1.7, fontSize: 14, color: SLATE, paraSpaceAfter: 3 });
-  card(s, 9.0, 1.7, 3.7, 4.6, MIST);
-  txt(s, "Zero tokens", { x: 9.3, y: 1.9, w: 3.1, h: 0.4, fontSize: 18, bold: true, color: GREEN });
-  txt(s, [
-    { text: "Orchestrator", options: { bullet: true, breakLine: true } },
-    { text: "Six gates", options: { bullet: true, breakLine: true } },
-    { text: "Browser drive", options: { bullet: true, breakLine: true } },
-    { text: "GitHub Actions", options: { bullet: true, breakLine: true } },
-    { text: "Live check", options: { bullet: true, breakLine: true } },
-    { text: "Uptime Kuma, heartbeats", options: { bullet: true, breakLine: true } },
-    { text: "Issue intake, Discord posts", options: { bullet: true } },
-  ], { x: 9.3, y: 2.4, w: 3.1, h: 3.7, fontSize: 15, color: INK, paraSpaceAfter: 6 });
-  txt(s, "pstack runs at its defaults and may add larger models on hard tickets. The $20 API budget is used by nothing built so far.", { x: 0.6, y: 6.5, w: 11.6, h: 0.35, fontSize: 14, color: GRAY });
-}
-
-// ───────── 7 Standards
 pres.addSection({ title: "Quality and safety" });
 {
   const s = content("Quality and safety", "pstack advises the standards. Six gates enforce them");
@@ -265,128 +408,106 @@ pres.addSection({ title: "Quality and safety" });
   ];
   const w = 3.83, h = 1.75, gx = 0.3, gy = 0.25;
   gates.forEach(([t, tool, d], i) => {
-    const x = 0.6 + (i % 3) * (w + gx), y = 1.7 + Math.floor(i / 3) * (h + gy);
+    const x = 0.6 + (i % 3) * (w + gx), y = 1.6 + Math.floor(i / 3) * (h + gy);
     card(s, x, y, w, h, MIST);
     dot(s, i + 1, x + 0.25, y + 0.25, GREEN, 0.5, 16);
     txt(s, t, { x: x + 0.95, y: y + 0.2, w: w - 1.2, h: 0.35, fontSize: 18, bold: true });
     mono(s, tool, { x: x + 0.95, y: y + 0.57, w: w - 1.2, h: 0.3, color: GRAY });
     txt(s, d, { x: x + 0.25, y: y + 1.0, w: w - 0.5, h: 0.65, fontSize: 14, color: SLATE });
   });
-  txt(s, "Each gate was proven to fail on a seeded bad change. They run locally, inside the loop, and again on GitHub Actions.", { x: 0.6, y: 5.85, w: 12.1, h: 0.35, fontSize: 14, color: INK });
-  txt(s, "An agent that edits a gate file, .github/, .claude/ or package.json scripts gets its ticket blocked at once.", { x: 0.6, y: 6.3, w: 12.1, h: 0.35, fontSize: 14, color: GRAY });
+  txt(s, "Each gate was proven to fail on a seeded bad change. They run in Test, and again on GitHub Actions after the merge.", { x: 0.6, y: 5.85, w: 12.1, h: 0.35, fontSize: 14, color: INK });
+  txt(s, "An agent that edits a gate file, .github/, .claude/, CLAUDE.md or package.json scripts gets its ticket blocked at once.", { x: 0.6, y: 6.3, w: 12.1, h: 0.35, fontSize: 14, color: GRAY });
 }
 
-// ───────── 8 Safety
 {
   const s = content("Quality and safety", "Two layers keep an agent away from your machine");
-  card(s, 0.6, 1.7, 5.9, 2.2, MIST);
-  dot(s, 1, 0.9, 1.95, GREEN, 0.55, 18);
-  txt(s, "Sandbox", { x: 1.65, y: 1.95, w: 3.0, h: 0.55, fontSize: 20, bold: true, valign: "middle" });
-  txt(s, "Proven", { x: 4.6, y: 1.95, w: 1.6, h: 0.55, fontSize: 14, bold: true, color: GREEN, align: "right", valign: "middle" });
-  txt(s, "Limits every command the agents run. Does not cover the gates and browser drive, which run agent-written code outside it.", { x: 0.9, y: 2.65, w: 5.3, h: 1.1, fontSize: 14, color: SLATE });
-  card(s, 0.6, 4.15, 5.9, 2.2, MIST);
-  dot(s, 2, 0.9, 4.4, AMBER, 0.55, 18);
-  txt(s, "Separate macOS user", { x: 1.65, y: 4.4, w: 3.0, h: 0.55, fontSize: 20, bold: true, valign: "middle" });
-  txt(s, "Not run yet", { x: 4.6, y: 4.4, w: 1.6, h: 0.55, fontSize: 14, bold: true, color: AMBER, align: "right", valign: "middle" });
-  txt(s, "Everything runs as an account with no keys, no personal files, no admin rights, no GitHub credentials.", { x: 0.9, y: 5.1, w: 5.3, h: 1.1, fontSize: 14, color: SLATE });
+  card(s, 0.6, 1.6, 5.9, 2.2, MIST);
+  dot(s, 1, 0.9, 1.85, GREEN, 0.55, 18);
+  txt(s, "Sandbox", { x: 1.65, y: 1.85, w: 3.0, h: 0.55, fontSize: 20, bold: true, valign: "middle" });
+  txt(s, "Proven", { x: 4.6, y: 1.85, w: 1.6, h: 0.55, fontSize: 14, bold: true, color: GREEN, align: "right", valign: "middle" });
+  txt(s, "Limits every command the agents run. Does not cover the gates and browser drive, which run agent-written code outside it.", { x: 0.9, y: 2.55, w: 5.3, h: 1.1, fontSize: 14, color: SLATE });
+  card(s, 0.6, 4.05, 5.9, 2.2, MIST);
+  dot(s, 2, 0.9, 4.3, AMBER, 0.55, 18);
+  txt(s, "Separate macOS user", { x: 1.65, y: 4.3, w: 3.0, h: 0.55, fontSize: 20, bold: true, valign: "middle" });
+  txt(s, "Not run yet", { x: 4.6, y: 4.3, w: 1.6, h: 0.55, fontSize: 14, bold: true, color: AMBER, align: "right", valign: "middle" });
+  txt(s, "Everything runs as an account with no keys, no personal files, no admin rights, no GitHub credentials.", { x: 0.9, y: 5.0, w: 5.3, h: 1.1, fontSize: 14, color: SLATE });
+  const res = ["Allowed", "Blocked", "Blocked", "Blocked", "Allowed", "Pass", "Fails"];
   table(s, ["Tried inside the sandbox", "Result"], [
-    ["Write inside the repo", "Allowed"],
-    ["Write to home folder", "Blocked"],
-    ["Read ~/.ssh, keychain", "Blocked"],
-    ["Reach github.com", "Blocked"],
-    ["npm registry, localhost", "Allowed"],
-    ["Six gates", "Pass"],
-    ["Start Chrome", "Fails"],
-  ], { x: 6.8, y: 1.7, w: 5.9, colW: [3.9, 2.0], rowH: 0.5 }, (i, j) => (j === 1 ? { bold: true, color: ["Blocked", "Fails"].includes(["Allowed", "Blocked", "Blocked", "Blocked", "Allowed", "Pass", "Fails"][i]) ? RED : GREEN } : { bold: false }));
-  txt(s, "Chrome cannot start in the sandbox, so the orchestrator runs the browser drive and hands the agents its output.", { x: 6.8, y: 5.85, w: 5.9, h: 0.7, fontSize: 14, color: GRAY });
+    ["Write inside the repo", res[0]],
+    ["Write to home folder", res[1]],
+    ["Read ~/.ssh, keychain", res[2]],
+    ["Reach github.com", res[3]],
+    ["npm registry, localhost", res[4]],
+    ["Six gates", res[5]],
+    ["Start Chrome", res[6]],
+  ], { x: 6.8, y: 1.6, w: 5.9, colW: [3.9, 2.0], rowH: 0.5 }, (i, j) => (j === 1 ? { bold: true, color: ["Blocked", "Fails"].includes(res[i]) ? RED : GREEN } : { bold: false }));
+  txt(s, "Chrome cannot start in the sandbox, so the orchestrator runs the browser drive and hands the agents its output.", { x: 6.8, y: 5.75, w: 5.9, h: 0.7, fontSize: 14, color: GRAY });
 }
 
-// ───────── 9 Bug catching
 {
-  const s = content("Quality and safety", "Seven nets, from first commit to live app");
-  const cols = [
-    ["Before merge", GREEN, [["Six gates", "types, lint, dead code, tests"], ["Browser drive", "real clicks, screenshots"], ["Verifier", "inputs the author skipped"]]],
-    ["After merge", BLUE, [["GitHub Actions", "same gates on a clean machine"]]],
-    ["Live", AMBER, [["Uptime check", "down → Discord alert"], ["Live check", "broken → ticket"], ["Error collection", "new error → ticket"]]],
-  ];
-  const w = 3.83, gap = 0.3, y = 1.7, h = 4.6;
-  cols.forEach(([t, col, items], i) => {
-    const x = 0.6 + i * (w + gap);
-    card(s, x, y, w, h, MIST);
-    card(s, x + 0.3, y + 0.3, 2.2, 0.55, col);
-    txt(s, t, { x: x + 0.3, y: y + 0.3, w: 2.2, h: 0.55, fontSize: 18, bold: true, color: WHITE, align: "center", valign: "middle" });
-    items.forEach(([a, b], j) => {
-      const yy = y + 1.2 + j * 1.05;
-      txt(s, a, { x: x + 0.3, y: yy, w: w - 0.6, h: 0.35, fontSize: 18, bold: true });
-      txt(s, b, { x: x + 0.3, y: yy + 0.4, w: w - 0.6, h: 0.4, fontSize: 14, color: SLATE });
-    });
-  });
-  txt(s, "Outages alert you. Bugs become tickets. An agent editing code cannot fix a dead tunnel.", { x: 0.6, y: 6.5, w: 12.1, h: 0.35, fontSize: 14, color: GRAY, italic: true });
+  const s = content("Quality and safety", "Only two steps spend tokens");
+  card(s, 0.6, 1.6, 3.6, 4.7, INK);
+  txt(s, "$3–4", { x: 0.9, y: 1.85, w: 3.0, h: 1.2, fontSize: 60, bold: true, color: WHITE });
+  txt(s, "per simple ticket, API-equivalent; a hard one up to $15. On Max it is not billed: it comes out of the weekly limit.", { x: 0.9, y: 3.15, w: 3.0, h: 1.2, fontSize: 14, color: MIST });
+  txt(s, "≈ $47", { x: 0.9, y: 4.5, w: 3.0, h: 0.6, fontSize: 28, bold: true, color: WHITE });
+  txt(s, "for all ~26 runs so far, one of them $15", { x: 0.9, y: 5.15, w: 3.0, h: 0.6, fontSize: 14, color: MIST });
+  table(s, ["Uses Claude Max quota", "Measured"], [
+    ["Builder: Design + Build", "$1–2.50; once $13.60"],
+    ["Verifier: Test", "$1.20–1.70, 1–2 min"],
+    ["A retry", "about $1 more"],
+  ], { x: 4.5, y: 1.6, w: 4.2, colW: [2.2, 2.0], rowH: 0.55 }, (i, j) => (j === 0 ? { color: PURPLE } : {}));
+  txt(s, "Brakes", { x: 4.5, y: 4.05, w: 4.2, h: 0.35, fontSize: 16, bold: true });
+  txt(s, bullets(["3 tickets a day", "3 attempts a ticket", "One ticket at a time", "2 sensor tickets a day", "$25 / $8 runaway guard per run"]), { x: 4.5, y: 4.45, w: 4.2, h: 1.8, fontSize: 14, color: SLATE, paraSpaceAfter: 3 });
+  card(s, 9.0, 1.6, 3.7, 4.7, MIST);
+  txt(s, "Zero tokens", { x: 9.3, y: 1.8, w: 3.1, h: 0.4, fontSize: 18, bold: true, color: GREEN });
+  txt(s, bullets(["Orchestrator", "Issue intake", "Six gates", "Browser drive", "GitHub Actions", "Sensors, heartbeats", "Discord posts, mission control"]), { x: 9.3, y: 2.3, w: 3.1, h: 3.8, fontSize: 15, color: INK, paraSpaceAfter: 6 });
+  txt(s, "pstack runs at its defaults and may add larger models on hard tickets. The $20 API budget is used by nothing built so far.", { x: 0.6, y: 6.5, w: 11.6, h: 0.35, fontSize: 14, color: GRAY });
 }
 
-// ───────── 10 Run by hand
 pres.addSection({ title: "Run it" });
 {
-  const s = content("Run it", "Run it by hand: five commands");
+  const s = content("Run it", "Run it by hand: five steps");
   const steps = [
-    ["Write a ticket", "mission control → New ticket   (or a file: tickets/ready/MA-1.md)"],
-    ["Run the loop once", "node orchestrator/orchestrator.mjs run --repo ~/work/my-app"],
-    ["See where things stand", "node orchestrator/orchestrator.mjs status --repo ~/work/my-app"],
-    ["Accept the result", "git merge agent/MA-1   (then push)"],
-    ["Retry a blocked ticket", "node orchestrator/orchestrator.mjs retry MA-1 --repo ~/work/my-app"],
+    ["Plan: write a ticket", "mission control → New ticket   (or a GitHub issue, or tickets/ready/MA-1.md)", AMBER],
+    ["Design → Test", "node orchestrator/orchestrator.mjs run --repo ~/work/my-app", GREEN],
+    ["See where it stands", "node orchestrator/orchestrator.mjs status --repo ~/work/my-app", GREEN],
+    ["Deploy: accept it", "git merge agent/MA-1   (then push)", AMBER],
+    ["Retry a blocked one", "node orchestrator/orchestrator.mjs retry MA-1 --repo ~/work/my-app", GREEN],
   ];
-  steps.forEach(([t, cmd], i) => {
-    const y = 1.65 + i * 0.92;
+  steps.forEach(([t, cmd, col], i) => {
+    const y = 1.55 + i * 0.92;
     card(s, 0.6, y, 12.1, 0.78, MIST);
-    dot(s, i + 1, 0.8, y + 0.14, i === 0 || i === 3 ? AMBER : GREEN, 0.5, 16);
+    dot(s, i + 1, 0.8, y + 0.14, col, 0.5, 16);
     txt(s, t, { x: 1.55, y, w: 3.0, h: 0.78, fontSize: 16, bold: true, valign: "middle" });
     mono(s, cmd, { x: 4.6, y, w: 7.9, h: 0.78, fontSize: 12, valign: "middle" });
   });
-  txt(s, "New app first: copy template/, run both `claude plugin install … --scope project` commands in it, then npm ci.", { x: 0.6, y: 6.3, w: 12.1, h: 0.3, fontSize: 14, color: INK });
-  txt(s, "Put ACHENTIC_SANDBOX=1 in front of the run command to confine the agents.", { x: 0.6, y: 6.65, w: 11.4, h: 0.3, fontSize: 14, color: GRAY });
+  txt(s, "Watch it all: node mission-control/server.mjs, then http://localhost:4400. Each ticket shows its six phases and the skills used in each.", { x: 0.6, y: 6.2, w: 12.1, h: 0.35, fontSize: 14, color: INK });
+  txt(s, "Put ACHENTIC_SANDBOX=1 in front of the run command to confine the agents. Running it 24/7 has its own deck: Deploy on Mac mini.", { x: 0.6, y: 6.6, w: 11.4, h: 0.35, fontSize: 14, color: GRAY });
 }
 
-// ───────── 11 Run 24/7
-{
-  const s = content("Run it", "Run it 24/7 on the Mac mini: nine steps, all yours");
-  table(s, ["#", "Step", "Command"], [
-    ["1", "Create the agent user", "sudo sh setup/agent-user/create-user.sh agent"],
-    ["2", "Become it; install Node, Claude Code; clone repos", "sudo -u agent -i"],
-    ["3", "Make a login token, save it in ~/.achentic/env", "claude setup-token"],
-    ["4", "One ticket by hand as that user", "sh setup/agent-user/run-as-agent.sh orchestrator <app>"],
-    ["5", "Schedule the orchestrator (30 min)", "sudo sh …/install-daemon.sh agent orchestrator <app>"],
-    ["6", "Schedule the live check (hourly)", "sudo sh …/install-daemon.sh agent sensor <app> <url>"],
-    ["7", "Start the uptime check, set it up in its page", "docker compose -f sensors/uptime-kuma/compose.yml up -d"],
-    ["8", "Issues in, Discord out: two lines in ~/.achentic/env", "ACHENTIC_DISCORD_WEBHOOK_URL=…  ACHENTIC_GITHUB_REPO=…"],
-    ["9", "GitHub: protect main, require the gates check", "repository settings"],
-  ], { x: 0.6, y: 1.6, w: 12.1, colW: [0.5, 5.0, 6.6], rowH: 0.47 }, (i, j) => (j === 2 ? { fontFace: "Courier New", fontSize: 12, bold: false } : j === 1 ? { bold: false } : {}));
-  txt(s, "Nothing starts by itself: steps 5 and 6 print the start command. Passwords, tokens and accounts are created by you, never by an agent.", { x: 0.6, y: 6.45, w: 11.6, h: 0.5, fontSize: 14, color: GRAY });
-}
-
-// ───────── 12 Proven / not yet
 {
   const s = content("Run it", "Proven on a small app. Not yet running by itself", "DARK_CONTENT");
-  card(s, 0.6, 1.7, 5.9, 4.9, SLATE);
-  txt(s, "Proven", { x: 0.9, y: 1.9, w: 5.3, h: 0.4, fontSize: 20, bold: true, color: WHITE });
-  txt(s, [
-    { text: "Agent builds strict TypeScript under the gates", options: { bullet: true, breakLine: true } },
-    { text: "Queue to mergeable branch with no hand steps, three tickets", options: { bullet: true, breakLine: true } },
-    { text: "A failure goes back and gets fixed on the second attempt", options: { bullet: true, breakLine: true } },
-    { text: "Sandbox blocks escapes; the loop still works inside it", options: { bullet: true, breakLine: true } },
-    { text: "Verifier found two crashes the author missed", options: { bullet: true, breakLine: true } },
-    { text: "Live check: healthy, broken and stopped app handled", options: { bullet: true } },
-  ], { x: 0.9, y: 2.45, w: 5.3, h: 4.0, fontSize: 15, color: MIST, paraSpaceAfter: 8 });
-  card(s, 6.8, 1.7, 5.9, 4.9, SLATE);
-  txt(s, "Not yet", { x: 7.1, y: 1.9, w: 5.3, h: 0.4, fontSize: 20, bold: true, color: WHITE });
-  txt(s, [
-    { text: "Anything scheduled: installers written, none loaded", options: { bullet: true, breakLine: true } },
-    { text: "The agent user: needs sudo on the Mac mini", options: { bullet: true, breakLine: true } },
-    { text: "A real app with database, login, dependencies", options: { bullet: true, breakLine: true } },
-    { text: "Share of the weekly limit per ticket", options: { bullet: true, breakLine: true } },
-    { text: "Uptime monitors, Discord channel: need your accounts", options: { bullet: true, breakLine: true } },
-    { text: "A real verifier FAIL sent back through the loop", options: { bullet: true } },
-  ], { x: 7.1, y: 2.45, w: 5.3, h: 4.0, fontSize: 15, color: MIST, paraSpaceAfter: 8 });
-  txt(s, "Next: steps 1 to 4 on the Mac mini. Step 4 answers the two biggest unknowns.", { x: 0.6, y: 6.8, w: 11.4, h: 0.35, fontSize: 14, color: MIST });
+  card(s, 0.6, 1.6, 5.9, 4.1, SLATE);
+  txt(s, "Proven", { x: 0.9, y: 1.8, w: 5.3, h: 0.4, fontSize: 20, bold: true, color: WHITE });
+  txt(s, bullets([
+    "Agent builds strict TypeScript under the gates",
+    "Queue to mergeable branch with no hand steps",
+    "A failure goes back and gets fixed on the second attempt",
+    "Sandbox blocks escapes; the loop still works inside it",
+    "Verifier found two crashes the author missed",
+    "Mission control shows real ticket history by phase",
+  ]), { x: 0.9, y: 2.35, w: 5.3, h: 3.2, fontSize: 16, color: MIST, paraSpaceAfter: 9 });
+  card(s, 6.8, 1.6, 5.9, 4.1, SLATE);
+  txt(s, "Not yet", { x: 7.1, y: 1.8, w: 5.3, h: 0.4, fontSize: 20, bold: true, color: WHITE });
+  txt(s, bullets([
+    "Anything scheduled: installers written, none loaded",
+    "The agent user: needs sudo on the Mac mini",
+    "A real app with database, login, dependencies",
+    "Share of the weekly limit per ticket",
+    "A real issue through intake, a real Discord channel",
+    "A real verifier FAIL sent back through the loop",
+  ]), { x: 7.1, y: 2.35, w: 5.3, h: 3.2, fontSize: 16, color: MIST, paraSpaceAfter: 9 });
+  txt(s, "Next: one real ticket on a real home project, end to end through all six phases.", { x: 0.6, y: 6.0, w: 11.4, h: 0.4, fontSize: 18, bold: true, color: WHITE });
 }
 
 (async () => {

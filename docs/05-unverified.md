@@ -403,6 +403,17 @@ The CI run for the phases commit failed in the plain-JavaScript example's browse
 
 Not proven: that this was also the cause of the two earlier CI failures (their logs were not readable), and that the failure is gone on CI; it did not reproduce locally before or after. A leftover profile directory in the temp folder is now possible and is not cleaned up later.
 
+## Deck rewritten around the six phases — 2026-11-26
+
+`tools/decks/agentic-dev-cycle.js` now builds a 17-slide deck: the whole cycle, where the orchestrator sits (one run covers Design to Test), one slide per phase with who, what it saves, the skills used and the orchestrator's part, a skills map, the ticket trail, gates, safety, tokens, running it, proven and not. `Agentic dev cycle.pdf` sits beside the `.pptx`.
+
+| Run | Result |
+|---|---|
+| The pptx skill's `validate.py` on the `.pptx` | All validations passed |
+| Keynote export to PDF and slide images; every slide looked at | No overflow left after two rounds of fixes |
+
+Not checked: how it looks in PowerPoint itself; LibreOffice is not installed, so the PDF comes from Keynote. Triage and the architecture report are shown as typed by you, following `08-phases.md`; `06-which-tool-when.md` still says the orchestrator starts them, and no code does.
+
 Also untested: the GitHub-issues poller sketch and gate script in [03-setup-runbook.md](03-setup-runbook.md). The CLI flags in them (`--permission-mode auto`, `--permission-prompts none`, `--max-turns`, `--bare`, `--max-budget-usd`) come from the docs as reported by researchers; confirm against `claude --help` on your install.
 
 The reconciliation of pstack with Pocock's skills is this project's own judgment. Neither author mentions the other.
