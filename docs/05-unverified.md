@@ -417,3 +417,15 @@ Not checked: how it looks in PowerPoint itself; LibreOffice is not installed, so
 Also untested: the GitHub-issues poller sketch and gate script in [03-setup-runbook.md](03-setup-runbook.md). The CLI flags in them (`--permission-mode auto`, `--permission-prompts none`, `--max-turns`, `--bare`, `--max-budget-usd`) come from the docs as reported by researchers; confirm against `claude --help` on your install.
 
 The reconciliation of pstack with Pocock's skills is this project's own judgment. Neither author mentions the other.
+
+## Deciding from mission control — 2026-12-14
+
+Tickets that are ready to merge or blocked now get a box at the top of their page: the verdict and notes, a live preview of the branch, a note, and Approve and merge / Send back / Reject. Mission control writes the choice to `~/.achentic/<app>/decisions/`; the orchestrator applies it with `decide` when idle or at the start of its next run. Merges are local, run the gates and browser drive on the base, and are undone if those fail. `ACHENTIC_AUTO_MERGE=1` merges plain PASS verdicts without asking.
+
+| Run | Result |
+|---|---|
+| `node --test` over all four test folders | 47 pass. New: 9 in `orchestrator/test/decisions.test.mjs` (merge, merge of a blocked ticket, gates failing after merge, conflict, send back with note, reject, dirty tree, auto-merge, `decide` using the last run's base branch), 3 in `mission-control/test/review.test.mjs` (preview from a worktree, refused decisions, a decision merged by a real `decide` process) |
+| The `decide` test with the base-branch fallback removed | Fails, as it should |
+| The ticket page in headless Chromium against a demo project | Ready-to-merge and blocked boxes render, the preview starts and its link appears, no console errors |
+
+Not proven: anything on the Mac mini; no real app's preview command has been run through it, and the learn-japanese app still needs a `scripts/preview.sh` that copies its data. A merge runs the browser drive, which needs Chrome on the machine. While the merge's checks run, the ticket can show as merged for a few seconds before it is undone if they fail. The preview's process keeps running if mission control restarts, until the next preview replaces it.

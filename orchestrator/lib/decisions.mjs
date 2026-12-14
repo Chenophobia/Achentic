@@ -1,0 +1,172 @@
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { isJudged, workDir } from "../../sensors/lib/tickets.mjs";
+import { notify } from "./notify.mjs";
+import { git, run, tail } from "./proc.mjs";
+
+export const ACTIONS = ["merge", "retry", "reject"];
+const NOTE_LIMIT = 4000;
+
+function folder(dir) {
+  return join(dir, "decisions");
+}
+
+export function request(dir, id, action, note = "") {
+  if (!ACTIONS.includes(action)) throw new Error(`unknown action ${action}`);
+  mkdirSync(folder(dir), { recursive: true });
+  const decision = { id, action, note: String(note).slice(0, NOTE_LIMIT).trim(), at: new Date().toISOString() };
+  writeFileSync(join(folder(dir), `${id}.json`), `${JSON.stringify(decision, null, 2)}\n`);
+  return decision;
+}
+
+export function pending(dir) {
+  if (!existsSync(folder(dir))) return [];
+  return readdirSync(folder(dir)).filter((name) => name.endsWith(".json")).sort().flatMap((name) => {
+    try {
+      const decision = JSON.parse(readFileSync(join(folder(dir), name), "utf8"));
+      return ACTIONS.includes(decision.action) ? [{ ...decision, id: name.slice(0, -5) }] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+function quiet(repo, ...args) {
+  try {
+    return git(repo, ...args);
+  } catch {
+    return undefined;
+  }
+}
+
+function hasBranch(repo, branch) {
+  return Boolean(branch) && git(repo, "branch", "--list", branch) !== "";
+}
+
+export function setAside(config, id, branch) {
+  if (!hasBranch(config.repo, branch)) return undefined;
+  const stale = `stale/${id}-${Date.now()}`;
+  git(config.repo, "branch", "-m", branch, stale);
+  return stale;
+}
+
+export function sendBack(config, state, id) {
+  const entry = state.tickets[id];
+  if (entry === undefined) throw new Error(`no record of ticket ${id}`);
+  const stale = setAside(config, id, entry.branch);
+  state.forgetTicket(id);
+  return stale;
+}
+
+function stamp(at) {
+  return String(at ?? new Date().toISOString()).slice(0, 16).replace("T", " ");
+}
+
+function commitNote(config, path, heading, note, message) {
+  appendFileSync(join(config.repo, path), `\n## ${heading}\n${note}\n`);
+  git(config.repo, "add", path);
+  git(config.repo, "commit", "-q", "-m", message);
+}
+
+function stop(state, id, entry, reason) {
+  state.setTicket(id, { ...entry, status: "blocked", reason });
+  return { ok: false, text: reason };
+}
+
+function checksAfterMerge(config, before) {
+  const { repo } = config;
+  const lockChanged = existsSync(join(repo, "package-lock.json")) && git(repo, "diff", "--name-only", before, "HEAD", "--", "package-lock.json") !== "";
+  return [
+    lockChanged ? ["npm ci", "npm ci"] : undefined,
+    ["The gates", config.gates],
+    existsSync(join(repo, "tools/verify/drive.mjs")) ? ["The browser drive", "node tools/verify/drive.mjs all"] : undefined,
+  ].filter(Boolean);
+}
+
+async function checkBase(config, before) {
+  for (const [label, line] of checksAfterMerge(config, before)) {
+    const [bin, ...args] = line.split(" ");
+    const outcome = await run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs });
+    if (outcome.code !== 0 || outcome.timedOut) return `${label} (${line}) failed:\n${tail(outcome.stdout + outcome.stderr, 40)}`;
+  }
+  return undefined;
+}
+
+export async function merge(config, state, id, decision = {}) {
+  const { repo } = config;
+  const entry = state.tickets[id];
+  if (entry === undefined) return { ok: false, text: `no record of ticket ${id}` };
+  if (!hasBranch(repo, entry.branch)) return stop(state, id, entry, `Branch ${entry.branch} no longer exists, so there is nothing to merge.`);
+  const before = git(repo, "rev-parse", "HEAD");
+  const who = decision.by ?? "you, in mission control";
+  try {
+    git(repo, "merge", "--no-ff", "-m", `Merge ${entry.branch}: approved by ${who}`, entry.branch);
+  } catch {
+    quiet(repo, "merge", "--abort");
+    return stop(state, id, entry, `Merging ${entry.branch} into ${config.base} had conflicts, so nothing was merged. Send it back so the builder starts again from ${config.base}, or merge it by hand.`);
+  }
+  const failed = await checkBase(config, before);
+  if (failed) {
+    git(repo, "reset", "--hard", before);
+    return stop(state, id, entry, `Merged into ${config.base}, then undone because a check failed there. ${failed}`);
+  }
+  if (!isJudged(repo, id)) {
+    const path = `${workDir(id)}/4-test/verdict.md`;
+    mkdirSync(join(repo, workDir(id), "4-test"), { recursive: true });
+    const why = decision.note ? `\nReason given:\n\n${decision.note}\n` : "";
+    const last = entry.reason ? `\nWhy it had stopped:\n\n${entry.reason}\n` : "";
+    writeFileSync(join(repo, path), `# Merged without a passing verdict\n\nMerged by ${who} at ${stamp(decision.at)}.\n${why}${last}\nVERDICT: OVERRIDE\n`);
+    git(repo, "add", path);
+    git(repo, "commit", "-q", "-m", `${id}: record the decision to merge without a passing verdict`);
+  } else if (decision.note) {
+    commitNote(config, `${workDir(id)}/4-test/verdict.md`, `Merged by ${who} (${stamp(decision.at)})`, decision.note, `${id}: record the review note`);
+  }
+  state.setTicket(id, { ...entry, status: "merged", mergedBy: who });
+  return { ok: true, text: `merged into ${config.base}, gates green` };
+}
+
+function retry(config, state, id, decision) {
+  const ticket = `tickets/ready/${id}.md`;
+  if (decision.note && existsSync(join(config.repo, ticket))) {
+    commitNote(config, ticket, `Notes from your review (${stamp(decision.at)})`, decision.note, `${id}: notes from review, sent back`);
+  }
+  const stale = sendBack(config, state, id);
+  return { ok: true, text: `back in the queue${stale ? `, old attempt kept as ${stale}` : ""}` };
+}
+
+function reject(config, state, id, decision) {
+  const { repo } = config;
+  const entry = state.tickets[id] ?? {};
+  const from = `tickets/ready/${id}.md`;
+  const to = `tickets/rejected/${id}.md`;
+  if (existsSync(join(repo, from))) {
+    mkdirSync(join(repo, "tickets/rejected"), { recursive: true });
+    git(repo, "mv", from, to);
+    commitNote(config, to, `Rejected (${stamp(decision.at)})`, decision.note || "Rejected in mission control.", `${id}: rejected in mission control`);
+  }
+  const stale = setAside(config, id, entry.branch);
+  state.setTicket(id, { ...entry, status: "rejected", branch: stale ?? entry.branch, reason: decision.note || "Rejected in mission control" });
+  return { ok: true, text: `rejected${stale ? `, its work kept as ${stale}` : ""}` };
+}
+
+const APPLY = { merge, retry, reject };
+
+export async function applyDecisions(config, state) {
+  const list = pending(state.dir);
+  if (list.length === 0) return 0;
+  if (git(config.repo, "status", "--porcelain") !== "" || git(config.repo, "branch", "--show-current") !== config.base) {
+    state.log(`decisions waiting: repository is not clean on ${config.base}`);
+    return 0;
+  }
+  for (const decision of list) {
+    rmSync(join(folder(state.dir), `${decision.id}.json`), { force: true });
+    const known = state.tickets[decision.id] !== undefined || existsSync(join(config.repo, "tickets/ready", `${decision.id}.md`));
+    const result = known ? await APPLY[decision.action](config, state, decision.id, decision) : { ok: false, text: "no such ticket" };
+    await notify(config, state, `${decision.id}: ${decision.action} ${result.ok ? "done" : "refused"}`, result.text);
+  }
+  return list.length;
+}
+
+export function autoMerges(config, entry) {
+  return config.autoMerge === true && entry?.verdict === "PASS";
+}

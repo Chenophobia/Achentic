@@ -66,7 +66,17 @@
   .track.blocked i.here { background: var(--stop); border-color: var(--stop); }
   .track.merged i.done, .track.merged b.done, .track.review i.done, .track.review b.done { background: var(--pass); border-color: var(--pass); }
   .word { font-size: 0.86rem; margin-top: 0.2rem; }
-  .word.building { color: #8a5c00; } .word.blocked { color: var(--stop); } .word.merged, .word.review { color: var(--pass); } .word.queued, .word.waiting, .word.done { color: var(--muted); }
+  .word.building { color: #8a5c00; } .word.blocked { color: var(--stop); } .word.merged, .word.review { color: var(--pass); } .word.queued, .word.waiting, .word.done, .word.rejected { color: var(--muted); }
+  .call { border: 2px solid var(--ink); padding: 0.8rem 1rem; margin: 0.8rem 0 1.2rem; }
+  .call.blocked { border-color: var(--stop); }
+  .sheet .call h3 { margin: 0 0 0.5rem; padding: 0; border: 0; }
+  .call textarea { width: 100%; font: inherit; padding: 0.45rem 0.55rem; border: 1px solid var(--muted); min-height: 3.6rem; margin-top: 0.25rem; resize: vertical; }
+  .call .buttons { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.6rem; }
+  .call .buttons button, .call .preview button { border: 2px solid var(--ink); background: none; padding: 0.35rem 0.8rem; }
+  .call .buttons button.go { background: var(--pass); border-color: var(--pass); color: #fff; }
+  .call .buttons button.no { border-color: var(--stop); color: var(--stop); }
+  .call .preview { margin: 0.6rem 0; display: flex; gap: 0.8rem; align-items: baseline; flex-wrap: wrap; }
+  .call .chosen { background: #f4f6f8; padding: 0.5rem 0.7rem; margin-top: 0.5rem; }
 
   aside.sheet { position: fixed; inset: 0 0 0 auto; width: min(46rem, 100%); background: var(--panel); border-left: 2px solid var(--ink); overflow-y: auto; padding: 1.2rem 1.5rem 3rem; transform: translateX(100%); transition: transform 0.18s ease-out; }
   aside.sheet.open { transform: none; }
@@ -176,7 +186,8 @@
 
 <script>
 const PHASES = ["Plan", "Design", "Build", "Test", "Deploy", "Maintain"];
-const WORDS = { waiting: "Waiting for the orchestrator", queued: "Queued", building: "In progress", review: "Ready to merge", merged: "Merged", blocked: "Blocked", done: "Done earlier" };
+const WORDS = { waiting: "Waiting for the orchestrator", queued: "Queued", building: "In progress", review: "Ready to merge", merged: "Merged", blocked: "Blocked", done: "Done earlier", rejected: "Rejected" };
+const CHOSEN = { merge: "merge", retry: "send back", reject: "reject" };
 const view = { apps: [], app: null, tickets: [], open: null };
 
 function el(tag, props = {}, ...children) {
@@ -229,7 +240,8 @@ function track(ticket) {
 }
 
 function phaseWord(ticket) {
-  if (ticket.status === "merged" || ticket.status === "done" || ticket.status === "waiting") return WORDS[ticket.status];
+  if (ticket.decision) return `You chose ${CHOSEN[ticket.decision.action]}, waiting for the orchestrator`;
+  if (ticket.status === "merged" || ticket.status === "done" || ticket.status === "waiting" || ticket.status === "rejected") return WORDS[ticket.status];
   if (ticket.status === "review") return "Tested, ready to merge";
   if (ticket.status === "blocked") return `Blocked in ${PHASES[ticket.phase]}`;
   return ticket.status === "queued" ? "Planned, queued" : `${PHASES[ticket.phase]} in progress`;
@@ -273,7 +285,7 @@ function renderNow() {
 function renderRows() {
   const rows = document.getElementById("rows");
   document.getElementById("list-title").textContent = view.app ? `Tickets in ${view.app}` : "Tickets in all projects";
-  const order = { building: 0, blocked: 1, review: 2, waiting: 3, queued: 4, merged: 5, done: 6 };
+  const order = { building: 0, blocked: 1, review: 2, waiting: 3, queued: 4, merged: 5, done: 6, rejected: 7 };
   const list = [...view.tickets].sort((a, b) => order[a.status] - order[b.status] || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")));
   if (list.length === 0) {
     rows.replaceChildren(el("p", { class: "idle", style: "padding:1rem" }, "No tickets yet. Queue the first one with New ticket."));
@@ -310,6 +322,71 @@ function agentCard(run) {
   );
 }
 
+function previewBox(app, ticket) {
+  const preview = ticket.review.preview;
+  if (!preview.configured) return el("div", { class: "preview", id: "preview-box" }, el("span", { class: "muted small" }, "No live preview is set up for this project. See \"Previews\" in mission-control/README.md, then add ", el("code", {}, preview.file), "."));
+  const mine = preview.showing === ticket.id;
+  return el("div", { class: "preview", id: "preview-box" },
+    el("button", { onclick: () => startPreview(app, ticket.id) }, mine ? "Restart the preview" : "Start a live preview of this ticket"),
+    mine && preview.answering ? el("a", { href: preview.url, target: "_blank", rel: "noopener noreferrer" }, `Open the preview (${preview.commit})`) : null,
+    mine && !preview.answering ? el("span", { class: "muted" }, `Starting ${preview.commit}, building can take a few minutes…`) : null,
+    preview.showing && !mine ? el("span", { class: "muted small" }, `The preview is showing ${preview.showing} now. Starting this one replaces it.`) : null,
+    preview.log && !preview.answering ? el("details", { style: "flex-basis:100%" }, el("summary", {}, "Preview log"), el("pre", {}, preview.log)) : null,
+  );
+}
+
+function yourCall(app, ticket) {
+  const blocked = ticket.status === "blocked";
+  const note = el("textarea", { "aria-label": "Note", placeholder: "Optional. What you saw. Sent back: the builder reads this. Merged or rejected: kept with the ticket." });
+  const said = el("p", { class: "error", role: "alert" });
+  const act = async (action, ask) => {
+    if (ask && !window.confirm(ask)) return;
+    try {
+      const answer = await call(`/api/apps/${encodeURIComponent(app)}/tickets/${encodeURIComponent(ticket.id)}/decision`, { action, note: note.value });
+      said.className = "muted";
+      said.textContent = answer.message;
+      await refresh();
+      openTicket(app, ticket.id);
+    } catch (error) {
+      said.className = "error";
+      said.textContent = error.message;
+    }
+  };
+  const verdictLine = ticket.phases.Test?.verdict?.match(/VERDICT: (\S+)/)?.[1];
+  return el("div", { class: `call ${blocked ? "blocked" : ""}` },
+    el("h3", {}, blocked ? `Stopped in ${PHASES[ticket.phase]}: your call` : `Verdict ${verdictLine ?? ticket.verdict ?? ""}: your call`),
+    blocked ? el("pre", {}, ticket.reason ?? "No reason recorded.") : ticket.phases.Test?.verdict ? el("details", { open: true }, el("summary", {}, "The verifier's verdict and notes"), el("pre", {}, ticket.phases.Test.verdict)) : null,
+    previewBox(app, ticket),
+    ticket.decision
+      ? el("div", { class: "chosen" }, `You chose to ${CHOSEN[ticket.decision.action]} at ${clock(ticket.decision.at)}.`, ticket.decision.note ? ` Note: ${ticket.decision.note}` : "", " The orchestrator carries it out when it is not busy. You can change your mind until then.")
+      : null,
+    el("label", { class: "small muted", style: "display:block;margin-top:.6rem" }, "Note", note),
+    el("div", { class: "buttons" },
+      el("button", { class: "go", onclick: () => act("merge", blocked ? "This ticket did not pass. Merge it anyway? The gates run again on the base branch first, and the merge is undone if they fail." : undefined) }, blocked ? "Merge anyway" : "Approve and merge"),
+      el("button", { onclick: () => act("retry") }, "Send back to the builder"),
+      el("button", { class: "no", onclick: () => act("reject", "Reject this ticket? It leaves the queue for good; its work is kept on a stale branch.") }, "Reject"),
+    ),
+    el("p", { class: "muted small" }, `Merging happens on this machine only, into ${ticket.base ?? "the base branch"}. Nothing is pushed.`),
+    said,
+  );
+}
+
+async function startPreview(app, id) {
+  try {
+    await call(`/api/apps/${encodeURIComponent(app)}/tickets/${encodeURIComponent(id)}/preview`, {});
+  } catch (error) {
+    alert(error.message);
+  }
+  await refreshPreview();
+}
+
+async function refreshPreview() {
+  const box = document.getElementById("preview-box");
+  if (!box || !view.open) return;
+  const ticket = await call(`/api/apps/${encodeURIComponent(view.open.app)}/tickets/${encodeURIComponent(view.open.id)}`);
+  if (ticket.review && document.getElementById("preview-box")) document.getElementById("preview-box").replaceWith(previewBox(view.open.app, ticket));
+}
+
 async function openTicket(app, id) {
   view.open = { app, id };
   const sheet = document.getElementById("sheet");
@@ -331,7 +408,7 @@ async function openTicket(app, id) {
       el("div", { class: `word ${ticket.status}`, style: "margin:.3rem 0 .7rem" }, phaseWord(ticket), ticket.verdict ? ` (${ticket.verdict})` : "", ticket.attempts ? ` · ${ticket.attempts} attempt(s) · ${money(ticket.cost)}` : ""),
       track(ticket),
       el("div", { class: "stations" }, PHASES.map((name) => el("span", {}, name))),
-      ticket.status === "blocked" ? el("div", { class: "why" }, el("strong", {}, `Why it stopped in ${PHASES[ticket.phase]}`), el("pre", {}, ticket.reason ?? "No reason recorded."), el("button", { onclick: () => retryTicket(app, id) }, "Put it back in the queue")) : null,
+      ticket.review ? yourCall(app, ticket) : null,
       section(0,
         el("p", { class: "muted" }, `Asked for by: ${p.Plan.origin}.`, ticket.status === "waiting" ? " The orchestrator gives it a number and starts at its next run." : ""),
         file("ticket.md", p.Plan.text, true)),
@@ -348,8 +425,9 @@ async function openTicket(app, id) {
         file("verdict.md", p.Test.verdict, ticket.phase === 4),
         !p.Test.gates && !p.Test.verdict && p.Test.runs.length === 0 ? el("p", { class: "muted" }, "Gates, the browser check and the second agent's verdict land here.") : null) : null,
       p.Deploy ? section(4,
-        p.Deploy.merged ? el("p", {}, `Merged ${day(p.Deploy.merged.at)} ${clock(p.Deploy.merged.at)} as `, el("span", { class: "id" }, p.Deploy.merged.commit), `. ${p.Deploy.merged.subject}`) : p.Deploy.ready ? el("p", {}, "Waiting for you: read the verdict, then merge ", el("span", { class: "id" }, p.Deploy.branch), " and push.") : el("p", { class: "muted" }, "Not reached yet."),
-        el("p", { class: "muted" }, "Merging, pushing and restarting the app are done by you. GitHub Actions reruns the gates after the push.")) : null,
+        p.Deploy.merged ? el("p", {}, `Merged ${day(p.Deploy.merged.at)} ${clock(p.Deploy.merged.at)} as `, el("span", { class: "id" }, p.Deploy.merged.commit), `. ${p.Deploy.merged.subject}`) : p.Deploy.ready ? el("p", {}, "Waiting for you: use the box at the top to merge ", el("span", { class: "id" }, p.Deploy.branch), ", send it back or reject it.") : el("p", { class: "muted" }, "Not reached yet."),
+        p.Deploy.mergedBy ? el("p", { class: "muted" }, `Merged by ${p.Deploy.mergedBy}.`) : null,
+        el("p", { class: "muted" }, "The orchestrator merges on this machine only. Pushing and restarting the app are done by you. GitHub Actions reruns the gates after the push.")) : null,
       p.Maintain ? section(5,
         p.Maintain.sensors.length ? el("ol", { class: "timeline" }, p.Maintain.sensors.map((event) => el("li", {}, el("time", {}, `${day(event.at)} ${clock(event.at)}`), el("span", {}, event.text)))) : el("p", { class: "muted" }, ticket.status === "merged" ? "No sensor has reported on this project since the merge." : "After the merge, the live check, the error tracker and the uptime check watch the running app.")) : null,
       ticket.timeline.length ? [el("h3", { class: "plain" }, "Every step, in order"), el("ol", { class: "timeline" }, ticket.timeline.map((event) => el("li", {}, el("time", {}, `${day(event.at)} ${clock(event.at)}`), el("span", {}, event.text))))] : null,
@@ -364,15 +442,6 @@ function closeTicket() {
   document.getElementById("sheet").classList.remove("open");
 }
 
-async function retryTicket(app, id) {
-  try {
-    await call(`/api/apps/${encodeURIComponent(app)}/tickets/${encodeURIComponent(id)}/retry`, {});
-    closeTicket();
-    await refresh();
-  } catch (error) {
-    alert(error.message);
-  }
-}
 
 function openNew() {
   const select = document.getElementById("new-app");
@@ -394,6 +463,7 @@ async function refresh() {
     view.tickets = lists.flat();
     renderProjects(); renderNow(); renderRows();
     if (view.open && view.tickets.some((ticket) => ticket.id === view.open.id && ticket.status === "building")) openTicket(view.open.app, view.open.id);
+    else refreshPreview();
   } catch (error) {
     document.getElementById("clock").textContent = error.message;
   }

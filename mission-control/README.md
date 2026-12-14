@@ -46,11 +46,41 @@ That keeps the web page away from git, and means a ticket can be filed while a b
 
 GitHub issue intake ([intake/](../intake/README.md)) still exists and stays off unless `ACHENTIC_GITHUB_REPO` is set. Use one or both.
 
-## The one button that changes something
+## Your call: merge, send back or reject
 
-"Put it back in the queue" on a blocked ticket. It does what `orchestrator.mjs retry` does: the old branch is kept as `stale/…` and the ticket is queued again. Refused while the orchestrator is working on that project.
+A ticket that is ready to merge (verdict PASS or PASS+NOTES) or blocked waits for you. Its page opens with a box holding the verdict and its notes (or why it stopped), a live preview of the ticket's branch, a note field and three buttons:
 
-There is no merge, push, deploy or "run now" button.
+| Button | What the orchestrator does |
+|---|---|
+| Approve and merge (Merge anyway, if blocked) | Merges `agent/<ID>` into the base branch with `--no-ff`, on this machine. Runs `npm ci` if the lock file changed, the gates, and the browser drive if the app has one. If any fails, or the merge conflicts, the merge is undone and the ticket shows as blocked with the reason. Your note goes into the verdict file. Merging a blocked ticket writes a verdict file saying it went in without a pass (`VERDICT: OVERRIDE`) |
+| Send back to the builder | Your note is added to the ticket under "Notes from your review" and committed; the old branch is kept as `stale/…`; the ticket is queued again and the builder reads the note |
+| Reject | The ticket moves to `tickets/rejected/` with your note; its branch is kept as `stale/…`; it never runs again |
+
+The page never runs git. It writes your choice to `~/.achentic/<app>/decisions/<ID>.json`. If the orchestrator is idle, mission control starts `orchestrator.mjs decide` straight away; if it is building, the choice is applied at the start of its next run. Until then you can change your mind. The orchestrator uses the base branch and gate command of its last run, so the decision lands where the run would have.
+
+Nothing is pushed. There is no push, deploy or "run now" button. To have plain PASS verdicts merged without asking, set `ACHENTIC_AUTO_MERGE=1` for the orchestrator; PASS+NOTES and blocked tickets still wait for you.
+
+## Previews
+
+"Start a live preview of this ticket" runs the ticket's branch so you can click through it before deciding. One preview per project at a time; starting another replaces it.
+
+Set it up once per project in `~/.achentic/<app>/preview.json`:
+
+```json
+{ "command": "sh scripts/preview.sh", "port": 3012, "url": "https://mac-mini.tail6a33d8.ts.net:8444" }
+```
+
+| Field | Meaning |
+|---|---|
+| `command` | Builds and starts the app, run by `sh -c` in a separate checkout of the branch (`~/.achentic/<app>/preview-tree`, a detached git worktree, so the orchestrator's checkout is untouched). It gets `PORT`, `HOST=127.0.0.1`, `PREVIEW_TICKET` and `PREVIEW_BRANCH`. Build and start are the app's business, so keep them in a script in the app repository. It must never point at live data; copy it |
+| `port` | Where the command listens. Mission control checks it to say when the preview answers |
+| `url` | The link shown on the page, for example the tailnet address that `tailscale serve --bg --https=8444 http://127.0.0.1:3012` gives |
+
+Output goes to `~/.achentic/<app>/preview.log`, shown on the page while the preview starts.
+
+## The retry endpoint
+
+`POST /api/apps/<app>/tickets/<ID>/retry` still does what `orchestrator.mjs retry` does, refused while the orchestrator is working on that project. The page uses "Send back" instead.
 
 ## Reaching it from anywhere, safely
 
