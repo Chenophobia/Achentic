@@ -2,6 +2,8 @@
 
 Written for Claude Code to follow when someone opens this repository and says "set this machine up". A person can follow it too. Each step says who does it: **Claude** runs the command, **You** means the person has to, because it needs a password, a browser login or `sudo`.
 
+On a Windows PC, start with [WINDOWS.md](WINDOWS.md): Achentic runs there inside WSL 2, and that page gets it to step 1 below.
+
 Two levels. Stop after level 1 on a laptop. Go on to level 2 on the machine that should run unattended.
 
 ## Level 1: this Mac can run the loop by hand

@@ -417,3 +417,14 @@ Not checked: how it looks in PowerPoint itself; LibreOffice is not installed, so
 Also untested: the GitHub-issues poller sketch and gate script in [03-setup-runbook.md](03-setup-runbook.md). The CLI flags in them (`--permission-mode auto`, `--permission-prompts none`, `--max-turns`, `--bare`, `--max-budget-usd`) come from the docs as reported by researchers; confirm against `claude --help` on your install.
 
 The reconciliation of pstack with Pocock's skills is this project's own judgment. Neither author mentions the other.
+
+## Windows through WSL 2 — 2026-12-16
+
+`setup/doctor.sh` now knows Linux: it names the distribution, gives apt fixes instead of Homebrew, looks for Chrome at `/usr/bin/google-chrome`, requires `bubblewrap` and `socat` (without them `ACHENTIC_SANDBOX=1` fails every run) and `lsof`, `pgrep`, `curl`, warns on WSL 1 or a checkout under `/mnt/`, and refuses to run in Git Bash. `setup/WINDOWS.md` is the path for a Windows PC. `.gitattributes` keeps the shell scripts on LF line endings when cloned with Windows git.
+
+| Run | Result |
+|---|---|
+| `sh setup/doctor.sh` on Ubuntu 24.04, x86_64, not WSL | Prints the Linux checks; reports the missing login and missing `bubblewrap`/`socat` with apt fixes |
+| `node --test` over all four test folders | 35 pass. No orchestrator, sensor or mission control code changed |
+
+Not proven: anything on Windows or WSL. The WSL branch of the doctor, the Git Bash refusal, the sandbox under WSL 2 and every Unreal and Blender command in `setup/WINDOWS.md` have not been run. The doctor on macOS was not rerun after the change.

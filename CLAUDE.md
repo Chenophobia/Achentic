@@ -6,7 +6,7 @@ Map: [README.md](README.md). How it works: [docs/00-crash-course.md](docs/00-cra
 
 ## When asked to set up this machine
 
-Follow [setup/SETUP.md](setup/SETUP.md) from the top. Start by running `sh setup/doctor.sh` and reading its output; it tells you what is missing. Do not skip ahead.
+Follow [setup/SETUP.md](setup/SETUP.md) from the top. Start by running `sh setup/doctor.sh` and reading its output; it tells you what is missing. Do not skip ahead. On Windows, [setup/WINDOWS.md](setup/WINDOWS.md) comes first.
 
 ## When asked to start a new project
 
