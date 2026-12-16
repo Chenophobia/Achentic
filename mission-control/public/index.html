@@ -53,8 +53,7 @@
 
   .legend { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; margin-top: 0.5rem; font-size: 0.82rem; color: var(--muted); }
   .legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
-  .legend svg { width: 1.1rem; height: 1.32rem; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: 0.9rem; margin-top: 0.6rem; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: 0.9rem; margin-top: 0.6rem; }
   .card { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; background: var(--panel); border: 1px solid var(--line); padding: 0.8rem 0.9rem 0.7rem; text-align: left; color: inherit; }
   .card:hover { background: #f4f6f8; }
   .card.building { border-color: var(--run); box-shadow: 0 0 0 1px var(--run); }
@@ -62,27 +61,22 @@
   .card .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card .meta { display: flex; justify-content: space-between; gap: 0.6rem; font-size: 0.82rem; color: var(--muted); }
   .card .doing { font-size: 0.82rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.2rem; }
-  .room { display: flex; align-items: flex-end; gap: 0.3rem; height: 5.4rem; padding: 0 0.5rem; overflow: hidden; background: #eef2f5; border-bottom: 4px solid #b9c3cc; }
-  .card.building .room { background: #fff6e0; border-bottom-color: #d9b25c; }
-  .room .empty { align-self: center; font-size: 0.82rem; color: var(--muted); }
-  .person { display: flex; flex-direction: column; align-items: center; flex: none; width: 3.7rem; }
-  .person svg { width: 2.5rem; height: 3rem; }
-  .person .tag { font-size: 0.68rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
-  .person.working svg { animation: bob 0.9s steps(2) infinite; }
-  .person.enter { animation: walk-in 1s steps(8); }
-  .person.exit { animation: walk-out 1s steps(8) forwards; }
-  .more { align-self: center; font-size: 0.82rem; font-weight: 600; }
-  .bench { display: flex; align-items: flex-end; margin-left: auto; opacity: 0.5; }
-  .bench svg { width: 1.15rem; height: 1.38rem; margin-left: -0.15rem; }
-  @keyframes bob { 50% { transform: translateY(-3px); } }
-  @keyframes walk-in { from { transform: translateX(-6rem); opacity: 0; } }
-  @keyframes walk-out { to { transform: translateX(8rem); opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .person.working svg, .person.enter, .person.exit { animation: none; } .person.exit { display: none; } }
+  .room { position: relative; line-height: 0; background: #14121f; border: 2px solid #14121f; }
+  .room canvas { display: block; width: 100%; aspect-ratio: 2 / 1; image-rendering: pixelated; }
+  .room span { position: absolute; line-height: 1.3; font-size: 0.7rem; font-weight: 600; color: #f4f4f4; background: rgba(20, 18, 31, 0.78); padding: 0.1rem 0.4rem; }
+  .room .where { left: 0; top: 0; }
+  .room .count { right: 0; top: 0; }
+  .room .count .pulse { position: static; padding: 0; width: 0.45rem; height: 0.45rem; margin-right: 0.3rem; }
+  .room .more { right: 0; bottom: 0; }
+  .cast { display: flex; flex-wrap: wrap; gap: 0.15rem 0.7rem; font-size: 0.78rem; font-weight: 600; }
+  .cast span { display: inline-flex; align-items: center; gap: 0.25rem; }
+  canvas.face { width: 20px; height: 26px; image-rendering: pixelated; flex: none; }
+  .legend canvas.face { width: 20px; height: 26px; }
   .crew { list-style: none; margin: 0 0 1rem; padding: 0; }
-  .crew li { display: grid; grid-template-columns: 1.6rem 6.2rem 1fr; gap: 0.6rem; align-items: center; padding: 0.3rem 0; border-top: 1px solid var(--line); }
+  .crew li { display: grid; grid-template-columns: 30px 6.2rem 1fr; gap: 0.6rem; align-items: center; padding: 0.3rem 0; border-top: 1px solid var(--line); }
   .crew li.left { color: var(--muted); }
-  .crew svg { width: 1.5rem; height: 1.8rem; }
-  .crew li.left svg { opacity: 0.55; }
+  .crew canvas.face { width: 30px; height: 39px; }
+  .crew li.left canvas { opacity: 0.55; }
 
   .track { display: flex; align-items: center; }
   .track i { width: 0.72rem; height: 0.72rem; border-radius: 50%; border: 2px solid var(--line); background: var(--panel); flex: none; }
@@ -353,46 +347,25 @@ function renderNow() {
 }
 
 const ROLES = { dev: "Development", research: "Research", design: "Design", frontend: "Front end", backend: "Back end", qa: "QA", review: "Review" };
-const BODY = ["..hhhhhh..", ".hhhhhhhh.", ".hssssssh.", ".sesssses.", ".ssssssss.", "..ssssss..", ".cccccccc.", "cccccccccc", "sccccccccs", ".cccccccc.", "..dd..dd..", "..dd..dd.."];
-const SKIN = { s: "#f2c9a0", e: "#15202b", d: "#34414e", m: "#a9b4be", g: "#1e8a4f" };
-const LOOKS = {
-  dev: { c: "#d99000", h: "#3b2a1a", a: "#15202b", rows: { 2: "ahssssssha", 3: "asessssesa" } },
-  research: { c: "#2f6fb0", h: "#6b4a2b", a: "#15202b", rows: { 3: ".aeassaea." } },
-  design: { c: "#7a3fa0", h: "#2b2b2b", a: "#c2382e", rows: { 0: "...aaaaa..", 1: ".aaaaaaaa." } },
-  frontend: { c: "#d6457f", h: "#8a5a2b", a: "#d6457f", rows: { 0: "..aaaaaa..", 1: ".aaaaaaaaa" } },
-  backend: { c: "#1f8a8a", h: "#14525e", a: "#14525e", rows: {} },
-  qa: { c: "#1e8a4f", h: "#3b2a1a", a: "#e0b400", rows: { 0: "..aaaaaa..", 1: "aaaaaaaaaa" } },
-  review: { c: "#15202b", h: "#c9ced4", a: "#c9ced4", rows: { 2: "hhsssssshh", 3: "hsessssesh" } },
-  robot: { c: "#7c8894", h: "#a9b4be", a: "#c2382e", rows: { 0: "....aa....", 1: "..mmmmmm..", 2: ".mmmmmmmm.", 3: ".mgmmmmgm.", 4: ".mmmmmmmm.", 5: "..mmmmmm..", 8: "mccccccccm" } },
-};
-const SVG = "http://www.w3.org/2000/svg";
+const CALM = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const scenes = new Map();
+const built = new Map();
+let art = null;
+let lastPaint = 0;
+let paints = 0;
+
+function blit(canvas, buf) {
+  canvas.getContext("2d").putImageData(new ImageData(buf.data, buf.w, buf.h), 0, 0);
+}
 
 function sprite(member) {
-  const look = LOOKS[member.auto ? "robot" : member.role] ?? LOOKS.dev;
-  const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 10 12");
-  svg.setAttribute("shape-rendering", "crispEdges");
-  svg.setAttribute("aria-hidden", "true");
-  BODY.forEach((line, y) => [...(look.rows[y] ?? line)].forEach((cell, x) => {
-    const fill = look[cell] ?? SKIN[cell];
-    if (!fill) return;
-    const dot = document.createElementNS(SVG, "rect");
-    for (const [key, value] of Object.entries({ x, y, width: 1, height: 1, fill })) dot.setAttribute(key, value);
-    svg.append(dot);
-  }));
-  return svg;
+  const canvas = el("canvas", { class: "face", width: 20, height: 26, "aria-hidden": "true" });
+  if (art) blit(canvas, art.portrait(member, 600));
+  return canvas;
 }
 
 function roleWord(member) {
   return member.auto ? `${ROLES[member.role]} check` : ROLES[member.role] ?? "Development";
-}
-
-function hint(member) {
-  return [roleWord(member), member.name, member.kind && member.kind !== member.name ? `(${member.kind})` : "", member.task ?? ""].filter(Boolean).join(" · ");
-}
-
-function person(member, motion) {
-  return el("div", { class: `person ${member.state} ${motion}`, title: hint(member) }, sprite(member), el("span", { class: "tag" }, member.role === "dev" ? "Dev" : ROLES[member.role]));
 }
 
 function roster(crew) {
@@ -410,30 +383,48 @@ function doing(ticket, working, left) {
   return ticket.status === "queued" || ticket.status === "waiting" ? "Nobody has started on this yet" : "No record of who worked on this";
 }
 
-const ROOM_SEATS = 4;
-const before = new Map();
-const built = new Map();
-
-function room(ticket, working, left) {
+function room(ticket, working) {
   const key = `${ticket.app}/${ticket.id}`;
-  const earlier = before.get(key);
-  const here = new Set(working.map((member) => member.key));
-  const gone = earlier ? [...earlier.values()].filter((member) => !here.has(member.key)).slice(0, 2) : [];
-  before.set(key, new Map(working.map((member) => [member.key, member])));
-  const leaving = gone.map((member) => {
-    const node = person({ ...member, state: "left" }, "exit");
-    node.addEventListener("animationend", () => node.remove());
-    return node;
-  });
-  const seated = working.slice(0, ROOM_SEATS);
-  return el("div", { class: "room" },
-    seated.map((member) => person(member, earlier && !earlier.has(member.key) ? "enter" : "")),
-    working.length > ROOM_SEATS ? el("span", { class: "more" }, `+${working.length - ROOM_SEATS}`) : null,
-    leaving,
-    working.length === 0 && leaving.length === 0 && left.length === 0 ? el("span", { class: "empty" }, "Empty room") : null,
-    left.length > 0 ? el("div", { class: "bench", title: `Came and went: ${roster(left)}` }, left.slice(0, 8).map(sprite)) : null,
+  if (!scenes.has(key)) scenes.set(key, { canvas: el("canvas", { width: 160, height: 80, "aria-hidden": "true" }), scene: null, extra: 0, fresh: true });
+  const entry = scenes.get(key);
+  let name = "";
+  if (art) {
+    entry.scene ??= art.createScene();
+    const chosen = art.roomFor(ticket);
+    entry.extra = entry.scene.update(chosen.room, chosen.state, working, performance.now());
+    entry.fresh = true;
+    name = chosen.room.title;
+  }
+  return el("div", { class: "room" }, entry.canvas,
+    name ? el("span", { class: "where" }, name) : null,
+    working.length > 0 ? el("span", { class: "count" }, el("span", { class: "pulse" }), `${working.length} at work`) : null,
+    entry.extra > 0 ? el("span", { class: "more" }, `+${entry.extra} more`) : null,
   );
 }
+
+function paint(now) {
+  requestAnimationFrame(paint);
+  if (now - lastPaint < 105) return;
+  lastPaint = now;
+  paints += 1;
+  for (const entry of scenes.values()) {
+    if (!entry.scene?.room || !entry.canvas.isConnected) continue;
+    const box = entry.canvas.getBoundingClientRect();
+    if (box.bottom < 0 || box.top > window.innerHeight || box.width === 0) continue;
+    if (!entry.fresh && (CALM || (entry.scene.cast.length === 0 && paints % 2 === 1))) continue;
+    blit(entry.canvas, entry.scene.draw(CALM ? now + 5000 : now));
+    entry.fresh = false;
+  }
+}
+
+Promise.all([import("/art/scene.mjs"), import("/art/rooms/index.mjs")]).then(([scene, rooms]) => {
+  art = { ...scene, ...rooms };
+  built.clear();
+  document.getElementById("legend").replaceChildren();
+  renderRows();
+  if (view.open) openTicket(view.open.app, view.open.id);
+  requestAnimationFrame(paint);
+});
 
 function card(ticket) {
   const crew = ticket.crew ?? [];
@@ -442,7 +433,8 @@ function card(ticket) {
   const says = working.length > 0 ? `${working.length} working now: ${roster(working)}` : doing(ticket, working, left);
   return el("button", { class: `card ${ticket.status}`, "aria-label": `${label(ticket)} ${ticket.title}. ${phaseWord(ticket)}. ${says}`, onclick: () => openTicket(ticket.app, ticket.id) },
     el("div", { style: "min-width:0" }, el("div", { class: "title" }, el("span", { class: "id key" }, label(ticket)), ticket.title), view.app ? null : el("div", { class: "muted small" }, ticket.app)),
-    room(ticket, working, left),
+    room(ticket, working),
+    working.length > 0 ? el("div", { class: "cast" }, working.map((member) => el("span", { title: [member.name, member.task].filter(Boolean).join(" · ") }, sprite(member), roleWord(member)))) : null,
     el("div", { class: "doing" }, doing(ticket, working, left)),
     el("div", {}, track(ticket), el("div", { class: `word ${ticket.status}` }, phaseWord(ticket), ticket.status === "blocked" && ticket.reason ? `: ${ticket.reason.slice(0, 50)}` : "")),
     el("div", { class: "meta" }, el("span", {}, ticket.updatedAt ? `${day(ticket.updatedAt)} ${clock(ticket.updatedAt)}` : ""), el("span", {}, ticket.cost ? money(ticket.cost) : "")),
@@ -471,9 +463,11 @@ function renderRows() {
     rows.replaceChildren(el("p", { class: "idle", style: "padding:1rem" }, "No tickets yet. Queue the first one with New ticket."));
     return;
   }
+  const shown = new Set(list.map((ticket) => `${ticket.app}/${ticket.id}`));
+  for (const key of scenes.keys()) if (!shown.has(key)) { scenes.delete(key); built.delete(key); }
   place(rows, list.map((ticket) => {
     const key = `${ticket.app}/${ticket.id}`;
-    const mark = JSON.stringify([ticket, view.app]);
+    const mark = JSON.stringify([ticket, view.app, art !== null]);
     if (built.get(key)?.mark !== mark) built.set(key, { mark, node: card(ticket) });
     return built.get(key).node;
   }));

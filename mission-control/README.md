@@ -26,7 +26,26 @@ The page refreshes every five seconds.
 
 ## Who is on a ticket
 
-Each ticket is a card with a room. An agent working on the ticket stands in the room as a small pixel figure with its role under it; it walks in when it starts and walks out when it has reported back. Agents that came and went sit small and faded at the right. Opening the ticket lists every one of them with its task, model and time.
+Each ticket is a card with an animated pixel art room. An agent working on the ticket walks in through the door, sits at a desk or stands at its spot and works, and walks out when it has reported back. Under the room the card names who is in it, by role. Opening the ticket lists everyone who came and went, with task, model and time.
+
+The room follows what is happening to the ticket:
+
+| Ticket | Room |
+|---|---|
+| New idea, waiting for a number | Planning room |
+| Queued | Lobby, at night |
+| Building, before the design note exists, or mostly design helpers | Design studio |
+| Building, mostly research helpers | Library |
+| Building | Dev floor |
+| Gates or browser check running | Test lab, with the robot |
+| Verifier judging | Review chamber |
+| Ready to merge | Launch bay, rocket on the pad |
+| Merged in the last day | Launch bay, rocket lifting off |
+| Merged earlier | Server room |
+| Blocked | Incident room |
+| Done earlier, rejected | Lounge |
+
+The art is drawn by code, with no image files: `public/art/core.mjs` (palette and pixel drawing), `people.mjs` (the eight characters and their poses), `kit.mjs` (shared furniture), `rooms/*.mjs` (one file per room), `scene.mjs` (who stands where, walking in and out). The server serves these files at `/art/`. Rooms off screen are not drawn, empty rooms are drawn at half speed, and with "reduce motion" set each room is drawn once per change.
 
 There are two real agents per ticket, the builder and the verifier, plus the helper agents the builder starts and the two automatic checks (gates, browser check). Nothing declares a role, so `lib/crew.mjs` works it out:
 

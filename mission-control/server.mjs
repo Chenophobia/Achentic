@@ -16,6 +16,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const BODY_LIMIT = 20_000;
 const REPORT_LIMIT = 400_000;
 const MACHINE_NAME = /^[\w.-]{1,60}$/;
+const ART = /^\/art\/(rooms\/)?[a-z]+\.mjs$/;
 const FIELDS = ["title", "goal", "doneCheck", "proof", "known"];
 
 function send(res, status, body, type = "application/json") {
@@ -166,6 +167,7 @@ export function createMissionControl(config) {
       const path = new URL(req.url ?? "/", "http://localhost").pathname;
       if (req.method === "POST" && path === "/login" && config.token) return await login(config, req, res);
       if (path === "/") return send(res, 200, page(), "text/html");
+      if (ART.test(path)) return existsSync(join(here, "public", path)) ? send(res, 200, readFileSync(join(here, "public", path), "utf8"), "text/javascript") : send(res, 404, { error: "Nothing here." });
       if (!path.startsWith("/api/")) return send(res, 404, { error: "Nothing here." });
       if (config.token && !same(cookie(req, "mc"), config.token) && !same(bearer(req), config.token)) return send(res, 401, { error: "Sign in first." });
       return await api(config, machines, req, res, path);
