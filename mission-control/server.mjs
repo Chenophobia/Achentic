@@ -8,11 +8,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
 import { fileIdea, listApps, overview, ticket, tickets } from "./lib/data.mjs";
+import { createMachines } from "./lib/machines.mjs";
 import { monitoring } from "./lib/monitoring.mjs";
 import { startPreview, stopPreview } from "./lib/preview.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BODY_LIMIT = 20_000;
+const REPORT_LIMIT = 400_000;
+const MACHINE_NAME = /^[\w.-]{1,60}$/;
 const FIELDS = ["title", "goal", "doneCheck", "proof", "known"];
 
 function send(res, status, body, type = "application/json") {
@@ -21,12 +24,12 @@ function send(res, status, body, type = "application/json") {
   res.end(text);
 }
 
-function readBody(req) {
+function readBody(req, limit = BODY_LIMIT) {
   return new Promise((resolve, reject) => {
     let text = "";
     req.on("data", (chunk) => {
       text += chunk;
-      if (text.length > BODY_LIMIT) reject(new Error("too large"));
+      if (text.length > limit) reject(new Error("too large"));
     });
     req.on("end", () => {
       try {
@@ -47,6 +50,10 @@ function same(a, b) {
 function cookie(req, name) {
   const found = String(req.headers.cookie ?? "").split(";").map((part) => part.trim().split("=")).find(([key]) => key === name);
   return found ? decodeURIComponent(found[1] ?? "") : "";
+}
+
+function bearer(req) {
+  return String(req.headers.authorization ?? "").replace(/^Bearer /, "");
 }
 
 function sameOrigin(req) {
@@ -125,8 +132,17 @@ async function get(config, res, app, parts) {
   return send(res, 404, { error: "Nothing here." });
 }
 
-async function api(config, req, res, path) {
+async function machineReport(machines, req, res, name) {
+  if (!MACHINE_NAME.test(name)) return send(res, 400, { error: "Bad name." });
+  if (!sameOrigin(req) || !String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 403, { error: "This request did not come from a reporter." });
+  if (!machines.record(name, await readBody(req, REPORT_LIMIT))) return send(res, 429, { error: "Too many machines report here already." });
+  return send(res, 202, { ok: true });
+}
+
+async function api(config, machines, req, res, path) {
   if (path === "/api/overview") return send(res, 200, overview(config.home, config.claudeHome));
+  if (path === "/api/machines" && req.method === "GET") return send(res, 200, machines.list());
+  if (path.startsWith("/api/machines/") && req.method === "POST") return machineReport(machines, req, res, decodeURIComponent(path.slice("/api/machines/".length)));
   const [, , kind, name, ...parts] = path.split("/").map(decodeURIComponent);
   const app = kind === "apps" ? listApps(config.home).find((item) => item.name === name) : undefined;
   if (app === undefined) return send(res, 404, { error: "No such project." });
@@ -144,14 +160,15 @@ async function login(config, req, res) {
 
 export function createMissionControl(config) {
   const page = () => readFileSync(join(here, "public/index.html"), "utf8");
+  const machines = createMachines();
   return createServer(async (req, res) => {
     try {
       const path = new URL(req.url ?? "/", "http://localhost").pathname;
       if (req.method === "POST" && path === "/login" && config.token) return await login(config, req, res);
       if (path === "/") return send(res, 200, page(), "text/html");
       if (!path.startsWith("/api/")) return send(res, 404, { error: "Nothing here." });
-      if (config.token && !same(cookie(req, "mc"), config.token)) return send(res, 401, { error: "Sign in first." });
-      return await api(config, req, res, path);
+      if (config.token && !same(cookie(req, "mc"), config.token) && !same(bearer(req), config.token)) return send(res, 401, { error: "Sign in first." });
+      return await api(config, machines, req, res, path);
     } catch (error) {
       if (!res.headersSent) send(res, 400, { error: error.message });
     }
