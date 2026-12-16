@@ -1,33 +1,44 @@
 #!/usr/bin/env node
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { beat } from "./lib/heartbeat.mjs";
 import { queue, runOnce } from "./lib/pipeline.mjs";
-import { git } from "./lib/proc.mjs";
+import { applyDecisions, sendBack } from "./lib/decisions.mjs";
 import { openState } from "./lib/state.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
 
 const MINUTE = 60_000;
-const USAGE = `usage: orchestrator.mjs <run|status|retry <ticket-id>> --repo <path>`;
+const USAGE = `usage: orchestrator.mjs <run|status|decide|retry <ticket-id>> --repo <path>`;
 
 function number(name, fallback) {
   const value = Number(process.env[name]);
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
+function remembered(home) {
+  try {
+    return JSON.parse(readFileSync(join(home, "orchestrator.json"), "utf8"));
+  } catch {
+    return {};
+  }
+}
+
 function configFor(repo) {
   const env = process.env;
+  const home = join(env.ACHENTIC_HOME ?? join(homedir(), ".achentic"), basename(repo));
+  const last = remembered(home);
   return {
     repo,
-    home: join(env.ACHENTIC_HOME ?? join(homedir(), ".achentic"), basename(repo)),
-    base: env.ACHENTIC_BASE ?? "main",
-    gates: env.ACHENTIC_GATES ?? "sh scripts/gates.sh",
+    home,
+    base: env.ACHENTIC_BASE ?? last.base ?? "main",
+    gates: env.ACHENTIC_GATES ?? last.gates ?? "sh scripts/gates.sh",
     claudeBin: env.ACHENTIC_CLAUDE_BIN ?? "claude",
     builderModel: env.ACHENTIC_BUILDER_MODEL ?? "sonnet",
     verifierModel: env.ACHENTIC_VERIFIER_MODEL ?? "opus",
     discordUrl: env.ACHENTIC_DISCORD_WEBHOOK_URL,
     sandbox: env.ACHENTIC_SANDBOX === "1",
+    autoMerge: env.ACHENTIC_AUTO_MERGE === "1",
     dailyCap: number("ACHENTIC_DAILY_CAP", 3),
     buildMaxUsd: number("ACHENTIC_BUILD_MAX_USD", 25),
     verdictMaxUsd: number("ACHENTIC_VERDICT_MAX_USD", 8),
@@ -43,22 +54,25 @@ function status(config, state) {
   console.log(`started today: ${state.startedToday()} of ${config.dailyCap}`);
   console.log(`ready: ${queue(config, state).join(", ") || "none"}`);
   for (const [id, entry] of Object.entries(state.tickets)) {
-    const detail = entry.status === "review" ? entry.verdict : entry.reason.split("\n")[0];
+    const detail = entry.reason ? entry.reason.split("\n")[0] : (entry.verdict ?? "");
     const merged = entry.status === "review" && isJudged(config.repo, id);
     console.log(`${id}: ${merged ? "merged" : entry.status} on ${entry.branch} — ${detail}`);
   }
 }
 
 function retry(config, state, id) {
-  const entry = state.tickets[id];
-  if (entry === undefined) throw new Error(`no record of ticket ${id}`);
-  if (git(config.repo, "branch", "--list", entry.branch) !== "") {
-    const stale = `stale/${id}-${Date.now()}`;
-    git(config.repo, "branch", "-m", entry.branch, stale);
-    console.log(`kept the old attempt as ${stale}`);
-  }
-  state.forgetTicket(id);
+  const stale = sendBack(config, state, id);
+  if (stale) console.log(`kept the old attempt as ${stale}`);
   console.log(`${id} is back in the queue`);
+}
+
+async function decide(config, state) {
+  if (!state.lock()) return console.log("the orchestrator is busy; decisions wait for its next run");
+  try {
+    console.log(`decisions applied: ${await applyDecisions(config, state)}`);
+  } finally {
+    state.unlock();
+  }
 }
 
 async function main() {
@@ -69,12 +83,14 @@ async function main() {
   const state = openState(config.home);
   writeFileSync(join(config.home, "repo"), config.repo);
   if (action === "run") {
+    writeFileSync(join(config.home, "orchestrator.json"), `${JSON.stringify({ base: config.base, gates: config.gates }, null, 2)}\n`);
     const result = await runOnce(config, state);
     state.log(`run: ${result}`);
     await beat(process.env.ACHENTIC_HEARTBEAT_URL, result);
     return;
   }
   if (action === "status") return status(config, state);
+  if (action === "decide") return decide(config, state);
   if (action === "retry" && rest[0] !== "--repo") return retry(config, state, rest[0]);
   throw new Error(USAGE);
 }

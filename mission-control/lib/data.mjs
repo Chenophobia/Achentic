@@ -2,7 +2,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { isJudged, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
+import { pending } from "../../orchestrator/lib/decisions.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
+import { previewFor } from "./preview.mjs";
 import { activity, liveAction } from "./transcript.mjs";
 
 const DAY = 864e5;
@@ -12,7 +14,7 @@ function read(file, fallback = "") {
   return existsSync(file) ? readFileSync(file, "utf8") : fallback;
 }
 
-function json(file, fallback) {
+export function json(file, fallback) {
   try {
     return JSON.parse(read(file));
   } catch {
@@ -30,7 +32,7 @@ function jsonLines(file) {
   });
 }
 
-function logLines(dir) {
+export function logLines(dir) {
   return read(join(dir, "orchestrator.log")).split("\n").filter(Boolean).map((line) => {
     const space = line.indexOf(" ");
     return { at: line.slice(0, space), text: line.slice(space + 1) };
@@ -93,6 +95,7 @@ function saved(app, id, rel) {
 function phaseOf(app, id, status, said) {
   if (status === "waiting" || status === "queued") return 0;
   if (status === "merged" || status === "done") return 5;
+  if (status === "rejected") return 0;
   if (status === "review") return 4;
   const sinceStart = said.slice(said.findLastIndex((line) => /started/.test(line.text)) + 1);
   if (sinceStart.some((line) => /branch checks stopped/.test(line.text))) return 2;
@@ -104,6 +107,7 @@ function phaseOf(app, id, status, said) {
 function statusOf(app, id, entry, place, running) {
   if (running === id) return "building";
   if (isJudged(app.repo, id)) return "merged";
+  if (entry?.status === "rejected" || place === "rejected") return "rejected";
   if (entry?.status === "review") return "review";
   if (entry?.status === "blocked") return "blocked";
   if (place === "ready") return "queued";
@@ -131,6 +135,7 @@ export function tickets(app) {
   const lines = logLines(app.dir);
   const files = ticketFiles(app.repo);
   const running = runningTicket(app, lines);
+  const decided = Object.fromEntries(pending(app.dir).map((decision) => [decision.id, decision]));
   const ids = [...new Set([...Object.keys(files), ...Object.keys(state.tickets)])].sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
   const list = ids.map((id) => {
     const entry = state.tickets[id];
@@ -149,6 +154,7 @@ export function tickets(app) {
       attempts: Math.max(0, ...mine.map((run) => run.attempt ?? 0)),
       cost: mine.reduce((total, run) => total + (run.costUsd ?? 0), 0),
       updatedAt: said.at(-1)?.at ?? entry?.updatedAt,
+      decision: decided[id],
     };
   });
   return [...inbox(app.dir), ...list];
@@ -182,7 +188,7 @@ function usedSkills(runs) {
   return runs.flatMap((run) => [...(run.activity?.skills ?? []), ...(run.activity?.subagents ?? []).flatMap((agent) => agent.skills ?? [])]);
 }
 
-export function ticket(app, claudeHome, id) {
+export async function ticket(app, claudeHome, id) {
   const waiting = inbox(app.dir).find((item) => item.id === id);
   if (waiting) return { ...waiting, timeline: [], phases: { Plan: { text: waiting.text, origin: "You, in mission control" } }, skills: skillsByPhase([]) };
   const summary = tickets(app).find((item) => item.id === id);
@@ -199,6 +205,8 @@ export function ticket(app, claudeHome, id) {
   return {
     ...summary,
     reason: full?.reason,
+    base: json(join(app.dir, "orchestrator.json"), {}).base,
+    review: summary.status === "review" || summary.status === "blocked" ? { preview: await previewFor(app, id) } : undefined,
     timeline: mentions(lines, id).map((line) => ({ at: line.at, text: line.text.replace(/^.*?: /, "") })),
     skills: skillsByPhase(usedSkills(runs)),
     phases: {
@@ -215,7 +223,7 @@ export function ticket(app, claudeHome, id) {
         verdict: verdictText,
         runs: runs.filter((run) => run.role === "verifier"),
       },
-      Deploy: { merged, branch: summary.branch, ready: summary.status === "review" },
+      Deploy: { merged, branch: summary.branch, ready: summary.status === "review", mergedBy: full?.mergedBy },
       Maintain: { sensors: merged ? lines.filter((line) => /sensor|live check|live error/i.test(line.text) && line.at > merged.at).slice(-5) : [] },
     },
   };

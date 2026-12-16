@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { createMissionControl } from "../server.mjs";
+
+let root;
+let repo;
+let dir;
+let port;
+const servers = {};
+
+function git(...args) {
+  return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+}
+
+function freePort() {
+  return new Promise((resolve) => {
+    const probe = createServer().listen(0, "127.0.0.1", () => {
+      const { port: found } = probe.address();
+      probe.close(() => resolve(found));
+    });
+  });
+}
+
+async function until(check, ms = 8000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const value = await check();
+    if (value) return value;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return undefined;
+}
+
+before(async () => {
+  root = mkdtempSync(join(tmpdir(), "mc-review-"));
+  repo = join(root, "work/notes");
+  dir = join(root, "home/notes");
+  mkdirSync(join(repo, "tickets/ready"), { recursive: true });
+  mkdirSync(join(repo, "scripts"), { recursive: true });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(repo, "scripts/gates.sh"), "test ! -e bad\n");
+  writeFileSync(join(repo, "tickets/ready/NOT-1.md"), "# Count\n");
+  writeFileSync(join(repo, "tickets/ready/NOT-2.md"), "# Later\n");
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "t");
+  git("config", "user.email", "t@localhost");
+  git("add", "-A");
+  git("commit", "-q", "-m", "init");
+  git("switch", "-q", "-c", "agent/NOT-1");
+  writeFileSync(join(repo, "feature.txt"), "x");
+  mkdirSync(join(repo, "docs/work/NOT-1/4-test"), { recursive: true });
+  writeFileSync(join(repo, "docs/work/NOT-1/4-test/verdict.md"), "Fine, one rough edge on phones.\n\nVERDICT: PASS+NOTES\n");
+  git("add", "-A");
+  git("commit", "-q", "-m", "work");
+  git("switch", "-q", "main");
+  writeFileSync(join(dir, "repo"), repo);
+  writeFileSync(join(dir, "orchestrator.json"), JSON.stringify({ base: "main", gates: "sh scripts/gates.sh" }));
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: { "NOT-1": { status: "review", branch: "agent/NOT-1", verdict: "PASS+NOTES", attempts: 1 } }, days: {} }));
+  port = await freePort();
+  writeFileSync(join(root, "serve.mjs"), 'import { createServer } from "node:http"; import { readFileSync } from "node:fs"; createServer((q, s) => s.end(`${process.env.PREVIEW_TICKET} ${readFileSync("feature.txt", "utf8")}`)).listen(Number(process.env.PORT), process.env.HOST);\n');
+  const config = { home: join(root, "home"), claudeHome: join(root, "claude"), token: "", monitoringTtlMs: 0 };
+  for (const [name, extra] of [["held", { applyDecisions: false }], ["live", {}]]) {
+    const made = createMissionControl({ ...config, ...extra });
+    await new Promise((resolve) => made.listen(0, "127.0.0.1", resolve));
+    servers[name] = { made, url: `http://127.0.0.1:${made.address().port}` };
+  }
+});
+
+after(async () => {
+  await fetch(`${servers.live.url}/api/apps/notes/preview/stop`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  for (const { made } of Object.values(servers)) made.close();
+});
+
+const post = (server, path, body, headers = {}) => fetch(`${servers[server].url}/api/apps/notes${path}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+const get = async (path) => (await fetch(`${servers.held.url}/api/apps/notes${path}`)).json();
+
+test("a ticket waiting on you can be previewed from its own branch", async () => {
+  assert.equal((await get("/tickets/NOT-1")).review.preview.configured, false);
+  writeFileSync(join(dir, "preview.json"), JSON.stringify({ command: `node ${join(root, "serve.mjs")}`, port, url: "https://preview.example" }));
+  const started = await post("live", "/tickets/NOT-1/preview", {});
+  assert.equal(started.status, 202);
+  const ready = await until(async () => (await get("/tickets/NOT-1")).review.preview.answering && (await get("/tickets/NOT-1")).review.preview);
+  assert.ok(ready, "the preview answers");
+  assert.equal(ready.url, "https://preview.example");
+  assert.equal(ready.showing, "NOT-1");
+  assert.equal(await (await fetch(`http://127.0.0.1:${port}/`)).text(), "NOT-1 x");
+  assert.equal(git("status", "--porcelain"), "", "the preview leaves the orchestrator's checkout alone");
+  assert.equal(git("branch", "--show-current"), "main");
+  assert.equal((await (await post("live", "/preview/stop", {})).json()).stopped, true);
+  assert.equal(await until(async () => !(await get("/tickets/NOT-1")).review.preview.showing), true);
+});
+
+test("a decision is only taken for a ticket waiting on you, from the page itself", async () => {
+  assert.equal((await post("held", "/tickets/NOT-2/decision", { action: "merge" })).status, 409);
+  assert.equal((await post("held", "/tickets/NOT-1/decision", { action: "push" })).status, 400);
+  assert.equal((await post("held", "/tickets/NOT-1/decision", { action: "merge" }, { origin: "https://evil.example" })).status, 403);
+  assert.equal((await post("held", "/tickets/NOT-9/decision", { action: "merge" })).status, 404);
+  const held = await post("held", "/tickets/NOT-1/decision", { action: "merge", note: "Looks right on my phone." });
+  assert.equal(held.status, 202);
+  assert.match((await held.json()).message, /next run/);
+  assert.deepEqual(readdirSync(join(dir, "decisions")), ["NOT-1.json"]);
+  const listed = (await get("/tickets")).find((item) => item.id === "NOT-1");
+  assert.equal(listed.decision.action, "merge");
+  assert.equal(listed.decision.note, "Looks right on my phone.");
+  assert.equal(git("log", "--oneline", "main").split("\n").length, 1, "the web page never touches git itself");
+  rmSync(join(dir, "decisions"), { recursive: true });
+});
+
+test("approving a ticket has the orchestrator merge it locally, with no agent and no push", async () => {
+  const sent = await post("live", "/tickets/NOT-1/decision", { action: "merge", note: "Ship it." });
+  assert.equal(sent.status, 202);
+  assert.match((await sent.json()).message, /now/);
+  const done = await until(() => readFileSync(join(dir, "orchestrator.log"), { encoding: "utf8", flag: "a+" }).includes("NOT-1: merge done"));
+  assert.ok(done, "the orchestrator reports the merge");
+  assert.equal((await get("/tickets")).find((item) => item.id === "NOT-1").status, "merged");
+  assert.equal(git("show", "main:feature.txt"), "x");
+  assert.match(git("show", "main:docs/work/NOT-1/4-test/verdict.md"), /Ship it\./);
+  assert.equal(existsSync(join(dir, "decisions/NOT-1.json")), false);
+  assert.equal(git("remote"), "");
+});

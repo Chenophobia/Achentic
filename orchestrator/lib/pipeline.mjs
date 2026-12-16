@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { build, judge } from "./agents.mjs";
+import { applyDecisions, autoMerges, merge } from "./decisions.mjs";
 import { notify } from "./notify.mjs";
 import { git, run, tail } from "./proc.mjs";
 import { commitTicket, isJudged, nextId, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
@@ -240,6 +241,7 @@ export async function runOnce(config, state) {
   }
   try {
     await drainInbox(config, state);
+    await applyDecisions(config, state);
     const [id] = queue(config, state);
     if (id === undefined) return "idle";
     const problem = preflight(config, state);
@@ -247,7 +249,11 @@ export async function runOnce(config, state) {
       state.log(`skipped: ${problem}`);
       return "skipped";
     }
-    return await handle(config, state, id);
+    const result = await handle(config, state, id);
+    if (result !== "review" || !autoMerges(config, state.tickets[id])) return result;
+    const merged = await merge(config, state, id, { by: "the orchestrator (verdict PASS, auto-merge on)" });
+    await notify(config, state, `${id}: ${merged.ok ? "merged" : "not merged"}`, merged.text);
+    return merged.ok ? "merged" : "blocked";
   } finally {
     state.unlock();
   }

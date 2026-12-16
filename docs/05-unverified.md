@@ -418,6 +418,30 @@ Also untested: the GitHub-issues poller sketch and gate script in [03-setup-runb
 
 The reconciliation of pstack with Pocock's skills is this project's own judgment. Neither author mentions the other.
 
+## Mission control Monitoring tab — 2026-12-14
+
+A Monitoring tab beside Tickets, per project: up or down and since when, uptime over 24 hours, 7 and 30 days, the last 100 checks, every bug and error with count and last seen, and the tickets each became with their phase. Settings in `~/.achentic/<app>/monitoring.json`. Uptime Kuma's compose now listens on 3011, since the Mac mini's apps use 3001.
+
+| Run | Result |
+|---|---|
+| `node --test` over all four test folders | 39 pass, including 4 new in `mission-control/test/monitoring.test.mjs` |
+| The tab, driven in headless Chromium against the test's fake Uptime Kuma and GlitchTip, desktop and phone width | All four states render (working, nothing set up, trackers not answering, settings file not JSON); a linked ticket opens its ticket page; no console errors |
+| Uptime Kuma's status-page, heartbeat and badge routes, and GlitchTip's issue fields | Read from their source (Uptime Kuma tag 2.5.12, GlitchTip backend master). Not called on a running instance |
+
+Not proven: anything against a real Uptime Kuma or GlitchTip, since neither runs anywhere yet. Whether GlitchTip's project issue list without a query includes resolved issues (the tab falls back to the sensor's own record for those). Uptime Kuma's heartbeat times are read as UTC. The "Open in GlitchTip" link uses the address in `monitoring.json`, so from another machine on the tailnet it only works if that address is reachable there. The new compose port was not started.
+
+## Deciding from mission control — 2026-12-14
+
+Tickets that are ready to merge or blocked now get a box at the top of their page: the verdict and notes, a live preview of the branch, a note, and Approve and merge / Send back / Reject. Mission control writes the choice to `~/.achentic/<app>/decisions/`; the orchestrator applies it with `decide` when idle or at the start of its next run. Merges are local, run the gates and browser drive on the base, and are undone if those fail. `ACHENTIC_AUTO_MERGE=1` merges plain PASS verdicts without asking.
+
+| Run | Result |
+|---|---|
+| `node --test` over all four test folders | 47 pass. New: 9 in `orchestrator/test/decisions.test.mjs` (merge, merge of a blocked ticket, gates failing after merge, conflict, send back with note, reject, dirty tree, auto-merge, `decide` using the last run's base branch), 3 in `mission-control/test/review.test.mjs` (preview from a worktree, refused decisions, a decision merged by a real `decide` process) |
+| The `decide` test with the base-branch fallback removed | Fails, as it should |
+| The ticket page in headless Chromium against a demo project | Ready-to-merge and blocked boxes render, the preview starts and its link appears, no console errors |
+
+Not proven: anything on the Mac mini; no real app's preview command has been run through it, and the learn-japanese app still needs a `scripts/preview.sh` that copies its data. A merge runs the browser drive, which needs Chrome on the machine. While the merge's checks run, the ticket can show as merged for a few seconds before it is undone if they fail. The preview's process keeps running if mission control restarts, until the next preview replaces it.
+
 ## Windows through WSL 2 — 2026-12-16
 
 `setup/doctor.sh` now knows Linux: it names the distribution, gives apt fixes instead of Homebrew, looks for Chrome at `/usr/bin/google-chrome`, requires `bubblewrap` and `socat` (without them `ACHENTIC_SANDBOX=1` fails every run) and `lsof`, `pgrep`, `curl`, warns on WSL 1 or a checkout under `/mnt/`, and refuses to run in Git Bash. `setup/WINDOWS.md` is the path for a Windows PC. `.gitattributes` keeps the shell scripts on LF line endings when cloned with Windows git.
@@ -425,6 +449,6 @@ The reconciliation of pstack with Pocock's skills is this project's own judgment
 | Run | Result |
 |---|---|
 | `sh setup/doctor.sh` on Ubuntu 24.04, x86_64, not WSL | Prints the Linux checks; reports the missing login and missing `bubblewrap`/`socat` with apt fixes |
-| `node --test` over all four test folders | 35 pass. No orchestrator, sensor or mission control code changed |
+| `node --test` over all four test folders | 51 pass. No orchestrator, sensor or mission control code changed |
 
 Not proven: anything on Windows or WSL. The WSL branch of the doctor, the Git Bash refusal, the sandbox under WSL 2 and every Unreal and Blender command in `setup/WINDOWS.md` have not been run. The doctor on macOS was not rerun after the change.

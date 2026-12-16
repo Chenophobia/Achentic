@@ -12,7 +12,7 @@ Needs Docker (Docker Desktop or OrbStack).
 docker compose -f sensors/uptime-kuma/compose.yml up -d
 ```
 
-Then open http://localhost:3001. It listens on the Mac mini only. To reach it from elsewhere, put it behind your Cloudflare Tunnel with Cloudflare Access in front; do not publish it bare.
+Then open http://localhost:3011. It listens on 3011, not Uptime Kuma's usual 3001, because apps on the Mac mini already use 3001. It listens on the Mac mini only. To reach it from elsewhere, put it behind your Cloudflare Tunnel with Cloudflare Access in front; do not publish it bare.
 
 Data lives in the Docker volume `achentic-uptime_uptime-kuma-data`. The image is pinned to 2.5.12; change the tag in `compose.yml` to update.
 
@@ -24,7 +24,8 @@ These steps follow Uptime Kuma's own documentation. I started the container and 
 2. Settings → Notifications → add one of type Discord with the same webhook URL as `ACHENTIC_DISCORD_WEBHOOK_URL`. Tick "apply on all existing monitors" and default enabled.
 3. One monitor per app. Type HTTP(s), the app's health address (for example `https://notes.example.com/api/health`), interval 60 seconds, retries 2. Use the public address so the tunnel is checked too.
 4. Optional second monitor per app on the local address (`http://host.docker.internal:<port>/api/health`). Public down and local up means the tunnel; both down means the app.
-5. Two monitors of type Push, one named "orchestrator" with heartbeat interval 2100 seconds (it runs every 1800), one named "live check" with 3900 seconds (it runs every 3600). Copy each push address.
+5. Status page for mission control: Status Pages → New, give it a slug (for example the app's name), add the app's monitors to it, save. Mission control's Monitoring tab reads this page's public data (state, last 100 checks, uptime) and needs no Uptime Kuma account or token. Then add `"uptime": { "url": "http://127.0.0.1:3011", "statusPage": "<slug>" }` to `~/.achentic/<app>/monitoring.json`. Anyone who can reach Uptime Kuma can read a status page, which is why it stays on 127.0.0.1.
+6. Two monitors of type Push, one named "orchestrator" with heartbeat interval 2100 seconds (it runs every 1800), one named "live check" with 3900 seconds (it runs every 3600). Copy each push address.
 
 ## Connect the heartbeats
 
