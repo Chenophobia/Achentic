@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { listApps, overview, ticket, tickets } from "../lib/data.mjs";
+
+function git(repo, ...args) {
+  return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+}
+
+function line(tool, input) {
+  return JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { role: "assistant", model: "claude-sonnet-5", content: [{ type: "tool_use", name: tool, input }] } });
+}
+
+test("tickets built at the same time all show as in progress, each with its own live action", async () => {
+  const root = mkdtempSync(join(tmpdir(), "mc-parallel-"));
+  const repo = join(root, "work/notes");
+  const dir = join(root, "home/notes");
+  const claudeHome = join(root, "claude");
+  mkdirSync(join(repo, "tickets/ready"), { recursive: true });
+  writeFileSync(join(repo, "tickets/ready/NOT-1.md"), "# One\n");
+  writeFileSync(join(repo, "tickets/ready/NOT-2.md"), "# Two\n");
+  writeFileSync(join(repo, "tickets/ready/NOT-3.md"), "# Three\n\nDepends on: NOT-1, NOT-2\n");
+  git(repo, "init", "-q", "-b", "main");
+  git(repo, "config", "user.name", "t");
+  git(repo, "config", "user.email", "t@localhost");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "init");
+  mkdirSync(join(dir, "lock"), { recursive: true });
+  mkdirSync(join(dir, "logs"), { recursive: true });
+  writeFileSync(join(dir, "lock/pid"), String(process.pid));
+  writeFileSync(join(dir, "repo"), repo);
+  const at = new Date().toISOString();
+  writeFileSync(join(dir, "orchestrator.log"), [`${at} NOT-1 One: started: Project notes`, `${at} NOT-2 Two: started: Project notes`].join("\n"));
+  for (const [id, command] of [["NOT-1", "npm test"], ["NOT-2", "npm run gates"]]) {
+    const tree = join(dir, "worktrees", id);
+    mkdirSync(tree, { recursive: true });
+    const project = join(claudeHome, "projects", tree.replace(/[^a-zA-Z0-9]/g, "-"));
+    mkdirSync(project, { recursive: true });
+    writeFileSync(join(project, `sess-${id}.jsonl`), line("Bash", { command }));
+    writeFileSync(join(dir, "logs", `${id}-builder-1.json`), JSON.stringify({ result: "ok", session_id: `sess-${id}` }));
+  }
+  writeFileSync(join(dir, "runs.jsonl"), JSON.stringify({ at, ticket: "NOT-2", role: "builder", attempt: 1, cwd: join(dir, "worktrees/NOT-2") }));
+
+  const [app] = listApps(join(root, "home"));
+  const list = tickets(app);
+  assert.deepEqual(list.map((item) => [item.id, item.status]), [["NOT-1", "building"], ["NOT-2", "building"], ["NOT-3", "queued"]]);
+  assert.deepEqual(list[2].waitsFor, ["NOT-1", "NOT-2"]);
+  const [seen] = overview(join(root, "home"), claudeHome);
+  assert.deepEqual(seen.now.map((now) => now.ticket), ["NOT-1", "NOT-2"]);
+  assert.match(seen.now[0].action.text, /npm test/);
+  assert.match(seen.now[1].action.text, /npm run gates/);
+  const detail = await ticket(app, claudeHome, "NOT-2");
+  assert.ok(detail.phases.Build.runs[0].activity);
+});

@@ -13,6 +13,8 @@
 ## Known
 <facts, links, earlier decisions. No file paths, no code, no theory of the cause.>
 
+Depends on: <ids of tickets that must be merged first, or delete this line>
+
 ## Constraints
 - Do not edit gate or CI configuration.
 - Commit locally on the branch the orchestrator checked out. Do not push.
