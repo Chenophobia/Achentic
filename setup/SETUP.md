@@ -74,7 +74,7 @@ On the unattended Mac, also clone it for the agent user and repeat level 2 steps
 | Run a job now | `sudo launchctl kickstart system/com.achentic.orchestrator.<app>` |
 | Browser evidence of the last check | `<app>/.verify-evidence/` |
 | Screenshots from a failed live check | `~/.achentic/<app>/sensor-evidence/<ticket>/` |
-| Uptime Kuma, GlitchTip | `http://localhost:3001`, `http://localhost:8000`, `docker logs <container>` |
+| Uptime Kuma, GlitchTip | `http://localhost:3011`, `http://localhost:8000`, `docker logs <container>` |
 
 When the jobs run as the agent user, `~/.achentic` means `/Users/agent/.achentic`; read it with `sudo -u agent sh setup/status.sh`.
 

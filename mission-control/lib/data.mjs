@@ -14,7 +14,7 @@ function read(file, fallback = "") {
   return existsSync(file) ? readFileSync(file, "utf8") : fallback;
 }
 
-function json(file, fallback) {
+export function json(file, fallback) {
   try {
     return JSON.parse(read(file));
   } catch {
@@ -32,7 +32,7 @@ function jsonLines(file) {
   });
 }
 
-function logLines(dir) {
+export function logLines(dir) {
   return read(join(dir, "orchestrator.log")).split("\n").filter(Boolean).map((line) => {
     const space = line.indexOf(" ");
     return { at: line.slice(0, space), text: line.slice(space + 1) };

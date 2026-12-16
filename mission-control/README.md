@@ -18,6 +18,7 @@ Then open http://localhost:4400.
 | Tickets | Every ticket of every project, by short id and title, on a line of six phases: Plan, Design, Build, Test, Deploy, Maintain. Blocked tickets show the phase and the reason |
 | A ticket | One section per phase, each with the files that phase saved and the pstack skills loaded there. Plan: the ticket and who asked. Design: the builder's design note. Build: the builder per attempt with model, duration, cost, tools, files written, commands, helper agents and what they did; its report; files changed. Test: gate output, browser output, the verifier, the verdict. Deploy: merged or waiting for you. Maintain: what the sensors said since the merge. Then every step in order with times |
 | New ticket | A form: title, goal, done-check, proof wanted, known |
+| Monitoring tab | Per project: is the app up, since when, uptime over 24 hours, 7 and 30 days, and its last 100 checks. Every bug and error the sensors know of, with how often and when it was last seen, and the tickets it became with where each stands. Click a ticket to open it |
 | Top line | Agent runs and cost today and over seven days, across all projects |
 
 The page refreshes every five seconds.
@@ -36,7 +37,28 @@ It keeps no database. It reads what already exists:
 | Skills, tools, helper agents, commands | Claude Code's own record of each run, under `~/.claude/projects/` |
 | Running now | The lock, the checked-out branch, the newest run record |
 
+| Up or down, uptime | Uptime Kuma's status page for the project, through its public status-page API |
+| Errors, counts, last seen | GlitchTip's issue list for the project |
+| Which ticket a bug became | `~/.achentic/<app>/sensor-errors.json` and `sensor-verify.json`, written by the sensors, and ticket titles (`Live error: …`, `Live check failing: …`) |
+
 So it must run as the same user as the orchestrator. On the Mac mini that is the agent user.
+
+## Monitoring
+
+The Monitoring tab works with whatever is set up and says what is missing. With no sensors at all it shows that, and the steps. When Uptime Kuma or GlitchTip does not answer, it says so and still lists the errors that already became tickets.
+
+Connect a project by writing `~/.achentic/<app>/monitoring.json`. Either half can be left out:
+
+```json
+{
+  "uptime": { "url": "http://127.0.0.1:3011", "statusPage": "<status page slug>" },
+  "errors": { "url": "http://127.0.0.1:8000", "org": "<org slug>", "project": "<project slug>" }
+}
+```
+
+The file holds no secrets. Uptime is read from an Uptime Kuma status page that holds the app's monitors (see [the uptime check](../sensors/uptime-kuma/README.md), step 5). Errors need `ACHENTIC_GLITCHTIP_TOKEN` in the environment mission control runs with, the same token the errors sensor uses.
+
+Answers are kept for 30 seconds, so the five-second refresh does not hit the trackers each time. Each request gives up after 5 seconds.
 
 ## Creating tickets
 
@@ -100,6 +122,7 @@ Built in: requests that change something must come from the page itself (same or
 | `ACHENTIC_MC_HOST` | `127.0.0.1` | Address to listen on. Change only if you know why |
 | `ACHENTIC_MC_TOKEN` | unset | Access word. Unset means anyone who reaches the page is in |
 | `ACHENTIC_HOME` | `~/.achentic` | Where the orchestrator keeps its state |
+| `ACHENTIC_GLITCHTIP_TOKEN` | unset | Lets the Monitoring tab read GlitchTip. Same token as the errors sensor |
 
 ## Keep it running on the Mac mini
 
@@ -114,6 +137,8 @@ It prints the command that starts it. The job restarts the server if it stops.
 ```sh
 node --test mission-control/test/mission-control.test.mjs
 ```
+
+Four more in `monitoring.test.mjs`, against a fake Uptime Kuma and a fake GlitchTip: uptime and history read from a status page; every error and live-check failure with its count, last seen and linked tickets, closed ones last; a project with nothing set up, or a broken settings file; trackers that do not answer and a missing token, with ticketed errors still listed.
 
 Five tests against a made-up project and run record: stations and tallies; a ticket's timeline, skills, tools, helper agents and verdict; a new ticket landing in the inbox without touching the repository; requests from another site, with the wrong content type or odd paths refused; the access word.
 
