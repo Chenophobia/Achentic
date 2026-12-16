@@ -282,6 +282,7 @@ function phaseWord(ticket) {
   if (ticket.status === "merged" || ticket.status === "done" || ticket.status === "waiting" || ticket.status === "rejected") return WORDS[ticket.status];
   if (ticket.status === "review") return "Tested, ready to merge";
   if (ticket.status === "blocked") return `Blocked in ${PHASES[ticket.phase]}`;
+  if (ticket.status === "queued" && ticket.waitsFor?.length) return `Waiting for ${ticket.waitsFor.join(", ")} to merge`;
   return ticket.status === "queued" ? "Planned, queued" : `${PHASES[ticket.phase]} in progress`;
 }
 
@@ -306,17 +307,17 @@ function renderProjects() {
 
 function renderNow() {
   const box = document.getElementById("now");
-  const busy = view.apps.filter((app) => app.now);
+  const busy = view.apps.flatMap((app) => app.now.map((now) => ({ app, now })));
   if (busy.length === 0) {
     const last = view.apps.map((app) => app.lastLine).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at))[0];
     box.replaceChildren(el("p", { class: "idle" }, view.apps.length === 0 ? "No project has run yet. Run the orchestrator once for a project and it appears here." : `Nothing is running. Last activity ${ago(last?.at)} ago.`));
     return;
   }
-  box.replaceChildren(...busy.map((app) => el("div", { class: "now" },
-    el("div", { class: "step" }, el("span", { class: "pulse" }), `${app.now.phase}: ${app.now.title}`),
-    el("div", {}, el("span", { class: "id" }, app.now.ticket), ` in ${app.name}, running for ${ago(app.now.since)}. ${app.now.step}`),
-    app.now.action ? el("div", { class: "muted" }, `Last action ${ago(app.now.action.at)} ago: ${app.now.action.tool} ${app.now.action.text}`, app.now.action.subagents ? `, ${app.now.action.subagents} helper agent(s) at work` : "") : null,
-    el("button", { class: "close", style: "float:none;margin-top:.5rem", onclick: () => openTicket(app.name, app.now.ticket) }, "Open ticket"),
+  box.replaceChildren(...busy.map(({ app, now }) => el("div", { class: "now" },
+    el("div", { class: "step" }, el("span", { class: "pulse" }), `${now.phase}: ${now.title}`),
+    el("div", {}, el("span", { class: "id" }, now.ticket), ` in ${app.name}, running for ${ago(now.since)}${app.now.length > 1 ? `, one of ${app.now.length} at once` : ""}. ${now.step}`),
+    now.action ? el("div", { class: "muted" }, `Last action ${ago(now.action.at)} ago: ${now.action.tool} ${now.action.text}`, now.action.subagents ? `, ${now.action.subagents} helper agent(s) at work` : "") : null,
+    el("button", { class: "close", style: "float:none;margin-top:.5rem", onclick: () => openTicket(app.name, now.ticket) }, "Open ticket"),
   )));
 }
 

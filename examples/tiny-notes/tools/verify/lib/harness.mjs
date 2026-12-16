@@ -96,8 +96,13 @@ async function launchChrome(cdpPort) {
   try {
     await waitForHttp(`http://127.0.0.1:${cdpPort}/json/version`, 15000);
   } catch (err) {
-    proc.kill();
-    await rm(userDataDir, { recursive: true, force: true });
+    // Wait for the slow Chrome to be gone before giving up on it. Left
+    // alive, it can still take the port, answer the retry's readiness check
+    // and then exit, which fails the flow on its first request.
+    const exited = new Promise((resolve) => proc.once("exit", resolve));
+    proc.kill("SIGKILL");
+    await Promise.race([exited, sleep(5000)]);
+    await rm(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     throw new Error(`chrome devtools on port ${cdpPort} never answered: ${err.message}${spawnError}`);
   }
   return { proc, userDataDir };

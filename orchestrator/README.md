@@ -47,6 +47,32 @@ It never pushes or deploys. It merges only when you decide so in mission control
 
 At the start of every run, before taking a ticket, it applies the decisions you made in mission control (`~/.achentic/<app>/decisions/`): merge, send back or reject. `decide` does only that and is what mission control starts when the orchestrator is idle. See [mission-control/README.md](../mission-control/README.md#your-call-merge-send-back-or-reject). A merge runs `npm ci` if the lock file changed, the gates and the browser drive on the base branch, and is undone if any fails. Each `run` saves its base branch and gate command in `~/.achentic/<app>/orchestrator.json`, which `decide` uses when the variables are not set.
 
+## Several tickets at once
+
+`ACHENTIC_PARALLEL=3` lets one run take up to three ready tickets and build them at the same time. Left unset it is 1, and everything above holds unchanged.
+
+With more than one:
+
+1. Each ticket gets its own checkout, a git worktree in `$ACHENTIC_HOME/<app>/worktrees/<ID>` on `agent/<ID>`, made from the base branch. The app repo itself stays on the base branch the whole time.
+2. `npm ci` runs in each checkout when there is a `package-lock.json` (`ACHENTIC_TREE_SETUP` replaces that command). If it fails the ticket is blocked.
+3. Each ticket gets ten ports of its own, 4510 to 4519 for the first, 4520 to 4529 for the second and so on (`ACHENTIC_PORT_BASE`). `PORT` is set to the first of them for the builder, the gates, the browser drive and the verifier, and the agents are told to stay inside their ports and never stop a process they did not start.
+4. Builder, checks, gates, browser drive and verifier run per ticket exactly as above, all tickets side by side.
+5. When all have finished they are landed one at a time, lowest number first. Without auto-merge each passing ticket is marked `review` as usual.
+6. With `ACHENTIC_AUTO_MERGE=1` and a PASS: if the base branch moved because an earlier ticket of the same run was merged, the base is merged into the ticket's branch first. A clean merge reruns the gates and the browser drive there. A conflict, or a clean merge that fails those checks, goes back to the same builder session as a finding, and the whole loop including the verifier runs again. Then the branch is merged into the base, where the gates and browser drive run once more.
+7. The checkouts are removed. Anything uncommitted in one is stashed first.
+
+The daily cap still counts every ticket started, so a run never starts more than the cap has left. All tickets share one Claude account: three at once use the weekly limit three times as fast, and may hit rate limits a single run would not.
+
+### Tickets that build on each other
+
+Tickets started together all begin from the same base, so one cannot see another's work. If a ticket needs an earlier one, say so in the ticket with a line of its own:
+
+```
+Depends on: TN-6, TN-7
+```
+
+Such a ticket stays in the queue until every ticket it names is merged into the base branch. This holds with or without `ACHENTIC_PARALLEL`. `status` lists what each waiting ticket waits for.
+
 ## Blocked at once, no retry
 
 - A change to `scripts/gates.sh`, `scripts/no-comments.sh`, `biome.json`, `tsconfig.json`, `knip.json`, `CLAUDE.md`, `.github/` or `.claude/`.
@@ -67,6 +93,9 @@ Environment variables, all optional.
 | `ACHENTIC_BASE` | `main` | Base branch |
 | `ACHENTIC_GATES` | `sh scripts/gates.sh` | Gate command |
 | `ACHENTIC_DAILY_CAP` | `3` | Tickets started per day |
+| `ACHENTIC_PARALLEL` | `1` | Tickets built at the same time. See "Several tickets at once" |
+| `ACHENTIC_PORT_BASE` | `4510` | First port handed to tickets built at the same time, ten each |
+| `ACHENTIC_TREE_SETUP` | `npm ci` when there is a lockfile | Command that prepares a ticket's checkout when building several at once |
 | `ACHENTIC_MAX_ATTEMPTS` | `3` | Builder attempts per ticket |
 | `ACHENTIC_BUILD_MAX_USD` | `25` | Runaway guard for one builder run, API-equivalent. Going over blocks the ticket |
 | `ACHENTIC_VERDICT_MAX_USD` | `8` | Same for one verifier run |
@@ -116,6 +145,8 @@ Ten tests drive the whole pipeline against a throwaway git repository with a fak
 
 ## Not done
 
+- Building several tickets at once has only run against the fake agent in the tests, never with real Claude runs on the Mac mini. Unproven there: that the plugins load in a worktree, how the sandbox treats one, and the rate limits.
+- A ticket brought up to date by a clean merge is not judged again by the verifier; only the gates and the browser drive are rerun.
 - Sandbox mode covers the agents' commands, not the gates and browser drive the orchestrator runs itself. The separate user that covers those is scripted but not yet set up.
 - Tickets come from files, not GitHub issues. It opens no pull request.
 - No sensors yet: nothing turns a production error into a ticket.
