@@ -19,6 +19,7 @@ Then open http://localhost:4400.
 | A ticket | One section per phase, each with the files that phase saved and the pstack skills loaded there. Plan: the ticket and who asked. Design: the builder's design note. Build: the builder per attempt with model, duration, cost, tools, files written, commands, helper agents and what they did; its report; files changed. Test: gate output, browser output, the verifier, the verdict. Deploy: merged or waiting for you. Maintain: what the sensors said since the merge. Then every step in order with times |
 | New ticket | A form: title, goal, done-check, proof wanted, known |
 | Monitoring tab | Per project: is the app up, since when, uptime over 24 hours, 7 and 30 days, and its last 100 checks. Every bug and error the sensors know of, with how often and when it was last seen, and the tickets it became with where each stands. Click a ticket to open it |
+| Machines tab | Claude Code sessions on your other computers, such as a desktop where you work with Claude by hand: how many are working, what each is doing, and their helper agents. See "Other machines" below |
 | Top line | Agent runs and cost today and over seven days, across all projects |
 
 The page refreshes every five seconds.
@@ -59,6 +60,30 @@ Connect a project by writing `~/.achentic/<app>/monitoring.json`. Either half ca
 The file holds no secrets. Uptime is read from an Uptime Kuma status page that holds the app's monitors (see [the uptime check](../sensors/uptime-kuma/README.md), step 5). Errors need `ACHENTIC_GLITCHTIP_TOKEN` in the environment mission control runs with, the same token the errors sensor uses.
 
 Answers are kept for 30 seconds, so the five-second refresh does not hit the trackers each time. Each request gives up after 5 seconds.
+
+## Other machines
+
+Mission control only reads this machine's files, so work you do with Claude Code on another computer is invisible to it unless that computer reports in. `reporter.mjs` does that. It is one file with no dependencies and needs Node 18 or newer; it does not need the rest of this repository.
+
+On the other computer (Windows, macOS or Linux):
+
+```sh
+node reporter.mjs http://<this machine's address>:4400
+```
+
+Every five seconds it reads Claude Code's own session records under `~/.claude/projects/` and sends a summary: for each session active in the last 30 minutes, the folder name, the opening request (first 100 characters), the model, the last tool call (first 90 characters of the command or file path), whether it is working or idle, and the same for each helper agent. Nothing else leaves that computer, and `node reporter.mjs --once` prints exactly what would be sent without sending it.
+
+The Machines tab shows each reporting computer and counts sessions and helper agents at work; the count is also on the tab itself. A computer that has not reported for 20 seconds shows as not reporting, and is dropped after a day. Reports are kept in memory only, so restarting mission control clears them until the next report.
+
+| Setting | Where | Meaning |
+|---|---|---|
+| Address | first argument, or `ACHENTIC_MC_URL` | Where mission control listens. It must listen on an address the other computer can reach: `ACHENTIC_MC_HOST=0.0.0.0`, or a Tailscale address |
+| Name | second argument, or `ACHENTIC_MACHINE` | Shown on the tab. Defaults to the computer's name |
+| Access word | `ACHENTIC_MC_TOKEN` in the reporter's environment | Needed when mission control has one. You set it; it is sent as a bearer token |
+
+"Working" is a reading of the session record, not a process check: a session counts as working while its last entry is a tool call less than 15 minutes old, a request less than 3 minutes old, or an unfinished answer. A build that runs longer than 15 minutes without output shows as idle until it returns.
+
+Without an access word, anything on the network that can reach mission control can post a report or read the tab, the same as the rest of the page. The reports travel over plain HTTP unless mission control is behind Tailscale or a tunnel.
 
 ## Creating tickets
 
