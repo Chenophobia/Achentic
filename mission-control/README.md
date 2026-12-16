@@ -26,26 +26,26 @@ The page refreshes every five seconds.
 
 ## Who is on a ticket
 
-Each ticket is a card with an animated pixel art room. An agent working on the ticket walks in through the door, sits at a desk or stands at its spot and works, and walks out when it has reported back. Under the room the card names who is in it, by role. Opening the ticket lists everyone who came and went, with task, model and time.
+Each ticket is a card with an animated pixel art cave, and the agents are miners. An agent working on the ticket walks in, swings its pickaxe at an ore boulder (the robot drills), and walks out when it has reported back. Under the cave the card names who is in it, by role. Opening the ticket lists everyone who came and went, with task, model and time.
 
-The room follows what is happening to the ticket:
+Every cave has its own mineral, and the cave follows what is happening to the ticket:
 
-| Ticket | Room |
+| Ticket | Cave |
 |---|---|
-| New idea, waiting for a number | Planning room |
-| Queued | Lobby, at night |
-| Building, before the design note exists, or mostly design helpers | Design studio |
-| Building, mostly research helpers | Library |
-| Building | Dev floor |
-| Gates or browser check running | Test lab, with the robot |
-| Verifier judging | Review chamber |
-| Ready to merge | Launch bay, rocket on the pad |
-| Merged in the last day | Launch bay, rocket lifting off |
-| Merged earlier | Server room |
-| Blocked | Incident room |
-| Done earlier, rejected | Lounge |
+| New idea, waiting for a number | Copper survey camp |
+| Queued | Coal pit entrance, at night |
+| Building, before the design note exists, or mostly design helpers | Amethyst geode |
+| Building, mostly research helpers | Sapphire grotto |
+| Building | Gold mine |
+| Gates or browser check running | Emerald assay cave, with the robot |
+| Verifier judging | Diamond vault |
+| Ready to merge | Ruby shaft, loaded cage waiting |
+| Merged in the last day | Ruby shaft, hoist hauling the rubies up |
+| Merged earlier | Silver treasury |
+| Blocked | Cave-in, with lava (obsidian) |
+| Done earlier, rejected | Opal hot spring |
 
-The art is drawn by code, with no image files: `public/art/core.mjs` (palette and pixel drawing), `people.mjs` (the eight characters and their poses), `kit.mjs` (shared furniture), `rooms/*.mjs` (one file per room), `scene.mjs` (who stands where, walking in and out). The server serves these files at `/art/`. Rooms off screen are not drawn, empty rooms are drawn at half speed, and with "reduce motion" set each room is drawn once per change.
+The art is drawn by code, with no image files: `public/art/core.mjs` (palette and pixel drawing), `people.mjs` (the eight miners and their poses), `cavekit.mjs` (rock, ore, crystals, timber, carts, lanterns), `rooms/*.mjs` (one file per cave), `scene.mjs` (who digs where, walking in and out). The server serves these files at `/art/`. Caves off screen are not drawn, empty caves are drawn at half speed, and with "reduce motion" set each cave is drawn once per change.
 
 There are two real agents per ticket, the builder and the verifier, plus the helper agents the builder starts and the two automatic checks (gates, browser check). Nothing declares a role, so `lib/crew.mjs` works it out:
 

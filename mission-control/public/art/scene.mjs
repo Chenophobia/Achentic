@@ -1,10 +1,10 @@
-import { H, P, W, box, frame } from "./core.mjs";
+import { H, P, W, box, frame, glow } from "./core.mjs";
 import { person, shadow } from "./people.mjs";
 
 export const WALK_MS = 1800;
 
-function wants(member) {
-  return member.auto || ["qa", "review", "research", "design"].includes(member.role) ? "act" : "type";
+function wants() {
+  return "mine";
 }
 
 function place(room, entry, t) {
@@ -30,6 +30,8 @@ export function compose(buf, room, cast, t, state) {
   for (const one of placed.filter((item) => item.pose !== "type").sort((a, b) => a.y - b.y)) {
     shadow(buf, one.x, one.y);
     person(buf, one.x, one.y, one.member, one.pose, t + one.x * 37, one.flip);
+    const ahead = one.pose === "walk" || one.pose === "mine" ? (one.flip ? -9 : 9) : 0;
+    glow(buf, one.x + ahead, one.y - 21, 9, P.gold, one.member.auto ? 0.08 : 0.16);
   }
 }
 
