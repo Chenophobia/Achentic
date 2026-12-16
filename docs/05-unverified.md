@@ -464,3 +464,9 @@ Mission control has a Machines tab. `mission-control/reporter.mjs`, run on anoth
 | The tab in headless Chromium, desktop and phone width, fed by the reporter from a made-up Claude folder | Empty state with the command to run, then the machine with one working session, its helper agent and one idle session; the tab reads "Machines (2 working)"; no console errors |
 
 Not proven: anything on Windows or against real session records. The made-up records follow the layout the transcript reader already relies on from the Mac mini (`<session>.jsonl`, `<session>/subagents/agent-*.jsonl` with `.meta.json`); a different Claude Code version may lay them out differently, and sessions started from the Claude desktop app are assumed, not checked, to be written to the same folder. Whether "working" matches what is really happening has only been reasoned about, not watched. The reporter was not left running for hours.
+
+## Auto-merge — 2026-12-16
+
+`.github/workflows/auto-merge.yml` turns on GitHub's auto-merge (squash) for each pull request the repository owner opens from a branch of this repository. It refuses to do so while `master` has no required status checks, because without them GitHub would merge before CI finishes.
+
+Not proven: the workflow has never run; it starts working for pull requests opened after it reaches `master`. It needs "Allow auto-merge" switched on and a ruleset on `master` requiring the five CI checks, both of which only the owner can set. A merge made this way does not start the CI run on `master` that a merge by hand does.
