@@ -80,7 +80,11 @@ async function runAddDelete({ cdp, log, baseUrl }) {
   const noteText = `verify-${Date.now()}`;
   const before = await (await fetch(`${baseUrl}/api/notes`)).json();
   const expectedBefore = `${before.length} ${before.length === 1 ? "note" : "notes"}`;
-  const countBefore = await cdp.evalExpr(`document.querySelector("#note-count").textContent`);
+  // The page fills in the count after its own fetch returns, which can be
+  // later than the load event on a slow machine, so give it time to settle.
+  const readCount = () => cdp.evalExpr(`document.querySelector("#note-count").textContent`);
+  await waitFor(async () => (await readCount()) === expectedBefore, { timeoutMs: 5000, label: "initial note count" }).catch(() => {});
+  const countBefore = await readCount();
   await log(`note count before add: "${countBefore}"`);
   if (countBefore !== expectedBefore) {
     throw new Error(`expected note count "${expectedBefore}" before add, got "${countBefore}"`);
