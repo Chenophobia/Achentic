@@ -51,6 +51,11 @@ export function titleOf(text, fallback) {
   return text.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? fallback;
 }
 
+export function dependsOn(text) {
+  const line = text.match(/^Depends on:[ \t]*(.+)$/im)?.[1] ?? "";
+  return line.split(/[\s,]+/).map((id) => id.replace(/[.;]$/, "")).filter((id) => ticketNumber(id) !== undefined);
+}
+
 export function commitTicket(repo, id, text, subject) {
   const path = join("tickets/ready", `${id}.md`);
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });

@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { beat } from "./lib/heartbeat.mjs";
-import { queue, runOnce } from "./lib/pipeline.mjs";
+import { held, queue, runOnce } from "./lib/pipeline.mjs";
 import { applyDecisions, sendBack } from "./lib/decisions.mjs";
 import { openState } from "./lib/state.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
@@ -39,6 +39,10 @@ function configFor(repo) {
     discordUrl: env.ACHENTIC_DISCORD_WEBHOOK_URL,
     sandbox: env.ACHENTIC_SANDBOX === "1",
     autoMerge: env.ACHENTIC_AUTO_MERGE === "1",
+    parallel: Math.floor(number("ACHENTIC_PARALLEL", 1)),
+    portBase: Math.floor(number("ACHENTIC_PORT_BASE", 4510)),
+    portBlock: 10,
+    treeSetup: env.ACHENTIC_TREE_SETUP,
     dailyCap: number("ACHENTIC_DAILY_CAP", 3),
     buildMaxUsd: number("ACHENTIC_BUILD_MAX_USD", 25),
     verdictMaxUsd: number("ACHENTIC_VERDICT_MAX_USD", 8),
@@ -53,6 +57,8 @@ function status(config, state) {
   console.log(`repo: ${config.repo}`);
   console.log(`started today: ${state.startedToday()} of ${config.dailyCap}`);
   console.log(`ready: ${queue(config, state).join(", ") || "none"}`);
+  console.log(`at a time: ${config.parallel}`);
+  for (const entry of held(config, state)) console.log(`${entry.id}: waiting for ${entry.on.join(", ")} to be merged`);
   for (const [id, entry] of Object.entries(state.tickets)) {
     const detail = entry.reason ? entry.reason.split("\n")[0] : (entry.verdict ?? "");
     const merged = entry.status === "review" && isJudged(config.repo, id);

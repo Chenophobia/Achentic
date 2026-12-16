@@ -53,6 +53,11 @@ export function git(repo, ...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
 }
 
+export function portEnv(config) {
+  if (config.port === undefined) return process.env;
+  return { ...process.env, PORT: String(config.port), ACHENTIC_PORT: String(config.port) };
+}
+
 export function tail(text, lines) {
   return text.trimEnd().split("\n").slice(-lines).join("\n");
 }

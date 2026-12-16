@@ -442,6 +442,18 @@ Tickets that are ready to merge or blocked now get a box at the top of their pag
 
 Not proven: anything on the Mac mini; no real app's preview command has been run through it, and the learn-japanese app still needs a `scripts/preview.sh` that copies its data. A merge runs the browser drive, which needs Chrome on the machine. While the merge's checks run, the ticket can show as merged for a few seconds before it is undone if they fail. The preview's process keeps running if mission control restarts, until the next preview replaces it.
 
+## Several tickets at once — 2026-12-16
+
+`ACHENTIC_PARALLEL` lets one orchestrator run build several ready tickets at the same time, each in its own git worktree under `~/.achentic/<app>/worktrees/` with its own block of ten ports. With auto-merge on, passing tickets are landed one at a time: the base is merged into the branch, the gates and browser drive are rerun, and a conflict or a failed recheck goes back to the same builder session. A ticket line `Depends on: <ids>` keeps it queued until those tickets are merged. Mission control shows every ticket in progress and what a queued ticket waits for. Left unset, the orchestrator runs one ticket at a time as before.
+
+| Run | Result |
+|---|---|
+| `node --test` over all four test folders | 59 pass. New: 7 in `orchestrator/test/parallel.test.mjs` (two builders proven to overlap, separate checkouts and ports, sandbox write access to the shared `.git`; catch-up and merge; conflict sent back and resolved; clean merge that breaks the gates sent back; `Depends on`; daily cap and one blocked beside one merged; failed checkout setup), 1 in `mission-control/test/parallel.test.mjs` |
+| The two new test files with `orchestrator/lib`, `sensors/lib` and `mission-control/lib` put back to master | Both fail, as they should |
+| Mission control's front page in headless Chromium with two worktrees present | Two "in progress" boxes, "one of 2 at once", "Waiting for NOT-1 to merge", no console errors |
+
+Not proven: any real Claude run. The agents were the fake one, so these are open: whether the project-scope plugins load when `claude` starts in a worktree outside the app folder; whether the sandbox lets git commit from a worktree (the shared `.git` folder is added to its write list, untested on macOS); whether agents keep to their ports, which is only an instruction plus the `PORT` variable; how `npm ci` per checkout behaves for a real app (time, disk, native modules such as better-sqlite3); rate limits with several runs on one account. A ticket brought up to date by a clean merge is not seen again by the verifier. A run killed part-way leaves its worktrees and branches; the next run reports "Branch already exists" for those tickets and `retry` clears them. The preview in mission control is still one per project.
+
 ## Windows through WSL 2 — 2026-12-16
 
 `setup/doctor.sh` now knows Linux: it names the distribution, gives apt fixes instead of Homebrew, looks for Chrome at `/usr/bin/google-chrome`, requires `bubblewrap` and `socat` (without them `ACHENTIC_SANDBOX=1` fails every run) and `lsof`, `pgrep`, `curl`, warns on WSL 1 or a checkout under `/mnt/`, and refuses to run in Git Bash. `setup/WINDOWS.md` is the path for a Windows PC. `.gitattributes` keeps the shell scripts on LF line endings when cloned with Windows git.
@@ -449,6 +461,6 @@ Not proven: anything on the Mac mini; no real app's preview command has been run
 | Run | Result |
 |---|---|
 | `sh setup/doctor.sh` on Ubuntu 24.04, x86_64, not WSL | Prints the Linux checks; reports the missing login and missing `bubblewrap`/`socat` with apt fixes |
-| `node --test` over all four test folders | 51 pass. No orchestrator, sensor or mission control code changed |
+| `node --test` over all four test folders | 59 pass. No orchestrator, sensor or mission control code changed |
 
 Not proven: anything on Windows or WSL. The WSL branch of the doctor, the Git Bash refusal, the sandbox under WSL 2 and every Unreal and Blender command in `setup/WINDOWS.md` have not been run. The doctor on macOS was not rerun after the change.

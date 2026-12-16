@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { run } from "./proc.mjs";
+import { portEnv, run } from "./proc.mjs";
 
 const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstack");
 
@@ -51,14 +51,25 @@ function userTempDir() {
   return [dir, dir.startsWith("/private") ? dir : `/private${dir}`];
 }
 
-export function sandboxSettings() {
+function sharedNote(config) {
+  if (config.port === undefined) return "";
+  const last = config.port + config.portBlock - 1;
+  return `\n\n${[
+    "Other tickets are being worked on in other checkouts on this machine at the same time.",
+    `For any server you start use only ports ${config.port} to ${last}; PORT is already set to ${config.port}.`,
+    "Never stop a process you did not start, and never free a port by killing whatever holds it.",
+    "This checkout is a git worktree: stay in it, and do not add, remove or switch worktrees.",
+  ].join(" ")}`;
+}
+
+export function sandboxSettings(writable = []) {
   return {
     sandbox: {
       enabled: true,
       failIfUnavailable: true,
       autoAllowBashIfSandboxed: true,
       allowUnsandboxedCommands: false,
-      filesystem: { denyRead: [...SECRET_DIRS, ...SECRET_FILES], allowWrite: userTempDir() },
+      filesystem: { denyRead: [...SECRET_DIRS, ...SECRET_FILES], allowWrite: [...userTempDir(), ...writable] },
       network: { allowedDomains: ["registry.npmjs.org"], allowLocalBinding: true },
     },
     permissions: {
@@ -74,7 +85,7 @@ export function sandboxSettings() {
 function settingsArgs(config) {
   if (!config.sandbox) return [];
   const file = join(config.home, "agent-settings.json");
-  writeFileSync(file, `${JSON.stringify(sandboxSettings(), null, 2)}\n`);
+  writeFileSync(file, `${JSON.stringify(sandboxSettings(config.writable), null, 2)}\n`);
   return ["--settings", file];
 }
 
@@ -141,14 +152,14 @@ function parse(outcome) {
 }
 
 async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, maxUsd }) {
-  const text = config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt;
+  const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--permission-mode", mode];
   if (resume !== undefined) args.push("--resume", resume);
   args.push("--allowedTools", ...tools);
   args.push(...settingsArgs(config), "--max-budget-usd", String(maxUsd));
   args.push("--add-dir", PSTACK_CACHE, "--output-format", "json");
   const started = Date.now();
-  const outcome = await run(config.claudeBin, args, { cwd: config.repo, timeoutMs });
+  const outcome = await run(config.claudeBin, args, { cwd: config.repo, timeoutMs, env: portEnv(config) });
   return { ...parse(outcome), wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
 }
 

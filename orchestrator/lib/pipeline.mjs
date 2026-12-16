@@ -3,8 +3,8 @@ import { basename, join } from "node:path";
 import { build, judge } from "./agents.mjs";
 import { applyDecisions, autoMerges, merge } from "./decisions.mjs";
 import { notify } from "./notify.mjs";
-import { git, run, tail } from "./proc.mjs";
-import { commitTicket, isJudged, nextId, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
+import { git, portEnv, run, tail } from "./proc.mjs";
+import { commitTicket, dependsOn, isJudged, nextId, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
 const PROTECTED = [
   "scripts/gates.sh",
@@ -57,7 +57,7 @@ function keep(state, job, name, line, outcome) {
 
 async function command(config, state, job, label, line) {
   const [bin, ...args] = line.split(" ");
-  const outcome = await run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs });
+  const outcome = await run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: portEnv(config) });
   keep(state, job, "gates", line, outcome);
   if (outcome.code === 0 && !outcome.timedOut) return ok();
   const reason = outcome.timedOut ? "timed out" : `exited ${outcome.code}`;
@@ -67,7 +67,7 @@ async function command(config, state, job, label, line) {
 async function verify(config, state, job) {
   if (!existsSync(join(config.repo, "tools/verify/drive.mjs"))) return ok();
   const line = "node tools/verify/drive.mjs all";
-  const outcome = await run("node", ["tools/verify/drive.mjs", "all"], { cwd: config.repo, timeoutMs: config.gatesTimeoutMs });
+  const outcome = await run("node", ["tools/verify/drive.mjs", "all"], { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: portEnv(config) });
   const output = outcome.stdout + outcome.stderr;
   keep(state, job, "browser", line, outcome);
   mkdirSync(join(config.repo, ".verify-evidence"), { recursive: true });
@@ -85,6 +85,7 @@ function record(state, id, role, attempt, model, result) {
     attempt,
     model,
     ok: result.ok,
+    cwd: result.cwd,
     turns: result.turns,
     durationMs: result.durationMs,
     wallMs: result.wallMs,
@@ -96,7 +97,7 @@ function record(state, id, role, attempt, model, result) {
 async function verdict(config, state, job, attempt) {
   const head = git(config.repo, "rev-parse", "HEAD");
   const result = await judge(config, job);
-  record(state, job.id, "verifier", attempt, config.verifierModel, result);
+  record(state, job.id, "verifier", attempt, config.verifierModel, { ...result, cwd: config.tree });
   if (!result.ok) return block(`Verifier run failed: ${result.error}`);
   const moved = git(config.repo, "rev-parse", "HEAD") !== head;
   if (moved || git(config.repo, "status", "--porcelain") !== "") {
@@ -118,7 +119,7 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
   const tag = `${job.label}: attempt ${attempt}`;
   await notify(config, state, `${tag} · building`);
   const result = await build(config, { ...job, feedback, session });
-  record(state, job.id, "builder", attempt, config.builderModel, result);
+  record(state, job.id, "builder", attempt, config.builderModel, { ...result, cwd: config.tree });
   if (!result.ok) return { step: block(`Builder run failed: ${result.error}`), session };
   const checks = [
     ["branch checks", () => inspect(config, job)],
@@ -135,17 +136,19 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
   return { step, session: result.session ?? session };
 }
 
-async function work(config, state, job) {
-  let feedback;
-  let session;
-  for (let attempt = 1; attempt <= config.maxAttempts; attempt += 1) {
+async function work(config, state, job, earlier = {}) {
+  let feedback = earlier.feedback;
+  let session = earlier.session;
+  const from = earlier.attempts ?? 0;
+  const last = from + config.maxAttempts;
+  for (let attempt = from + 1; attempt <= last; attempt += 1) {
     const outcome = await attemptOnce(config, state, job, attempt, feedback, session);
     session = outcome.session;
-    if (outcome.step.kind === "pass") return { ...outcome.step, attempts: attempt };
-    if (outcome.step.kind === "block") return { ...outcome.step, attempts: attempt };
+    if (outcome.step.kind === "pass") return { ...outcome.step, attempts: attempt, session };
+    if (outcome.step.kind === "block") return { ...outcome.step, attempts: attempt, session };
     feedback = outcome.step.message;
   }
-  return { kind: "block", attempts: config.maxAttempts, message: `Still failing after ${config.maxAttempts} attempts. Last finding:\n${feedback}` };
+  return { kind: "block", attempts: last, session, message: `Still failing after ${config.maxAttempts} attempts. Last finding:\n${feedback}` };
 }
 
 function close(config, state, job, result) {
@@ -170,7 +173,7 @@ function leaveBranch(config, id) {
   git(config.repo, "switch", config.base);
 }
 
-export function queue(config, state) {
+function unjudged(config, state) {
   const dir = join(config.repo, "tickets/ready");
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
@@ -181,6 +184,19 @@ export function queue(config, state) {
     .filter((id) => !isJudged(config.repo, id));
 }
 
+function unmet(config, id) {
+  const text = readFileSync(join(config.repo, "tickets/ready", `${id}.md`), "utf8");
+  return dependsOn(text).filter((other) => other !== id && !isJudged(config.repo, other));
+}
+
+export function queue(config, state) {
+  return unjudged(config, state).filter((id) => unmet(config, id).length === 0);
+}
+
+export function held(config, state) {
+  return unjudged(config, state).map((id) => ({ id, on: unmet(config, id) })).filter((entry) => entry.on.length > 0);
+}
+
 function preflight(config, state) {
   const { repo, base } = config;
   if (git(repo, "status", "--porcelain") !== "") return "working tree is not clean";
@@ -189,33 +205,173 @@ function preflight(config, state) {
   return undefined;
 }
 
-async function handle(config, state, id) {
+function jobFor(config, id) {
   const ticket = `tickets/ready/${id}.md`;
   const title = titleOf(readFileSync(join(config.repo, ticket), "utf8"), id);
-  const job = { id, title, ticket, branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
-  const name = job.label;
-  if (git(config.repo, "branch", "--list", job.branch) !== "") {
-    state.setTicket(id, { status: "blocked", branch: job.branch, reason: "Branch already exists" });
-    await notify(config, state, `${name}: blocked`, "Branch already exists");
-    return "blocked";
+  return { id, title, ticket, branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
+}
+
+async function taken(config, state, job) {
+  if (git(config.repo, "branch", "--list", job.branch) === "") return false;
+  state.setTicket(job.id, { status: "blocked", branch: job.branch, reason: "Branch already exists" });
+  await notify(config, state, `${job.label}: blocked`, "Branch already exists");
+  return true;
+}
+
+async function settle(config, state, job, result) {
+  if (result.kind === "pass") {
+    close(config, state, job, result);
+    state.setTicket(job.id, { status: "review", branch: job.branch, verdict: result.verdict, attempts: result.attempts });
+    await notify(config, state, `${job.label}: ready to merge (${result.verdict})`, `Branch ${job.branch}, ${result.attempts} attempt(s). Files in ${workDir(job.id)}/`);
+    return "review";
   }
+  state.setTicket(job.id, { status: "blocked", branch: job.branch, reason: result.message, attempts: result.attempts });
+  await notify(config, state, `${job.label}: blocked`, result.message);
+  return "blocked";
+}
+
+async function handle(config, state, id) {
+  const job = jobFor(config, id);
+  if (await taken(config, state, job)) return "blocked";
   state.countStart();
   git(config.repo, "switch", "-c", job.branch, config.base);
-  await notify(config, state, `${name}: started`, `Project ${basename(config.repo)}, branch ${job.branch}`);
+  await notify(config, state, `${job.label}: started`, `Project ${basename(config.repo)}, branch ${job.branch}`);
   try {
-    const result = await work(config, state, job);
-    if (result.kind === "pass") {
-      close(config, state, job, result);
-      state.setTicket(id, { status: "review", branch: job.branch, verdict: result.verdict, attempts: result.attempts });
-      await notify(config, state, `${name}: ready to merge (${result.verdict})`, `Branch ${job.branch}, ${result.attempts} attempt(s). Files in ${workDir(id)}/`);
-      return "review";
-    }
-    state.setTicket(id, { status: "blocked", branch: job.branch, reason: result.message, attempts: result.attempts });
-    await notify(config, state, `${name}: blocked`, result.message);
-    return "blocked";
+    return await settle(config, state, job, await work(config, state, job));
   } finally {
     leaveBranch(config, id);
   }
+}
+
+async function land(config, state, id, result) {
+  if (result !== "review" || !autoMerges(config, state.tickets[id])) return result;
+  const merged = await merge(config, state, id, { by: "the orchestrator (verdict PASS, auto-merge on)" });
+  await notify(config, state, `${id}: ${merged.ok ? "merged" : "not merged"}`, merged.text);
+  return merged.ok ? "merged" : "blocked";
+}
+
+function treeFor(config, state, job, slot) {
+  const tree = join(state.dir, "worktrees", job.id);
+  rmSync(tree, { recursive: true, force: true });
+  git(config.repo, "worktree", "prune");
+  git(config.repo, "worktree", "add", "-q", "-b", job.branch, tree, config.base);
+  const shared = git(config.repo, "rev-parse", "--path-format=absolute", "--git-common-dir");
+  return { ...config, repo: tree, tree, port: config.portBase + slot * config.portBlock, writable: [shared] };
+}
+
+async function treeOrBlock(config, state, job, slot) {
+  try {
+    return treeFor(config, state, job, slot);
+  } catch (error) {
+    const reason = `Could not make a checkout for the ticket: ${error.message}`;
+    state.setTicket(job.id, { status: "blocked", branch: job.branch, reason });
+    await notify(config, state, `${job.label}: blocked`, reason);
+    return undefined;
+  }
+}
+
+function dropTree(config, local, id) {
+  try {
+    if (git(local.tree, "status", "--porcelain") !== "") {
+      git(local.tree, "stash", "push", "--include-untracked", "-m", `orchestrator ${id}`);
+    }
+  } catch {}
+  try {
+    git(config.repo, "worktree", "remove", "--force", local.tree);
+  } catch {
+    rmSync(local.tree, { recursive: true, force: true });
+    git(config.repo, "worktree", "prune");
+  }
+}
+
+async function prepare(local) {
+  const line = local.treeSetup ?? (existsSync(join(local.tree, "package-lock.json")) ? "npm ci" : "");
+  if (line === "") return ok();
+  const [bin, ...args] = line.split(" ");
+  const outcome = await run(bin, args, { cwd: local.tree, timeoutMs: local.gatesTimeoutMs, env: portEnv(local) });
+  if (outcome.code === 0 && !outcome.timedOut) return ok();
+  return block(`Setting up the ticket's checkout (${line}) failed:\n${tail(outcome.stdout + outcome.stderr, 40)}`);
+}
+
+async function buildInTree(local, state, job) {
+  try {
+    const ready = await prepare(local);
+    if (ready.kind === "block") return { ...ready, attempts: 0 };
+    return await work(local, state, job);
+  } catch (error) {
+    return { kind: "block", attempts: 0, message: `The orchestrator failed on this ticket: ${error.message}` };
+  }
+}
+
+function behind(local) {
+  try {
+    git(local.tree, "merge-base", "--is-ancestor", local.base, "HEAD");
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+async function catchUp(local, state, job, result) {
+  if (!behind(local)) return result;
+  const again = (finding) => work(local, state, job, { feedback: finding, session: result.session, attempts: result.attempts });
+  const moved = `While you worked, other tickets were merged into ${local.base}.`;
+  try {
+    git(local.tree, "merge", "-q", "--no-edit", local.base);
+  } catch {
+    try {
+      git(local.tree, "merge", "--abort");
+    } catch {}
+    await notify(local, state, `${job.label}: conflicts with ${local.base}, sent back to the builder`);
+    return again(`${moved} Your branch now conflicts with it. Run git merge ${local.base} on this branch, resolve every conflict so that both your change and theirs keep working, and commit the merge. Do not rebase and do not discard their work.`);
+  }
+  await notify(local, state, `${job.label}: brought up to date with ${local.base}, checking again`);
+  for (const check of [() => command(local, state, job, "Gates", local.gates), () => verify(local, state, job)]) {
+    const step = await check();
+    if (step.kind !== "ok") return again(`${moved} ${local.base} was merged into your branch without conflicts, but the result no longer passes:\n\n${step.message}`);
+  }
+  return result;
+}
+
+async function landFromTree(config, state, { job, local, result }) {
+  try {
+    const merging = result.kind === "pass" && autoMerges(config, result);
+    const final = merging ? await catchUp(local, state, job, result) : result;
+    const status = await settle(local, state, job, final);
+    dropTree(config, local, job.id);
+    return await land(config, state, job.id, status);
+  } catch (error) {
+    dropTree(config, local, job.id);
+    state.setTicket(job.id, { status: "blocked", branch: job.branch, reason: `The orchestrator failed on this ticket: ${error.message}` });
+    await notify(config, state, `${job.label}: blocked`, error.message);
+    return "blocked";
+  }
+}
+
+async function handleTogether(config, state, ids) {
+  const started = [];
+  for (const id of ids) {
+    const job = jobFor(config, id);
+    if (await taken(config, state, job)) continue;
+    const local = await treeOrBlock(config, state, job, started.length);
+    if (local === undefined) continue;
+    state.countStart();
+    await notify(config, state, `${job.label}: started`, `Project ${basename(config.repo)}, branch ${job.branch}, alongside ${ids.length - 1} other(s), ports from ${local.port}`);
+    started.push({ job, local });
+  }
+  const results = await Promise.all(started.map(({ job, local }) => buildInTree(local, state, job)));
+  const outcomes = [];
+  for (const [index, entry] of started.entries()) {
+    outcomes.push(await landFromTree(config, state, { ...entry, result: results[index] }));
+  }
+  return summary(ids.length - started.length, outcomes);
+}
+
+function summary(refused, outcomes) {
+  const all = [...Array(refused).fill("blocked"), ...outcomes];
+  if (all.length === 1) return all[0];
+  const count = (word) => all.filter((outcome) => outcome === word).length;
+  return ["merged", "review", "blocked"].filter((word) => count(word) > 0).map((word) => `${count(word)} ${word}`).join(", ");
 }
 
 async function drainInbox(config, state) {
@@ -242,18 +398,16 @@ export async function runOnce(config, state) {
   try {
     await drainInbox(config, state);
     await applyDecisions(config, state);
-    const [id] = queue(config, state);
-    if (id === undefined) return "idle";
+    const ready = queue(config, state);
+    if (ready.length === 0) return "idle";
     const problem = preflight(config, state);
     if (problem !== undefined) {
       state.log(`skipped: ${problem}`);
       return "skipped";
     }
-    const result = await handle(config, state, id);
-    if (result !== "review" || !autoMerges(config, state.tickets[id])) return result;
-    const merged = await merge(config, state, id, { by: "the orchestrator (verdict PASS, auto-merge on)" });
-    await notify(config, state, `${id}: ${merged.ok ? "merged" : "not merged"}`, merged.text);
-    return merged.ok ? "merged" : "blocked";
+    const room = Math.min(config.parallel ?? 1, config.dailyCap - state.startedToday());
+    if (room <= 1) return await land(config, state, ready[0], await handle(config, state, ready[0]));
+    return await handleTogether(config, state, ready.slice(0, room));
   } finally {
     state.unlock();
   }
