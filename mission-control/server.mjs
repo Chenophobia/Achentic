@@ -123,7 +123,7 @@ async function post(config, req, res, app, parts) {
 }
 
 async function get(config, res, app, parts) {
-  if (parts.length === 1 && parts[0] === "tickets") return send(res, 200, tickets(app));
+  if (parts.length === 1 && parts[0] === "tickets") return send(res, 200, tickets(app, config.claudeHome));
   if (parts.length === 1 && parts[0] === "monitoring") return send(res, 200, await monitoring(app, { token: config.glitchtipToken, ttlMs: config.monitoringTtlMs }));
   if (parts.length === 2 && parts[0] === "tickets") {
     const found = await ticket(app, config.claudeHome, parts[1]);

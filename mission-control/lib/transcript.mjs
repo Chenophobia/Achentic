@@ -3,6 +3,7 @@ import { basename, join } from "node:path";
 
 const SKILL_FILE = /\/(skills|playbooks)\/([^/]+?)(?:\/SKILL)?\.md$/;
 const RECENT_MS = 10 * 60_000;
+const remembered = new Map();
 
 function lines(file) {
   const rows = [];
@@ -82,8 +83,31 @@ function summarise(rows, root) {
   };
 }
 
+function answered(rows) {
+  const ids = new Set();
+  for (const row of rows) {
+    const content = row.message?.content;
+    if (row.type !== "user" || !Array.isArray(content)) continue;
+    for (const block of content) if (block.type === "tool_result" && block.tool_use_id) ids.add(block.tool_use_id);
+  }
+  return ids;
+}
+
+function subagentFiles(dir) {
+  const folder = join(dir, "subagents");
+  return existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith(".jsonl")).sort().map((name) => join(folder, name)) : [];
+}
+
+function stamp(files) {
+  return files.map((file) => {
+    const stat = statSync(file);
+    return `${file}:${stat.mtimeMs}:${stat.size}`;
+  }).join("|");
+}
+
 function subagents(dir, rows, root) {
   const asked = toolUses(rows).filter((use) => use.name === "Agent" || use.name === "Task");
+  const back = answered(rows);
   const folder = join(dir, "subagents");
   const files = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith(".jsonl")).sort() : [];
   const ran = files.map((name) => {
@@ -105,6 +129,8 @@ function subagents(dir, rows, root) {
       files: match.files ?? [],
       startedAt: match.startedAt ?? use.at,
       endedAt: match.endedAt,
+      last: match.last,
+      done: use.id === undefined ? undefined : back.has(use.id),
     };
   });
 }
@@ -120,8 +146,13 @@ export function activity(claudeHome, sessionId, root) {
     const file = join(dir, `${sessionId}.jsonl`);
     if (!existsSync(file)) continue;
     try {
+      const mark = stamp([file, ...subagentFiles(join(dir, sessionId))]);
+      const kept = remembered.get(file);
+      if (kept?.mark === mark && kept.root === root) return kept.value;
       const rows = lines(file);
-      return { ...summarise(rows, root), subagents: subagents(join(dir, sessionId), rows, root) };
+      const value = { ...summarise(rows, root), subagents: subagents(join(dir, sessionId), rows, root) };
+      remembered.set(file, { mark, root, value });
+      return value;
     } catch {
       return undefined;
     }
@@ -129,7 +160,7 @@ export function activity(claudeHome, sessionId, root) {
   return undefined;
 }
 
-export function liveAction(claudeHome, repo) {
+export function liveSession(claudeHome, repo) {
   const dir = join(claudeHome, "projects", repo.replace(/[^a-zA-Z0-9]/g, "-"));
   if (!existsSync(dir)) return undefined;
   const newest = readdirSync(dir)
@@ -137,11 +168,14 @@ export function liveAction(claudeHome, repo) {
     .map((name) => ({ name, at: statSync(join(dir, name)).mtimeMs }))
     .sort((a, b) => b.at - a.at)[0];
   if (newest === undefined || Date.now() - newest.at > RECENT_MS) return undefined;
-  try {
-    const session = basename(newest.name, ".jsonl");
-    const summary = activity(claudeHome, session, repo);
-    return summary?.last ? { ...summary.last, session, subagents: summary.subagents.filter((agent) => !agent.endedAt || Date.now() - Date.parse(agent.endedAt) < 60_000).length } : undefined;
-  } catch {
-    return undefined;
-  }
+  const session = basename(newest.name, ".jsonl");
+  const found = activity(claudeHome, session, repo);
+  return found ? { session, activity: found } : undefined;
+}
+
+export function liveAction(claudeHome, repo) {
+  const live = liveSession(claudeHome, repo);
+  if (!live?.activity.last) return undefined;
+  const helpers = live.activity.subagents.filter((agent) => !agent.endedAt || Date.now() - Date.parse(agent.endedAt) < 60_000).length;
+  return { ...live.activity.last, session: live.session, subagents: helpers };
 }

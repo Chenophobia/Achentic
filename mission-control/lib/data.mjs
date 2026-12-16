@@ -5,7 +5,8 @@ import { dependsOn, isJudged, ticketNumber, titleOf, verdictPaths, workDir } fro
 import { pending } from "../../orchestrator/lib/decisions.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
 import { previewFor } from "./preview.mjs";
-import { activity, liveAction } from "./transcript.mjs";
+import { crewOf } from "./crew.mjs";
+import { activity, liveAction, liveSession } from "./transcript.mjs";
 
 const DAY = 864e5;
 const TESTING = /branch checks passed|gates|browser drive|verifier|verdict/;
@@ -137,7 +138,17 @@ export function listApps(home) {
     .filter((app) => existsSync(app.repo));
 }
 
-export function tickets(app) {
+function runDetail(app, claudeHome, run) {
+  const raw = json(join(app.dir, "logs", `${run.ticket}-${run.role}-${run.attempt}.json`), {});
+  return { ...run, session: raw.session_id, report: typeof raw.result === "string" ? raw.result : undefined, activity: activity(claudeHome, raw.session_id, run.cwd ?? app.repo) };
+}
+
+function crewFor(app, claudeHome, id, runs, said, running) {
+  const tree = treeOf(app, id);
+  return crewOf({ runs, said, running, live: running ? liveSession(claudeHome, existsSync(tree) ? tree : app.repo) : undefined });
+}
+
+export function tickets(app, claudeHome) {
   const state = json(join(app.dir, "state.json"), { tickets: {}, days: {} });
   const runs = jsonLines(join(app.dir, "runs.jsonl"));
   const lines = logLines(app.dir);
@@ -163,15 +174,11 @@ export function tickets(app) {
       cost: mine.reduce((total, run) => total + (run.costUsd ?? 0), 0),
       updatedAt: said.at(-1)?.at ?? entry?.updatedAt,
       decision: decided[id],
+      crew: claudeHome === undefined ? undefined : crewFor(app, claudeHome, id, mine.map((run) => runDetail(app, claudeHome, run)), said, status === "building"),
       waitsFor: status === "queued" ? dependsOn(read(files[id].file)).filter((other) => other !== id && !isJudged(app.repo, other)) : [],
     };
   });
   return [...inbox(app.dir), ...list];
-}
-
-function runDetail(app, claudeHome, run) {
-  const raw = json(join(app.dir, "logs", `${run.ticket}-${run.role}-${run.attempt}.json`), {});
-  return { ...run, report: typeof raw.result === "string" ? raw.result : undefined, activity: activity(claudeHome, raw.session_id, run.cwd ?? app.repo) };
 }
 
 function origin(text) {
@@ -213,6 +220,7 @@ export async function ticket(app, claudeHome, id) {
   const base = summary.branch ? git(app.repo, "merge-base", "HEAD", summary.branch) : "";
   return {
     ...summary,
+    crew: crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building"),
     reason: full?.reason,
     base: json(join(app.dir, "orchestrator.json"), {}).base,
     review: summary.status === "review" || summary.status === "blocked" ? { preview: await previewFor(app, id) } : undefined,

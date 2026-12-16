@@ -470,3 +470,14 @@ Not proven: anything on Windows or against real session records. The made-up rec
 `.github/workflows/auto-merge.yml` turns on GitHub's auto-merge (squash) for each pull request the repository owner opens from a branch of this repository. It refuses to do so while `master` has no required status checks, because without them GitHub would merge before CI finishes.
 
 Not proven: the workflow has never run; it starts working for pull requests opened after it reaches `master`. It needs "Allow auto-merge" switched on and a ruleset on `master` requiring the five CI checks, both of which only the owner can set. A merge made this way does not start the CI run on `master` that a merge by hand does.
+
+## Who is on a ticket — 2026-12-16
+
+Mission control's ticket list is now cards. Each card has a room showing the agents at work on the ticket as pixel figures labelled by role (development, research, design, front end, back end, QA, review, and a robot for the gates and browser check), with those that have left shown small at the side. `mission-control/lib/crew.mjs` works the roles out from the helper's type, the files it wrote and the words of its task, and the running step from `orchestrator.log`. The ticket list and the ticket page both carry a `crew` list.
+
+| Run | Result |
+|---|---|
+| `node --test` over all four test folders | 75 pass. New: 8 in `mission-control/test/crew.test.mjs` (role from type, files and task; the step from the log; who is working during build, gates and verdict; a resumed session counted once; helpers answered or not read from a transcript, and the reader's cache noticing a changed helper file), 1 in `mission-control/test/mission-control.test.mjs` |
+| The page in headless Chromium against a made-up project with two tickets in progress, at desktop and phone width | Four figures in one room, the robot in the other, faded figures on finished tickets; after one helper was marked answered and another added, one figure got the walk-out class and one the walk-in class, and the walk-out figure was removed afterwards; the ticket page lists the crew; no page errors |
+
+Not proven: anything against a real run. Roles are guesses from names, paths and words, so a helper can be shown in the wrong role, and the path patterns fit the learn-japanese layout (`src/client`, `src/server`, `test`) better than an unknown one. Helper agents started in the background answer at once, so they are shown as left unless their record changed in the last minute. The session treated as live is the newest record in the checkout's folder within ten minutes, the same assumption the "Working now" box already makes. With many finished tickets the list reads every run's record on first load; a cache keeps later loads cheap, but the first load was not timed on real data.

@@ -24,6 +24,23 @@ Then open http://localhost:4400.
 
 The page refreshes every five seconds.
 
+## Who is on a ticket
+
+Each ticket is a card with a room. An agent working on the ticket stands in the room as a small pixel figure with its role under it; it walks in when it starts and walks out when it has reported back. Agents that came and went sit small and faded at the right. Opening the ticket lists every one of them with its task, model and time.
+
+There are two real agents per ticket, the builder and the verifier, plus the helper agents the builder starts and the two automatic checks (gates, browser check). Nothing declares a role, so `lib/crew.mjs` works it out:
+
+| Who | Role shown |
+|---|---|
+| Builder | Development, or Front end, Back end or QA when at least 60% of the files it edited sit there |
+| Verifier | Review |
+| Helper of type `Explore` | Research |
+| Helper of type `Plan` | Design |
+| Any other helper | From its type name, then the files it wrote, then the words of its task; Development if nothing fits |
+| Gates, browser check | QA, drawn as a robot |
+
+Which step is running comes from the last line of the attempt in `orchestrator.log`. A helper is at work while the builder's record holds no answer from it yet.
+
 ## Where it gets this
 
 It keeps no database. It reads what already exists:

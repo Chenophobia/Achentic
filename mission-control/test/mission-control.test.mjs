@@ -118,6 +118,19 @@ test("overview and ticket list show each ticket in its phase", async () => {
   assert.equal(list.find((item) => item.id === "002-export").reason, "Change touches protected files: biome.json");
 });
 
+test("the ticket list says who worked on each ticket and in which role", async () => {
+  const list = await get("/api/apps/notes/tickets");
+  const crew = list.find((ticket) => ticket.id === "001-count").crew;
+  assert.deepEqual(crew.map((member) => [member.name, member.role, member.state]), [
+    ["Builder", "frontend", "left"],
+    ["Explore the page", "research", "left"],
+    ["Verifier", "review", "left"],
+    ["Gates", "qa", "left"],
+  ]);
+  assert.deepEqual(list.find((ticket) => ticket.id === "003-search").crew, []);
+  assert.deepEqual((await get("/api/apps/notes/tickets/001-count")).crew, crew);
+});
+
 test("a ticket is laid out by phase: plan, design note, build, test files, deploy", async () => {
   const detail = await get("/api/apps/notes/tickets/001-count");
   assert.deepEqual(detail.timeline.map((event) => event.text), ["started: Branch agent/001-count", "attempt 1 · gates passed", "ready to merge (PASS)"]);

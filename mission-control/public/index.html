@@ -28,7 +28,7 @@
   h2 { font-size: 1.25rem; }
   h3 { font-size: 1.05rem; }
   button { font: inherit; cursor: pointer; }
-  button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, .row:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
   .id { font-family: var(--code); font-size: 0.86rem; }
   .muted { color: var(--muted); }
 
@@ -51,12 +51,38 @@
   @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
   .idle { color: var(--muted); padding: 0.6rem 0; }
 
-  .rows { background: var(--panel); border: 1px solid var(--line); margin-top: 0.6rem; }
-  .row { display: grid; grid-template-columns: minmax(0, 1fr) 15rem 6.5rem; gap: 1rem; align-items: center; padding: 0.7rem 1rem; border-bottom: 1px solid var(--line); cursor: pointer; width: 100%; background: none; border-left: 0; border-right: 0; border-top: 0; text-align: left; color: inherit; }
-  .row:last-child { border-bottom: 0; }
-  .row:hover { background: #f4f6f8; }
-  .row .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .row .meta { text-align: right; font-size: 0.86rem; color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; margin-top: 0.5rem; font-size: 0.82rem; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend svg { width: 1.1rem; height: 1.32rem; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: 0.9rem; margin-top: 0.6rem; }
+  .card { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; background: var(--panel); border: 1px solid var(--line); padding: 0.8rem 0.9rem 0.7rem; text-align: left; color: inherit; }
+  .card:hover { background: #f4f6f8; }
+  .card.building { border-color: var(--run); box-shadow: 0 0 0 1px var(--run); }
+  .card.blocked { border-color: var(--stop); }
+  .card .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .meta { display: flex; justify-content: space-between; gap: 0.6rem; font-size: 0.82rem; color: var(--muted); }
+  .card .doing { font-size: 0.82rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.2rem; }
+  .room { display: flex; align-items: flex-end; gap: 0.3rem; height: 5.4rem; padding: 0 0.5rem; overflow: hidden; background: #eef2f5; border-bottom: 4px solid #b9c3cc; }
+  .card.building .room { background: #fff6e0; border-bottom-color: #d9b25c; }
+  .room .empty { align-self: center; font-size: 0.82rem; color: var(--muted); }
+  .person { display: flex; flex-direction: column; align-items: center; flex: none; width: 3.7rem; }
+  .person svg { width: 2.5rem; height: 3rem; }
+  .person .tag { font-size: 0.68rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+  .person.working svg { animation: bob 0.9s steps(2) infinite; }
+  .person.enter { animation: walk-in 1s steps(8); }
+  .person.exit { animation: walk-out 1s steps(8) forwards; }
+  .more { align-self: center; font-size: 0.82rem; font-weight: 600; }
+  .bench { display: flex; align-items: flex-end; margin-left: auto; opacity: 0.5; }
+  .bench svg { width: 1.15rem; height: 1.38rem; margin-left: -0.15rem; }
+  @keyframes bob { 50% { transform: translateY(-3px); } }
+  @keyframes walk-in { from { transform: translateX(-6rem); opacity: 0; } }
+  @keyframes walk-out { to { transform: translateX(8rem); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .person.working svg, .person.enter, .person.exit { animation: none; } .person.exit { display: none; } }
+  .crew { list-style: none; margin: 0 0 1rem; padding: 0; }
+  .crew li { display: grid; grid-template-columns: 1.6rem 6.2rem 1fr; gap: 0.6rem; align-items: center; padding: 0.3rem 0; border-top: 1px solid var(--line); }
+  .crew li.left { color: var(--muted); }
+  .crew svg { width: 1.5rem; height: 1.8rem; }
+  .crew li.left svg { opacity: 0.55; }
 
   .track { display: flex; align-items: center; }
   .track i { width: 0.72rem; height: 0.72rem; border-radius: 50%; border: 2px solid var(--line); background: var(--panel); flex: none; }
@@ -161,8 +187,6 @@
     nav.projects button { border-left: 0; border-bottom: 4px solid transparent; }
     nav.projects button[aria-current="true"] { border-bottom-color: var(--ink); }
     nav.projects .new { margin-top: 0; }
-    .row { grid-template-columns: 1fr; gap: 0.35rem; }
-    .row .meta { text-align: left; }
   }
 </style>
 </head>
@@ -187,7 +211,8 @@
     </section>
     <section>
       <h2 id="list-title">Tickets</h2>
-      <div class="rows" id="rows"></div>
+      <div class="legend" id="legend"></div>
+      <div class="cards" id="rows"></div>
     </section>
     </div>
     <div id="panel-monitoring" role="tabpanel" aria-labelledby="tab-monitoring" hidden>
@@ -327,20 +352,141 @@ function renderNow() {
   )));
 }
 
+const ROLES = { dev: "Development", research: "Research", design: "Design", frontend: "Front end", backend: "Back end", qa: "QA", review: "Review" };
+const BODY = ["..hhhhhh..", ".hhhhhhhh.", ".hssssssh.", ".sesssses.", ".ssssssss.", "..ssssss..", ".cccccccc.", "cccccccccc", "sccccccccs", ".cccccccc.", "..dd..dd..", "..dd..dd.."];
+const SKIN = { s: "#f2c9a0", e: "#15202b", d: "#34414e", m: "#a9b4be", g: "#1e8a4f" };
+const LOOKS = {
+  dev: { c: "#d99000", h: "#3b2a1a", a: "#15202b", rows: { 2: "ahssssssha", 3: "asessssesa" } },
+  research: { c: "#2f6fb0", h: "#6b4a2b", a: "#15202b", rows: { 3: ".aeassaea." } },
+  design: { c: "#7a3fa0", h: "#2b2b2b", a: "#c2382e", rows: { 0: "...aaaaa..", 1: ".aaaaaaaa." } },
+  frontend: { c: "#d6457f", h: "#8a5a2b", a: "#d6457f", rows: { 0: "..aaaaaa..", 1: ".aaaaaaaaa" } },
+  backend: { c: "#1f8a8a", h: "#14525e", a: "#14525e", rows: {} },
+  qa: { c: "#1e8a4f", h: "#3b2a1a", a: "#e0b400", rows: { 0: "..aaaaaa..", 1: "aaaaaaaaaa" } },
+  review: { c: "#15202b", h: "#c9ced4", a: "#c9ced4", rows: { 2: "hhsssssshh", 3: "hsessssesh" } },
+  robot: { c: "#7c8894", h: "#a9b4be", a: "#c2382e", rows: { 0: "....aa....", 1: "..mmmmmm..", 2: ".mmmmmmmm.", 3: ".mgmmmmgm.", 4: ".mmmmmmmm.", 5: "..mmmmmm..", 8: "mccccccccm" } },
+};
+const SVG = "http://www.w3.org/2000/svg";
+
+function sprite(member) {
+  const look = LOOKS[member.auto ? "robot" : member.role] ?? LOOKS.dev;
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", "0 0 10 12");
+  svg.setAttribute("shape-rendering", "crispEdges");
+  svg.setAttribute("aria-hidden", "true");
+  BODY.forEach((line, y) => [...(look.rows[y] ?? line)].forEach((cell, x) => {
+    const fill = look[cell] ?? SKIN[cell];
+    if (!fill) return;
+    const dot = document.createElementNS(SVG, "rect");
+    for (const [key, value] of Object.entries({ x, y, width: 1, height: 1, fill })) dot.setAttribute(key, value);
+    svg.append(dot);
+  }));
+  return svg;
+}
+
+function roleWord(member) {
+  return member.auto ? `${ROLES[member.role]} check` : ROLES[member.role] ?? "Development";
+}
+
+function hint(member) {
+  return [roleWord(member), member.name, member.kind && member.kind !== member.name ? `(${member.kind})` : "", member.task ?? ""].filter(Boolean).join(" · ");
+}
+
+function person(member, motion) {
+  return el("div", { class: `person ${member.state} ${motion}`, title: hint(member) }, sprite(member), el("span", { class: "tag" }, member.role === "dev" ? "Dev" : ROLES[member.role]));
+}
+
+function roster(crew) {
+  const totals = new Map();
+  for (const member of crew) totals.set(roleWord(member), (totals.get(roleWord(member)) ?? 0) + 1);
+  return [...totals].map(([word, n]) => (n > 1 ? `${word} ×${n}` : word)).join(", ");
+}
+
+function doing(ticket, working, left) {
+  if (working.length > 0) {
+    const first = working.find((member) => !member.lead && member.task) ?? working[0];
+    return `${roleWord(first)}: ${first.task ?? first.name}`;
+  }
+  if (left.length > 0) return `Worked on by ${roster(left)}`;
+  return ticket.status === "queued" || ticket.status === "waiting" ? "Nobody has started on this yet" : "No record of who worked on this";
+}
+
+const ROOM_SEATS = 4;
+const before = new Map();
+const built = new Map();
+
+function room(ticket, working, left) {
+  const key = `${ticket.app}/${ticket.id}`;
+  const earlier = before.get(key);
+  const here = new Set(working.map((member) => member.key));
+  const gone = earlier ? [...earlier.values()].filter((member) => !here.has(member.key)).slice(0, 2) : [];
+  before.set(key, new Map(working.map((member) => [member.key, member])));
+  const leaving = gone.map((member) => {
+    const node = person({ ...member, state: "left" }, "exit");
+    node.addEventListener("animationend", () => node.remove());
+    return node;
+  });
+  const seated = working.slice(0, ROOM_SEATS);
+  return el("div", { class: "room" },
+    seated.map((member) => person(member, earlier && !earlier.has(member.key) ? "enter" : "")),
+    working.length > ROOM_SEATS ? el("span", { class: "more" }, `+${working.length - ROOM_SEATS}`) : null,
+    leaving,
+    working.length === 0 && leaving.length === 0 && left.length === 0 ? el("span", { class: "empty" }, "Empty room") : null,
+    left.length > 0 ? el("div", { class: "bench", title: `Came and went: ${roster(left)}` }, left.slice(0, 8).map(sprite)) : null,
+  );
+}
+
+function card(ticket) {
+  const crew = ticket.crew ?? [];
+  const working = crew.filter((member) => member.state === "working");
+  const left = crew.filter((member) => member.state !== "working");
+  const says = working.length > 0 ? `${working.length} working now: ${roster(working)}` : doing(ticket, working, left);
+  return el("button", { class: `card ${ticket.status}`, "aria-label": `${label(ticket)} ${ticket.title}. ${phaseWord(ticket)}. ${says}`, onclick: () => openTicket(ticket.app, ticket.id) },
+    el("div", { style: "min-width:0" }, el("div", { class: "title" }, el("span", { class: "id key" }, label(ticket)), ticket.title), view.app ? null : el("div", { class: "muted small" }, ticket.app)),
+    room(ticket, working, left),
+    el("div", { class: "doing" }, doing(ticket, working, left)),
+    el("div", {}, track(ticket), el("div", { class: `word ${ticket.status}` }, phaseWord(ticket), ticket.status === "blocked" && ticket.reason ? `: ${ticket.reason.slice(0, 50)}` : "")),
+    el("div", { class: "meta" }, el("span", {}, ticket.updatedAt ? `${day(ticket.updatedAt)} ${clock(ticket.updatedAt)}` : ""), el("span", {}, ticket.cost ? money(ticket.cost) : "")),
+  );
+}
+
+function place(box, nodes) {
+  const now = [...box.children];
+  if (now.length !== nodes.length) return box.replaceChildren(...nodes);
+  nodes.forEach((node, index) => { if (box.children[index] !== node) box.children[index].replaceWith(node); });
+}
+
+function renderLegend() {
+  const box = document.getElementById("legend");
+  if (box.childElementCount > 0) return;
+  box.replaceChildren(...Object.entries(ROLES).map(([role, word]) => el("span", {}, sprite({ role }), word)), el("span", {}, sprite({ role: "qa", auto: true }), "Automatic check"));
+}
+
 function renderRows() {
   const rows = document.getElementById("rows");
   document.getElementById("list-title").textContent = view.app ? `Tickets in ${view.app}` : "Tickets in all projects";
+  renderLegend();
   const order = { building: 0, blocked: 1, review: 2, waiting: 3, queued: 4, merged: 5, done: 6, rejected: 7 };
   const list = [...view.tickets].sort((a, b) => order[a.status] - order[b.status] || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")));
   if (list.length === 0) {
     rows.replaceChildren(el("p", { class: "idle", style: "padding:1rem" }, "No tickets yet. Queue the first one with New ticket."));
     return;
   }
-  rows.replaceChildren(...list.map((ticket) => el("button", { class: "row", onclick: () => openTicket(ticket.app, ticket.id) },
-    el("div", { style: "min-width:0" }, el("div", { class: "title" }, el("span", { class: "id key" }, label(ticket)), ticket.title), view.app ? null : el("div", { class: "muted small" }, ticket.app)),
-    el("div", {}, track(ticket), el("div", { class: `word ${ticket.status}` }, phaseWord(ticket), ticket.status === "blocked" && ticket.reason ? `: ${ticket.reason.slice(0, 50)}` : "")),
-    el("div", { class: "meta" }, ticket.cost ? money(ticket.cost) : "", el("div", {}, ticket.updatedAt ? `${day(ticket.updatedAt)} ${clock(ticket.updatedAt)}` : "")),
-  )));
+  place(rows, list.map((ticket) => {
+    const key = `${ticket.app}/${ticket.id}`;
+    const mark = JSON.stringify([ticket, view.app]);
+    if (built.get(key)?.mark !== mark) built.set(key, { mark, node: card(ticket) });
+    return built.get(key).node;
+  }));
+}
+
+function crewList(ticket) {
+  if (!ticket.crew?.length) return null;
+  return [el("h3", { class: "plain" }, "Who is on this ticket"), el("ul", { class: "crew" }, ticket.crew.map((member) => el("li", { class: member.state },
+    sprite(member),
+    el("strong", {}, roleWord(member)),
+    el("div", {}, member.name, member.kind && member.kind !== member.name.toLowerCase() && !member.lead ? el("span", { class: "muted" }, ` (${member.kind})`) : null,
+      el("div", { class: "muted small" }, [member.state === "working" ? `working now${member.startedAt ? `, for ${ago(member.startedAt)}` : ""}` : member.startedAt && member.endedAt ? `left after ${span(member.startedAt, member.endedAt)}` : "left", member.model, member.task].filter(Boolean).join(" · "))),
+  )))];
 }
 
 function agentCard(run) {
@@ -454,6 +600,7 @@ async function openTicket(app, id) {
       track(ticket),
       el("div", { class: "stations" }, PHASES.map((name) => el("span", {}, name))),
       ticket.review ? yourCall(app, ticket) : null,
+      crewList(ticket),
       section(0,
         el("p", { class: "muted" }, `Asked for by: ${p.Plan.origin}.`, ticket.status === "waiting" ? " The orchestrator gives it a number and starts at its next run." : ""),
         file("ticket.md", p.Plan.text, true)),
