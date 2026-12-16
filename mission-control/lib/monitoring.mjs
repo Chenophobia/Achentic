@@ -108,7 +108,7 @@ function brief(item) {
 }
 
 function open(bug) {
-  return bug.status === "unresolved" || bug.tickets.some((item) => item.status !== "merged" && item.status !== "done");
+  return bug.status === "unresolved" || bug.tickets.some((item) => !["merged", "done", "rejected"].includes(item.status));
 }
 
 function errorBugs(found, memory, list) {

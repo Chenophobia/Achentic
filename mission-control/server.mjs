@@ -1,13 +1,15 @@
 #!/usr/bin/env node
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
 import { fileIdea, listApps, overview, ticket, tickets } from "./lib/data.mjs";
 import { monitoring } from "./lib/monitoring.mjs";
+import { startPreview, stopPreview } from "./lib/preview.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BODY_LIMIT = 20_000;
@@ -61,11 +63,37 @@ function idea(input) {
 
 function retry(config, app, id) {
   return new Promise((resolve) => {
-    const script = join(here, "../orchestrator/orchestrator.mjs");
-    execFile(process.execPath, [script, "retry", id, "--repo", app.repo], { env: { ...process.env, ACHENTIC_HOME: config.home } }, (error, stdout, stderr) => {
+    execFile(process.execPath, orchestrator(config, app, "retry", id), { env: { ...process.env, ACHENTIC_HOME: config.home } }, (error, stdout, stderr) => {
       resolve(error ? { ok: false, message: (stderr || error.message).trim() } : { ok: true, message: stdout.trim() });
     });
   });
+}
+
+function orchestrator(config, app, ...args) {
+  return [join(here, "../orchestrator/orchestrator.mjs"), ...args, "--repo", app.repo];
+}
+
+function applySoon(config, app) {
+  if (existsSync(join(app.dir, "lock"))) return false;
+  const child = spawn(process.execPath, orchestrator(config, app, "decide"), { env: { ...process.env, ACHENTIC_HOME: config.home }, detached: true, stdio: "ignore" });
+  child.unref();
+  return true;
+}
+
+function decide(config, res, app, id, input) {
+  const found = tickets(app).find((item) => item.id === id);
+  if (found === undefined) return send(res, 404, { error: "No such ticket." });
+  if (found.status !== "review" && found.status !== "blocked") return send(res, 409, { error: "Only a ticket that is ready to merge or blocked waits for your decision." });
+  if (!ACTIONS.includes(input.action)) return send(res, 400, { error: "Choose merge, retry or reject." });
+  const decision = request(app.dir, id, input.action, typeof input.note === "string" ? input.note : "");
+  const now = config.applyDecisions === false ? false : applySoon(config, app);
+  return send(res, 202, { decision, message: now ? "The orchestrator is carrying it out now." : "The orchestrator is busy. It carries this out at the start of its next run." });
+}
+
+function preview(res, app, id) {
+  const found = tickets(app).find((item) => item.id === id);
+  if (found === undefined) return send(res, 404, { error: "No such ticket." });
+  return send(res, 202, startPreview(app, id, found.branch));
 }
 
 async function post(config, req, res, app, parts) {
@@ -76,6 +104,9 @@ async function post(config, req, res, app, parts) {
     if (clean === undefined) return send(res, 400, { error: "A ticket needs a title, a goal and a done-check." });
     return send(res, 201, { id: fileIdea(app, clean) });
   }
+  if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "decision") return decide(config, res, app, parts[1], input);
+  if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "preview") return preview(res, app, parts[1]);
+  if (parts.length === 2 && parts[0] === "preview" && parts[1] === "stop") return send(res, 200, { stopped: stopPreview(app) });
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "retry") {
     if (existsSync(join(app.dir, "lock"))) return send(res, 409, { error: "The orchestrator is working on this project. Try again when it has finished." });
     const result = await retry(config, app, parts[1]);
@@ -88,7 +119,7 @@ async function get(config, res, app, parts) {
   if (parts.length === 1 && parts[0] === "tickets") return send(res, 200, tickets(app));
   if (parts.length === 1 && parts[0] === "monitoring") return send(res, 200, await monitoring(app, { token: config.glitchtipToken, ttlMs: config.monitoringTtlMs }));
   if (parts.length === 2 && parts[0] === "tickets") {
-    const found = ticket(app, config.claudeHome, parts[1]);
+    const found = await ticket(app, config.claudeHome, parts[1]);
     return found ? send(res, 200, found) : send(res, 404, { error: "No such ticket." });
   }
   return send(res, 404, { error: "Nothing here." });

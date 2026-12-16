@@ -19,6 +19,7 @@ tickets/ready/NNN-slug.md
 node orchestrator/orchestrator.mjs run --repo <app-repo>
 node orchestrator/orchestrator.mjs status --repo <app-repo>
 node orchestrator/orchestrator.mjs retry <ticket-id> --repo <app-repo>
+node orchestrator/orchestrator.mjs decide --repo <app-repo>
 ```
 
 The app repo is a clone that belongs to the orchestrator. It must be on the base branch with a clean tree, built from `template/`, with both plugins installed in it.
@@ -42,7 +43,9 @@ A ticket is `tickets/ready/<ID>.md`, where the id is the project's initials and 
 9. On a failed check, gate, verify or verdict: resumes the builder's session with the finding and tries again, three attempts in total.
 10. Returns to the base branch, stashing anything left behind, and notifies.
 
-It never pushes, merges or deploys.
+It never pushes or deploys. It merges only when you decide so in mission control, or when `ACHENTIC_AUTO_MERGE=1` and the verdict is a plain PASS.
+
+At the start of every run, before taking a ticket, it applies the decisions you made in mission control (`~/.achentic/<app>/decisions/`): merge, send back or reject. `decide` does only that and is what mission control starts when the orchestrator is idle. See [mission-control/README.md](../mission-control/README.md#your-call-merge-send-back-or-reject). A merge runs `npm ci` if the lock file changed, the gates and the browser drive on the base branch, and is undone if any fails. Each `run` saves its base branch and gate command in `~/.achentic/<app>/orchestrator.json`, which `decide` uses when the variables are not set.
 
 ## Blocked at once, no retry
 
@@ -52,7 +55,7 @@ It never pushes, merges or deploys.
 - A verifier that changed the repository or gave no verdict line.
 - A branch for the ticket that already exists.
 
-A blocked ticket stays out of the queue until `retry`, which keeps the old branch as `stale/<ticket-id>-<time>`.
+A blocked ticket stays out of the queue until `retry` (or Send back in mission control), which keeps the old branch as `stale/<ticket-id>-<time>`. A rejected ticket moves to `tickets/rejected/` and never runs again.
 
 ## Settings
 
@@ -73,6 +76,7 @@ Environment variables, all optional.
 | `ACHENTIC_VERDICT_MINUTES` | `30` | Verifier timeout |
 | `ACHENTIC_GATES_MINUTES` | `10` | Gates and verify timeout |
 | `ACHENTIC_DISCORD_WEBHOOK_URL` | unset | Every step is posted to this Discord channel. Unset means log only. See [intake/README.md](../intake/README.md) |
+| `ACHENTIC_AUTO_MERGE` | unset | `1` merges a plain PASS into the base branch on this machine, after gates on the base. PASS+NOTES and blocked tickets wait for you |
 | `ACHENTIC_SANDBOX` | unset | `1` runs both agents inside Claude Code's sandbox. See [setup/agent-user](../setup/agent-user/README.md) |
 | `ACHENTIC_HEARTBEAT_URL` | unset | Pinged with the result after every run. See [sensors/uptime-kuma](../sensors/uptime-kuma/README.md) |
 | `ACHENTIC_CLAUDE_BIN` | `claude` | Used by the tests to substitute a fake |

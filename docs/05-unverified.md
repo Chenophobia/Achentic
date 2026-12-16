@@ -429,3 +429,15 @@ A Monitoring tab beside Tickets, per project: up or down and since when, uptime 
 | Uptime Kuma's status-page, heartbeat and badge routes, and GlitchTip's issue fields | Read from their source (Uptime Kuma tag 2.5.12, GlitchTip backend master). Not called on a running instance |
 
 Not proven: anything against a real Uptime Kuma or GlitchTip, since neither runs anywhere yet. Whether GlitchTip's project issue list without a query includes resolved issues (the tab falls back to the sensor's own record for those). Uptime Kuma's heartbeat times are read as UTC. The "Open in GlitchTip" link uses the address in `monitoring.json`, so from another machine on the tailnet it only works if that address is reachable there. The new compose port was not started.
+
+## Deciding from mission control — 2026-12-14
+
+Tickets that are ready to merge or blocked now get a box at the top of their page: the verdict and notes, a live preview of the branch, a note, and Approve and merge / Send back / Reject. Mission control writes the choice to `~/.achentic/<app>/decisions/`; the orchestrator applies it with `decide` when idle or at the start of its next run. Merges are local, run the gates and browser drive on the base, and are undone if those fail. `ACHENTIC_AUTO_MERGE=1` merges plain PASS verdicts without asking.
+
+| Run | Result |
+|---|---|
+| `node --test` over all four test folders | 47 pass. New: 9 in `orchestrator/test/decisions.test.mjs` (merge, merge of a blocked ticket, gates failing after merge, conflict, send back with note, reject, dirty tree, auto-merge, `decide` using the last run's base branch), 3 in `mission-control/test/review.test.mjs` (preview from a worktree, refused decisions, a decision merged by a real `decide` process) |
+| The `decide` test with the base-branch fallback removed | Fails, as it should |
+| The ticket page in headless Chromium against a demo project | Ready-to-merge and blocked boxes render, the preview starts and its link appears, no console errors |
+
+Not proven: anything on the Mac mini; no real app's preview command has been run through it, and the learn-japanese app still needs a `scripts/preview.sh` that copies its data. A merge runs the browser drive, which needs Chrome on the machine. While the merge's checks run, the ticket can show as merged for a few seconds before it is undone if they fail. The preview's process keeps running if mission control restarts, until the next preview replaces it.
