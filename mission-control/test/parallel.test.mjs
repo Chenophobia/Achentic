@@ -55,3 +55,35 @@ test("tickets built at the same time all show as in progress, each with its own 
   const detail = await ticket(app, claudeHome, "NOT-2");
   assert.ok(detail.phases.Build.runs[0].activity);
 });
+
+test("a ticket's column follows the step really running: back with the builder when sent back, off the floor once it has passed", () => {
+  const root = mkdtempSync(join(tmpdir(), "mc-stage-"));
+  const repo = join(root, "work/notes");
+  const dir = join(root, "home/notes");
+  mkdirSync(join(repo, "tickets/ready"), { recursive: true });
+  for (const id of ["NOT-7", "NOT-8", "NOT-9"]) writeFileSync(join(repo, `tickets/ready/${id}.md`), `# ${id}\n`);
+  git(repo, "init", "-q", "-b", "main");
+  git(repo, "config", "user.name", "t");
+  git(repo, "config", "user.email", "t@localhost");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "init");
+  mkdirSync(join(dir, "lock"), { recursive: true });
+  writeFileSync(join(dir, "lock/pid"), String(process.pid));
+  writeFileSync(join(dir, "repo"), repo);
+  for (const id of ["NOT-7", "NOT-8", "NOT-9"]) mkdirSync(join(dir, "worktrees", id), { recursive: true });
+  const at = new Date().toISOString();
+  const steps = (id, ...texts) => [`${id} T: started: Project notes`, ...texts.map((text) => `${id} T: attempt ${text}`)].map((text) => `${at} ${text}`);
+  writeFileSync(join(dir, "orchestrator.log"), [
+    ...steps("NOT-7", "1 · building", "1 · branch checks passed", "1 · gates passed", "1 · browser drive passed", "1 · verdict PASS+NOTES"),
+    ...steps("NOT-8", "1 · building", "1 · branch checks passed", "1 · gates passed", "1 · browser drive failed, sent back to the builder: Browser verification exited 1:", "2 · building"),
+    ...steps("NOT-9", "1 · building", "1 · branch checks passed", "1 · gates passed", "1 · browser drive passed"),
+  ].join("\n"));
+  const app = listApps(join(root, "home"))[0];
+  const seen = Object.fromEntries(tickets(app, join(root, "claude")).map((item) => [item.id, { status: item.status, phase: item.phase, working: item.crew.filter((member) => member.state === "working").map((member) => `${member.name}:${member.role}`) }]));
+  assert.deepEqual(seen["NOT-7"], { status: "building", phase: 4, working: [] });
+  assert.deepEqual(seen["NOT-8"], { status: "building", phase: 1, working: ["Builder:dev"] });
+  assert.deepEqual(seen["NOT-9"], { status: "building", phase: 3, working: ["Verifier:review"] });
+  const now = overview(join(root, "home"), join(root, "claude"))[0].now;
+  assert.match(now.find((entry) => entry.ticket === "NOT-7").step, /^passed review; lands once/);
+  assert.equal(now.find((entry) => entry.ticket === "NOT-8").step, "attempt 2 · building");
+});

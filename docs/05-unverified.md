@@ -535,3 +535,13 @@ The verifier's report was free text ending in one VERDICT line. It now also has 
 | The ticket drawer in headless Chromium against the demo home | The table fits the drawer, reasons under each check; no page errors. Screenshot looked at |
 
 Not proven: a real verifier has never been asked for the CHECK lines, so whether it gives all of them, in that exact form, is unknown; a missing line shows as "not reported" and does not stop the ticket. A FAIL line next to a PASS verdict is shown as it is and not acted on. Posting has not been run by the orchestrator against a real pull request; creating and editing a comment with `-F body=@file` was tried once by hand on this change's own pull request. A pull request from a fork, a remote not named `origin`, and more than one open pull request for the branch (the first is used) were not tried. The gate rows trust the `gate:` lines the gate script prints; a gate script that prints none gets one row for the whole command. Not deployed to the Mac mini.
+
+## Mission control: a ticket in Test showed only a developer — 2026-12-18
+
+Read from the Mac mini's own `orchestrator.log` (read-only) at the moment it was seen: LJA-7 had passed its verdict and was waiting for LJA-8, built alongside it, before landing; LJA-8 had failed the browser drive and was back with the builder on attempt 3. Mission control kept both in the Test column, because any earlier test line put a ticket there, and showed a builder at work on LJA-7, because "verdict PASS" was not a step it knew and it fell back to "the builder is working". A running ticket's column now comes from the step that is running: with the builder when it was sent back, Test only while the gates, the browser drive or the verifier run, Deploy with no one working once it has passed and is waiting to land.
+
+| Run | Result |
+|---|---|
+| `node --test` over all four test folders | 104 pass. New in `mission-control/test/parallel.test.mjs`: the same three log sequences (passed and waiting, sent back, verifier running) give Deploy with no one working, the builder's column with a builder, Test with the verifier as Review; it fails without the change |
+
+Not proven: not looked at on the Mac mini's running mission control, which has not been updated. The gates and the browser drive last about ten seconds each, so the Auto check worker is rarely on screen; that is what really happens, and nothing was changed there.
