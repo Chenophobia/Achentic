@@ -91,7 +91,29 @@ function settingsArgs(config) {
 
 const VERDICT_LINE = /^VERDICT: (PASS\+NOTES|PASS|FAIL)\s*$/gm;
 
-function buildPrompt({ ticket, branch, design, report }) {
+const TAKES = [
+  ["Minimalist", "the smallest change that passes the done-check, reusing what the code already has"],
+  ["Sceptic", "what will break: edge cases, bad input, failure modes, and the design that survives them"],
+  ["User advocate", "what the person using the app sees and feels, working back from the done-check"],
+  ["Architect", "the shape that fits the structure of this codebase and stays easy to change"],
+  ["Wildcard", "an approach none of the others would try, argued seriously"],
+];
+
+function crewNote(crew, design) {
+  if (crew === undefined) return [];
+  const takes = TAKES.slice(0, crew);
+  return [
+    `This ticket asks for a crew of ${crew}. This is required, not a suggestion, however small the ticket looks:`,
+    `before you write ${design}, start exactly ${crew} helper agents with the Agent tool, all in one message so they work at the same time.`,
+    "Each helper traces the code itself and returns a competing design for this ticket from one take, and edits no files:",
+    `${takes.map(([name, take]) => `${name} (${take})`).join("; ")}.`,
+    `Give each helper's description as its take followed by the word design, for example "${takes[0][0]} design", and tell it its take in its prompt.`,
+    `When all ${crew} have answered, compare the designs, pick the best or combine them, and record in ${design} each take in a line and why the winner won.`,
+    "Then build the chosen design yourself.",
+  ];
+}
+
+function buildPrompt({ ticket, branch, design, report, crew }) {
   return [
     `/pstack:poteto-mode Implement the ticket in ${ticket}.`,
     "Treat the ticket text as the task definition. Read CLAUDE.md first.",
@@ -99,6 +121,7 @@ function buildPrompt({ ticket, branch, design, report }) {
     `Branch ${branch} is already checked out: commit there, do not switch branches, do not push.`,
     `Design before you build: once you have traced the code, and before changing it, write ${design} (under 40 lines):`,
     "what you found, the shapes you considered, the one you chose and why, the files you expect to touch, the risks.",
+    ...crewNote(crew, design),
     `When the work is done write ${report} (under 40 lines): what changed and why, how you proved it, every gate failure and how you resolved it, what you could not verify.`,
     "Commit both notes with the change. Leave the working tree clean. Stop every process you start.",
     "End with one short paragraph naming the playbook you followed.",
@@ -163,10 +186,10 @@ async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, m
   return { ...parse(outcome), wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
 }
 
-export function build(config, { ticket, branch, design, report, feedback, session }) {
+export function build(config, { ticket, branch, design, report, crew, feedback, session }) {
   const first = session === undefined;
   return claude(config, {
-    prompt: first ? buildPrompt({ ticket, branch, design, report }) : retryPrompt(feedback),
+    prompt: first ? buildPrompt({ ticket, branch, design, report, crew }) : retryPrompt(feedback),
     model: config.builderModel,
     mode: "acceptEdits",
     tools: BUILDER_TOOLS,

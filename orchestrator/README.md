@@ -73,6 +73,18 @@ Depends on: TN-6, TN-7
 
 Such a ticket stays in the queue until every ticket it names is merged into the base branch. This holds with or without `ACHENTIC_PARALLEL`. `status` lists what each waiting ticket waits for.
 
+### A crew on one ticket
+
+Normally one builder works a ticket, and it starts helper agents only when it feels like it, which is rare. A ticket can ask for a crew with a line of its own:
+
+```
+Crew: 3
+```
+
+The builder is then told to start exactly that many helpers at once before it writes its design note. Each helper traces the code and returns a competing design from a different take, and edits nothing: Minimalist, Sceptic, User advocate, then Architect and Wildcard for a crew of four or five. The builder compares them, records each take and why the winner won in `2-design/design.md`, and builds the chosen design itself. Mission control draws each helper as an extra worker on the ticket card, named after its take.
+
+Two to five is accepted; more is cut to five, and one or none means no crew. The crew is asked for on the first build only, not when a finding is sent back. A crewed build uses roughly three to five times the quota of a plain one and shares the same spending cap, `ACHENTIC_BUILD_MAX_USD`, so keep it for tickets where the design is the hard part. The verifier is unchanged.
+
 ## Blocked at once, no retry
 
 - A change to `scripts/gates.sh`, `scripts/no-comments.sh`, `biome.json`, `tsconfig.json`, `knip.json`, `CLAUDE.md`, `.github/` or `.claude/`.

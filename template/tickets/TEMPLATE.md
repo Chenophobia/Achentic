@@ -15,6 +15,8 @@
 
 Depends on: <ids of tickets that must be merged first, or delete this line>
 
+Crew: <2 to 5 helpers who each propose a competing design before the build; costs 3 to 5 times as much, so delete this line for ordinary tickets>
+
 ## Constraints
 - Do not edit gate or CI configuration.
 - Commit locally on the branch the orchestrator checked out. Do not push.
