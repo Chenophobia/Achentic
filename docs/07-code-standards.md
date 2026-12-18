@@ -26,7 +26,9 @@ Every rule has one enforcer. If a rule has none, it is a wish.
 |---|---|---|---|
 | Strict types, no implicit any, unchecked index access, unused locals | `tsc --noEmit` with `template/tsconfig.json` | Gates, CI | Yes |
 | No explicit `any`, no non-null `!`, bounded complexity, formatting | Biome, `template/biome.json` | Gates, CI | Yes |
-| No comments (links, tool directives, SPDX header excepted) | `template/scripts/no-comments.sh` | Gates, CI | Yes |
+| No `as` except `as const`, no unawaited promise, no nested ternary, no `@ts-ignore` (pstack's `typescript-best-practices`) | Biome, `template/biome.json` | Gates, CI | Yes |
+| External data starts as `unknown`: `JSON.parse` and `.json()` only on a line declaring `: unknown =` | `grep` in `template/scripts/gates.sh` | Gates, CI | Yes |
+| No comments in TypeScript or JavaScript, no exceptions, suppressions included | `template/scripts/no-comments.sh` | Gates, CI | Yes |
 | No unused files, exports, dependencies | knip | Gates, CI | Yes |
 | No copy-pasted blocks | jscpd | Gates, CI | Yes |
 | Tests pass | `node --test` | Gates, CI | Yes |
@@ -57,6 +59,7 @@ Still yours to do in GitHub settings for each app repo: protect the default bran
 ## Known gaps
 
 - `examples/tiny-notes` is plain JavaScript, written before the template existed, with its own simpler gates. `examples/tiny-notes-ts` is the same app rebuilt on the template by one headless pstack run (2026-11-23): all six gates green, verdict PASS. One small app is the whole evidence so far.
-- Type assertions (`as X`) have no gate. Three appeared in that build; the verifier judged each sound.
-- The no-comments gate does not see files that contain only types.
+- `examples/tiny-notes-ts` still carries the older gate files, so its three `as` assertions and the old comment exceptions remain there.
+- pstack rules with no enforcer: brand semantic primitives, name guards `isX`, object arguments, no `console.log` in shipped code, and that a type guard really checks what it claims. A value typed `any` that is passed straight into a typed parameter is not caught either; the `unknown` gate covers only the two usual sources.
+- Plain JavaScript under `tools/` is linted but not type-checked.
 - A raw line budget was gamed once by deleting blank lines; the template uses a formatter instead, which removes that trick.

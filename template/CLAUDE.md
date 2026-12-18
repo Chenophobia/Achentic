@@ -20,10 +20,12 @@ Do not use mattpocock-skills for building, testing, reviewing, debugging, protot
 
 ## Code
 
-Enforced by gates, listed here so the first attempt passes:
+Enforced by gates, listed here so the first attempt passes. The TypeScript rules are pstack's `typescript-best-practices`, turned into checks:
 
-- TypeScript strict. No `any`, no non-null `!`, no enums or other non-erasable syntax.
-- No comments. If code needs one, rename or restructure. Exceptions: a line with a link, a tool directive, an SPDX header.
+- TypeScript strict. No `any`, no non-null `!`, no `as` except `as const`, no enums or other non-erasable syntax. Where a cast tempts you, narrow instead: a union with a literal tag and a `switch`, `in`, `instanceof`, or `satisfies`.
+- Data from outside is `unknown` until it is parsed. Write `const raw: unknown = JSON.parse(text)` or `const raw: unknown = await res.json()` on one line, then narrow `raw` or parse it with the project's schema library, and derive the type from the schema.
+- Every promise is awaited or marked `void`. No nested ternaries.
+- No comments in TypeScript or JavaScript, with no exceptions: no links, no doc comments, no `biome-ignore`, no `@ts-expect-error`. If code needs one, rename or restructure.
 - No unused files, exports or dependencies. No copy-pasted blocks.
 - Imports use the `.ts` extension.
 
