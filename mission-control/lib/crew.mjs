@@ -41,12 +41,15 @@ export function helperRole(agent) {
 }
 
 export function leadRole(role, activity) {
+  if (role === "researcher") return "research";
+  if (role === "judge") return "design";
   return role === "verifier" ? "review" : (byFiles(activity?.files) ?? "dev");
 }
 
 export function stageOf(said) {
   const since = said.slice(said.findLastIndex((line) => /: started/.test(line.text)) + 1);
   const last = since.findLast((line) => line.text.includes(" · "))?.text.split(" · ").at(-1) ?? "";
+  if (/^(research|critique|judging)\b/.test(last)) return "arena";
   if (/^browser drive passed/.test(last)) return "verifier";
   return STEPS.find((step) => step.after.test(last))?.key ?? "builder";
 }
@@ -77,7 +80,7 @@ function sessionsOf(runs, live, stage) {
   const found = new Map();
   for (const run of runs) {
     const id = run.session ?? `${run.role}-${run.attempt}`;
-    found.set(id, { id, role: run.role, model: run.model, activity: run.activity ?? found.get(id)?.activity, busy: false });
+    found.set(id, { id, role: run.role, lens: run.lens, model: run.model, activity: run.activity ?? found.get(id)?.activity, busy: false });
   }
   if (stage !== "builder" && stage !== "verifier") return [...found.values()];
   const known = live ? found.get(live.session) : undefined;
@@ -86,12 +89,28 @@ function sessionsOf(runs, live, stage) {
   return [...found.values(), { id: `live-${stage}`, role: stage, busy: true }];
 }
 
+const title = (key) => `${key.charAt(0).toUpperCase()}${key.slice(1).replace(/-/g, " ")}`;
+
+function leadName(session) {
+  if (session.role === "researcher") return `${title(session.lens ?? "arena")} researcher`;
+  if (session.role === "judge") return "Arena judge";
+  return session.role === "verifier" ? "Verifier" : "Builder";
+}
+
+function inArena(said, found) {
+  const line = said.findLast((entry) => /arena · (research|critique|judging)\b/.test(entry.text));
+  const [, step, listed = ""] = line?.text.match(/arena · (research|critique|judging): ?(.*)$/) ?? [];
+  const working = step === "judging" ? [{ role: "judge" }] : listed.split(", ").filter(Boolean).map((name) => ({ role: "researcher", lens: name.toLowerCase().replace(/ /g, "-") }));
+  const busy = working.map((one) => ({ ...found.find((session) => session.role === one.role && session.lens === one.lens), ...one, id: `live-${one.role}-${one.lens ?? ""}`, busy: true, activity: { startedAt: line?.at } }));
+  return [...found.filter((session) => !busy.some((one) => one.role === session.role && one.lens === session.lens)), ...busy];
+}
+
 function lead(session) {
   const last = session.activity?.last;
   return {
     key: `lead:${session.id}`,
     role: leadRole(session.role, session.activity),
-    name: session.role === "verifier" ? "Verifier" : "Builder",
+    name: leadName(session),
     kind: session.role,
     lead: true,
     state: session.busy ? "working" : "left",
@@ -117,6 +136,7 @@ function checks(said, stage) {
 
 export function crewOf({ runs = [], said = [], running = false, live, now = Date.now() }) {
   const stage = running ? stageOf(said) : undefined;
-  const members = sessionsOf(runs, running ? live : undefined, stage).flatMap((session) => [lead(session), ...helpers(session, session.busy, now)]);
+  const sessions = sessionsOf(runs, running ? live : undefined, stage);
+  const members = (stage === "arena" ? inArena(said, sessions) : sessions).flatMap((session) => [lead(session), ...helpers(session, session.busy, now)]);
   return [...members, ...checks(said, stage)].sort((a, b) => (a.state === b.state ? 0 : a.state === "working" ? -1 : 1));
 }

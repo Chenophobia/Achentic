@@ -2,8 +2,6 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { basename, join } from "node:path";
 import { git } from "../../orchestrator/lib/proc.mjs";
 
-const MAX_CREW = 5;
-
 export function today() {
   return new Date().toLocaleDateString("sv-SE");
 }
@@ -58,9 +56,14 @@ export function dependsOn(text) {
   return line.split(/[\s,]+/).map((id) => id.replace(/[.;]$/, "")).filter((id) => ticketNumber(id) !== undefined);
 }
 
-export function crewOf(text) {
-  const asked = Number(text.match(/^Crew:[ \t]*(\d+)\b/im)?.[1]);
-  return asked >= 2 ? Math.min(asked, MAX_CREW) : undefined;
+export function arenaOf(text) {
+  const line = text.match(/^(?:Arena|Crew):[ \t]*(.+)$/im)?.[1]?.trim();
+  if (line === undefined || line.startsWith("<")) return undefined;
+  if (/^auto\b/i.test(line)) return { auto: true };
+  const count = Number(line.match(/^\d+\b/)?.[0]);
+  if (!Number.isNaN(count)) return count >= 2 ? { count } : undefined;
+  const names = line.split(",").map((name) => name.trim()).filter(Boolean);
+  return names.length >= 2 ? { names } : undefined;
 }
 
 export function commitTicket(repo, id, text, subject) {

@@ -109,3 +109,28 @@ test("a transcript says which helpers have reported back and what each did last"
   writeFileSync(join(project, "s1/subagents/agent-b.jsonl"), [row("assistant", [{ type: "tool_use", name: "Write", input: { file_path: "/work/app/src/client/Page.tsx" } }]), row("assistant", [{ type: "tool_use", name: "Bash", input: { command: "npm test" } }])].join("\n"));
   assert.equal(activity(home, "s1", "/work/app").subagents[1].last.tool, "Bash");
 });
+
+test("during an arena round the named researchers are working, then the judge, and earlier ones have left", () => {
+  const runs = [
+    { role: "researcher", lens: "sceptic", round: "research", session: "s1", model: "sonnet" },
+    { role: "researcher", lens: "user-advocate", round: "research", session: "s2", model: "sonnet" },
+  ];
+  const started = said("A-1 T: started: x", "A-1 T: arena · research: Sceptic, User advocate");
+  const first = crewOf({ running: true, said: started, now: NOW });
+  assert.deepEqual(first.map((member) => [member.name, member.role, member.state]), [
+    ["Sceptic researcher", "research", "working"],
+    ["User advocate researcher", "research", "working"],
+  ]);
+  const judging = crewOf({ runs, running: true, said: [...started, ...said("A-1 T: arena · judging: Sceptic, User advocate")], now: NOW });
+  assert.deepEqual(judging.map((member) => [member.name, member.role, member.state, member.model]), [
+    ["Arena judge", "design", "working", undefined],
+    ["Sceptic researcher", "research", "left", "sonnet"],
+    ["User advocate researcher", "research", "left", "sonnet"],
+  ]);
+  const critique = crewOf({ runs, running: true, said: [...started, ...said("A-1 T: arena · critique: Sceptic, User advocate")], now: NOW });
+  assert.deepEqual(critique.map((member) => [member.name, member.state, member.model]), [
+    ["Sceptic researcher", "working", "sonnet"],
+    ["User advocate researcher", "working", "sonnet"],
+  ]);
+  assert.equal(stageOf([...started, ...said("A-1 T: arena · decided: Winner: Sceptic", "A-1 T: attempt 1 · building")]), "builder");
+});

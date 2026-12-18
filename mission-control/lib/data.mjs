@@ -143,8 +143,22 @@ export function listApps(home) {
 }
 
 function runDetail(app, claudeHome, run) {
-  const raw = json(join(app.dir, "logs", `${run.ticket}-${run.role}-${run.attempt}.json`), {});
+  const raw = json(join(app.dir, "logs", run.log ?? `${run.ticket}-${run.role}-${run.attempt}.json`), {});
   return { ...run, session: raw.session_id, report: typeof raw.result === "string" ? raw.result : undefined, activity: activity(claudeHome, raw.session_id, run.cwd ?? app.repo) };
+}
+
+function arenaOf(app, id, runs) {
+  const mine = runs.filter((run) => run.role === "researcher" || run.role === "judge");
+  if (mine.length === 0) return undefined;
+  const decision = saved(app, id, "2-design/arena/decision.md");
+  const lenses = [...new Set(mine.filter((run) => run.role === "researcher").map((run) => run.lens))];
+  return {
+    runs: mine,
+    decision,
+    winner: decision.match(/^WINNER: (.+?)\s*$/m)?.[1],
+    record: read(join(app.repo, "docs/adr", `${id}.md`)) || git(app.repo, "show", `agent/${id}:docs/adr/${id}.md`),
+    proposals: lenses.map((lens) => ({ lens, proposal: saved(app, id, `2-design/arena/${lens}.md`), critique: saved(app, id, `2-design/arena/${lens}-critique.md`) })).filter((entry) => entry.proposal),
+  };
 }
 
 function crewFor(app, claudeHome, id, runs, said, running) {
@@ -232,7 +246,7 @@ export async function ticket(app, claudeHome, id) {
     skills: skillsByPhase(usedSkills(runs)),
     phases: {
       Plan: { text, origin: origin(text) },
-      Design: { note: saved(app, id, "2-design/design.md") },
+      Design: { note: saved(app, id, "2-design/design.md"), arena: arenaOf(app, id, runs) },
       Build: {
         note: saved(app, id, "3-build/report.md") || builders.at(-1)?.report || "",
         runs: builders,

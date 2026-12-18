@@ -35,6 +35,20 @@ const VERIFIER_TOOLS = [
   "Bash(git status *)",
 ];
 
+export const READ_ONLY_TOOLS = [
+  "Bash(cat *)",
+  "Bash(ls *)",
+  "Bash(grep *)",
+  "Bash(wc *)",
+  "Bash(diff *)",
+  "Bash(git diff *)",
+  "Bash(git log *)",
+  "Bash(git show *)",
+  "Bash(git status *)",
+  "WebSearch",
+  "WebFetch",
+];
+
 const SECRET_DIRS = ["~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gh", "~/Library/Keychains"];
 const SECRET_FILES = ["~/.netrc", "~/.claude/.credentials.json"];
 
@@ -91,29 +105,21 @@ function settingsArgs(config) {
 
 const VERDICT_LINE = /^VERDICT: (PASS\+NOTES|PASS|FAIL)\s*$/gm;
 
-const TAKES = [
-  ["Minimalist", "the smallest change that passes the done-check, reusing what the code already has"],
-  ["Sceptic", "what will break: edge cases, bad input, failure modes, and the design that survives them"],
-  ["User advocate", "what the person using the app sees and feels, working back from the done-check"],
-  ["Architect", "the shape that fits the structure of this codebase and stays easy to change"],
-  ["Wildcard", "an approach none of the others would try, argued seriously"],
-];
-
-function crewNote(crew, design) {
-  if (crew === undefined) return [];
-  const takes = TAKES.slice(0, crew);
+function arenaNote(arena, design) {
+  if (arena === undefined) return [];
+  if (arena.decision === undefined) {
+    return [
+      `Researchers proposed competing designs for this ticket in ${arena.dir}, and no judge chose between them.`,
+      `Read every file there before you write ${design}, pick the best or combine them, and record in ${design} each proposal in a line and why the winner won.`,
+    ];
+  }
   return [
-    `This ticket asks for a crew of ${crew}. This is required, not a suggestion, however small the ticket looks:`,
-    `before you write ${design}, start exactly ${crew} helper agents with the Agent tool, all in one message so they work at the same time.`,
-    "Each helper traces the code itself and returns a competing design for this ticket from one take, and edits no files:",
-    `${takes.map(([name, take]) => `${name} (${take})`).join("; ")}.`,
-    `Give each helper's description as its take followed by the word design, for example "${takes[0][0]} design", and tell it its take in its prompt.`,
-    `When all ${crew} have answered, compare the designs, pick the best or combine them, and record in ${design} each take in a line and why the winner won.`,
-    "Then build the chosen design yourself.",
+    `The design for this ticket was already decided by an arena of researchers and a judge: read ${arena.decision} first; the proposals behind it are beside it in ${arena.dir}.`,
+    `Build that design and do not reopen the choice. In ${design} summarise it, and record anything the code forced you to do differently and why.`,
   ];
 }
 
-function buildPrompt({ ticket, branch, design, report, crew }) {
+function buildPrompt({ ticket, branch, design, report, arena }) {
   return [
     `/pstack:poteto-mode Implement the ticket in ${ticket}.`,
     "Treat the ticket text as the task definition. Read CLAUDE.md first.",
@@ -121,8 +127,10 @@ function buildPrompt({ ticket, branch, design, report, crew }) {
     `Branch ${branch} is already checked out: commit there, do not switch branches, do not push.`,
     `Design before you build: once you have traced the code, and before changing it, write ${design} (under 40 lines):`,
     "what you found, the shapes you considered, the one you chose and why, the files you expect to touch, the risks.",
-    ...crewNote(crew, design),
-    `When the work is done write ${report} (under 40 lines): what changed and why, how you proved it, every gate failure and how you resolved it, what you could not verify.`,
+    "Subtract before you add: before writing new code, look for what this ticket lets you delete, merge or simplify in the code it touches, so the codebase ends leaner and not only larger, and do that first.",
+    `Give ${design} a section headed Removed or simplified that lists it, or says in one line why nothing could go.`,
+    ...arenaNote(arena, design),
+    `When the work is done write ${report} (under 40 lines): what changed and why, what you removed or simplified, how you proved it, every gate failure and how you resolved it, what you could not verify.`,
     "Commit both notes with the change. Leave the working tree clean. Stop every process you start.",
     "End with one short paragraph naming the playbook you followed.",
   ].join(" ");
@@ -148,6 +156,8 @@ function verdictPrompt(ticket, branch, base) {
     "(or, if you cannot start a browser, read the orchestrator's run of it in .verify-evidence/orchestrator-drive.txt).",
     "Check the ticket's done-check on the running app yourself, then try to break the change with real runs the author did not make.",
     `The author's design note and build report are in docs/work/: read them, and say where the code does not match what they claim.`,
+    "Check that the change subtracts before it adds: say where it adds code that duplicates something the repository already had, where it leaves existing code dead or unneeded, and where it added beside old code it could have replaced.",
+    "The gates already catch unused files and exports and copy-pasted blocks, so trust their output for those and look for what they cannot see: near-duplicates, and code that still runs but no longer needs to.",
     "Judge the code against CLAUDE.md's standards; for any type assertion or other escape hatch the change adds, say whether it is sound.",
     "Keep only findings a rerun proves. Stop every process you start and confirm none is left.",
     "Reply with the verdict as markdown: what you ran, what you found, what you could not check.",
@@ -186,10 +196,18 @@ async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, m
   return { ...parse(outcome), wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
 }
 
-export function build(config, { ticket, branch, design, report, crew, feedback, session }) {
+const ENGINES = { claude };
+
+export function ask(config, { engine = "claude", ...request }) {
+  const send = ENGINES[engine];
+  if (send === undefined) return Promise.resolve({ ok: false, error: `no engine named ${engine}`, text: "", raw: "", wallMs: 0 });
+  return send(config, request);
+}
+
+export function build(config, { ticket, branch, design, report, arena, feedback, session }) {
   const first = session === undefined;
   return claude(config, {
-    prompt: first ? buildPrompt({ ticket, branch, design, report, crew }) : retryPrompt(feedback),
+    prompt: first ? buildPrompt({ ticket, branch, design, report, arena }) : retryPrompt(feedback),
     model: config.builderModel,
     mode: "acceptEdits",
     tools: BUILDER_TOOLS,
