@@ -73,17 +73,52 @@ Depends on: TN-6, TN-7
 
 Such a ticket stays in the queue until every ticket it names is merged into the base branch. This holds with or without `ACHENTIC_PARALLEL`. `status` lists what each waiting ticket waits for.
 
-### A crew on one ticket
+### The arena: research and decide before building
 
-Normally one builder works a ticket, and it starts helper agents only when it feels like it, which is rare. A ticket can ask for a crew with a line of its own:
+Building is the easy part of a ticket; choosing the design is where extra agents pay off. A ticket can ask for an arena with a line of its own:
 
 ```
-Crew: 3
+Arena: scalability, speed, sceptic
 ```
 
-The builder is then told to start exactly that many helpers at once before it writes its design note. Each helper traces the code and returns a competing design from a different take, and edits nothing: Minimalist, Sceptic, User advocate, then Architect and Wildcard for a crew of four or five. The builder compares them, records each take and why the winner won in `2-design/design.md`, and builds the chosen design itself. Mission control draws each helper as an extra worker on the ticket card, named after its take.
+or `Arena: 3` for the first three lenses of the default order, or `Arena: auto` to let a routing call decide. The orchestrator itself then runs these steps before the builder starts, each agent a separate read-only run with its own cap:
 
-Two to five is accepted; more is cut to five, and one or none means no crew. The crew is asked for on the first build only, not when a finding is sent back. A crewed build uses roughly three to five times the quota of a plain one and shares the same spending cap, `ACHENTIC_BUILD_MAX_USD`, so keep it for tickets where the design is the hard part. The verifier is unchanged.
+1. **Routing** (only with `auto`). One cheap call reads the ticket and answers `ROUTE: FAST` (one builder, as usual) or `ROUTE: ARENA` with the two to four lenses whose disagreement is most useful. No usable answer means the fast path.
+2. **Research.** One researcher per lens, all started at once. Each traces the code, may search the web, and returns a proposal from its lens, including what existing code it would remove.
+3. **Critique.** Each researcher is resumed, reads the others' proposals, gives its strongest objection to each and what it would steal, and revises its own. Also at once. `ACHENTIC_ARENA_CRITIQUE=0` skips this round.
+4. **Decision.** A judge that wrote no proposal scores them against the rubric and crowns one or merges parts of several. It ends with `WINNER: <lens>` or `WINNER: MERGED`.
+5. **Build.** The builder is told to read the decision and build exactly that. Gates and the verifier are unchanged.
+
+Everything is saved in the ticket's branch under `docs/work/<ticket>/2-design/arena/`: `<lens>.md`, `<lens>-critique.md`, `decision.md`.
+
+What goes wrong and what happens: a researcher that fails or returns nothing is left out; with fewer than two proposals the arena is skipped and the ticket is built the plain way; a failed critique keeps that researcher's first proposal; a judge that fails or names no winner leaves the proposals for the builder to choose from; any arena agent that changes the repository voids the arena and blocks the ticket. The arena is held once, not again when a finding is sent back.
+
+`Crew: N`, from the earlier version where the builder started its own helpers, still works and now means `Arena: N`.
+
+#### The parts you can swap
+
+| Part | Where | How to change it |
+|---|---|---|
+| Lenses | [`arena/lenses/*.md`](arena/lenses/) | One file per lens: `name:` in the front matter, then what to argue for. Built in: minimalist, sceptic, scalability, speed, user-advocate, architect, wildcard. An app adds or replaces lenses in its own `tickets/arena/lenses/` |
+| Default order | `ACHENTIC_ARENA_LENSES` | `Arena: N` takes the first N of this list |
+| Rubric | [`arena/rubric.md`](arena/rubric.md) | What the judge scores. It always scores net simplicity, scalability and speed, so every decision weighs them even when no lens argues for them. An app replaces it with `tickets/arena/rubric.md` |
+| Model per lens | `model:` in a lens file | That researcher runs on that model |
+| Another model family | `engine:` in a lens file, and one function in the `ENGINES` table of [`lib/agents.mjs`](lib/agents.mjs) | Only `claude` exists today. A lens naming an engine that is not there counts as a researcher that did not answer |
+
+#### What the judge remembers
+
+Two layers, the project's own first.
+
+- **Decision records.** Each decision is also written to `docs/adr/<ticket>.md` in the app's repository, on the ticket's branch, so it merges with the ticket. It is Markdown with YAML front matter (`title`, `ticket`, `date`, `winner`, `lenses`, `tags`) and `[[ticket]]` links to the earlier records it builds on, so the folder opens as an Obsidian vault as it is. Before deciding, the judge and the routing call are given an index of the newest 60 records, one line each with file, title and tags, and open the ones that match. Edit or delete a record like any other file.
+- **Shared lessons.** One-sentence lessons that hold for any project. A curated list ships in [`arena/lessons.md`](arena/lessons.md). When a judge ends with a `LESSON:` line, the orchestrator adds it to `~/.achentic/lessons.md` with the ticket and date, once. The judge is given the newest 40 lines of both, whole. Where a lesson and the project's records disagree, the records win. The file on the machine is not in version control; move a lesson worth keeping into `arena/lessons.md`.
+
+#### Cost and time
+
+Not measured with real Claude. Estimate for three lenses: three research runs and three critiques on the builder's model, one judge run on the verifier's model, roughly $4 to $10 and 10 to 20 minutes on top of the ticket. Each round takes as long as its slowest agent, not the sum. Every arena run has its own cap (`ACHENTIC_ARENA_MAX_USD`), so the worst case for N lenses is `2 × N × cap` plus one verdict cap for the judge.
+
+### Subtract first
+
+Every ticket, with or without an arena: the builder is told to look first for what the ticket lets it delete, merge or simplify, to do that before adding, and to list it under "Removed or simplified" in its design note and in its report. The verifier is told to say where the change duplicates what existed, leaves old code dead, or added beside code it could have replaced; unused files and exports and copy-pasted blocks are already caught by the gates (knip and the duplicate check), so it looks for what those cannot see. In the arena, proposals must say what they remove and the rubric counts net simplicity double.
 
 ## Blocked at once, no retry
 
@@ -91,6 +126,7 @@ Two to five is accepted; more is cut to five, and one or none means no crew. The
 - A change to the `scripts` in `package.json`.
 - A builder or verifier run that errors, times out or goes over its spending cap (expired login, quota, runaway run).
 - A verifier that changed the repository or gave no verdict line.
+- An arena researcher, judge or routing call that changed the repository.
 - A branch for the ticket that already exists.
 
 A blocked ticket stays out of the queue until `retry` (or Send back in mission control), which keeps the old branch as `stale/<ticket-id>-<time>`. A rejected ticket moves to `tickets/rejected/` and never runs again.
@@ -114,7 +150,15 @@ Environment variables, all optional.
 | `ACHENTIC_BUILDER_MODEL` | `sonnet` | |
 | `ACHENTIC_VERIFIER_MODEL` | `opus` | |
 | `ACHENTIC_BUILD_MINUTES` | `60` | Builder timeout |
-| `ACHENTIC_VERDICT_MINUTES` | `30` | Verifier timeout |
+| `ACHENTIC_VERDICT_MINUTES` | `30` | Verifier timeout, and the arena judge's |
+| `ACHENTIC_ARENA_AUTO` | off | `1` sends every ticket without an `Arena:` line through the routing call |
+| `ACHENTIC_ARENA_LENSES` | `minimalist,sceptic,scalability,speed,user-advocate` | Order that `Arena: N` picks from |
+| `ACHENTIC_ARENA_CRITIQUE` | on | `0` skips the critique round |
+| `ACHENTIC_ARENA_MODEL` | the builder's model | Model for researchers without a `model:` of their own |
+| `ACHENTIC_JUDGE_MODEL` | the verifier's model | Model for the arena judge |
+| `ACHENTIC_ROUTER_MODEL` | the arena model | Model for the routing call |
+| `ACHENTIC_ARENA_MAX_USD` | `3` | Cap for each research, critique and routing run. The judge uses `ACHENTIC_VERDICT_MAX_USD` |
+| `ACHENTIC_ARENA_MINUTES` | `15` | Timeout for each research, critique and routing run |
 | `ACHENTIC_GATES_MINUTES` | `10` | Gates and verify timeout |
 | `ACHENTIC_DISCORD_WEBHOOK_URL` | unset | Every step is posted to this Discord channel. Unset means log only. See [intake/README.md](../intake/README.md) |
 | `ACHENTIC_AUTO_MERGE` | unset | `1` merges a plain PASS into the base branch on this machine, after gates on the base. PASS+NOTES and blocked tickets wait for you |

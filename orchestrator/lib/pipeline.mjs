@@ -1,10 +1,12 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { build, judge } from "./agents.mjs";
+import { arena } from "./arena.mjs";
 import { applyDecisions, autoMerges, merge } from "./decisions.mjs";
+import { lensesFor } from "./lenses.mjs";
 import { notify } from "./notify.mjs";
 import { git, portEnv, run, tail } from "./proc.mjs";
-import { commitTicket, crewOf, dependsOn, isJudged, nextId, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
+import { arenaOf, commitTicket, dependsOn, isJudged, nextId, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
 const PROTECTED = [
   "scripts/gates.sh",
@@ -140,9 +142,17 @@ async function work(config, state, job, earlier = {}) {
   let feedback = earlier.feedback;
   let session = earlier.session;
   const from = earlier.attempts ?? 0;
+  let plan;
+  const fresh = from === 0 && session === undefined;
+  if (fresh && job.unknownLenses.length > 0) await notify(config, state, `${job.label}: arena · unknown lenses ignored`, job.unknownLenses.join(", "));
+  if (fresh && (job.lenses !== undefined || job.routed)) {
+    const held = await arena(config, state, job);
+    if (held.kind === "block") return { ...held, attempts: 0 };
+    plan = held.plan;
+  }
   const last = from + config.maxAttempts;
   for (let attempt = from + 1; attempt <= last; attempt += 1) {
-    const outcome = await attemptOnce(config, state, job, attempt, feedback, session);
+    const outcome = await attemptOnce(config, state, { ...job, arena: plan }, attempt, feedback, session);
     session = outcome.session;
     if (outcome.step.kind === "pass") return { ...outcome.step, attempts: attempt, session };
     if (outcome.step.kind === "block") return { ...outcome.step, attempts: attempt, session };
@@ -209,7 +219,9 @@ function jobFor(config, id) {
   const ticket = `tickets/ready/${id}.md`;
   const text = readFileSync(join(config.repo, ticket), "utf8");
   const title = titleOf(text, id);
-  return { id, title, ticket, crew: crewOf(text), branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
+  const asked = arenaOf(text) ?? (config.arenaAuto ? { auto: true } : undefined);
+  const { lenses, unknown } = lensesFor(config, asked);
+  return { id, title, ticket, lenses, routed: asked?.auto === true, unknownLenses: unknown, branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
 }
 
 async function taken(config, state, job) {

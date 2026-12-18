@@ -187,7 +187,8 @@ node --test mission-control/test/*.test.mjs
 |---|---|
 | `mission-control.test.mjs` | A made-up project and run record: phases and tallies; who worked on a ticket in which role; a ticket's timeline, skills, tools, helper agents and verdict; a new ticket landing in the inbox without touching the repository; requests from another site, with the wrong content type or odd paths refused; the access word; the page being one file that loads nothing from elsewhere |
 | `workforce.test.mjs` | The headcount by role in its fixed order, by-hand sessions kept apart, sensor kinds, the history's interval and size, and `/api/workforce` over HTTP against the demo home |
-| `crew.test.mjs` | Role inference for builders, verifiers, helper agents and automatic checks |
+| `crew.test.mjs` | Role inference for builders, verifiers, helper agents and automatic checks; arena researchers and the judge by name |
+| `arena.test.mjs` | A ticket's Design phase carries the arena's winner, decision, record, proposals and runs |
 | `monitoring.test.mjs` | Against a fake Uptime Kuma and a fake GlitchTip: uptime and history; errors and live-check failures with counts and linked tickets; nothing set up or a broken settings file; trackers that do not answer and a missing token |
 | `review.test.mjs`, `parallel.test.mjs`, `machines.test.mjs` | Decisions and previews; several tickets at once; reports from other machines |
 

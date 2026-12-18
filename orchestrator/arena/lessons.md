@@ -1,0 +1,3 @@
+- A scalability or speed researcher will always find something to scale or speed up. On a small app used by a few people, prefer the simpler design unless the proposal names a size the app will really reach.
+- A merged design that keeps one part from every proposal to be fair is usually worse than the clear winner with one borrowed idea.
+- A proposal that cannot say how the done-check will be shown passing on the running app is not ready, however elegant it is.

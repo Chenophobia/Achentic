@@ -15,7 +15,7 @@
 
 Depends on: <ids of tickets that must be merged first, or delete this line>
 
-Crew: <2 to 5 helpers who each propose a competing design before the build; costs 3 to 5 times as much, so delete this line for ordinary tickets>
+Arena: <two to five lenses, for example "scalability, speed, sceptic", or a number, or "auto"; researchers propose and criticise designs and a judge decides before the build. It costs several times more, so delete this line for ordinary tickets>
 
 ## Constraints
 - Do not edit gate or CI configuration.
