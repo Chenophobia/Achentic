@@ -40,7 +40,7 @@ function fixture() {
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "ticket");
   git(repo, "switch", "-q", "-c", "agent/NOT-4");
-  for (const [path, text] of [["2-design/design.md", "Chose the simple shape.\n"], ["3-build/report.md", "Did it.\n"], ["4-test/gates.txt", "gates: ok\n"], ["4-test/verdict.md", "VERDICT: PASS\n"]]) {
+  for (const [path, text] of [["2-design/design.md", "Chose the simple shape.\n"], ["3-build/report.md", "Did it.\n"], ["4-test/gates.txt", "$ sh scripts/gates.sh\ngate: tests\ngates: ok\n\nexit 0\n"], ["4-test/verdict.md", "VERDICT: PASS\n"]]) {
     mkdirSync(join(repo, "docs/work/NOT-4", path, ".."), { recursive: true });
     writeFileSync(join(repo, "docs/work/NOT-4", path), text);
   }
@@ -156,6 +156,11 @@ test("a ticket is laid out by phase: plan, design note, build, test files, deplo
   assert.equal(phased.phases.Build.note.trim(), "Did it.");
   assert.match(phased.phases.Test.gates, /gates: ok/);
   assert.match(phased.phases.Test.verdict, /VERDICT: PASS/);
+  const review = phased.phases.Test.checklist;
+  assert.equal(review.verdict, "PASS");
+  assert.deepEqual([...new Set(review.rows.map((row) => row.key))], ["gates", "browser", "done-check", "typing", "comments", "subtract", "lean", "notes", "arena"]);
+  assert.equal(review.rows.find((row) => row.key === "gates").state, "pass");
+  assert.match(review.spent, /^Attempts/);
   assert.equal(phased.phases.Deploy.ready, true);
   assert.equal(phased.phases.Deploy.merged, undefined);
   assert.equal((await fetch(`${base}/api/apps/notes/tickets/999-nope`)).status, 404);

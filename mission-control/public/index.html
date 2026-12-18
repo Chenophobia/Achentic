@@ -182,6 +182,13 @@ body.has-detail #detail{display:block}
 .kv{font-size:11px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin:4px 0}
 .tag{font:11px ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:#1b1610;border:1px solid #332c21;border-radius:4px;padding:1px 6px;color:#e3dac8;overflow-wrap:anywhere}
 .tag.no{border-color:var(--red);color:#ffb3a8}
+.checks{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}
+.checks td{padding:4px 0;vertical-align:top;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.checks .why{color:var(--mute);font-size:11px}
+.checks .mark{white-space:nowrap;font-weight:600;text-align:right;padding-left:10px}
+.checks .pass .mark{color:#54e38e}
+.checks .fail .mark{color:var(--red)}
+.checks .na .mark,.checks .missing .mark{color:var(--mute)}
 details{margin-top:6px}
 summary{cursor:pointer;color:var(--gold2);font-size:11px}
 pre{font:11px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#0c0b09;border:1px solid #2a241b;border-radius:6px;padding:8px 10px;margin-top:5px;max-height:320px;overflow:auto;color:#d8d0c0}
@@ -765,6 +772,11 @@ function file(key, name, text, open) {
   const k = `${S.sel}|${key}`, isOpen = S.det[k] ?? open;
   return `<details data-d="${esc(k)}"${isOpen ? ' open' : ''}><summary>${esc(name)}</summary><pre>${esc(text)}</pre></details>`;
 }
+function checks(list) {
+  if (!list) return '';
+  const mark = { pass: '✓ pass', fail: '✗ fail', na: '– n.a.', missing: '? not reported' };
+  return `<div class="kv">Review checklist${list.verdict ? ` <span class="tag">${esc(list.verdict)}</span>` : ''}</div><table class="checks">${list.rows.map((row) => `<tr class="${esc(row.state)}"><td>${esc(row.label)}<div class="why">${esc(row.reason)}</div></td><td class="mark">${mark[row.state] ?? esc(row.state)}</td></tr>`).join('')}</table><div class="kv">${esc(list.spent)}</div>`;
+}
 function runName(run) {
   if (run.role === 'researcher') return `${String(run.lens ?? '').replace(/-/g, ' ').replace(/^./, (letter) => letter.toUpperCase())} researcher`;
   return { builder: 'Builder', verifier: 'Verifier', judge: 'Arena judge' }[run.role] ?? run.role;
@@ -800,7 +812,7 @@ function story(t) {
   out.push(section(0, '', `<p class="q">Asked for by: ${esc(p.Plan?.origin ?? 'unknown')}.${t.status === 'waiting' ? ' The orchestrator gives it a number and starts at its next run.' : ''}</p>${file('ticket', 'ticket.md', p.Plan?.text, true)}`));
   if (p.Design) out.push(section(1, '', arenaStory(p.Design.arena) + (p.Design.note ? file('design', 'design.md', p.Design.note, t.phase <= 2) : q(t.phase > 1 ? 'No design note was saved for this ticket (it was built before notes were required).' : 'The builder writes its design note here before it changes any code.'))));
   if (p.Build) out.push(section(2, runTotals(p.Build.runs), p.Build.runs.map(agentCard).join('') + file('report', 'report.md', p.Build.note, false) + (p.Build.changed.length ? file('changed', `Files changed (${Math.max(0, p.Build.changed.length - 1)})`, p.Build.changed.join('\n'), false) : '') + (p.Build.runs.length === 0 && !p.Build.note ? q('Nothing built yet.') : '')));
-  if (p.Test) out.push(section(3, runTotals(p.Test.runs), file('gates', 'gates.txt', p.Test.gates, false) + file('browser', 'browser.txt', p.Test.browser, false) + p.Test.runs.map(agentCard).join('') + file('verdict', 'verdict.md', p.Test.verdict, t.phase === 4) + (!p.Test.gates && !p.Test.verdict && p.Test.runs.length === 0 ? q("Gates, the browser check and the second agent's verdict land here.") : '')));
+  if (p.Test) out.push(section(3, runTotals(p.Test.runs), checks(p.Test.checklist) + file('gates', 'gates.txt', p.Test.gates, false) + file('browser', 'browser.txt', p.Test.browser, false) + p.Test.runs.map(agentCard).join('') + file('verdict', 'verdict.md', p.Test.verdict, t.phase === 4) + (!p.Test.gates && !p.Test.verdict && p.Test.runs.length === 0 ? q("Gates, the browser check and the second agent's verdict land here.") : '')));
   if (p.Deploy) out.push(section(4, '', (p.Deploy.merged ? `<p>Merged ${esc(when(p.Deploy.merged.at))} as <span class="tag">${esc(p.Deploy.merged.commit)}</span> ${esc(p.Deploy.merged.subject)}</p>` : p.Deploy.ready ? `<p>Waiting for you: merge <span class="tag">${esc(p.Deploy.branch)}</span>, send it back or reject it with the buttons at the top.</p>` : q('Not reached yet.')) + (p.Deploy.mergedBy ? q(`Merged by ${p.Deploy.mergedBy}.`) : '') + q('The orchestrator merges on this machine only. Pushing and restarting the app are done by you. GitHub Actions reruns the gates after the push.')));
   if (p.Maintain) out.push(section(5, '', p.Maintain.sensors.length ? `<ol class="tline">${p.Maintain.sensors.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : q(t.status === 'merged' ? 'No sensor has reported on this project since the merge.' : 'After the merge, the live check, the error tracker and the uptime check watch the running app.')));
   return out.join('');

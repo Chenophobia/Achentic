@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { checklistItems, verifierAsk } from "./checklist.mjs";
 import { portEnv, run } from "./proc.mjs";
 
 const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstack");
@@ -161,6 +162,7 @@ function verdictPrompt(ticket, branch, base) {
     "Judge the code against CLAUDE.md's standards; for any type assertion or other escape hatch the change adds, say whether it is sound.",
     "Keep only findings a rerun proves. Stop every process you start and confirm none is left.",
     "Reply with the verdict as markdown: what you ran, what you found, what you could not check.",
+    verifierAsk(checklistItems()),
     "End your reply with exactly one line: VERDICT: PASS, VERDICT: PASS+NOTES, or VERDICT: FAIL.",
   ].join(" ");
 }

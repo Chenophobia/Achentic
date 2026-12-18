@@ -45,6 +45,18 @@ A ticket is `tickets/ready/<ID>.md`, where the id is the project's initials and 
 
 It never pushes or deploys. It merges only when you decide so in mission control, or when `ACHENTIC_AUTO_MERGE=1` and the verdict is a plain PASS.
 
+## The review checklist, and posting it on the pull request
+
+Every ticket is reviewed against the same list, [review/checklist.json](review/checklist.json): each gate by name, each browser flow, each of the ticket's done-checks, strict typing, no comments in plain code, subtract first, no duplication or dead code, notes that match the code and, for an arena ticket, its lenses, winner and decision record. Each row is pass, fail or n.a. with a one-line reason, followed by the attempts and the cost.
+
+Nothing new is stored. The gate rows are read from the saved `4-test/gates.txt` (its `gate:` lines and exit code), the flow rows from `4-test/browser.txt` (its `[flow] PASS` and `[flow] FAIL` lines), the arena rows from `docs/adr/<ID>.md`, attempts and cost from `runs.jsonl`. The rows marked `"from": "verifier"` are asked of the verifier, which must end its report with one `CHECK <key>: PASS|FAIL|N/A - reason` line for each, just above the VERDICT line; they are read back out of `4-test/verdict.md`. A row the verifier left out shows as "not reported", which is also what a ticket judged before the checklist existed shows. To add a check, add an entry with `"from": "verifier"`, a `label` and an `ask` to the file: the verifier is asked for it, and it appears on the pull request and in mission control.
+
+```sh
+node orchestrator/orchestrator.mjs review --repo <app-repo>
+```
+
+`review` finds the open pull request whose head is the base branch (`ACHENTIC_BASE`), takes every ticket whose verdict that pull request adds, and posts one comment per ticket with its checklist and the verifier's report folded underneath. It uses the `gh` login already on the machine. Running it again edits a comment only if its checklist changed, so it is safe to run after every push. With `ACHENTIC_PR_REVIEW=1` every `run` ends with it. It only describes commits that have been pushed, never pushes itself, and a failure is logged and does not fail the run.
+
 At the start of every run, before taking a ticket, it applies the decisions you made in mission control (`~/.achentic/<app>/decisions/`): merge, send back or reject. `decide` does only that and is what mission control starts when the orchestrator is idle. See [mission-control/README.md](../mission-control/README.md#your-call-merge-send-back-or-reject). A merge runs `npm ci` if the lock file changed, the gates and the browser drive on the base branch, and is undone if any fails. Each `run` saves its base branch and gate command in `~/.achentic/<app>/orchestrator.json`, which `decide` uses when the variables are not set.
 
 ## Several tickets at once

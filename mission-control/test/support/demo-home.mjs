@@ -86,9 +86,9 @@ function learnJapanese(root, home, claudeHome) {
   branchWith(repo, "LJA-2", {
     "2-design/design.md": "Chose ts-fsrs behind a thin scheduler module; card state stays in the existing schema.\n",
     "3-build/report.md": "Added the scheduler and wired the review queue to it. 14 files touched.\n",
-    "4-test/gates.txt": "typecheck ok\nbiome ok\nknip ok\n212 tests passed\n",
-    "4-test/browser.txt": "review flow: 6 steps passed\n",
-    "4-test/verdict.md": "Due cards come back on schedule. Two minor notes: the empty state is plain, and the due count lags one refresh.\n\nVERDICT: PASS+NOTES\n",
+    "4-test/gates.txt": "$ sh scripts/gates.sh\ngate: typecheck (strict)\ngate: lint and format\ngate: no comments\ngate: unused files, exports and dependencies\ngate: duplication\ngate: tests\n212 tests passed\ngates: ok\n\nexit 0\n",
+    "4-test/browser.txt": "$ node tools/verify/drive.mjs all\n[auth] PASS\n[review] PASS\ndrive: 2 flow(s) passed\n\nexit 0\n",
+    "4-test/verdict.md": "Due cards come back on schedule. Two minor notes: the empty state is plain, and the due count lags one refresh.\n\nCHECK done-check 1: PASS - a card rated Good came back on its due day\nCHECK done-check 2: N/A - the empty queue could not be reached with a fresh user\nCHECK typing: PASS - no assertion or any added\nCHECK comments: PASS - none added\nCHECK subtract: PASS - the hand-rolled interval table was deleted\nCHECK lean: PASS - nothing repeats the old scheduler\nCHECK notes: PASS - the report matches the diff\nVERDICT: PASS+NOTES\n",
   });
   branchWith(repo, "LJA-5", { "2-design/design.md": "Streak is derived from the review log, no new table.\n", "3-build/report.md": "Stats page shows the streak.\n", "4-test/gates.txt": "knip: unused export streakFor in src/shared/streak.ts\n" });
   branchWith(repo, "LJA-9", { "2-design/design.md": "One setting, read by the card face; no schema change.\n" });

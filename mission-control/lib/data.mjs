@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { dependsOn, isJudged, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
+import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
 import { pending } from "../../orchestrator/lib/decisions.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
 import { previewFor } from "./preview.mjs";
@@ -161,6 +162,12 @@ function arenaOf(app, id, runs) {
   };
 }
 
+function reviewOf(id, source) {
+  if (!source.gates && !source.verdict) return undefined;
+  const list = checklist(checklistItems(), { ...source, adrPath: `docs/adr/${id}.md` });
+  return { ...list, spent: spentLine(list) };
+}
+
 function crewFor(app, claudeHome, id, runs, said, running) {
   const tree = treeOf(app, id);
   return crewOf({ runs, said, running, live: running ? liveSession(claudeHome, existsSync(tree) ? tree : app.repo) : undefined });
@@ -236,6 +243,9 @@ export async function ticket(app, claudeHome, id) {
   const verdictText = verdictPaths(id).map((path) => read(join(app.repo, path)) || git(app.repo, "show", `agent/${id}:${path}`)).find(Boolean) ?? "";
   const merged = summary.status === "merged" ? merge(app, id, summary.branch) : undefined;
   const base = summary.branch ? git(app.repo, "merge-base", "HEAD", summary.branch) : "";
+  const gates = saved(app, id, "4-test/gates.txt") || read(join(app.dir, "logs", `${id}-gates.txt`));
+  const browser = saved(app, id, "4-test/browser.txt") || read(join(app.dir, "logs", `${id}-browser.txt`));
+  const arena = arenaOf(app, id, runs);
   return {
     ...summary,
     crew: crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building"),
@@ -246,16 +256,17 @@ export async function ticket(app, claudeHome, id) {
     skills: skillsByPhase(usedSkills(runs)),
     phases: {
       Plan: { text, origin: origin(text) },
-      Design: { note: saved(app, id, "2-design/design.md"), arena: arenaOf(app, id, runs) },
+      Design: { note: saved(app, id, "2-design/design.md"), arena },
       Build: {
         note: saved(app, id, "3-build/report.md") || builders.at(-1)?.report || "",
         runs: builders,
         changed: summary.branch && base ? git(app.repo, "diff", "--stat", `${base}..${summary.branch}`).split("\n").filter(Boolean) : [],
       },
       Test: {
-        gates: saved(app, id, "4-test/gates.txt") || read(join(app.dir, "logs", `${id}-gates.txt`)),
-        browser: saved(app, id, "4-test/browser.txt") || read(join(app.dir, "logs", `${id}-browser.txt`)),
+        gates,
+        browser,
         verdict: verdictText,
+        checklist: reviewOf(id, { gates, browser, verdict: verdictText, adr: arena?.record, runs }),
         runs: runs.filter((run) => run.role === "verifier"),
       },
       Deploy: { merged, branch: summary.branch, ready: summary.status === "review", mergedBy: full?.mergedBy },
