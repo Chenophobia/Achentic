@@ -510,6 +510,19 @@ Not proven: no real Claude run was made, so nothing here shows that researchers 
 
 Later options Yao liked, not built: feed the cause of a failed build back to the researchers and into the lessons; a per-ticket cost ceiling that warns before it is passed; a plain-language summary at the end of each ticket.
 
+## Gates tightened with pstack's TypeScript rules — 2026-12-18
+
+`template/biome.json` now errors on `as` (except `as const`), unawaited promises, nested ternaries and `@ts-ignore`. `template/scripts/no-comments.sh` parses every TypeScript and JavaScript file and allows no comment at all. `template/scripts/gates.sh` has a step that fails on `JSON.parse(` or `.json()` unless the line declares `: unknown =`. The same files went into learn-japanese-anki with the code they flagged rewritten.
+
+| Run | Result |
+|---|---|
+| `npm run gates` in `template/` | ok |
+| A seeded `src/zz.ts` in `template/` with a comment inside a type, a floating `fetch`, an untyped `JSON.parse`, a nested ternary and an `as` | Biome reported `noFloatingPromises`, `noNestedTernary` and `noUnsafeTypeAssertion`; the comment gate named the comment; the grep named the `JSON.parse` line; `gates.sh` exited non-zero |
+| In learn-japanese-anki: a seeded file with comments inside an interface, a type alias, JSX, a doc comment, a link comment, `@ts-expect-error`, `biome-ignore`, a trailing comment and one at end of file, beside `//` inside a string, a regex, a JSX attribute and JSX text | All nine comments reported, none of the four look-alikes |
+| `node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs intake/test/*.test.mjs mission-control/test/*.test.mjs` | 97 pass. No orchestrator or sensor code changed |
+
+Not proven: no ticket has been built by a real agent under these gates, so whether a builder gets stuck when it cannot suppress a lint rule is unknown. `useExhaustiveSwitchCases` was tried and did not fire on a switch with a missing case, so it was left out; exhaustive switches rest on the `never` default arm and the compiler. Both nursery rules may change behaviour in a later Biome. `examples/tiny-notes-ts` was not moved to the new gates. Type-checking `tools/verify/*.mjs` was tried in learn-japanese-anki and produced 205 errors, so it was left out.
+
 ## Review checklist on pull requests — 2026-12-18
 
 The verifier's report was free text ending in one VERDICT line. It now also has to end with one `CHECK` line per entry of `orchestrator/review/checklist.json`. `orchestrator/lib/checklist.mjs` builds the same list for every ticket from the saved gate output, browser output, verdict, decision record and run records; `orchestrator.mjs review` (and every `run` with `ACHENTIC_PR_REVIEW=1`) posts it as one comment per ticket on the base branch's open pull request through `gh api`; mission control shows it at the top of a ticket's Test section.

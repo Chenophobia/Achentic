@@ -13,6 +13,12 @@ npx biome ci .
 step "no comments"
 sh scripts/no-comments.sh
 
+step "external data starts as unknown"
+if grep -rnE 'JSON\.parse\(|\.json\(\)' src | grep -v ': unknown = '; then
+  echo "gate: JSON.parse and .json() return any. Write 'const raw: unknown = ...' on that line, then narrow raw or parse it with a schema." >&2
+  exit 1
+fi
+
 step "unused files, exports and dependencies"
 npx knip
 

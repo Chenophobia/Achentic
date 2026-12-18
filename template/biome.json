@@ -16,14 +16,20 @@
       "preset": "recommended",
       "suspicious": {
         "noExplicitAny": "error",
-        "noConsole": "off"
+        "noConsole": "off",
+        "noTsIgnore": "error"
       },
       "style": {
         "noNonNullAssertion": "error",
-        "useConst": "error"
+        "useConst": "error",
+        "noNestedTernary": "error"
       },
       "complexity": {
         "noExcessiveCognitiveComplexity": "error"
+      },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noUnsafeTypeAssertion": "error"
       }
     }
   },
