@@ -116,6 +116,35 @@ test("each agent run carries its own spending cap, and going over it blocks the 
   assert.match(over.state.tickets["001-thing"].reason, /error_max_budget_usd/);
 });
 
+test("a ticket that asks for a crew has its builder told to start that many helpers, and no other ticket does", async () => {
+  const crewed = (line) => {
+    const made = setup([GOOD, PASS, GOOD, PASS]);
+    writeFileSync(join(made.repo, "tickets/ready/001-thing.md"), `# Thing\n\n${line}\n`);
+    git(made.repo, "commit", "-q", "-am", "crew");
+    return made;
+  };
+  const three = crewed("Crew: 3");
+  assert.equal(await runOnce(three.config, three.state), "review");
+  const [builder, verifier] = three.calls();
+  assert.match(builder[1], /start exactly 3 helper agents/);
+  assert.match(builder[1], /Minimalist \(.+Sceptic \(.+User advocate \(/);
+  assert.doesNotMatch(builder[1], /Architect|Wildcard/);
+  assert.doesNotMatch(verifier[1], /helper agents/);
+  const sentBack = crewed("Crew: 2");
+  writeFileSync(`${process.env.FAKE_PLAN}`, JSON.stringify([{ write: { bad: "x" }, commit: true }, { remove: ["bad"], commit: true }, PASS]));
+  assert.equal(await runOnce(sentBack.config, sentBack.state), "review");
+  assert.match(sentBack.calls()[0][1], /start exactly 2 helper agents/);
+  assert.doesNotMatch(sentBack.calls()[1][1], /helper agents/);
+  const many = crewed("Crew: 40");
+  await runOnce(many.config, many.state);
+  assert.match(many.calls()[0][1], /start exactly 5 helper agents/);
+  for (const line of ["Crew: 1", "Crew: 0", "Crew: lots", "The crew: 3 people"]) {
+    const none = crewed(line);
+    await runOnce(none.config, none.state);
+    assert.doesNotMatch(none.calls()[0][1], /helper agents/, line);
+  }
+});
+
 test("every step of a ticket is announced, in order", async () => {
   const fix = { remove: ["bad"], commit: true };
   const { config, state } = setup([{ write: { bad: "x" }, commit: true }, fix, PASS]);

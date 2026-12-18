@@ -4,7 +4,7 @@ import { build, judge } from "./agents.mjs";
 import { applyDecisions, autoMerges, merge } from "./decisions.mjs";
 import { notify } from "./notify.mjs";
 import { git, portEnv, run, tail } from "./proc.mjs";
-import { commitTicket, dependsOn, isJudged, nextId, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
+import { commitTicket, crewOf, dependsOn, isJudged, nextId, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
 const PROTECTED = [
   "scripts/gates.sh",
@@ -207,8 +207,9 @@ function preflight(config, state) {
 
 function jobFor(config, id) {
   const ticket = `tickets/ready/${id}.md`;
-  const title = titleOf(readFileSync(join(config.repo, ticket), "utf8"), id);
-  return { id, title, ticket, branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
+  const text = readFileSync(join(config.repo, ticket), "utf8");
+  const title = titleOf(text, id);
+  return { id, title, ticket, crew: crewOf(text), branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
 }
 
 async function taken(config, state, job) {
