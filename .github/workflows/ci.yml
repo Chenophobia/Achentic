@@ -102,7 +102,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test orchestrator/test/orchestrator.test.mjs orchestrator/test/decisions.test.mjs orchestrator/test/heartbeat.test.mjs orchestrator/test/notify.test.mjs intake/test/issues.test.mjs mission-control/test/mission-control.test.mjs mission-control/test/monitoring.test.mjs mission-control/test/review.test.mjs mission-control/test/machines.test.mjs mission-control/test/parallel.test.mjs mission-control/test/crew.test.mjs mission-control/test/workforce.test.mjs
+      - run: node --test orchestrator/test/orchestrator.test.mjs orchestrator/test/decisions.test.mjs orchestrator/test/heartbeat.test.mjs orchestrator/test/notify.test.mjs orchestrator/test/review.test.mjs intake/test/issues.test.mjs mission-control/test/mission-control.test.mjs mission-control/test/monitoring.test.mjs mission-control/test/review.test.mjs mission-control/test/machines.test.mjs mission-control/test/parallel.test.mjs mission-control/test/crew.test.mjs mission-control/test/workforce.test.mjs
 
   sensor-tests:
     name: Sensor tests
