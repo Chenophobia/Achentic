@@ -509,3 +509,16 @@ Replaces the crew above: the `crewNote` in the builder's prompt is gone and `Cre
 Not proven: no real Claude run was made, so nothing here shows that researchers stay inside their lens, that a resumed session works for the critique when several sessions share one checkout, that `WebSearch` and `WebFetch` are usable in a headless run with these flags or under the sandbox, that the judge writes a usable `## ADR` section with `Tags:` and `Related:` lines, that the routing call routes sensibly, or that "subtract first" changes what a builder does. Cost and time are estimates. The read-only rule rests on the tool list and on the check that the checkout is unchanged after each round; a researcher that wrote outside the repository would not be caught without the sandbox. The mission control page was not opened in a browser with an arena ticket; only the data behind it is tested. Not on the Mac mini.
 
 Later options Yao liked, not built: feed the cause of a failed build back to the researchers and into the lessons; a per-ticket cost ceiling that warns before it is passed; a plain-language summary at the end of each ticket.
+
+## Gates tightened with pstack's TypeScript rules — 2026-12-18
+
+`template/biome.json` now errors on `as` (except `as const`), unawaited promises, nested ternaries and `@ts-ignore`. `template/scripts/no-comments.sh` parses every TypeScript and JavaScript file and allows no comment at all. `template/scripts/gates.sh` has a step that fails on `JSON.parse(` or `.json()` unless the line declares `: unknown =`. The same files went into learn-japanese-anki with the code they flagged rewritten.
+
+| Run | Result |
+|---|---|
+| `npm run gates` in `template/` | ok |
+| A seeded `src/zz.ts` in `template/` with a comment inside a type, a floating `fetch`, an untyped `JSON.parse`, a nested ternary and an `as` | Biome reported `noFloatingPromises`, `noNestedTernary` and `noUnsafeTypeAssertion`; the comment gate named the comment; the grep named the `JSON.parse` line; `gates.sh` exited non-zero |
+| In learn-japanese-anki: a seeded file with comments inside an interface, a type alias, JSX, a doc comment, a link comment, `@ts-expect-error`, `biome-ignore`, a trailing comment and one at end of file, beside `//` inside a string, a regex, a JSX attribute and JSX text | All nine comments reported, none of the four look-alikes |
+| `node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs intake/test/*.test.mjs mission-control/test/*.test.mjs` | 97 pass. No orchestrator or sensor code changed |
+
+Not proven: no ticket has been built by a real agent under these gates, so whether a builder gets stuck when it cannot suppress a lint rule is unknown. `useExhaustiveSwitchCases` was tried and did not fire on a switch with a missing case, so it was left out; exhaustive switches rest on the `never` default arm and the compiler. Both nursery rules may change behaviour in a later Biome. `examples/tiny-notes-ts` was not moved to the new gates. Type-checking `tools/verify/*.mjs` was tried in learn-japanese-anki and produced 205 errors, so it was left out.
