@@ -6,11 +6,13 @@ import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/che
 import { pending } from "../../orchestrator/lib/decisions.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
 import { previewFor } from "./preview.mjs";
-import { crewOf } from "./crew.mjs";
+import { crewOf, stageOf } from "./crew.mjs";
 import { activity, liveAction, liveSession } from "./transcript.mjs";
 
 const DAY = 864e5;
 const TESTING = /branch checks passed|gates|browser drive|verifier|verdict/;
+const STAGE_PHASE = { arena: 1, gates: 3, browser: 3, verifier: 3, landing: 4 };
+const LANDING = "passed review; lands once the tickets built alongside it have finished";
 
 function read(file, fallback = "") {
   return existsSync(file) ? readFileSync(file, "utf8") : fallback;
@@ -103,11 +105,10 @@ function phaseOf(app, id, status, said) {
   if (status === "merged" || status === "done") return 5;
   if (status === "rejected") return 0;
   if (status === "review") return 4;
+  if (status === "building") return STAGE_PHASE[stageOf(said)] ?? (saved(app, id, "2-design/design.md") ? 2 : 1);
   const sinceStart = said.slice(said.findLastIndex((line) => /started/.test(line.text)) + 1);
   if (sinceStart.some((line) => /branch checks stopped/.test(line.text))) return 2;
-  if (sinceStart.some((line) => TESTING.test(line.text)) && !/sent back to the builder/.test(sinceStart.at(-1)?.text ?? "")) return 3;
-  if (status === "blocked") return sinceStart.some((line) => TESTING.test(line.text)) ? 3 : 2;
-  return saved(app, id, "2-design/design.md") ? 2 : 1;
+  return sinceStart.some((line) => TESTING.test(line.text)) ? 3 : 2;
 }
 
 function statusOf(app, id, entry, place, running) {
@@ -290,7 +291,7 @@ function now(app, claudeHome, lines, list) {
       title: found?.title ?? id,
       phase: PHASES[found?.phase ?? 1],
       since: said.findLast((line) => /started/.test(line.text))?.at,
-      step: said.at(-1)?.text.replace(/^.*?: /, "") ?? "starting",
+      step: stageOf(said) === "landing" ? LANDING : (said.at(-1)?.text.replace(/^.*?: /, "") ?? "starting"),
       action: liveAction(claudeHome, existsSync(tree) ? tree : app.repo),
     };
   });
