@@ -12,17 +12,37 @@ Then open http://localhost:4400.
 
 ## What you see
 
+The page is the "Six Galleries" layout: a strip on top, a rail on the left, six arched chambers in the middle, one status line at the bottom. Everything on it is read from this server; where there is no data it says so or shows nothing.
+
 | Part | Shows |
 |---|---|
-| Working now | For each project with a run in progress: the ticket, the step it is at, how long it has run, the agent's last action, how many helper agents are at work |
-| Tickets | Every ticket of every project, by short id and title, on a line of six phases: Plan, Design, Build, Test, Deploy, Maintain. Blocked tickets show the phase and the reason |
-| A ticket | One section per phase, each with the files that phase saved and the pstack skills loaded there. Plan: the ticket and who asked. Design: the builder's design note. Build: the builder per attempt with model, duration, cost, tools, files written, commands, helper agents and what they did; its report; files changed. Test: gate output, browser output, the verifier, the verdict. Deploy: merged or waiting for you. Maintain: what the sensors said since the merge. Then every step in order with times |
-| New ticket | A form: title, goal, done-check, proof wanted, known |
-| Monitoring tab | Per project: is the app up, since when, uptime over 24 hours, 7 and 30 days, and its last 100 checks. Every bug and error the sensors know of, with how often and when it was last seen, and the tickets it became with where each stands. Click a ticket to open it |
-| Machines tab | Claude Code sessions on your other computers, such as a desktop where you work with Claude by hand: how many are working, what each is doing, and their helper agents. See "Other machines" below |
-| Top line | Agent runs and cost today and over seven days, across all projects |
+| Top strip | The number of agents at work right now, then one cell per role: Dev, Research, Design, Front end, Back end, QA, Review, Auto check, Logistics, Sensors. Hover a cell for which tickets it is on and its count over time; click it to keep those tickets highlighted. Under the big number: how many tickets are running, and sessions you run by hand on another machine. A project filter sits under the name on the left |
+| Needs you | The rail on the left: tickets that are ready to merge (button: Merge) or blocked (button: Send back, with the reason), and errors the tracker holds that no ticket covers yet (button: Open monitoring). Oldest first. "More" holds Send back, Reject, Preview and Open. After you choose, the card says what you asked for until the orchestrator has done it |
+| Chambers | Plan, Design, Build, Test, Deploy, Maintain. A ticket's card sits in the chamber of its phase: id, title, time and cost, and a mark per agent working on it. Queued tickets and ideas not yet numbered are dimmer and say what they wait for. Merged tickets are gold bars in Maintain, the newest twelve; "+N more" opens All tickets. Hover a card for its step and last action |
+| A ticket | Click a card. A panel opens on the right: verdict or reason, Merge / Send back / Reject / Preview and a note, who is working on it now and who did earlier, then one section per phase with the files that phase saved and the pstack skills loaded there. Plan: the ticket and who asked. Design: the builder's design note. Build: the builder per attempt with model, duration, cost, tools, files written, commands, helper agents and what they did; its report; files changed. Test: gate output, browser output, the verifier, the verdict. Deploy: merged or waiting for you. Maintain: what the sensors said since the merge. Then every step in order with times |
+| + New ticket | A form: project, title, goal, done-check, proof wanted, known |
+| Status line | Cost and runs today and over seven days, whether each monitored app is up with its seven-day uptime, new errors, other machines. Click it for Details |
+| Details | Four columns. Money: cost and runs per project. Monitoring: per project, is the app up, since when, uptime over 24 hours, 7 and 30 days, its last checks, and every bug and error the sensors know of with how often, when last seen and the tickets it became. Machines: Claude Code sessions on your other computers, see "Other machines" below. Activity: each running ticket's step and last action, and the last log lines |
+| All tickets | A table of every ticket, including done and rejected ones, needs-you first |
+| Wall | Hides the rail and the status line for a screen on the wall. Escape leaves it |
+| ? | What the crystals and role marks mean |
 
-The page refreshes every five seconds.
+The page refreshes every five seconds in place: scroll position, an open ticket, a half-written note and the form are left alone.
+
+### How the headcount is made
+
+`GET /api/workforce` answers `{ roles, total, byHand, history }`.
+
+| Role | Counted as |
+|---|---|
+| Dev, Research, Design, Front end, Back end, QA, Review | Agents working on a ticket now, by role. A role is inferred, not declared: from the kind of helper agent, the files it wrote, or the words in its task ([lib/crew.mjs](lib/crew.mjs)). The builder counts as Dev unless most of its files are front end, back end or tests; the verifier is Review |
+| Auto check | Gates or the browser drive running now |
+| Logistics | One per project whose orchestrator is running |
+| Sensors | Sensor kinds set up in a project's `monitoring.json`: uptime, errors |
+
+`total` is the sum. `byHand` is sessions on other machines; they are reported beside the total, never added to a role. There is no idle count, because agents are started when needed. `history` is the count sampled at most every 30 seconds while some page is asking, the last 120 samples, kept in memory only.
+
+The headcount covers all projects whatever the project filter says.
 
 ## Where it gets this
 
@@ -46,7 +66,7 @@ So it must run as the same user as the orchestrator. On the Mac mini that is the
 
 ## Monitoring
 
-The Monitoring tab works with whatever is set up and says what is missing. With no sensors at all it shows that, and the steps. When Uptime Kuma or GlitchTip does not answer, it says so and still lists the errors that already became tickets.
+The Monitoring column under Details works with whatever is set up and says what is missing. With no sensors at all it shows that, and the steps. When Uptime Kuma or GlitchTip does not answer, it says so and still lists the errors that already became tickets.
 
 Connect a project by writing `~/.achentic/<app>/monitoring.json`. Either half can be left out:
 
@@ -73,21 +93,21 @@ node reporter.mjs http://<this machine's address>:4400
 
 Every five seconds it reads Claude Code's own session records under `~/.claude/projects/` and sends a summary: for each session active in the last 30 minutes, the folder name, the opening request (first 100 characters), the model, the last tool call (first 90 characters of the command or file path), whether it is working or idle, and the same for each helper agent. Nothing else leaves that computer, and `node reporter.mjs --once` prints exactly what would be sent without sending it.
 
-The Machines tab shows each reporting computer and counts sessions and helper agents at work; the count is also on the tab itself. A computer that has not reported for 20 seconds shows as not reporting, and is dropped after a day. Reports are kept in memory only, so restarting mission control clears them until the next report.
+The Machines column under Details shows each reporting computer and counts sessions and helper agents at work; sessions at work also show in the status line and under the big number on top. A computer that has not reported for 20 seconds shows as not reporting, and is dropped after a day. Reports are kept in memory only, so restarting mission control clears them until the next report.
 
 | Setting | Where | Meaning |
 |---|---|---|
 | Address | first argument, or `ACHENTIC_MC_URL` | Where mission control listens. It must listen on an address the other computer can reach: `ACHENTIC_MC_HOST=0.0.0.0`, or a Tailscale address |
-| Name | second argument, or `ACHENTIC_MACHINE` | Shown on the tab. Defaults to the computer's name |
+| Name | second argument, or `ACHENTIC_MACHINE` | Shown on the page. Defaults to the computer's name |
 | Access word | `ACHENTIC_MC_TOKEN` in the reporter's environment | Needed when mission control has one. You set it; it is sent as a bearer token |
 
 "Working" is a reading of the session record, not a process check: a session counts as working while its last entry is a tool call less than 15 minutes old, a request less than 3 minutes old, or an unfinished answer. A build that runs longer than 15 minutes without output shows as idle until it returns.
 
-Without an access word, anything on the network that can reach mission control can post a report or read the tab, the same as the rest of the page. The reports travel over plain HTTP unless mission control is behind Tailscale or a tunnel.
+Without an access word, anything on the network that can reach mission control can post a report or read it, the same as the rest of the page. The reports travel over plain HTTP unless mission control is behind Tailscale or a tunnel.
 
 ## Creating tickets
 
-The form does not touch the project's repository. It writes the idea to `~/.achentic/<app>/inbox/`. At the start of its next run the orchestrator gives it the next number, commits it as `tickets/ready/NNN-<title>.md` and starts on it. Until then the page shows it as "Waiting for the orchestrator".
+The form does not touch the project's repository. It writes the idea to `~/.achentic/<app>/inbox/`. At the start of its next run the orchestrator gives it the next number, commits it as `tickets/ready/NNN-<title>.md` and starts on it. Until then the page shows it in Plan as "Idea, not yet a ticket".
 
 That keeps the web page away from git, and means a ticket can be filed while a build is in progress.
 
@@ -95,12 +115,12 @@ GitHub issue intake ([intake/](../intake/README.md)) still exists and stays off 
 
 ## Your call: merge, send back or reject
 
-A ticket that is ready to merge (verdict PASS or PASS+NOTES) or blocked waits for you. Its page opens with a box holding the verdict and its notes (or why it stopped), a live preview of the ticket's branch, a note field and three buttons:
+A ticket that is ready to merge (verdict PASS or PASS+NOTES) or blocked waits for you. It is listed under Needs you, and its panel opens with the verdict and its notes (or why it stopped), a note field, a live preview of the ticket's branch and these buttons:
 
 | Button | What the orchestrator does |
 |---|---|
-| Approve and merge (Merge anyway, if blocked) | Merges `agent/<ID>` into the base branch with `--no-ff`, on this machine. Runs `npm ci` if the lock file changed, the gates, and the browser drive if the app has one. If any fails, or the merge conflicts, the merge is undone and the ticket shows as blocked with the reason. Your note goes into the verdict file. Merging a blocked ticket writes a verdict file saying it went in without a pass (`VERDICT: OVERRIDE`) |
-| Send back to the builder | Your note is added to the ticket under "Notes from your review" and committed; the old branch is kept as `stale/…`; the ticket is queued again and the builder reads the note |
+| Merge (Merge anyway, if blocked, after a confirmation) | Merges `agent/<ID>` into the base branch with `--no-ff`, on this machine. Runs `npm ci` if the lock file changed, the gates, and the browser drive if the app has one. If any fails, or the merge conflicts, the merge is undone and the ticket shows as blocked with the reason. Your note goes into the verdict file. Merging a blocked ticket writes a verdict file saying it went in without a pass (`VERDICT: OVERRIDE`) |
+| Send back | Your note is added to the ticket under "Notes from your review" and committed; the old branch is kept as `stale/…`; the ticket is queued again and the builder reads the note |
 | Reject | The ticket moves to `tickets/rejected/` with your note; its branch is kept as `stale/…`; it never runs again |
 
 The page never runs git. It writes your choice to `~/.achentic/<app>/decisions/<ID>.json`. If the orchestrator is idle, mission control starts `orchestrator.mjs decide` straight away; if it is building, the choice is applied at the start of its next run. Until then you can change your mind. The orchestrator uses the base branch and gate command of its last run, so the decision lands where the run would have.
@@ -109,7 +129,7 @@ Nothing is pushed. There is no push, deploy or "run now" button. To have plain P
 
 ## Previews
 
-"Start a live preview of this ticket" runs the ticket's branch so you can click through it before deciding. One preview per project at a time; starting another replaces it.
+"Preview" runs the ticket's branch so you can click through it before deciding. One preview per project at a time; starting another replaces it.
 
 Set it up once per project in `~/.achentic/<app>/preview.json`:
 
@@ -137,7 +157,7 @@ Whoever can open this page can read your tickets and agent reports, and can queu
 2. Publish it through your Cloudflare Tunnel with **Cloudflare Access** in front, allowing only your own login. That is the real lock.
 3. Set an access word as a second lock: add `ACHENTIC_MC_TOKEN=<something long>` to `~/.achentic/env`. The page then asks for it once per browser. You choose it and type it into the file yourself.
 
-Built in: requests that change something must come from the page itself (same origin, JSON), ticket names are checked, text is never inserted as HTML, and the page cannot be framed by another site.
+Built in: requests that change something must come from the page itself (same origin, JSON), ticket names are checked, every piece of data is escaped before it is put on the page, the page loads nothing from other sites, and it cannot be framed by another site.
 
 ## Settings
 
@@ -147,7 +167,7 @@ Built in: requests that change something must come from the page itself (same or
 | `ACHENTIC_MC_HOST` | `127.0.0.1` | Address to listen on. Change only if you know why |
 | `ACHENTIC_MC_TOKEN` | unset | Access word. Unset means anyone who reaches the page is in |
 | `ACHENTIC_HOME` | `~/.achentic` | Where the orchestrator keeps its state |
-| `ACHENTIC_GLITCHTIP_TOKEN` | unset | Lets the Monitoring tab read GlitchTip. Same token as the errors sensor |
+| `ACHENTIC_GLITCHTIP_TOKEN` | unset | Lets the Monitoring column read GlitchTip. Same token as the errors sensor |
 
 ## Keep it running on the Mac mini
 
@@ -160,12 +180,25 @@ It prints the command that starts it. The job restarts the server if it stops.
 ## Tests
 
 ```sh
-node --test mission-control/test/mission-control.test.mjs
+node --test mission-control/test/*.test.mjs
 ```
 
-Four more in `monitoring.test.mjs`, against a fake Uptime Kuma and a fake GlitchTip: uptime and history read from a status page; every error and live-check failure with its count, last seen and linked tickets, closed ones last; a project with nothing set up, or a broken settings file; trackers that do not answer and a missing token, with ticketed errors still listed.
+| File | Covers |
+|---|---|
+| `mission-control.test.mjs` | A made-up project and run record: phases and tallies; who worked on a ticket in which role; a ticket's timeline, skills, tools, helper agents and verdict; a new ticket landing in the inbox without touching the repository; requests from another site, with the wrong content type or odd paths refused; the access word; the page being one file that loads nothing from elsewhere |
+| `workforce.test.mjs` | The headcount by role in its fixed order, by-hand sessions kept apart, sensor kinds, the history's interval and size, and `/api/workforce` over HTTP against the demo home |
+| `crew.test.mjs` | Role inference for builders, verifiers, helper agents and automatic checks |
+| `monitoring.test.mjs` | Against a fake Uptime Kuma and a fake GlitchTip: uptime and history; errors and live-check failures with counts and linked tickets; nothing set up or a broken settings file; trackers that do not answer and a missing token |
+| `review.test.mjs`, `parallel.test.mjs`, `machines.test.mjs` | Decisions and previews; several tickets at once; reports from other machines |
 
-Five tests against a made-up project and run record: stations and tallies; a ticket's timeline, skills, tools, helper agents and verdict; a new ticket landing in the inbox without touching the repository; requests from another site, with the wrong content type or odd paths refused; the access word.
+To look at the page without a real project, build a made-up home and point the server at it:
+
+```sh
+node mission-control/test/support/demo-home.mjs /tmp/mc-demo --live
+ACHENTIC_HOME=/tmp/mc-demo/home CLAUDE_CONFIG_DIR=/tmp/mc-demo/claude ACHENTIC_MC_PORT=4410 node mission-control/server.mjs
+```
+
+`--live` keeps four tickets in progress and serves made-up uptime and error trackers until you stop it. Without it the command returns at once and nothing shows as running.
 
 ## What was checked, and what was not
 
@@ -173,11 +206,14 @@ Five tests against a made-up project and run record: stations and tallies; a tic
 - Run against the real history of the sandbox project (five tickets, including the one where pstack ran three competing versions): the ticket page showed `pstack:poteto-mode`, the feature playbook, the arena skill, the four helper agents with their models and tool counts, and the verdict. Looked at on a desktop and a phone-sized screen.
 - An inbox idea becoming a numbered, committed ticket is covered by an orchestrator test.
 
-Not checked: the "Working now" panel during a real run (no agent was started; the Claude login on the test machine was a work account at the time). The page behind Cloudflare Access. The daemon install.
+- The Six Galleries page was driven in headless Chromium against the demo home; the run and what it did not prove are in [docs/05-unverified.md](../docs/05-unverified.md).
+
+Not checked: the page during a real run (no agent was started; the Claude login on the test machine was a work account at the time). The page behind Cloudflare Access. The daemon install.
 
 ## Limits
 
 - It watches; it does not steer. You cannot talk to an agent mid-run.
 - Step by step, not word by word. The last action updates every five seconds; an agent's report appears when that agent finishes.
 - The skills and helper-agent details come from Claude Code's own run records, a format that is not a promised interface. If an update changes it, those sections go empty and the rest keeps working.
-- One machine. It shows the projects on the Mac it runs on.
+- One machine. It shows the projects on the Mac it runs on; other machines only report sessions.
+- The page is built for a desktop or wall screen. On a phone it stacks and the chambers scroll sideways; that layout is basic.

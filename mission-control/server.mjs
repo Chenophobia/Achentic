@@ -7,10 +7,11 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
-import { fileIdea, listApps, overview, ticket, tickets } from "./lib/data.mjs";
+import { fileIdea, listApps, orchestratorRunning, overview, ticket, tickets } from "./lib/data.mjs";
 import { createMachines } from "./lib/machines.mjs";
-import { monitoring } from "./lib/monitoring.mjs";
+import { monitoring, settings } from "./lib/monitoring.mjs";
 import { startPreview, stopPreview } from "./lib/preview.mjs";
+import { createHistory, headcount, sensorKinds } from "./lib/workforce.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BODY_LIMIT = 20_000;
@@ -123,7 +124,7 @@ async function post(config, req, res, app, parts) {
 }
 
 async function get(config, res, app, parts) {
-  if (parts.length === 1 && parts[0] === "tickets") return send(res, 200, tickets(app));
+  if (parts.length === 1 && parts[0] === "tickets") return send(res, 200, tickets(app, config.claudeHome));
   if (parts.length === 1 && parts[0] === "monitoring") return send(res, 200, await monitoring(app, { token: config.glitchtipToken, ttlMs: config.monitoringTtlMs }));
   if (parts.length === 2 && parts[0] === "tickets") {
     const found = await ticket(app, config.claudeHome, parts[1]);
@@ -139,8 +140,16 @@ async function machineReport(machines, req, res, name) {
   return send(res, 202, { ok: true });
 }
 
-async function api(config, machines, req, res, path) {
+function workforce(config, machines, history) {
+  const apps = listApps(config.home).map((app) => ({ name: app.name, tickets: tickets(app, config.claudeHome), running: orchestratorRunning(app), sensors: sensorKinds(settings(app)) }));
+  const count = headcount(apps, machines.list());
+  history.record(count);
+  return { ...count, history: history.list() };
+}
+
+async function api(config, machines, history, req, res, path) {
   if (path === "/api/overview") return send(res, 200, overview(config.home, config.claudeHome));
+  if (path === "/api/workforce" && req.method === "GET") return send(res, 200, workforce(config, machines, history));
   if (path === "/api/machines" && req.method === "GET") return send(res, 200, machines.list());
   if (path.startsWith("/api/machines/") && req.method === "POST") return machineReport(machines, req, res, decodeURIComponent(path.slice("/api/machines/".length)));
   const [, , kind, name, ...parts] = path.split("/").map(decodeURIComponent);
@@ -161,6 +170,7 @@ async function login(config, req, res) {
 export function createMissionControl(config) {
   const page = () => readFileSync(join(here, "public/index.html"), "utf8");
   const machines = createMachines();
+  const history = createHistory({ everyMs: config.workforceSampleMs });
   return createServer(async (req, res) => {
     try {
       const path = new URL(req.url ?? "/", "http://localhost").pathname;
@@ -168,7 +178,7 @@ export function createMissionControl(config) {
       if (path === "/") return send(res, 200, page(), "text/html");
       if (!path.startsWith("/api/")) return send(res, 404, { error: "Nothing here." });
       if (config.token && !same(cookie(req, "mc"), config.token) && !same(bearer(req), config.token)) return send(res, 401, { error: "Sign in first." });
-      return await api(config, machines, req, res, path);
+      return await api(config, machines, history, req, res, path);
     } catch (error) {
       if (!res.headersSent) send(res, 400, { error: error.message });
     }

@@ -118,6 +118,19 @@ test("overview and ticket list show each ticket in its phase", async () => {
   assert.equal(list.find((item) => item.id === "002-export").reason, "Change touches protected files: biome.json");
 });
 
+test("the ticket list says who worked on each ticket and in which role", async () => {
+  const list = await get("/api/apps/notes/tickets");
+  const crew = list.find((ticket) => ticket.id === "001-count").crew;
+  assert.deepEqual(crew.map((member) => [member.name, member.role, member.state]), [
+    ["Builder", "frontend", "left"],
+    ["Explore the page", "research", "left"],
+    ["Verifier", "review", "left"],
+    ["Gates", "qa", "left"],
+  ]);
+  assert.deepEqual(list.find((ticket) => ticket.id === "003-search").crew, []);
+  assert.deepEqual((await get("/api/apps/notes/tickets/001-count")).crew, crew);
+});
+
 test("a ticket is laid out by phase: plan, design note, build, test files, deploy", async () => {
   const detail = await get("/api/apps/notes/tickets/001-count");
   assert.deepEqual(detail.timeline.map((event) => event.text), ["started: Branch agent/001-count", "attempt 1 · gates passed", "ready to merge (PASS)"]);
@@ -185,4 +198,17 @@ test("with an access word set, nothing is served until it is given", async () =>
   const cookie = right.headers.get("set-cookie").split(";")[0];
   assert.match(right.headers.get("set-cookie"), /HttpOnly; SameSite=Strict/);
   assert.equal((await fetch(`${lockedBase}/api/overview`, { headers: { cookie } })).status, 200);
+});
+
+test("the page is one file that asks only this server for data and holds no made-up tickets", async () => {
+  const answer = await fetch(`${base}/`);
+  assert.match(answer.headers.get("content-type"), /^text\/html/);
+  assert.equal(answer.headers.get("x-frame-options"), "DENY");
+  const page = await answer.text();
+  for (const phase of ["Plan", "Design", "Build", "Test", "Deploy", "Maintain"]) assert.ok(page.includes(`'${phase}'`), phase);
+  for (const part of ["Needs you", "All tickets", "Wall", "+ New ticket", "Details", "Access word"]) assert.ok(page.includes(part), part);
+  for (const path of ["/api/overview", "/api/workforce", "/api/machines", "tickets", "monitoring", "decision", "preview", "/login"]) assert.ok(page.includes(path), path);
+  assert.doesNotMatch(page, /<script[^>]+src=|<link\b|@import|url\(\s*["']?https?:|<img\b|<iframe\b/i);
+  assert.deepEqual([...page.matchAll(/https?:\/\/[^\s"'`<)]+/g)].map((found) => found[0]).filter((url) => !url.startsWith("http://127.0.0.1")), []);
+  assert.doesNotMatch(page, /LJA-\d|Math\.random\(\)\s*<|localStorage|idle drones/);
 });
