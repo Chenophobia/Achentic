@@ -168,5 +168,14 @@ export async function applyDecisions(config, state) {
 }
 
 export function autoMerges(config, entry) {
-  return config.autoMerge === true && entry?.verdict === "PASS";
+  if (entry?.verdict === "PASS") return config.autoMerge === true || config.autoMerge === "notes";
+  return entry?.verdict === "PASS+NOTES" && config.autoMerge === "notes";
+}
+
+export function resume(config, state, id, note) {
+  const entry = state.tickets[id];
+  if (entry === undefined) throw new Error(`no record of ticket ${id}`);
+  if (!hasBranch(config.repo, entry.branch)) throw new Error(`branch ${entry.branch} no longer exists; retry without --keep`);
+  const finding = [entry.finding ?? entry.reason, note].filter(Boolean).join("\n\n");
+  state.setTicket(id, { status: "resume", branch: entry.branch, session: entry.session, attempts: entry.attempts, finding, reason: "Sent back to the builder on the same branch" });
 }

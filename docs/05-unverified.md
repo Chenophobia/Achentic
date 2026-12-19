@@ -545,3 +545,11 @@ Read from the Mac mini's own `orchestrator.log` (read-only) at the moment it was
 | `node --test` over all four test folders | 104 pass. New in `mission-control/test/parallel.test.mjs`: the same three log sequences (passed and waiting, sent back, verifier running) give Deploy with no one working, the builder's column with a builder, Test with the verifier as Review; it fails without the change |
 
 Not proven: not looked at on the Mac mini's running mission control, which has not been updated. The gates and the browser drive last about ten seconds each, so the Auto check worker is rarely on screen; that is what really happens, and nothing was changed there.
+
+## Unattended runs: notes auto-merge, `run --all`, `retry --keep`, pause at the usage limit (2026-12-19)
+
+Why: on 2026-12-18 a four-ticket run on the Mac mini stood still for fourteen hours. A ticket had stopped at the account's usage limit, the session driving the run fixed its branch by hand, and the hand merge waited on an approval nobody was awake to give.
+
+What was run: `node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs intake/test/*.test.mjs mission-control/test/*.test.mjs`, all passing, with twelve new tests in `orchestrator/test/unattended.test.mjs` against the fake agent: PASS+NOTES merged under `ACHENTIC_AUTO_MERGE=notes`; a FAIL never merged; `run --all` taking a ticket and then its dependant, stopping at the first that does not merge, waiting out a pause and giving up after the allowed number; a limit message pausing the ticket with no attempt used, in one checkout and in a parallel worktree; `retry --keep` resuming the saved builder session on the same branch with the finding and the note.
+
+Not proved: none of it has run with real Claude. The limit is recognised by the words "session limit", "usage limit", "weekly limit" or "rate limit" in the builder's error, taken from one real message ("You've hit your session limit · resets 1am"); other wordings would still block the ticket. The wait is a fixed number of minutes, not the reset time in the message. A verifier that hits the limit still blocks the ticket. Mission control shows a paused ticket as queued, with no word that it is paused.

@@ -206,10 +206,22 @@ export function ask(config, { engine = "claude", ...request }) {
   return send(config, request);
 }
 
+function continuePrompt(prompt, feedback) {
+  if (feedback === undefined) return prompt;
+  return [
+    prompt,
+    "",
+    "An earlier attempt at this ticket is already committed on this branch. Do not start again: read it, keep what works, and finish it.",
+    "This is where it stood when it stopped:",
+    "",
+    feedback,
+  ].join("\n");
+}
+
 export function build(config, { ticket, branch, design, report, arena, feedback, session }) {
   const first = session === undefined;
   return claude(config, {
-    prompt: first ? buildPrompt({ ticket, branch, design, report, arena }) : retryPrompt(feedback),
+    prompt: first ? continuePrompt(buildPrompt({ ticket, branch, design, report, arena }), feedback) : retryPrompt(feedback),
     model: config.builderModel,
     mode: "acceptEdits",
     tools: BUILDER_TOOLS,

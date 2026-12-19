@@ -3,14 +3,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { beat } from "./lib/heartbeat.mjs";
-import { held, queue, runOnce } from "./lib/pipeline.mjs";
-import { applyDecisions, sendBack } from "./lib/decisions.mjs";
+import { held, queue, runAll, runOnce } from "./lib/pipeline.mjs";
+import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
 import { review } from "./lib/review.mjs";
 import { openState } from "./lib/state.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
 
 const MINUTE = 60_000;
-const USAGE = `usage: orchestrator.mjs <run|status|decide|review|retry <ticket-id>> --repo <path>`;
+const USAGE = `usage: orchestrator.mjs <run [--all]|status|decide|review|retry <ticket-id> [--keep] [--note <text>]> --repo <path>`;
 
 function number(name, fallback) {
   const value = Number(process.env[name]);
@@ -48,7 +48,9 @@ function configFor(repo) {
     arenaTimeoutMs: number("ACHENTIC_ARENA_MINUTES", 15) * MINUTE,
     discordUrl: env.ACHENTIC_DISCORD_WEBHOOK_URL,
     sandbox: env.ACHENTIC_SANDBOX === "1",
-    autoMerge: env.ACHENTIC_AUTO_MERGE === "1",
+    autoMerge: env.ACHENTIC_AUTO_MERGE === "notes" ? "notes" : env.ACHENTIC_AUTO_MERGE === "1",
+    pauseMs: number("ACHENTIC_PAUSE_MINUTES", 30) * MINUTE,
+    maxPauses: number("ACHENTIC_MAX_PAUSES", 12),
     prReview: env.ACHENTIC_PR_REVIEW === "1",
     ghBin: env.ACHENTIC_GH_BIN ?? "gh",
     parallel: Math.floor(number("ACHENTIC_PARALLEL", 1)),
@@ -78,7 +80,12 @@ function status(config, state) {
   }
 }
 
-function retry(config, state, id) {
+function retry(config, state, id, rest) {
+  if (rest.includes("--keep")) {
+    const at = rest.indexOf("--note");
+    resume(config, state, id, at === -1 ? undefined : rest[at + 1]);
+    return console.log(`${id} is back in the queue and continues on its branch`);
+  }
   const stale = sendBack(config, state, id);
   if (stale) console.log(`kept the old attempt as ${stale}`);
   console.log(`${id} is back in the queue`);
@@ -102,7 +109,7 @@ async function main() {
   writeFileSync(join(config.home, "repo"), config.repo);
   if (action === "run") {
     writeFileSync(join(config.home, "orchestrator.json"), `${JSON.stringify({ base: config.base, gates: config.gates }, null, 2)}\n`);
-    const result = await runOnce(config, state);
+    const result = rest.includes("--all") ? (await runAll(config, state)).join("; ") : await runOnce(config, state);
     state.log(`run: ${result}`);
     if (config.prReview) await review(config, state);
     await beat(process.env.ACHENTIC_HEARTBEAT_URL, result);
@@ -111,7 +118,7 @@ async function main() {
   if (action === "status") return status(config, state);
   if (action === "decide") return decide(config, state);
   if (action === "review") return review(config, state);
-  if (action === "retry" && rest[0] !== "--repo") return retry(config, state, rest[0]);
+  if (action === "retry" && rest[0] !== "--repo") return retry(config, state, rest[0], rest);
   throw new Error(USAGE);
 }
 
