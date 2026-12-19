@@ -238,6 +238,13 @@ body.overview #overview{display:block}
 .phbar .seg.p0{background:#5b5040}.phbar .seg.p1{background:#7a6a3f}.phbar .seg.p2{background:#9c7629}.phbar .seg.p3{background:#c0922f}.phbar .seg.p4{background:#d9b96e}.phbar .seg.p5{background:#f0d391}
 .ovnums{display:flex;gap:16px;font-size:11px;color:var(--mute)}
 .ovnums .need{color:var(--amber)}
+.ovstat{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--txt);margin-bottom:8px}
+.ovstat b{font-weight:600}
+.ovstat .sub{color:var(--mute)}
+.ovstat .dot{animation:none;width:8px;height:8px;margin:0;flex:none}
+.ovstat .dot.green{background:#54e38e}
+.ovstat .dot.red{background:var(--red)}
+.ovstat .dot.grey{background:var(--dim)}
 #ovmachines,#ovactivity{margin-top:22px}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th{text-align:left;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line2);white-space:nowrap}
@@ -275,7 +282,7 @@ td.n,th.n{text-align:right}
 .feed .e i{font-style:normal;color:var(--dim);flex:none}
 .feed .e b{color:var(--txt);font-weight:600}
 
-#legendp{position:fixed;right:calc(var(--fl) + 20px);top:calc(var(--top) + 8px);width:320px;z-index:45;display:none;background:#15110c;border:1px solid var(--line2);border-radius:8px;padding:16px 18px;box-shadow:0 16px 40px rgba(0,0,0,.6)}
+#legendp{position:fixed;right:calc(var(--fl) + 20px);top:calc(var(--top) + var(--tabsh) + 8px);width:320px;z-index:45;display:none;background:#15110c;border:1px solid var(--line2);border-radius:8px;padding:16px 18px;box-shadow:0 16px 40px rgba(0,0,0,.6)}
 body.legend #legendp{display:block}
 #nypanel{position:fixed;z-index:45;width:360px;max-width:calc(100vw - 16px);max-height:70vh;overflow:auto;background:#15110c;border:1px solid var(--line2);border-radius:8px;padding:14px 14px 10px;box-shadow:0 16px 40px rgba(0,0,0,.6);display:none}
 body.needs #nypanel{display:block}
@@ -748,6 +755,14 @@ function uptimeBlock(report) {
   if (up.monitors.length === 0) return "<p>The status page has no monitors on it. Add this app's monitor to it in Uptime Kuma.</p>";
   return up.monitors.map((monitor) => `<p><b>${esc(monitor.name)}</b> is <b>${esc(HEALTH[monitor.status] ?? monitor.status)}</b>${monitor.since ? ` since ${esc(when(monitor.since))}` : monitor.sameSince ? ` for every check since ${esc(when(monitor.sameSince))}` : ''} · checked ${esc(since(monitor.checkedAt))}</p><p>Uptime <b class="num">${percent(monitor.uptime.day)}</b> 24h · <b class="num">${percent(monitor.uptime.week)}</b> 7d · <b class="num">${percent(monitor.uptime.month)}</b> 30d</p>${monitor.history.length ? `<div class="checks" role="img" aria-label="Last ${monitor.history.length} checks: ${monitor.history.filter((beat) => beat.status === 'down').length} down">${monitor.history.map((beat) => `<i class="${esc(beat.status)}" title="${esc(`${when(beat.at)} ${beat.status}${beat.ping ? `, ${beat.ping} ms` : ''}`)}"></i>`).join('')}</div><div class="sub">Last ${monitor.history.length} checks, oldest left, from ${esc(when(monitor.history[0].at))}</div>` : ''}`).join('') + liveNote;
 }
+function uptimeDrawn(report) {
+  return report.uptime.monitors.map((monitor) => {
+    const color = monitor.status === 'up' ? 'green' : monitor.status === 'down' ? 'red' : 'grey';
+    const stamp = monitor.since ? ` since ${esc(when(monitor.since))}` : monitor.sameSince ? ` since ${esc(when(monitor.sameSince))}` : '';
+    const strip = monitor.history.length ? `<div class="checks" role="img" aria-label="Last ${monitor.history.length} checks: ${monitor.history.filter((beat) => beat.status === 'down').length} down">${monitor.history.map((beat) => `<i class="${esc(beat.status)}" title="${esc(`${when(beat.at)} ${beat.status}${beat.ping ? `, ${beat.ping} ms` : ''}`)}"></i>`).join('')}</div><div class="sub">Last ${monitor.history.length} checks, oldest left, from ${esc(when(monitor.history[0].at))}</div>` : '';
+    return `<div class="ovstat"><i class="dot ${color}"></i><b>${esc(monitor.name)}</b> <span class="sub">${esc(HEALTH[monitor.status] ?? monitor.status)}${stamp}</span></div><div class="ovfigs"><div><span class="big num">${percent(monitor.uptime.day)}</span><span class="lab">24h</span></div><div><span class="big num">${percent(monitor.uptime.week)}</span><span class="lab">7 days</span></div><div><span class="big num">${percent(monitor.uptime.month)}</span><span class="lab">30 days</span></div></div>${strip}`;
+  }).join('');
+}
 function errorsNote(report) {
   const errors = report.errors, ran = errors.lastRun ? ` The error sensor last ran ${esc(since(errors.lastRun.at))} (${esc(errors.lastRun.result)}).` : '';
   if (errors.state === 'unset') return `<p>No error tracker is connected to this project, so only errors that already became tickets are listed. Add <code>"errors": { "url": "http://127.0.0.1:8000", "org": "&lt;org&gt;", "project": "&lt;project&gt;" }</code> to <code>${esc(report.settings.file)}</code>. See sensors/glitchtip/README.md.${ran}</p>`;
@@ -770,8 +785,9 @@ function sessionRow(one) {
 }
 function overviewCard(app) {
   const report = S.watch[app.name];
+  const drawn = report && report.uptime.state === 'ok' && report.uptime.monitors.length > 0;
   const status = report
-    ? `${report.settings.broken ? `<p><code>${esc(report.settings.file)}</code> is not valid JSON, so the uptime check and the error tracker are not read.</p>` : ''}${uptimeBlock(report)}`
+    ? `${report.settings.broken ? `<p><code>${esc(report.settings.file)}</code> is not valid JSON, so the uptime check and the error tracker are not read.</p>` : ''}${drawn ? uptimeDrawn(report) : uptimeBlock(report)}`
     : '<p>Reading the uptime check and the error tracker…</p>';
   const maxUsd = Math.max(0.0001, ...app.days.map((d) => d.usd));
   const bars = app.days.map((d) => `<i class="daybar" style="height:${Math.max(2, Math.round(d.usd / maxUsd * 34))}px" title="${esc(`${d.date} · ${usd(d.usd)} · ${plural(d.runs, 'run')}`)}"></i>`).join('');
