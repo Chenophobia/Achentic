@@ -69,9 +69,16 @@ function idea(input) {
   return clean;
 }
 
+function childEnv(config) {
+  const env = { ...process.env, ACHENTIC_HOME: config.home };
+  delete env.ACHENTIC_BASE;
+  delete env.ACHENTIC_GATES;
+  return env;
+}
+
 function retry(config, app, id) {
   return new Promise((resolve) => {
-    execFile(process.execPath, orchestrator(config, app, "retry", id), { env: { ...process.env, ACHENTIC_HOME: config.home } }, (error, stdout, stderr) => {
+    execFile(process.execPath, orchestrator(config, app, "retry", id), { env: childEnv(config) }, (error, stdout, stderr) => {
       resolve(error ? { ok: false, message: (stderr || error.message).trim() } : { ok: true, message: stdout.trim() });
     });
   });
@@ -83,7 +90,7 @@ function orchestrator(config, app, ...args) {
 
 function applySoon(config, app) {
   if (existsSync(join(app.dir, "lock"))) return false;
-  const child = spawn(process.execPath, orchestrator(config, app, "decide"), { env: { ...process.env, ACHENTIC_HOME: config.home }, detached: true, stdio: "ignore" });
+  const child = spawn(process.execPath, orchestrator(config, app, "decide"), { env: childEnv(config), detached: true, stdio: "ignore" });
   child.unref();
   return true;
 }
