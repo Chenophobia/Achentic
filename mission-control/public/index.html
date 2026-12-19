@@ -355,7 +355,7 @@ const PH = ['Plan', 'Design', 'Build', 'Test', 'Deploy', 'Maintain'];
 const WORDS = { waiting: 'Idea', queued: 'Queued', building: 'In progress', review: 'Ready to merge', blocked: 'Blocked', merged: 'Merged', done: 'Done earlier', rejected: 'Rejected' };
 const CHOSEN = { merge: 'Merge', retry: 'Send back', reject: 'Reject' };
 const ORDER = { review: 0, blocked: 1, building: 2, queued: 3, waiting: 4, merged: 5, done: 6, rejected: 7 };
-const RC = { dev: '#5a90ff', research: '#3fd4ff', design: '#ff7ac8', frontend: '#54e38e', backend: '#a78bff', qa: '#c3ee3a', review: '#f1f4fb', gates: '#e25cff', logistics: '#93a4bd', sensors: '#1fd6b6' };
+const RC = { dev: '#5a90ff', research: '#3fd4ff', design: '#ff7ac8', frontend: '#54e38e', backend: '#a78bff', qa: '#c3ee3a', review: '#f1f4fb', docs: '#ffb454', gates: '#e25cff', logistics: '#93a4bd', sensors: '#1fd6b6' };
 const TAU = Math.PI * 2;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const S = { loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, wall: false, det: {}, error: '' };
@@ -438,7 +438,7 @@ const api = (app, rest) => `/api/apps/${encodeURIComponent(app)}/${rest}`;
 const ngon = (n, rot = 0, r = 1) => Array.from({ length: n }, (_, i) => [+(Math.cos(rot + i / n * TAU) * r).toFixed(3), +(Math.sin(rot + i / n * TAU) * r).toFixed(3)]);
 const GLY = {
   dev: [[0, -1.1], [.85, 0], [0, 1.1], [-.85, 0]], research: ngon(14), design: [[0, -1.05], [1.05, .8], [-1.05, .8]], frontend: [[-.82, -.82], [.82, -.82], [.82, .82], [-.82, .82]], backend: ngon(6, 0, 1.04),
-  qa: [[-.36, -1], [.36, -1], [.36, -.36], [1, -.36], [1, .36], [.36, .36], [.36, 1], [-.36, 1], [-.36, .36], [-1, .36], [-1, -.36], [-.36, -.36]], review: [[-.85, -.85], [.85, -.85], [.85, .15], [0, 1.05], [-.85, .15]],
+  qa: [[-.36, -1], [.36, -1], [.36, -.36], [1, -.36], [1, .36], [.36, .36], [.36, 1], [-.36, 1], [-.36, .36], [-1, .36], [-1, -.36], [-.36, -.36]], review: [[-.85, -.85], [.85, -.85], [.85, .15], [0, 1.05], [-.85, .15]], docs: [[-.75, -1.05], [.3, -1.05], [.75, -.6], [.75, 1.05], [-.75, 1.05]],
   gates: [[-.95, 1], [-.95, -.9], [.95, -.9], [.95, 1], [.42, 1], [.42, -.3], [-.42, -.3], [-.42, 1]], logistics: [[-1.15, -.5], [1.15, -.5], [.8, .62], [-.8, .62]],
   sensors: Array.from({ length: 9 }, (_, i) => { const a = Math.PI - i / 8 * Math.PI; return [+(Math.cos(a) * 1.08).toFixed(3), +(Math.sin(a) * 1.08 - .4).toFixed(3)]; }),
 };

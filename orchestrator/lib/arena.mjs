@@ -88,7 +88,7 @@ function judgePrompt(config, job, dir, entries) {
     "Reply with the decision in markdown, under 80 lines: the score table; the design to build, specific enough to build from, with its shape, the files and the order of work;",
     "what existing code the builder removes or simplifies first; what was taken from which proposal; what was rejected and why; the risks the builder must watch.",
     "After the decision add a section headed exactly ## ADR: the decision record this project keeps, under 25 lines, readable without the proposals:",
-    "a first line Tags: with three to six lower-case words for the parts of the app and the kind of choice it covers; a second line Related: with the ticket ids of the earlier records this one builds on or overrides, or none; then the question, the options considered in a line each, the decision, the reason, and what it commits later tickets to.",
+    "a first line Tags: with three to six lower-case words for the parts of the app and the kind of choice it covers; a second line Related: with the ticket ids of the earlier records this one builds on or overrides, or none; then these five parts in this order, each under a heading of exactly that name written with three hashes: Context (the question), Options considered (a line each), Decision (with the reason), Consequences (what it commits later tickets to), How it is checked.",
     `Then one line: WINNER: followed by one lens name (${entries.map((entry) => entry.lens.name).join(", ")}) or by MERGED.`,
     "If this arena taught something that would help the judge of a different project, and only then, add a last line: LESSON: followed by that one general sentence, naming no file, ticket or project.",
   ].join(" ");
@@ -163,9 +163,12 @@ function adrText(job, decision, entries) {
   const line = (name) => decision.adr.match(new RegExp(`^${name}:[ \\t]*(.*)$`, "im"))?.[1] ?? "";
   const list = (text) => text.split(",").map((item) => item.trim()).filter((item) => item !== "" && !/^none\.?$/i.test(item));
   const related = list(line("Related")).filter((id) => ticketNumber(id) !== undefined && id !== job.id);
-  const body = decision.adr.replace(/^(Tags|Related):.*\n?/gim, "").trim();
+  const body = decision.adr.replace(/^(Tags|Related):.*\n?/gim, "").replace(/^### /gm, "## ").trim();
   return [
     "---",
+    "type: decision",
+    "status: accepted",
+    "sources: []",
     `title: ${JSON.stringify(`${job.id}: ${job.title}`)}`,
     `ticket: ${job.id}`,
     `date: ${new Date().toISOString().slice(0, 10)}`,

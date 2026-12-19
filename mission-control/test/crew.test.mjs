@@ -69,6 +69,15 @@ test("during the gates the builder has left and an automatic QA check is working
   ]);
 });
 
+test("the documentation writer works between the browser check and the verifier", () => {
+  const runs = [{ role: "builder", attempt: 1, model: "sonnet", session: "s1", activity: { files: [], subagents: [] } }];
+  const log = said("A-1 T: attempt 1 · building", "A-1 T: attempt 1 · branch checks passed", "A-1 T: attempt 1 · gates passed", "A-1 T: attempt 1 · browser drive passed", "A-1 T: attempt 1 · documenting");
+  assert.equal(stageOf(log), "docs");
+  const writing = crewOf({ running: true, runs, live: { session: "s2", activity: { files: [], subagents: [] } }, said: log, now: NOW });
+  assert.deepEqual(writing.map((member) => [member.name, member.role, member.state]), [["Documentation writer", "docs", "working"], ["Builder", "dev", "left"], ["Gates", "qa", "left"], ["Browser check", "qa", "left"]]);
+  assert.equal(stageOf([...log, ...said("A-1 T: attempt 1 · documentation passed")]), "verifier");
+});
+
 test("the verifier arrives as a new session after the browser check", () => {
   const runs = [{ role: "builder", attempt: 1, model: "sonnet", session: "s1", activity: { files: [], subagents: [] } }];
   const log = said("A-1 T: attempt 1 · building", "A-1 T: attempt 1 · branch checks passed", "A-1 T: attempt 1 · gates passed", "A-1 T: attempt 1 · browser drive passed");

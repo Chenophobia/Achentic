@@ -1,0 +1,89 @@
+{
+  "required": ["README.md", "CHANGELOG.md", "docs/README.md", "docs/architecture.md"],
+  "ignore": ["node_modules/", ".claude/", ".github/", "tickets/", "docs/work/", "docs/archive/", "CLAUDE.md"],
+  "pages": [
+    {
+      "match": "README.md",
+      "type": "readme",
+      "prose": true,
+      "maxLines": 150,
+      "headings": ["Why", "Requirements", "Install", "Usage", "Configuration?", "Development", "Documentation", "License"],
+      "rule": "A map, not a manual. First line is the name, then one line under 120 characters saying what it is, then one line starting **Status:**. Every command was run before it was written. Detail lives under docs/ and is linked from Documentation."
+    },
+    {
+      "match": "CHANGELOG.md",
+      "type": "changelog",
+      "prose": true,
+      "headings": ["Unreleased", "*"],
+      "rule": "Newest first. One line per ticket that changed what a user sees, in the user's terms, ending with the ticket id. Group lines under Added, Changed, Removed or Fixed. Never generated from commits."
+    },
+    {
+      "match": "docs/README.md",
+      "type": "index",
+      "frontMatter": ["type", "title", "sources"],
+      "prose": true,
+      "headings": [],
+      "rule": "One table with the columns Page, Type and Read when, and a row for every page under docs/."
+    },
+    {
+      "match": "docs/architecture.md",
+      "type": "explanation",
+      "frontMatter": ["type", "title", "sources"],
+      "prose": true,
+      "maxLines": 200,
+      "headings": ["Purpose", "Context", "Parts", "Code map", "Rules the code cannot show", "Cross-cutting concerns", "Deployment", "Decisions"],
+      "rule": "The bird's-eye view. Context and Parts each hold one Mermaid diagram. Code map names each top-level folder and what it is responsible for. Only what changes slowly."
+    },
+    {
+      "match": "docs/runbook.md",
+      "type": "runbook",
+      "frontMatter": ["type", "title", "sources"],
+      "prose": true,
+      "headings": ["Overview", "Dependencies", "Settings and secrets", "Run locally", "Deploy", "Roll back", "Back up and restore", "Logs", "Known failures"],
+      "rule": "Secrets by name and location only, never a value. Each known failure is an H3 with the lines Symptom, Check and Fix."
+    },
+    {
+      "match": "docs/how-to/",
+      "type": "how-to",
+      "frontMatter": ["type", "title", "sources"],
+      "prose": true,
+      "headings": ["Before you start", "Steps", "Check it worked", "If it fails?"],
+      "rule": "One task per file, file name verb first. The first sentence states the goal. Steps are numbered, one action each, verb first."
+    },
+    {
+      "match": "docs/reference/",
+      "type": "reference",
+      "frontMatter": ["type", "title", "sources"],
+      "prose": true,
+      "rule": "Facts to look up, in tables or lists. No instructions and no reasons."
+    },
+    {
+      "match": "docs/explanation/",
+      "type": "explanation",
+      "frontMatter": ["type", "title", "sources"],
+      "prose": true,
+      "rule": "Why one part works the way it does. No steps to follow."
+    },
+    {
+      "match": "docs/adr/",
+      "type": "decision",
+      "frontMatter": ["type", "title", "sources", "status"],
+      "prose": false,
+      "headings": ["Context", "Options considered", "Decision", "Consequences", "How it is checked"],
+      "rule": "Named by ticket id. Never rewritten once accepted: a later decision changes only the status line of the one it replaces to superseded by its id."
+    }
+  ],
+  "limits": { "sentenceWords": 30, "paragraphSentences": 6, "headingDepth": 3 },
+  "words": ["we", "our", "will", "simply", "easily", "just", "please", "currently", "soon", "e.g.", "i.e.", "etc."],
+  "linkText": ["here", "click here", "link", "this"],
+  "writing": [
+    "Address the reader as you. Present tense. Active voice.",
+    "Write only what the code cannot say: no restating code, no describing the language or the framework.",
+    "A fact lives in one page; other pages link to it. Update or delete a stale page before adding a new one.",
+    "Numbered lists for sequences only; bullets for three or more parallel items.",
+    "Commands, paths and values in backticks; placeholders in <angle-brackets>.",
+    "Every command and path is copied from the repository and run or resolved before it is written. A fenced block opened with sh check is run by the check and must exit 0.",
+    "File names are lowercase kebab-case, with no number prefix and no date.",
+    "No badges, no emoji, no exclamation marks."
+  ]
+}

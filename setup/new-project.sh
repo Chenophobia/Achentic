@@ -47,6 +47,7 @@ claude plugin install mattpocock-skills@claude-plugins-official --scope project
 echo "installing dependencies and running the gates"
 npm ci --silent
 npm run --silent gates
+npm run --silent docs
 
 git add -A
 git commit -q -m "Start $name from the Achentic template"

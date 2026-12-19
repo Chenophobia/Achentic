@@ -36,6 +36,18 @@ const VERIFIER_TOOLS = [
   "Bash(git status *)",
 ];
 
+export const WRITER_TOOLS = [
+  ...SHARED_TOOLS,
+  "Bash(git add *)",
+  "Bash(git mv *)",
+  "Bash(git rm *)",
+  "Bash(git commit *)",
+  "Bash(git diff *)",
+  "Bash(git log *)",
+  "Bash(git show *)",
+  "Bash(git status *)",
+];
+
 export const READ_ONLY_TOOLS = [
   "Bash(cat *)",
   "Bash(ls *)",
@@ -157,6 +169,7 @@ function verdictPrompt(ticket, branch, base) {
     "(or, if you cannot start a browser, read the orchestrator's run of it in .verify-evidence/orchestrator-drive.txt).",
     "Check the ticket's done-check on the running app yourself, then try to break the change with real runs the author did not make.",
     `The author's design note and build report are in docs/work/: read them, and say where the code does not match what they claim.`,
+    "If scripts/docs-standard.json exists, a documentation writer who is not the author updated the documentation after the build and left a note in docs/work/: read what it changed in README.md, CHANGELOG.md and docs/, and say where a page no longer matches the code or leaves out what this change made a reader need.",
     "Check that the change subtracts before it adds: say where it adds code that duplicates something the repository already had, where it leaves existing code dead or unneeded, and where it added beside old code it could have replaced.",
     "The gates already catch unused files and exports and copy-pasted blocks, so trust their output for those and look for what they cannot see: near-duplicates, and code that still runs but no longer needs to.",
     "Judge the code against CLAUDE.md's standards; for any type assertion or other escape hatch the change adds, say whether it is sound.",

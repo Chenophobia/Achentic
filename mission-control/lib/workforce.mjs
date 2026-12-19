@@ -6,11 +6,12 @@ export const ROLES = [
   { id: "backend", name: "Back end" },
   { id: "qa", name: "QA" },
   { id: "review", name: "Review" },
+  { id: "docs", name: "Documentation" },
   { id: "gates", name: "Auto check" },
   { id: "logistics", name: "Logistics" },
   { id: "sensors", name: "Sensors" },
 ];
-const CREW_ROLES = new Set(["dev", "research", "design", "frontend", "backend", "qa", "review"]);
+const CREW_ROLES = new Set(["dev", "research", "design", "frontend", "backend", "qa", "review", "docs"]);
 const SENSOR_KINDS = ["uptime", "errors"];
 
 export function sensorKinds(settings) {

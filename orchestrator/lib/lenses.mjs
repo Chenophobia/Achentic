@@ -11,7 +11,7 @@ export function slug(name) {
   return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-function parse(file) {
+export function readLens(file) {
   const text = readFileSync(file, "utf8");
   const split = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   const head = Object.fromEntries(
@@ -26,7 +26,7 @@ function parse(file) {
 
 function folder(dir) {
   if (!existsSync(dir)) return [];
-  return readdirSync(dir).filter((name) => name.endsWith(".md")).sort().map((name) => parse(join(dir, name)));
+  return readdirSync(dir).filter((name) => name.endsWith(".md")).sort().map((name) => readLens(join(dir, name)));
 }
 
 export function knownLenses(config) {
