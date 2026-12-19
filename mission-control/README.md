@@ -12,19 +12,18 @@ Then open http://localhost:4400.
 
 ## What you see
 
-The page is the "Six Galleries" layout: a strip on top, a rail on the left, six arched chambers in the middle, one status line at the bottom. Everything on it is read from this server; where there is no data it says so or shows nothing.
+The page is the "Six Galleries" layout: a strip on top, six arched chambers filling the width below it, one status line at the bottom. Everything on it is read from this server; where there is no data it says so or shows nothing.
 
 | Part | Shows |
 |---|---|
 | Top strip | The number of agents at work right now, then one cell per role: Dev, Research, Design, Front end, Back end, QA, Review, Auto check, Logistics, Sensors. Hover a cell for which tickets it is on and its count over time; click it to keep those tickets highlighted. Under the big number: how many tickets are running, and sessions you run by hand on another machine. A project filter sits under the name on the left |
-| Needs you | The rail on the left: tickets that are ready to merge (button: Merge) or blocked (button: Send back, with the reason), and errors the tracker holds that no ticket covers yet (button: Open monitoring). Oldest first. "More" holds Send back, Reject, Preview and Open. After you choose, the card says what you asked for until the orchestrator has done it |
+| Needs you | A button in the top strip that shows the count: amber when something waits, muted with a 0 when nothing does. Click it for a panel that drops down under it with tickets that are ready to merge (button: Merge) or blocked (button: Send back, with the reason), and errors the tracker holds that no ticket covers yet (button: Open monitoring). Oldest first. "More" holds Send back, Reject, Preview and Open. After you choose, the card says what you asked for until the orchestrator has done it. The panel closes on Escape, on a click outside it, on a second click of the button, and when you open a ticket from it. When something starts needing you while the page is open, a short notice names it under the button for a few seconds |
 | Chambers | Plan, Design, Build, Test, Deploy, Maintain. A ticket's card sits in the chamber of its phase: id, title, time and cost, and a mark per agent working on it. Queued tickets and ideas not yet numbered are dimmer and say what they wait for. Merged tickets are gold bars in Maintain, the newest twelve; "+N more" opens All tickets. Hover a card for its step and last action |
 | A ticket | Click a card. A panel opens on the right: verdict or reason, Merge / Send back / Reject / Preview and a note, who is working on it now and who did earlier, then one section per phase with the files that phase saved and the pstack skills loaded there. Plan: the ticket and who asked. Design: the builder's design note. Build: the builder per attempt with model, duration, cost, tools, files written, commands, helper agents and what they did; its report; files changed. Test: the review checklist (the same rows as on the pull request, from `orchestrator/review/checklist.json`), gate output, browser output, the verifier, the verdict. Deploy: merged or waiting for you. Maintain: what the sensors said since the merge. Then every step in order with times |
 | + New ticket | A form: project, title, goal, done-check, proof wanted, known |
 | Status line | Cost and runs today and over seven days, whether each monitored app is up with its seven-day uptime, new errors, other machines. Click it for Details |
 | Details | Four columns. Money: cost and runs per project. Monitoring: per project, is the app up, since when, uptime over 24 hours, 7 and 30 days, its last checks, and every bug and error the sensors know of with how often, when last seen and the tickets it became. Machines: Claude Code sessions on your other computers, see "Other machines" below. Activity: each running ticket's step and last action, and the last log lines |
 | All tickets | A table of every ticket, including done and rejected ones, needs-you first |
-| Wall | Hides the rail and the status line for a screen on the wall. Escape leaves it |
 | ? | What the crystals and role marks mean |
 
 The page refreshes every five seconds in place: scroll position, an open ticket, a half-written note and the form are left alone.

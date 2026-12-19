@@ -211,7 +211,8 @@ test("the page is one file that asks only this server for data and holds no made
   assert.equal(answer.headers.get("x-frame-options"), "DENY");
   const page = await answer.text();
   for (const phase of ["Plan", "Design", "Build", "Test", "Deploy", "Maintain"]) assert.ok(page.includes(`'${phase}'`), phase);
-  for (const part of ["Needs you", "All tickets", "Wall", "+ New ticket", "Details", "Access word"]) assert.ok(page.includes(part), part);
+  for (const part of ["Needs you", "All tickets", "+ New ticket", "Details", "Access word"]) assert.ok(page.includes(part), part);
+  assert.ok(!page.includes("Wall"), "no Wall control");
   for (const path of ["/api/overview", "/api/workforce", "/api/machines", "tickets", "monitoring", "decision", "preview", "/login"]) assert.ok(page.includes(path), path);
   assert.doesNotMatch(page, /<script[^>]+src=|<link\b|@import|url\(\s*["']?https?:|<img\b|<iframe\b/i);
   assert.deepEqual([...page.matchAll(/https?:\/\/[^\s"'`<)]+/g)].map((found) => found[0]).filter((url) => !url.startsWith("http://127.0.0.1")), []);
