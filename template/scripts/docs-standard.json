@@ -1,13 +1,30 @@
 {
   "required": ["README.md", "CHANGELOG.md", "docs/README.md", "docs/architecture.md"],
-  "ignore": ["node_modules/", ".claude/", ".github/", "tickets/", "docs/work/", "docs/archive/", "CLAUDE.md"],
+  "ignore": [
+    "node_modules/",
+    ".claude/",
+    ".github/",
+    "tickets/",
+    "docs/work/",
+    "docs/archive/",
+    "CLAUDE.md"
+  ],
   "pages": [
     {
       "match": "README.md",
       "type": "readme",
       "prose": true,
       "maxLines": 150,
-      "headings": ["Why", "Requirements", "Install", "Usage", "Configuration?", "Development", "Documentation", "License"],
+      "headings": [
+        "Why",
+        "Requirements",
+        "Install",
+        "Usage",
+        "Configuration?",
+        "Development",
+        "Documentation",
+        "License"
+      ],
       "rule": "A map, not a manual. First line is the name, then one line under 120 characters saying what it is, then one line starting **Status:**. Every command was run before it was written. Detail lives under docs/ and is linked from Documentation."
     },
     {
@@ -31,7 +48,16 @@
       "frontMatter": ["type", "title", "sources"],
       "prose": true,
       "maxLines": 200,
-      "headings": ["Purpose", "Context", "Parts", "Code map", "Rules the code cannot show", "Cross-cutting concerns", "Deployment", "Decisions"],
+      "headings": [
+        "Purpose",
+        "Context",
+        "Parts",
+        "Code map",
+        "Rules the code cannot show",
+        "Cross-cutting concerns",
+        "Deployment",
+        "Decisions"
+      ],
       "rule": "The bird's-eye view. Context and Parts each hold one Mermaid diagram. Code map names each top-level folder and what it is responsible for. Only what changes slowly."
     },
     {
@@ -39,7 +65,17 @@
       "type": "runbook",
       "frontMatter": ["type", "title", "sources"],
       "prose": true,
-      "headings": ["Overview", "Dependencies", "Settings and secrets", "Run locally", "Deploy", "Roll back", "Back up and restore", "Logs", "Known failures"],
+      "headings": [
+        "Overview",
+        "Dependencies",
+        "Settings and secrets",
+        "Run locally",
+        "Deploy",
+        "Roll back",
+        "Back up and restore",
+        "Logs",
+        "Known failures"
+      ],
       "rule": "Secrets by name and location only, never a value. Each known failure is an H3 with the lines Symptom, Check and Fix."
     },
     {
@@ -69,12 +105,31 @@
       "type": "decision",
       "frontMatter": ["type", "title", "sources", "status"],
       "prose": false,
-      "headings": ["Context", "Options considered", "Decision", "Consequences", "How it is checked"],
+      "headings": [
+        "Context",
+        "Options considered",
+        "Decision",
+        "Consequences",
+        "How it is checked"
+      ],
       "rule": "Named by ticket id. Never rewritten once accepted: a later decision changes only the status line of the one it replaces to superseded by its id."
     }
   ],
   "limits": { "sentenceWords": 30, "paragraphSentences": 6, "headingDepth": 3 },
-  "words": ["we", "our", "will", "simply", "easily", "just", "please", "currently", "soon", "e.g.", "i.e.", "etc."],
+  "words": [
+    "we",
+    "our",
+    "will",
+    "simply",
+    "easily",
+    "just",
+    "please",
+    "currently",
+    "soon",
+    "e.g.",
+    "i.e.",
+    "etc."
+  ],
   "linkText": ["here", "click here", "link", "this"],
   "writing": [
     "Address the reader as you. Present tense. Active voice.",
