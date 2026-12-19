@@ -57,6 +57,19 @@ sh setup/new-project.sh <name>
 
 On the unattended Mac, also clone it for the agent user and repeat level 2 steps 6, 8 and 10 for it.
 
+## Achentic as a project
+
+Achentic's own changes go through the same cycle as any app: a ticket, the builder, the gates, a verifier that did not write it, a merge. The orchestrator must not change under a run, so the tickets are built in a second clone and never in the checkout that runs the orchestrator and mission control. The orchestrator refuses `--repo` pointing at its own checkout.
+
+```sh
+git clone https://github.com/Chenophobia/Achentic ~/work/projects/Achentic
+ACHENTIC_BASE=master ACHENTIC_SANDBOX=1 node ~/work/Achentic/orchestrator/orchestrator.mjs run --repo ~/work/projects/Achentic
+```
+
+The folder must be named `Achentic`: that name is the project in mission control, the folder under `~/.achentic/` and the ticket key, `ACH`. After the first run the project is listed in mission control and New ticket can file to it; the base branch is remembered. Its gates are `sh scripts/gates.sh`: no comments, and every test.
+
+Merged tickets stay on the clone's `master`. They reach GitHub when you ask for it: `git -C ~/work/projects/Achentic push origin master:achentic-tickets`, then a pull request into `master`. Once that is merged and no ticket is running, bring the clone level with `git fetch origin && git reset --hard origin/master`. The running checkout changes only when you pull it and restart mission control, between runs.
+
 ## Where to look
 
 | Question | Command or file |

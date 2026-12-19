@@ -30,3 +30,13 @@ Run `sh setup/status.sh` and summarise it. The same picture, with every ticket's
 - Tests: `node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs intake/test/*.test.mjs mission-control/test/*.test.mjs`. They must pass before a commit.
 - A change to the orchestrator or a sensor needs a test that fails without it.
 - Record what was run and what happened in `docs/05-unverified.md`, with what it did not prove.
+
+## When building one of this repository's own tickets
+
+Achentic is also a project of its own orchestrator: tickets in `tickets/ready/ACH-<n>.md`, built in a second clone, never in the checkout the orchestrator runs from ([setup/SETUP.md](setup/SETUP.md), "Achentic as a project"). The cycle is the same as for any app.
+
+- pstack is the engine: any task that touches code runs through `/pstack:poteto-mode`, which picks the playbook. mattpocock-skills only when a human types one by name.
+- Done means `sh scripts/gates.sh` exits 0, the ticket's done-check passes, and the report says what was not verified. Never edit `scripts/gates.sh`, `.github/` or a test to get there; if a gate is wrong, stop and say so.
+- The orchestrator names two files in its prompt, under `docs/work/<ticket>/`. Write them; the branch check sends the work back without them. `2-design/design.md` before changing code: what you found, the shapes you considered, the one you chose and why, files you expect to touch, risks. `3-build/report.md` when done: what changed and why, how you proved it, gate failures and how you resolved them, what you could not verify.
+- Commit locally on the branch the orchestrator checked out. Do not push, and do not write under `.claude/`. Stop every process you start.
+- Ticket format: [tickets/TEMPLATE.md](tickets/TEMPLATE.md).

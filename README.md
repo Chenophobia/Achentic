@@ -43,6 +43,8 @@ Deploying on the Mac mini from start to finish: [Deploy on Mac mini.pptx](Deploy
 | [mission-control/](mission-control) | One page for all projects: what runs now, every ticket's stations and full history (agents, skills, helper agents, cost), and a form to file tickets |
 | [intake/](intake) | GitHub issues in, Discord progress out: create work and follow it from anywhere |
 | [sensors/](sensors) | Scripts that watch a deployed app and file tickets. First one: the scheduled live check |
+| [tickets/](tickets) | This repository's own tickets. Achentic is a project of its own orchestrator, built in a second clone: [setup/SETUP.md](setup/SETUP.md), "Achentic as a project" |
+| [scripts/gates.sh](scripts/gates.sh) | The gates for this repository itself: no comments, every test |
 | [setup/](setup) | `SETUP.md` (the playbook), `doctor.sh`, `new-project.sh`, `status.sh` |
 | [Deploy on Mac mini.pptx](Deploy%20on%20Mac%20mini.pptx) | Six stages from an empty Mac mini to running unattended, with what to check and where the logs are |
 | [CLAUDE.md](CLAUDE.md) | What Claude Code does in this repository, and what it leaves to you |

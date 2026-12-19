@@ -229,3 +229,15 @@ test("builder error, missing verdict line, daily cap and lock", async () => {
   writeFileSync(join(held.state.dir, "lock/pid"), "999999");
   assert.equal(await runOnce(held.config, held.state), "review");
 });
+
+test("the orchestrator refuses to work on the checkout it runs from", () => {
+  const home = join(mkdtempSync(join(tmpdir(), "orchestrator-")), "home");
+  const script = join(here, "../orchestrator.mjs");
+  for (const action of ["run", "status", "decide"]) {
+    assert.throws(
+      () => execFileSync(process.execPath, [script, action, "--repo", join(here, "../..")], { env: { ...process.env, ACHENTIC_HOME: home }, encoding: "utf8", stdio: "pipe" }),
+      /checkout this orchestrator runs from/,
+    );
+  }
+  assert.equal(existsSync(home), false);
+});

@@ -553,3 +553,12 @@ Why: on 2026-12-18 a four-ticket run on the Mac mini stood still for fourteen ho
 What was run: `node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs intake/test/*.test.mjs mission-control/test/*.test.mjs`, all passing, with twelve new tests in `orchestrator/test/unattended.test.mjs` against the fake agent: PASS+NOTES merged under `ACHENTIC_AUTO_MERGE=notes`; a FAIL never merged; `run --all` taking a ticket and then its dependant, stopping at the first that does not merge, waiting out a pause and giving up after the allowed number; a limit message pausing the ticket with no attempt used, in one checkout and in a parallel worktree; `retry --keep` resuming the saved builder session on the same branch with the finding and the note.
 
 Not proved: none of it has run with real Claude. The limit is recognised by the words "session limit", "usage limit", "weekly limit" or "rate limit" in the builder's error, taken from one real message ("You've hit your session limit · resets 1am"); other wordings would still block the ticket. The wait is a fixed number of minutes, not the reset time in the message. A verifier that hits the limit still blocks the ticket. Mission control shows a paused ticket as queued, with no word that it is paused.
+
+## Achentic as a project of its own orchestrator (2026-12-19)
+
+Why: Achentic's changes came in as pull requests written outside the cycle, so mission control never showed them. The repository now has what the orchestrator asks of any app: `tickets/`, `scripts/gates.sh` (no comments under the four code folders, then every test), and the ticket rules in `CLAUDE.md`. The orchestrator refuses any action whose `--repo` is the checkout it runs from, so the tickets are built in a second clone.
+
+What was run: `sh scripts/gates.sh`, 117 pass. New in `orchestrator/test/orchestrator.test.mjs`: `run`, `status` and `decide` against the orchestrator's own checkout exit with the refusal and create nothing under `ACHENTIC_HOME`; it fails without the change. CI's "Orchestrator pipeline tests" job now runs `sh scripts/gates.sh`, which adds the test files its list had left out.
+
+Not proved: no Achentic ticket has been built, with the fake agent or with real Claude. Whether the tests pass inside the builder's sandbox on macOS (they make git repositories in the temp folder and listen on localhost) is unknown. The comment gate only sees a comment that starts a line. The verifier's prompt speaks of a running app; for Achentic there is none, and the done-check is a test or a command. Not set up on the Mac mini.
+
