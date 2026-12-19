@@ -57,10 +57,16 @@ before(async () => {
   writeFileSync(join(repo, "docs/work/NOT-1/4-test/verdict.md"), "Fine, one rough edge on phones.\n\nVERDICT: PASS+NOTES\n");
   git("add", "-A");
   git("commit", "-q", "-m", "work");
+  git("switch", "-q", "-c", "agent/NOT-3");
+  writeFileSync(join(repo, "feature3.txt"), "y");
+  mkdirSync(join(repo, "docs/work/NOT-3/4-test"), { recursive: true });
+  writeFileSync(join(repo, "docs/work/NOT-3/4-test/verdict.md"), "Fine.\n\nVERDICT: PASS\n");
+  git("add", "-A");
+  git("commit", "-q", "-m", "work3");
   git("switch", "-q", "main");
   writeFileSync(join(dir, "repo"), repo);
   writeFileSync(join(dir, "orchestrator.json"), JSON.stringify({ base: "main", gates: "sh scripts/gates.sh" }));
-  writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: { "NOT-1": { status: "review", branch: "agent/NOT-1", verdict: "PASS+NOTES", attempts: 1 } }, days: {} }));
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: { "NOT-1": { status: "review", branch: "agent/NOT-1", verdict: "PASS+NOTES", attempts: 1 }, "NOT-3": { status: "review", branch: "agent/NOT-3", verdict: "PASS", attempts: 1 } }, days: {} }));
   port = await freePort();
   writeFileSync(join(root, "serve.mjs"), 'import { createServer } from "node:http"; import { readFileSync } from "node:fs"; createServer((q, s) => s.end(`${process.env.PREVIEW_TICKET} ${readFileSync("feature.txt", "utf8")}`)).listen(Number(process.env.PORT), process.env.HOST);\n');
   const config = { home: join(root, "home"), claudeHome: join(root, "claude"), token: "", monitoringTtlMs: 0 };
@@ -122,4 +128,20 @@ test("approving a ticket has the orchestrator merge it locally, with no agent an
   assert.match(git("show", "main:docs/work/NOT-1/4-test/verdict.md"), /Ship it\./);
   assert.equal(existsSync(join(dir, "decisions/NOT-1.json")), false);
   assert.equal(git("remote"), "");
+});
+
+test("a decision is still carried out when the calling process has its own ACHENTIC_BASE and ACHENTIC_GATES set for a different project", async () => {
+  process.env.ACHENTIC_BASE = "master";
+  process.env.ACHENTIC_GATES = "exit 1";
+  try {
+    const sent = await post("live", "/tickets/NOT-3/decision", { action: "merge" });
+    assert.equal(sent.status, 202);
+    const done = await until(() => readFileSync(join(dir, "orchestrator.log"), { encoding: "utf8", flag: "a+" }).includes("NOT-3: merge done"));
+    assert.ok(done, "the orchestrator reports the merge, using this project's own recorded base and gates, not the caller's environment");
+    assert.equal((await get("/tickets")).find((item) => item.id === "NOT-3").status, "merged");
+    assert.equal(git("show", "main:feature3.txt"), "y");
+  } finally {
+    delete process.env.ACHENTIC_BASE;
+    delete process.env.ACHENTIC_GATES;
+  }
 });
