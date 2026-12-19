@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -18,7 +18,7 @@ function git(repo, ...args) {
 }
 
 function setup(plan, tickets = { "T-1": "# One\n", "T-2": "# Two\n" }, extra = {}) {
-  const root = mkdtempSync(join(tmpdir(), "parallel-"));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "parallel-"));
   const repo = join(root, "app");
   mkdirSync(join(repo, "scripts"), { recursive: true });
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });

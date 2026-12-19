@@ -562,3 +562,5 @@ What was run: `sh scripts/gates.sh`, 117 pass. New in `orchestrator/test/orchest
 
 Not proved: no Achentic ticket has been built, with the fake agent or with real Claude. Whether the tests pass inside the builder's sandbox on macOS (they make git repositories in the temp folder and listen on localhost) is unknown. The comment gate only sees a comment that starts a line. The verifier's prompt speaks of a running app; for Achentic there is none, and the done-check is a test or a command. Not set up on the Mac mini.
 
+On the Mac mini the same day: the clone is at `~/work/projects/Achentic`, `status` registered it and mission control lists it beside learn-japanese-anki; `status --repo ~/work/Achentic` is refused. `sh scripts/gates.sh` there gave 116 of 117: `orchestrator/test/parallel.test.mjs` compared a path under `/var/folders` with git's answer under `/private/var/folders`. The test now makes its folder under the real path of the temp folder. That fix has passed on Linux only until it is pulled and run on the Mac.
+
