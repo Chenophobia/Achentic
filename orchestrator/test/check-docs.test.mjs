@@ -89,6 +89,17 @@ test("words inside code and decision records are not held to the writing rules",
   assert.equal(outcome.code, 0, outcome.text);
 });
 
+test("the check and its standard pass Biome once a project lints its scripts folder", () => {
+  const repo = copy();
+  const config = JSON.parse(readFileSync(join(repo, "biome.json"), "utf8"));
+  config.files.includes.push("scripts/**");
+  writeFileSync(join(repo, "biome.json"), JSON.stringify(config));
+  const { devDependencies } = JSON.parse(readFileSync(join(template, "package.json"), "utf8"));
+  const cache = mkdtempSync(join(tmpdir(), "biome-cache-"));
+  const outcome = spawnSync("npx", ["--cache", cache, "--yes", `@biomejs/biome@${devDependencies["@biomejs/biome"]}`, "ci", "scripts/check-docs.mjs", "scripts/docs-standard.json"], { cwd: repo, encoding: "utf8", timeout: 120_000 });
+  assert.equal(outcome.status, 0, outcome.stdout + outcome.stderr);
+});
+
 test("--affected names the pages whose sources a branch changed", () => {
   const repo = copy();
   git(repo, "switch", "-q", "-c", "agent/T-1");
