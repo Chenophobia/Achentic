@@ -281,6 +281,26 @@ function cost(runs, sinceMs) {
   return { runs: recent.length, usd: recent.reduce((total, run) => total + (run.costUsd ?? 0), 0) };
 }
 
+export function costPerDay(runs, days = 7, now = Date.now()) {
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  const buckets = [];
+  for (let back = days - 1; back >= 0; back -= 1) {
+    const day = new Date(midnight.getFullYear(), midnight.getMonth(), midnight.getDate() - back);
+    const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+    const label = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+    buckets.push({ date: label, from: day.getTime(), to: next.getTime(), usd: 0, runs: 0 });
+  }
+  for (const run of runs) {
+    const at = Date.parse(run.at);
+    const bucket = buckets.find((slot) => at >= slot.from && at < slot.to);
+    if (bucket === undefined) continue;
+    bucket.usd += run.costUsd ?? 0;
+    bucket.runs += 1;
+  }
+  return buckets.map((slot) => ({ date: slot.date, usd: slot.usd, runs: slot.runs }));
+}
+
 function now(app, claudeHome, lines, list) {
   return runningTickets(app, lines).map((id) => {
     const said = mentions(lines, id);
@@ -311,6 +331,7 @@ export function overview(home, claudeHome) {
       tally,
       today: cost(runs, DAY),
       week: cost(runs, 7 * DAY),
+      days: costPerDay(runs),
       lastLine: lines.at(-1),
       sensors: lines.filter((line) => /sensor|intake/.test(line.text)).slice(-3),
     };
