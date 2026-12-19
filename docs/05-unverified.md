@@ -564,3 +564,11 @@ Not proved: no Achentic ticket has been built, with the fake agent or with real 
 
 On the Mac mini the same day: the clone is at `~/work/projects/Achentic`, `status` registered it and mission control lists it beside learn-japanese-anki; `status --repo ~/work/Achentic` is refused. `sh scripts/gates.sh` there gave 116 of 117: `orchestrator/test/parallel.test.mjs` compared a path under `/var/folders` with git's answer under `/private/var/folders`. The test now makes its folder under the real path of the temp folder. That fix has passed on Linux only until it is pulled and run on the Mac.
 
+
+## Dependabot: one quiet standard, here and in the template (2026-12-19)
+
+Why: Dependabot's pull requests were too much noise. `.github/dependabot.yml` now asks for version updates once a month, major versions only, as one pull request per ecosystem (the workflows here, npm in `template/`). `template/.github/dependabot.yml` gives every new project the same for its npm packages and workflows. Fixes for known vulnerabilities are not on the schedule: they open as soon as an advisory lands, one grouped pull request per ecosystem.
+
+What was run: `sh scripts/gates.sh`, all passing; both files parsed as YAML.
+
+Not proved: Dependabot has not read either file yet. Dependabot alerts and security updates are switched off in this repository's settings, so no vulnerability fix opens until they are switched on; a session cannot change that setting.
