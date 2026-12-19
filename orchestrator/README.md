@@ -43,7 +43,7 @@ A ticket is `tickets/ready/<ID>.md`, where the id is the project's initials and 
 9. On a failed check, gate, verify or verdict: resumes the builder's session with the finding and tries again, three attempts in total.
 10. Returns to the base branch, stashing anything left behind, and notifies.
 
-It never pushes or deploys. It merges only when you decide so in mission control, or when `ACHENTIC_AUTO_MERGE=1` and the verdict is a plain PASS.
+It never pushes or deploys. It merges only when you decide so in mission control, or when `ACHENTIC_AUTO_MERGE=1` and the verdict is a plain PASS, or when `ACHENTIC_AUTO_MERGE=notes` and the verdict is PASS or PASS+NOTES. A ticket never reaches the base branch without the verifier's verdict unless you merge it yourself.
 
 ## The review checklist, and posting it on the pull request
 
@@ -173,7 +173,9 @@ Environment variables, all optional.
 | `ACHENTIC_ARENA_MINUTES` | `15` | Timeout for each research, critique and routing run |
 | `ACHENTIC_GATES_MINUTES` | `10` | Gates and verify timeout |
 | `ACHENTIC_DISCORD_WEBHOOK_URL` | unset | Every step is posted to this Discord channel. Unset means log only. See [intake/README.md](../intake/README.md) |
-| `ACHENTIC_AUTO_MERGE` | unset | `1` merges a plain PASS into the base branch on this machine, after gates on the base. PASS+NOTES and blocked tickets wait for you |
+| `ACHENTIC_AUTO_MERGE` | unset | `1` merges a plain PASS into the base branch on this machine, after gates on the base; PASS+NOTES and blocked tickets wait for you. `notes` merges PASS+NOTES too; the notes stay in the ticket's `4-test/verdict.md` |
+| `ACHENTIC_PAUSE_MINUTES` | 30 | How long a ticket waits after the builder hits the account's usage limit before it continues |
+| `ACHENTIC_MAX_PAUSES` | 12 | How many such waits `run --all` sits through before it gives up |
 | `ACHENTIC_SANDBOX` | unset | `1` runs both agents inside Claude Code's sandbox. See [setup/agent-user](../setup/agent-user/README.md) |
 | `ACHENTIC_HEARTBEAT_URL` | unset | Pinged with the result after every run. See [sensors/uptime-kuma](../sensors/uptime-kuma/README.md) |
 | `ACHENTIC_CLAUDE_BIN` | `claude` | Used by the tests to substitute a fake |
@@ -219,3 +221,19 @@ Ten tests drive the whole pipeline against a throwaway git repository with a fak
 - Tickets come from files, not GitHub issues. It opens no pull request.
 - No sensors yet: nothing turns a production error into a ticket.
 - One app repo per LaunchAgent; runs for different apps are not coordinated against the weekly limit.
+
+## Running unattended
+
+A run left alone overnight must not stop on anything a person has to answer. Three things make that so:
+
+- `run --all` keeps going: after a ticket merges it takes the next one, including tickets that were waiting on it with `Depends on:`. It stops at the first ticket that does not merge, or when the queue is empty.
+- `ACHENTIC_AUTO_MERGE=notes` lets the orchestrator merge PASS and PASS+NOTES itself. No session and no person merges by hand.
+- A builder that hits the account's usage limit does not block the ticket and does not use up an attempt. The ticket is paused, and it continues on the same branch after `ACHENTIC_PAUSE_MINUTES`. `run --all` waits for it.
+
+When a ticket is blocked and its branch holds work worth keeping, send it back with what you found instead of fixing and merging the branch yourself:
+
+```sh
+node orchestrator/orchestrator.mjs retry MA-4 --keep --note "The flow's test recording is not real audio, so the browser never plays it." --repo ~/work/my-app
+```
+
+The same builder session continues on the same branch with the last finding and your note, and the gates, the browser drive and the verifier run again. Without `--keep`, `retry` sets the branch aside and starts from the base as before.
