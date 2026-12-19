@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { beat } from "./lib/heartbeat.mjs";
 import { held, queue, runAll, runOnce } from "./lib/pipeline.mjs";
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
@@ -10,6 +11,7 @@ import { openState } from "./lib/state.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
 
 const MINUTE = 60_000;
+const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
 const USAGE = `usage: orchestrator.mjs <run [--all]|status|decide|review|retry <ticket-id> [--keep] [--note <text>]> --repo <path>`;
 
 function number(name, fallback) {
@@ -104,7 +106,11 @@ async function main() {
   const [action, ...rest] = process.argv.slice(2);
   const flag = rest.indexOf("--repo");
   if (action === undefined || flag === -1 || rest[flag + 1] === undefined) throw new Error(USAGE);
-  const config = configFor(resolve(rest[flag + 1]));
+  const repo = resolve(rest[flag + 1]);
+  if (existsSync(repo) && realpathSync(repo) === OWN_CHECKOUT) {
+    throw new Error(`${repo} is the checkout this orchestrator runs from, and it must not change under a run. Work on Achentic's own tickets in a second clone: see setup/SETUP.md, "Achentic as a project".`);
+  }
+  const config = configFor(repo);
   const state = openState(config.home);
   writeFileSync(join(config.home, "repo"), config.repo);
   if (action === "run") {
