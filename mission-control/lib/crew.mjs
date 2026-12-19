@@ -12,6 +12,7 @@ const WORDS = [
   ["frontend", /\b(front.?end|ui|ux|component\w*|css|styl\w*|page|client|react|layout)\b/i],
   ["backend", /\b(back.?end|server|api|database|db|endpoint\w*|migration\w*|schema|sql)\b/i],
 ];
+const LIVE_ROLES = { builder: "builder", verifier: "verifier", docs: "docs-writer" };
 const STEPS = [
   { key: "gates", name: "Gates", after: /^branch checks passed/, ran: / · gates (passed|failed|stopped)/ },
   { key: "browser", name: "Browser check", after: /^gates passed/, ran: / · browser drive (passed|failed|stopped)/ },
@@ -43,6 +44,7 @@ export function helperRole(agent) {
 export function leadRole(role, activity) {
   if (role === "researcher") return "research";
   if (role === "judge") return "design";
+  if (role === "docs-writer") return "docs";
   return role === "verifier" ? "review" : (byFiles(activity?.files) ?? "dev");
 }
 
@@ -50,7 +52,8 @@ export function stageOf(said) {
   const since = said.slice(said.findLastIndex((line) => /: started/.test(line.text)) + 1);
   const last = since.findLast((line) => line.text.includes(" · "))?.text.split(" · ").at(-1) ?? "";
   if (/^(research|critique|judging)\b/.test(last)) return "arena";
-  if (/^browser drive passed/.test(last)) return "verifier";
+  if (/^documenting\b/.test(last)) return "docs";
+  if (/^(browser drive|documentation) passed/.test(last)) return "verifier";
   if (/^verdict PASS/.test(last)) return "landing";
   return STEPS.find((step) => step.after.test(last))?.key ?? "builder";
 }
@@ -83,11 +86,12 @@ function sessionsOf(runs, live, stage) {
     const id = run.session ?? `${run.role}-${run.attempt}`;
     found.set(id, { id, role: run.role, lens: run.lens, model: run.model, activity: run.activity ?? found.get(id)?.activity, busy: false });
   }
-  if (stage !== "builder" && stage !== "verifier") return [...found.values()];
+  const role = LIVE_ROLES[stage];
+  if (role === undefined) return [...found.values()];
   const known = live ? found.get(live.session) : undefined;
-  if (known?.role === stage) return [...found.values()].map((session) => (session === known ? { ...session, activity: live.activity, busy: true } : session));
-  if (live && known === undefined) return [...found.values(), { id: live.session, role: stage, model: live.activity?.models?.[0], activity: live.activity, busy: true }];
-  return [...found.values(), { id: `live-${stage}`, role: stage, busy: true }];
+  if (known?.role === role) return [...found.values()].map((session) => (session === known ? { ...session, activity: live.activity, busy: true } : session));
+  if (live && known === undefined) return [...found.values(), { id: live.session, role, model: live.activity?.models?.[0], activity: live.activity, busy: true }];
+  return [...found.values(), { id: `live-${stage}`, role, busy: true }];
 }
 
 const title = (key) => `${key.charAt(0).toUpperCase()}${key.slice(1).replace(/-/g, " ")}`;
@@ -95,6 +99,7 @@ const title = (key) => `${key.charAt(0).toUpperCase()}${key.slice(1).replace(/-/
 function leadName(session) {
   if (session.role === "researcher") return `${title(session.lens ?? "arena")} researcher`;
   if (session.role === "judge") return "Arena judge";
+  if (session.role === "docs-writer") return "Documentation writer";
   return session.role === "verifier" ? "Verifier" : "Builder";
 }
 

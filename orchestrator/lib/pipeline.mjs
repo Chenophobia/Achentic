@@ -3,6 +3,7 @@ import { basename, join } from "node:path";
 import { build, judge } from "./agents.mjs";
 import { arena } from "./arena.mjs";
 import { applyDecisions, autoMerges, merge } from "./decisions.mjs";
+import { document, documented } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { notify } from "./notify.mjs";
 import { git, portEnv, run, tail } from "./proc.mjs";
@@ -11,6 +12,8 @@ import { arenaOf, commitTicket, dependsOn, isJudged, nextId, ticketNumber, title
 const PROTECTED = [
   "scripts/gates.sh",
   "scripts/no-comments.sh",
+  "scripts/check-docs.mjs",
+  "scripts/docs-standard.json",
   "biome.json",
   "tsconfig.json",
   "knip.json",
@@ -112,10 +115,19 @@ async function verdict(config, state, job, attempt) {
   return { kind: "pass", verdict: result.verdict, text: result.text };
 }
 
+async function writeDocs(config, state, job, attempt) {
+  await notify(config, state, `${job.label}: attempt ${attempt} · documenting`);
+  const step = await document(config, state, job, attempt);
+  if (step.kind !== "failed") return step;
+  if (!LIMIT.test(step.error)) return block(`Documentation writer run failed: ${step.error}`);
+  return { ...pause(`The documentation writer stopped at the account's limit: ${step.error}`), finding: "The documentation writer stopped at the account's limit before it finished. Check that your change is committed and the working tree is clean, and change nothing else." };
+}
+
 function progress(label, step) {
   if (step.kind === "ok") return `${label} passed`;
   if (step.kind === "pass") return `verdict ${step.verdict}`;
   if (step.kind === "retry") return `${label} failed, sent back to the builder`;
+  if (step.kind === "pause") return `${label} paused`;
   return `${label} stopped the ticket`;
 }
 
@@ -130,6 +142,7 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
     ["branch checks", () => inspect(config, job)],
     ["gates", () => command(config, state, job, "Gates", config.gates)],
     ["browser drive", () => verify(config, state, job)],
+    ...(documented(config) ? [["documentation", () => writeDocs(config, state, job, attempt)]] : []),
     ["verifier", () => verdict(config, state, job, attempt)],
   ];
   let step = ok();
@@ -159,7 +172,7 @@ async function work(config, state, job, earlier = {}) {
     session = outcome.session;
     if (outcome.step.kind === "pass") return { ...outcome.step, attempts: attempt, session };
     if (outcome.step.kind === "block") return { ...outcome.step, attempts: attempt, session };
-    if (outcome.step.kind === "pause") return { ...outcome.step, attempts: attempt - 1, session, finding: feedback };
+    if (outcome.step.kind === "pause") return { ...outcome.step, attempts: attempt - 1, session, finding: outcome.step.finding ?? feedback };
     feedback = outcome.step.message;
   }
   return { kind: "block", attempts: last, session, message: `Still failing after ${config.maxAttempts} attempts. Last finding:\n${feedback}` };
@@ -171,7 +184,7 @@ function close(config, state, job, result) {
   mkdirSync(join(repo, workDir(job.id), "1-plan"), { recursive: true });
   mkdirSync(test, { recursive: true });
   copyFileSync(join(repo, job.ticket), join(repo, workDir(job.id), "1-plan/ticket.md"));
-  for (const name of ["gates", "browser"]) {
+  for (const name of ["gates", "browser", "docs"]) {
     const saved = join(state.dir, "logs", `${job.id}-${name}.txt`);
     if (existsSync(saved)) copyFileSync(saved, join(test, `${name}.txt`));
   }

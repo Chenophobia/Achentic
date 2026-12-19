@@ -36,6 +36,10 @@ The orchestrator names two files in its prompt, under `docs/work/<ticket>/`. Wri
 - `2-design/design.md`, before changing code: what you found, the shapes you considered, the one you chose and why, files you expect to touch, risks.
 - `3-build/report.md`, when done: what changed and why, how you proved it, gate failures and how you resolved them, what you could not verify.
 
+## Documentation
+
+`README.md`, `CHANGELOG.md` and the pages under `docs/` have one fixed shape, set in `scripts/docs-standard.json` and checked by `npm run docs`. A documentation writer, a separate agent, updates them after your gates pass and before the verifier reads the change. When you build a ticket, leave those pages alone and say in the build report what a reader now needs to know: a new command, a new setting, a changed behaviour. Never edit `scripts/check-docs.mjs` or `scripts/docs-standard.json`.
+
 ## Tickets
 
 Goal, pass/fail done-check, proof wanted, known facts, real constraints. See `tickets/TEMPLATE.md`.

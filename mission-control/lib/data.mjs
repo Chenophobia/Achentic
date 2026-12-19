@@ -10,8 +10,8 @@ import { crewOf, stageOf } from "./crew.mjs";
 import { activity, liveAction, liveSession } from "./transcript.mjs";
 
 const DAY = 864e5;
-const TESTING = /branch checks passed|gates|browser drive|verifier|verdict/;
-const STAGE_PHASE = { arena: 1, gates: 3, browser: 3, verifier: 3, landing: 4 };
+const TESTING = /branch checks passed|gates|browser drive|documenting|documentation|verifier|verdict/;
+const STAGE_PHASE = { arena: 1, gates: 3, browser: 3, docs: 3, verifier: 3, landing: 4 };
 const LANDING = "passed review; lands once the tickets built alongside it have finished";
 
 function read(file, fallback = "") {

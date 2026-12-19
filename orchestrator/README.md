@@ -37,7 +37,7 @@ A ticket is `tickets/ready/<ID>.md`, where the id is the project's initials and 
 3. Creates `agent/<ticket-id>` from the base branch.
 4. Runs the builder: `claude -p "/pstack:poteto-mode …"` on the ticket.
 5. Checks the branch: there is a commit, the tree is clean, no protected file changed, and the builder's design note and build report exist.
-6. Runs the gates, then `tools/verify/drive.mjs all` if the app has it.
+6. Runs the gates, then `tools/verify/drive.mjs all` if the app has it, then the documentation writer if the app has the documentation standard (see "The documentation writer").
 7. Runs the verifier in a new process with a different model. It cannot edit; if the repository changed while it ran, the verdict is void.
 8. On PASS or PASS+NOTES: saves the ticket, the gate output, the browser output and the verdict under `docs/work/<ID>/`, commits them on the branch, marks the ticket `review`. Once the branch is merged, the verdict file on the base branch is what keeps the ticket out of the queue.
 9. On a failed check, gate, verify or verdict: resumes the builder's session with the finding and tries again, three attempts in total.
@@ -58,6 +58,17 @@ node orchestrator/orchestrator.mjs review --repo <app-repo>
 `review` finds the open pull request whose head is the base branch (`ACHENTIC_BASE`), takes every ticket whose verdict that pull request adds, and posts one comment per ticket with its checklist and the verifier's report folded underneath. It uses the `gh` login already on the machine. Running it again edits a comment only if its checklist changed, so it is safe to run after every push. With `ACHENTIC_PR_REVIEW=1` every `run` ends with it. It only describes commits that have been pushed, never pushes itself, and a failure is logged and does not fail the run.
 
 At the start of every run, before taking a ticket, it applies the decisions you made in mission control (`~/.achentic/<app>/decisions/`): merge, send back or reject. `decide` does only that and is what mission control starts when the orchestrator is idle. See [mission-control/README.md](../mission-control/README.md#your-call-merge-send-back-or-reject). A merge runs `npm ci` if the lock file changed, the gates and the browser drive on the base branch, and is undone if any fails. Each `run` saves its base branch and gate command in `~/.achentic/<app>/orchestrator.json`, which `decide` uses when the variables are not set.
+
+## The documentation writer
+
+A repository that has `scripts/docs-standard.json` and `scripts/check-docs.mjs` gets one more agent run per attempt, after the gates and the browser drive pass and before the verifier. A repository without them is built as before.
+
+- The standard is one JSON file: the pages a repository may have, the H2 sections of each kind of page in order, the front matter (`type`, `title`, `sources`), the words not to use and the length limits. `node scripts/check-docs.mjs` checks a repository against it. Both files are copied from `template/scripts/` and are protected like the gates.
+- The writer's personality is `orchestrator/roles/docs-writer.md`, in the same shape as an arena lens. A project replaces it with its own `tickets/roles/docs-writer.md`; a `model:` line there picks the model.
+- The writer reads the ticket, the design note, the build report and the diff. The orchestrator runs `node scripts/check-docs.mjs --affected <base>` first and tells it which pages list a changed file in their `sources`. It corrects what the change made untrue, adds the changelog line, and writes `docs/work/<ticket>/4-test/documentation.md`: what it changed, the evidence, what it did not verify.
+- It may touch Markdown only, and never `CLAUDE.md`, `tickets/`, `.claude/`, `.github/` or another ticket's notes. If it touches anything else its commits are thrown away and it is asked again.
+- After it, the orchestrator runs the check and saves the output as `4-test/docs.txt`. On a failure the writer gets the output and one more try in the same session. If the check still fails, the finding goes to the builder as any other failed check does.
+- The verifier's checklist has the line `docs`: the documentation matches the code.
 
 ## Several tickets at once
 
@@ -159,6 +170,9 @@ Environment variables, all optional.
 | `ACHENTIC_MAX_ATTEMPTS` | `3` | Builder attempts per ticket |
 | `ACHENTIC_BUILD_MAX_USD` | `25` | Runaway guard for one builder run, API-equivalent. Going over blocks the ticket |
 | `ACHENTIC_VERDICT_MAX_USD` | `8` | Same for one verifier run |
+| `ACHENTIC_DOCS_MAX_USD` | `5` | Same for one documentation writer run |
+| `ACHENTIC_DOCS_MINUTES` | `20` | Timeout for one documentation writer run |
+| `ACHENTIC_DOCS_MODEL` | the builder's model | Model for the documentation writer, unless its role file names one |
 | `ACHENTIC_BUILDER_MODEL` | `sonnet` | |
 | `ACHENTIC_VERIFIER_MODEL` | `opus` | |
 | `ACHENTIC_BUILD_MINUTES` | `60` | Builder timeout |

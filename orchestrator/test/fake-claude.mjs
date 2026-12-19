@@ -29,7 +29,10 @@ if (step.merge) {
     execFileSync("git", ["merge", "--no-edit", step.merge], { stdio: "ignore" });
   } catch {}
 }
-for (const [path, content] of Object.entries(step.write ?? {})) writeFileSync(path, content);
+for (const [path, content] of Object.entries(step.write ?? {})) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+}
 for (const path of step.remove ?? []) rmSync(path);
 if (step.waitMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, step.waitMs);
 if (step.commit && !step.noNotes) {

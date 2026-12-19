@@ -38,5 +38,11 @@
     "label": "Notes match the code",
     "ask": "the design note and the build report describe what the code really does"
   },
+  {
+    "key": "docs",
+    "from": "verifier",
+    "label": "Documentation matches the code",
+    "ask": "README.md, CHANGELOG.md and the pages under docs/ say nothing this change made untrue and leave out nothing it made a reader need; N/A when the repository has no scripts/docs-standard.json"
+  },
   { "key": "arena", "from": "arena", "label": "Arena" }
 ]

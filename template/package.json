@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome ci .",
     "test": "node --experimental-strip-types --test \"test/**/*.test.ts\"",
-    "gates": "sh scripts/gates.sh"
+    "gates": "sh scripts/gates.sh",
+    "docs": "node scripts/check-docs.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",

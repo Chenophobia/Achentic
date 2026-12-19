@@ -14,7 +14,7 @@ const GOOD = { write: { "feature.txt": "x" }, commit: true };
 const DIR = "docs/work/001-thing/2-design/arena";
 const research = (name, extra = {}) => ({ when: `Your lens is ${name}:`, result: `${name} proposal`, session: `s-${name}`, ...extra });
 const critique = (name, extra = {}) => ({ when: `still the ${name} researcher`, result: `${name} critique`, session: `s-${name}`, ...extra });
-const JUDGE = { when: "You are the judge", result: "Scores.\n\nBuild the Sceptic design.\n\n## ADR\nTags: Storage, cards\nRelated: APP-7, none, the old one\nKeep one table.\n\nWINNER: Sceptic" };
+const JUDGE = { when: "You are the judge", result: "Scores.\n\nBuild the Sceptic design.\n\n## ADR\nTags: Storage, cards\nRelated: APP-7, none, the old one\n### Context\n\nKeep one table.\n\nWINNER: Sceptic" };
 const route = (line, extra = {}) => ({ when: "You decide how the ticket", result: `Thought about it.\n\n${line}`, ...extra });
 
 function git(repo, ...args) {
@@ -100,7 +100,7 @@ test("an arena ticket is researched side by side, critiqued, judged, and the bui
   assert.equal(saved("speed-critique.md"), "Speed critique");
   assert.match(saved("decision.md"), /WINNER: Sceptic$/);
   const adr = git(repo, "show", "agent/001-thing:docs/adr/001-thing.md");
-  assert.match(adr, /^---\ntitle: "001-thing: Thing"\nticket: 001-thing\ndate: \d{4}-\d\d-\d\d\nwinner: "Sceptic"\nlenses: \[sceptic, speed\]\ntags: \[storage, cards\]\n---\n\n# 001-thing: Thing\n\nKeep one table\.\n\nRelated: \[\[APP-7\]\]$/);
+  assert.match(adr, /^---\ntype: decision\nstatus: accepted\nsources: \[\]\ntitle: "001-thing: Thing"\nticket: 001-thing\ndate: \d{4}-\d\d-\d\d\nwinner: "Sceptic"\nlenses: \[sceptic, speed\]\ntags: \[storage, cards\]\n---\n\n# 001-thing: Thing\n\n## Context\n\nKeep one table\.\n\nRelated: \[\[APP-7\]\]$/);
   assert.match(researched[0][1], /what existing code it removes, merges or simplifies/);
   assert.match(judge[1], /Net simplicity[\s\S]*the one that removes more wins/);
   assert.deepEqual(runs().map((run) => [run.role, run.round ?? ""].join(" ").trim()).sort(), ["builder", "judge decision", "researcher critique", "researcher critique", "researcher research", "researcher research", "verifier"]);

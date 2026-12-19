@@ -46,6 +46,7 @@ test("the headcount counts working crew by role, in a fixed order, and leaves ou
     ["backend", "Back end", 0],
     ["qa", "QA", 0],
     ["review", "Review", 1],
+    ["docs", "Documentation", 0],
     ["gates", "Auto check", 1],
     ["logistics", "Logistics", 1],
     ["sensors", "Sensors", 2],
@@ -103,7 +104,7 @@ test("the server answers the headcount of a running project, with machines by ha
   await fetch(`${base}/api/machines/desk`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(demoMachineReport()) });
   const first = await (await fetch(`${base}/api/workforce`)).json();
   const working = Object.fromEntries(first.roles.map((role) => [role.id, role.working]));
-  assert.deepEqual(working, { dev: 1, research: 1, design: 1, frontend: 1, backend: 1, qa: 1, review: 1, gates: 1, logistics: 1, sensors: 1 });
+  assert.deepEqual(working, { dev: 1, research: 1, design: 1, frontend: 1, backend: 1, qa: 1, review: 1, docs: 0, gates: 1, logistics: 1, sensors: 1 });
   assert.equal(first.total, 10);
   assert.deepEqual(first.roles.find((role) => role.id === "review").tickets, [{ app: "learn-japanese", id: "LJA-14" }]);
   assert.deepEqual(first.roles.find((role) => role.id === "logistics").tickets.map((ticket) => ticket.id), ["LJA-7", "LJA-8", "LJA-9", "LJA-14"]);
@@ -126,6 +127,6 @@ test("the headcount is behind the access word like the rest, and an empty home c
   assert.equal(answer.status, 200);
   const body = await answer.json();
   assert.equal(body.total, 0);
-  assert.equal(body.roles.length, 10);
+  assert.equal(body.roles.length, 11);
   assert.equal(body.roles.every((role) => role.working === 0), true);
 });
