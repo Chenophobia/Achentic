@@ -12,19 +12,19 @@ Then open http://localhost:4400.
 
 ## What you see
 
-The page is the "Six Galleries" layout: a strip on top, a rail on the left, six arched chambers in the middle, one status line at the bottom. Everything on it is read from this server; where there is no data it says so or shows nothing.
+The page is the "Six Galleries" layout: a strip on top, six arched chambers filling the width below it, one status line at the bottom. Everything on it is read from this server; where there is no data it says so or shows nothing.
 
 | Part | Shows |
 |---|---|
-| Top strip | The number of agents at work right now, then one cell per role: Dev, Research, Design, Front end, Back end, QA, Review, Auto check, Logistics, Sensors. Hover a cell for which tickets it is on and its count over time; click it to keep those tickets highlighted. Under the big number: how many tickets are running, and sessions you run by hand on another machine. A project filter sits under the name on the left |
-| Needs you | The rail on the left: tickets that are ready to merge (button: Merge) or blocked (button: Send back, with the reason), and errors the tracker holds that no ticket covers yet (button: Open monitoring). Oldest first. "More" holds Send back, Reject, Preview and Open. After you choose, the card says what you asked for until the orchestrator has done it |
+| Top strip | The number of agents at work right now, then one cell per role: Dev, Research, Design, Front end, Back end, QA, Review, Auto check, Logistics, Sensors. Hover a cell for which tickets it is on and its count over time; click it to keep those tickets highlighted. Under the big number: how many tickets are running, and sessions you run by hand on another machine |
+| Tabs | Under the top strip, one tab per project in name order plus All; not shown when there is one project or none. Each tab has a dot for the app (green up, red down, grey when there is no uptime sensor or it cannot be read), the number of tickets running when above zero, and an amber count when something in that project needs you. Clicking a tab filters the chambers, Needs you, All tickets and Overview to that project; the current tab is marked, and the choice is part of the page address, so a reload keeps it and an address naming a project that does not exist shows All |
+| Needs you | A button in the top strip that shows the count: amber when something waits, muted with a 0 when nothing does. Click it for a panel that drops down under it with tickets that are ready to merge (button: Merge) or blocked (button: Send back, with the reason), and errors the tracker holds that no ticket covers yet (button: Open monitoring). Oldest first. "More" holds Send back, Reject, Preview and Open. After you choose, the card says what you asked for until the orchestrator has done it. The panel closes on Escape, on a click outside it, on a second click of the button, and when you open a ticket from it. When something starts needing you while the page is open, a short notice names it under the button for a few seconds |
 | Chambers | Plan, Design, Build, Test, Deploy, Maintain. A ticket's card sits in the chamber of its phase: id, title, time and cost, and a mark per agent working on it. Queued tickets and ideas not yet numbered are dimmer and say what they wait for. Merged tickets are gold bars in Maintain, the newest twelve; "+N more" opens All tickets. Hover a card for its step and last action |
 | A ticket | Click a card. A panel opens on the right: verdict or reason, Merge / Send back / Reject / Preview and a note, who is working on it now and who did earlier, then one section per phase with the files that phase saved and the pstack skills loaded there. Plan: the ticket and who asked. Design: the builder's design note. Build: the builder per attempt with model, duration, cost, tools, files written, commands, helper agents and what they did; its report; files changed. Test: the review checklist (the same rows as on the pull request, from `orchestrator/review/checklist.json`), gate output, browser output, the verifier, the verdict. Deploy: merged or waiting for you. Maintain: what the sensors said since the merge. Then every step in order with times |
 | + New ticket | A form: project, title, goal, done-check, proof wanted, known |
-| Status line | Cost and runs today and over seven days, whether each monitored app is up with its seven-day uptime, new errors, other machines. Click it for Details |
-| Details | Four columns. Money: cost and runs per project. Monitoring: per project, is the app up, since when, uptime over 24 hours, 7 and 30 days, its last checks, and every bug and error the sensors know of with how often, when last seen and the tickets it became. Machines: Claude Code sessions on your other computers, see "Other machines" below. Activity: each running ticket's step and last action, and the last log lines |
+| Status line | Cost and runs today and over seven days, whether each monitored app is up with its seven-day uptime, new errors, other machines. Click it for Overview |
+| Overview | A button in the top strip beside All tickets, also reached by clicking the status line; a second click or Escape goes back to the chambers, and being on it is part of the page address. One card per project, or only the chosen one when a tab is picked, drawn and not written: app status (up or down, since when, uptime over 24 hours, 7 and 30 days, and the last checks as a strip of marks), money (cost and runs today and over seven days as figures, and a bar per day for the last seven days), tickets (a six-part bar by phase, Plan to Maintain, with the number running and the number that need you), and errors (how many are open, the newest three, and "All errors" to open the full list for that project in place). A project with no sensors says so in its card, with the same hint as the status line. Clicking a card's name chooses that project's tab. Below the cards: Machines, one tile per reporting computer with its sessions and helper agents; and Activity, each running ticket's step and last action then the last log lines, with ticket ids opening the ticket |
 | All tickets | A table of every ticket, including done and rejected ones, needs-you first |
-| Wall | Hides the rail and the status line for a screen on the wall. Escape leaves it |
 | ? | What the crystals and role marks mean |
 
 The page refreshes every five seconds in place: scroll position, an open ticket, a half-written note and the form are left alone.
@@ -42,7 +42,7 @@ The page refreshes every five seconds in place: scroll position, an open ticket,
 
 `total` is the sum. `byHand` is sessions on other machines; they are reported beside the total, never added to a role. There is no idle count, because agents are started when needed. `history` is the count sampled at most every 30 seconds while some page is asking, the last 120 samples, kept in memory only.
 
-The headcount covers all projects whatever the project filter says.
+The headcount covers all projects whatever tab is chosen.
 
 ## Where it gets this
 
@@ -66,7 +66,7 @@ So it must run as the same user as the orchestrator. On the Mac mini that is the
 
 ## Monitoring
 
-The Monitoring column under Details works with whatever is set up and says what is missing. With no sensors at all it shows that, and the steps. When Uptime Kuma or GlitchTip does not answer, it says so and still lists the errors that already became tickets.
+The app status and errors on each project's Overview card work with whatever is set up and say what is missing. With no sensors at all a card shows that, and the steps. When Uptime Kuma or GlitchTip does not answer, it says so and still lists the errors that already became tickets.
 
 Connect a project by writing `~/.achentic/<app>/monitoring.json`. Either half can be left out:
 
@@ -93,7 +93,7 @@ node reporter.mjs http://<this machine's address>:4400
 
 Every five seconds it reads Claude Code's own session records under `~/.claude/projects/` and sends a summary: for each session active in the last 30 minutes, the folder name, the opening request (first 100 characters), the model, the last tool call (first 90 characters of the command or file path), whether it is working or idle, and the same for each helper agent. Nothing else leaves that computer, and `node reporter.mjs --once` prints exactly what would be sent without sending it.
 
-The Machines column under Details shows each reporting computer and counts sessions and helper agents at work; sessions at work also show in the status line and under the big number on top. A computer that has not reported for 20 seconds shows as not reporting, and is dropped after a day. Reports are kept in memory only, so restarting mission control clears them until the next report.
+The Machines section on the Overview page shows each reporting computer and counts sessions and helper agents at work; sessions at work also show in the status line and under the big number on top. A computer that has not reported for 20 seconds shows as not reporting, and is dropped after a day. Reports are kept in memory only, so restarting mission control clears them until the next report.
 
 | Setting | Where | Meaning |
 |---|---|---|

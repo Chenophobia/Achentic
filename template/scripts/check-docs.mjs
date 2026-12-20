@@ -5,17 +5,27 @@ import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = process.cwd();
-const standard = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "docs-standard.json"), "utf8"));
+const standard = JSON.parse(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), "docs-standard.json"), "utf8"),
+);
 const problems = [];
 const report = (file, line, message) => problems.push(`${file}:${line}: ${message}`);
-const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
+const git = (...args) =>
+  execFileSync("git", args, { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
 const under = (path, prefix) => (prefix.endsWith("/") ? path.startsWith(prefix) : path === prefix);
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const slug = (title) => title.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").trim().replace(/ /g, "-");
+const slug = (title) =>
+  title
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N} _-]/gu, "")
+    .trim()
+    .replace(/ /g, "-");
 
 function ruleFor(path) {
   const direct = path.startsWith("docs/") && path.split("/").length === 2;
-  return standard.pages.find((page) => (page.match.endsWith("/") ? path.startsWith(page.match) && !direct : path === page.match));
+  return standard.pages.find((page) =>
+    page.match.endsWith("/") ? path.startsWith(page.match) && !direct : path === page.match,
+  );
 }
 
 function frontMatterOf(lines) {
@@ -59,24 +69,36 @@ function read(path) {
 function checkFrontMatter(page, rule) {
   if (!rule.frontMatter) return;
   const { keys, sources } = page.front;
-  if (keys === undefined) return report(page.path, 1, `front matter is missing; it needs ${rule.frontMatter.join(", ")}`);
-  for (const key of rule.frontMatter) if (!keys.has(key)) report(page.path, 1, `front matter has no ${key}`);
-  if (keys.has("type") && keys.get("type") !== rule.type) report(page.path, 1, `front matter type is ${keys.get("type")}; pages here are ${rule.type}`);
-  for (const source of sources) if (!existsSync(join(root, source))) report(page.path, 1, `sources names ${source}, which does not exist`);
+  if (keys === undefined)
+    return report(page.path, 1, `front matter is missing; it needs ${rule.frontMatter.join(", ")}`);
+  for (const key of rule.frontMatter)
+    if (!keys.has(key)) report(page.path, 1, `front matter has no ${key}`);
+  if (keys.has("type") && keys.get("type") !== rule.type)
+    report(page.path, 1, `front matter type is ${keys.get("type")}; pages here are ${rule.type}`);
+  for (const source of sources)
+    if (!existsSync(join(root, source)))
+      report(page.path, 1, `sources names ${source}, which does not exist`);
 }
 
 function checkHeadingShape(page) {
   const { headings, path } = page;
   const first = page.body.find((entry) => entry.text.trim() !== "");
-  if (headings.filter((heading) => heading.depth === 1).length !== 1 || first?.line !== headings[0]?.line || headings[0]?.depth !== 1) {
+  if (
+    headings.filter((heading) => heading.depth === 1).length !== 1 ||
+    first?.line !== headings[0]?.line ||
+    headings[0]?.depth !== 1
+  ) {
     report(path, first?.line ?? 1, "a page starts with its one H1 and has no other");
   }
   const seen = new Set();
   headings.forEach((heading, index) => {
-    if (heading.depth > standard.limits.headingDepth) report(path, heading.line, `heading is deeper than H${standard.limits.headingDepth}`);
-    if (index > 0 && heading.depth > headings[index - 1].depth + 1) report(path, heading.line, "heading skips a level");
+    if (heading.depth > standard.limits.headingDepth)
+      report(path, heading.line, `heading is deeper than H${standard.limits.headingDepth}`);
+    if (index > 0 && heading.depth > headings[index - 1].depth + 1)
+      report(path, heading.line, "heading skips a level");
     if (/[.:;,!?]$/.test(heading.title)) report(path, heading.line, "heading ends in punctuation");
-    if (seen.has(heading.title)) report(path, heading.line, `heading "${heading.title}" appears twice`);
+    if (seen.has(heading.title))
+      report(path, heading.line, `heading "${heading.title}" appears twice`);
     seen.add(heading.title);
   });
 }
@@ -90,21 +112,43 @@ function checkSections(page, rule) {
     const optional = wanted.endsWith("?");
     const title = optional ? wanted.slice(0, -1) : wanted;
     if (found[at]?.title === title) at += 1;
-    else if (!optional) return report(page.path, found[at]?.line ?? 1, `section "${title}" is missing or out of order; a ${rule.type} page has, in order: ${rule.headings.join(", ")}`);
+    else if (!optional)
+      return report(
+        page.path,
+        found[at]?.line ?? 1,
+        `section "${title}" is missing or out of order; a ${rule.type} page has, in order: ${rule.headings.join(", ")}`,
+      );
   }
-  if (found[at] !== undefined) report(page.path, found[at].line, `section "${found[at].title}" is not part of a ${rule.type} page`);
+  if (found[at] !== undefined)
+    report(
+      page.path,
+      found[at].line,
+      `section "${found[at].title}" is not part of a ${rule.type} page`,
+    );
 }
 
 function checkFences(page) {
   for (const fence of page.fences) {
     const [language, flag] = fence.info.split(/\s+/);
     if (!language) report(page.path, fence.line, "code block names no language");
-    if (/^(sh|bash|shell|zsh|console)$/.test(language ?? "") && fence.code.some((text) => text.startsWith("$ "))) {
+    if (
+      /^(sh|bash|shell|zsh|console)$/.test(language ?? "") &&
+      fence.code.some((text) => text.startsWith("$ "))
+    ) {
       report(page.path, fence.line, "command starts with a $ prompt");
     }
     if (flag !== "check") continue;
-    const outcome = spawnSync("sh", ["-c", fence.code.join("\n")], { cwd: root, encoding: "utf8", timeout: 60_000 });
-    if (outcome.status !== 0) report(page.path, fence.line, `checked command failed (exit ${outcome.status}): ${(outcome.stderr || outcome.stdout || "").trim().split("\n").at(-1)}`);
+    const outcome = spawnSync("sh", ["-c", fence.code.join("\n")], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    if (outcome.status !== 0)
+      report(
+        page.path,
+        fence.line,
+        `checked command failed (exit ${outcome.status}): ${(outcome.stderr || outcome.stdout || "").trim().split("\n").at(-1)}`,
+      );
   }
 }
 
@@ -116,8 +160,10 @@ function checkTarget(page, line, target) {
   if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return;
   const [file, anchor] = target.split("#");
   const path = file === "" ? page.path : normalize(join(dirname(page.path), decodeURI(file)));
-  if (!existsSync(join(root, path))) return report(page.path, line, `link to ${target} goes nowhere`);
-  if (anchor && path.endsWith(".md") && !anchorsOf(path).has(anchor)) report(page.path, line, `link to ${target} names a heading that is not there`);
+  if (!existsSync(join(root, path)))
+    return report(page.path, line, `link to ${target} goes nowhere`);
+  if (anchor && path.endsWith(".md") && !anchorsOf(path).has(anchor))
+    report(page.path, line, `link to ${target} names a heading that is not there`);
 }
 
 function checkLinks(page) {
@@ -126,9 +172,11 @@ function checkLinks(page) {
     for (const [, text, target] of plain.matchAll(/!?\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g)) {
       targets.push(target);
       checkTarget(page, line, target);
-      if (standard.linkText.includes(text.trim().toLowerCase())) report(page.path, line, `link text "${text}" does not say where the link goes`);
+      if (standard.linkText.includes(text.trim().toLowerCase()))
+        report(page.path, line, `link text "${text}" does not say where the link goes`);
     }
-    if (/(?<![(<[])\bhttps?:\/\//.test(plain.replace(/\]\([^)]*\)/g, "]()"))) report(page.path, line, "bare URL; give it link text");
+    if (/(?<![(<[])\bhttps?:\/\//.test(plain.replace(/\]\([^)]*\)/g, "]()")))
+      report(page.path, line, "bare URL; give it link text");
   }
   return targets;
 }
@@ -139,35 +187,60 @@ function paragraphs(page) {
   for (const entry of page.body) {
     const prose = entry.plain.trim() !== "" && !/^\s*([#|>]|[-*+]\s|\d+\.\s|<)/.test(entry.plain);
     if (!prose) open = undefined;
-    else if (open === undefined) blocks.push((open = { line: entry.line, text: entry.plain.trim() }));
-    else open.text += ` ${entry.plain.trim()}`;
+    else if (open === undefined) {
+      open = { line: entry.line, text: entry.plain.trim() };
+      blocks.push(open);
+    } else open.text += ` ${entry.plain.trim()}`;
   }
   return blocks;
 }
 
-function checkProse(page) {
-  const { limits, words } = standard;
+function checkWords(page) {
   for (const { line, plain } of page.body) {
-    for (const word of words) {
-      if (new RegExp(`(?<![\\w-])${escaped(word)}(?![\\w-])`, "i").test(plain)) report(page.path, line, `"${word}" is on the list of words not to use`);
+    for (const word of standard.words) {
+      if (new RegExp(`(?<![\\w-])${escaped(word)}(?![\\w-])`, "i").test(plain))
+        report(page.path, line, `"${word}" is on the list of words not to use`);
     }
     if (/\w!(\s|$)/.test(plain)) report(page.path, line, "exclamation mark");
     if (/\p{Extended_Pictographic}/u.test(plain)) report(page.path, line, "emoji or pictograph");
   }
+}
+
+function checkLengths(page) {
+  const { limits } = standard;
   for (const block of paragraphs(page)) {
     const sentences = block.text.split(/(?<=[.?!])\s+/);
-    if (sentences.length > limits.paragraphSentences) report(page.path, block.line, `paragraph has ${sentences.length} sentences; the limit is ${limits.paragraphSentences}`);
-    for (const sentence of sentences) {
-      const count = sentence.split(/\s+/).length;
-      if (count > limits.sentenceWords) report(page.path, block.line, `sentence has ${count} words; the limit is ${limits.sentenceWords}: "${sentence.slice(0, 50)}..."`);
+    if (sentences.length > limits.paragraphSentences)
+      report(
+        page.path,
+        block.line,
+        `paragraph has ${sentences.length} sentences; the limit is ${limits.paragraphSentences}`,
+      );
+    for (const sentence of sentences.filter(
+      (one) => one.split(/\s+/).length > limits.sentenceWords,
+    )) {
+      report(
+        page.path,
+        block.line,
+        `sentence has ${sentence.split(/\s+/).length} words; the limit is ${limits.sentenceWords}: "${sentence.slice(0, 50)}..."`,
+      );
     }
   }
+}
+
+function checkProse(page) {
+  checkWords(page);
+  checkLengths(page);
 }
 
 function checkPage(path) {
   const rule = ruleFor(path);
   if (rule === undefined) {
-    report(path, 1, "is not part of the documentation tree in scripts/docs-standard.json; move it under docs/ or to docs/archive/");
+    report(
+      path,
+      1,
+      "is not part of the documentation tree in scripts/docs-standard.json; move it under docs/ or to docs/archive/",
+    );
     return { path, targets: [] };
   }
   const page = read(path);
@@ -175,8 +248,11 @@ function checkPage(path) {
   checkHeadingShape(page);
   checkSections(page, rule);
   checkFences(page);
-  const targets = checkLinks(page).map((target) => normalize(join(dirname(path), target.split("#")[0])));
-  if (rule.maxLines !== undefined && page.lines.length > rule.maxLines) report(path, rule.maxLines, `has ${page.lines.length} lines; the limit is ${rule.maxLines}`);
+  const targets = checkLinks(page).map((target) =>
+    normalize(join(dirname(path), target.split("#")[0])),
+  );
+  if (rule.maxLines !== undefined && page.lines.length > rule.maxLines)
+    report(path, rule.maxLines, `has ${page.lines.length} lines; the limit is ${rule.maxLines}`);
   if (rule.prose) checkProse(page);
   return { path, targets, sources: page.front.sources };
 }
@@ -188,24 +264,37 @@ function pages() {
 }
 
 function covers(source, changed) {
-  const folder = source.endsWith("/") || (existsSync(join(root, source)) && statSync(join(root, source)).isDirectory());
-  return changed === source || (folder && changed.startsWith(source.endsWith("/") ? source : `${source}/`));
+  const folder =
+    source.endsWith("/") ||
+    (existsSync(join(root, source)) && statSync(join(root, source)).isDirectory());
+  return (
+    changed === source ||
+    (folder && changed.startsWith(source.endsWith("/") ? source : `${source}/`))
+  );
 }
 
 function affected(base) {
   const changed = git("diff", "--name-only", `${base}...HEAD`);
   for (const path of pages().filter((candidate) => ruleFor(candidate) !== undefined)) {
-    const hit = read(path).front.sources.filter((source) => changed.some((file) => covers(source, file)));
+    const hit = read(path).front.sources.filter((source) =>
+      changed.some((file) => covers(source, file)),
+    );
     if (hit.length > 0) console.log(`${path} (describes ${hit.join(", ")})`);
   }
 }
 
 function check() {
-  for (const path of standard.required) if (!existsSync(join(root, path))) report(path, 1, "is required and missing");
+  for (const path of standard.required)
+    if (!existsSync(join(root, path))) report(path, 1, "is required and missing");
   const checked = pages().map(checkPage);
   const index = checked.find((page) => page.path === "docs/README.md");
   for (const page of checked) {
-    if (index !== undefined && page.path.startsWith("docs/") && page.path !== index.path && !index.targets.includes(page.path)) {
+    if (
+      index !== undefined &&
+      page.path.startsWith("docs/") &&
+      page.path !== index.path &&
+      !index.targets.includes(page.path)
+    ) {
       report(index.path, 1, `does not list ${page.path}`);
     }
   }

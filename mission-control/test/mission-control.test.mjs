@@ -211,9 +211,21 @@ test("the page is one file that asks only this server for data and holds no made
   assert.equal(answer.headers.get("x-frame-options"), "DENY");
   const page = await answer.text();
   for (const phase of ["Plan", "Design", "Build", "Test", "Deploy", "Maintain"]) assert.ok(page.includes(`'${phase}'`), phase);
-  for (const part of ["Needs you", "All tickets", "Wall", "+ New ticket", "Details", "Access word"]) assert.ok(page.includes(part), part);
+  for (const part of ["Needs you", "All tickets", "+ New ticket", "Overview", "Access word"]) assert.ok(page.includes(part), part);
+  assert.ok(page.includes('id="tabs"'), "project tabs");
+  assert.ok(!page.includes('id="proj"'), "project drop-down gone");
+  assert.ok(!page.includes('id="dw-money"'), "Details drawer gone");
+  assert.ok(!page.includes("Wall"), "no Wall control");
   for (const path of ["/api/overview", "/api/workforce", "/api/machines", "tickets", "monitoring", "decision", "preview", "/login"]) assert.ok(page.includes(path), path);
   assert.doesNotMatch(page, /<script[^>]+src=|<link\b|@import|url\(\s*["']?https?:|<img\b|<iframe\b/i);
   assert.deepEqual([...page.matchAll(/https?:\/\/[^\s"'`<)]+/g)].map((found) => found[0]).filter((url) => !url.startsWith("http://127.0.0.1")), []);
   assert.doesNotMatch(page, /LJA-\d|Math\.random\(\)\s*<|localStorage|idle drones/);
+});
+
+test("on a phone, Overview and All tickets open below the top bar and tabs, not over them", async () => {
+  const page = await (await fetch(`${base}/`)).text();
+  const narrow = page.match(/@media \(max-width:820px\)\{([\s\S]*?)\}\n/)[1];
+  const rule = narrow.match(/#books,#overview\{([^}]*)\}/)[1];
+  assert.doesNotMatch(rule, /top:0\b/, "must not start at the viewport top, covering the sticky top bar and tabs");
+  assert.match(rule, /top:calc\(var\(--top\)\s*\+\s*var\(--tabsh\)\)/, "must start below the top bar and the tab row's own heights");
 });
