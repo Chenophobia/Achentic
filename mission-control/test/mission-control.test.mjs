@@ -210,7 +210,8 @@ test("the page is one file that asks only this server for data and holds no made
   assert.match(answer.headers.get("content-type"), /^text\/html/);
   assert.equal(answer.headers.get("x-frame-options"), "DENY");
   const page = await answer.text();
-  for (const phase of ["Plan", "Design", "Build", "Test", "Deploy", "Maintain"]) assert.ok(page.includes(`'${phase}'`), phase);
+  for (const phase of ["Plan", "Design", "Build", "Test", "Deploy", "Done"]) assert.ok(page.includes(`'${phase}'`), phase);
+  assert.ok(page.includes("gold bar in Done"), "legend calls the sixth chamber Done, not Maintain");
   for (const part of ["Needs you", "All tickets", "+ New ticket", "Overview", "Access word"]) assert.ok(page.includes(part), part);
   assert.ok(page.includes('id="tabs"'), "project tabs");
   assert.ok(!page.includes('id="proj"'), "project drop-down gone");
