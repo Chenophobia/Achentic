@@ -177,7 +177,7 @@ test("a ticket is laid out by phase: plan, design note, build, test files, deplo
   assert.match(phased.phases.Test.verdict, /VERDICT: PASS/);
   const review = phased.phases.Test.checklist;
   assert.equal(review.verdict, "PASS");
-  assert.deepEqual([...new Set(review.rows.map((row) => row.key))], ["gates", "browser", "done-check", "typing", "comments", "subtract", "lean", "notes", "docs", "arena"]);
+  assert.deepEqual([...new Set(review.rows.map((row) => row.key))], ["gates", "check", "done-check", "typing", "comments", "subtract", "lean", "notes", "docs", "arena"]);
   assert.equal(review.rows.find((row) => row.key === "gates").state, "pass");
   assert.match(review.spent, /^Attempts/);
   assert.equal(phased.phases.Deploy.ready, true);
