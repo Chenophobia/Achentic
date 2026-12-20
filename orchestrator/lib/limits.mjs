@@ -1,3 +1,4 @@
+export const LIMIT = /\b(session|usage|weekly|rate) limit\b/i;
 const RESET = /resets\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s*\(([^)]+)\))?/i;
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 const MINUTE_MS = 60_000;

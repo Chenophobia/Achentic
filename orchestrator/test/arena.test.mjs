@@ -16,6 +16,7 @@ const research = (name, extra = {}) => ({ when: `Your lens is ${name}:`, result:
 const critique = (name, extra = {}) => ({ when: `still the ${name} researcher`, result: `${name} critique`, session: `s-${name}`, ...extra });
 const JUDGE = { when: "You are the judge", result: "Scores.\n\nBuild the Sceptic design.\n\n## ADR\nTags: Storage, cards\nRelated: APP-7, none, the old one\n### Context\n\nKeep one table.\n\nWINNER: Sceptic" };
 const route = (line, extra = {}) => ({ when: "You decide how the ticket", result: `Thought about it.\n\n${line}`, ...extra });
+const LIMIT_MSG = "You've hit your session limit · resets 1am (Europe/Lisbon)";
 
 function git(repo, ...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
@@ -285,4 +286,32 @@ test("Arena: auto asks a routing call first, which sends the ticket to the fast 
   const named = setup("Arena: sceptic, speed", [research("Sceptic"), research("Speed"), JUDGE, GOOD, PASS], { settings: { arenaAuto: true, arenaCritique: false } });
   assert.equal(await runOnce(named.config, named.state), "review");
   assert.equal(prompts(named.calls, /You decide how the ticket/).length, 0);
+});
+
+test("the router hitting the account's limit pauses the ticket instead of falling back to the fast path", async () => {
+  const { config, state } = setup("Arena: auto", [route("", { error: true, result: LIMIT_MSG })]);
+  assert.equal(await runOnce(config, state), "paused");
+  assert.equal(state.tickets["001-thing"].status, "resume");
+  assert.ok(state.tickets["001-thing"].reason.includes(`The router stopped at the account's limit: ${LIMIT_MSG}`));
+});
+
+test("a researcher hitting the account's limit pauses the ticket instead of going on without it", async () => {
+  const plan = [research("Sceptic", { error: true, result: LIMIT_MSG }), research("Speed")];
+  const { config, state } = setup("Arena: sceptic, speed", plan);
+  assert.equal(await runOnce(config, state), "paused");
+  assert.match(state.tickets["001-thing"].reason, /The researcher \(Sceptic\) stopped at the account's limit/);
+});
+
+test("a critic hitting the account's limit pauses the ticket instead of keeping the researcher's first proposal", async () => {
+  const plan = [research("Sceptic"), research("Speed"), critique("Sceptic", { error: true, result: LIMIT_MSG }), critique("Speed")];
+  const { config, state } = setup("Arena: sceptic, speed", plan);
+  assert.equal(await runOnce(config, state), "paused");
+  assert.match(state.tickets["001-thing"].reason, /The researcher \(Sceptic\) stopped at the account's limit/);
+});
+
+test("the judge hitting the account's limit pauses the ticket instead of leaving the builder to choose", async () => {
+  const plan = [research("Sceptic"), research("Speed"), { when: "You are the judge", error: true, result: LIMIT_MSG }];
+  const { config, state } = setup("Arena: sceptic, speed", plan, { settings: { arenaCritique: false } });
+  assert.equal(await runOnce(config, state), "paused");
+  assert.match(state.tickets["001-thing"].reason, /The judge stopped at the account's limit/);
 });
