@@ -203,6 +203,18 @@ ACHENTIC_HOME=/tmp/mc-demo/home CLAUDE_CONFIG_DIR=/tmp/mc-demo/claude ACHENTIC_M
 
 `--live` keeps four tickets in progress and serves made-up uptime and error trackers until you stop it. Without it the command returns at once and nothing shows as running.
 
+### The browser check
+
+The page is also driven in a real headless browser, so a change that reads right in the code but is wrong on the screen is caught. It needs no npm package and no network: `tools/verify/lib/cdp.mjs` talks to Chrome over the DevTools protocol and `tools/verify/lib/harness.mjs` starts and stops a made-up home, the server and a muted headless Chrome. Run it from the repository root:
+
+```sh
+node tools/verify/drive.mjs all
+```
+
+It runs every flow at 1440, 1100 and 390 pixels wide, each one in its own made-up home on its own port and its own Chrome, prints `[<flow>-<width>] PASS` or `[<flow>-<width>] FAIL: <what was expected and what was found>` per result and a summary line, and exits 0 only when every one passed. Pass one flow name (`loading`, `needs-you`, `arrival`, `tabs`, `done`, `overview` or `ticket`) instead of `all` to run just that one. Screenshots and a log per flow and width land in `.verify-evidence/`, which git ignores. The orchestrator runs this after every build of a project that has it, outside the sandbox, so a page that breaks sends the ticket back before the verdict.
+
+To add a flow, add an entry to `tools/verify/flows.mjs` with a unique slug; it runs at all three widths unless the flow special-cases a width check inline (as the Overview flow does at 390). Name any new selectors in the flow's own comments — comments are allowed under `tools/verify/`, unlike the rest of this repository. A ticket that changes the mission control page must add a flow, or update an existing one, for what it changed.
+
 ## What was checked, and what was not
 
 - The tests above.
