@@ -317,13 +317,17 @@ async function overview({ cdp, width, screenshot }) {
   await screenshot("closed");
 }
 
+const stoppedNeed = (app) => `needs().some((x) => x.k === 'stopped' && x.app === ${JSON.stringify(app)})`;
+
 async function runState({ cdp, width, setRun, screenshot }) {
   await waitLoaded(cdp);
   await waitFor(() => cdp.evalExpr("ticketsLoaded === true && watchLoaded === true"), {
     timeoutMs: 15000,
     label: "mission control's first complete load",
   });
-  const baseline = await cdp.evalExpr("Number(document.getElementById('nyc').textContent)");
+
+  const startsStopped = await cdp.evalExpr(stoppedNeed("learn-japanese"));
+  expect("the fixture's learn-japanese starts with ready tickets and no lock held, so a stopped run", true, startsStopped);
 
   const until = new Date(Date.now() + 5 * 60000).toISOString();
   await setRun({ waiting: { reason: "account limit", since: new Date().toISOString(), until, tickets: ["LJA-7"] } });
@@ -334,12 +338,12 @@ async function runState({ cdp, width, setRun, screenshot }) {
   const waiting = await cdp.evalExpr(`(() => ({
     tots: document.getElementById('tots').textContent,
     tab: (document.querySelector('#tabsin .tab[data-app="learn-japanese"]') || {}).textContent || '',
-    nyc: Number(document.getElementById('nyc').textContent),
+    stoppedNeed: ${stoppedNeed("learn-japanese")},
     noticeOn: document.getElementById('nynotice').classList.contains('on'),
   }))()`);
   expectThat("the top bar names the waiting reason and the time it goes on", waiting.tots.includes('Paused until') && waiting.tots.includes('account limit'), waiting.tots);
   expectThat("the project's tab shows the same waiting state", waiting.tab.includes('Paused'), waiting.tab);
-  expect("a waiting run is not counted as a need", baseline, waiting.nyc);
+  expect("a waiting run replaces its own stopped-run need, so it is not counted as a need", false, waiting.stoppedNeed);
   expect("a waiting run shows no arrival notice", false, waiting.noticeOn);
   await cdp.evalExpr("document.getElementById('bover').click()");
   await waitFor(() => cdp.evalExpr("document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "Overview opening" });
@@ -370,23 +374,23 @@ async function runState({ cdp, width, setRun, screenshot }) {
     timeoutMs: 20000,
     label: "the waiting state clearing once a run goes active",
   });
+  const buildingStopped = await cdp.evalExpr(stoppedNeed("learn-japanese"));
+  expect("a building run shows no stopped-run need either", false, buildingStopped);
   await screenshot("building");
 
   await setRun({ lock: 0, appendLog: `${new Date().toISOString()} run: 2 blocked, the waits are used up` });
-  const wantStopped = baseline + 1;
   await waitFor(
     () =>
       cdp.evalExpr(`(() => {
-        const n = Number(document.getElementById('nyc').textContent);
         const node = document.getElementById('nynotice');
-        return (n === ${wantStopped} && node.classList.contains('on') && /learn-japanese|Learn-Japanese/i.test(node.textContent));
+        return (${stoppedNeed("learn-japanese")} && node.classList.contains('on') && /learn-japanese|Learn-Japanese/i.test(node.textContent));
       })()`),
-    { timeoutMs: 20000, label: "the need count rising by one and the notice naming the stopped project" },
+    { timeoutMs: 20000, label: "the stopped-run need reappearing with a notice naming the project" },
   );
   await cdp.evalExpr("document.getElementById('bneeds').click()");
   await waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 4000, label: "needs panel opening" });
   const card = await cdp.evalExpr(
-    "(document.querySelector('#nyl [data-stopped]') || {}).textContent || ''",
+    "([...document.querySelectorAll('#nyl [data-stopped]')].find((el) => /learn-japanese|Learn-Japanese/i.test(el.textContent)) || {}).textContent || ''",
   );
   expectThat("the stopped-run card names the reason it ended", card.includes('blocked'), card);
   expectThat("the stopped-run card names how many tickets wait", /ticket/.test(card), card);
@@ -394,7 +398,7 @@ async function runState({ cdp, width, setRun, screenshot }) {
   await screenshot("stopped");
 
   await setRun({ lock: process.pid });
-  await waitFor(() => cdp.evalExpr(`Number(document.getElementById('nyc').textContent) === ${baseline}`), {
+  await waitFor(() => cdp.evalExpr(`!(${stoppedNeed("learn-japanese")})`), {
     timeoutMs: 20000,
     label: "the stopped-run need going away once a run is active again",
   });

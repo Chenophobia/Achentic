@@ -61,6 +61,25 @@ test("needs() carries one entry per project whose run stopped with work left, fi
   assert.equal(sandbox.needs().filter((x) => x.k === "stopped").length, 0, "with one project chosen, another project's stopped run does not show");
 });
 
+test("a project already showing a stopped run loses that need the moment its run starts waiting, and regains it once the run stops again", () => {
+  const { sandbox, S } = loadPage();
+  S.loaded = true;
+  const project = app("demo", "demo", stoppedRun(2, "2026-01-01T23:26:00.000Z", "skipped"));
+  S.apps = [project];
+  S.tickets = [];
+  S.watch = {};
+  assert.equal(sandbox.needs().filter((x) => x.k === "stopped" && x.app === "demo").length, 1, "starts stopped");
+
+  project.run = waitingRun("account limit", "2026-01-01T01:31:00.000Z");
+  assert.equal(sandbox.needs().filter((x) => x.k === "stopped" && x.app === "demo").length, 0, "a waiting run is not a stopped need, even though the project was one a moment ago");
+
+  project.run = { state: "building" };
+  assert.equal(sandbox.needs().filter((x) => x.k === "stopped" && x.app === "demo").length, 0, "a building run is not a stopped need either");
+
+  project.run = stoppedRun(2, "2026-01-01T23:30:00.000Z", "2 blocked, the waits are used up");
+  assert.equal(sandbox.needs().filter((x) => x.k === "stopped" && x.app === "demo").length, 1, "stopped again once the run ends with work left");
+});
+
 test("needsCountFor counts a project's own stopped run alongside its review/blocked tickets", () => {
   const { sandbox, S } = loadPage();
   S.apps = [app("demo", "demo", stoppedRun(1, "2026-01-01T23:26:00.000Z", "skipped"))];
