@@ -35,7 +35,7 @@ function firstPrompt(rows) {
   return "";
 }
 
-function short(text, limit = 90) {
+export function short(text, limit = 90) {
   const flat = String(text ?? "").replace(/\s+/g, " ").trim();
   return flat.length > limit ? `${flat.slice(0, limit)}…` : flat;
 }
@@ -171,6 +171,47 @@ export function liveSession(claudeHome, repo) {
   const session = basename(newest.name, ".jsonl");
   const found = activity(claudeHome, session, repo);
   return found ? { session, activity: found } : undefined;
+}
+
+function useLines(rows, who) {
+  return toolUses(rows).map((use) => ({ at: use.at, who, text: short(`${use.name} ${describe(use)}`.trim(), 160) }));
+}
+
+function saidLines(rows, who) {
+  const out = [];
+  for (const row of rows) {
+    if (row.type !== "assistant") continue;
+    const content = row.message?.content;
+    if (!Array.isArray(content)) continue;
+    const block = content.find((item) => item.type === "text" && String(item.text ?? "").trim() !== "");
+    if (!block) continue;
+    const firstLine = String(block.text).split("\n").map((line) => line.trim()).find((line) => line !== "");
+    if (firstLine) out.push({ at: row.timestamp, who, text: short(firstLine, 160) });
+  }
+  return out;
+}
+
+export function sessionSteps(claudeHome, sessionId, who) {
+  if (!sessionId) return undefined;
+  for (const dir of projectDirs(claudeHome)) {
+    const file = join(dir, `${sessionId}.jsonl`);
+    if (!existsSync(file)) continue;
+    try {
+      const rows = lines(file);
+      const steps = [...useLines(rows, who), ...saidLines(rows, who)];
+      for (const helperFile of subagentFiles(join(dir, sessionId))) {
+        const metaFile = helperFile.replace(/\.jsonl$/, ".meta.json");
+        const meta = existsSync(metaFile) ? JSON.parse(readFileSync(metaFile, "utf8")) : {};
+        const helperWho = meta.description || "helper agent";
+        const helperRows = lines(helperFile);
+        steps.push(...useLines(helperRows, helperWho), ...saidLines(helperRows, helperWho));
+      }
+      return steps.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
 }
 
 export function liveAction(claudeHome, repo) {

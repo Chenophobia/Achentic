@@ -1,13 +1,41 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { costPerDay, repoTitle } from "../lib/data.mjs";
+import { costPerDay, listApps, repoTitle, ticketLog } from "../lib/data.mjs";
+import { buildDemoHome } from "./support/demo-home.mjs";
 
 function git(repo, ...args) {
   execFileSync("git", args, { cwd: repo, encoding: "utf8" });
+}
+
+function bareApp(prefix, build) {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  const repo = join(root, "work/app");
+  const dir = join(root, "home/app");
+  const claudeHome = join(root, "claude");
+  mkdirSync(join(repo, "tickets/ready"), { recursive: true });
+  writeFileSync(join(repo, "tickets/ready/A-1.md"), "# One\n\n## Goal\nOne.\n");
+  git(repo, "init", "-q", "-b", "main");
+  git(repo, "config", "user.name", "t");
+  git(repo, "config", "user.email", "t@localhost");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "init");
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(claudeHome, { recursive: true });
+  writeFileSync(join(dir, "repo"), repo);
+  build({ repo, dir, claudeHome });
+  const [app] = listApps(join(root, "home"));
+  return { app, claudeHome };
+}
+
+function demo() {
+  const root = mkdtempSync(join(tmpdir(), "mc-log-demo-"));
+  const { home, claudeHome } = buildDemoHome(root);
+  const app = listApps(home).find((one) => one.name === "learn-japanese");
+  return { app, claudeHome };
 }
 
 function repoWithOrigin(url) {
@@ -68,4 +96,89 @@ test("runs straddling local midnight land in the correct adjacent day buckets", 
   const thirteenth = days.find((day) => day.date === "2026-01-13");
   assert.deepEqual(twelfth, { date: "2026-01-12", usd: 1.5, runs: 1 });
   assert.deepEqual(thirteenth, { date: "2026-01-13", usd: 4, runs: 1 });
+});
+
+test("ticketLog returns undefined for a ticket that does not exist, so the server can 404", () => {
+  const { app, claudeHome } = demo();
+  assert.equal(ticketLog(app, claudeHome, "NOPE-1"), undefined);
+});
+
+test("ticketLog gives only orchestrator lines for a ticket that is not being built", () => {
+  const { app, claudeHome } = demo();
+  const log = ticketLog(app, claudeHome, "LJA-5");
+  assert.ok(log.length >= 1);
+  assert.ok(log.every((step) => step.who === "orchestrator"));
+  const ats = log.map((step) => step.at);
+  assert.deepEqual(ats, [...ats].map(String).sort());
+});
+
+test("ticketLog merges orchestrator lines with the live run's own steps for a building ticket", () => {
+  const { app, claudeHome } = demo();
+  const log = ticketLog(app, claudeHome, "LJA-7");
+  assert.ok(log.some((step) => step.who === "orchestrator" && /started/.test(step.text)));
+  assert.ok(log.some((step) => step.who === "builder"));
+  assert.ok(log.some((step) => step.who === "Explore how decks are stored"));
+  const ats = log.map((step) => step.at);
+  assert.deepEqual(ats, [...ats].map(String).sort());
+});
+
+test("a tool's output never leaks into a building ticket's steps", () => {
+  const { app, claudeHome } = demo();
+  const log = ticketLog(app, claudeHome, "LJA-7");
+  assert.doesNotMatch(JSON.stringify(log), /LEAK-CANARY-7/);
+});
+
+test("two tickets built at once never show each other's steps", () => {
+  const { app, claudeHome } = demo();
+  const seven = JSON.stringify(ticketLog(app, claudeHome, "LJA-7"));
+  const nine = JSON.stringify(ticketLog(app, claudeHome, "LJA-9"));
+  assert.match(seven, /decks|importer/);
+  assert.doesNotMatch(seven, /Furigana|FuriganaToggle|settings\.test|toggle component/);
+  assert.match(nine, /toggle|settings/i);
+  assert.doesNotMatch(nine, /Explore how decks|the importer|feature-inventory/);
+});
+
+test("ticketLog looks a finished run up by role:attempt and uses that run's session", () => {
+  const { app, claudeHome } = demo();
+  const log = ticketLog(app, claudeHome, "LJA-2", "verifier:1");
+  assert.ok(log.some((step) => step.who === "orchestrator"));
+  assert.ok(log.some((step) => step.who === "verifier" && /interrogate/.test(step.text)));
+});
+
+test("ticketLog falls back to orchestrator lines plus a not-found note for an unknown run", () => {
+  const { app, claudeHome } = demo();
+  const log = ticketLog(app, claudeHome, "LJA-2", "builder:99");
+  assert.ok(log.some((step) => step.who === "orchestrator" && /was not found/.test(step.text)));
+});
+
+test("a building ticket whose live session is missing shows the orchestrator lines and a not-found note", () => {
+  const { app, claudeHome } = bareApp("mc-log-nosess-", ({ dir }) => {
+    mkdirSync(join(dir, "lock"), { recursive: true });
+    writeFileSync(join(dir, "lock/pid"), String(process.pid));
+    mkdirSync(join(dir, "worktrees/A-1"), { recursive: true });
+    writeFileSync(join(dir, "orchestrator.log"), `2026-01-01T00:00:00.000Z A-1 One: started: Branch agent/A-1\n`);
+  });
+  const log = ticketLog(app, claudeHome, "A-1");
+  assert.ok(log.some((step) => step.who === "orchestrator" && /started/.test(step.text)));
+  assert.ok(log.some((step) => step.who === "orchestrator" && /was not found/.test(step.text)));
+});
+
+test("the after cursor returns only strictly newer steps, and the log is capped at the newest 200", () => {
+  const { app, claudeHome } = bareApp("mc-log-cap-", ({ dir }) => {
+    const lines = [];
+    for (let index = 0; index < 250; index += 1) {
+      const at = new Date(Date.UTC(2026, 0, 1, 0, 0, 0) + index * 1000).toISOString();
+      lines.push(`${at} A-1 One: step ${String(index).padStart(3, "0")}`);
+    }
+    writeFileSync(join(dir, "orchestrator.log"), `${lines.join("\n")}\n`);
+  });
+  const log = ticketLog(app, claudeHome, "A-1");
+  assert.equal(log.length, 200);
+  assert.ok(log[0].text.endsWith("step 050"));
+  assert.ok(log.at(-1).text.endsWith("step 249"));
+  const cut = log[100].at;
+  const after = ticketLog(app, claudeHome, "A-1", undefined, cut);
+  assert.ok(after.every((step) => String(step.at) > cut));
+  assert.ok(after.length < 200);
+  assert.ok(after.every((step) => !log.slice(0, 101).some((seen) => seen.at === step.at && seen.text === step.text)));
 });
