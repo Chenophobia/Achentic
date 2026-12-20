@@ -16,6 +16,15 @@ function git(cwd, ...args) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
+function refExists(repo, ref) {
+  try {
+    git(repo, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function alive(pid) {
   try {
     process.kill(pid, 0);
@@ -77,23 +86,23 @@ export function stopPreview(app) {
   return true;
 }
 
-export function startPreview(app, id, branch) {
+export function startPreview(app, id, ref) {
   const settings = previewSettings(app);
   if (settings === undefined) throw new Error("No preview is set up for this project.");
-  if (!branch || git(app.repo, "branch", "--list", branch) === "") throw new Error(`Branch ${branch} does not exist any more.`);
+  if (!ref || !refExists(app.repo, ref)) throw new Error(`Branch or commit ${ref} does not exist any more.`);
   stopPreview(app);
   const { tree, log, running } = paths(app);
-  if (existsSync(join(tree, ".git"))) git(tree, "checkout", "--force", "--detach", branch);
-  else git(app.repo, "worktree", "add", "--force", "--detach", tree, branch);
+  if (existsSync(join(tree, ".git"))) git(tree, "checkout", "--force", "--detach", ref);
+  else git(app.repo, "worktree", "add", "--force", "--detach", tree, ref);
   const commit = git(tree, "rev-parse", "--short", "HEAD");
   const out = openSync(log, "w");
   const child = spawn("sh", ["-c", settings.command], {
     cwd: tree,
     detached: true,
     stdio: ["ignore", out, out],
-    env: { ...process.env, HOST: "127.0.0.1", PORT: String(settings.port), PREVIEW_TICKET: id, PREVIEW_BRANCH: branch },
+    env: { ...process.env, HOST: "127.0.0.1", PORT: String(settings.port), PREVIEW_TICKET: id, PREVIEW_BRANCH: ref },
   });
   child.unref();
-  writeFileSync(running, `${JSON.stringify({ ticket: id, branch, commit, pid: child.pid, startedAt: new Date().toISOString() }, null, 2)}\n`);
+  writeFileSync(running, `${JSON.stringify({ ticket: id, ref, commit, pid: child.pid, startedAt: new Date().toISOString() }, null, 2)}\n`);
   return { ticket: id, commit };
 }

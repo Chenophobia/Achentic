@@ -138,3 +138,13 @@ export async function closeTab(cdpPort, tabId) {
     // best effort; the chrome process is about to be killed anyway
   }
 }
+
+// Lists every target Chrome currently holds (one entry per open tab/page), each
+// with its id, type, url and webSocketDebuggerUrl. Used to spot a tab a link
+// opened in a new target, which a click on an <a target="_blank"> creates rather
+// than navigating the page it was clicked from.
+export async function listTargets(cdpPort) {
+  const res = await fetch(`http://127.0.0.1:${cdpPort}/json`);
+  if (!res.ok) throw new Error(`failed to list targets: HTTP ${res.status}`);
+  return res.json();
+}

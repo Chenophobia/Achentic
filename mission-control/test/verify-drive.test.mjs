@@ -1,6 +1,28 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { CdpSession } from "../../tools/verify/lib/cdp.mjs";
 import { FlowFailure, expect, expectThat } from "../../tools/verify/lib/expect.mjs";
+
+function fakeSession() {
+  const session = new CdpSession("ws://fake");
+  const sent = [];
+  session.ws = {
+    send: (json) => {
+      const msg = JSON.parse(json);
+      sent.push(msg);
+      queueMicrotask(() => session._onMessage({ data: JSON.stringify({ id: msg.id, result: { result: { value: null } } }) }));
+    },
+  };
+  return { session, sent };
+}
+
+test("evalExpr sends Runtime.evaluate with userGesture, so a click it drives can open a target=_blank tab", async () => {
+  const { session, sent } = fakeSession();
+  await session.evalExpr("1");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].method, "Runtime.evaluate");
+  assert.equal(sent[0].params.userGesture, true, "without this, Chrome treats the click as script-initiated and can silently drop the popup");
+});
 
 test("expect stays silent when expected equals found", () => {
   assert.doesNotThrow(() => expect("the heading", "Overview", "Overview"));

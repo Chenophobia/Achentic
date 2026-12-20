@@ -127,6 +127,7 @@ export class CdpSession {
       expression,
       returnByValue: true,
       awaitPromise: true,
+      userGesture: true,
     });
     if (result.exceptionDetails) {
       const desc = result.exceptionDetails.exception?.description ?? JSON.stringify(result.exceptionDetails);

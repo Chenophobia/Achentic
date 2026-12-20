@@ -1,6 +1,7 @@
 // The flows mission control's browser check drives. Each is an async
 // function of a ctx the runner in drive.mjs builds per (flow, width):
-//   { cdp, width, appUrl, log, screenshot(label), mutateHome(fn), setRun({waiting, appendLog, lock}), appendLiveStep(text) }
+//   { cdp, width, appUrl, log, screenshot(label), mutateHome(fn), setRun({waiting, appendLog, lock}), appendLiveStep(text),
+//     setupPreview() -> { port } (writes the project's preview.json), listTargets() (every open tab/target), closeTarget(id) }
 // Flows assert through the pure expect helper so a failure reads as "expected X,
 // found Y". They drive the real UI (clicks, keydowns) and read back DOM/computed
 // state; the only internal names they touch (S.loaded, ticketsLoaded,
@@ -17,7 +18,11 @@
 //   (one step row, in #dlive or in a [data-showlog] run's own .loglist.run),
 //   [data-showlog] (a finished run's Show/Hide log button, keyed role:attempt),
 //   .ovact (one running ticket's row in Overview Activity, with its own
-//   .loglist.mini last-five-steps).
+//   .loglist.mini last-five-steps),
+//   [data-preview] (the Preview link a project with a preview configured renders
+//   on a ready-to-merge or blocked-with-commits tile, inside a Needs-you card's
+//   More menu, and in a merged ticket's panel; an <a target="_blank"> to the
+//   page's own /?preview=<app>/<id>).
 
 import { sleep, waitFor } from "./lib/cdp.mjs";
 import { FlowFailure, expect, expectThat } from "./lib/expect.mjs";
@@ -671,6 +676,74 @@ async function liveLog({ cdp, width, setRun, appendLiveStep, screenshot }) {
   }
 }
 
+async function preview({ cdp, setupPreview, listTargets, closeTarget, screenshot }) {
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr('!!document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\')'), {
+    timeoutMs: 8000,
+    label: "LJA-2's card rendering before any preview is configured",
+  });
+
+  // done-check 7: with no preview.json for the project, no surface renders the
+  // link anywhere, even though cards are on the page.
+  const bare = await cdp.evalExpr("document.querySelectorAll('[data-preview]').length");
+  expect("no Preview link anywhere before a preview is configured", 0, bare);
+  await screenshot("no-preview");
+
+  await setupPreview();
+
+  // done-check 1: once preview.json exists, the next ticket poll marks the
+  // ready-to-merge ticket and the blocked ticket whose branch has commits as
+  // previewable, and both their tiles render the link.
+  await waitFor(() => cdp.evalExpr('!!document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"] [data-preview]\')'), {
+    timeoutMs: 20000,
+    label: "LJA-2's tile gaining a Preview link once a preview is configured",
+  });
+  const tiles = await cdp.evalExpr(`(() => ({
+    review: !!document.querySelector('.tl.card[data-key="learn-japanese/LJA-2"] [data-preview]'),
+    blocked: !!document.querySelector('[data-key="learn-japanese/LJA-5"] [data-preview]'),
+  }))()`);
+  expect("the ready-to-merge ticket's tile shows a Preview link", true, tiles.review);
+  expect("the blocked-with-commits ticket's tile shows a Preview link", true, tiles.blocked);
+  await screenshot("tile-links");
+
+  // The Needs-you card keeps Preview in its More menu, so expand that first.
+  await openNeeds(cdp);
+  await waitFor(() => cdp.evalExpr('!!document.querySelector(\'#nyl .ny[data-key="learn-japanese/LJA-2"] [data-more]\')'), {
+    timeoutMs: 4000,
+    label: "LJA-2's Needs-you card and its More button rendering",
+  });
+  await cdp.evalExpr('document.querySelector(\'#nyl .ny[data-key="learn-japanese/LJA-2"] [data-more]\').click()');
+  const needsLink = await waitFor(() => cdp.evalExpr('!!document.querySelector(\'#nyl .ny[data-key="learn-japanese/LJA-2"] .mm [data-preview]\')'), {
+    timeoutMs: 4000,
+    label: "the Preview link appearing in LJA-2's Needs-you More menu",
+  });
+  expect("the ready-to-merge ticket's Needs-you card offers a Preview link under More", true, needsLink);
+  await screenshot("needs-card-link");
+  await cdp.evalExpr("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  await assertNeedsClosed(cdp, "before clicking the tile's Preview link");
+
+  // done-check 4: a click on the link opens a new browser tab and leaves the
+  // page it was clicked from untouched. The anchor is target="_blank", so under
+  // CDP the click creates a new page target rather than navigating the current
+  // one; find it by diffing the target list rather than watching this page.
+  const before = await cdp.evalExpr("(() => ({ sel: S.sel, hasDetail: document.body.classList.contains('has-detail') }))()");
+  const beforeIds = new Set((await listTargets()).filter((target) => target.type === "page").map((target) => target.id));
+  await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"] [data-preview]\').click()');
+  const opened = await waitFor(
+    async () => (await listTargets()).find((target) => target.type === "page" && !beforeIds.has(target.id) && /preview/i.test(target.url || "")),
+    { timeoutMs: 8000, label: "the Preview link opening a new tab pointed at the preview" },
+  );
+  const after = await cdp.evalExpr("(() => ({ sel: S.sel, hasDetail: document.body.classList.contains('has-detail') }))()");
+  expect("the page the Preview link was clicked from did not open a ticket panel", false, after.hasDetail);
+  expect("the page the Preview link was clicked from did not change its selection", before.sel, after.sel);
+  await screenshot("clicked");
+
+  // Courtesy: close the tab the link opened. Its own waiting-and-redirect view
+  // is not asserted here (the preview answers at once and the view redirects
+  // away before it can be read reliably) — see the build report.
+  await closeTarget(opened.id);
+}
+
 export const FLOWS = {
   loading,
   "needs-you": needsYou,
@@ -682,6 +755,7 @@ export const FLOWS = {
   idea,
   "run-state": runState,
   "live-log": liveLog,
+  preview,
 };
 
 export const WIDTHS = [1440, 1100, 390];

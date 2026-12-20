@@ -131,7 +131,7 @@ Nothing is pushed. There is no push, deploy or "run now" button. To have plain P
 
 ## Previews
 
-"Preview" runs the ticket's branch so you can click through it before deciding. One preview per project at a time; starting another replaces it.
+A ticket that can be previewed (ready to merge, blocked with commits on its branch, or merged) shows a Preview link right on its tile, its Needs-you card and, once merged, its panel. The link opens a new tab at the preview's address: straight away if it is already showing that ticket and answering, otherwise the tab starts it, tails its log, and goes to the address itself once it answers, replaced, or ten minutes pass without one. The "Preview" button in the panel of a ticket that is ready to merge still runs it the same way, from inside the open panel. A merged ticket's link previews the commit that merged it, so the app shows the state right after that change. One preview per project at a time; starting another replaces it, and any tab waiting on the replaced one says which ticket took over.
 
 Set it up once per project in `~/.achentic/<app>/preview.json`:
 

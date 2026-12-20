@@ -119,6 +119,8 @@ a{color:var(--gold2)}
 .tg.blk{background:var(--red);color:#fff}
 .tg.wait{background:var(--gold);color:#201400}
 .m .tg{margin-left:0}
+.tl .prev{display:block;margin-top:6px;min-height:32px;line-height:30px;padding:0 8px;border:1px solid var(--line2);border-radius:5px;text-align:center;font-size:12px;font-weight:600;color:var(--gold2);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl .prev:hover{background:rgba(255,226,160,.07);border-color:var(--gold2)}
 .tl.k-raw{opacity:.6;background:rgba(27,23,17,.6)}
 .tl.k-ready{border-color:rgba(255,176,32,.55)}
 .tl.k-ready .h{position:relative}
@@ -329,6 +331,12 @@ body.needs #nypanel{display:block}
 #toasts{position:fixed;left:50%;bottom:50px;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
 .toast{background:var(--gold2);color:#1a1205;font-weight:600;padding:8px 14px;border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.6);max-width:80vw}
 .toast.bad{background:#ffb3a8}
+#pwait{position:fixed;inset:0;z-index:80;background:var(--bg);display:none;align-items:center;justify-content:center;padding:28px;overflow:auto}
+body.pwait #pwait{display:flex}
+.pw{max-width:560px;width:100%}
+.pw h1{font-size:20px;font-weight:600;color:var(--gold2);margin-bottom:10px;overflow-wrap:anywhere}
+.pw p{font-size:13px;color:var(--mute);margin:6px 0;overflow-wrap:anywhere}
+.pw pre{margin-top:12px}
 
 @media (max-width:1250px){:root{--det:368px}#top .in{padding:0 14px}#brand{width:106px}#brand b{font-size:11px;letter-spacing:.1em}#total{padding-right:14px;gap:8px}#totn{font-size:34px}#total span b{font-size:13px}#tots i+i{display:none}#tots i{max-width:130px}.cell{padding-left:6px}.cell .nm{font-size:10.5px;letter-spacing:-.02em}#acts{padding-left:8px;gap:6px}#acts .btn{padding:0 9px}#bleg{padding:0}#status .in>span{padding-right:18px}}
 @media (max-width:820px){html,body{overflow:auto;height:auto}#top{position:sticky;height:auto}#top .in{flex-wrap:wrap;padding:8px 12px;gap:6px 0}#census{flex-basis:100%;order:5;overflow-x:auto}#tots i{max-width:120px}.cell{min-width:64px;padding-bottom:6px}#acts{margin-left:auto}#tabs{position:sticky}#tabs .in{padding:6px 12px}#frame{position:static;width:auto;flex-direction:column}#stage{flex:none;height:620px;overflow-x:auto}#cols,#cav,#fx{width:900px}#cols{right:auto}#detail{position:fixed;inset:0;width:auto;z-index:35}#status{position:sticky}#status .in{overflow-x:auto}#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));z-index:16}#banner{position:sticky}}
@@ -344,6 +352,7 @@ body.needs #nypanel{display:block}
 </div></header>
 <nav id="tabs" aria-label="Projects"><div class="in" id="tabsin"></div></nav>
 <div id="banner" role="alert"></div>
+<div id="pwait" aria-live="polite"></div>
 <div id="frame">
   <section id="stage" aria-label="Tickets by phase">
     <canvas id="cav"></canvas>
@@ -476,6 +485,8 @@ async function call(path, body) {
   return data;
 }
 const api = (app, rest) => `/api/apps/${encodeURIComponent(app)}/${rest}`;
+const previewHref = (app, id) => `/?preview=${encodeURIComponent(app)}/${encodeURIComponent(id)}`;
+const previewLink = (app, id, cls, text) => `<a class="${cls}" data-preview target="_blank" rel="noopener noreferrer" href="${esc(previewHref(app, id))}">${esc(text)}</a>`;
 
 const ngon = (n, rot = 0, r = 1) => Array.from({ length: n }, (_, i) => [+(Math.cos(rot + i / n * TAU) * r).toFixed(3), +(Math.sin(rot + i / n * TAU) * r).toFixed(3)]);
 const GLY = {
@@ -655,7 +666,7 @@ function cardItem(t, dimKeys) {
   let cls = `tl card k-${k}`;
   if (S.sel === key || S.hover === key) cls += ' sel';
   if (dimKeys && !dimKeys.has(key)) cls += ' dim';
-  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}<div class="m">${G.narrow && tag ? tag : `<span class="tm num"></span>${crewMarks(t)}`}</div>`;
+  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}<div class="m">${G.narrow && tag ? tag : `<span class="tm num"></span>${crewMarks(t)}`}</div>${t.previewable ? previewLink(t.app, t.id, 'prev', 'Preview') : ''}`;
   return { k: key, cls, html, attrs: { role: 'button', tabindex: '0', 'data-key': key }, after: (node) => { const tm = node.querySelector('.tm'); if (tm) { const meta = metaOf(t); if (tm.textContent !== meta) tm.textContent = meta; } } };
 }
 const MAX_BARS = 12;
@@ -753,7 +764,7 @@ function renderRail(fromWatch) {
     const reason = x.k === 'ready' ? [t.verdict ? `Verdict ${t.verdict}` : 'Passed review', t.cost > 0 ? usd(t.cost) : ''].filter(Boolean).join(' · ') : [t.reason || 'No reason recorded', t.attempts ? `attempt ${t.attempts}` : ''].filter(Boolean).join(' · ');
     const buttons = t.decision
       ? `<div class="pend">${esc(CHOSEN[t.decision.action] ?? t.decision.action)} requested… the orchestrator carries it out when it is free.</div><div class="b">${lnk('open', 'Open')}</div>`
-      : `<div class="b"><button class="btn sm gold" data-act="${x.k === 'ready' ? 'merge' : 'retry'}">${x.k === 'ready' ? 'Merge' : 'Send back'}</button><button class="lnk" data-more="${esc(key)}">${open ? 'Less' : 'More'}</button></div>${open ? `<div class="mm">${x.k === 'ready' ? lnk('retry', 'Send back') : ''}${lnk('reject', 'Reject')}${lnk('preview', 'Preview')}${lnk('open', 'Open')}</div>` : ''}`;
+      : `<div class="b"><button class="btn sm gold" data-act="${x.k === 'ready' ? 'merge' : 'retry'}">${x.k === 'ready' ? 'Merge' : 'Send back'}</button><button class="lnk" data-more="${esc(key)}">${open ? 'Less' : 'More'}</button></div>${open ? `<div class="mm">${x.k === 'ready' ? lnk('retry', 'Send back') : ''}${lnk('reject', 'Reject')}${t.previewable ? previewLink(t.app, t.id, 'lnk', 'Preview') : ''}${lnk('open', 'Open')}</div>` : ''}`;
     return { k: key, cls: `ny${x.k === 'blk' ? ' blk' : ''}${hl}`, attrs: { 'data-key': key }, html: `<div class="k">${x.k === 'ready' ? 'Ready to merge' : 'Blocked'}<span class="num">${esc(right)}</span></div><div class="t">${esc(label(t))} · ${esc(t.title)}</div><div class="r">${esc(reason)}</div>${buttons}` };
   });
   if (!items.length) items.push({ k: 'none', cls: 'nyempty', html: S.loaded ? 'Nothing needs you.' : '' });
@@ -914,7 +925,7 @@ function runTotals(runs) {
   const ms = runs.reduce((total, run) => total + (run.wallMs ?? 0), 0), cost = runs.reduce((total, run) => total + (run.costUsd ?? 0), 0);
   return [ms ? `${Math.round(ms / 60000) || 1} min` : '', cost ? usd(cost) : ''].filter(Boolean).join(' · ');
 }
-function story(t) {
+function story(t, app) {
   const p = t.phases, over = t.status === 'merged' || t.status === 'done';
   const state = (i) => (over || i < t.phase ? 'done' : i === t.phase ? (t.status === 'blocked' ? 'bad' : t.status === 'building' ? 'live' : 'next') : 'todo');
   const word = { done: 'done', live: 'in progress', bad: 'stopped here', next: 'next', todo: '' };
@@ -928,7 +939,7 @@ function story(t) {
   if (p.Design) out.push(section(1, '', arenaStory(p.Design.arena) + (p.Design.note ? file('design', 'design.md', p.Design.note, t.phase <= 2) : q(t.phase > 1 ? 'No design note was saved for this ticket (it was built before notes were required).' : 'The builder writes its design note here before it changes any code.'))));
   if (p.Build) out.push(section(2, runTotals(p.Build.runs), p.Build.runs.map(agentCard).join('') + file('report', 'report.md', p.Build.note, false) + (p.Build.changed.length ? file('changed', `Files changed (${Math.max(0, p.Build.changed.length - 1)})`, p.Build.changed.join('\n'), false) : '') + (p.Build.runs.length === 0 && !p.Build.note ? q('Nothing built yet.') : '')));
   if (p.Test) out.push(section(3, runTotals(p.Test.runs), checks(p.Test.checklist) + file('gates', 'gates.txt', p.Test.gates, false) + file('browser', 'browser.txt', p.Test.browser, false) + p.Test.runs.map(agentCard).join('') + file('verdict', 'verdict.md', p.Test.verdict, t.phase === 4) + (!p.Test.gates && !p.Test.verdict && p.Test.runs.length === 0 ? q("Gates, the browser check and the second agent's verdict land here.") : '')));
-  if (p.Deploy) out.push(section(4, '', (p.Deploy.merged ? `<p>Merged ${esc(when(p.Deploy.merged.at))} as <span class="tag">${esc(p.Deploy.merged.commit)}</span> ${esc(p.Deploy.merged.subject)}</p>` : p.Deploy.ready ? `<p>Waiting for you: merge <span class="tag">${esc(p.Deploy.branch)}</span>, send it back or reject it with the buttons at the top.</p>` : q('Not reached yet.')) + (p.Deploy.mergedBy ? q(`Merged by ${p.Deploy.mergedBy}.`) : '') + q('The orchestrator merges on this machine only. Pushing and restarting the app are done by you. GitHub Actions reruns the gates after the push.')));
+  if (p.Deploy) out.push(section(4, '', (p.Deploy.merged ? `<p>Merged ${esc(when(p.Deploy.merged.at))} as <span class="tag">${esc(p.Deploy.merged.commit)}</span> ${esc(p.Deploy.merged.subject)}</p>${t.preview?.configured ? `<p>${previewLink(app, t.id, 'lnk', 'Preview the state right after this change')}</p>` : ''}` : p.Deploy.ready ? `<p>Waiting for you: merge <span class="tag">${esc(p.Deploy.branch)}</span>, send it back or reject it with the buttons at the top.</p>` : q('Not reached yet.')) + (p.Deploy.mergedBy ? q(`Merged by ${p.Deploy.mergedBy}.`) : '') + q('The orchestrator merges on this machine only. Pushing and restarting the app are done by you. GitHub Actions reruns the gates after the push.')));
   if (p.Maintain) out.push(section(5, '', p.Maintain.sensors.length ? `<ol class="tline">${p.Maintain.sensors.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : q(t.status === 'merged' ? 'No sensor has reported on this project since the merge.' : 'After the merge, the live check, the error tracker and the uptime check watch the running app.')));
   return out.join('');
 }
@@ -947,7 +958,7 @@ function renderDetail() {
     setH($('#dhead'), `<div class="meta"><b>${esc(S.sel)}</b></div><h2>${esc(d.error)}</h2>`);
     return;
   }
-  const t = d.ticket, call = Boolean(t.review), blocked = t.status === 'blocked', preview = t.review?.preview;
+  const t = d.ticket, call = Boolean(t.needsDecision), blocked = t.status === 'blocked', preview = t.preview;
   panel.classList.toggle('calls', call);
   setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(titleFor(d.app))}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
   const verdictText = t.phases.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
@@ -966,7 +977,7 @@ function renderDetail() {
   setH($('#dstats'), `<div><span class="lab">Phase</span><span class="num">${t.status === 'rejected' ? 'Rejected' : `${PH[t.phase]} · ${t.phase + 1}/6`}</span></div><div><span class="lab">${now?.since ? 'Running' : 'Updated'}</span><span class="num">${esc(now?.since ? ago(now.since) : t.updatedAt ? ago(t.updatedAt) : '–')}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>`);
   const crew = t.crew ?? [], at = crew.filter((member) => member.state === 'working');
   const live = t.status === 'building' ? `<span class="lab live"><span class="dot"></span>Live</span><div id="dlive" class="loglist">${stepList([])}</div><button id="djump" class="btn sm" hidden>Jump to newest ↓</button>` : '';
-  const body = `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(memberRow).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${live}${crew.length > at.length ? `<span class="lab">Worked on it earlier</span><div class="crewl">${crew.filter((one) => one.state !== 'working').map(memberRow).join('')}</div>` : ''}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
+  const body = `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(memberRow).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${live}${crew.length > at.length ? `<span class="lab">Worked on it earlier</span><div class="crewl">${crew.filter((one) => one.state !== 'working').map(memberRow).join('')}</div>` : ''}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t, d.app)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
   setH($('#db'), body);
   renderLive();
   if (S.scrollLive && t.status === 'building') { S.scrollLive = false; requestAnimationFrame(() => document.getElementById('dlive')?.scrollIntoView({ block: 'nearest' })); }
@@ -1204,6 +1215,7 @@ cols.addEventListener('click', (event) => {
     return setBooks(true);
   }
   const card = event.target.closest('.tl');
+  if (event.target.closest('a')) return;
   if (card) openDetail(card.dataset.key);
   else if (S.sel) closeDetail();
 });
@@ -1217,6 +1229,7 @@ cols.addEventListener('mouseover', (event) => {
 cols.addEventListener('mouseleave', () => { if (S.hover) { S.hover = null; renderChambers(); renderRail(); } hideTip(); });
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' && event.key !== ' ') return;
+  if (event.target.closest?.('a')) return;
   const target = event.target.closest?.('.tl[data-key],tr.r[data-key]');
   if (target) { event.preventDefault(); openDetail(target.dataset.key); }
 });
@@ -1310,28 +1323,74 @@ window.addEventListener('hashchange', () => {
   setOverview(parts[1] === 'overview');
   renderAll();
 });
-mkStatic();
-new ResizeObserver(measure).observe(stage);
-measure();
-const topEl = $('#top'), tabsEl = $('#tabs');
-function syncChrome() {
-  document.documentElement.style.setProperty('--top', `${Math.round(topEl.getBoundingClientRect().height)}px`);
-  document.documentElement.style.setProperty('--tabsh', `${Math.round(tabsEl.getBoundingClientRect().height)}px`);
-}
-const chromeObserver = new ResizeObserver(syncChrome);
-chromeObserver.observe(topEl);
-chromeObserver.observe(tabsEl);
-syncChrome();
-{
+function boot() {
+  mkStatic();
+  new ResizeObserver(measure).observe(stage);
+  measure();
+  const topEl = $('#top'), tabsEl = $('#tabs');
+  const syncChrome = () => {
+    document.documentElement.style.setProperty('--top', `${Math.round(topEl.getBoundingClientRect().height)}px`);
+    document.documentElement.style.setProperty('--tabsh', `${Math.round(tabsEl.getBoundingClientRect().height)}px`);
+  };
+  const chromeObserver = new ResizeObserver(syncChrome);
+  chromeObserver.observe(topEl);
+  chromeObserver.observe(tabsEl);
+  syncChrome();
   const parts = decodeURIComponent(location.hash.slice(1)).split('/');
   S.app = parts[0] || '';
   if (parts[1] === 'overview') document.body.classList.add('overview');
+  renderAll();
+  refresh();
+  setInterval(refresh, 5000);
+  setInterval(() => { if (!document.hidden && S.loaded) { renderChambers(); if (S.sel) renderDetail(); } }, 1000);
+  setInterval(() => { if (!document.hidden && S.loaded && S.sel) pollLive(); }, 3000);
 }
-renderAll();
-refresh();
-setInterval(refresh, 5000);
-setInterval(() => { if (!document.hidden && S.loaded) { renderChambers(); if (S.sel) renderDetail(); } }, 1000);
-setInterval(() => { if (!document.hidden && S.loaded && S.sel) pollLive(); }, 3000);
+function previewWait(param) {
+  const slash = param.indexOf('/');
+  const app = slash < 0 ? '' : param.slice(0, slash), id = slash < 0 ? '' : param.slice(slash + 1);
+  if (!app || !id) return boot();
+  document.body.classList.add('pwait');
+  const box = $('#pwait');
+  const render = (title, note, log) => setH(box, `<div class="pw"><h1>${esc(title)}</h1>${note ? `<p>${esc(note)}</p>` : ''}${log ? `<pre class="mono">${esc(log)}</pre>` : ''}</div>`);
+  const tail = (log) => (log ? log.split('\n').slice(-20).join('\n') : '');
+  render(`Checking the preview of ${id}…`, '', '');
+  const deadline = Date.now() + 600000;
+  let timer = null, posted = false, busy = false, done = false;
+  const stop = () => { done = true; if (timer) { clearInterval(timer); timer = null; } };
+  const tick = async () => {
+    if (done || busy) return;
+    busy = true;
+    try {
+      let data;
+      try { data = await call(api(app, `tickets/${encodeURIComponent(id)}`)); }
+      catch (error) { stop(); render(`Preview of ${id}`, `Could not reach the preview: ${error.message}`, ''); return; }
+      if (done) return;
+      const pv = data.preview;
+      if (!pv) { stop(); render(`Preview of ${id}`, 'This ticket has no preview.', ''); return; }
+      if (pv.showing === id && pv.answering) { stop(); location.replace(pv.url); return; }
+      if (!posted) {
+        if (pv.showing !== id) {
+          try { await call(api(app, `tickets/${encodeURIComponent(id)}/preview`), {}); }
+          catch (error) { stop(); render(`Preview of ${id}`, `The preview did not start: ${error.message}`, ''); return; }
+        }
+        posted = true;
+        if (done) return;
+        render(`Starting the preview of ${id}`, 'Building can take a few minutes…', '');
+        return;
+      }
+      if (pv.showing && pv.showing !== id) { stop(); render(`Preview of ${id}`, `Replaced by ${pv.showing}'s preview. Start it again to see this change.`, tail(pv.log)); return; }
+      if (Date.now() > deadline) { stop(); render(`Preview of ${id}`, 'Starting is taking longer than ten minutes. It may still finish, but this tab stopped waiting.', tail(pv.log)); return; }
+      render(`Starting the preview of ${id}`, `Building can take a few minutes…${pv.commit ? ` Commit ${pv.commit}.` : ''}`, tail(pv.log));
+    } finally {
+      busy = false;
+    }
+  };
+  tick();
+  timer = setInterval(tick, 2000);
+}
+const previewMatch = /[?&]preview=([^&]*)/.exec(location.search || '');
+if (previewMatch) previewWait(decodeURIComponent(previewMatch[1]));
+else boot();
 </script>
 </body>
 </html>

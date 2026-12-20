@@ -6,7 +6,7 @@ import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/che
 import { pending } from "../../orchestrator/lib/decisions.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
-import { previewFor } from "./preview.mjs";
+import { previewFor, previewSettings } from "./preview.mjs";
 import { crewOf, liveRole, stageOf } from "./crew.mjs";
 import { activity, liveAction, liveSession, sessionSteps, short } from "./transcript.mjs";
 
@@ -151,6 +151,14 @@ function treeOf(app, id) {
   return join(app.dir, "worktrees", id);
 }
 
+function aheadOfHead(repo, branch) {
+  if (!branch) return false;
+  const tip = git(repo, "rev-parse", branch);
+  if (!tip) return false;
+  const base = git(repo, "merge-base", "HEAD", branch);
+  return base === "" || base !== tip;
+}
+
 function runningTickets(app, lines) {
   if (lockHolder(app.dir) === undefined) return [];
   const trees = join(app.dir, "worktrees");
@@ -211,6 +219,7 @@ export function tickets(app, claudeHome) {
   const running = runningTickets(app, lines);
   const decided = Object.fromEntries(pending(app.dir).map((decision) => [decision.id, decision]));
   const ids = [...new Set([...Object.keys(files), ...Object.keys(state.tickets)])].sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
+  const configured = previewSettings(app) !== undefined;
   const list = ids.map((id) => {
     const entry = state.tickets[id];
     const mine = runs.filter((run) => run.ticket === id);
@@ -221,6 +230,7 @@ export function tickets(app, claudeHome) {
       number: ticketNumber(id),
       title: files[id] ? titleOf(read(files[id].file), id) : id,
       status,
+      previewable: configured && (status === "review" || (status === "blocked" && aheadOfHead(app.repo, entry?.branch))),
       phase: phaseOf(app, id, status, said),
       verdict: entry?.verdict,
       reason: entry?.reason?.split("\n")[0],
@@ -256,6 +266,14 @@ function merge(app, id, branch) {
   return { commit, at, subject, branch };
 }
 
+export function previewRef(app, id) {
+  const summary = tickets(app).find((item) => item.id === id);
+  if (summary === undefined) return undefined;
+  if (summary.status === "review" || summary.status === "blocked") return summary.branch;
+  if (summary.status === "merged") return merge(app, id, summary.branch)?.commit;
+  return undefined;
+}
+
 function usedSkills(runs) {
   return runs.flatMap((run) => [...(run.activity?.skills ?? []), ...(run.activity?.subagents ?? []).flatMap((agent) => agent.skills ?? [])]);
 }
@@ -282,7 +300,8 @@ export async function ticket(app, claudeHome, id) {
     crew: crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building"),
     reason: full?.reason,
     base: json(join(app.dir, "orchestrator.json"), {}).base,
-    review: summary.status === "review" || summary.status === "blocked" ? { preview: await previewFor(app, id) } : undefined,
+    needsDecision: summary.status === "review" || summary.status === "blocked",
+    preview: summary.status === "review" || summary.status === "blocked" || merged !== undefined ? await previewFor(app, id) : undefined,
     timeline: mentions(lines, id).map((line) => ({ at: line.at, text: line.text.replace(/^.*?: /, "") })),
     skills: skillsByPhase(usedSkills(runs)),
     phases: {
