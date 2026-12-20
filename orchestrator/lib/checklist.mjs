@@ -47,7 +47,7 @@ function gateRows(item, text) {
 }
 
 function flowRows(item, text) {
-  if (!text) return [{ key: item.key, label: item.label, state: "na", reason: "no browser drive was run for this ticket" }];
+  if (!text) return [{ key: item.key, label: item.label, state: "na", reason: "no check was run for this ticket" }];
   const flows = [...text.matchAll(FLOW_LINE)];
   if (flows.length === 0) return whole(item, text);
   return flows.map(([, name, result, detail]) => ({ key: item.key, label: `${item.label}: ${name}`, state: STATES[result], reason: detail.trim() || `${result === "PASS" ? "passed" : "failed"} in ${commandOf(text)}` }));
@@ -74,7 +74,7 @@ function arenaRows(item, { adr, adrPath, runs }) {
 
 const ROWS = {
   gates: (item, source) => gateRows(item, source.gates),
-  browser: (item, source) => flowRows(item, source.browser),
+  check: (item, source) => flowRows(item, source.check),
   verifier: (item, source) => verifierRows(item, source.verdict ?? ""),
   arena: arenaRows,
 };

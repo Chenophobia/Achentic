@@ -40,6 +40,7 @@ function configFor(repo) {
     gates: env.ACHENTIC_GATES ?? last.gates ?? "sh scripts/gates.sh",
     publishRaw,
     publish: publishRaw === undefined || publishRaw === "off" ? undefined : publishRaw,
+    checkRaw: env.ACHENTIC_CHECK ?? last.check,
     claudeBin: env.ACHENTIC_CLAUDE_BIN ?? "claude",
     builderModel: env.ACHENTIC_BUILDER_MODEL ?? "sonnet",
     verifierModel: env.ACHENTIC_VERIFIER_MODEL ?? "opus",
@@ -122,7 +123,7 @@ async function main() {
   const state = openState(config.home);
   writeFileSync(join(config.home, "repo"), config.repo);
   if (action === "run") {
-    writeFileSync(join(config.home, "orchestrator.json"), `${JSON.stringify({ base: config.base, gates: config.gates, publish: config.publishRaw }, null, 2)}\n`);
+    writeFileSync(join(config.home, "orchestrator.json"), `${JSON.stringify({ base: config.base, gates: config.gates, publish: config.publishRaw, check: config.checkRaw }, null, 2)}\n`);
     await syncBase(config, state);
     const result = rest.includes("--all") ? (await runAll(config, state)).join("; ") : await runOnce(config, state);
     state.log(`run: ${result}`);
