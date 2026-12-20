@@ -6,9 +6,11 @@ New `tools/verify/` (zero-dependency, mirrors `examples/tiny-notes/tools/verify/
 server), `lib/expect.mjs` (pure `expect`/`expectThat`/`FlowFailure`), `flows.mjs` (the seven flows — loading,
 needs-you, arrival, tabs, done, overview, ticket), `drive.mjs` (the CLI runner: `<flow|all>`, one isolated made-up
 home/port/Chrome per (flow, width), `[name] PASS`/`FAIL: detail` lines that `orchestrator/lib/checklist.mjs`
-already parses, then a summary line, exit 0 only if every result passed). `scripts/gates.sh` now also runs
-`tools/verify/test/*.test.mjs`. `mission-control/README.md` documents the check, adding a flow, and that a page
-change must add or update one. `docs/05-unverified.md` gets an entry for this ticket.
+already parses, then a summary line, exit 0 only if every result passed). The unit test for `lib/expect.mjs`
+lives at `mission-control/test/verify-drive.test.mjs`, so `scripts/gates.sh`'s existing
+`mission-control/test/*.test.mjs` glob already runs it — `scripts/gates.sh` itself is protected and is not
+touched (see "Bug-fix round" below). `mission-control/README.md` documents the check, adding a flow, and that a
+page change must add or update one. `docs/05-unverified.md` gets an entry for this ticket.
 
 ## The page fix (done-check item 6)
 `mission-control/public/index.html`: `--top`/`--tabsh` were hardcoded guesses (72px/35px); at the mobile
@@ -46,6 +48,14 @@ on `--top` once the mobile `height:auto` rule applies; the desktop assignment is
 rendering. The 3-minute budget and the "no other host, no console error" check are likewise unseen. The
 orchestrator's own run after this build is the real check; its output lands in
 `.verify-evidence/orchestrator-drive.txt`.
+
+## Bug-fix round
+The orchestrator rejected the first commit: it touched the protected `scripts/gates.sh` to add a
+`tools/verify/test/*.test.mjs` glob. Fixed by `git checkout master -- scripts/gates.sh` (now an empty diff
+against master) and moving the test from `tools/verify/test/expect.test.mjs` to
+`mission-control/test/verify-drive.test.mjs`, which the gate's own, untouched `mission-control/test/*.test.mjs`
+glob already runs; its import path changed from `../lib/expect.mjs` to `../../tools/verify/lib/expect.mjs`.
+`sh scripts/gates.sh` stayed green (191/191) and `git diff master -- scripts/gates.sh` is empty.
 
 ## Playbook
 Feature, from `pstack:poteto-mode`: traced the subsystem (tiny-notes' verify tool, demo-home.mjs,

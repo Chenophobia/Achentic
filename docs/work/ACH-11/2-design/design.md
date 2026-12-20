@@ -24,8 +24,9 @@ in step 6.
 
 ## Files touched
 `tools/verify/lib/{cdp,harness,expect}.mjs`, `tools/verify/flows.mjs`, `tools/verify/drive.mjs`,
-`tools/verify/test/expect.test.mjs`, `mission-control/public/index.html` (the `--top`/`--tabsh` fix),
-`mission-control/README.md`.
+`mission-control/test/verify-drive.test.mjs` (the one test `scripts/gates.sh`'s existing glob can reach —
+`scripts/gates.sh` itself is protected and is not touched), `mission-control/public/index.html` (the
+`--top`/`--tabsh` fix), `mission-control/README.md`.
 
 ## Risks
 Chrome cannot be started in this sandbox, so the flows are untested until the orchestrator's post-build run;

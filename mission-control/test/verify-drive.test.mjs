@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { FlowFailure, expect, expectThat } from "../lib/expect.mjs";
+import { FlowFailure, expect, expectThat } from "../../tools/verify/lib/expect.mjs";
 
 test("expect stays silent when expected equals found", () => {
   assert.doesNotThrow(() => expect("the heading", "Overview", "Overview"));

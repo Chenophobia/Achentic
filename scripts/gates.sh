@@ -11,6 +11,6 @@ if grep -rnE '^[[:space:]]*(//|/\*)' --include='*.mjs' orchestrator sensors inta
 fi
 
 step "tests"
-node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs intake/test/*.test.mjs mission-control/test/*.test.mjs tools/verify/test/*.test.mjs
+node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs intake/test/*.test.mjs mission-control/test/*.test.mjs
 
 echo "gates: ok"
