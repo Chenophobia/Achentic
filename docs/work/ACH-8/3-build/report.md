@@ -7,8 +7,10 @@ control shows and decides, it no longer files tickets.
 - `mission-control/public/index.html`: deleted the `#newt` button and its CSS rule, the
   `#modal`/`#form` "New ticket" markup, `openNew()`, its four event listeners (`#newt` click,
   `#cancel` click, `#modal` outside-mousedown, `#form` submit) and the Escape-key branch for
-  `#modal`. `.modal`/`.modal form` CSS stays — `#login` still uses it. The empty-chambers message
-  and no-ticket text now point at `tickets/ready` instead of the button.
+  `#modal`. The parts of `.modal` CSS that `#login` (the only surviving `.modal` element) actually
+  uses stay; the parts it doesn't — `.modal textarea`, `.modal select`, `.modal ::placeholder` —
+  are deleted too (bug-fix round, below). The empty-chambers message and no-ticket text now point
+  at `tickets/ready` instead of the button.
 - `mission-control/server.mjs`: deleted the `tickets` POST branch, `idea()`, `FIELDS`, and the
   `fileIdea` import. An unmatched `POST /api/apps/<project>/tickets` now falls through to the
   same 404 as any other unknown action.
@@ -44,3 +46,13 @@ covered by the still-passing existing tests; I did not click them in a UI.
 
 ## Gate failures
 None.
+
+## Bug fix (verifier FAIL, lean)
+The verifier found three CSS rules left dead by the form's removal: the `.modal textarea`/
+`.modal select` fragments of the combined selector on line 310, and the standalone
+`.modal ::placeholder` and `.modal textarea{height:58px;resize:vertical}` rules — none matched by
+`#login`, the only element still carrying the `.modal` class, which has a single password
+`<input>` and no placeholder text. Deleted the two dead rules and narrowed the combined selector
+to `.modal input`. `sh scripts/gates.sh` re-run after the fix: 178/178, `gates: ok`. No behavioral
+or rendered-pixel change — confirmed by grepping for the deleted selectors and for `#login`'s
+markup, not by a browser render (none available here).
