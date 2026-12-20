@@ -221,6 +221,19 @@ ol.tline time{font:11px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace;colo
 .chip.review{color:#201400;background:var(--amber);border-color:var(--amber)}
 .chip.blocked{color:#fff;background:var(--red);border-color:var(--red)}
 .chip.merged{color:var(--gold)}
+.loglist{max-height:220px;overflow-y:auto;overflow-x:hidden;background:#0c0b09;border:1px solid #2a241b;border-radius:6px;padding:2px 10px;margin:6px 0}
+.loglist.run{max-height:200px;margin:4px 0 2px}
+.loglist.mini{max-height:124px;margin:4px 0 6px}
+ol.steps{list-style:none;padding:0;margin:0}
+ol.steps li{display:grid;grid-template-columns:46px 1fr;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+ol.steps li:first-child{border-top:0}
+ol.steps time{font:11px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--dim);white-space:nowrap}
+ol.steps .sb{min-width:0;font-size:12px;line-height:1.4;color:#d3cabb;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+ol.steps .who{font-weight:700;color:var(--gold2)}
+.logempty{color:var(--dim);font-size:12px;padding:6px 2px}
+#djump{margin:0 0 4px}
+.lab.live{display:flex;align-items:center;gap:7px}
+.lab.live .dot{width:7px;height:7px;margin:0}
 
 #books,#overview{position:absolute;inset:0;z-index:6;background:rgba(13,11,8,.98);display:none;padding:24px 28px;overflow:auto}
 body.books #books{display:block}
@@ -376,7 +389,7 @@ const ORDER = { review: 0, blocked: 1, paused: 2, building: 3, queued: 4, waitin
 const RC = { dev: '#5a90ff', research: '#3fd4ff', design: '#ff7ac8', frontend: '#54e38e', backend: '#a78bff', qa: '#c3ee3a', review: '#f1f4fb', docs: '#ffb454', gates: '#e25cff', logistics: '#93a4bd', sensors: '#1fd6b6' };
 const TAU = Math.PI * 2;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const S = { loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, det: {}, ovErr: new Set(), error: '' };
+const S = { loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false };
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -482,6 +495,9 @@ function gem(k, s = 18) {
 const memberRole = (member) => (member.auto ? 'gates' : GLY[member.role] ? member.role : 'dev');
 const roleName = (id) => S.wf?.roles.find((role) => role.id === id)?.name ?? id;
 const chip = (t) => `<span class="chip ${esc(t.status)}">${esc(WORDS[t.status] ?? t.status)}</span>`;
+const stepRow = (step) => `<li><time>${esc(clock(step.at))}</time><span class="sb"><b class="who">${esc(step.who)}</b> ${esc(step.text)}</span></li>`;
+const stepList = (steps) => (steps?.length ? `<ol class="steps">${steps.map(stepRow).join('')}</ol>` : '<div class="logempty">No steps yet.</div>');
+const memberRow = (one) => `<div class="${one.state === 'working' ? '' : 'left'}">${glyph(memberRole(one), 13)}<em title="${esc(one.task ?? one.name)}">${esc(one.name)}${one.task ? ` › ${esc(one.task)}` : ''}</em><span>${esc(roleName(memberRole(one)))}${one.model ? ` · ${esc(one.model)}` : ''}${one.state === 'working' ? '' : ' · left'}</span></div>`;
 
 const visible = () => (S.app ? S.tickets.filter((t) => t.app === S.app) : S.tickets);
 const shownApps = () => (S.app ? S.apps.filter((app) => app.name === S.app) : S.apps);
@@ -836,6 +852,11 @@ function overviewCard(app) {
   }
   return `<div class="ovcard"><button class="ovname" data-app="${esc(app.name)}">${esc(app.title ?? app.name)}</button><div class="ovsec"><span class="lab">App status</span>${status}</div><div class="ovsec"><span class="lab">Money</span>${money}</div><div class="ovsec"><span class="lab">Tickets</span>${tickets}</div>${errors}</div>`;
 }
+function activityRow(app, now) {
+  const t = S.tickets.find((one) => one.app === app.name && one.id === now.ticket);
+  const atWork = (t?.crew ?? []).filter((member) => member.state === 'working');
+  return `<div class="mach ovact"><button class="lnk" style="margin-left:-6px;color:var(--txt);font-weight:600" data-open="${esc(`${app.name}/${now.ticket}`)}">${esc(now.ticket)}</button> <span class="sub">${esc(now.phase)} in ${esc(app.title ?? app.name)} · running ${esc(ago(now.since))}</span><div class="sub">${esc(now.step)}</div>${atWork.length ? `<div class="crewl">${atWork.map(memberRow).join('')}</div>` : ''}${now.log?.length ? `<div class="loglist mini">${stepList(now.log)}</div>` : ''}</div>`;
+}
 function renderOverview() {
   $('#bover').classList.toggle('on', document.body.classList.contains('overview'));
   if (!document.body.classList.contains('overview')) return;
@@ -846,7 +867,7 @@ function renderOverview() {
   const running = apps.flatMap((app) => app.now.map((now) => ({ app, now })));
   const lines = apps.flatMap((app) => [app.lastLine, ...(app.sensors ?? [])].filter(Boolean).map((line) => ({ app: app.name, ...line })));
   const unique = [...new Map(lines.map((line) => [`${line.app}|${line.at}|${line.text}`, line])).values()].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8);
-  setH($('#ovactivity'), `<h3>Activity</h3>${running.length ? running.map(({ app, now }) => `<div class="mach"><button class="lnk" style="margin-left:-6px;color:var(--txt);font-weight:600" data-open="${esc(`${app.name}/${now.ticket}`)}">${esc(now.ticket)}</button> <span class="sub">${esc(now.phase)} in ${esc(app.title ?? app.name)} · running ${esc(ago(now.since))}</span><div class="sub">${esc(now.step)}</div>${now.action ? `<div class="la" title="${esc(`${now.action.tool} ${now.action.text}`)}">${esc(since(now.action.at))} › ${esc(now.action.tool)} ${esc(now.action.text)}</div>${now.action.subagents ? `<div class="sub">${plural(now.action.subagents, 'helper agent')} at work</div>` : ''}` : ''}</div>`).join('') : `<p>${apps.length ? 'Nothing is running.' : 'No project has run yet.'}</p>`}<div class="feed">${unique.map((line) => `<div class="e"><i class="num">${esc(when(line.at))}</i><span>${many() ? `<b>${esc(titleFor(line.app))}</b> ` : ''}${esc(line.text)}</span></div>`).join('')}</div>`);
+  setH($('#ovactivity'), `<h3>Activity</h3>${running.length ? running.map(({ app, now }) => activityRow(app, now)).join('') : `<p>${apps.length ? 'Nothing is running.' : 'No project has run yet.'}</p>`}<div class="feed">${unique.map((line) => `<div class="e"><i class="num">${esc(when(line.at))}</i><span>${many() ? `<b>${esc(titleFor(line.app))}</b> ` : ''}${esc(line.text)}</span></div>`).join('')}</div>`);
 }
 
 function renderBooks() {
@@ -884,7 +905,9 @@ function agentCard(run, index) {
   const kv = (name, html) => (html ? `<div class="kv">${name} ${html}</div>` : '');
   const tags = (list) => list.map((one) => `<span class="tag">${esc(one)}</span>`).join('');
   const helpers = act?.subagents?.length ? `<div class="kv">Helper agents it started: ${act.subagents.length}</div><ul>${act.subagents.map((agent) => `<li><b>${esc(agent.description || agent.kind)}</b> · ${esc(agent.models?.join(', ') || agent.askedModel || 'same model')}${agent.endedAt ? ` · ${esc(span(agent.startedAt, agent.endedAt))}` : ''}${Object.keys(agent.tools ?? {}).length ? `<br>${esc(Object.entries(agent.tools).map(([tool, n]) => `${tool} ${n}`).join(' · '))}${agent.files?.length ? ` · wrote ${agent.files.length} file(s)` : ''}` : ''}</li>`).join('')}</ul>` : '';
-  return `<div class="agent"><div class="who"><b>${esc(runName(run))}</b><span>${esc(run.round ?? `attempt ${run.attempt}`)}</span><span>${esc([run.model, run.wallMs ? `${Math.round(run.wallMs / 60000) || 1} min` : '', usd(run.costUsd), when(run.at)].filter(Boolean).join(' · '))}</span>${run.verdict ? `<span class="tag">${esc(run.verdict)}</span>` : ''}${run.ok === false ? '<span class="tag no">failed</span>' : ''}</div>${act ? kv('skills', tags(act.skills ?? [])) + kv('models', esc((act.models ?? []).join(', '))) + kv('tools', esc(Object.entries(act.tools ?? {}).map(([tool, n]) => `${tool} ${n}`).join(' · '))) + kv('files', tags(act.files ?? [])) : '<div class="kv">No detailed record of this run was found on this machine.</div>'}${helpers}${act?.commands?.length ? file(`cmd-${id}`, `Commands it ran (${act.commands.length})`, act.commands.map((command) => `${clock(command.at)}  ${command.text}`).join('\n'), false) : ''}${run.report ? file(`rep-${id}`, run.role === 'builder' ? 'Its report' : 'Its verdict, in full', run.report, false) : ''}</div>`;
+  const logKey = `${run.role}:${run.attempt}`, shown = S.runLog[`${S.sel}|${logKey}`];
+  const log = `<div class="kv"><button class="lnk" data-showlog="${esc(logKey)}">${shown ? 'Hide log' : 'Show log'}</button></div>${shown ? `<div class="loglist run">${stepList(shown)}</div>` : ''}`;
+  return `<div class="agent"><div class="who"><b>${esc(runName(run))}</b><span>${esc(run.round ?? `attempt ${run.attempt}`)}</span><span>${esc([run.model, run.wallMs ? `${Math.round(run.wallMs / 60000) || 1} min` : '', usd(run.costUsd), when(run.at)].filter(Boolean).join(' · '))}</span>${run.verdict ? `<span class="tag">${esc(run.verdict)}</span>` : ''}${run.ok === false ? '<span class="tag no">failed</span>' : ''}</div>${act ? kv('skills', tags(act.skills ?? [])) + kv('models', esc((act.models ?? []).join(', '))) + kv('tools', esc(Object.entries(act.tools ?? {}).map(([tool, n]) => `${tool} ${n}`).join(' · '))) + kv('files', tags(act.files ?? [])) : '<div class="kv">No detailed record of this run was found on this machine.</div>'}${helpers}${act?.commands?.length ? file(`cmd-${id}`, `Commands it ran (${act.commands.length})`, act.commands.map((command) => `${clock(command.at)}  ${command.text}`).join('\n'), false) : ''}${run.report ? file(`rep-${id}`, run.role === 'builder' ? 'Its report' : 'Its verdict, in full', run.report, false) : ''}${log}</div>`;
 }
 function runTotals(runs) {
   if (!runs?.length) return '';
@@ -942,9 +965,61 @@ function renderDetail() {
   const now = t.status === 'building' ? nowOf({ app: d.app, id: t.id }) : undefined;
   setH($('#dstats'), `<div><span class="lab">Phase</span><span class="num">${t.status === 'rejected' ? 'Rejected' : `${PH[t.phase]} · ${t.phase + 1}/6`}</span></div><div><span class="lab">${now?.since ? 'Running' : 'Updated'}</span><span class="num">${esc(now?.since ? ago(now.since) : t.updatedAt ? ago(t.updatedAt) : '–')}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>`);
   const crew = t.crew ?? [], at = crew.filter((member) => member.state === 'working');
-  const member = (one) => `<div class="${one.state === 'working' ? '' : 'left'}">${glyph(memberRole(one), 13)}<em title="${esc(one.task ?? one.name)}">${esc(one.name)}${one.task ? ` › ${esc(one.task)}` : ''}</em><span>${esc(roleName(memberRole(one)))}${one.model ? ` · ${esc(one.model)}` : ''}${one.state === 'working' ? '' : ' · left'}</span></div>`;
-  const body = `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(member).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${crew.length > at.length ? `<span class="lab">Worked on it earlier</span><div class="crewl">${crew.filter((one) => one.state !== 'working').map(member).join('')}</div>` : ''}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
+  const live = t.status === 'building' ? `<span class="lab live"><span class="dot"></span>Live</span><div id="dlive" class="loglist">${stepList([])}</div><button id="djump" class="btn sm" hidden>Jump to newest ↓</button>` : '';
+  const body = `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(memberRow).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${live}${crew.length > at.length ? `<span class="lab">Worked on it earlier</span><div class="crewl">${crew.filter((one) => one.state !== 'working').map(memberRow).join('')}</div>` : ''}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
   setH($('#db'), body);
+  renderLive();
+  if (S.scrollLive && t.status === 'building') { S.scrollLive = false; requestAnimationFrame(() => document.getElementById('dlive')?.scrollIntoView({ block: 'nearest' })); }
+  else if (S.scrollLive && t.status !== 'building') S.scrollLive = false;
+}
+function renderLive() {
+  const el = $('#dlive');
+  if (!el) return;
+  const steps = S.live && S.live.key === S.sel ? S.live.steps : [];
+  setH(el, stepList(steps));
+  const stuck = !S.live || S.live.stuck;
+  const button = $('#djump');
+  if (button) button.hidden = stuck || steps.length === 0;
+  if (stuck) el.scrollTop = el.scrollHeight;
+}
+async function pollLive() {
+  if (!S.sel) { S.live = null; return; }
+  const t = find(S.sel);
+  if (!t || t.status !== 'building') { S.live = null; return; }
+  if (!$('#dlive')) return;
+  if (!S.live || S.live.key !== S.sel) S.live = { key: S.sel, cursor: '', steps: [], stuck: true, busy: false };
+  if (S.live.busy) return;
+  S.live.busy = true;
+  const key = S.sel, cursor = S.live.cursor;
+  try {
+    const path = `${api(t.app, `tickets/${encodeURIComponent(t.id)}/log`)}${cursor ? `?after=${encodeURIComponent(cursor)}` : ''}`;
+    const fresh = await call(path);
+    if (S.sel !== key || !S.live || S.live.key !== key) return;
+    if (Array.isArray(fresh) && fresh.length) {
+      S.live.steps.push(...fresh);
+      if (S.live.steps.length > 200) S.live.steps = S.live.steps.slice(-200);
+      S.live.cursor = S.live.steps[S.live.steps.length - 1].at;
+      renderLive();
+    }
+  } catch {
+  } finally {
+    if (S.live && S.live.key === key) S.live.busy = false;
+  }
+}
+async function showRunLog(run) {
+  const key = S.sel;
+  if (!key) return;
+  const store = `${key}|${run}`;
+  if (S.runLog[store]) { delete S.runLog[store]; renderDetail(); return; }
+  const app = key.slice(0, key.indexOf('/')), id = key.slice(key.indexOf('/') + 1);
+  try {
+    const steps = await call(`${api(app, `tickets/${encodeURIComponent(id)}/log`)}?run=${encodeURIComponent(run)}`);
+    if (S.sel !== key) return;
+    S.runLog[store] = Array.isArray(steps) ? steps : [];
+    renderDetail();
+  } catch (error) {
+    toast(error.message, true);
+  }
 }
 async function loadDetail() {
   const key = S.sel;
@@ -959,11 +1034,12 @@ async function loadDetail() {
     if (!S.detail || S.detail.key !== key) S.detail = { key, app, error: error.message };
   }
   renderDetail();
+  if (S.sel === key && find(key)?.status === 'building') pollLive();
 }
 function openDetail(key) {
   hideTip();
   setNeeds(false);
-  if (S.sel !== key) { $('#dnote').value = ''; said(''); $('#detail').scrollTop = 0; if (S.detail?.key !== key) S.detail = null; }
+  if (S.sel !== key) { $('#dnote').value = ''; said(''); $('#detail').scrollTop = 0; S.live = null; S.runLog = {}; if (S.detail?.key !== key) S.detail = null; }
   S.sel = key;
   S.selNumber = find(key)?.number ?? null;
   document.body.classList.add('has-detail');
@@ -971,7 +1047,7 @@ function openDetail(key) {
   loadDetail();
 }
 function closeDetail() {
-  S.sel = null; S.detail = null;
+  S.sel = null; S.detail = null; S.live = null; S.runLog = {};
   document.body.classList.remove('has-detail');
   renderChambers(); renderRail();
 }
@@ -1171,10 +1247,20 @@ $('#nyl').addEventListener('mouseover', (event) => { const card = event.target.c
 $('#nyl').addEventListener('mouseleave', () => { if (S.hover) { S.hover = null; renderChambers(); } });
 $('#detail').addEventListener('click', (event) => {
   if (event.target.id === 'dx') return closeDetail();
+  if (event.target.id === 'djump') { const el = $('#dlive'); if (el && S.live) { S.live.stuck = true; el.scrollTop = el.scrollHeight; $('#djump').hidden = true; } return; }
+  const showlog = event.target.closest('[data-showlog]');
+  if (showlog) return showRunLog(showlog.dataset.showlog);
   const button = event.target.closest('[data-act]');
   if (button && !button.disabled && S.sel) act(button.dataset.act, S.sel);
 });
 $('#detail').addEventListener('toggle', (event) => { const k = event.target.dataset?.d; if (k) S.det[k] = event.target.open; }, true);
+$('#detail').addEventListener('scroll', (event) => {
+  if (event.target.id !== 'dlive' || !S.live || S.live.key !== S.sel) return;
+  const el = event.target;
+  S.live.stuck = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+  const button = $('#djump');
+  if (button) button.hidden = S.live.stuck || S.live.steps.length === 0;
+}, true);
 $('#status').addEventListener('click', () => { setOverview(true); writeHash(); });
 $('#overview').addEventListener('click', (event) => {
   const name = event.target.closest('.ovname');
@@ -1182,7 +1268,7 @@ $('#overview').addEventListener('click', (event) => {
   const err = event.target.closest('[data-ov-err]');
   if (err) { const a = err.dataset.ovErr; if (S.ovErr.has(a)) S.ovErr.delete(a); else S.ovErr.add(a); renderOverview(); return; }
   const open = event.target.closest('[data-open]');
-  if (open && find(open.dataset.open)) { setOverview(false); writeHash(); openDetail(open.dataset.open); }
+  if (open && find(open.dataset.open)) { setOverview(false); writeHash(); S.scrollLive = true; openDetail(open.dataset.open); }
 });
 $('#bover').addEventListener('click', () => { setOverview(!document.body.classList.contains('overview')); writeHash(); });
 $('#bbooks').addEventListener('click', () => { setBooks(!document.body.classList.contains('books')); writeHash(); });
@@ -1245,6 +1331,7 @@ renderAll();
 refresh();
 setInterval(refresh, 5000);
 setInterval(() => { if (!document.hidden && S.loaded) { renderChambers(); if (S.sel) renderDetail(); } }, 1000);
+setInterval(() => { if (!document.hidden && S.loaded && S.sel) pollLive(); }, 3000);
 </script>
 </body>
 </html>
