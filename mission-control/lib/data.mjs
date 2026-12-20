@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { dependsOn, isJudged, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
@@ -337,17 +337,4 @@ export function overview(home, claudeHome) {
       sensors: lines.filter((line) => /sensor|intake/.test(line.text)).slice(-3),
     };
   });
-}
-
-function slug(text) {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "ticket";
-}
-
-export function fileIdea(app, idea) {
-  const name = `${Date.now()}-${slug(idea.title)}`;
-  const section = (heading, text) => (text?.trim() ? `\n## ${heading}\n${text.trim()}\n` : "");
-  const body = `# ${idea.title.trim()}\n${section("Goal", idea.goal)}${section("Done-check (must be able to pass or fail)", idea.doneCheck)}${section("Proof wanted", idea.proof)}${section("Known", idea.known)}`;
-  mkdirSync(join(app.dir, "inbox"), { recursive: true });
-  writeFileSync(join(app.dir, "inbox", `${name}.md`), body);
-  return name;
 }

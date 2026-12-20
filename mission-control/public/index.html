@@ -48,7 +48,6 @@ a{color:var(--gold2)}
 #bneeds .num{font-weight:700;margin-left:2px}
 #bneeds.zero{background:#2a251d;color:var(--mute);border-color:var(--line2)}
 #bneeds.zero:hover{background:#322c22}
-#newt{border-style:dashed;color:var(--gold2)}
 .lnk{font-size:13px;color:var(--mute);padding:4px 6px;border-radius:4px;text-decoration:none}
 .lnk:hover{color:var(--txt);background:rgba(255,226,160,.07)}
 #banner{position:fixed;left:0;right:0;top:calc(var(--top) + var(--tabsh));z-index:28;display:none;background:#3a1611;color:#ffd9d2;border-bottom:1px solid var(--red);padding:7px 20px;text-align:center}
@@ -328,7 +327,7 @@ body.needs #nypanel{display:block}
   <div id="brand"><b>Motherlode</b></div>
   <div id="total"><b class="num" id="totn">0</b><span><b>working</b><span id="tots" class="num"></span></span></div>
   <div id="census" aria-label="Agents at work by role"></div>
-  <div id="acts"><button class="btn zero" id="bneeds" aria-haspopup="true" aria-expanded="false">Needs you <b class="num" id="nyc">0</b></button><button class="btn" id="newt">+ New ticket</button><button class="btn" id="bover">Overview</button><button class="btn" id="bbooks">All tickets</button><button class="btn" id="bleg" aria-label="Legend">?</button></div>
+  <div id="acts"><button class="btn zero" id="bneeds" aria-haspopup="true" aria-expanded="false">Needs you <b class="num" id="nyc">0</b></button><button class="btn" id="bover">Overview</button><button class="btn" id="bbooks">All tickets</button><button class="btn" id="bleg" aria-label="Legend">?</button></div>
 </div></header>
 <nav id="tabs" aria-label="Projects"><div class="in" id="tabsin"></div></nav>
 <div id="banner" role="alert"></div>
@@ -360,17 +359,6 @@ body.needs #nypanel{display:block}
 <div id="legendp"></div>
 <div id="nypanel" aria-label="Needs you"><div id="nyl"></div></div>
 <div id="nynotice" role="status"></div>
-<div id="modal" class="modal"><form id="form" autocomplete="off">
-  <h3>New ticket</h3>
-  <label for="f-app">Project</label><select name="app" id="f-app"></select>
-  <label for="f-title">Title</label><input name="title" id="f-title" maxlength="120" required>
-  <label for="f-goal">Goal: one sentence. What can a user do after this, or what must never happen again?</label><textarea name="goal" id="f-goal" required></textarea>
-  <label for="f-check">Done-check: what you could see on the running app that passes or fails</label><textarea name="doneCheck" id="f-check" required></textarea>
-  <label for="f-proof">Proof wanted (optional)</label><textarea name="proof" id="f-proof"></textarea>
-  <label for="f-known">Known (optional): facts and earlier decisions. No file paths, no theory of the cause</label><textarea name="known" id="f-known"></textarea>
-  <p class="bad" id="form-error" role="alert"></p>
-  <div class="fa"><button type="button" class="btn" id="cancel">Cancel</button><button class="btn gold" type="submit">File ticket</button></div>
-</form></div>
 <div id="login" class="modal"><form id="login-form">
   <h3>Sign in</h3>
   <label for="l-token">Access word</label><input name="token" id="l-token" type="password" required autocomplete="current-password">
@@ -683,7 +671,7 @@ function renderChambers() {
     return { k: g.app, cls: 'dgroup', html };
   }));
   const empty = $('#empty');
-  const message = !S.loaded ? '' : S.apps.length === 0 ? '<b>No project has run yet</b>Run the orchestrator once for a project and it appears here.' : list.length === 0 ? '<b>No tickets yet</b>File the first one with + New ticket.' : '';
+  const message = !S.loaded ? '' : S.apps.length === 0 ? '<b>No project has run yet</b>Run the orchestrator once for a project and it appears here.' : list.length === 0 ? '<b>No tickets yet</b>Add a file under tickets/ready in the project\'s repository.' : '';
   setH(empty, message);
   empty.style.display = message && !document.body.classList.contains('books') ? 'block' : 'none';
 }
@@ -1107,13 +1095,6 @@ function setBooks(on) {
   $('#bbooks').classList.toggle('on', on);
   renderBooks(); renderChambers();
 }
-function openNew() {
-  $('#f-app').innerHTML = S.apps.map((app) => `<option value="${esc(app.name)}"${app.name === S.app ? ' selected' : ''}>${esc(app.name)}</option>`).join('');
-  $('#form-error').textContent = S.apps.length ? '' : 'No project yet. Run the orchestrator once for a project first.';
-  $('#modal').classList.add('on');
-  $('#f-title').focus();
-}
-
 const cols = $('#cols');
 cols.addEventListener('click', (event) => {
   const moreBtn = event.target.closest('.morebars');
@@ -1192,24 +1173,6 @@ $('#tabsin').addEventListener('click', (event) => {
   if (S.sel && S.app && !S.sel.startsWith(`${S.app}/`)) closeDetail();
   writeHash(); renderAll();
 });
-$('#newt').addEventListener('click', openNew);
-$('#cancel').addEventListener('click', () => $('#modal').classList.remove('on'));
-$('#modal').addEventListener('mousedown', (event) => { if (event.target.id === 'modal') $('#modal').classList.remove('on'); });
-$('#form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const data = Object.fromEntries(new FormData(event.target));
-  if (!data.app) { $('#form-error').textContent = 'No project yet. Run the orchestrator once for a project first.'; return; }
-  try {
-    await call(api(data.app, 'tickets'), data);
-    event.target.reset();
-    $('#modal').classList.remove('on');
-    setBooks(false);
-    toast(`"${data.title}" filed. It waits in Plan until the orchestrator's next run gives it a number.`);
-    await refresh();
-  } catch (error) {
-    $('#form-error').textContent = error.message;
-  }
-});
 $('#login-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   try {
@@ -1223,8 +1186,7 @@ $('#login-form').addEventListener('submit', async (event) => {
 });
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || $('#login').classList.contains('on')) return;
-  if ($('#modal').classList.contains('on')) $('#modal').classList.remove('on');
-  else if (document.body.classList.contains('legend')) $('#bleg').click();
+  if (document.body.classList.contains('legend')) $('#bleg').click();
   else if (S.needsOpen) setNeeds(false);
   else if (S.sel) closeDetail();
   else if (document.body.classList.contains('overview')) { setOverview(false); writeHash(); }
