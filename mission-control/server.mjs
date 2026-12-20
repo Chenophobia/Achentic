@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
-import { listApps, orchestratorRunning, overview, ticket, ticketLog, tickets } from "./lib/data.mjs";
+import { listApps, orchestratorRunning, overview, previewRef, ticket, ticketLog, tickets } from "./lib/data.mjs";
 import { createMachines } from "./lib/machines.mjs";
 import { monitoring, settings } from "./lib/monitoring.mjs";
 import { startPreview, stopPreview } from "./lib/preview.mjs";
@@ -101,7 +101,9 @@ function decide(config, res, app, id, input) {
 function preview(res, app, id) {
   const found = tickets(app).find((item) => item.id === id);
   if (found === undefined) return send(res, 404, { error: "No such ticket." });
-  return send(res, 202, startPreview(app, id, found.branch));
+  const ref = previewRef(app, id);
+  if (ref === undefined) return send(res, 400, { error: "This ticket cannot be previewed." });
+  return send(res, 202, startPreview(app, id, ref));
 }
 
 async function post(config, req, res, app, parts) {

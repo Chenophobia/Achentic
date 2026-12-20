@@ -64,9 +64,16 @@ before(async () => {
   git("add", "-A");
   git("commit", "-q", "-m", "work3");
   git("switch", "-q", "main");
+  git("switch", "-q", "-c", "agent/NOT-5");
+  git("switch", "-q", "main");
+  git("switch", "-q", "-c", "agent/NOT-6");
+  writeFileSync(join(repo, "feature6.txt"), "z");
+  git("add", "-A");
+  git("commit", "-q", "-m", "work6");
+  git("switch", "-q", "main");
   writeFileSync(join(dir, "repo"), repo);
   writeFileSync(join(dir, "orchestrator.json"), JSON.stringify({ base: "main", gates: "sh scripts/gates.sh" }));
-  writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: { "NOT-1": { status: "review", branch: "agent/NOT-1", verdict: "PASS+NOTES", attempts: 1 }, "NOT-3": { status: "review", branch: "agent/NOT-3", verdict: "PASS", attempts: 1 } }, days: {} }));
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: { "NOT-1": { status: "review", branch: "agent/NOT-1", verdict: "PASS+NOTES", attempts: 1 }, "NOT-3": { status: "review", branch: "agent/NOT-3", verdict: "PASS", attempts: 1 }, "NOT-5": { status: "blocked", branch: "agent/NOT-5", reason: "Branch already exists" }, "NOT-6": { status: "blocked", branch: "agent/NOT-6", reason: "Branch already exists" } }, days: {} }));
   port = await freePort();
   writeFileSync(join(root, "serve.mjs"), 'import { createServer } from "node:http"; import { readFileSync } from "node:fs"; createServer((q, s) => s.end(`${process.env.PREVIEW_TICKET} ${readFileSync("feature.txt", "utf8")}`)).listen(Number(process.env.PORT), process.env.HOST);\n');
   const config = { home: join(root, "home"), claudeHome: join(root, "claude"), token: "", monitoringTtlMs: 0 };
@@ -85,12 +92,18 @@ after(async () => {
 const post = (server, path, body, headers = {}) => fetch(`${servers[server].url}/api/apps/notes${path}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 const get = async (path) => (await fetch(`${servers.held.url}/api/apps/notes${path}`)).json();
 
+test("a project with no preview set up shows no link and no previewable tickets", async () => {
+  assert.equal((await get("/tickets/NOT-1")).preview.configured, false);
+  assert.ok(!(await get("/tickets")).find((item) => item.id === "NOT-1").previewable, "no previewable flag before preview.json exists");
+  assert.equal((await get("/tickets/NOT-1")).needsDecision, true, "a ticket ready to merge needs a decision from you");
+  assert.equal((await get("/tickets/NOT-2")).needsDecision, false, "a queued ticket needs no decision");
+});
+
 test("a ticket waiting on you can be previewed from its own branch", async () => {
-  assert.equal((await get("/tickets/NOT-1")).review.preview.configured, false);
   writeFileSync(join(dir, "preview.json"), JSON.stringify({ command: `node ${join(root, "serve.mjs")}`, port, url: "https://preview.example" }));
   const started = await post("live", "/tickets/NOT-1/preview", {});
   assert.equal(started.status, 202);
-  const ready = await until(async () => (await get("/tickets/NOT-1")).review.preview.answering && (await get("/tickets/NOT-1")).review.preview);
+  const ready = await until(async () => (await get("/tickets/NOT-1")).preview.answering && (await get("/tickets/NOT-1")).preview);
   assert.ok(ready, "the preview answers");
   assert.equal(ready.url, "https://preview.example");
   assert.equal(ready.showing, "NOT-1");
@@ -98,7 +111,14 @@ test("a ticket waiting on you can be previewed from its own branch", async () =>
   assert.equal(git("status", "--porcelain"), "", "the preview leaves the orchestrator's checkout alone");
   assert.equal(git("branch", "--show-current"), "main");
   assert.equal((await (await post("live", "/preview/stop", {})).json()).stopped, true);
-  assert.equal(await until(async () => !(await get("/tickets/NOT-1")).review.preview.showing), true);
+  assert.equal(await until(async () => !(await get("/tickets/NOT-1")).preview.showing), true);
+});
+
+test("the ticket list flags which tickets can be previewed", async () => {
+  const by = async (id) => (await get("/tickets")).find((item) => item.id === id);
+  assert.equal((await by("NOT-1")).previewable, true, "a ticket ready to merge is previewable");
+  assert.equal((await by("NOT-6")).previewable, true, "a blocked ticket whose branch has commits past HEAD is previewable");
+  assert.ok(!(await by("NOT-5")).previewable, "a blocked ticket with no commits past HEAD is not previewable");
 });
 
 test("a decision is only taken for a ticket waiting on you, from the page itself", async () => {
@@ -128,6 +148,25 @@ test("approving a ticket has the orchestrator merge it locally, with no agent an
   assert.match(git("show", "main:docs/work/NOT-1/4-test/verdict.md"), /Ship it\./);
   assert.equal(existsSync(join(dir, "decisions/NOT-1.json")), false);
   assert.equal(git("remote"), "");
+});
+
+test("a merged ticket previews the merge commit, not its raw branch", async () => {
+  const mergeSha = git("log", "-1", "--merges", "--format=%h", "--grep=agent/NOT-1");
+  const branchSha = git("rev-parse", "--short", "agent/NOT-1");
+  assert.notEqual(mergeSha, branchSha, "the merge commit differs from the branch tip");
+  const started = await post("live", "/tickets/NOT-1/preview", {});
+  assert.equal(started.status, 202);
+  const ready = await until(async () => {
+    const p = (await get("/tickets/NOT-1")).preview;
+    return p?.answering && p;
+  });
+  assert.ok(ready, "the merged preview answers");
+  assert.equal(ready.showing, "NOT-1");
+  assert.equal(ready.commit, mergeSha, "it checked out the merge commit, not the raw branch tip");
+  assert.notEqual(ready.commit, branchSha, "it did not preview the raw branch tip");
+  assert.equal(await (await fetch(`http://127.0.0.1:${port}/`)).text(), "NOT-1 x");
+  assert.equal((await (await post("live", "/preview/stop", {})).json()).stopped, true);
+  assert.equal(await until(async () => !(await get("/tickets/NOT-1")).preview.showing), true);
 });
 
 test("a decision is still carried out when the calling process has its own ACHENTIC_BASE and ACHENTIC_GATES set for a different project", async () => {

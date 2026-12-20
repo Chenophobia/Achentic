@@ -70,7 +70,13 @@ function fakeNode() {
   return node;
 }
 
-export function loadPage({ hash = "" } = {}) {
+function fakeDate(now) {
+  return class extends Date {
+    static now() { return now(); }
+  };
+}
+
+export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}) {
   const sandbox = {
     document: {
       body: fakeNode(),
@@ -82,7 +88,7 @@ export function loadPage({ hash = "" } = {}) {
       addEventListener() {},
     },
     window: { addEventListener() {}, devicePixelRatio: 1 },
-    location: { hash },
+    location: { hash, search, replace() {} },
     matchMedia: () => ({ matches: false }),
     ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
     fetch: () => Promise.reject(new Error("no network in test")),
@@ -92,6 +98,7 @@ export function loadPage({ hash = "" } = {}) {
     clearInterval() {},
     requestAnimationFrame: () => 0,
     performance: { now: () => 0 },
+    Date: fakeDate(now),
     console,
   };
   sandbox.globalThis = sandbox;
