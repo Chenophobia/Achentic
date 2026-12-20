@@ -313,7 +313,7 @@ body.needs #nypanel{display:block}
 .toast.bad{background:#ffb3a8}
 
 @media (max-width:1250px){:root{--det:368px}#top .in{padding:0 14px}#brand{width:106px}#brand b{font-size:11px;letter-spacing:.1em}#total{padding-right:14px;gap:8px}#totn{font-size:34px}#total span b{font-size:13px}#tots i+i{display:none}.cell{padding-left:6px}.cell .nm{font-size:10.5px;letter-spacing:-.02em}#acts{padding-left:8px;gap:6px}#acts .btn{padding:0 9px}#bleg{padding:0}#status .in>span{padding-right:18px}}
-@media (max-width:820px){html,body{overflow:auto;height:auto}#top{position:sticky;height:auto}#top .in{flex-wrap:wrap;padding:8px 12px;gap:6px 0}#census{flex-basis:100%;order:5;overflow-x:auto}.cell{min-width:64px;padding-bottom:6px}#acts{margin-left:auto}#tabs{position:sticky;height:auto}#tabs .in{padding:6px 12px}#frame{position:static;width:auto;flex-direction:column}#stage{flex:none;height:620px;overflow-x:auto}#cols,#cav,#fx{width:900px}#cols{right:auto}#detail{position:fixed;inset:0;width:auto;z-index:35}#status{position:sticky}#status .in{overflow-x:auto}#books,#overview{position:fixed;top:0;z-index:34}#banner{position:sticky}}
+@media (max-width:820px){html,body{overflow:auto;height:auto}#top{position:sticky;height:auto}#top .in{flex-wrap:wrap;padding:8px 12px;gap:6px 0}#census{flex-basis:100%;order:5;overflow-x:auto}.cell{min-width:64px;padding-bottom:6px}#acts{margin-left:auto}#tabs{position:sticky;height:auto}#tabs .in{padding:6px 12px}#frame{position:static;width:auto;flex-direction:column}#stage{flex:none;height:620px;overflow-x:auto}#cols,#cav,#fx{width:900px}#cols{right:auto}#detail{position:fixed;inset:0;width:auto;z-index:35}#status{position:sticky}#status .in{overflow-x:auto}#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));z-index:16}#banner{position:sticky}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -983,7 +983,7 @@ function writeHash() {
   history.replaceState(null, '', hash ? '#' + hash : location.pathname + location.search);
 }
 function renderTabs() {
-  if (S.app && !S.apps.some((app) => app.name === S.app)) S.app = '';
+  if (S.app && S.loaded && !S.apps.some((app) => app.name === S.app)) S.app = '';
   const show = S.apps.length >= 2;
   document.documentElement.style.setProperty('--tabsh', show ? '35px' : '0px');
   $('#tabs').style.display = show ? '' : 'none';

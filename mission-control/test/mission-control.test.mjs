@@ -221,3 +221,11 @@ test("the page is one file that asks only this server for data and holds no made
   assert.deepEqual([...page.matchAll(/https?:\/\/[^\s"'`<)]+/g)].map((found) => found[0]).filter((url) => !url.startsWith("http://127.0.0.1")), []);
   assert.doesNotMatch(page, /LJA-\d|Math\.random\(\)\s*<|localStorage|idle drones/);
 });
+
+test("on a phone, Overview and All tickets open below the top bar and tabs, not over them", async () => {
+  const page = await (await fetch(`${base}/`)).text();
+  const narrow = page.match(/@media \(max-width:820px\)\{([\s\S]*?)\}\n/)[1];
+  const rule = narrow.match(/#books,#overview\{([^}]*)\}/)[1];
+  assert.doesNotMatch(rule, /top:0\b/, "must not start at the viewport top, covering the sticky top bar and tabs");
+  assert.match(rule, /top:calc\(var\(--top\)\s*\+\s*var\(--tabsh\)\)/, "must start below the top bar and the tab row's own heights");
+});
