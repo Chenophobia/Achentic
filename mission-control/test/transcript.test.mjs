@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -15,7 +15,8 @@ function build() {
   const project = join(claudeHome, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"));
   const session = "sess-1";
   mkdirSync(join(project, session, "subagents"), { recursive: true });
-  writeFileSync(join(project, `${session}.jsonl`), `${[
+  const sessionFile = join(project, `${session}.jsonl`);
+  writeFileSync(sessionFile, `${[
     row("user", "2026-01-01T00:00:00.000Z", "<command-name>/pstack:poteto-mode</command-name> Implement"),
     row("assistant", "2026-01-01T00:00:01.000Z", [{ type: "tool_use", id: "u1", name: "Read", input: { file_path: "src/app.ts" } }], { model: "m" }),
     row("user", "2026-01-01T00:00:02.000Z", [{ type: "tool_result", tool_use_id: "u1", content: "SECRET_FILE_CONTENTS_zzz that must never surface" }]),
@@ -24,7 +25,7 @@ function build() {
   ].join("\n")}\n`);
   writeFileSync(join(project, session, "subagents", "agent-a1.jsonl"), `${row("assistant", "2026-01-01T00:00:05.000Z", [{ type: "tool_use", id: "h1", name: "Grep", input: { pattern: "needle" } }], { model: "m" })}\n`);
   writeFileSync(join(project, session, "subagents", "agent-a1.meta.json"), JSON.stringify({ description: "Explore the thing", agentType: "Explore" }));
-  return { claudeHome, session };
+  return { claudeHome, session, sessionFile };
 }
 
 test("sessionSteps lists lead tool uses, said-text and subagent steps, oldest first", () => {
@@ -45,6 +46,17 @@ test("a tool's output never appears in any step's text", () => {
   const steps = sessionSteps(claudeHome, session, "builder");
   assert.doesNotMatch(steps.map((step) => step.text).join(" | "), /SECRET_FILE_CONTENTS_zzz/);
   assert.doesNotMatch(steps.map((step) => step.text).join(" | "), /Second line that is not shown/);
+});
+
+test("sessionSteps picks up a step appended after an earlier read, and relabels cached steps with a fresh who", () => {
+  const { claudeHome, session, sessionFile } = build();
+  const before = sessionSteps(claudeHome, session, "builder");
+  assert.equal(before.length, 4);
+  appendFileSync(sessionFile, `${row("assistant", "2026-01-01T00:00:06.000Z", [{ type: "tool_use", id: "u3", name: "Write", input: { file_path: "src/new.ts" } }], { model: "m" })}\n`);
+  const after = sessionSteps(claudeHome, session, "verifier");
+  assert.equal(after.length, 5);
+  assert.ok(after.some((step) => step.text === "Write src/new.ts"));
+  assert.ok(after.filter((step) => step.who === "verifier").length === 4);
 });
 
 test("sessionSteps returns undefined when the session file is nowhere", () => {

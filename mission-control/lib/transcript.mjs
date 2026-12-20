@@ -173,11 +173,11 @@ export function liveSession(claudeHome, repo) {
   return found ? { session, activity: found } : undefined;
 }
 
-function useLines(rows, who) {
-  return toolUses(rows).map((use) => ({ at: use.at, who, text: short(`${use.name} ${describe(use)}`.trim(), 160) }));
+function useLines(rows) {
+  return toolUses(rows).map((use) => ({ at: use.at, text: short(`${use.name} ${describe(use)}`.trim(), 160) }));
 }
 
-function saidLines(rows, who) {
+function saidLines(rows) {
   const out = [];
   for (const row of rows) {
     if (row.type !== "assistant") continue;
@@ -186,9 +186,22 @@ function saidLines(rows, who) {
     const block = content.find((item) => item.type === "text" && String(item.text ?? "").trim() !== "");
     if (!block) continue;
     const firstLine = String(block.text).split("\n").map((line) => line.trim()).find((line) => line !== "");
-    if (firstLine) out.push({ at: row.timestamp, who, text: short(firstLine, 160) });
+    if (firstLine) out.push({ at: row.timestamp, text: short(firstLine, 160) });
   }
   return out;
+}
+
+const rememberedSteps = new Map();
+
+function stepsIn(file) {
+  const stat = statSync(file);
+  const mark = `${stat.mtimeMs}:${stat.size}`;
+  const kept = rememberedSteps.get(file);
+  if (kept?.mark === mark) return kept.value;
+  const rows = lines(file);
+  const value = [...useLines(rows), ...saidLines(rows)];
+  rememberedSteps.set(file, { mark, value });
+  return value;
 }
 
 export function sessionSteps(claudeHome, sessionId, who) {
@@ -197,14 +210,12 @@ export function sessionSteps(claudeHome, sessionId, who) {
     const file = join(dir, `${sessionId}.jsonl`);
     if (!existsSync(file)) continue;
     try {
-      const rows = lines(file);
-      const steps = [...useLines(rows, who), ...saidLines(rows, who)];
+      const steps = stepsIn(file).map((step) => ({ ...step, who }));
       for (const helperFile of subagentFiles(join(dir, sessionId))) {
         const metaFile = helperFile.replace(/\.jsonl$/, ".meta.json");
         const meta = existsSync(metaFile) ? JSON.parse(readFileSync(metaFile, "utf8")) : {};
         const helperWho = meta.description || "helper agent";
-        const helperRows = lines(helperFile);
-        steps.push(...useLines(helperRows, helperWho), ...saidLines(helperRows, helperWho));
+        steps.push(...stepsIn(helperFile).map((step) => ({ ...step, who: helperWho })));
       }
       return steps.sort((a, b) => String(a.at).localeCompare(String(b.at)));
     } catch {
