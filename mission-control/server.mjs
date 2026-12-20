@@ -17,6 +17,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const BODY_LIMIT = 20_000;
 const REPORT_LIMIT = 400_000;
 const MACHINE_NAME = /^[\w.-]{1,60}$/;
+const RUN_COMMAND_DEFAULT = "node orchestrator/orchestrator.mjs run --all --repo {repo}";
 
 function send(res, status, body, type = "application/json") {
   const text = type === "application/json" ? JSON.stringify(body) : body;
@@ -141,8 +142,13 @@ function workforce(config, machines, history) {
   return { ...count, history: history.list() };
 }
 
+function withRunCommand(config, apps) {
+  for (const app of apps) if (app.run.state === "stopped") app.run.command = (config.runCommand ?? RUN_COMMAND_DEFAULT).replace("{repo}", app.repo);
+  return apps;
+}
+
 async function api(config, machines, history, req, res, path) {
-  if (path === "/api/overview") return send(res, 200, overview(config.home, config.claudeHome));
+  if (path === "/api/overview") return send(res, 200, withRunCommand(config, overview(config.home, config.claudeHome)));
   if (path === "/api/workforce" && req.method === "GET") return send(res, 200, workforce(config, machines, history));
   if (path === "/api/machines" && req.method === "GET") return send(res, 200, machines.list());
   if (path.startsWith("/api/machines/") && req.method === "POST") return machineReport(machines, req, res, decodeURIComponent(path.slice("/api/machines/".length)));
@@ -186,6 +192,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     claudeHome: env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
     token: env.ACHENTIC_MC_TOKEN ?? "",
     glitchtipToken: env.ACHENTIC_GLITCHTIP_TOKEN ?? "",
+    runCommand: env.ACHENTIC_MC_RUN_COMMAND ?? RUN_COMMAND_DEFAULT,
   };
   const host = env.ACHENTIC_MC_HOST ?? "127.0.0.1";
   const port = Number(env.ACHENTIC_MC_PORT ?? 4400);

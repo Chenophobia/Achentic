@@ -89,10 +89,12 @@ async function listen(config) {
   return { made, url: `http://127.0.0.1:${made.address().port}` };
 }
 
+let sharedConfig;
+
 before(async () => {
-  const config = fixture();
-  ({ made: server, url: base } = await listen({ ...config, token: "" }));
-  ({ made: locked, url: lockedBase } = await listen({ ...config, token: "open-sesame" }));
+  sharedConfig = fixture();
+  ({ made: server, url: base } = await listen({ ...sharedConfig, token: "" }));
+  ({ made: locked, url: lockedBase } = await listen({ ...sharedConfig, token: "open-sesame" }));
 });
 
 after(() => {
@@ -116,6 +118,23 @@ test("overview and ticket list show each ticket in its phase", async () => {
   assert.deepEqual(brief["003-search"], ["queued", 0, "Search"]);
   assert.deepEqual(brief["NOT-4"], ["review", 4, "Short id"]);
   assert.equal(list.find((item) => item.id === "002-export").reason, "Change touches protected files: biome.json");
+});
+
+test("a project with no lock held, no waiting.json and a ticket a run could start now reads a stopped run, with the default start command", async () => {
+  const [app] = await get("/api/overview");
+  assert.equal(app.run.state, "stopped");
+  assert.equal(app.run.ready, 1, "only 003-search has nothing standing in its way");
+  assert.match(app.run.command, /orchestrator\.mjs run --all --repo .*\/work\/notes$/);
+});
+
+test("ACHENTIC_MC_RUN_COMMAND, templated with {repo}, replaces the default start command shown for a stopped run", async () => {
+  const { made, url } = await listen({ ...sharedConfig, token: "", runCommand: "ssh mac-mini run-tickets.sh {repo}" });
+  try {
+    const [app] = await (await fetch(`${url}/api/overview`)).json();
+    assert.equal(app.run.command, `ssh mac-mini run-tickets.sh ${app.repo}`);
+  } finally {
+    made.close();
+  }
 });
 
 test("the ticket list says who worked on each ticket and in which role", async () => {

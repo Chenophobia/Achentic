@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import { dependsOn, forecastIds, isJudged, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
 import { pending } from "../../orchestrator/lib/decisions.mjs";
+import { queue } from "../../orchestrator/lib/pipeline.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
 import { previewFor } from "./preview.mjs";
 import { crewOf, stageOf } from "./crew.mjs";
@@ -139,6 +140,7 @@ function statusOf(app, id, entry, place, running) {
   if (entry?.status === "rejected" || place === "rejected") return "rejected";
   if (entry?.status === "review") return "review";
   if (entry?.status === "blocked") return "blocked";
+  if (entry?.status === "resume") return "paused";
   if (place === "ready") return "queued";
   return "done";
 }
@@ -220,6 +222,7 @@ export function tickets(app, claudeHome) {
       phase: phaseOf(app, id, status, said),
       verdict: entry?.verdict,
       reason: entry?.reason?.split("\n")[0],
+      resumesAt: entry?.notBefore,
       branch: entry?.branch,
       attempts: Math.max(0, ...mine.map((run) => run.attempt ?? 0)),
       cost: mine.reduce((total, run) => total + (run.costUsd ?? 0), 0),
@@ -342,6 +345,21 @@ function now(app, claudeHome, lines, list) {
   });
 }
 
+function workLeft(app) {
+  const state = json(join(app.dir, "state.json"), { tickets: {}, days: {} });
+  return queue({ repo: app.repo }, { tickets: state.tickets, now: () => new Date() }).length;
+}
+
+function runState(app, lines) {
+  if (orchestratorRunning(app)) return { state: "building" };
+  const waiting = json(join(app.dir, "waiting.json"), undefined);
+  if (waiting) return { state: "waiting", reason: waiting.reason, since: waiting.since, until: waiting.until, tickets: waiting.tickets };
+  const ready = workLeft(app);
+  if (ready === 0) return { state: "idle" };
+  const last = lines.findLast((line) => line.text.startsWith("run: "));
+  return { state: "stopped", ready, endedAt: last?.at, endedReason: last?.text.slice("run: ".length) };
+}
+
 export function overview(home, claudeHome) {
   return listApps(home).map((app) => {
     const runs = jsonLines(join(app.dir, "runs.jsonl"));
@@ -354,6 +372,7 @@ export function overview(home, claudeHome) {
       title: app.title,
       repo: app.repo,
       now: now(app, claudeHome, lines, list),
+      run: runState(app, lines),
       tally,
       today: cost(runs, DAY),
       week: cost(runs, 7 * DAY),
