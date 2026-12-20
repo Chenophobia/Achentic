@@ -39,7 +39,7 @@ function bodyFor(config, state, pull, id) {
   const saved = (name) => at(`${workDir(id)}/${name}`);
   const adrPath = `docs/adr/${id}.md`;
   const verdict = saved("4-test/verdict.md");
-  const list = checklist(checklistItems(), { gates: saved("4-test/gates.txt"), browser: saved("4-test/browser.txt"), verdict, adr: at(adrPath), adrPath, runs: runsOf(state, id) });
+  const list = checklist(checklistItems(), { gates: saved("4-test/gates.txt"), check: saved("4-test/check.txt") || saved("4-test/browser.txt"), verdict, adr: at(adrPath), adrPath, runs: runsOf(state, id) });
   return markdown({ id, title: titleOf(saved("1-plan/ticket.md"), ""), verdict, link: (path) => `${pull.base.repo.html_url}/blob/${pull.head.ref}/${path}` }, list);
 }
 

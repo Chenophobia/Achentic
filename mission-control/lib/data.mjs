@@ -13,8 +13,8 @@ import { activity, liveAction, liveSession, sessionSteps, short } from "./transc
 const ROLE_WHO = { builder: "builder", verifier: "verifier", "docs-writer": "documentation writer" };
 
 const DAY = 864e5;
-const TESTING = /branch checks passed|gates|browser drive|documenting|documentation|verifier|verdict/;
-const STAGE_PHASE = { arena: 1, gates: 3, browser: 3, docs: 3, verifier: 3, landing: 4 };
+const TESTING = /branch checks passed|gates|check|documenting|documentation|verifier|verdict/;
+const STAGE_PHASE = { arena: 1, gates: 3, check: 3, docs: 3, verifier: 3, landing: 4 };
 const LANDING = "passed review; lands once the tickets built alongside it have finished";
 
 function read(file, fallback = "") {
@@ -27,6 +27,11 @@ export function json(file, fallback) {
   } catch {
     return fallback;
   }
+}
+
+function publishBranch(config) {
+  const raw = config?.publish;
+  return raw === undefined || raw === "off" ? undefined : raw;
 }
 
 function jsonLines(file) {
@@ -293,13 +298,14 @@ export async function ticket(app, claudeHome, id) {
   const merged = summary.status === "merged" ? merge(app, id, summary.branch) : undefined;
   const base = summary.branch ? git(app.repo, "merge-base", "HEAD", summary.branch) : "";
   const gates = saved(app, id, "4-test/gates.txt") || read(join(app.dir, "logs", `${id}-gates.txt`));
-  const browser = saved(app, id, "4-test/browser.txt") || read(join(app.dir, "logs", `${id}-browser.txt`));
+  const check = saved(app, id, "4-test/check.txt") || saved(app, id, "4-test/browser.txt") || read(join(app.dir, "logs", `${id}-check.txt`)) || read(join(app.dir, "logs", `${id}-browser.txt`));
   const arena = arenaOf(app, id, runs);
   return {
     ...summary,
     crew: crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building"),
     reason: full?.reason,
     base: json(join(app.dir, "orchestrator.json"), {}).base,
+    publish: publishBranch(json(join(app.dir, "orchestrator.json"), {})),
     needsDecision: summary.status === "review" || summary.status === "blocked",
     preview: summary.status === "review" || summary.status === "blocked" || merged !== undefined ? await previewFor(app, id) : undefined,
     timeline: mentions(lines, id).map((line) => ({ at: line.at, text: line.text.replace(/^.*?: /, "") })),
@@ -314,9 +320,9 @@ export async function ticket(app, claudeHome, id) {
       },
       Test: {
         gates,
-        browser,
+        check,
         verdict: verdictText,
-        checklist: reviewOf(id, { gates, browser, verdict: verdictText, adr: arena?.record, runs }),
+        checklist: reviewOf(id, { gates, check, verdict: verdictText, adr: arena?.record, runs }),
         runs: runs.filter((run) => run.role === "verifier"),
       },
       Deploy: { merged, branch: summary.branch, ready: summary.status === "review", mergedBy: full?.mergedBy },

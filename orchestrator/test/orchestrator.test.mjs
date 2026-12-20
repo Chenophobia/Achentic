@@ -133,7 +133,6 @@ test("every step of a ticket is announced, in order", async () => {
       "attempt 2 | building",
       "attempt 2 | branch checks passed",
       "attempt 2 | gates passed",
-      "attempt 2 | browser drive passed",
       "attempt 2 | verdict PASS",
       "ready to merge (PASS)",
     ],

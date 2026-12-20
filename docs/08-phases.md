@@ -7,7 +7,7 @@ Every ticket moves through the same six phases. Each phase has an owner, a file 
 | 1 | **Plan** | The idea becomes a ticket: goal, a done-check that can pass or fail, proof wanted | You, in mission control (or a sensor, or a GitHub issue) | `1-plan/ticket.md` |
 | 2 | **Design** | The builder traces the code and, before changing it, writes what it found, the shapes it considered, the one it chose, the files it expects to touch, the risks | Builder agent | `2-design/design.md` |
 | 3 | **Build** | The builder changes the code on a branch and writes what changed, how it proved it, what it could not verify | Builder agent, with any helper agents pstack starts | `3-build/report.md`, the commits |
-| 4 | **Test** | Branch checks, the gates, the browser drive, then the documentation writer brings the README, changelog and `docs/` pages in line with the change, then a second agent that did not write the code tries to break it | Scripts, the documentation writer, then the verifier agent | `4-test/gates.txt`, `4-test/browser.txt`, `4-test/documentation.md`, `4-test/docs.txt`, `4-test/verdict.md` |
+| 4 | **Test** | Branch checks, the gates, the project's check, then the documentation writer brings the README, changelog and `docs/` pages in line with the change, then a second agent that did not write the code tries to break it | Scripts, the documentation writer, then the verifier agent | `4-test/gates.txt`, `4-test/check.txt`, `4-test/documentation.md`, `4-test/docs.txt`, `4-test/verdict.md` |
 | 5 | **Deploy** | You read the verdict, merge, push; GitHub Actions reruns the gates; you restart the app | You | The merge commit |
 | 6 | **Maintain** | The uptime check, the live check and the error tracker watch the running app. A failure becomes a new ticket in Plan | Sensors | A new ticket |
 
@@ -19,7 +19,7 @@ docs/work/TN-6/
   2-design/design.md
   3-build/report.md
   4-test/gates.txt
-  4-test/browser.txt
+  4-test/check.txt
   4-test/verdict.md
 ```
 

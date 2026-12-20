@@ -6,7 +6,7 @@ A plain script, not an AI. Each run takes one ticket from the queue and walks it
 tickets/ready/NNN-slug.md
         │
         ▼
-  builder (Sonnet, pstack) ──► checks ──► gates ──► browser verify ──► verifier (Opus, fresh process)
+  builder (Sonnet, pstack) ──► checks ──► gates ──► check ──► verifier (Opus, fresh process)
         ▲                        │          │             │                     │
         └──── same session, finding as a bug report ◄─────┴──── FAIL ◄──────────┤
                                                                                 ▼
@@ -37,9 +37,9 @@ A ticket is `tickets/ready/<ID>.md`, where the id is the project's initials and 
 3. Creates `agent/<ticket-id>` from the base branch.
 4. Runs the builder: `claude -p "/pstack:poteto-mode …"` on the ticket.
 5. Checks the branch: there is a commit, the tree is clean, no protected file changed, and the builder's design note and build report exist.
-6. Runs the gates, then `tools/verify/drive.mjs all` if the app has it, then the documentation writer if the app has the documentation standard (see "The documentation writer").
+6. Runs the gates, then the project's check if the app declares one (`ACHENTIC_CHECK`, else `scripts/check.sh`, else `tools/verify/drive.mjs all`), then the documentation writer if the app has the documentation standard (see "The documentation writer").
 7. Runs the verifier in a new process with a different model. It cannot edit; if the repository changed while it ran, the verdict is void.
-8. On PASS or PASS+NOTES: saves the ticket, the gate output, the browser output and the verdict under `docs/work/<ID>/`, commits them on the branch, marks the ticket `review`. Once the branch is merged, the verdict file on the base branch is what keeps the ticket out of the queue.
+8. On PASS or PASS+NOTES: saves the ticket, the gate output, the check output and the verdict under `docs/work/<ID>/`, commits them on the branch, marks the ticket `review`. Once the branch is merged, the verdict file on the base branch is what keeps the ticket out of the queue.
 9. On a failed check, gate, verify or verdict: resumes the builder's session with the finding and tries again, three attempts in total.
 10. Returns to the base branch, stashing anything left behind, and notifies.
 
@@ -47,9 +47,9 @@ It never pushes or deploys. It merges only when you decide so in mission control
 
 ## The review checklist, and posting it on the pull request
 
-Every ticket is reviewed against the same list, [review/checklist.json](review/checklist.json): each gate by name, each browser flow, each of the ticket's done-checks, strict typing, no comments in plain code, subtract first, no duplication or dead code, notes that match the code and, for an arena ticket, its lenses, winner and decision record. Each row is pass, fail or n.a. with a one-line reason, followed by the attempts and the cost.
+Every ticket is reviewed against the same list, [review/checklist.json](review/checklist.json): each gate by name, the project's check, each of the ticket's done-checks, strict typing, no comments in plain code, subtract first, no duplication or dead code, notes that match the code and, for an arena ticket, its lenses, winner and decision record. Each row is pass, fail or n.a. with a one-line reason, followed by the attempts and the cost.
 
-Nothing new is stored. The gate rows are read from the saved `4-test/gates.txt` (its `gate:` lines and exit code), the flow rows from `4-test/browser.txt` (its `[flow] PASS` and `[flow] FAIL` lines), the arena rows from `docs/adr/<ID>.md`, attempts and cost from `runs.jsonl`. The rows marked `"from": "verifier"` are asked of the verifier, which must end its report with one `CHECK <key>: PASS|FAIL|N/A - reason` line for each, just above the VERDICT line; they are read back out of `4-test/verdict.md`. A row the verifier left out shows as "not reported", which is also what a ticket judged before the checklist existed shows. To add a check, add an entry with `"from": "verifier"`, a `label` and an `ask` to the file: the verifier is asked for it, and it appears on the pull request and in mission control.
+Nothing new is stored. The gate rows are read from the saved `4-test/gates.txt` (its `gate:` lines and exit code), the check rows from `4-test/check.txt` (a ticket built before this change still carries `4-test/browser.txt`; its `[flow] PASS` and `[flow] FAIL` lines, when it ran browser flows), the arena rows from `docs/adr/<ID>.md`, attempts and cost from `runs.jsonl`. The rows marked `"from": "verifier"` are asked of the verifier, which must end its report with one `CHECK <key>: PASS|FAIL|N/A - reason` line for each, just above the VERDICT line; they are read back out of `4-test/verdict.md`. A row the verifier left out shows as "not reported", which is also what a ticket judged before the checklist existed shows. To add a check, add an entry with `"from": "verifier"`, a `label` and an `ask` to the file: the verifier is asked for it, and it appears on the pull request and in mission control.
 
 ```sh
 node orchestrator/orchestrator.mjs review --repo <app-repo>
@@ -57,7 +57,7 @@ node orchestrator/orchestrator.mjs review --repo <app-repo>
 
 `review` finds the open pull request whose head is the published branch (`ACHENTIC_PUBLISH`), or the base branch (`ACHENTIC_BASE`) when nothing is published, takes every ticket whose verdict that pull request adds, and posts one comment per ticket with its checklist and the verifier's report folded underneath. It uses the `gh` login already on the machine. Running it again edits a comment only if its checklist changed, so it is safe to run after every push. With `ACHENTIC_PR_REVIEW=1` every `run` ends with it. It only describes commits that have been pushed, never pushes itself, and a failure is logged and does not fail the run.
 
-At the start of every run, before taking a ticket, it applies the decisions you made in mission control (`~/.achentic/<app>/decisions/`): merge, send back or reject. `decide` does only that and is what mission control starts when the orchestrator is idle. See [mission-control/README.md](../mission-control/README.md#your-call-merge-send-back-or-reject). A merge runs `npm ci` if the lock file changed, the gates and the browser drive on the base branch, and is undone if any fails. Each `run` saves its base branch and gate command in `~/.achentic/<app>/orchestrator.json`, which `decide` uses when the variables are not set.
+At the start of every run, before taking a ticket, it applies the decisions you made in mission control (`~/.achentic/<app>/decisions/`): merge, send back or reject. `decide` does only that and is what mission control starts when the orchestrator is idle. See [mission-control/README.md](../mission-control/README.md#your-call-merge-send-back-or-reject). A merge runs `npm ci` if the lock file changed, the gates and the project's check on the base branch, and is undone if any fails. Each `run` saves its base branch and gate command in `~/.achentic/<app>/orchestrator.json`, which `decide` uses when the variables are not set.
 
 ## Publishing to GitHub by itself
 
@@ -67,7 +67,7 @@ With it on, every `run` and `run --all` starts by bringing the base up to date: 
 
 ## The documentation writer
 
-A repository that has `scripts/docs-standard.json` and `scripts/check-docs.mjs` gets one more agent run per attempt, after the gates and the browser drive pass and before the verifier. A repository without them is built as before.
+A repository that has `scripts/docs-standard.json` and `scripts/check-docs.mjs` gets one more agent run per attempt, after the gates and the check pass and before the verifier. A repository without them is built as before.
 
 - The standard is one JSON file: the pages a repository may have, the H2 sections of each kind of page in order, the front matter (`type`, `title`, `sources`), the words not to use and the length limits. `node scripts/check-docs.mjs` checks a repository against it. Both files are copied from `template/scripts/` and are protected like the gates.
 - The writer's personality is `orchestrator/roles/docs-writer.md`, in the same shape as an arena lens. A project replaces it with its own `tickets/roles/docs-writer.md`; a `model:` line there picks the model.
@@ -84,10 +84,10 @@ With more than one:
 
 1. Each ticket gets its own checkout, a git worktree in `$ACHENTIC_HOME/<app>/worktrees/<ID>` on `agent/<ID>`, made from the base branch. The app repo itself stays on the base branch the whole time.
 2. `npm ci` runs in each checkout when there is a `package-lock.json` (`ACHENTIC_TREE_SETUP` replaces that command). If it fails the ticket is blocked.
-3. Each ticket gets ten ports of its own, 4510 to 4519 for the first, 4520 to 4529 for the second and so on (`ACHENTIC_PORT_BASE`). `PORT` is set to the first of them for the builder, the gates, the browser drive and the verifier, and the agents are told to stay inside their ports and never stop a process they did not start.
-4. Builder, checks, gates, browser drive and verifier run per ticket exactly as above, all tickets side by side.
+3. Each ticket gets ten ports of its own, 4510 to 4519 for the first, 4520 to 4529 for the second and so on (`ACHENTIC_PORT_BASE`). `PORT` is set to the first of them for the builder, the gates, the check and the verifier, and the agents are told to stay inside their ports and never stop a process they did not start.
+4. Builder, checks, gates, the project's check and verifier run per ticket exactly as above, all tickets side by side.
 5. When all have finished they are landed one at a time, lowest number first. Without auto-merge each passing ticket is marked `review` as usual.
-6. With `ACHENTIC_AUTO_MERGE=1` and a PASS: if the base branch moved because an earlier ticket of the same run was merged, the base is merged into the ticket's branch first. A clean merge reruns the gates and the browser drive there. A conflict, or a clean merge that fails those checks, goes back to the same builder session as a finding, and the whole loop including the verifier runs again. Then the branch is merged into the base, where the gates and browser drive run once more.
+6. With `ACHENTIC_AUTO_MERGE=1` and a PASS: if the base branch moved because an earlier ticket of the same run was merged, the base is merged into the ticket's branch first. A clean merge reruns the gates and the project's check there. A conflict, or a clean merge that fails those checks, goes back to the same builder session as a finding, and the whole loop including the verifier runs again. Then the branch is merged into the base, where the gates and the check run once more.
 7. The checkouts are removed. Anything uncommitted in one is stashed first.
 
 The daily cap still counts every ticket started, so a run never starts more than the cap has left. All tickets share one Claude account: three at once use the weekly limit three times as fast, and may hit rate limits a single run would not.
@@ -170,6 +170,7 @@ Environment variables, all optional.
 | `ACHENTIC_BASE` | `main` | Base branch |
 | `ACHENTIC_GATES` | `sh scripts/gates.sh` | Gate command |
 | `ACHENTIC_PUBLISH` | unset | Branch on `origin` the base is pushed to and a pull request kept up on; `off` turns it off. See "Publishing to GitHub by itself" |
+| `ACHENTIC_CHECK` | unset | Command run after the gates to check the running app; remembered like the base and gates. Unset falls back to `scripts/check.sh`, then `tools/verify/drive.mjs all`, then no check. `off` turns it off |
 | `ACHENTIC_DAILY_CAP` | `3` | Tickets started per day; continuing a ticket paused at the account's usage limit does not count |
 | `ACHENTIC_PARALLEL` | `1` | Tickets built at the same time. See "Several tickets at once" |
 | `ACHENTIC_PORT_BASE` | `4510` | First port handed to tickets built at the same time, ten each |
@@ -192,7 +193,7 @@ Environment variables, all optional.
 | `ACHENTIC_ROUTER_MODEL` | the arena model | Model for the routing call |
 | `ACHENTIC_ARENA_MAX_USD` | `3` | Cap for each research, critique and routing run. The judge uses `ACHENTIC_VERDICT_MAX_USD` |
 | `ACHENTIC_ARENA_MINUTES` | `15` | Timeout for each research, critique and routing run |
-| `ACHENTIC_GATES_MINUTES` | `10` | Gates and verify timeout |
+| `ACHENTIC_GATES_MINUTES` | `10` | Gates and check timeout |
 | `ACHENTIC_DISCORD_WEBHOOK_URL` | unset | Every step is posted to this Discord channel. Unset means log only. See [intake/README.md](../intake/README.md) |
 | `ACHENTIC_AUTO_MERGE` | unset | `1` merges a plain PASS into the base branch on this machine, after gates on the base; PASS+NOTES and blocked tickets wait for you. `notes` merges PASS+NOTES too; the notes stay in the ticket's `4-test/verdict.md` |
 | `ACHENTIC_PAUSE_MINUTES` | 30 | Fallback wait after the builder hits the account's usage limit, used only when the limit message names no time, or one more than six hours off. Otherwise the ticket continues one minute past the time the message names, in the zone it names or the machine's own |
@@ -237,8 +238,8 @@ Ten tests drive the whole pipeline against a throwaway git repository with a fak
 ## Not done
 
 - Building several tickets at once has only run against the fake agent in the tests, never with real Claude runs on the Mac mini. Unproven there: that the plugins load in a worktree, how the sandbox treats one, and the rate limits.
-- A ticket brought up to date by a clean merge is not judged again by the verifier; only the gates and the browser drive are rerun.
-- Sandbox mode covers the agents' commands, not the gates and browser drive the orchestrator runs itself. The separate user that covers those is scripted but not yet set up.
+- A ticket brought up to date by a clean merge is not judged again by the verifier; only the gates and the project's check are rerun.
+- Sandbox mode covers the agents' commands, not the gates and the check the orchestrator runs itself. The separate user that covers those is scripted but not yet set up.
 - Tickets come from files, not GitHub issues. It opens no pull request.
 - No sensors yet: nothing turns a production error into a ticket.
 - One app repo per LaunchAgent; runs for different apps are not coordinated against the weekly limit.
@@ -259,4 +260,4 @@ When a ticket is blocked and its branch holds work worth keeping, send it back w
 node orchestrator/orchestrator.mjs retry MA-4 --keep --note "The flow's test recording is not real audio, so the browser never plays it." --repo ~/work/my-app
 ```
 
-The same builder session continues on the same branch with the last finding and your note, and the gates, the browser drive and the verifier run again. Without `--keep`, `retry` sets the branch aside and starts from the base as before.
+The same builder session continues on the same branch with the last finding and your note, and the gates, the project's check and the verifier run again. Without `--keep`, `retry` sets the branch aside and starts from the base as before.

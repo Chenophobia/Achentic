@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { checkLine } from "./check.mjs";
 import { checklistItems, verifierAsk } from "./checklist.mjs";
 import { portEnv, run } from "./proc.mjs";
 
@@ -67,8 +68,8 @@ const SECRET_FILES = ["~/.netrc", "~/.claude/.credentials.json"];
 
 const SANDBOX_NOTE = [
   "You are running inside an operating-system sandbox: commands can write only inside this repository and the temp folder,",
-  "and can reach only localhost and the npm registry. Headless Chrome cannot start inside it, so do not run the browser flows of tools/verify/drive.mjs;",
-  "the orchestrator runs them after you and saves the output to .verify-evidence/orchestrator-drive.txt.",
+  "and can reach only localhost and the npm registry. Headless Chrome cannot start inside it, so do not run a check that opens a browser or a window;",
+  "the orchestrator runs the project's check after you, outside the sandbox, and saves its output to .verify-evidence/orchestrator-check.txt.",
   "Flows that use plain HTTP, the tests and the gates do work. A command blocked by the sandbox is expected: do not look for a way around it.",
 ].join(" ");
 
@@ -159,14 +160,16 @@ function retryPrompt(feedback) {
   ].join("\n");
 }
 
-function verdictPrompt(ticket, branch, base) {
+function verdictPrompt(ticket, branch, base, check) {
   return [
     "/pstack:poteto-mode You are the independent verifier for a change you did not write.",
     `The change is branch ${branch} compared with ${base} (ticket: ${ticket}); the checkout is already on that branch.`,
     "Give the non-author live verdict that pstack's Shipping playbook requires.",
     "Rules: do not edit, commit or revert anything in this repository.",
-    "Run sh scripts/gates.sh. If tools/verify/drive.mjs exists, drive the real running app with node tools/verify/drive.mjs all",
-    "(or, if you cannot start a browser, read the orchestrator's run of it in .verify-evidence/orchestrator-drive.txt).",
+    "Run sh scripts/gates.sh.",
+    check !== undefined
+      ? `Then run the project's own check, ${check} (or, if you cannot run it yourself, read the orchestrator's run of it in .verify-evidence/orchestrator-check.txt).`
+      : "This project declares no check beyond the gates.",
     "Check the ticket's done-check on the running app yourself, then try to break the change with real runs the author did not make.",
     `The author's design note and build report are in docs/work/: read them, and say where the code does not match what they claim.`,
     "If scripts/docs-standard.json exists, a documentation writer who is not the author updated the documentation after the build and left a note in docs/work/: read what it changed in README.md, CHANGELOG.md and docs/, and say where a page no longer matches the code or leaves out what this change made a reader need.",
@@ -246,7 +249,7 @@ export function build(config, { ticket, branch, design, report, arena, feedback,
 
 export async function judge(config, { ticket, branch }) {
   const result = await claude(config, {
-    prompt: verdictPrompt(ticket, branch, config.base),
+    prompt: verdictPrompt(ticket, branch, config.base, checkLine(config)),
     model: config.verifierModel,
     mode: "default",
     tools: VERIFIER_TOOLS,

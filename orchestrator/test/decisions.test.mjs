@@ -109,6 +109,25 @@ test("a merge whose gates fail on the base branch is undone and the ticket stops
   assert.match(state.tickets[ID].reason, /undone[\s\S]*The gates \(sh scripts\/gates\.sh\) failed/);
 });
 
+test("a merge whose project check fails on the base branch is undone and the ticket stops with the reason", async () => {
+  const { repo, config, state } = setup([GOOD, PASS]);
+  writeFileSync(join(repo, ".gitignore"), ".verify-evidence/\n");
+  writeFileSync(join(repo, "scripts/check.sh"), "test ! -e checkbad\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "add a project check");
+  assert.equal(await runOnce(config, state), "review");
+  writeFileSync(join(repo, "checkbad"), "");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "someone broke the check on main");
+  const before = git(repo, "rev-parse", "HEAD");
+  request(state.dir, ID, "merge");
+  await applyDecisions(config, state);
+  assert.equal(git(repo, "rev-parse", "HEAD"), before);
+  assert.equal(git(repo, "status", "--porcelain"), "");
+  assert.equal(state.tickets[ID].status, "blocked");
+  assert.match(state.tickets[ID].reason, /undone[\s\S]*The check \(sh scripts\/check\.sh\) failed/);
+});
+
 test("a merge with conflicts changes nothing on the base branch", async () => {
   const { repo, config, state } = setup([GOOD, PASS]);
   assert.equal(await runOnce(config, state), "review");
