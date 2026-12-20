@@ -33,7 +33,7 @@ Six phases — Plan, Design, Build, Test, Deploy, Maintain — and how tickets a
 | Error collection | `sensors/glitchtip/`, `sensors/errors.mjs` | Hourly: any new error in the live app? Files a ticket per error | Built, ran end to end once |
 | Mission control | `mission-control/` | One page for all projects: running now, every ticket's stations and history with agents, skills and helper agents; a form to file tickets | Built, tested, seen on real history |
 | Intake + progress | `intake/`, `orchestrator/lib/notify.mjs` | A GitHub issue becomes a ticket; every step is posted to Discord | Built, tested against fakes |
-| CI | `.github/workflows/ci.yml` | Runs the gates on GitHub on every push | Running |
+| CI | `.github/workflows/ci.yml` | Runs the gates on GitHub once per pull request | Running |
 | Agent user | `setup/agent-user/` | A separate macOS account that owns nothing valuable | Scripts written, not run |
 
 ## 4. What talks to what
