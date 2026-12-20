@@ -2,7 +2,7 @@
 
 One page for every project the agents work on: what is running right now, where each ticket stands, and for any ticket the whole story from idea to merge — who built it, which skills and helper agents were used, what was run, what it cost, why it stopped.
 
-It is also where you create tickets. Nothing has to live in GitHub issues.
+It also takes your decisions: merge, send back or reject.
 
 ```sh
 node mission-control/server.mjs
@@ -21,13 +21,12 @@ The page is the "Six Galleries" layout: a strip on top, six arched chambers fill
 | Needs you | A button in the top strip that shows the count: amber when something waits, muted with a 0 when nothing does. Click it for a panel that drops down under it with tickets that are ready to merge (button: Merge) or blocked (button: Send back, with the reason), and errors the tracker holds that no ticket covers yet (button: Open monitoring). Oldest first. "More" holds Send back, Reject, Preview and Open. After you choose, the card says what you asked for until the orchestrator has done it. The panel closes on Escape, on a click outside it, on a second click of the button, and when you open a ticket from it. When something starts needing you while the page is open, a short notice names it under the button for a few seconds |
 | Chambers | Plan, Design, Build, Test, Deploy, Done. A ticket's card sits in the chamber of its phase: id, title, time and cost, and a mark per agent working on it. Queued tickets and ideas not yet numbered are dimmer and say what they wait for. The Done chamber groups merged and done-earlier tickets by project, newest-finished project first: each group's name, how many it has finished and what the project has cost in total (every run, any ticket, any role, at list prices), then its four newest as gold bars (twelve when one project's tab is chosen) and "+N earlier" to open All tickets on that project. Hover a card for its step and last action |
 | A ticket | Click a card. A panel opens on the right: verdict or reason, Merge / Send back / Reject / Preview and a note, who is working on it now and who did earlier, then one section per phase with the files that phase saved and the pstack skills loaded there. Plan: the ticket and who asked. Design: the builder's design note. Build: the builder per attempt with model, duration, cost, tools, files written, commands, helper agents and what they did; its report; files changed. Test: the review checklist (the same rows as on the pull request, from `orchestrator/review/checklist.json`), gate output, browser output, the verifier, the verdict. Deploy: merged or waiting for you. Done: what the sensors said since the merge. Then every step in order with times |
-| + New ticket | A form: project, title, goal, done-check, proof wanted, known |
 | Status line | Cost and runs today and over seven days, whether each monitored app is up with its seven-day uptime, new errors, other machines. Click it for Overview |
 | Overview | A button in the top strip beside All tickets, also reached by clicking the status line; a second click or Escape goes back to the chambers, and being on it is part of the page address. One card per project, or only the chosen one when a tab is picked, drawn and not written: app status (up or down, since when, uptime over 24 hours, 7 and 30 days, and the last checks as a strip of marks), money (cost and runs today, over seven days, and in total, as figures, and a bar per day for the last seven days), tickets (a six-part bar by phase, Plan to Done, with the number running and the number that need you), and errors (how many are open, the newest three, and "All errors" to open the full list for that project in place). A project with no sensors says so in its card, with the same hint as the status line. Clicking a card's name chooses that project's tab. Below the cards: Machines, one tile per reporting computer with its sessions and helper agents; and Activity, each running ticket's step and last action then the last log lines, with ticket ids opening the ticket |
 | All tickets | A table of every ticket, including done and rejected ones, needs-you first |
 | ? | What the crystals and role marks mean |
 
-The page refreshes every five seconds in place: scroll position, an open ticket, a half-written note and the form are left alone.
+The page refreshes every five seconds in place: scroll position, an open ticket and a half-written note are left alone.
 
 ### How the headcount is made
 
@@ -105,13 +104,16 @@ The Machines section on the Overview page shows each reporting computer and coun
 
 Without an access word, anything on the network that can reach mission control can post a report or read it, the same as the rest of the page. The reports travel over plain HTTP unless mission control is behind Tailscale or a tunnel.
 
-## Creating tickets
+## Where tickets come from
 
-The form does not touch the project's repository. It writes the idea to `~/.achentic/<app>/inbox/`. At the start of its next run the orchestrator gives it the next number, commits it as `tickets/ready/NNN-<title>.md` and starts on it. Until then the page shows it in Plan as "Idea, not yet a ticket".
+Mission control does not file tickets; it only shows them. Write one as a file under
+`tickets/ready` in the project's repository, following `tickets/TEMPLATE.md`, and commit it.
 
-That keeps the web page away from git, and means a ticket can be filed while a build is in progress.
+A file dropped by hand into `~/.achentic/<app>/inbox/` also still works: at the start of its next
+run the orchestrator gives it the next number, commits it as `tickets/ready/NNN-<title>.md` and
+starts on it. Until then the page shows it in Plan as "Idea, not yet a ticket".
 
-GitHub issue intake ([intake/](../intake/README.md)) still exists and stays off unless `ACHENTIC_GITHUB_REPO` is set. Use one or both.
+GitHub issue intake ([intake/](../intake/README.md)) still exists and stays off unless `ACHENTIC_GITHUB_REPO` is set. Use any of these.
 
 ## Your call: merge, send back or reject
 
@@ -185,7 +187,7 @@ node --test mission-control/test/*.test.mjs
 
 | File | Covers |
 |---|---|
-| `mission-control.test.mjs` | A made-up project and run record: phases and tallies; who worked on a ticket in which role; a ticket's timeline, skills, tools, helper agents and verdict; a new ticket landing in the inbox without touching the repository; requests from another site, with the wrong content type or odd paths refused; the access word; the page being one file that loads nothing from elsewhere |
+| `mission-control.test.mjs` | A made-up project and run record: phases and tallies; who worked on a ticket in which role; a ticket's timeline, skills, tools, helper agents and verdict; the server refusing to file a ticket and leaving the inbox empty; requests from another site, with the wrong content type or odd paths refused; the access word; the page being one file that loads nothing from elsewhere |
 | `workforce.test.mjs` | The headcount by role in its fixed order, by-hand sessions kept apart, sensor kinds, the history's interval and size, and `/api/workforce` over HTTP against the demo home |
 | `crew.test.mjs` | Role inference for builders, verifiers, helper agents and automatic checks; arena researchers and the judge by name |
 | `arena.test.mjs` | A ticket's Design phase carries the arena's winner, decision, record, proposals and runs |

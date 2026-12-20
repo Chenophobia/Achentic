@@ -146,7 +146,7 @@ Then per ticket:
 
 | Step | Command |
 |---|---|
-| Write a ticket | Mission control → New ticket. Or open a GitHub issue with the "Ticket for the agents" form, or copy `tickets/TEMPLATE.md` to `tickets/ready/MA-1.md` and commit on `main` |
+| Write a ticket | Copy `tickets/TEMPLATE.md` to `tickets/ready/MA-1.md` and commit on `main`. Or open a GitHub issue with the "Ticket for the agents" form, or drop a file by hand in `~/.achentic/my-app/inbox/` for the orchestrator to number next run |
 | Run the loop once | `node orchestrator/orchestrator.mjs run --repo ~/work/my-app` |
 | See where things stand | `node orchestrator/orchestrator.mjs status --repo ~/work/my-app` |
 | Read the verdict | `docs/work/MA-1/4-test/verdict.md` on branch `agent/MA-1`, or the ticket in mission control |
