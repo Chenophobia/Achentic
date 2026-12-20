@@ -1365,7 +1365,7 @@ function previewWait(param) {
       try { data = await call(api(app, `tickets/${encodeURIComponent(id)}`)); }
       catch (error) { stop(); render(`Preview of ${id}`, `Could not reach the preview: ${error.message}`, ''); return; }
       if (done) return;
-      const pv = data.ticket?.preview;
+      const pv = data.preview;
       if (!pv) { stop(); render(`Preview of ${id}`, 'This ticket has no preview.', ''); return; }
       if (pv.showing === id && pv.answering) { stop(); location.replace(pv.url); return; }
       if (!posted) {
