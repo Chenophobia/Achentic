@@ -12,7 +12,18 @@ import { openState } from "../lib/state.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 
 function git(repo, ...args) {
-  return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+  return execFileSync("git", args, {
+    cwd: repo,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "user.useConfigOnly",
+      GIT_CONFIG_VALUE_0: "true",
+    },
+  }).trim();
 }
 
 function addTicket(repo, id, verdict = "PASS") {
@@ -54,6 +65,8 @@ function setup({ base = "main", defaultBranch = "main", publishBranch = "achenti
 function clone(root, origin, name) {
   const dest = join(root, name);
   git(root, "clone", "-q", origin, dest);
+  git(dest, "config", "user.name", "test");
+  git(dest, "config", "user.email", "test@localhost");
   return dest;
 }
 
