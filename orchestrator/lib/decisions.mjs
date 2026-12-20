@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJudged, workDir } from "../../sensors/lib/tickets.mjs";
+import { checkLine } from "./check.mjs";
 import { notify } from "./notify.mjs";
 import { git, run, tail } from "./proc.mjs";
 
@@ -76,10 +77,11 @@ function stop(state, id, entry, reason) {
 function checksAfterMerge(config, before) {
   const { repo } = config;
   const lockChanged = existsSync(join(repo, "package-lock.json")) && git(repo, "diff", "--name-only", before, "HEAD", "--", "package-lock.json") !== "";
+  const line = checkLine(config);
   return [
     lockChanged ? ["npm ci", "npm ci"] : undefined,
     ["The gates", config.gates],
-    existsSync(join(repo, "tools/verify/drive.mjs")) ? ["The browser drive", "node tools/verify/drive.mjs all"] : undefined,
+    line !== undefined ? ["The check", line] : undefined,
   ].filter(Boolean);
 }
 

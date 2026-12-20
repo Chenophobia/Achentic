@@ -74,9 +74,9 @@ test("a ticket's column follows the step really running: back with the builder w
   const at = new Date().toISOString();
   const steps = (id, ...texts) => [`${id} T: started: Project notes`, ...texts.map((text) => `${id} T: attempt ${text}`)].map((text) => `${at} ${text}`);
   writeFileSync(join(dir, "orchestrator.log"), [
-    ...steps("NOT-7", "1 · building", "1 · branch checks passed", "1 · gates passed", "1 · browser drive passed", "1 · verdict PASS+NOTES"),
-    ...steps("NOT-8", "1 · building", "1 · branch checks passed", "1 · gates passed", "1 · browser drive failed, sent back to the builder: Browser verification exited 1:", "2 · building"),
-    ...steps("NOT-9", "1 · building", "1 · branch checks passed", "1 · gates passed", "1 · browser drive passed"),
+    ...steps("NOT-7", "1 · building", "1 · branch checks passed", "1 · gates passed", "1 · check passed", "1 · verdict PASS+NOTES"),
+    ...steps("NOT-8", "1 · building", "1 · branch checks passed", "1 · gates passed", "1 · check failed, sent back to the builder: Check (node tools/verify/drive.mjs all) exited 1:", "2 · building"),
+    ...steps("NOT-9", "1 · building", "1 · branch checks passed", "1 · gates passed", "1 · check passed"),
   ].join("\n"));
   const app = listApps(join(root, "home"))[0];
   const seen = Object.fromEntries(tickets(app, join(root, "claude")).map((item) => [item.id, { status: item.status, phase: item.phase, working: item.crew.filter((member) => member.state === "working").map((member) => `${member.name}:${member.role}`) }]));
@@ -86,4 +86,30 @@ test("a ticket's column follows the step really running: back with the builder w
   const now = overview(join(root, "home"), join(root, "claude"))[0].now;
   assert.match(now.find((entry) => entry.ticket === "NOT-7").step, /^passed review; lands once/);
   assert.equal(now.find((entry) => entry.ticket === "NOT-8").step, "attempt 2 · building");
+});
+
+test("a ticket's publish field is the remembered branch, or undefined when it is off or unset", async () => {
+  const root = mkdtempSync(join(tmpdir(), "mc-publish-"));
+  const make = (name, config) => {
+    const repo = join(root, "work", name);
+    const dir = join(root, "home", name);
+    mkdirSync(join(repo, "tickets/ready"), { recursive: true });
+    writeFileSync(join(repo, "tickets/ready/PUB-1.md"), "# Publish\n");
+    git(repo, "init", "-q", "-b", "main");
+    git(repo, "config", "user.name", "t");
+    git(repo, "config", "user.email", "t@localhost");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", "init");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "repo"), repo);
+    writeFileSync(join(dir, "orchestrator.json"), JSON.stringify(config));
+    writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: {}, days: {} }));
+  };
+  make("on", { base: "main", gates: "npm run gates", publish: "work" });
+  make("off", { base: "main", gates: "npm run gates", publish: "off" });
+  make("unset", { base: "main", gates: "npm run gates" });
+  const apps = Object.fromEntries(listApps(join(root, "home")).map((app) => [app.name, app]));
+  assert.equal((await ticket(apps.on, undefined, "PUB-1")).publish, "work");
+  assert.equal((await ticket(apps.off, undefined, "PUB-1")).publish, undefined);
+  assert.equal((await ticket(apps.unset, undefined, "PUB-1")).publish, undefined);
 });

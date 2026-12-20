@@ -32,10 +32,10 @@ test("the orchestrator log says which step of an attempt is running", () => {
   assert.equal(stageOf(said("A-1 Title: started: x")), "builder");
   assert.equal(stageOf(said("A-1 Title: started: x", "A-1 Title: attempt 1 · building")), "builder");
   assert.equal(stageOf(said("A-1 Title: attempt 1 · branch checks passed")), "gates");
-  assert.equal(stageOf(said("A-1 Title: attempt 1 · gates passed")), "browser");
-  assert.equal(stageOf(said("A-1 Title: attempt 1 · browser drive passed")), "verifier");
+  assert.equal(stageOf(said("A-1 Title: attempt 1 · gates passed")), "check");
+  assert.equal(stageOf(said("A-1 Title: attempt 1 · check passed")), "verifier");
   assert.equal(stageOf(said("A-1 Title: attempt 1 · gates failed, sent back to the builder: x", "A-1 Title: attempt 2 · building")), "builder");
-  assert.equal(stageOf(said("A-1 Title: attempt 1 · browser drive passed", "A-1 Title: started: again")), "builder");
+  assert.equal(stageOf(said("A-1 Title: attempt 1 · check passed", "A-1 Title: started: again")), "builder");
 });
 
 test("while a ticket builds, the builder and its unanswered helpers are working and the rest have left", () => {
@@ -69,22 +69,22 @@ test("during the gates the builder has left and an automatic QA check is working
   ]);
 });
 
-test("the documentation writer works between the browser check and the verifier", () => {
+test("the documentation writer works between the check and the verifier", () => {
   const runs = [{ role: "builder", attempt: 1, model: "sonnet", session: "s1", activity: { files: [], subagents: [] } }];
-  const log = said("A-1 T: attempt 1 · building", "A-1 T: attempt 1 · branch checks passed", "A-1 T: attempt 1 · gates passed", "A-1 T: attempt 1 · browser drive passed", "A-1 T: attempt 1 · documenting");
+  const log = said("A-1 T: attempt 1 · building", "A-1 T: attempt 1 · branch checks passed", "A-1 T: attempt 1 · gates passed", "A-1 T: attempt 1 · check passed", "A-1 T: attempt 1 · documenting");
   assert.equal(stageOf(log), "docs");
   const writing = crewOf({ running: true, runs, live: { session: "s2", activity: { files: [], subagents: [] } }, said: log, now: NOW });
-  assert.deepEqual(writing.map((member) => [member.name, member.role, member.state]), [["Documentation writer", "docs", "working"], ["Builder", "dev", "left"], ["Gates", "qa", "left"], ["Browser check", "qa", "left"]]);
+  assert.deepEqual(writing.map((member) => [member.name, member.role, member.state]), [["Documentation writer", "docs", "working"], ["Builder", "dev", "left"], ["Gates", "qa", "left"], ["Check", "qa", "left"]]);
   assert.equal(stageOf([...log, ...said("A-1 T: attempt 1 · documentation passed")]), "verifier");
 });
 
-test("the verifier arrives as a new session after the browser check", () => {
+test("the verifier arrives as a new session after the check", () => {
   const runs = [{ role: "builder", attempt: 1, model: "sonnet", session: "s1", activity: { files: [], subagents: [] } }];
-  const log = said("A-1 T: attempt 1 · building", "A-1 T: attempt 1 · branch checks passed", "A-1 T: attempt 1 · gates passed", "A-1 T: attempt 1 · browser drive passed");
+  const log = said("A-1 T: attempt 1 · building", "A-1 T: attempt 1 · branch checks passed", "A-1 T: attempt 1 · gates passed", "A-1 T: attempt 1 · check passed");
   const fromTranscript = crewOf({ running: true, runs, live: { session: "s2", activity: { files: [], subagents: [], models: ["claude-opus-5"] } }, said: log, now: NOW });
-  assert.deepEqual(fromTranscript.map((member) => [member.name, member.role, member.state]), [["Verifier", "review", "working"], ["Builder", "dev", "left"], ["Gates", "qa", "left"], ["Browser check", "qa", "left"]]);
+  assert.deepEqual(fromTranscript.map((member) => [member.name, member.role, member.state]), [["Verifier", "review", "working"], ["Builder", "dev", "left"], ["Gates", "qa", "left"], ["Check", "qa", "left"]]);
   const stale = crewOf({ running: true, runs, live: { session: "s1", activity: { files: [], subagents: [] } }, said: log, now: NOW });
-  assert.deepEqual(stale.map((member) => [member.name, member.state]), [["Verifier", "working"], ["Builder", "left"], ["Gates", "left"], ["Browser check", "left"]]);
+  assert.deepEqual(stale.map((member) => [member.name, member.state]), [["Verifier", "working"], ["Builder", "left"], ["Gates", "left"], ["Check", "left"]]);
 });
 
 test("a builder session resumed over two attempts is one person, and a finished ticket has nobody working", () => {

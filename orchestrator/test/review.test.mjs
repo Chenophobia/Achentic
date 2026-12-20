@@ -34,12 +34,12 @@ function states(list, key) {
   return list.rows.filter((row) => row.key === key).map((row) => [row.label, row.state]);
 }
 
-test("the checklist has one row per gate, per browser flow and per verifier line, in the file's order", () => {
-  const list = checklist(checklistItems(), { gates: GATES, browser: BROWSER, verdict: VERDICT, runs: [{ role: "builder", attempt: 2, costUsd: 3 }, { role: "verifier", attempt: 2, costUsd: 1.5 }] });
+test("the checklist has one row per gate, per check flow and per verifier line, in the file's order", () => {
+  const list = checklist(checklistItems(), { gates: GATES, check: BROWSER, verdict: VERDICT, runs: [{ role: "builder", attempt: 2, costUsd: 3 }, { role: "verifier", attempt: 2, costUsd: 1.5 }] });
   assert.equal(list.verdict, "PASS+NOTES");
   assert.deepEqual(states(list, "gates"), [["Gate: typecheck (strict)", "pass"], ["Gate: no comments", "pass"], ["Gate: tests", "pass"]]);
-  assert.deepEqual(states(list, "browser"), [["Browser flow: auth", "pass"], ["Browser flow: map", "fail"]]);
-  assert.equal(list.rows.find((row) => row.label === "Browser flow: map").reason, "Error: no heading");
+  assert.deepEqual(states(list, "check"), [["Check: auth", "pass"], ["Check: map", "fail"]]);
+  assert.equal(list.rows.find((row) => row.label === "Check: map").reason, "Error: no heading");
   assert.deepEqual(states(list, "done-check"), [["Done-check 1", "pass"], ["Done-check 2", "na"]]);
   assert.deepEqual(states(list, "subtract"), [["Subtract first", "fail"]]);
   assert.equal(list.rows.find((row) => row.key === "typing").reason, "no assertion added");
@@ -54,7 +54,7 @@ test("a failed gate run marks the gate it stopped at, and a ticket from before t
   assert.deepEqual(states(red, "gates"), [["Gate: typecheck (strict)", "pass"], ["Gate: no comments", "fail"]]);
   const plain = checklist(checklistItems(), { gates: "$ make check\nfine\n\nexit 0\n", verdict: "Looked fine.\n\nVERDICT: PASS" });
   assert.deepEqual(plain.rows.filter((row) => row.key === "gates").map((row) => [row.state, row.reason]), [["pass", "make check exited 0"]]);
-  assert.deepEqual(states(plain, "browser"), [["Browser flow", "na"]]);
+  assert.deepEqual(states(plain, "check"), [["Check", "na"]]);
   assert.ok(checklistItems().filter((item) => item.from === "verifier").every((item) => plain.rows.find((row) => row.key === item.key).state === "missing"));
   assert.deepEqual(states(checklist(checklistItems(), {}), "gates"), [["Gate", "missing"]]);
 });

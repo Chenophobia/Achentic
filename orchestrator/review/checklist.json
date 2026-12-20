@@ -1,6 +1,6 @@
 [
   { "key": "gates", "from": "gates", "label": "Gate" },
-  { "key": "browser", "from": "browser", "label": "Browser flow" },
+  { "key": "check", "from": "check", "label": "Check" },
   {
     "key": "done-check",
     "from": "verifier",

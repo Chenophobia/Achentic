@@ -1,7 +1,5 @@
 # Auto publish never throws away tickets that are merged on the machine
 
-Depends on: ACH-19
-
 ## Goal
 With `ACHENTIC_PUBLISH` set, the start of a run brings the base branch in line with the default branch without ever losing a ticket that is merged locally and not yet on GitHub. Today the first run after the setting is switched on can do exactly that.
 

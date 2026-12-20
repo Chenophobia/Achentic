@@ -15,7 +15,7 @@ const WORDS = [
 const LIVE_ROLES = { builder: "builder", verifier: "verifier", docs: "docs-writer" };
 const STEPS = [
   { key: "gates", name: "Gates", after: /^branch checks passed/, ran: / · gates (passed|failed|stopped)/ },
-  { key: "browser", name: "Browser check", after: /^gates passed/, ran: / · browser drive (passed|failed|stopped)/ },
+  { key: "check", name: "Check", after: /^gates passed/, ran: / · check (passed|failed|stopped)/ },
 ];
 
 function byFiles(files) {
@@ -57,7 +57,7 @@ export function stageOf(said) {
   const last = since.findLast((line) => line.text.includes(" · "))?.text.split(" · ").at(-1) ?? "";
   if (/^(research|critique|judging)\b/.test(last)) return "arena";
   if (/^documenting\b/.test(last)) return "docs";
-  if (/^(browser drive|documentation) passed/.test(last)) return "verifier";
+  if (/^(check|documentation) passed/.test(last)) return "verifier";
   if (/^verdict PASS/.test(last)) return "landing";
   return STEPS.find((step) => step.after.test(last))?.key ?? "builder";
 }

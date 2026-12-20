@@ -87,7 +87,7 @@ function learnJapanese(root, home, claudeHome) {
     "2-design/design.md": "Chose ts-fsrs behind a thin scheduler module; card state stays in the existing schema.\n",
     "3-build/report.md": "Added the scheduler and wired the review queue to it. 14 files touched.\n",
     "4-test/gates.txt": "$ sh scripts/gates.sh\ngate: typecheck (strict)\ngate: lint and format\ngate: no comments\ngate: unused files, exports and dependencies\ngate: duplication\ngate: tests\n212 tests passed\ngates: ok\n\nexit 0\n",
-    "4-test/browser.txt": "$ node tools/verify/drive.mjs all\n[auth] PASS\n[review] PASS\ndrive: 2 flow(s) passed\n\nexit 0\n",
+    "4-test/check.txt": "$ node tools/verify/drive.mjs all\n[auth] PASS\n[review] PASS\ndrive: 2 flow(s) passed\n\nexit 0\n",
     "4-test/verdict.md": "Due cards come back on schedule. Two minor notes: the empty state is plain, and the due count lags one refresh.\n\nCHECK done-check 1: PASS - a card rated Good came back on its due day\nCHECK done-check 2: N/A - the empty queue could not be reached with a fresh user\nCHECK typing: PASS - no assertion or any added\nCHECK comments: PASS - none added\nCHECK subtract: PASS - the hand-rolled interval table was deleted\nCHECK lean: PASS - nothing repeats the old scheduler\nCHECK notes: PASS - the report matches the diff\nVERDICT: PASS+NOTES\n",
   });
   branchWith(repo, "LJA-5", { "2-design/design.md": "Streak is derived from the review log, no new table.\n", "3-build/report.md": "Stats page shows the streak.\n", "4-test/gates.txt": "knip: unused export streakFor in src/shared/streak.ts\n" });
@@ -144,7 +144,7 @@ function learnJapanese(root, home, claudeHome) {
   say(2 * HOUR, "LJA-2 Review queue with FSRS: started: Branch agent/LJA-2");
   say(95 * MIN, "LJA-2 Review queue with FSRS: attempt 1 · branch checks passed");
   say(90 * MIN, "LJA-2 Review queue with FSRS: attempt 1 · gates passed");
-  say(85 * MIN, "LJA-2 Review queue with FSRS: attempt 1 · browser drive passed");
+  say(85 * MIN, "LJA-2 Review queue with FSRS: attempt 1 · check passed");
   say(70 * MIN, "LJA-2 Review queue with FSRS: ready to merge (PASS+NOTES)");
   say(65 * MIN, "sensor: ok");
   say(60 * MIN, "LJA-14 Search across decks: started: Branch agent/LJA-14");
@@ -153,7 +153,7 @@ function learnJapanese(root, home, claudeHome) {
   say(14 * MIN, "LJA-7 Deck import from Anki (.apkg): started: Branch agent/LJA-7");
   say(12 * MIN, "LJA-14 Search across decks: attempt 1 · branch checks passed");
   say(11 * MIN, "LJA-14 Search across decks: attempt 1 · gates passed");
-  say(9 * MIN, "LJA-14 Search across decks: attempt 1 · browser drive passed");
+  say(9 * MIN, "LJA-14 Search across decks: attempt 1 · check passed");
   say(6 * MIN, "sensor errors: ok");
   say(3 * MIN, "LJA-8 Kanji stroke order view: attempt 1 · branch checks passed");
   put(join(dir, "orchestrator.log"), `${log.join("\n")}\n`);

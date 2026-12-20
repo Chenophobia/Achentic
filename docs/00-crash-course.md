@@ -6,7 +6,7 @@ Fifteen minutes. What the system is, how the parts talk, what costs tokens, how 
 
 You write a ticket. A script hands it to an agent that builds it. Plain scripts check the code. A second agent, which did not write it, tries to break it. You read the verdict and merge. Sensors watch the live app and write tickets themselves when something breaks.
 
-Six phases — Plan, Design, Build, Test, Deploy, Maintain — and how tickets are named: [08-phases.md](08-phases.md).
+Six phases — Plan, Design, Build, Test, Deploy, Maintain — and how tickets are named: [08-phases.md](08-phases.md). How a project declares the check that runs after its build: [09-declaring-a-check.md](09-declaring-a-check.md).
 
 ## 2. Words
 
@@ -16,7 +16,7 @@ Six phases — Plan, Design, Build, Test, Deploy, Maintain — and how tickets a
 | pstack | Lauren Tan's plugin. The engine. `/pstack:poteto-mode` picks a playbook: Feature, Bug fix or Refactoring |
 | Ticket | A markdown file: goal, a done-check that can pass or fail, proof wanted |
 | Gates | `scripts/gates.sh`. Six checks, exit code decides. No AI |
-| Browser drive | `tools/verify/drive.mjs`. Starts the app, clicks through it in headless Chrome, saves screenshots |
+| Check | The project's own check after a build, whatever kind of project it is: a web app clicked through in a browser (`tools/verify/drive.mjs`), a command-line tool's commands run, a game's screen compared. A project declares one, or none. See [09-declaring-a-check.md](09-declaring-a-check.md) |
 | Verdict | `PASS`, `PASS+NOTES` or `FAIL` from an agent that did not write the change |
 | Orchestrator | The script that runs the loop. Not an AI |
 | Sensor | A script that watches the live app |
@@ -55,7 +55,7 @@ Six phases — Plan, Design, Build, Test, Deploy, Maintain — and how tickets a
    back, up to   │             ▼
    3 attempts    ├──── GATES    sh scripts/gates.sh            no tokens
                  │             ▼
-                 ├──── BROWSER DRIVE  node tools/verify/drive.mjs all   no tokens
+                 ├──── CHECK   the project's check, if it declares one      no tokens
                  │             ▼
                  └──── VERIFIER claude -p, Opus, fresh process ◄── uses tokens
                                │ PASS: verdict file committed on the branch
@@ -120,7 +120,7 @@ Pocock's skills are never called by the orchestrator. You type them yourself whe
 
 | Uses no tokens |
 |---|
-| Orchestrator, branch checks, gates, browser drive |
+| Orchestrator, branch checks, gates, the project's check |
 | GitHub Actions (free for a public repository) |
 | Issue intake, live check, Uptime Kuma, heartbeats, Discord posts |
 
@@ -192,14 +192,14 @@ Not using a separate user yet? `sh orchestrator/install-launchd.sh <app>` and `s
 | No push rights | The agent user has no GitHub credentials. You fetch its branches and push |
 | Caps | Tickets per day, attempts per ticket, one run at a time |
 
-One cost: Chrome cannot start inside the sandbox. The orchestrator runs the browser drive outside it and saves the output for the agents to read.
+One cost: a command cannot open a browser or a window inside the sandbox. The orchestrator runs the project's check outside it and saves the output for the agents to read.
 
 ## 10. What catches bugs
 
 | When | What | How |
 |---|---|---|
 | Before merge | Six gates | Types, lint, no comments, dead code, duplication, tests |
-| Before merge | Browser drive | Real clicks in a real browser |
+| Before merge | Check | The project's own check: a web app clicked through, a tool's commands run, a game's screen compared |
 | Before merge | Verifier | Tries inputs the author did not |
 | After merge | GitHub Actions | Same gates, clean machine |
 | Live | Uptime check | Down or unreachable: alert |

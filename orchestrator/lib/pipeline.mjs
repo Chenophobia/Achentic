@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import { basename, join } from "node:path";
 import { build, judge } from "./agents.mjs";
 import { arena } from "./arena.mjs";
+import { checkLine } from "./check.mjs";
 import { applyDecisions, autoMerges, merge } from "./decisions.mjs";
 import { document, documented } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
@@ -72,17 +73,18 @@ async function command(config, state, job, label, line) {
   return retry(`${label} (${line}) ${reason}:\n${tail(outcome.stdout + outcome.stderr, 60)}`);
 }
 
-async function verify(config, state, job) {
-  if (!existsSync(join(config.repo, "tools/verify/drive.mjs"))) return ok();
-  const line = "node tools/verify/drive.mjs all";
-  const outcome = await run("node", ["tools/verify/drive.mjs", "all"], { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: portEnv(config) });
+async function check(config, state, job) {
+  const line = checkLine(config);
+  if (line === undefined) return ok();
+  const [bin, ...args] = line.split(" ");
+  const outcome = await run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: portEnv(config) });
   const output = outcome.stdout + outcome.stderr;
-  keep(state, job, "browser", line, outcome);
+  keep(state, job, "check", line, outcome);
   mkdirSync(join(config.repo, ".verify-evidence"), { recursive: true });
-  writeFileSync(join(config.repo, ".verify-evidence/orchestrator-drive.txt"), `$ ${line}\n${output}\nexit ${outcome.code}\n`);
+  writeFileSync(join(config.repo, ".verify-evidence/orchestrator-check.txt"), `$ ${line}\n${output}\nexit ${outcome.code}\n`);
   if (outcome.code === 0 && !outcome.timedOut) return ok();
   const reason = outcome.timedOut ? "timed out" : `exited ${outcome.code}`;
-  return retry(`Browser verification (${line}) ${reason}:\n${tail(output, 60)}`);
+  return retry(`Check (${line}) ${reason}:\n${tail(output, 60)}`);
 }
 
 function record(state, id, role, attempt, model, result) {
@@ -142,7 +144,7 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
   const checks = [
     ["branch checks", () => inspect(config, job)],
     ["gates", () => command(config, state, job, "Gates", config.gates)],
-    ["browser drive", () => verify(config, state, job)],
+    ...(checkLine(config) !== undefined ? [["check", () => check(config, state, job)]] : []),
     ...(documented(config) ? [["documentation", () => writeDocs(config, state, job, attempt)]] : []),
     ["verifier", () => verdict(config, state, job, attempt)],
   ];
@@ -185,7 +187,7 @@ function close(config, state, job, result) {
   mkdirSync(join(repo, workDir(job.id), "1-plan"), { recursive: true });
   mkdirSync(test, { recursive: true });
   copyFileSync(join(repo, job.ticket), join(repo, workDir(job.id), "1-plan/ticket.md"));
-  for (const name of ["gates", "browser", "docs"]) {
+  for (const name of ["gates", "check", "docs"]) {
     const saved = join(state.dir, "logs", `${job.id}-${name}.txt`);
     if (existsSync(saved)) copyFileSync(saved, join(test, `${name}.txt`));
   }
@@ -386,8 +388,8 @@ async function catchUp(local, state, job, result) {
     return again(`${moved} Your branch now conflicts with it. Run git merge ${local.base} on this branch, resolve every conflict so that both your change and theirs keep working, and commit the merge. Do not rebase and do not discard their work.`);
   }
   await notify(local, state, `${job.label}: brought up to date with ${local.base}, checking again`);
-  for (const check of [() => command(local, state, job, "Gates", local.gates), () => verify(local, state, job)]) {
-    const step = await check();
+  for (const recheck of [() => command(local, state, job, "Gates", local.gates), () => check(local, state, job)]) {
+    const step = await recheck();
     if (step.kind !== "ok") return again(`${moved} ${local.base} was merged into your branch without conflicts, but the result no longer passes:\n\n${step.message}`);
   }
   return result;

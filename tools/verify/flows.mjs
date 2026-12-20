@@ -461,6 +461,30 @@ async function ticket({ cdp, screenshot }) {
   });
   expect("the close control closes the panel opened from a gold bar", true, barClosed);
   await screenshot("closed");
+
+  await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\').click()');
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+    timeoutMs: 6000,
+    label: "LJA-2's panel opening for the Check and Deploy wording checks",
+  });
+  await waitFor(
+    () => cdp.evalExpr("/Pushing and restarting the app are done by you/.test(document.getElementById('db')?.innerText || '')"),
+    { timeoutMs: 8000, label: "LJA-2's phase story rendering its Test and Deploy sections" },
+  );
+  const panel = await cdp.evalExpr("document.getElementById('db').innerText");
+  expectThat("the ticket panel names the Check step", /Check/.test(panel), "the panel text had no \"Check\"");
+  expectThat(
+    'the ticket panel no longer says "Browser check" or "browser drive"',
+    !/Browser check|browser drive/.test(panel),
+    "the panel text still carried the old browser wording",
+  );
+  expectThat(
+    "learn-japanese has no published branch, so its Deploy step keeps the unpushed wording",
+    /Pushing and restarting the app are done by you/.test(panel),
+    "the Deploy step did not show the no-publish wording",
+  );
+  await screenshot("check-and-deploy-wording");
+  await cdp.evalExpr("document.getElementById('dx').click()");
 }
 
 async function idea({ cdp, renumberIdea, screenshot }) {
