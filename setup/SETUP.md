@@ -68,7 +68,7 @@ ACHENTIC_BASE=master ACHENTIC_SANDBOX=1 node ~/work/Achentic/orchestrator/orches
 
 The folder must be named `Achentic`: that name is the project in mission control, the folder under `~/.achentic/` and the ticket key, `ACH`. After the first run the project is listed in mission control and New ticket can file to it; the base branch is remembered. Its gates are `sh scripts/gates.sh`: no comments, and every test.
 
-Merged tickets stay on the clone's `master`. They reach GitHub when you ask for it: `git -C ~/work/projects/Achentic push origin master:achentic-tickets`, then a pull request into `master`. Once that is merged and no ticket is running, bring the clone level with `git fetch origin && git reset --hard origin/master`. The running checkout changes only when you pull it and restart mission control, between runs.
+Add `ACHENTIC_PUBLISH=achentic-tickets` to put merged tickets on GitHub by itself: each run pushes the clone's `master` to that branch and keeps a pull request into the default branch open or ready, and brings `master` back up to date once that pull request is merged. Still needed from you: pulling the running checkout and restarting mission control after the merge, same as for any other project.
 
 ## Where to look
 

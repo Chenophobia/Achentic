@@ -55,9 +55,15 @@ Nothing new is stored. The gate rows are read from the saved `4-test/gates.txt` 
 node orchestrator/orchestrator.mjs review --repo <app-repo>
 ```
 
-`review` finds the open pull request whose head is the base branch (`ACHENTIC_BASE`), takes every ticket whose verdict that pull request adds, and posts one comment per ticket with its checklist and the verifier's report folded underneath. It uses the `gh` login already on the machine. Running it again edits a comment only if its checklist changed, so it is safe to run after every push. With `ACHENTIC_PR_REVIEW=1` every `run` ends with it. It only describes commits that have been pushed, never pushes itself, and a failure is logged and does not fail the run.
+`review` finds the open pull request whose head is the published branch (`ACHENTIC_PUBLISH`), or the base branch (`ACHENTIC_BASE`) when nothing is published, takes every ticket whose verdict that pull request adds, and posts one comment per ticket with its checklist and the verifier's report folded underneath. It uses the `gh` login already on the machine. Running it again edits a comment only if its checklist changed, so it is safe to run after every push. With `ACHENTIC_PR_REVIEW=1` every `run` ends with it. It only describes commits that have been pushed, never pushes itself, and a failure is logged and does not fail the run.
 
 At the start of every run, before taking a ticket, it applies the decisions you made in mission control (`~/.achentic/<app>/decisions/`): merge, send back or reject. `decide` does only that and is what mission control starts when the orchestrator is idle. See [mission-control/README.md](../mission-control/README.md#your-call-merge-send-back-or-reject). A merge runs `npm ci` if the lock file changed, the gates and the browser drive on the base branch, and is undone if any fails. Each `run` saves its base branch and gate command in `~/.achentic/<app>/orchestrator.json`, which `decide` uses when the variables are not set.
+
+## Publishing to GitHub by itself
+
+`ACHENTIC_PUBLISH=achentic-tickets` names the branch on `origin` that the base branch is pushed to; it is remembered the same way as the base and the gates, and `ACHENTIC_PUBLISH=off` turns it off and is remembered too. Unset or `off`, a run pushes, fetches and asks `gh` about nothing, exactly as without this setting.
+
+With it on, every `run` and `run --all` starts by bringing the base up to date: it fetches `origin`, and if the published branch's pull request has been merged, rebases whatever the base holds since the last push onto the fresh default branch (so a squash merge is picked up cleanly and a ticket merged locally in the meantime rides along), or if the pull request is still open and the default branch moved, merges it in, undoing the merge and logging it if that would conflict. At the end of the run, if the base now holds files the default branch lacks, it is pushed to the published branch (never forced), and a pull request into the default branch is opened or, if one is already open, has its tracked block (`<!-- achentic:tickets -->`) rewritten with one line per ticket it carries and a link to each verdict, leaving the rest of the body as it is. The pull request stays a draft, naming what it is waiting for, until no ticket is left that a next run could start, then it is marked ready. `review` finds this pull request by the published branch instead of the base, so the two can differ. Nothing here merges a pull request on GitHub or pushes to the default branch; that is still `.github/workflows/auto-merge.yml` and you.
 
 ## The documentation writer
 
@@ -163,6 +169,7 @@ Environment variables, all optional.
 | `ACHENTIC_HOME` | `~/.achentic` | State, logs and lock, one folder per app |
 | `ACHENTIC_BASE` | `main` | Base branch |
 | `ACHENTIC_GATES` | `sh scripts/gates.sh` | Gate command |
+| `ACHENTIC_PUBLISH` | unset | Branch on `origin` the base is pushed to and a pull request kept up on; `off` turns it off. See "Publishing to GitHub by itself" |
 | `ACHENTIC_DAILY_CAP` | `3` | Tickets started per day |
 | `ACHENTIC_PARALLEL` | `1` | Tickets built at the same time. See "Several tickets at once" |
 | `ACHENTIC_PORT_BASE` | `4510` | First port handed to tickets built at the same time, ten each |
