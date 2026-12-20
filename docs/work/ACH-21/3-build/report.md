@@ -10,30 +10,30 @@ and unblocks dependents; a failing check or moved base sends it back (`resume`) 
 closed without merging blocks it; `gh` down leaves it `merging` and logs. `runAll` treats
 `merging`/`resumed` like `merged`, waiting 30s (5 minutes after a `gh` failure) when idle with
 something merging. Reject on a `merging` ticket closes its PR and deletes the branch.
-`ACHENTIC_PR_REVIEW` posts the checklist on each ticket's own PR here; `status` prints
-`<ID>: merging in pull request #<number>`.
-
-Removed or simplified: `doSync`'s rebase-onto-origin leveling moved into a shared `levelBase` (new
-`lib/gh.mjs`, with the duplicated `gh`/`defaultBranchOf` helpers) instead of a second copy.
+`ACHENTIC_PR_REVIEW` posts the checklist on its own PR; `status` prints `<ID>: merging in pull
+request #<number>`. Removed/simplified: `doSync`'s leveling moved into shared `levelBase` (`gh.mjs`).
 
 ## How proven
-`sh scripts/gates.sh` green: 270 tests (257 before, 13 new in `ship.test.mjs`). Against `fake-gh.mjs`
-extended with `pr view/merge/close` and `run view --log-failed`: own PR + auto-merge requested;
-local mode unaffected; `status` line; a run builds an independent ticket while one merges; a GitHub
-merge levels the base, marks merged, deletes the branch, unblocks a dependent; a failing check
-sends back and re-ships on the same PR; a moved base re-pushes; closed-without-merging blocks it;
-`gh` down waits 5 minutes not a tight loop; reject and a from-scratch restart (force-with-lease);
-the checklist on the own PR; a leftover commit logged.
+`sh scripts/gates.sh` green, 272 tests, 15 in `ship.test.mjs`, against `fake-gh.mjs` extended with
+`pr view/merge/close` and `run view --log-failed`: own PR + auto-merge; local mode unaffected;
+`status` line; an independent ticket builds while one merges; a GitHub merge levels the base,
+unblocks a dependent; a failing check sends back and re-ships; a moved base re-pushes;
+closed-without-merging blocks it; `gh` down waits 5 minutes not a tight loop; reject and a
+from-scratch restart (force-with-lease); checklist on the own PR; a leftover commit logged; a
+filed-while-open ticket survives levelling into the next ticket's own branch; a levelling conflict
+leaves the base untouched and stops the run.
 
-## Gate failures and how resolved
-Two self-inflicted test bugs, not gate problems: a retry test reused one `PASS` constant for both
-verifier passes, so `close()`'s commit found nothing changed — gave the retry a distinct text; a
-stray assertion referenced an undefined helper left over from an edit — rewritten.
+## Orchestrator review and the fix
+First review: FAIL on done-check 9 — no test for a leftover commit surviving levelling, and
+`settleMerged` deleted the branch and marked the ticket merged even when `levelBase` conflicted,
+instead of leaving the base untouched and stopping the run. Fixed: `settleMerged` now returns
+whether levelling succeeded; `reconcile`/`syncMerging` carry that as `stop`, and `runOnce` returns
+`"stopped"` without building anything else, leaving the ticket `merging` for a human to resolve.
+Added the two tests above, reproducing each gap first.
 
 ## Not verified
-No real `gh`/GitHub here. Assumed: the `gh pr view --json` field names/shapes; a failed check's
-`detailsUrl` contains `/runs/<id>/`; `gh pr merge --auto --squash` works once auto-merge and
-required checks are on. `bringUpToDate`'s conflict branch has no dedicated test, though it reuses
-the `sentBack` path the failing-check test exercises.
-
-Playbook: figure-it-out, since no single poteto-mode playbook fit a change this wide.
+No real `gh`/GitHub here. Assumed: `gh pr view --json` field names/shapes; a failed check's
+`detailsUrl` contains `/runs/<id>/`; `gh pr merge --auto --squash` works once required checks are
+on. `bringUpToDate`'s conflict branch still has no dedicated test, though it reuses the `sentBack`
+path the failing-check test exercises. Playbook: figure-it-out for the build, bug-fix for the
+orchestrator's finding.

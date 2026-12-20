@@ -147,20 +147,27 @@ async function failureDetail(config, failed) {
 
 async function settleMerged(config, state, id, entry, pull) {
   const defaultBranch = defaultBranchOf(config);
-  if (defaultBranch !== undefined) {
-    const since = quietGit(config.repo, "merge-base", `origin/${defaultBranch}`, config.base);
-    try {
-      git(config.repo, "fetch", "-q", "origin", defaultBranch);
-      const sha = levelBase(config, defaultBranch, since);
-      if (sha === undefined) state.log(`ship: bringing ${config.base} in line with ${defaultBranch} after ${id} merged would conflict; left ${config.base} as it was`);
-    } catch (error) {
-      state.log(`ship: could not fetch origin to level ${config.base} after ${id} merged: ${tail(String(error.message ?? error), 3)}`);
-    }
+  if (defaultBranch === undefined) {
+    state.log(`ship: could not reach origin to level ${config.base} after ${id} merged; the run stops`);
+    return false;
+  }
+  const since = quietGit(config.repo, "merge-base", `origin/${defaultBranch}`, config.base);
+  try {
+    git(config.repo, "fetch", "-q", "origin", defaultBranch);
+  } catch (error) {
+    state.log(`ship: could not fetch origin to level ${config.base} after ${id} merged: ${tail(String(error.message ?? error), 3)}; the run stops`);
+    return false;
+  }
+  const sha = levelBase(config, defaultBranch, since);
+  if (sha === undefined) {
+    state.log(`ship: bringing ${config.base} in line with ${defaultBranch} after ${id} merged would conflict; left ${config.base} as it was, the run stops`);
+    return false;
   }
   quietGit(config.repo, "push", "origin", "--delete", entry.branch);
   const mergedBy = pull.mergedBy?.login ?? pull.mergedBy ?? "GitHub";
   state.setTicket(id, { ...entry, status: "merged", mergedBy });
   state.log(`ship: ${id}: merged by ${mergedBy} via pull request #${entry.pr.number}`);
+  return true;
 }
 
 async function reconcile(config, state, id) {
@@ -171,47 +178,50 @@ async function reconcile(config, state, id) {
     pull = JSON.parse(await gh(config, ["pr", "view", String(number), "--json", "number,state,url,mergeable,mergeStateStatus,statusCheckRollup,mergedBy"]));
   } catch (error) {
     state.log(`ship: could not look at pull request #${number} for ${id}: ${tail(String(error.message ?? error), 3)}`);
-    return true;
+    return { down: true, stop: false };
   }
   if (pull.state === "MERGED") {
-    await settleMerged(config, state, id, entry, pull);
-    return false;
+    const leveled = await settleMerged(config, state, id, entry, pull);
+    return { down: false, stop: !leveled };
   }
   if (pull.state === "CLOSED") {
     state.setTicket(id, { ...entry, status: "blocked", reason: `pull request #${number} was closed without merging` });
-    return false;
+    return { down: false, stop: false };
   }
   const failed = (pull.statusCheckRollup ?? []).filter((check) => check.conclusion === "FAILURE");
   if (failed.length > 0) {
     sentBack(state, id, entry, `Pull request #${number}'s checks failed:\n\n${await failureDetail(config, failed)}`);
-    return false;
+    return { down: false, stop: false };
   }
   if (pull.mergeStateStatus === "DIRTY" || pull.mergeable === "CONFLICTING") {
     if (await bringUpToDate(config, state, id, entry)) {
       const opened = await openPr(config, state, id, state.tickets[id]);
       if (!opened.ok) state.log(`ship: ${id}: ${opened.text}`);
     }
-    return false;
+    return { down: false, stop: false };
   }
-  return false;
+  return { down: false, stop: false };
 }
 
 export async function syncMerging(config, state) {
   const ids = merging(state);
   if (ids.length === 0) {
     state.ghDown = false;
-    return { down: false };
+    return { down: false, stop: false };
   }
   if (git(config.repo, "status", "--porcelain") !== "" || git(config.repo, "branch", "--show-current") !== config.base) {
     state.log(`ship: waiting, repository is not clean on ${config.base}`);
-    return { down: false };
+    return { down: false, stop: false };
   }
   let down = false;
+  let stop = false;
   for (const id of ids) {
-    down = (await reconcile(config, state, id)) || down;
+    const result = await reconcile(config, state, id);
+    down = down || result.down;
+    stop = stop || result.stop;
   }
   state.ghDown = down;
-  return { down };
+  return { down, stop };
 }
 
 export function logLeftover(config, state) {

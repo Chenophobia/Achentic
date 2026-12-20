@@ -147,6 +147,46 @@ test("once GitHub merges the ticket's own pull request, the base catches up, the
   assert.equal(state.tickets["002-next"].status, "merging");
 });
 
+test("a ticket filed while another's pull request is open is still on the base after levelling, and travels into the next ticket's own pull request", async () => {
+  const tickets = { "002-next": "# Next\n\nDepends on: 001-thing\n" };
+  const plan = [GOOD, PASS, { write: { "next.txt": "z" }, commit: true }, PASS];
+  const setupResult = setup(plan, { tickets, config: { merge: "pr" } });
+  const { repo, config, state } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  writeFileSync(join(repo, "tickets/ready/003-filed.md"), "# Filed while waiting\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "003-filed: filed while 001-thing's pull request was open");
+  squashMergeOnGitHub(setupResult, `agent/${ID}`);
+  assert.equal(await runOnce(config, state), "merging");
+  assert.equal(state.tickets[ID].status, "merged");
+  assert.ok(git(repo, "show", "main:tickets/ready/003-filed.md").length > 0);
+  assert.ok(git(repo, "show", "agent/002-next:tickets/ready/003-filed.md").length > 0);
+});
+
+test("when levelling the base after a merge cannot be done cleanly, the base is left as it was and the run stops", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
+  const { repo, origin, config, state } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  writeFileSync(join(repo, "other.txt"), "local\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "a local-only change that will conflict");
+  const beforeBase = git(repo, "rev-parse", "main");
+  const elsewhere = join(dirname(repo), "elsewhere");
+  git(dirname(repo), "clone", "-q", origin, elsewhere);
+  git(elsewhere, "config", "user.name", "test");
+  git(elsewhere, "config", "user.email", "test@localhost");
+  writeFileSync(join(elsewhere, "other.txt"), "elsewhere\n");
+  git(elsewhere, "add", "-A");
+  git(elsewhere, "commit", "-q", "-m", "a conflicting change on the default branch");
+  git(elsewhere, "push", "-q", "origin", "main");
+  squashMergeOnGitHub(setupResult, `agent/${ID}`);
+  assert.equal(await runOnce(config, state), "stopped");
+  assert.equal(git(repo, "rev-parse", "main"), beforeBase);
+  assert.equal(git(repo, "status", "--porcelain"), "");
+  assert.equal(state.tickets[ID].status, "merging");
+  assert.match(readFileSync(join(state.dir, "orchestrator.log"), "utf8"), /left main as it was, the run stops/);
+});
+
 test("a failing check on the pull request sends the ticket back to the builder with the check's name and log, and it ships again on the same pull request", async () => {
   const setupResult = setup([GOOD, PASS, FIX, PASS_AGAIN], { config: { merge: "pr" } });
   const { repo, config, state, gh, setPr } = setupResult;

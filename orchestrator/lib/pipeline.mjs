@@ -477,7 +477,8 @@ export async function runOnce(config, state) {
     return "locked";
   }
   try {
-    await syncMerging(config, state);
+    const synced = await syncMerging(config, state);
+    if (synced.stop) return "stopped";
     await drainInbox(config, state);
     await applyDecisions(config, state);
     const ready = queue(config, state);
