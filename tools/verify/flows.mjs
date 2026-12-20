@@ -1,6 +1,6 @@
-// The eight flows mission control's browser check drives. Each is an async
+// The flows mission control's browser check drives. Each is an async
 // function of a ctx the runner in drive.mjs builds per (flow, width):
-//   { cdp, width, appUrl, log, screenshot(label), mutateHome(fn) }
+//   { cdp, width, appUrl, log, screenshot(label), mutateHome(fn), setRun({waiting, appendLog, lock}) }
 // Flows assert through the pure expect helper so a failure reads as "expected X,
 // found Y". They drive the real UI (clicks, keydowns) and read back DOM/computed
 // state; the only internal names they touch (S.loaded, ticketsLoaded,
@@ -317,6 +317,89 @@ async function overview({ cdp, width, screenshot }) {
   await screenshot("closed");
 }
 
+async function runState({ cdp, width, setRun, screenshot }) {
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr("ticketsLoaded === true && watchLoaded === true"), {
+    timeoutMs: 15000,
+    label: "mission control's first complete load",
+  });
+  const baseline = await cdp.evalExpr("Number(document.getElementById('nyc').textContent)");
+
+  const until = new Date(Date.now() + 5 * 60000).toISOString();
+  await setRun({ waiting: { reason: "account limit", since: new Date().toISOString(), until, tickets: ["LJA-7"] } });
+  await waitFor(() => cdp.evalExpr("(document.getElementById('tots').textContent || '').includes('Paused until')"), {
+    timeoutMs: 20000,
+    label: "the top bar showing the waiting phrase",
+  });
+  const waiting = await cdp.evalExpr(`(() => ({
+    tots: document.getElementById('tots').textContent,
+    tab: (document.querySelector('#tabsin .tab[data-app="learn-japanese"]') || {}).textContent || '',
+    nyc: Number(document.getElementById('nyc').textContent),
+    noticeOn: document.getElementById('nynotice').classList.contains('on'),
+  }))()`);
+  expectThat("the top bar names the waiting reason and the time it goes on", waiting.tots.includes('Paused until') && waiting.tots.includes('account limit'), waiting.tots);
+  expectThat("the project's tab shows the same waiting state", waiting.tab.includes('Paused'), waiting.tab);
+  expect("a waiting run is not counted as a need", baseline, waiting.nyc);
+  expect("a waiting run shows no arrival notice", false, waiting.noticeOn);
+  await cdp.evalExpr("document.getElementById('bover').click()");
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "Overview opening" });
+  const overviewWaiting = await cdp.evalExpr(
+    "[...document.querySelectorAll('#ovcards .ovcard')].some((card) => card.textContent.includes('Paused until'))",
+  );
+  expect("the project's Overview card shows the same waiting state", true, overviewWaiting);
+  await screenshot("waiting");
+  await cdp.evalExpr("document.getElementById('bover').click()");
+
+  if (width === 390) {
+    const geo = await cdp.evalExpr(`(() => {
+      const acts = document.getElementById('acts').getBoundingClientRect();
+      const totsEl = document.querySelector('#tots i');
+      return {
+        actsRight: Math.round(acts.right),
+        innerWidth,
+        clipped: totsEl ? totsEl.scrollWidth > totsEl.clientWidth + 1 : false,
+        title: totsEl ? totsEl.getAttribute('title') : null,
+      };
+    })()`);
+    expectThat("the needs/overview/all-tickets buttons stay inside the viewport", geo.actsRight <= geo.innerWidth + 1, `#acts right edge ${geo.actsRight} vs viewport ${geo.innerWidth}`);
+    expectThat("the clipped waiting text carries its full text in a title attribute", !geo.clipped || !!geo.title, "text is clipped but has no title");
+  }
+
+  await setRun({ waiting: null, lock: process.pid });
+  await waitFor(() => cdp.evalExpr("!(document.getElementById('tots').textContent || '').includes('Paused until')"), {
+    timeoutMs: 20000,
+    label: "the waiting state clearing once a run goes active",
+  });
+  await screenshot("building");
+
+  await setRun({ lock: 0, appendLog: `${new Date().toISOString()} run: 2 blocked, the waits are used up` });
+  const wantStopped = baseline + 1;
+  await waitFor(
+    () =>
+      cdp.evalExpr(`(() => {
+        const n = Number(document.getElementById('nyc').textContent);
+        const node = document.getElementById('nynotice');
+        return (n === ${wantStopped} && node.classList.contains('on') && /learn-japanese|Learn-Japanese/i.test(node.textContent));
+      })()`),
+    { timeoutMs: 20000, label: "the need count rising by one and the notice naming the stopped project" },
+  );
+  await cdp.evalExpr("document.getElementById('bneeds').click()");
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 4000, label: "needs panel opening" });
+  const card = await cdp.evalExpr(
+    "(document.querySelector('#nyl [data-stopped]') || {}).textContent || ''",
+  );
+  expectThat("the stopped-run card names the reason it ended", card.includes('blocked'), card);
+  expectThat("the stopped-run card names how many tickets wait", /ticket/.test(card), card);
+  expectThat("the stopped-run card names the command that starts a run", /orchestrator\.mjs run|run-tickets/.test(card), card);
+  await screenshot("stopped");
+
+  await setRun({ lock: process.pid });
+  await waitFor(() => cdp.evalExpr(`Number(document.getElementById('nyc').textContent) === ${baseline}`), {
+    timeoutMs: 20000,
+    label: "the stopped-run need going away once a run is active again",
+  });
+}
+
 async function ticket({ cdp, screenshot }) {
   await waitLoaded(cdp);
   await waitFor(() => cdp.evalExpr("document.querySelectorAll('.tl.card[data-key]').length >= 1"), {
@@ -434,6 +517,7 @@ export const FLOWS = {
   overview,
   ticket,
   idea,
+  "run-state": runState,
 };
 
 export const WIDTHS = [1440, 1100, 390];

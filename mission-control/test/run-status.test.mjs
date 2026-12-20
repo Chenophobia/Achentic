@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { loadPage } from "./support/dom.mjs";
+
+function app(name, title, run) {
+  return { name, title, now: [], run, days: [], today: { usd: 0, runs: 0 }, week: { usd: 0, runs: 0 }, total: { usd: 0, runs: 0 } };
+}
+
+const waitingRun = (reason, until) => ({ state: "waiting", reason, since: "2026-01-01T00:00:00.000Z", until });
+const stoppedRun = (ready, endedAt, endedReason) => ({ state: "stopped", ready, endedAt, endedReason, command: "node orchestrator/orchestrator.mjs run --all --repo /work/demo" });
+const clockLike = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const childHtml = (node) => (node.children ?? []).map((child) => child.innerHTML ?? "").join("");
+
+test("the top bar reads a daily cap pause and an account limit pause in their own words", () => {
+  const { sandbox, S } = loadPage();
+  S.tickets = [];
+  S.apps = [app("demo", "demo", waitingRun("daily cap", "2026-01-02T00:00:00.000Z"))];
+  assert.match(sandbox.totsHtml({}), new RegExp(`Daily cap reached, goes on at ${clockLike("2026-01-02T00:00:00.000Z")}`));
+
+  S.apps = [app("demo", "demo", waitingRun("account limit", "2026-01-01T01:31:00.000Z"))];
+  assert.match(sandbox.totsHtml({}), new RegExp(`Paused until ${clockLike("2026-01-01T01:31:00.000Z")}, account limit`));
+});
+
+test("metaOf shows a paused ticket's continue time, not Queued", () => {
+  const { sandbox } = loadPage();
+  const t = { status: "paused", resumesAt: "2026-01-01T01:31:00.000Z" };
+  assert.equal(sandbox.metaOf(t), `Continues ${clockLike("2026-01-01T01:31:00.000Z")}`);
+});
+
+test("ticketTip reads a paused ticket as Paused, with its reason and continue time, not Queued", () => {
+  const { sandbox } = loadPage();
+  const t = { app: "demo", id: "A-1", title: "Thing", status: "paused", phase: 2, resumesAt: "2026-01-01T01:31:00.000Z", reason: "Claude usage limit reached" };
+  const html = sandbox.ticketTip(t);
+  assert.match(html, /Paused/);
+  assert.doesNotMatch(html, /Queued/);
+  assert.match(html, new RegExp(`Continues ${clockLike("2026-01-01T01:31:00.000Z")} · Claude usage limit reached`));
+});
+
+test("a paused ticket still renders a card in its phase chamber", () => {
+  const { sandbox, S } = loadPage();
+  const nodes = {};
+  sandbox.document.querySelector = (selector) => (nodes[selector] ??= sandbox.document.createElement());
+  S.loaded = true;
+  S.apps = [app("demo", "demo")];
+  S.tickets = [{ app: "demo", id: "A-1", title: "Thing", status: "paused", phase: 2, resumesAt: "2026-01-01T01:31:00.000Z" }];
+  sandbox.renderChambers();
+  assert.match(childHtml(nodes["#chb2"]), /A-1/, "the paused ticket's card is not silently dropped from its chamber");
+});
+
+test("needs() carries one entry per project whose run stopped with work left, filtered by the chosen project", () => {
+  const { sandbox, S } = loadPage();
+  S.loaded = true;
+  S.apps = [app("demo", "demo", stoppedRun(2, "2026-01-01T23:26:00.000Z", "daily cap of 3 reached, the waits are used up")), app("other", "other", { state: "idle" })];
+  S.tickets = [];
+  S.watch = {};
+  const all = sandbox.needs();
+  assert.equal(all.filter((x) => x.k === "stopped").length, 1);
+  assert.equal(all.find((x) => x.k === "stopped").app, "demo");
+
+  S.app = "other";
+  assert.equal(sandbox.needs().filter((x) => x.k === "stopped").length, 0, "with one project chosen, another project's stopped run does not show");
+});
+
+test("needsCountFor counts a project's own stopped run alongside its review/blocked tickets", () => {
+  const { sandbox, S } = loadPage();
+  S.apps = [app("demo", "demo", stoppedRun(1, "2026-01-01T23:26:00.000Z", "skipped"))];
+  S.tickets = [{ app: "demo", id: "A-1", status: "blocked" }];
+  S.watch = {};
+  assert.equal(sandbox.needsCountFor("demo"), 2);
+});
+
+test("the top bar's working count is replaced by the waiting phrase, and falls back once the run goes on", () => {
+  const { sandbox, S } = loadPage();
+  S.apps = [app("demo", "demo", waitingRun("account limit", "2026-01-01T01:31:00.000Z"))];
+  S.tickets = [];
+  let html = sandbox.totsHtml({});
+  const phrase = `Paused until ${clockLike("2026-01-01T01:31:00.000Z")}, account limit`;
+  assert.match(html, new RegExp(`title="${phrase}"`));
+  assert.match(html, new RegExp(`>${phrase}<`));
+
+  S.apps[0].run = { state: "building" };
+  html = sandbox.totsHtml({});
+  assert.doesNotMatch(html, /Paused until/);
+  assert.match(html, /0 tickets running/);
+});
+
+test("a waiting project's tab carries the same state, a building or idle one does not", () => {
+  const { sandbox, S } = loadPage();
+  const captured = {};
+  const base = sandbox.document.querySelector;
+  sandbox.document.querySelector = (selector) => (selector === "#tabsin" ? (captured.node ??= {}) : base(selector));
+  S.loaded = true;
+  S.apps = [app("demo", "demo", waitingRun("account limit", "2026-01-01T01:31:00.000Z")), app("other", "other", { state: "building" })];
+  sandbox.renderTabs();
+  assert.match(captured.node.innerHTML, /data-app="demo"[^]*?>Paused</);
+  assert.doesNotMatch(captured.node.innerHTML.split('data-app="other"')[1], /Paused/);
+});
+
+test("with All chosen, every waiting project's phrase shows; with one chosen, only its own", () => {
+  const { sandbox, S } = loadPage();
+  S.apps = [app("alpha", "Alpha", waitingRun("daily cap", "2026-01-02T00:00:00.000Z")), app("beta", "Beta", waitingRun("account limit", "2026-01-01T01:31:00.000Z"))];
+  S.tickets = [];
+  S.app = "";
+  let html = sandbox.totsHtml({});
+  assert.match(html, /Alpha/);
+  assert.match(html, /Beta/);
+
+  S.app = "beta";
+  html = sandbox.totsHtml({});
+  assert.doesNotMatch(html, /Alpha/);
+  assert.match(html, /Paused until/);
+});

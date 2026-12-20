@@ -102,6 +102,13 @@ async function runOne(slug, width) {
         await fn(state);
         await writeFile(file, JSON.stringify(state));
       },
+      setRun: async ({ waiting, appendLog, lock } = {}) => {
+        const dir = join(home, "learn-japanese");
+        if (waiting === null) await rm(join(dir, "waiting.json"), { force: true });
+        else if (waiting) await writeFile(join(dir, "waiting.json"), JSON.stringify(waiting));
+        if (appendLog !== undefined) await appendFile(join(dir, "orchestrator.log"), `${appendLog}\n`);
+        if (lock !== undefined) await writeFile(join(lockDir, "pid"), String(lock));
+      },
       renumberIdea: async (appName, realId) => {
         const inboxDir = join(home, appName, "inbox");
         const [name] = await readdir(inboxDir);

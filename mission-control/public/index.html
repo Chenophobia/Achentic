@@ -25,7 +25,7 @@ a{color:var(--gold2)}
 #totn{font-size:44px;font-weight:300;line-height:1;letter-spacing:-.02em}
 #total span{font-size:11px;color:var(--dim);line-height:1.45;white-space:nowrap}
 #total span b{display:block;font-size:16px;font-weight:600;color:var(--txt)}
-#tots i{font-style:normal;display:block}
+#tots i{font-style:normal;display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #census{flex:1;display:flex;min-width:0;align-items:stretch}
 .cell{flex:1;min-width:0;padding:11px 0 0 10px;text-align:left;position:relative;transition:opacity .2s,background .2s;display:flex;flex-direction:column;align-items:flex-start}
 .cell:hover,.cell.pin{background:rgba(255,226,160,.05)}
@@ -78,6 +78,7 @@ a{color:var(--gold2)}
 .ny .t{font-size:13px;font-weight:600;line-height:1.35;margin:4px 0 2px;overflow-wrap:anywhere}
 .ny .r{font-size:11px;color:var(--mute);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ny .b{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
+.ny .b code{font:11px ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--mute);word-break:break-all}
 .ny .pend{font-size:11px;color:var(--gold2);margin-top:8px}
 .ny .mm{display:flex;flex-wrap:wrap;gap:0 4px;margin:6px 0 0 -6px;padding-top:6px;border-top:1px solid var(--line)}
 .nyempty{color:var(--dim);padding:20px 0}
@@ -116,6 +117,7 @@ a{color:var(--gold2)}
 .tg{margin-left:auto;font-size:11px;font-weight:700;line-height:17px;padding:0 6px;border-radius:9px;white-space:nowrap;flex:none}
 .tg.need{background:var(--amber);color:#201400}
 .tg.blk{background:var(--red);color:#fff}
+.tg.wait{background:var(--gold);color:#201400}
 .m .tg{margin-left:0}
 .tl.k-raw{opacity:.6;background:rgba(27,23,17,.6)}
 .tl.k-ready{border-color:rgba(255,176,32,.55)}
@@ -315,8 +317,8 @@ body.needs #nypanel{display:block}
 .toast{background:var(--gold2);color:#1a1205;font-weight:600;padding:8px 14px;border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.6);max-width:80vw}
 .toast.bad{background:#ffb3a8}
 
-@media (max-width:1250px){:root{--det:368px}#top .in{padding:0 14px}#brand{width:106px}#brand b{font-size:11px;letter-spacing:.1em}#total{padding-right:14px;gap:8px}#totn{font-size:34px}#total span b{font-size:13px}#tots i+i{display:none}.cell{padding-left:6px}.cell .nm{font-size:10.5px;letter-spacing:-.02em}#acts{padding-left:8px;gap:6px}#acts .btn{padding:0 9px}#bleg{padding:0}#status .in>span{padding-right:18px}}
-@media (max-width:820px){html,body{overflow:auto;height:auto}#top{position:sticky;height:auto}#top .in{flex-wrap:wrap;padding:8px 12px;gap:6px 0}#census{flex-basis:100%;order:5;overflow-x:auto}.cell{min-width:64px;padding-bottom:6px}#acts{margin-left:auto}#tabs{position:sticky}#tabs .in{padding:6px 12px}#frame{position:static;width:auto;flex-direction:column}#stage{flex:none;height:620px;overflow-x:auto}#cols,#cav,#fx{width:900px}#cols{right:auto}#detail{position:fixed;inset:0;width:auto;z-index:35}#status{position:sticky}#status .in{overflow-x:auto}#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));z-index:16}#banner{position:sticky}}
+@media (max-width:1250px){:root{--det:368px}#top .in{padding:0 14px}#brand{width:106px}#brand b{font-size:11px;letter-spacing:.1em}#total{padding-right:14px;gap:8px}#totn{font-size:34px}#total span b{font-size:13px}#tots i+i{display:none}#tots i{max-width:130px}.cell{padding-left:6px}.cell .nm{font-size:10.5px;letter-spacing:-.02em}#acts{padding-left:8px;gap:6px}#acts .btn{padding:0 9px}#bleg{padding:0}#status .in>span{padding-right:18px}}
+@media (max-width:820px){html,body{overflow:auto;height:auto}#top{position:sticky;height:auto}#top .in{flex-wrap:wrap;padding:8px 12px;gap:6px 0}#census{flex-basis:100%;order:5;overflow-x:auto}#tots i{max-width:120px}.cell{min-width:64px;padding-bottom:6px}#acts{margin-left:auto}#tabs{position:sticky}#tabs .in{padding:6px 12px}#frame{position:static;width:auto;flex-direction:column}#stage{flex:none;height:620px;overflow-x:auto}#cols,#cav,#fx{width:900px}#cols{right:auto}#detail{position:fixed;inset:0;width:auto;z-index:35}#status{position:sticky}#status .in{overflow-x:auto}#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));z-index:16}#banner{position:sticky}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -368,9 +370,9 @@ body.needs #nypanel{display:block}
 'use strict';
 const $ = (selector) => document.querySelector(selector);
 const PH = ['Plan', 'Design', 'Build', 'Test', 'Deploy', 'Done'];
-const WORDS = { waiting: 'Idea', queued: 'Queued', building: 'In progress', review: 'Ready to merge', blocked: 'Blocked', merged: 'Merged', done: 'Done earlier', rejected: 'Rejected' };
+const WORDS = { waiting: 'Idea', queued: 'Queued', paused: 'Paused', building: 'In progress', review: 'Ready to merge', blocked: 'Blocked', merged: 'Merged', done: 'Done earlier', rejected: 'Rejected' };
 const CHOSEN = { merge: 'Merge', retry: 'Send back', reject: 'Reject' };
-const ORDER = { review: 0, blocked: 1, building: 2, queued: 3, waiting: 4, merged: 5, done: 6, rejected: 7 };
+const ORDER = { review: 0, blocked: 1, paused: 2, building: 3, queued: 4, waiting: 5, merged: 6, done: 7, rejected: 8 };
 const RC = { dev: '#5a90ff', research: '#3fd4ff', design: '#ff7ac8', frontend: '#54e38e', backend: '#a78bff', qa: '#c3ee3a', review: '#f1f4fb', docs: '#ffb454', gates: '#e25cff', logistics: '#93a4bd', sensors: '#1fd6b6' };
 const TAU = Math.PI * 2;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -383,6 +385,17 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '');
 const when = (iso) => (iso ? `${day(iso)} ${clock(iso)}` : '');
+const waitPhrase = (run) => (run.reason === 'daily cap' ? `Daily cap reached, goes on at ${clock(run.until)}` : `Paused until ${clock(run.until)}, ${run.reason}`);
+function totsHtml(wf) {
+  const waiting = shownApps().filter((app) => app.run?.state === 'waiting');
+  if (waiting.length) {
+    const text = waiting.map((app) => `${many() ? `${titleFor(app.name)}: ` : ''}${waitPhrase(app.run)}`).join(' · ');
+    return `<i title="${esc(text)}">${esc(text)}</i>`;
+  }
+  const running = S.tickets.filter((t) => t.status === 'building').length;
+  const hand = wf.byHand?.working > 0 ? `<i>${wf.byHand.working} by hand on ${esc(wf.byHand.machines.map((machine) => machine.name).join(', '))}</i>` : '';
+  return `<i>${plural(running, 'ticket')} running</i>${hand}`;
+}
 const keyOf = (t) => `${t.app}/${t.id}`;
 const label = (t) => t.forecastId ?? t.id;
 const kind = (t) => (t.status === 'blocked' ? 'blocked' : t.status === 'review' ? 'ready' : t.status === 'building' ? 'work' : 'raw');
@@ -487,13 +500,15 @@ function newErrors() {
 function needs() {
   const list = visible().filter((t) => t.status === 'review' || t.status === 'blocked').map((t) => ({ k: t.status === 'review' ? 'ready' : 'blk', t, at: t.updatedAt ?? '' }));
   for (const { app, bug } of newErrors()) list.push({ k: 'err', app, bug, at: bug.firstSeen ?? bug.lastSeen ?? '' });
+  for (const app of shownApps().filter((one) => one.run?.state === 'stopped')) list.push({ k: 'stopped', app: app.name, run: app.run, at: app.run.endedAt ?? '' });
   return list.sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
-const needKey = (x) => (x.k === 'err' ? `err:${x.app}:${x.bug.id}` : keyOf(x.t));
+const needKey = (x) => (x.k === 'err' ? `err:${x.app}:${x.bug.id}` : x.k === 'stopped' ? `stopped:${x.app}` : keyOf(x.t));
 function needsCountFor(appName) {
   const tickets = S.tickets.filter((t) => t.app === appName && (t.status === 'review' || t.status === 'blocked')).length;
   const errs = (S.watch[appName]?.bugs ?? []).filter((bug) => bug.source === 'errors' && bug.status === 'unresolved' && bug.tickets.length === 0).length;
-  return tickets + errs;
+  const stopped = S.apps.find((app) => app.name === appName)?.run?.state === 'stopped' ? 1 : 0;
+  return tickets + errs + stopped;
 }
 function roleKeys(role) {
   return new Set((S.wf?.roles.find((one) => one.id === role)?.tickets ?? []).map(keyOf));
@@ -611,6 +626,7 @@ function crewMarks(t) {
 function metaOf(t) {
   if (t.status === 'waiting') return t.waitsFor?.length ? `Waiting for ${t.waitsFor.join(', ')}` : 'Idea, not yet a ticket';
   if (t.status === 'queued') return t.waitsFor?.length ? `Waiting for ${t.waitsFor.join(', ')}` : 'Queued';
+  if (t.status === 'paused') return `Continues ${clock(t.resumesAt)}`;
   const cost = t.cost > 0 ? usd(t.cost) : '';
   const started = t.status === 'building' ? nowOf(t)?.since : undefined;
   const time = started ? fmtT((Date.now() - Date.parse(started)) / 1000) : t.updatedAt ? since(t.updatedAt) : '';
@@ -648,7 +664,7 @@ function renderChambers() {
   const role = S.pin || S.hoverRole || null, dimKeys = role ? roleKeys(role) : null;
   const list = visible();
   for (let p = 0; p < 5; p++) {
-    const here = list.filter((t) => t.phase === p && ['building', 'review', 'blocked', 'queued', 'waiting'].includes(t.status)).sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.number ?? 1e9) - (b.number ?? 1e9));
+    const here = list.filter((t) => t.phase === p && ['building', 'review', 'blocked', 'paused', 'queued', 'waiting'].includes(t.status)).sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.number ?? 1e9) - (b.number ?? 1e9));
     sync($(`#chb${p}`), here.map((t) => cardItem(t, dimKeys)));
     const head = $(`#phd${p}`); setH(head, `${PH[p]}<b class="num">${here.length}</b>`); head.classList.toggle('z', !here.length);
   }
@@ -698,9 +714,7 @@ function renderCensus() {
     html: `<span class="row">${glyph(one.id, 14)}<span class="w num${one.working ? '' : ' zero'}">${one.working}</span></span><span class="nm">${esc(one.name === 'Development' ? 'Dev' : one.name)}</span>`,
   })));
   $('#totn').textContent = wf.total;
-  const running = S.tickets.filter((t) => t.status === 'building').length;
-  const hand = wf.byHand?.working > 0 ? `<i>${wf.byHand.working} by hand on ${esc(wf.byHand.machines.map((machine) => machine.name).join(', '))}</i>` : '';
-  setH($('#tots'), `<i>${plural(running, 'ticket')} running</i>${hand}`);
+  setH($('#tots'), totsHtml(wf));
   setH($('#legroles'), wf.roles.map((one) => `<span>${glyph(one.id, 13)}${esc(one.name)}</span>`).join(''));
 }
 
@@ -713,6 +727,10 @@ function renderRail(fromWatch) {
     if (x.k === 'err') {
       const key = `err:${x.app}:${x.bug.id}`, open = S.more === key;
       return { k: key, cls: 'ny', attrs: { 'data-err': '1' }, html: `<div class="k">New error<span class="num">${esc(x.bug.lastSeen ? since(x.bug.lastSeen) : '')}</span></div><div class="t">${esc(x.bug.title)}</div><div class="r">${Number.isFinite(x.bug.count) ? `${plural(x.bug.count, 'event')} on ` : ''}${esc(titleFor(x.app))} · no ticket yet</div><div class="b"><button class="btn sm gold" data-act="monitoring">Open monitoring</button>${x.bug.link ? `<button class="lnk" data-more="${esc(key)}">${open ? 'Less' : 'More'}</button>` : ''}</div>${open && x.bug.link ? `<div class="mm"><a class="lnk" href="${esc(x.bug.link)}" target="_blank" rel="noopener noreferrer">Open in GlitchTip</a></div>` : ''}` };
+    }
+    if (x.k === 'stopped') {
+      const key = `stopped:${x.app}`;
+      return { k: key, cls: 'ny blk', attrs: { 'data-stopped': '1' }, html: `<div class="k">Run stopped<span class="num">${x.run.endedAt ? esc(since(x.run.endedAt)) : ''}</span></div><div class="t">${esc(titleFor(x.app))}</div><div class="r">${esc(x.run.endedReason ?? 'No reason recorded')} · ${plural(x.run.ready, 'ticket')} waiting</div><div class="b"><code>${esc(x.run.command ?? '')}</code></div>` };
     }
     const t = x.t, key = keyOf(t), open = S.more === key, hl = S.hover === key || S.sel === key ? ' hl' : '';
     const right = [many() ? titleFor(t.app) : '', t.updatedAt ? ago(t.updatedAt) : ''].filter(Boolean).join(' · ');
@@ -807,7 +825,7 @@ function overviewCard(app) {
   const appTix = S.tickets.filter((t) => t.app === app.name && t.status !== 'rejected');
   const perPhase = PH.map((_, i) => appTix.filter((t) => t.phase === i).length);
   const phaseBar = `<div class="phbar" role="img" aria-label="Tickets by phase">${PH.map((name, i) => perPhase[i] ? `<span class="seg p${i}" style="flex:${perPhase[i]}" title="${esc(`${name}: ${perPhase[i]}`)}"></span>` : '').join('') || '<span class="seg p0" style="flex:1" title="No tickets"></span>'}</div>`;
-  const tickets = `${phaseBar}<div class="ovnums"><span class="num">${app.now.length} running</span><span class="num need">${needsCountFor(app.name)} need you</span></div>`;
+  const tickets = `${phaseBar}<div class="ovnums"><span class="num">${app.now.length} running</span><span class="num need">${needsCountFor(app.name)} need you</span></div>${app.run?.state === 'waiting' ? `<p>${esc(waitPhrase(app.run))}</p>` : ''}`;
   let errors = '';
   if (report) {
     const openCount = report.bugs.filter((b) => b.open).length;
@@ -836,7 +854,7 @@ function renderBooks() {
   const list = [...visible()].sort((a, b) => ORDER[a.status] - ORDER[b.status] || String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
   const rows = list.map((t) => {
     const all = t.status === 'merged' || t.status === 'done', roles = working(t);
-    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt">${esc(t.title)}</td><td>${esc(titleFor(t.app))}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
+    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt">${esc(t.title)}</td><td>${esc(titleFor(t.app))}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.status === 'paused' ? ` <span class="sub">continues ${esc(clock(t.resumesAt))}</span>` : ''}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
   }).join('');
   setH($('#books'), `<h3>All tickets <span class="lab" style="margin-left:8px">${list.length}${S.app ? ` in ${esc(titleFor(S.app))}` : ' in all projects'} · needs-you first, then in progress, queued, merged, done, rejected</span></h3>${list.length ? `<table><tr><th>Ticket</th><th>Title</th><th>Project</th><th>Phase</th><th>Status</th><th class="n">Tries</th><th class="n">Updated</th><th class="n">Cost</th><th>Crew now</th></tr>${rows}</table>` : '<p style="color:var(--mute)">No tickets yet.</p>'}`);
 }
@@ -910,7 +928,7 @@ function renderDetail() {
   panel.classList.toggle('calls', call);
   setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(titleFor(d.app))}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
   const verdictText = t.phases.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
-  setH($('#dverd'), !call ? '' : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}</div>`);
+  setH($('#dverd'), !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, continues ${esc(clock(t.resumesAt))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : '') : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}</div>`);
   setH($('#dacts'), `<button class="btn gold" data-act="merge" ${call ? '' : 'disabled title="Only a ticket that is ready to merge or blocked waits for your decision"'}>${blocked ? 'Merge anyway' : 'Merge'}</button><button class="btn" data-act="retry" ${call ? '' : 'disabled'}>Send back</button><button class="btn" data-act="reject" ${call ? '' : 'disabled'}>Reject</button><button class="btn" data-act="preview" ${call && preview?.configured ? '' : `disabled title="${call ? 'No live preview is set up for this project' : 'A preview can be started when the ticket waits for your decision'}"`}>${preview?.showing === t.id ? 'Restart preview' : 'Preview'}</button>`);
   setH($('#dchosen'), t.decision ? `You chose <b>${esc((CHOSEN[t.decision.action] ?? t.decision.action).toLowerCase())}</b> at ${esc(clock(t.decision.at))}.${t.decision.note ? ` Note: ${esc(t.decision.note)}` : ''} The orchestrator carries it out when it is not busy. You can change your mind until then.` : '');
   let prev = '';
@@ -1002,7 +1020,7 @@ function renderTabs() {
   $('#tabs').style.display = show ? '' : 'none';
   if (!show) return setH($('#tabsin'), '');
   const sorted = [...S.apps].sort((a, b) => a.name.localeCompare(b.name));
-  const html = `<button class="tab${S.app === '' ? ' cur' : ''}" data-app="" aria-current="${S.app === ''}">All</button>${sorted.map((app) => `<button class="tab${S.app === app.name ? ' cur' : ''}" data-app="${esc(app.name)}" aria-current="${S.app === app.name}"><i class="dot ${appDot(app.name)}"></i>${esc(app.title ?? app.name)}${app.now.length ? `<b class="num">${app.now.length}</b>` : ''}${needsCountFor(app.name) ? `<b class="num need">${needsCountFor(app.name)}</b>` : ''}</button>`).join('')}`;
+  const html = `<button class="tab${S.app === '' ? ' cur' : ''}" data-app="" aria-current="${S.app === ''}">All</button>${sorted.map((app) => `<button class="tab${S.app === app.name ? ' cur' : ''}" data-app="${esc(app.name)}" aria-current="${S.app === app.name}"><i class="dot ${appDot(app.name)}"></i>${esc(app.title ?? app.name)}${app.run?.state === 'waiting' ? `<span class="tg wait" title="${esc(waitPhrase(app.run))}">Paused</span>` : ''}${app.now.length ? `<b class="num">${app.now.length}</b>` : ''}${needsCountFor(app.name) ? `<b class="num need">${needsCountFor(app.name)}</b>` : ''}</button>`).join('')}`;
   setH($('#tabsin'), html);
 }
 function renderAll() {
@@ -1055,7 +1073,7 @@ function ticketTip(t) {
   for (const role of working(t)) counts[role] = (counts[role] ?? 0) + 1;
   const head = `<b>${esc(label(t))}</b> ${esc(t.title)}`;
   if (t.status === 'merged') return `${head}<div class="tr">Merged${t.updatedAt ? ` · ${esc(when(t.updatedAt))}` : ''}${t.cost > 0 ? ` · ${usd(t.cost)}` : ''}${many() ? ` · ${esc(titleFor(t.app))}` : ''}</div>`;
-  return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? titleFor(t.app) : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
+  return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? titleFor(t.app) : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${t.status === 'paused' ? `<div class="tr">Continues ${esc(clock(t.resumesAt))}${t.reason ? ` · ${esc(t.reason)}` : ''}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
 }
 
 function positionNeeds() {
@@ -1071,7 +1089,7 @@ function setNeeds(on) {
 }
 function showNeedsNotice(fresh) {
   const node = $('#nynotice');
-  node.textContent = fresh.map((x) => (x.k === 'err' ? `${x.bug.title} (new error)` : x.k === 'ready' ? `${label(x.t)} ready to merge` : `${label(x.t)} blocked`)).join(' · ');
+  node.textContent = fresh.map((x) => (x.k === 'err' ? `${x.bug.title} (new error)` : x.k === 'stopped' ? `${titleFor(x.app)} run stopped` : x.k === 'ready' ? `${label(x.t)} ready to merge` : `${label(x.t)} blocked`)).join(' · ');
   node.classList.add('on');
   const rect = $('#bneeds').getBoundingClientRect();
   node.style.left = `${Math.round(clamp(rect.left, 8, innerWidth - node.offsetWidth - 8))}px`;
