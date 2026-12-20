@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beat } from "./lib/heartbeat.mjs";
-import { held, queue, runAll, runOnce } from "./lib/pipeline.mjs";
+import { held, inboxIdeas, queue, runAll, runOnce } from "./lib/pipeline.mjs";
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
 import { review } from "./lib/review.mjs";
@@ -81,6 +81,7 @@ function status(config, state) {
   console.log(`started today: ${state.startedToday()} of ${config.dailyCap}`);
   console.log(`ready: ${queue(config, state).join(", ") || "none"}`);
   console.log(`at a time: ${config.parallel}`);
+  for (const idea of inboxIdeas(config, state)) console.log(`${idea.id}: idea — ${idea.title}`);
   for (const entry of held(config, state)) console.log(`${entry.id}: waiting for ${entry.on.join(", ")} to be merged`);
   for (const [id, entry] of Object.entries(state.tickets)) {
     const detail = entry.reason ? entry.reason.split("\n")[0] : (entry.verdict ?? "");

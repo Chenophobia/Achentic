@@ -1,13 +1,16 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { dependsOn, isJudged, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
+import { dependsOn, forecastIds, isJudged, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
 import { pending } from "../../orchestrator/lib/decisions.mjs";
+import { queue } from "../../orchestrator/lib/pipeline.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
 import { previewFor } from "./preview.mjs";
-import { crewOf, stageOf } from "./crew.mjs";
-import { activity, liveAction, liveSession } from "./transcript.mjs";
+import { crewOf, liveRole, stageOf } from "./crew.mjs";
+import { activity, liveAction, liveSession, sessionSteps, short } from "./transcript.mjs";
+
+const ROLE_WHO = { builder: "builder", verifier: "verifier", "docs-writer": "documentation writer" };
 
 const DAY = 864e5;
 const TESTING = /branch checks passed|gates|browser drive|documenting|documentation|verifier|verdict/;
@@ -88,12 +91,28 @@ function ticketFiles(repo) {
   return found;
 }
 
-function inbox(dir) {
-  const folder = join(dir, "inbox");
+function inbox(app) {
+  const folder = join(app.dir, "inbox");
   if (!existsSync(folder)) return [];
-  return readdirSync(folder).filter((name) => name.endsWith(".md")).sort().map((name) => {
+  const names = readdirSync(folder).filter((name) => name.endsWith(".md")).sort();
+  const forecasts = forecastIds(app.repo, names.length);
+  return names.map((name, index) => {
+    const id = basename(name, ".md");
     const text = read(join(folder, name));
-    return { id: basename(name, ".md"), number: undefined, title: titleOf(text, name), status: "waiting", phase: 0, text, cost: 0, attempts: 0, updatedAt: undefined };
+    const forecastId = forecasts[index];
+    return {
+      id,
+      number: ticketNumber(forecastId),
+      forecastId,
+      title: titleOf(text, name),
+      status: "waiting",
+      phase: 0,
+      text,
+      cost: 0,
+      attempts: 0,
+      updatedAt: undefined,
+      waitsFor: dependsOn(text).filter((other) => other !== id && !isJudged(app.repo, other)),
+    };
   });
 }
 
@@ -123,6 +142,7 @@ function statusOf(app, id, entry, place, running) {
   if (entry?.status === "rejected" || place === "rejected") return "rejected";
   if (entry?.status === "review") return "review";
   if (entry?.status === "blocked") return "blocked";
+  if (entry?.status === "resume") return "paused";
   if (place === "ready") return "queued";
   return "done";
 }
@@ -204,6 +224,7 @@ export function tickets(app, claudeHome) {
       phase: phaseOf(app, id, status, said),
       verdict: entry?.verdict,
       reason: entry?.reason?.split("\n")[0],
+      resumesAt: entry?.notBefore,
       branch: entry?.branch,
       attempts: Math.max(0, ...mine.map((run) => run.attempt ?? 0)),
       cost: mine.reduce((total, run) => total + (run.costUsd ?? 0), 0),
@@ -213,7 +234,7 @@ export function tickets(app, claudeHome) {
       waitsFor: status === "queued" ? dependsOn(read(files[id].file)).filter((other) => other !== id && !isJudged(app.repo, other)) : [],
     };
   });
-  return [...inbox(app.dir), ...list];
+  return [...inbox(app), ...list];
 }
 
 function origin(text) {
@@ -240,7 +261,7 @@ function usedSkills(runs) {
 }
 
 export async function ticket(app, claudeHome, id) {
-  const waiting = inbox(app.dir).find((item) => item.id === id);
+  const waiting = inbox(app).find((item) => item.id === id);
   if (waiting) return { ...waiting, timeline: [], phases: { Plan: { text: waiting.text, origin: "You, in mission control" } }, skills: skillsByPhase([]) };
   const summary = tickets(app).find((item) => item.id === id);
   if (summary === undefined) return undefined;
@@ -310,6 +331,45 @@ export function costPerDay(runs, days = 7, now = Date.now()) {
   return buckets.map((slot) => ({ date: slot.date, usd: slot.usd, runs: slot.runs }));
 }
 
+function orchestratorSteps(said) {
+  return said.map((line) => ({ at: line.at, who: "orchestrator", text: short(line.text, 160) }));
+}
+
+function withNotFound(steps) {
+  return [...steps, { at: new Date().toISOString(), who: "orchestrator", text: "This agent's own record was not found on this machine." }];
+}
+
+function liveMerge(app, claudeHome, id, said) {
+  const base = orchestratorSteps(said);
+  const tree = treeOf(app, id);
+  const live = liveSession(claudeHome, existsSync(tree) ? tree : app.repo);
+  const roleWord = liveRole(stageOf(said));
+  const found = live ? sessionSteps(claudeHome, live.session, ROLE_WHO[roleWord] ?? roleWord) : undefined;
+  const merged = found ? [...base, ...found] : withNotFound(base);
+  return merged.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+
+export function ticketLog(app, claudeHome, id, run, after) {
+  if (tickets(app).find((item) => item.id === id) === undefined) return undefined;
+  const said = mentions(logLines(app.dir), id);
+  const base = orchestratorSteps(said);
+  let steps;
+  if (run) {
+    const [role, attempt] = String(run).split(":");
+    const found = jsonLines(join(app.dir, "runs.jsonl")).filter((item) => item.ticket === id).find((item) => item.role === role && String(item.attempt) === String(attempt));
+    const sessionId = found ? json(join(app.dir, "logs", found.log ?? `${id}-${found.role}-${found.attempt}.json`), {}).session_id : undefined;
+    const runSteps = sessionId ? sessionSteps(claudeHome, sessionId, ROLE_WHO[found.role] ?? found.role) : undefined;
+    steps = runSteps ? [...base, ...runSteps] : withNotFound(base);
+  } else if (tickets(app, claudeHome).find((item) => item.id === id)?.status === "building") {
+    steps = liveMerge(app, claudeHome, id, said);
+  } else {
+    steps = base;
+  }
+  steps = steps.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  if (after) steps = steps.filter((step) => String(step.at) > after);
+  return steps.length > 200 ? steps.slice(-200) : steps;
+}
+
 function now(app, claudeHome, lines, list) {
   return runningTickets(app, lines).map((id) => {
     const said = mentions(lines, id);
@@ -322,8 +382,24 @@ function now(app, claudeHome, lines, list) {
       since: said.findLast((line) => /started/.test(line.text))?.at,
       step: stageOf(said) === "landing" ? LANDING : (said.at(-1)?.text.replace(/^.*?: /, "") ?? "starting"),
       action: liveAction(claudeHome, existsSync(tree) ? tree : app.repo),
+      log: liveMerge(app, claudeHome, id, said).slice(-5),
     };
   });
+}
+
+function workLeft(app) {
+  const state = json(join(app.dir, "state.json"), { tickets: {}, days: {} });
+  return queue({ repo: app.repo }, { tickets: state.tickets, now: () => new Date() }).length;
+}
+
+function runState(app, lines) {
+  if (orchestratorRunning(app)) return { state: "building" };
+  const waiting = json(join(app.dir, "waiting.json"), undefined);
+  if (waiting) return { state: "waiting", reason: waiting.reason, since: waiting.since, until: waiting.until, tickets: waiting.tickets };
+  const ready = workLeft(app);
+  if (ready === 0) return { state: "idle" };
+  const last = lines.findLast((line) => line.text.startsWith("run: "));
+  return { state: "stopped", ready, endedAt: last?.at, endedReason: last?.text.slice("run: ".length) };
 }
 
 export function overview(home, claudeHome) {
@@ -338,6 +414,7 @@ export function overview(home, claudeHome) {
       title: app.title,
       repo: app.repo,
       now: now(app, claudeHome, lines, list),
+      run: runState(app, lines),
       tally,
       today: cost(runs, DAY),
       week: cost(runs, 7 * DAY),

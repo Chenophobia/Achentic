@@ -1,6 +1,6 @@
-// The seven flows mission control's browser check drives. Each is an async
+// The flows mission control's browser check drives. Each is an async
 // function of a ctx the runner in drive.mjs builds per (flow, width):
-//   { cdp, width, appUrl, log, screenshot(label), mutateHome(fn) }
+//   { cdp, width, appUrl, log, screenshot(label), mutateHome(fn), setRun({waiting, appendLog, lock}), appendLiveStep(text) }
 // Flows assert through the pure expect helper so a failure reads as "expected X,
 // found Y". They drive the real UI (clicks, keydowns) and read back DOM/computed
 // state; the only internal names they touch (S.loaded, ticketsLoaded,
@@ -13,6 +13,11 @@
 //   .cur = current), .tl[data-key] (ticket cards, key is `${app}/${id}`),
 //   #chb5 .dgroup/.dnm/.tl.bar/.morebars (the Done chamber), #overview h3 /
 //   #ovcards .ovcard / #ovmachines / #ovactivity, #detail/#dx (ticket panel).
+//   #dlive/#djump (the Live step log + its jump-to-newest button), .steps li
+//   (one step row, in #dlive or in a [data-showlog] run's own .loglist.run),
+//   [data-showlog] (a finished run's Show/Hide log button, keyed role:attempt),
+//   .ovact (one running ticket's row in Overview Activity, with its own
+//   .loglist.mini last-five-steps).
 
 import { sleep, waitFor } from "./lib/cdp.mjs";
 import { FlowFailure, expect, expectThat } from "./lib/expect.mjs";
@@ -317,6 +322,93 @@ async function overview({ cdp, width, screenshot }) {
   await screenshot("closed");
 }
 
+const stoppedNeed = (app) => `needs().some((x) => x.k === 'stopped' && x.app === ${JSON.stringify(app)})`;
+
+async function runState({ cdp, width, setRun, screenshot }) {
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr("ticketsLoaded === true && watchLoaded === true"), {
+    timeoutMs: 15000,
+    label: "mission control's first complete load",
+  });
+
+  const startsStopped = await cdp.evalExpr(stoppedNeed("learn-japanese"));
+  expect("the fixture's learn-japanese starts with ready tickets and no lock held, so a stopped run", true, startsStopped);
+
+  const until = new Date(Date.now() + 5 * 60000).toISOString();
+  await setRun({ waiting: { reason: "account limit", since: new Date().toISOString(), until, tickets: ["LJA-7"] } });
+  await waitFor(() => cdp.evalExpr("(document.getElementById('tots').textContent || '').includes('Paused until')"), {
+    timeoutMs: 20000,
+    label: "the top bar showing the waiting phrase",
+  });
+  const waiting = await cdp.evalExpr(`(() => ({
+    tots: document.getElementById('tots').textContent,
+    tab: (document.querySelector('#tabsin .tab[data-app="learn-japanese"]') || {}).textContent || '',
+    stoppedNeed: ${stoppedNeed("learn-japanese")},
+    noticeOn: document.getElementById('nynotice').classList.contains('on'),
+  }))()`);
+  expectThat("the top bar names the waiting reason and the time it goes on", waiting.tots.includes('Paused until') && waiting.tots.includes('account limit'), waiting.tots);
+  expectThat("the project's tab shows the same waiting state", waiting.tab.includes('Paused'), waiting.tab);
+  expect("a waiting run replaces its own stopped-run need, so it is not counted as a need", false, waiting.stoppedNeed);
+  expect("a waiting run shows no arrival notice", false, waiting.noticeOn);
+  await cdp.evalExpr("document.getElementById('bover').click()");
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "Overview opening" });
+  const overviewWaiting = await cdp.evalExpr(
+    "[...document.querySelectorAll('#ovcards .ovcard')].some((card) => card.textContent.includes('Paused until'))",
+  );
+  expect("the project's Overview card shows the same waiting state", true, overviewWaiting);
+  await screenshot("waiting");
+  await cdp.evalExpr("document.getElementById('bover').click()");
+
+  if (width === 390) {
+    const geo = await cdp.evalExpr(`(() => {
+      const acts = document.getElementById('acts').getBoundingClientRect();
+      const totsEl = document.querySelector('#tots i');
+      return {
+        actsRight: Math.round(acts.right),
+        innerWidth,
+        clipped: totsEl ? totsEl.scrollWidth > totsEl.clientWidth + 1 : false,
+        title: totsEl ? totsEl.getAttribute('title') : null,
+      };
+    })()`);
+    expectThat("the needs/overview/all-tickets buttons stay inside the viewport", geo.actsRight <= geo.innerWidth + 1, `#acts right edge ${geo.actsRight} vs viewport ${geo.innerWidth}`);
+    expectThat("the clipped waiting text carries its full text in a title attribute", !geo.clipped || !!geo.title, "text is clipped but has no title");
+  }
+
+  await setRun({ waiting: null, lock: process.pid });
+  await waitFor(() => cdp.evalExpr("!(document.getElementById('tots').textContent || '').includes('Paused until')"), {
+    timeoutMs: 20000,
+    label: "the waiting state clearing once a run goes active",
+  });
+  const buildingStopped = await cdp.evalExpr(stoppedNeed("learn-japanese"));
+  expect("a building run shows no stopped-run need either", false, buildingStopped);
+  await screenshot("building");
+
+  await setRun({ lock: 0, appendLog: `${new Date().toISOString()} run: 2 blocked, the waits are used up` });
+  await waitFor(
+    () =>
+      cdp.evalExpr(`(() => {
+        const node = document.getElementById('nynotice');
+        return (${stoppedNeed("learn-japanese")} && node.classList.contains('on') && /learn-japanese|Learn-Japanese/i.test(node.textContent));
+      })()`),
+    { timeoutMs: 20000, label: "the stopped-run need reappearing with a notice naming the project" },
+  );
+  await cdp.evalExpr("document.getElementById('bneeds').click()");
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 4000, label: "needs panel opening" });
+  const card = await cdp.evalExpr(
+    "([...document.querySelectorAll('#nyl [data-stopped]')].find((el) => /learn-japanese|Learn-Japanese/i.test(el.textContent)) || {}).textContent || ''",
+  );
+  expectThat("the stopped-run card names the reason it ended", card.includes('blocked'), card);
+  expectThat("the stopped-run card names how many tickets wait", /ticket/.test(card), card);
+  expectThat("the stopped-run card names the command that starts a run", /orchestrator\.mjs run|run-tickets/.test(card), card);
+  await screenshot("stopped");
+
+  await setRun({ lock: process.pid });
+  await waitFor(() => cdp.evalExpr(`!(${stoppedNeed("learn-japanese")})`), {
+    timeoutMs: 20000,
+    label: "the stopped-run need going away once a run is active again",
+  });
+}
+
 async function ticket({ cdp, screenshot }) {
   await waitLoaded(cdp);
   await waitFor(() => cdp.evalExpr("document.querySelectorAll('.tl.card[data-key]').length >= 1"), {
@@ -366,6 +458,219 @@ async function ticket({ cdp, screenshot }) {
   await screenshot("closed");
 }
 
+async function idea({ cdp, renumberIdea, screenshot }) {
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr("S.tickets.some((t) => t.status === 'waiting')"), {
+    timeoutMs: 8000,
+    label: "the idea from the inbox appearing in the ticket list",
+  });
+  const info = await cdp.evalExpr(`(() => {
+    const t = S.tickets.find((x) => x.status === 'waiting');
+    const key = t.app + '/' + t.id;
+    const card = document.querySelector('.tl.card[data-key="' + CSS.escape(key) + '"]');
+    return {
+      app: t.app,
+      forecastId: t.forecastId,
+      waitsFor: t.waitsFor,
+      cardLabel: card ? card.querySelector('.h b').textContent : null,
+      key,
+    };
+  })()`);
+  expectThat(
+    "the idea's forecast id reads like a real ticket id (KEY-number), not literally \"new\"",
+    /^[A-Z][A-Z0-9]*-\d+$/.test(info.forecastId ?? ""),
+    `forecastId was ${JSON.stringify(info.forecastId)}`,
+  );
+  expect("the idea's card shows its forecast id as the label", info.forecastId, info.cardLabel);
+  expectThat(
+    "the idea names what it waits for, from its own Depends on: line",
+    (info.waitsFor ?? []).length > 0,
+    `waitsFor was ${JSON.stringify(info.waitsFor)}`,
+  );
+  await screenshot("forecast-label");
+
+  await cdp.evalExpr(`document.querySelector('.tl.card[data-key="' + CSS.escape(${JSON.stringify(info.key)}) + '"]').click()`);
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+    timeoutMs: 6000,
+    label: "the idea's panel opening",
+  });
+  const opened = await cdp.evalExpr("document.querySelector('#dhead b').textContent");
+  expect("the open panel's heading is the idea's forecast id", info.forecastId, opened);
+  await screenshot("panel-open");
+
+  const realId = info.forecastId;
+  await renumberIdea(info.app, realId);
+  await waitFor(() => cdp.evalExpr(`S.tickets.some((t) => t.id === ${JSON.stringify(realId)})`), {
+    timeoutMs: 8000,
+    label: "the numbered ticket appearing once the orchestrator drains the inbox",
+  });
+  const after = await cdp.evalExpr(`(() => ({
+    sel: S.sel,
+    hasDetail: document.body.classList.contains('has-detail'),
+    heading: document.querySelector('#dhead b')?.textContent ?? null,
+    cardPresent: !!document.querySelector('.tl.card[data-key="' + CSS.escape(${JSON.stringify(info.app)} + '/' + ${JSON.stringify(realId)}) + '"]'),
+  }))()`);
+  expect("the panel stays open, now keyed on the numbered ticket", `${info.app}/${realId}`, after.sel);
+  expect("the panel is still showing (has-detail)", true, after.hasDetail);
+  expect("the open panel's heading after numbering", realId, after.heading);
+  expect("a card exists under the numbered ticket's key", true, after.cardPresent);
+  await screenshot("renumbered");
+}
+
+async function liveLog({ cdp, width, setRun, appendLiveStep, screenshot }) {
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr('!!document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-7"]\')'), {
+    timeoutMs: 8000,
+    label: "LJA-7's card rendering (it is built alongside LJA-9 in the fixture)",
+  });
+
+  // The fixture starts with no lock held (see runState's own "starts with ... no
+  // lock held" check), so nothing reads as "building" until a run holds the lock.
+  await setRun({ lock: process.pid });
+  await waitFor(() => cdp.evalExpr("S.tickets.find((t) => t.app === 'learn-japanese' && t.id === 'LJA-7')?.status === 'building'"), {
+    timeoutMs: 20000,
+    label: "LJA-7 turning building once a run holds the lock",
+  });
+
+  await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-7"]\').click()');
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+    timeoutMs: 6000,
+    label: "LJA-7's panel opening",
+  });
+  await waitFor(() => cdp.evalExpr("document.querySelectorAll('#dlive .steps li').length >= 1"), {
+    timeoutMs: 8000,
+    label: "the Live section filling with LJA-7's own steps",
+  });
+  const first = await cdp.evalExpr(`(() => {
+    const whos = [...document.querySelectorAll('#dlive .steps li .who')].map((el) => el.textContent);
+    return { count: whos.length, whos, liveLabel: (document.querySelector('.lab.live')?.textContent || '').trim() };
+  })()`);
+  expectThat("the Live section shows the lead's own role among its steps", first.whos.includes("builder"), `who values were ${JSON.stringify(first.whos)}`);
+  expectThat(
+    "the Live section shows a helper agent's steps too, by its description",
+    first.whos.includes("Explore how decks are stored"),
+    `who values were ${JSON.stringify(first.whos)}`,
+  );
+  expect("the Live section is labelled", "Live", first.liveLabel);
+  await screenshot("live-open");
+
+  const marker = `verify flow marker ${Date.now()}`;
+  await appendLiveStep(marker);
+  await waitFor(
+    () =>
+      cdp.evalExpr(`(() => {
+        const texts = [...document.querySelectorAll('#dlive .steps li .sb')].map((el) => el.textContent);
+        return texts.some((text) => text.includes(${JSON.stringify(marker)}));
+      })()`),
+    { timeoutMs: 7000, label: "the 3-second poll picking up a step appended after the panel opened" },
+  );
+  const grew = await cdp.evalExpr("document.querySelectorAll('#dlive .steps li').length");
+  expectThat("the step count rose once the poll picked up the new step", grew > first.count, `was ${first.count}, now ${grew}`);
+  await screenshot("live-polled");
+
+  // Scrolling only means something once the list holds more than its fixed
+  // height can show; the fixture alone isn't reliably tall enough for that, so
+  // force real overflow before testing scroll-stick and Jump to newest.
+  for (let index = 0; index < 20; index += 1) await appendLiveStep(`filler step ${index} to force the Live list to overflow`);
+  await waitFor(() => cdp.evalExpr("(() => { const el = document.getElementById('dlive'); return el.scrollHeight > el.clientHeight + 40; })()"), {
+    timeoutMs: 10000,
+    label: "the Live list growing tall enough to actually scroll",
+  });
+
+  await cdp.evalExpr("(() => { const el = document.getElementById('dlive'); el.scrollTop = 0; el.dispatchEvent(new Event('scroll', { bubbles: true })); })()");
+  await waitFor(() => cdp.evalExpr("document.getElementById('djump').hidden === false"), {
+    timeoutMs: 4000,
+    label: "Jump to newest appearing once the Live list is scrolled away from the bottom",
+  });
+  await screenshot("scrolled-up");
+
+  await cdp.evalExpr("document.getElementById('djump').click()");
+  const stuck = await waitFor(
+    () =>
+      cdp.evalExpr(`(() => {
+        const el = document.getElementById('dlive');
+        return document.getElementById('djump').hidden === true && el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+      })()`),
+    { timeoutMs: 4000, label: "Jump to newest returning the list to the bottom and hiding itself" },
+  );
+  expect("Jump to newest works", true, stuck);
+  await screenshot("jumped-back");
+
+  await cdp.evalExpr("document.getElementById('dx').click()");
+  await waitFor(() => cdp.evalExpr('!!document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\')'), {
+    timeoutMs: 6000,
+    label: "LJA-2's card rendering (a finished, non-building ticket)",
+  });
+  await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\').click()');
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-2's panel opening" });
+  const notBuilding = await cdp.evalExpr("document.getElementById('dlive') === null");
+  expect("a finished ticket's panel has no Live section at all", true, notBuilding);
+
+  await waitFor(() => cdp.evalExpr('!!document.querySelector(\'[data-showlog="builder:1"]\')'), {
+    timeoutMs: 8000,
+    label: 'LJA-2\'s builder run offering a "Show log" control',
+  });
+  await cdp.evalExpr('document.querySelector(\'[data-showlog="builder:1"]\').click()');
+  await waitFor(() => cdp.evalExpr('document.querySelectorAll(\'[data-showlog="builder:1"]\').length >= 1 && document.querySelector(\'.loglist.run .steps li\') !== null'), {
+    timeoutMs: 6000,
+    label: "Show log opening the builder run's own steps",
+  });
+  const shown = await cdp.evalExpr(`(() => {
+    const texts = [...document.querySelectorAll('.loglist.run .steps li .sb')].map((el) => el.textContent).join(' | ');
+    return { texts, label: document.querySelector('[data-showlog="builder:1"]')?.textContent || '' };
+  })()`);
+  expectThat("Show log shows that run's own recorded steps", /scheduler\.ts|review\.ts|Explore the review queue/.test(shown.texts), shown.texts);
+  expect('Show log becomes "Hide log" once open', "Hide log", shown.label);
+  await screenshot("show-log");
+
+  await cdp.evalExpr('document.querySelector(\'[data-showlog="builder:1"]\').click()');
+  await waitFor(() => cdp.evalExpr("document.querySelector('.loglist.run') === null"), { timeoutMs: 4000, label: "Hide log closing the run's steps again" });
+  await cdp.evalExpr("document.getElementById('dx').click()");
+
+  await cdp.evalExpr("document.getElementById('bover').click()");
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "Overview opening" });
+  await waitFor(() => cdp.evalExpr("[...document.querySelectorAll('.ovact')].some((row) => row.textContent.includes('LJA-7'))"), {
+    timeoutMs: 8000,
+    label: "Overview's Activity listing LJA-7 as running",
+  });
+  const activity = await cdp.evalExpr(`(() => {
+    const row = [...document.querySelectorAll('.ovact')].find((el) => el.textContent.includes('LJA-7'));
+    return { crew: row.querySelectorAll('.crewl > div').length, steps: row.querySelectorAll('.loglist.mini .steps li').length };
+  })()`);
+  expectThat("LJA-7's Activity row names who is on it", activity.crew >= 1, `found ${activity.crew} crew entries`);
+  expectThat("LJA-7's Activity row carries its last steps", activity.steps >= 1 && activity.steps <= 5, `found ${activity.steps} steps`);
+  await screenshot("overview-activity");
+
+  await cdp.evalExpr(`[...document.querySelectorAll('.ovact')].find((el) => el.textContent.includes('LJA-7')).querySelector('[data-open]').click()`);
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail') && !document.body.classList.contains('overview')"), {
+    timeoutMs: 6000,
+    label: "clicking an Activity row opening that ticket's panel",
+  });
+  // has-detail flips synchronously in openDetail(); #dlive only appears once
+  // loadDetail()'s async fetch resolves and renders the loaded ticket, so this
+  // needs its own wait rather than a single check right after the class flips.
+  const landed = await waitFor(() => cdp.evalExpr("S.sel === 'learn-japanese/LJA-7' && document.getElementById('dlive') !== null"), {
+    timeoutMs: 6000,
+    label: "the panel opened from Activity landing on LJA-7 with its Live section present",
+  });
+  expect("the panel opened from Activity lands on LJA-7 with its Live section present", true, landed);
+  await screenshot("activity-opened");
+
+  if (width === 390) {
+    const geo = await cdp.evalExpr(`(() => {
+      const rows = [...document.querySelectorAll('#dlive .steps li')];
+      const overlaps = rows.some((row, i) => i > 0 && row.getBoundingClientRect().top < rows[i - 1].getBoundingClientRect().bottom - 1);
+      const overflow = rows.some((row) => { const sb = row.querySelector('.sb'); return sb.scrollWidth > sb.clientWidth + 40; });
+      const list = document.getElementById('dlive').getBoundingClientRect();
+      return { rows: rows.length, overlaps, overflow, listRight: Math.round(list.right), innerWidth };
+    })()`);
+    expectThat("no two Live step rows overlap at 390px", !geo.overlaps, `rows=${geo.rows}`);
+    expectThat("a Live step's text does not force the row far wider than its column at 390px", !geo.overflow, "a .sb grew far past its clamped width");
+    expectThat("the Live list stays inside the viewport at 390px", geo.listRight <= geo.innerWidth + 1, `list right edge ${geo.listRight} vs viewport ${geo.innerWidth}`);
+    await screenshot("mobile-geometry");
+  }
+}
+
 export const FLOWS = {
   loading,
   "needs-you": needsYou,
@@ -374,6 +679,9 @@ export const FLOWS = {
   done,
   overview,
   ticket,
+  idea,
+  "run-state": runState,
+  "live-log": liveLog,
 };
 
 export const WIDTHS = [1440, 1100, 390];

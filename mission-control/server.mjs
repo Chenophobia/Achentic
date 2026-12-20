@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
-import { listApps, orchestratorRunning, overview, ticket, tickets } from "./lib/data.mjs";
+import { listApps, orchestratorRunning, overview, ticket, ticketLog, tickets } from "./lib/data.mjs";
 import { createMachines } from "./lib/machines.mjs";
 import { monitoring, settings } from "./lib/monitoring.mjs";
 import { startPreview, stopPreview } from "./lib/preview.mjs";
@@ -17,6 +17,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const BODY_LIMIT = 20_000;
 const REPORT_LIMIT = 400_000;
 const MACHINE_NAME = /^[\w.-]{1,60}$/;
+const RUN_COMMAND_DEFAULT = "node orchestrator/orchestrator.mjs run --all --repo {repo}";
 
 function send(res, status, body, type = "application/json") {
   const text = type === "application/json" ? JSON.stringify(body) : body;
@@ -117,9 +118,15 @@ async function post(config, req, res, app, parts) {
   return send(res, 404, { error: "No such action." });
 }
 
-async function get(config, res, app, parts) {
+function logRoute(config, res, app, id, query) {
+  const steps = ticketLog(app, config.claudeHome, id, query.get("run") || undefined, query.get("after") || undefined);
+  return steps === undefined ? send(res, 404, { error: "No such ticket." }) : send(res, 200, steps);
+}
+
+async function get(config, res, app, parts, query) {
   if (parts.length === 1 && parts[0] === "tickets") return send(res, 200, tickets(app, config.claudeHome));
   if (parts.length === 1 && parts[0] === "monitoring") return send(res, 200, await monitoring(app, { token: config.glitchtipToken, ttlMs: config.monitoringTtlMs }));
+  if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "log") return logRoute(config, res, app, parts[1], query);
   if (parts.length === 2 && parts[0] === "tickets") {
     const found = await ticket(app, config.claudeHome, parts[1]);
     return found ? send(res, 200, found) : send(res, 404, { error: "No such ticket." });
@@ -141,8 +148,13 @@ function workforce(config, machines, history) {
   return { ...count, history: history.list() };
 }
 
-async function api(config, machines, history, req, res, path) {
-  if (path === "/api/overview") return send(res, 200, overview(config.home, config.claudeHome));
+function withRunCommand(config, apps) {
+  for (const app of apps) if (app.run.state === "stopped") app.run.command = (config.runCommand ?? RUN_COMMAND_DEFAULT).replace("{repo}", app.repo);
+  return apps;
+}
+
+async function api(config, machines, history, req, res, path, query) {
+  if (path === "/api/overview") return send(res, 200, withRunCommand(config, overview(config.home, config.claudeHome)));
   if (path === "/api/workforce" && req.method === "GET") return send(res, 200, workforce(config, machines, history));
   if (path === "/api/machines" && req.method === "GET") return send(res, 200, machines.list());
   if (path.startsWith("/api/machines/") && req.method === "POST") return machineReport(machines, req, res, decodeURIComponent(path.slice("/api/machines/".length)));
@@ -150,7 +162,7 @@ async function api(config, machines, history, req, res, path) {
   const app = kind === "apps" ? listApps(config.home).find((item) => item.name === name) : undefined;
   if (app === undefined) return send(res, 404, { error: "No such project." });
   if (parts.some((part) => !/^[\w.-]+$/.test(part))) return send(res, 400, { error: "Bad name." });
-  return req.method === "POST" ? post(config, req, res, app, parts) : get(config, res, app, parts);
+  return req.method === "POST" ? post(config, req, res, app, parts) : get(config, res, app, parts, query);
 }
 
 async function login(config, req, res) {
@@ -167,12 +179,13 @@ export function createMissionControl(config) {
   const history = createHistory({ everyMs: config.workforceSampleMs });
   return createServer(async (req, res) => {
     try {
-      const path = new URL(req.url ?? "/", "http://localhost").pathname;
+      const url = new URL(req.url ?? "/", "http://localhost");
+      const path = url.pathname;
       if (req.method === "POST" && path === "/login" && config.token) return await login(config, req, res);
       if (path === "/") return send(res, 200, page(), "text/html");
       if (!path.startsWith("/api/")) return send(res, 404, { error: "Nothing here." });
       if (config.token && !same(cookie(req, "mc"), config.token) && !same(bearer(req), config.token)) return send(res, 401, { error: "Sign in first." });
-      return await api(config, machines, history, req, res, path);
+      return await api(config, machines, history, req, res, path, url.searchParams);
     } catch (error) {
       if (!res.headersSent) send(res, 400, { error: error.message });
     }
@@ -186,6 +199,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     claudeHome: env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
     token: env.ACHENTIC_MC_TOKEN ?? "",
     glitchtipToken: env.ACHENTIC_GLITCHTIP_TOKEN ?? "",
+    runCommand: env.ACHENTIC_MC_RUN_COMMAND ?? RUN_COMMAND_DEFAULT,
   };
   const host = env.ACHENTIC_MC_HOST ?? "127.0.0.1";
   const port = Number(env.ACHENTIC_MC_PORT ?? 4400);

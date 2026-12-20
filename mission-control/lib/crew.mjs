@@ -48,6 +48,10 @@ export function leadRole(role, activity) {
   return role === "verifier" ? "review" : (byFiles(activity?.files) ?? "dev");
 }
 
+export function liveRole(stage) {
+  return LIVE_ROLES[stage] ?? "builder";
+}
+
 export function stageOf(said) {
   const since = said.slice(said.findLastIndex((line) => /: started/.test(line.text)) + 1);
   const last = since.findLast((line) => line.text.includes(" · "))?.text.split(" · ").at(-1) ?? "";

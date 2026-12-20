@@ -89,10 +89,12 @@ async function listen(config) {
   return { made, url: `http://127.0.0.1:${made.address().port}` };
 }
 
+let sharedConfig;
+
 before(async () => {
-  const config = fixture();
-  ({ made: server, url: base } = await listen({ ...config, token: "" }));
-  ({ made: locked, url: lockedBase } = await listen({ ...config, token: "open-sesame" }));
+  sharedConfig = fixture();
+  ({ made: server, url: base } = await listen({ ...sharedConfig, token: "" }));
+  ({ made: locked, url: lockedBase } = await listen({ ...sharedConfig, token: "open-sesame" }));
 });
 
 after(() => {
@@ -116,6 +118,23 @@ test("overview and ticket list show each ticket in its phase", async () => {
   assert.deepEqual(brief["003-search"], ["queued", 0, "Search"]);
   assert.deepEqual(brief["NOT-4"], ["review", 4, "Short id"]);
   assert.equal(list.find((item) => item.id === "002-export").reason, "Change touches protected files: biome.json");
+});
+
+test("a project with no lock held, no waiting.json and a ticket a run could start now reads a stopped run, with the default start command", async () => {
+  const [app] = await get("/api/overview");
+  assert.equal(app.run.state, "stopped");
+  assert.equal(app.run.ready, 1, "only 003-search has nothing standing in its way");
+  assert.match(app.run.command, /orchestrator\.mjs run --all --repo .*\/work\/notes$/);
+});
+
+test("ACHENTIC_MC_RUN_COMMAND, templated with {repo}, replaces the default start command shown for a stopped run", async () => {
+  const { made, url } = await listen({ ...sharedConfig, token: "", runCommand: "ssh mac-mini run-tickets.sh {repo}" });
+  try {
+    const [app] = await (await fetch(`${url}/api/overview`)).json();
+    assert.equal(app.run.command, `ssh mac-mini run-tickets.sh ${app.repo}`);
+  } finally {
+    made.close();
+  }
 });
 
 test("the ticket list says who worked on each ticket and in which role", async () => {
@@ -167,6 +186,29 @@ test("a ticket is laid out by phase: plan, design note, build, test files, deplo
   assert.equal((await fetch(`${base}/api/apps/elsewhere/tickets`)).status, 404);
 });
 
+test("the log endpoint shapes a ticket's steps, 404s an unknown ticket, and honours after and run", async () => {
+  assert.equal((await fetch(`${base}/api/apps/notes/tickets/999-nope/log`)).status, 404);
+  const response = await fetch(`${base}/api/apps/notes/tickets/001-count/log`);
+  assert.equal(response.status, 200);
+  const steps = await response.json();
+  assert.ok(Array.isArray(steps) && steps.length >= 1);
+  for (const step of steps) assert.deepEqual(Object.keys(step).sort(), ["at", "text", "who"]);
+  assert.ok(steps.every((step) => step.who === "orchestrator"));
+  const ats = steps.map((step) => step.at);
+  assert.deepEqual(ats, [...ats].map(String).sort());
+  assert.ok(steps.every((step) => step.text.length <= 161));
+
+  const none = await get("/api/apps/notes/tickets/001-count/log?after=2999-01-01T00:00:00.000Z");
+  assert.equal(none.length, 0);
+  const since = await get("/api/apps/notes/tickets/001-count/log?after=2000-01-01T00:00:00.000Z");
+  assert.deepEqual(since, steps);
+
+  const run = await get("/api/apps/notes/tickets/001-count/log?run=builder:1");
+  assert.ok(run.some((step) => step.who === "builder" && /index\.html/.test(step.text)));
+  assert.ok(run.some((step) => step.who === "Explore the page" && /Grep/.test(step.text)));
+  assert.ok(run.some((step) => step.who === "orchestrator"));
+});
+
 test("the server refuses to file a ticket, as any unknown address is, and the inbox stays empty", async () => {
   const refused = await post("/api/apps/notes/tickets", { title: "Dark mode!", goal: "A dark page.", doneCheck: "Toggle flips it." });
   assert.equal(refused.status, 404);
@@ -180,8 +222,20 @@ test("a file dropped in the inbox by hand still shows as an idea with no number,
   const list = await get("/api/apps/notes/tickets");
   assert.equal(list[0].status, "waiting");
   assert.equal(list[0].title, "Dark mode!");
+  assert.equal(list[0].forecastId, "NOT-5");
+  assert.equal(list[0].number, 5);
   const detail = await get(`/api/apps/notes/tickets/${list[0].id}`);
   assert.match(detail.phases.Plan.text, /^# Dark mode!/);
+});
+
+test("three ideas in the inbox forecast sequential ids in filename order, never \"new\", and one waits on a ticket it names by Depends on:", async () => {
+  writeFileSync(join(root, "home/notes/inbox/9000000000001-depends-on-export.md"), "# Depends on export\n\nDepends on: 002-export\n");
+  writeFileSync(join(root, "home/notes/inbox/9000000000002-third-idea.md"), "# Third idea\n");
+  const list = await get("/api/apps/notes/tickets");
+  const ideas = list.filter((item) => item.status === "waiting");
+  assert.deepEqual(ideas.map((item) => item.forecastId), ["NOT-5", "NOT-6", "NOT-7"]);
+  assert.ok(ideas.every((item) => item.forecastId !== "new" && /^[A-Z]+-\d+$/.test(item.forecastId)));
+  assert.deepEqual(ideas[1].waitsFor, ["002-export"]);
 });
 
 test("requests from another site, wrong content type or odd paths are refused", async () => {

@@ -34,9 +34,14 @@ export function projectKey(repo) {
   return letters.toUpperCase().replace(/^[^A-Z]+/, "") || "T";
 }
 
+export function forecastIds(repo, count) {
+  const start = Math.max(0, ...ticketNumbers(join(repo, "tickets"))) + 1;
+  const key = projectKey(repo);
+  return Array.from({ length: count }, (_, index) => `${key}-${start + index}`);
+}
+
 export function nextId(repo) {
-  const next = Math.max(0, ...ticketNumbers(join(repo, "tickets"))) + 1;
-  return `${projectKey(repo)}-${next}`;
+  return forecastIds(repo, 1)[0];
 }
 
 export function workDir(id) {

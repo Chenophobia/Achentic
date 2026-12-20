@@ -13,7 +13,7 @@
 // orchestrator/lib/checklist.mjs parses; a summary line follows. Exit is 0 only
 // when every result passed.
 
-import { mkdir, mkdtemp, rm, readFile, writeFile, appendFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, readFile, writeFile, appendFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildDemoHome } from "../../mission-control/test/support/demo-home.mjs";
@@ -101,6 +101,36 @@ async function runOne(slug, width) {
         const state = JSON.parse(await readFile(file, "utf8"));
         await fn(state);
         await writeFile(file, JSON.stringify(state));
+      },
+      setRun: async ({ waiting, appendLog, lock } = {}) => {
+        const dir = join(home, "learn-japanese");
+        if (waiting === null) await rm(join(dir, "waiting.json"), { force: true });
+        else if (waiting) await writeFile(join(dir, "waiting.json"), JSON.stringify(waiting));
+        if (appendLog !== undefined) await appendFile(join(dir, "orchestrator.log"), `${appendLog}\n`);
+        if (lock !== undefined) await writeFile(join(lockDir, "pid"), String(lock));
+      },
+      appendLiveStep: async (text) => {
+        const tree = join(home, "learn-japanese", "worktrees", "LJA-7");
+        const slug = tree.replace(/[^a-zA-Z0-9]/g, "-");
+        const file = join(claudeHome, "projects", slug, "lja7-live.jsonl");
+        const row = JSON.stringify({
+          type: "assistant",
+          timestamp: new Date().toISOString(),
+          message: { role: "assistant", content: [{ type: "tool_use", id: `verify-${Date.now()}`, name: "Bash", input: { command: text } }], model: "claude-sonnet-5" },
+        });
+        await appendFile(file, `${row}\n`);
+      },
+      renumberIdea: async (appName, realId) => {
+        const inboxDir = join(home, appName, "inbox");
+        const [name] = await readdir(inboxDir);
+        const body = (await readFile(join(inboxDir, name), "utf8")).trimEnd();
+        await rm(join(inboxDir, name));
+        const repoDir = join(root, "work", appName);
+        await mkdir(join(repoDir, "tickets/ready"), { recursive: true });
+        await writeFile(
+          join(repoDir, "tickets/ready", `${realId}.md`),
+          `${body}\n\n## Constraints\n- Do not edit gate or CI configuration.\n- Commit locally on the branch \`agent/${realId}\`. Do not push.\n`,
+        );
       },
     };
 

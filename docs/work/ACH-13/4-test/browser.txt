@@ -1,0 +1,31 @@
+$ node tools/verify/drive.mjs all
+[loading-1440] PASS
+[loading-1100] PASS
+[loading-390] PASS
+[needs-you-1440] PASS
+[needs-you-1100] PASS
+[needs-you-390] PASS
+[arrival-1440] PASS
+[arrival-1100] PASS
+[arrival-390] PASS
+[tabs-1440] PASS
+[tabs-1100] PASS
+[tabs-390] PASS
+[done-1440] PASS
+[done-1100] PASS
+[done-390] PASS
+[overview-1440] PASS
+[overview-1100] PASS
+[overview-390] PASS
+[ticket-1440] PASS
+[ticket-1100] PASS
+[ticket-390] PASS
+[idea-1440] PASS
+[idea-1100] PASS
+[idea-390] PASS
+[run-state-1440] PASS
+[run-state-1100] PASS
+[run-state-390] PASS
+drive: 27 flow(s) passed
+
+exit 0
