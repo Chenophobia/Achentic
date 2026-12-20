@@ -5,6 +5,7 @@ import { arena } from "./arena.mjs";
 import { applyDecisions, autoMerges, merge } from "./decisions.mjs";
 import { document, documented } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
+import { nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
 import { git, portEnv, run, tail } from "./proc.mjs";
 import { arenaOf, commitTicket, dependsOn, isJudged, nextId, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
@@ -213,7 +214,7 @@ function unjudged(config, state) {
 
 function resumes(state, id) {
   const entry = state.tickets[id];
-  return entry?.status === "resume" && (entry.notBefore === undefined || Date.parse(entry.notBefore) <= Date.now());
+  return entry?.status === "resume" && (entry.notBefore === undefined || Date.parse(entry.notBefore) <= state.now().getTime());
 }
 
 function earlier(state, id) {
@@ -235,11 +236,15 @@ export function held(config, state) {
   return unjudged(config, state).map((id) => ({ id, on: unmet(config, id) })).filter((entry) => entry.on.length > 0);
 }
 
+function capReached(config, state) {
+  return state.startedToday() >= config.dailyCap;
+}
+
 function preflight(config, state) {
   const { repo, base } = config;
   if (git(repo, "status", "--porcelain") !== "") return "working tree is not clean";
   if (git(repo, "branch", "--show-current") !== base) return `not on ${base}`;
-  if (state.startedToday() >= config.dailyCap) return `daily cap of ${config.dailyCap} reached`;
+  if (capReached(config, state)) return `daily cap of ${config.dailyCap} reached`;
   return undefined;
 }
 
@@ -268,9 +273,10 @@ async function settle(config, state, job, result) {
     return "review";
   }
   if (result.kind === "pause") {
-    const notBefore = new Date(Date.now() + (config.pauseMs ?? 0)).toISOString();
+    const nowMs = state.now().getTime();
+    const notBefore = new Date(nextLimitReset(result.message, nowMs) ?? nowMs + (config.pauseMs ?? 0)).toISOString();
     state.setTicket(job.id, { status: "resume", branch: job.branch, reason: result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore });
-    await notify(config, state, `${job.label}: paused, it continues by itself`, result.message);
+    await notify(config, state, `${job.label}: paused, it continues by itself`, `Continues at ${notBefore}.\n${result.message}`);
     return "paused";
   }
   state.setTicket(job.id, { status: "blocked", branch: job.branch, reason: result.message, attempts: result.attempts, session: result.session });
@@ -282,9 +288,12 @@ async function handle(config, state, id) {
   const job = jobFor(config, id);
   if (await taken(config, state, job)) return "blocked";
   const before = earlier(state, id);
-  state.countStart();
-  if (before === undefined) git(config.repo, "switch", "-c", job.branch, config.base);
-  else git(config.repo, "switch", job.branch);
+  if (before === undefined) {
+    state.countStart();
+    git(config.repo, "switch", "-c", job.branch, config.base);
+  } else {
+    git(config.repo, "switch", job.branch);
+  }
   await notify(config, state, `${job.label}: ${before === undefined ? "started" : "continued"}`, `Project ${basename(config.repo)}, branch ${job.branch}`);
   try {
     return await settle(config, state, job, await work(config, state, job, before));
@@ -406,8 +415,9 @@ async function handleTogether(config, state, ids) {
     if (await taken(config, state, job)) continue;
     const local = await treeOrBlock(config, state, job, started.length);
     if (local === undefined) continue;
-    state.countStart();
-    await notify(config, state, `${job.label}: started`, `Project ${basename(config.repo)}, branch ${job.branch}, alongside ${ids.length - 1} other(s), ports from ${local.port}`);
+    const before = earlier(state, job.id);
+    if (before === undefined) state.countStart();
+    await notify(config, state, `${job.label}: ${before === undefined ? "started" : "continued"}`, `Project ${basename(config.repo)}, branch ${job.branch}, alongside ${ids.length - 1} other(s), ports from ${local.port}`);
     started.push({ job, local });
   }
   const results = await Promise.all(started.map(({ job, local }) => buildInTree(local, state, job)));
@@ -466,17 +476,50 @@ export async function runOnce(config, state) {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function resuming(state) {
+  return Object.entries(state.tickets).filter(([, entry]) => entry.status === "resume");
+}
+
+function nextDayStart(nowMs) {
+  const next = new Date(nowMs);
+  next.setHours(24, 0, 0, 0);
+  return next.getTime();
+}
+
+async function waitOut(state, sleep, info, untilMs) {
+  const nowMs = state.now().getTime();
+  state.writeWaiting({ ...info, since: new Date(nowMs).toISOString(), until: new Date(untilMs).toISOString() });
+  await sleep(Math.max(0, untilMs - nowMs));
+  state.clearWaiting();
+}
+
 export async function runAll(config, state, { once = runOnce, sleep = wait } = {}) {
+  state.clearWaiting();
   const results = [];
   for (let pauses = 0; ; ) {
     const result = await once(config, state);
-    results.push(result);
     if (result.includes("paused")) {
-      if (pauses >= (config.maxPauses ?? 0)) return results;
+      if (pauses >= (config.maxPauses ?? 0)) {
+        results.push(`${result}, the waits are used up`);
+        return results;
+      }
+      results.push(result);
       pauses += 1;
-      await sleep((config.pauseMs ?? 0) + 1000);
-    } else if (!result.includes("merged")) {
-      return results;
+      const waiting = resuming(state);
+      const fallback = state.now().getTime() + (config.pauseMs ?? 0);
+      const untilMs = waiting.length > 0 ? Math.min(...waiting.map(([, entry]) => Date.parse(entry.notBefore ?? fallback))) : fallback;
+      await waitOut(state, sleep, { reason: "account limit", tickets: waiting.map(([id]) => id) }, untilMs);
+    } else if (result === "skipped" && capReached(config, state) && queue(config, state).length > 0) {
+      if (pauses >= (config.maxPauses ?? 0)) {
+        results.push(`daily cap of ${config.dailyCap} reached, the waits are used up`);
+        return results;
+      }
+      results.push(result);
+      pauses += 1;
+      await waitOut(state, sleep, { reason: "daily cap", tickets: queue(config, state) }, nextDayStart(state.now().getTime()));
+    } else {
+      results.push(result);
+      if (!result.includes("merged")) return results;
     }
   }
 }

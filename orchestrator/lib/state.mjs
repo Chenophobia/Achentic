@@ -8,10 +8,6 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-function today() {
-  return new Date().toLocaleDateString("sv-SE");
-}
-
 function alive(pid) {
   try {
     process.kill(pid, 0);
@@ -21,11 +17,13 @@ function alive(pid) {
   }
 }
 
-export function openState(dir) {
+export function openState(dir, { now = () => new Date() } = {}) {
   mkdirSync(join(dir, "logs"), { recursive: true });
   const file = join(dir, "state.json");
   const lock = join(dir, "lock");
   const pidFile = join(lock, "pid");
+  const waitingFile = join(dir, "waiting.json");
+  const today = () => now().toLocaleDateString("sv-SE");
   const data = existsSync(file)
     ? JSON.parse(readFileSync(file, "utf8"))
     : { tickets: {}, days: {} };
@@ -40,6 +38,7 @@ export function openState(dir) {
   return {
     dir,
     tickets: data.tickets,
+    now,
     lock() {
       try {
         return takeLock();
@@ -61,7 +60,7 @@ export function openState(dir) {
       save();
     },
     setTicket(id, entry) {
-      data.tickets[id] = { ...entry, updatedAt: new Date().toISOString() };
+      data.tickets[id] = { ...entry, updatedAt: now().toISOString() };
       save();
     },
     forgetTicket(id) {
@@ -69,14 +68,14 @@ export function openState(dir) {
       save();
     },
     log(message) {
-      const line = `${new Date().toISOString()} ${message}`;
+      const line = `${now().toISOString()} ${message}`;
       console.log(line);
       appendFileSync(join(dir, "orchestrator.log"), `${line}\n`);
     },
     recordRun(run) {
       appendFileSync(
         join(dir, "runs.jsonl"),
-        `${JSON.stringify({ at: new Date().toISOString(), ...run })}\n`,
+        `${JSON.stringify({ at: now().toISOString(), ...run })}\n`,
       );
     },
     saveOutput(name, text) {
@@ -88,6 +87,12 @@ export function openState(dir) {
     setPublished(info) {
       data.publish = info;
       save();
+    },
+    writeWaiting(info) {
+      writeFileSync(waitingFile, `${JSON.stringify(info, null, 2)}\n`);
+    },
+    clearWaiting() {
+      rmSync(waitingFile, { force: true });
     },
   };
 }
