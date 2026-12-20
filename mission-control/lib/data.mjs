@@ -51,6 +51,12 @@ function git(repo, ...args) {
   }
 }
 
+export function repoTitle(repo, fallback) {
+  const url = git(repo, "config", "--get", "remote.origin.url");
+  const last = url.split(/[/:]/).pop();
+  return last ? last.replace(/\.git$/, "") : fallback;
+}
+
 function alive(pid) {
   try {
     process.kill(pid, 0);
@@ -140,7 +146,10 @@ export function listApps(home) {
   if (!existsSync(home)) return [];
   return readdirSync(home, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(home, entry.name, "repo")))
-    .map((entry) => ({ name: entry.name, dir: join(home, entry.name), repo: read(join(home, entry.name, "repo")).trim() }))
+    .map((entry) => {
+      const repo = read(join(home, entry.name, "repo")).trim();
+      return { name: entry.name, dir: join(home, entry.name), repo, title: repoTitle(repo, entry.name) };
+    })
     .filter((app) => existsSync(app.repo));
 }
 
@@ -326,6 +335,7 @@ export function overview(home, claudeHome) {
     for (const item of list) tally[item.status] = (tally[item.status] ?? 0) + 1;
     return {
       name: app.name,
+      title: app.title,
       repo: app.repo,
       now: now(app, claudeHome, lines, list),
       tally,

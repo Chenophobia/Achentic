@@ -92,6 +92,7 @@ function learnJapanese(root, home, claudeHome) {
   });
   branchWith(repo, "LJA-5", { "2-design/design.md": "Streak is derived from the review log, no new table.\n", "3-build/report.md": "Stats page shows the streak.\n", "4-test/gates.txt": "knip: unused export streakFor in src/shared/streak.ts\n" });
   branchWith(repo, "LJA-9", { "2-design/design.md": "One setting, read by the card face; no schema change.\n" });
+  git(repo, "remote", "add", "origin", "git@github.com:demo/Learn-Japanese-Anki.git");
 
   put(join(dir, "repo"), repo);
   put(join(dir, "lock/pid"), String(process.pid));
