@@ -1,0 +1,143 @@
+#!/usr/bin/env node
+// Drives mission control's page end to end in a real headless browser and
+// writes evidence under .verify-evidence/. Run from the repository root:
+//
+//   node tools/verify/drive.mjs <loading|needs-you|arrival|tabs|done|overview|ticket|all>
+//
+// Every (flow, width) combination runs fully isolated: its own made-up home
+// (a fresh mkdtemp'd demo home, built with mission-control/test/support/
+// demo-home.mjs), its own free server port, its own headless Chrome on its own
+// free devtools port and its own profile dir. Teardown happens in a finally even
+// when a flow throws, so nothing is left behind. Each result prints one line,
+// `[<flow>-<width>] PASS` or `[<flow>-<width>] FAIL: <detail>`, flush left, which
+// orchestrator/lib/checklist.mjs parses; a summary line follows. Exit is 0 only
+// when every result passed.
+
+import { mkdir, mkdtemp, rm, readFile, writeFile, appendFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildDemoHome } from "../../mission-control/test/support/demo-home.mjs";
+import { CdpSession, trackViolations } from "./lib/cdp.mjs";
+import { FlowFailure } from "./lib/expect.mjs";
+import {
+  findFreePort,
+  startServer,
+  stopServer,
+  startChrome,
+  stopChrome,
+  openTab,
+  closeTab,
+} from "./lib/harness.mjs";
+import { FLOWS, WIDTHS } from "./flows.mjs";
+
+const slugs = Object.keys(FLOWS);
+const arg = process.argv[2];
+
+if (!arg || (arg !== "all" && !slugs.includes(arg))) {
+  console.error(`usage: node tools/verify/drive.mjs <${slugs.join("|")}|all>`);
+  process.exit(1);
+}
+
+const repoRoot = process.cwd();
+const evidenceDir = join(repoRoot, ".verify-evidence");
+await mkdir(evidenceDir, { recursive: true });
+
+function makeLogger(name) {
+  const logPath = join(evidenceDir, `${name}.log`);
+  return {
+    async reset() {
+      await writeFile(logPath, "");
+    },
+    async log(line) {
+      await appendFile(logPath, `[${new Date().toISOString()}] ${line}\n`);
+    },
+  };
+}
+
+async function runOne(slug, width) {
+  const name = `${slug}-${width}`;
+  const { log, reset } = makeLogger(name);
+  await reset();
+  await log(`flow ${slug} at ${width}px`);
+
+  const root = await mkdtemp(join(tmpdir(), "mc-verify-home-"));
+  const { home, claudeHome, lockDir } = buildDemoHome(root);
+  await writeFile(join(lockDir, "pid"), "0");
+
+  const appPort = await findFreePort();
+  const cdpPort = await findFreePort();
+  const appUrl = `http://127.0.0.1:${appPort}`;
+  await log(`app port ${appPort}, devtools port ${cdpPort}, home ${root}`);
+
+  let server;
+  let chrome;
+  let tab;
+  let cdp;
+  try {
+    server = await startServer({ port: appPort, home, claudeHome, repoRoot });
+    await log("server ready");
+
+    chrome = await startChrome(cdpPort);
+    await log("chrome ready");
+
+    tab = await openTab(cdpPort, "about:blank");
+    cdp = new CdpSession(tab.webSocketDebuggerUrl);
+    await cdp.connect();
+    await cdp.send("Page.enable");
+    await cdp.send("Runtime.enable");
+    const tracker = await trackViolations(cdp, { origin: appUrl });
+    await cdp.setViewport(width, 900);
+    await cdp.navigate(`${appUrl}/`);
+    await log("page loaded");
+
+    const ctx = {
+      cdp,
+      width,
+      appUrl,
+      log,
+      screenshot: (label) => cdp.screenshot(join(evidenceDir, `${name}-${label}.png`)),
+      mutateHome: async (fn) => {
+        const file = join(home, "learn-japanese", "state.json");
+        const state = JSON.parse(await readFile(file, "utf8"));
+        await fn(state);
+        await writeFile(file, JSON.stringify(state));
+      },
+    };
+
+    await FLOWS[slug](ctx);
+
+    const violations = tracker.violations();
+    if (violations.length > 0) throw new FlowFailure(`the page broke the host/console rule: ${violations.join("; ")}`);
+
+    await log("PASS");
+    return { name, ok: true };
+  } catch (err) {
+    const reason = err instanceof FlowFailure ? err.message : err?.message ?? String(err);
+    await log(`FAIL: ${err?.stack ?? reason}`);
+    return { name, ok: false, reason };
+  } finally {
+    if (tab) await closeTab(cdpPort, tab.id);
+    cdp?.close();
+    await stopChrome(chrome);
+    stopServer(server);
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await log("torn down");
+  }
+}
+
+const toRun = arg === "all" ? slugs : [arg];
+const results = [];
+for (const slug of toRun) {
+  for (const width of WIDTHS) {
+    const result = await runOne(slug, width);
+    results.push(result);
+    if (result.ok) console.log(`[${result.name}] PASS`);
+    else console.log(`[${result.name}] FAIL: ${result.reason}`);
+  }
+}
+
+const failed = results.filter((result) => !result.ok).length;
+if (failed === 0) console.log(`drive: ${results.length} flow(s) passed`);
+else console.log(`drive: ${failed} of ${results.length} flow(s) failed`);
+
+process.exit(failed === 0 ? 0 : 1);
