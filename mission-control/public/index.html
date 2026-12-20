@@ -374,7 +374,7 @@ const ORDER = { review: 0, blocked: 1, building: 2, queued: 3, waiting: 4, merge
 const RC = { dev: '#5a90ff', research: '#3fd4ff', design: '#ff7ac8', frontend: '#54e38e', backend: '#a78bff', qa: '#c3ee3a', review: '#f1f4fb', docs: '#ffb454', gates: '#e25cff', logistics: '#93a4bd', sensors: '#1fd6b6' };
 const TAU = Math.PI * 2;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const S = { loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, det: {}, ovErr: new Set(), error: '' };
+const S = { loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, det: {}, ovErr: new Set(), error: '' };
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -384,7 +384,7 @@ const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-di
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '');
 const when = (iso) => (iso ? `${day(iso)} ${clock(iso)}` : '');
 const keyOf = (t) => `${t.app}/${t.id}`;
-const label = (t) => (/^\d{13}-/.test(t.id) ? 'new' : t.id);
+const label = (t) => t.forecastId ?? t.id;
 const kind = (t) => (t.status === 'blocked' ? 'blocked' : t.status === 'review' ? 'ready' : t.status === 'building' ? 'work' : 'raw');
 function ago(iso) {
   if (!iso) return '';
@@ -609,7 +609,7 @@ function crewMarks(t) {
   return `<span class="crew">${roles.slice(0, shown).map((role) => glyph(role, 12)).join('')}${roles.length > shown ? `<i class="num">+${roles.length - shown}</i>` : ''}</span>`;
 }
 function metaOf(t) {
-  if (t.status === 'waiting') return 'Idea, not yet a ticket';
+  if (t.status === 'waiting') return t.waitsFor?.length ? `Waiting for ${t.waitsFor.join(', ')}` : 'Idea, not yet a ticket';
   if (t.status === 'queued') return t.waitsFor?.length ? `Waiting for ${t.waitsFor.join(', ')}` : 'Queued';
   const cost = t.cost > 0 ? usd(t.cost) : '';
   const started = t.status === 'building' ? nowOf(t)?.since : undefined;
@@ -896,7 +896,8 @@ function renderDetail() {
   if (!S.sel) return;
   const panel = $('#detail');
   if (!d || d.key !== S.sel) {
-    setH($('#dhead'), `<div class="meta"><b>${esc(S.sel.split('/').slice(1).join('/').replace(/^\d{13}-.*/, 'new'))}</b><span>${esc(titleFor(S.sel.split('/')[0]))}</span></div><h2>${d === null ? 'Loading…' : ''}</h2>`);
+    const known = find(S.sel);
+    setH($('#dhead'), `<div class="meta"><b>${esc(known ? label(known) : S.sel.split('/').slice(1).join('/'))}</b><span>${esc(titleFor(S.sel.split('/')[0]))}</span></div><h2>${d === null ? 'Loading…' : ''}</h2>`);
     for (const id of ['#dverd', '#dacts', '#dchosen', '#dprev', '#dstats', '#db']) setH($(id), '');
     panel.classList.remove('calls');
     return;
@@ -946,6 +947,7 @@ function openDetail(key) {
   setNeeds(false);
   if (S.sel !== key) { $('#dnote').value = ''; said(''); $('#detail').scrollTop = 0; if (S.detail?.key !== key) S.detail = null; }
   S.sel = key;
+  S.selNumber = find(key)?.number ?? null;
   document.body.classList.add('has-detail');
   renderDetail(); renderChambers(); renderRail();
   loadDetail();
@@ -1018,7 +1020,14 @@ async function refresh() {
     $('#login').classList.remove('on');
     noteMoves();
     renderAll();
-    if (S.sel) { if (find(S.sel) || S.detail?.key === S.sel) loadDetail(); else closeDetail(); }
+    if (S.sel) {
+      if (!find(S.sel) && S.selNumber != null) {
+        const app = S.sel.slice(0, S.sel.indexOf('/'));
+        const renumbered = S.tickets.find((t) => t.app === app && t.number === S.selNumber);
+        if (renumbered) S.sel = keyOf(renumbered);
+      }
+      if (find(S.sel) || S.detail?.key === S.sel) loadDetail(); else closeDetail();
+    }
     Promise.all(apps.map(async (app) => { try { return [app.name, await call(api(app.name, 'monitoring'))]; } catch { return [app.name, S.watch[app.name]]; } })).then((found) => {
       S.watch = Object.fromEntries(found.filter(([, report]) => report));
       renderRail(true); renderTabs(); renderStatus(); renderOverview();

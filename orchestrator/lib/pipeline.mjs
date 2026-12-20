@@ -8,7 +8,7 @@ import { lensesFor } from "./lenses.mjs";
 import { nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
 import { git, portEnv, run, tail } from "./proc.mjs";
-import { arenaOf, commitTicket, dependsOn, isJudged, nextId, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
+import { arenaOf, commitTicket, dependsOn, forecastIds, isJudged, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
 const PROTECTED = [
   "scripts/gates.sh",
@@ -435,18 +435,32 @@ function summary(refused, outcomes) {
   return ["merged", "review", "paused", "blocked"].filter((word) => count(word) > 0).map((word) => `${count(word)} ${word}`).join(", ");
 }
 
-async function drainInbox(config, state) {
+function inboxFiles(state) {
   const folder = join(state.dir, "inbox");
-  if (!existsSync(folder)) return;
-  const waiting = readdirSync(folder).filter((name) => name.endsWith(".md")).sort();
-  if (waiting.length === 0) return;
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder).filter((name) => name.endsWith(".md")).sort();
+}
+
+export function inboxIdeas(config, state) {
+  const names = inboxFiles(state);
+  const ids = forecastIds(config.repo, names.length);
+  return names.map((name, index) => ({
+    id: ids[index],
+    title: titleOf(readFileSync(join(state.dir, "inbox", name), "utf8"), name),
+  }));
+}
+
+async function drainInbox(config, state) {
+  const names = inboxFiles(state);
+  if (names.length === 0) return;
   if (git(config.repo, "status", "--porcelain") !== "" || git(config.repo, "branch", "--show-current") !== config.base) return;
-  for (const name of waiting) {
-    const id = nextId(config.repo);
-    const body = readFileSync(join(folder, name), "utf8").trimEnd();
+  const ids = forecastIds(config.repo, names.length);
+  for (const [index, name] of names.entries()) {
+    const id = ids[index];
+    const body = readFileSync(join(state.dir, "inbox", name), "utf8").trimEnd();
     const text = `${body}\n\n## Constraints\n- Do not edit gate or CI configuration.\n- Commit locally on the branch \`agent/${id}\`. Do not push.\n`;
     commitTicket(config.repo, id, text, `${id}: ${titleOf(body, "ticket")} (from mission control)`);
-    rmSync(join(folder, name));
+    rmSync(join(state.dir, "inbox", name));
     await notify(config, state, `${id} ${titleOf(body, "")}: queued`, `Project ${basename(config.repo)}, from mission control`);
   }
 }
