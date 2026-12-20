@@ -1,7 +1,5 @@
 # A project's name is not cut short in the Done chamber
 
-Depends on: ACH-17
-
 ## Goal
 In the Done chamber each group shows its project's whole name. Today the name shares one line with the count and the cost and is cut to "Learn-Japan…" on a wide screen, and to "Ac…" and "L…" while a ticket's panel is open.
 
