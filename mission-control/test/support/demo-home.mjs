@@ -67,7 +67,7 @@ function branchWith(repo, id, files) {
 function learnJapanese(root, home, claudeHome) {
   const repo = join(root, "work/learn-japanese");
   const dir = join(home, "learn-japanese");
-  const merged = { "LJA-1": "Kana drill", "LJA-3": "Card editor", "LJA-4": "Daily goal", "LJA-6": "Keyboard shortcuts" };
+  const merged = { "LJA-1": "Kana drill", "LJA-3": "Card editor", "LJA-4": "Daily goal", "LJA-6": "Keyboard shortcuts", "LJA-15": "Export deck as PDF", "LJA-16": "Offline review mode" };
   const ready = {
     "LJA-2": "Review queue with FSRS",
     "LJA-5": "Daily streak stats",
@@ -92,6 +92,7 @@ function learnJapanese(root, home, claudeHome) {
   });
   branchWith(repo, "LJA-5", { "2-design/design.md": "Streak is derived from the review log, no new table.\n", "3-build/report.md": "Stats page shows the streak.\n", "4-test/gates.txt": "knip: unused export streakFor in src/shared/streak.ts\n" });
   branchWith(repo, "LJA-9", { "2-design/design.md": "One setting, read by the card face; no schema change.\n" });
+  git(repo, "remote", "add", "origin", "git@github.com:demo/Learn-Japanese-Anki.git");
 
   put(join(dir, "repo"), repo);
   put(join(dir, "lock/pid"), String(process.pid));
@@ -123,11 +124,15 @@ function learnJapanese(root, home, claudeHome) {
   run(70 * MIN, "LJA-2", "verifier", 1, 2.81, { verdict: "PASS+NOTES", wallMs: 11 * MIN });
   run(40 * MIN, "LJA-8", "builder", 1, 7.89, { cwd: join(dir, "worktrees/LJA-8") });
   run(50 * MIN, "LJA-14", "builder", 1, 3.6, { cwd: join(dir, "worktrees/LJA-14") });
+  run(1 * DAY, "LJA-15", "builder", 1, 4.0);
+  run(1 * DAY - HOUR, "LJA-15", "verifier", 1, 1.1, { verdict: "PASS" });
+  run(8 * DAY, "LJA-16", "builder", 1, 3.3);
+  run(8 * DAY - HOUR, "LJA-16", "verifier", 1, 1.0, { verdict: "PASS" });
   put(join(dir, "runs.jsonl"), `${runs.map((one) => JSON.stringify(one)).join("\n")}\n`);
 
   const log = [];
   const say = (msAgo, text) => log.push(`${ago(msAgo)} ${text}`);
-  for (const [id, days] of [["LJA-1", 6], ["LJA-3", 5], ["LJA-4", 3], ["LJA-6", 2]]) {
+  for (const [id, days] of [["LJA-1", 6], ["LJA-3", 5], ["LJA-4", 3], ["LJA-6", 2], ["LJA-16", 8], ["LJA-15", 1]]) {
     say(days * DAY, `${id} ${merged[id]}: started: Branch agent/${id}`);
     say(days * DAY - 2 * HOUR, `${id} ${merged[id]}: merged (PASS)`);
   }
@@ -221,15 +226,19 @@ function achentic(root, home) {
   const dir = join(home, "achentic-tools");
   put(join(repo, "tickets/ready/AT-1.md"), ticketText("Declare agent roles in the orchestrator"));
   put(join(repo, "tickets/ready/AT-2.md"), ticketText("Mission control redesign"));
+  put(join(repo, "tickets/ready/AT-3.md"), ticketText("Add project cost totals to mission control"));
   put(join(repo, "docs/work/AT-1/4-test/verdict.md"), "Fine.\n\nVERDICT: PASS\n");
+  put(join(repo, "docs/work/AT-3/4-test/verdict.md"), "Fine.\n\nVERDICT: PASS\n");
   initRepo(repo);
   put(join(dir, "repo"), repo);
   put(join(dir, "state.json"), JSON.stringify({ tickets: {}, days: {} }));
   put(join(dir, "runs.jsonl"), `${[
     { at: ago(4 * DAY), ticket: "AT-1", role: "builder", attempt: 1, model: "sonnet", ok: true, costUsd: 6.2, wallMs: 30 * MIN },
     { at: ago(4 * DAY - HOUR), ticket: "AT-1", role: "verifier", attempt: 1, model: "opus", ok: true, costUsd: 3.05, verdict: "PASS" },
+    { at: ago(1 * DAY), ticket: "AT-3", role: "builder", attempt: 1, model: "sonnet", ok: true, costUsd: 5.1, wallMs: 25 * MIN },
+    { at: ago(1 * DAY - HOUR), ticket: "AT-3", role: "verifier", attempt: 1, model: "opus", ok: true, costUsd: 2.4, verdict: "PASS" },
   ].map((one) => JSON.stringify(one)).join("\n")}\n`);
-  put(join(dir, "orchestrator.log"), `${ago(4 * DAY)} AT-1 Declare agent roles in the orchestrator: started: Branch agent/AT-1\n${ago(4 * DAY - 2 * HOUR)} AT-1 Declare agent roles in the orchestrator: merged (PASS)\n`);
+  put(join(dir, "orchestrator.log"), `${ago(4 * DAY)} AT-1 Declare agent roles in the orchestrator: started: Branch agent/AT-1\n${ago(4 * DAY - 2 * HOUR)} AT-1 Declare agent roles in the orchestrator: merged (PASS)\n${ago(1 * DAY)} AT-3 Add project cost totals to mission control: started: Branch agent/AT-3\n${ago(1 * DAY - 2 * HOUR)} AT-3 Add project cost totals to mission control: merged (PASS)\n`);
 }
 
 export function buildDemoHome(root) {

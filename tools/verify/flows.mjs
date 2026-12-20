@@ -1,0 +1,379 @@
+// The seven flows mission control's browser check drives. Each is an async
+// function of a ctx the runner in drive.mjs builds per (flow, width):
+//   { cdp, width, appUrl, log, screenshot(label), mutateHome(fn) }
+// Flows assert through the pure expect helper so a failure reads as "expected X,
+// found Y". They drive the real UI (clicks, keydowns) and read back DOM/computed
+// state; the only internal names they touch (S.loaded, ticketsLoaded,
+// watchLoaded, S.app) are read, never set.
+//
+// Selectors used here, named for the next person who adds a flow:
+//   #bneeds/#nyc (Needs you button + count), #bover (Overview), #bbooks (All
+//   tickets), #bleg (help), #banner (error notice), #nynotice (arrival notice),
+//   #nypanel/.ny (needs panel + cards), #tabsin .tab[data-app] (project tabs,
+//   .cur = current), .tl[data-key] (ticket cards, key is `${app}/${id}`),
+//   #chb5 .dgroup/.dnm/.tl.bar/.morebars (the Done chamber), #overview h3 /
+//   #ovcards .ovcard / #ovmachines / #ovactivity, #detail/#dx (ticket panel).
+
+import { sleep, waitFor } from "./lib/cdp.mjs";
+import { FlowFailure, expect, expectThat } from "./lib/expect.mjs";
+
+async function waitLoaded(cdp) {
+  await waitFor(() => cdp.evalExpr("S.loaded === true"), { timeoutMs: 15000, label: "mission control loading its data" });
+}
+
+async function assertNeedsClosed(cdp, how) {
+  const closed = await waitFor(
+    () =>
+      cdp.evalExpr(
+        "(!document.body.classList.contains('needs') && getComputedStyle(document.getElementById('nypanel')).display === 'none')",
+      ),
+    { timeoutMs: 4000, label: `needs panel closing ${how}` },
+  );
+  expect(`the needs panel is closed ${how}`, true, closed);
+}
+
+async function openNeeds(cdp) {
+  await cdp.evalExpr("document.getElementById('bneeds').click()");
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 4000, label: "needs panel opening" });
+}
+
+async function loading({ cdp, screenshot }) {
+  await waitLoaded(cdp);
+  await screenshot("loaded");
+  const bar = await cdp.evalExpr(`(() => {
+    const text = (id) => (document.getElementById(id)?.textContent || '').trim();
+    return {
+      needs: !!document.getElementById('bneeds'),
+      needsText: text('bneeds').includes('Needs you'),
+      nyc: !!document.getElementById('nyc'),
+      over: text('bover'),
+      books: text('bbooks'),
+      leg: !!document.getElementById('bleg'),
+      legLabel: document.getElementById('bleg')?.getAttribute('aria-label') || '',
+      pageText: document.body.innerText,
+    };
+  })()`);
+  expect("a Needs you button with its text in the top bar", true, bar.needs && bar.needsText);
+  expect("a Needs you count element (#nyc)", true, bar.nyc);
+  expect("the Overview button text", "Overview", bar.over);
+  expect("the All tickets button text", "All tickets", bar.books);
+  expect("a help button labelled Legend", true, bar.leg && bar.legLabel === "Legend");
+  expectThat('no "+ New ticket" control', !/New ticket/i.test(bar.pageText), "the page text contains \"New ticket\"");
+  expectThat('no "Wall"', !/\bWall\b/.test(bar.pageText), "the page text contains \"Wall\"");
+  const deadline = Date.now() + 9000;
+  while (Date.now() < deadline) {
+    const notice = await cdp.evalExpr(
+      "(document.getElementById('banner').classList.contains('on') || document.getElementById('nynotice').classList.contains('on'))",
+    );
+    expectThat("no notice within nine seconds of a fresh load", !notice, "the banner or arrival notice turned on");
+    await sleep(300);
+  }
+  await screenshot("quiet");
+}
+
+async function needsYou({ cdp, screenshot }) {
+  await waitLoaded(cdp);
+  await openNeeds(cdp);
+  const open = await cdp.evalExpr(`(() => ({
+    needs: document.body.classList.contains('needs'),
+    display: getComputedStyle(document.getElementById('nypanel')).display,
+    cards: document.querySelectorAll('#nyl .ny').length,
+  }))()`);
+  expect("the body gains class needs on a click", true, open.needs);
+  expectThat("the needs panel is visible", open.display !== "none", `#nypanel display is ${JSON.stringify(open.display)}`);
+  expectThat("at least one need card in the panel", open.cards >= 1, `found ${open.cards} cards`);
+  await screenshot("open");
+
+  await cdp.evalExpr("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  await assertNeedsClosed(cdp, "on Escape");
+
+  await openNeeds(cdp);
+  await cdp.evalExpr("document.getElementById('top').click()");
+  await assertNeedsClosed(cdp, "on a click outside");
+
+  await openNeeds(cdp);
+  await cdp.evalExpr("document.getElementById('bneeds').click()");
+  await assertNeedsClosed(cdp, "on a second click of the button");
+  await screenshot("closed");
+}
+
+async function arrival({ cdp, mutateHome, screenshot }) {
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr("ticketsLoaded === true && watchLoaded === true"), {
+    timeoutMs: 15000,
+    label: "mission control's first complete load",
+  });
+  const before = await cdp.evalExpr("Number(document.getElementById('nyc').textContent)");
+  await screenshot("before");
+
+  await mutateHome((state) => {
+    state.tickets["LJA-14"] = { status: "blocked", branch: "agent/LJA-14", attempts: 1, reason: "Turned blocked by the arrival flow" };
+  });
+
+  const want = before + 1;
+  try {
+    await waitFor(
+      () =>
+        cdp.evalExpr(`(() => {
+          const count = Number(document.getElementById('nyc').textContent);
+          const node = document.getElementById('nynotice');
+          return (count === ${want} && node.classList.contains('on') && /LJA-14/.test(node.textContent));
+        })()`),
+      { timeoutMs: 20000, label: "the need count rising by one and the notice naming LJA-14" },
+    );
+  } catch {
+    const now = await cdp.evalExpr(`(() => ({
+      count: Number(document.getElementById('nyc').textContent),
+      noticeOn: document.getElementById('nynotice').classList.contains('on'),
+      noticeText: document.getElementById('nynotice').textContent,
+    }))()`);
+    expect("the need count after a ticket turns blocked", want, now.count);
+    expectThat(
+      "the arrival notice is showing and names LJA-14",
+      now.noticeOn && /LJA-14/.test(now.noticeText),
+      `notice on=${now.noticeOn}, text=${JSON.stringify(now.noticeText)}`,
+    );
+    throw new FlowFailure("the arrival was not reflected within the page's refresh window");
+  }
+  await screenshot("arrived");
+}
+
+async function tabs({ cdp, appUrl, screenshot }) {
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr("document.querySelectorAll('#tabsin .tab[data-app]').length >= 3"), {
+    timeoutMs: 8000,
+    label: "project tabs rendering",
+  });
+  const name = await cdp.evalExpr(
+    "(document.querySelector('#tabsin .tab[data-app]:not([data-app=\"\"])') || {}).dataset?.app || null",
+  );
+  expectThat("a project tab with a non-empty data-app", !!name, "no project tab was found");
+
+  await cdp.evalExpr(`document.querySelector('#tabsin .tab[data-app="${name}"]').click()`);
+  await waitFor(() => cdp.evalExpr(`S.app === ${JSON.stringify(name)}`), { timeoutMs: 6000, label: "the tab becoming current" });
+  const picked = await cdp.evalExpr(`(() => {
+    const keys = [...document.querySelectorAll('.tl[data-key]')].map((el) => el.dataset.key);
+    return {
+      cur: document.querySelector('#tabsin .tab.cur')?.dataset.app ?? null,
+      keys,
+      stray: keys.filter((k) => !k.startsWith(${JSON.stringify(name + "/")})),
+      hashApp: decodeURIComponent(location.hash.slice(1)).split('/')[0],
+    };
+  })()`);
+  expect("the current tab after a click", name, picked.cur);
+  expectThat("at least one card for the chosen project", picked.keys.length >= 1, `found ${picked.keys.length} cards`);
+  expectThat(
+    "every visible card belongs to the chosen project",
+    picked.stray.length === 0,
+    `cards from other projects: ${JSON.stringify(picked.stray)}`,
+  );
+  expect("the project written into the page address", name, picked.hashApp);
+  await screenshot("tab");
+
+  // A hash-only change from the page's own current URL is a same-document
+  // fragment navigation, so Page.loadEventFired never fires and cdp.navigate
+  // would hang; going through about:blank first makes the next hop a real load.
+  await cdp.navigate("about:blank");
+  await cdp.navigate(`${appUrl}/#${encodeURIComponent(name)}`);
+  await waitLoaded(cdp);
+  const restored = await waitFor(
+    () => cdp.evalExpr(`document.querySelector('#tabsin .tab.cur')?.dataset.app === ${JSON.stringify(name)}`),
+    { timeoutMs: 8000, label: "the chosen project restoring on reload" },
+  );
+  expect("the same project after reloading its address", true, restored);
+  await screenshot("reloaded");
+
+  await cdp.navigate("about:blank");
+  await cdp.navigate(`${appUrl}/#not-a-real-project`);
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr("S.app === '' && document.querySelector('#tabsin .tab.cur')?.dataset.app === ''"), {
+    timeoutMs: 8000,
+    label: "an unknown project falling back to All",
+  });
+  const fallback = await cdp.evalExpr("document.querySelector('#tabsin .tab.cur')?.dataset.app ?? null");
+  expect("the current tab for an unknown project address", "", fallback);
+  await screenshot("fallback-all");
+}
+
+async function done({ cdp, screenshot }) {
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr("document.querySelectorAll('#chb5 .dgroup').length >= 1"), {
+    timeoutMs: 8000,
+    label: "the Done chamber rendering its groups",
+  });
+  const info = await cdp.evalExpr(`(() => {
+    const phd = document.querySelector('#cols .col[data-p="5"] .phd');
+    return {
+      heading: (phd?.textContent || ''),
+      groups: document.querySelectorAll('#chb5 .dgroup').length,
+      named: [...document.querySelectorAll('#chb5 .dgroup .dnm')].every((el) => el.textContent.trim().length > 0),
+      bars: document.querySelectorAll('#chb5 .tl.bar[data-key]').length,
+      more: document.querySelectorAll('#chb5 .morebars').length,
+    };
+  })()`);
+  expect("the sixth chamber heading reads Done", true, info.heading.startsWith("Done"));
+  expectThat("one group per project with a finished ticket", info.groups >= 2, `found ${info.groups} groups`);
+  expect("every Done group names its project", true, info.named);
+  expectThat('a "+N earlier" control', info.more >= 1, `found ${info.more} "+N earlier" controls`);
+  await screenshot("done");
+
+  const moreApp = await cdp.evalExpr("document.querySelector('#chb5 .morebars')?.dataset.moreApp ?? null");
+  await cdp.evalExpr("document.querySelector('#chb5 .morebars').click()");
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('books')"), {
+    timeoutMs: 6000,
+    label: "All tickets opening from +N earlier",
+  });
+  const after = await cdp.evalExpr(`(() => ({
+    books: document.body.classList.contains('books'),
+    app: S.app,
+    cur: document.querySelector('#tabsin .tab.cur')?.dataset.app ?? null,
+  }))()`);
+  expect("All tickets is open (body has class books)", true, after.books);
+  expect("the chosen project after +N earlier", moreApp, after.app);
+  expect("the current tab reflects the project", moreApp, after.cur);
+  await screenshot("books");
+}
+
+async function overview({ cdp, width, screenshot }) {
+  await waitLoaded(cdp);
+  await cdp.evalExpr("document.getElementById('bover').click()");
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('overview')"), {
+    timeoutMs: 6000,
+    label: "Overview opening",
+  });
+  const content = await cdp.evalExpr(`(() => ({
+    overview: document.body.classList.contains('overview'),
+    h3: (document.querySelector('#overview h3')?.textContent || '').trim(),
+    cards: document.querySelectorAll('#ovcards .ovcard').length,
+    machines: !!document.getElementById('ovmachines'),
+    activity: !!document.getElementById('ovactivity'),
+  }))()`);
+  expect("Overview is open (body has class overview)", true, content.overview);
+  expect("the Overview heading", "Overview", content.h3);
+  expectThat("one card per project", content.cards >= 2, `found ${content.cards} cards`);
+  expect("the Machines section (#ovmachines)", true, content.machines);
+  expect("the Activity section (#ovactivity)", true, content.activity);
+  await screenshot("open");
+
+  if (width === 390) {
+    const geo = await cdp.evalExpr(`(() => {
+      const h3 = document.querySelector('#overview h3').getBoundingClientRect();
+      const first = document.querySelector('#ovcards .ovcard');
+      const card = first ? first.getBoundingClientRect() : null;
+      const top = document.querySelector('#top').getBoundingClientRect();
+      const tabs = document.querySelector('#tabs');
+      const tabsBottom = tabs.offsetParent ? tabs.getBoundingClientRect().bottom : 0;
+      const chromeBottom = Math.max(top.bottom, tabsBottom);
+      return {
+        chromeBottom: Math.round(chromeBottom),
+        h3Top: Math.round(h3.top),
+        h3Bottom: Math.round(h3.bottom),
+        cardTop: card ? Math.round(card.top) : null,
+        cardBottom: card ? Math.round(card.bottom) : null,
+      };
+    })()`);
+    expectThat(
+      "the Overview heading to sit at or below the sticky header",
+      geo.h3Top >= geo.chromeBottom,
+      `heading top ${geo.h3Top} is above chrome bottom ${geo.chromeBottom}`,
+    );
+    expectThat(
+      "the Overview heading to have rendered with height",
+      geo.h3Top < geo.h3Bottom,
+      `heading top ${geo.h3Top} is not above its bottom ${geo.h3Bottom}`,
+    );
+    expectThat("the first Overview card to be present", geo.cardTop !== null, "no .ovcard rendered");
+    expectThat(
+      "the first Overview card to sit at or below the sticky header",
+      geo.cardTop >= geo.chromeBottom,
+      `card top ${geo.cardTop} is above chrome bottom ${geo.chromeBottom}`,
+    );
+    expectThat(
+      "the first Overview card to have rendered with height",
+      geo.cardTop < geo.cardBottom,
+      `card top ${geo.cardTop} is not above its bottom ${geo.cardBottom}`,
+    );
+    await screenshot("mobile-geometry");
+  }
+
+  await cdp.evalExpr("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  const afterEscape = await waitFor(() => cdp.evalExpr("!document.body.classList.contains('overview')"), {
+    timeoutMs: 6000,
+    label: "Overview closing on Escape",
+  });
+  expect("Overview is closed on Escape", true, afterEscape);
+
+  await cdp.evalExpr("document.getElementById('bover').click()");
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('overview')"), {
+    timeoutMs: 6000,
+    label: "Overview reopening",
+  });
+  await cdp.evalExpr("document.getElementById('bover').click()");
+  const afterSecond = await waitFor(() => cdp.evalExpr("!document.body.classList.contains('overview')"), {
+    timeoutMs: 6000,
+    label: "Overview closing on a second click",
+  });
+  expect("Overview is closed on a second click of the button", true, afterSecond);
+  await screenshot("closed");
+}
+
+async function ticket({ cdp, screenshot }) {
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr("document.querySelectorAll('.tl.card[data-key]').length >= 1"), {
+    timeoutMs: 8000,
+    label: "ticket cards rendering",
+  });
+
+  await cdp.evalExpr("document.querySelector('.tl.card[data-key]').click()");
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+    timeoutMs: 6000,
+    label: "the ticket panel opening from a card",
+  });
+  const fromCard = await cdp.evalExpr(`(() => ({
+    has: document.body.classList.contains('has-detail'),
+    display: getComputedStyle(document.getElementById('detail')).display,
+  }))()`);
+  expect("a card opens the ticket panel (body has-detail)", true, fromCard.has);
+  expectThat("the ticket panel is visible", fromCard.display !== "none", `#detail display is ${JSON.stringify(fromCard.display)}`);
+  await screenshot("card-detail");
+
+  await cdp.evalExpr("document.getElementById('dx').click()");
+  const cardClosed = await waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), {
+    timeoutMs: 6000,
+    label: "the ticket panel closing after a card",
+  });
+  expect("the close control closes the panel opened from a card", true, cardClosed);
+
+  await waitFor(() => cdp.evalExpr("document.querySelectorAll('.tl.bar[data-key]').length >= 1"), {
+    timeoutMs: 6000,
+    label: "gold bars rendering",
+  });
+  await cdp.evalExpr("document.querySelector('.tl.bar[data-key]').click()");
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+    timeoutMs: 6000,
+    label: "the ticket panel opening from a gold bar",
+  });
+  const fromBar = await cdp.evalExpr("document.body.classList.contains('has-detail')");
+  expect("a gold bar opens the ticket panel (body has-detail)", true, fromBar);
+  await screenshot("bar-detail");
+
+  await cdp.evalExpr("document.getElementById('dx').click()");
+  const barClosed = await waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), {
+    timeoutMs: 6000,
+    label: "the ticket panel closing after a gold bar",
+  });
+  expect("the close control closes the panel opened from a gold bar", true, barClosed);
+  await screenshot("closed");
+}
+
+export const FLOWS = {
+  loading,
+  "needs-you": needsYou,
+  arrival,
+  tabs,
+  done,
+  overview,
+  ticket,
+};
+
+export const WIDTHS = [1440, 1100, 390];

@@ -48,13 +48,12 @@ a{color:var(--gold2)}
 #bneeds .num{font-weight:700;margin-left:2px}
 #bneeds.zero{background:#2a251d;color:var(--mute);border-color:var(--line2)}
 #bneeds.zero:hover{background:#322c22}
-#newt{border-style:dashed;color:var(--gold2)}
 .lnk{font-size:13px;color:var(--mute);padding:4px 6px;border-radius:4px;text-decoration:none}
 .lnk:hover{color:var(--txt);background:rgba(255,226,160,.07)}
 #banner{position:fixed;left:0;right:0;top:calc(var(--top) + var(--tabsh));z-index:28;display:none;background:#3a1611;color:#ffd9d2;border-bottom:1px solid var(--red);padding:7px 20px;text-align:center}
 #banner.on{display:block}
 
-#tabs{position:fixed;left:0;right:0;top:var(--top);height:var(--tabsh);background:var(--panel);border-bottom:1px solid var(--line);z-index:29;overflow:hidden}
+#tabs{position:fixed;left:0;right:0;top:var(--top);height:auto;background:var(--panel);border-bottom:1px solid var(--line);z-index:29;overflow:hidden}
 #tabs .in{width:var(--fw);margin:0 auto;height:100%;display:flex;align-items:center;gap:6px;padding:0 20px;overflow-x:auto;white-space:nowrap}
 .tab{flex:none;height:26px;padding:0 11px;border:1px solid var(--line2);border-radius:13px;font-size:12px;font-weight:600;color:var(--mute);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .tab:hover{background:rgba(255,226,160,.07);color:var(--txt)}
@@ -97,6 +96,12 @@ a{color:var(--gold2)}
 .vl b{color:var(--mute);font-weight:600}
 .barsg{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .morebars{flex:none;text-align:left;font-size:11px;color:var(--gold2);padding:2px 0}
+.dgroups{flex:none;display:flex;flex-direction:column;gap:16px}
+.dgroup{flex:none;display:flex;flex-direction:column;gap:6px}
+.dhead{display:flex;align-items:baseline;gap:8px;min-width:0}
+.dnm{font-size:13px;font-weight:600;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.dfig{flex:none;font-size:11px;color:var(--dim);white-space:nowrap}
+.dfig b{color:var(--mute);font-weight:600}
 .tl{flex:none;cursor:pointer;background:rgba(27,23,17,.92);border:1px solid transparent;border-radius:7px;padding:9px 10px 8px;font-size:13px;line-height:1.3;overflow:hidden;transition:opacity .3s,border-color .2s,background .2s;text-align:left}
 .tl .h{display:flex;align-items:center;gap:6px;height:22px}
 .tl .h b{font-size:13px;font-weight:700;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -302,9 +307,7 @@ body.needs #nypanel{display:block}
 .modal form{width:460px;max-width:92vw;max-height:94vh;overflow:auto;background:#14100c;border:1px solid var(--line2);border-radius:10px;padding:24px}
 .modal h3{font-size:16px;font-weight:600;margin-bottom:12px}
 .modal label{display:block;font-size:11px;color:var(--mute);margin:10px 0 4px;font-weight:600}
-.modal input,.modal textarea,.modal select{width:100%;background:#0c0b09;border:1px solid #4a4132;border-radius:6px;color:var(--txt);font:inherit;padding:8px 10px}
-.modal ::placeholder{color:#6f6757}
-.modal textarea{height:58px;resize:vertical}
+.modal input{width:100%;background:#0c0b09;border:1px solid #4a4132;border-radius:6px;color:var(--txt);font:inherit;padding:8px 10px}
 .modal .fa{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .modal .bad{color:#ffb3a8;font-size:11px;min-height:16px;margin-top:8px}
 #login{z-index:70;background:rgba(5,4,3,.92)}
@@ -313,7 +316,7 @@ body.needs #nypanel{display:block}
 .toast.bad{background:#ffb3a8}
 
 @media (max-width:1250px){:root{--det:368px}#top .in{padding:0 14px}#brand{width:106px}#brand b{font-size:11px;letter-spacing:.1em}#total{padding-right:14px;gap:8px}#totn{font-size:34px}#total span b{font-size:13px}#tots i+i{display:none}.cell{padding-left:6px}.cell .nm{font-size:10.5px;letter-spacing:-.02em}#acts{padding-left:8px;gap:6px}#acts .btn{padding:0 9px}#bleg{padding:0}#status .in>span{padding-right:18px}}
-@media (max-width:820px){html,body{overflow:auto;height:auto}#top{position:sticky;height:auto}#top .in{flex-wrap:wrap;padding:8px 12px;gap:6px 0}#census{flex-basis:100%;order:5;overflow-x:auto}.cell{min-width:64px;padding-bottom:6px}#acts{margin-left:auto}#tabs{position:sticky;height:auto}#tabs .in{padding:6px 12px}#frame{position:static;width:auto;flex-direction:column}#stage{flex:none;height:620px;overflow-x:auto}#cols,#cav,#fx{width:900px}#cols{right:auto}#detail{position:fixed;inset:0;width:auto;z-index:35}#status{position:sticky}#status .in{overflow-x:auto}#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));z-index:16}#banner{position:sticky}}
+@media (max-width:820px){html,body{overflow:auto;height:auto}#top{position:sticky;height:auto}#top .in{flex-wrap:wrap;padding:8px 12px;gap:6px 0}#census{flex-basis:100%;order:5;overflow-x:auto}.cell{min-width:64px;padding-bottom:6px}#acts{margin-left:auto}#tabs{position:sticky}#tabs .in{padding:6px 12px}#frame{position:static;width:auto;flex-direction:column}#stage{flex:none;height:620px;overflow-x:auto}#cols,#cav,#fx{width:900px}#cols{right:auto}#detail{position:fixed;inset:0;width:auto;z-index:35}#status{position:sticky}#status .in{overflow-x:auto}#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));z-index:16}#banner{position:sticky}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -322,7 +325,7 @@ body.needs #nypanel{display:block}
   <div id="brand"><b>Motherlode</b></div>
   <div id="total"><b class="num" id="totn">0</b><span><b>working</b><span id="tots" class="num"></span></span></div>
   <div id="census" aria-label="Agents at work by role"></div>
-  <div id="acts"><button class="btn zero" id="bneeds" aria-haspopup="true" aria-expanded="false">Needs you <b class="num" id="nyc">0</b></button><button class="btn" id="newt">+ New ticket</button><button class="btn" id="bover">Overview</button><button class="btn" id="bbooks">All tickets</button><button class="btn" id="bleg" aria-label="Legend">?</button></div>
+  <div id="acts"><button class="btn zero" id="bneeds" aria-haspopup="true" aria-expanded="false">Needs you <b class="num" id="nyc">0</b></button><button class="btn" id="bover">Overview</button><button class="btn" id="bbooks">All tickets</button><button class="btn" id="bleg" aria-label="Legend">?</button></div>
 </div></header>
 <nav id="tabs" aria-label="Projects"><div class="in" id="tabsin"></div></nav>
 <div id="banner" role="alert"></div>
@@ -354,17 +357,6 @@ body.needs #nypanel{display:block}
 <div id="legendp"></div>
 <div id="nypanel" aria-label="Needs you"><div id="nyl"></div></div>
 <div id="nynotice" role="status"></div>
-<div id="modal" class="modal"><form id="form" autocomplete="off">
-  <h3>New ticket</h3>
-  <label for="f-app">Project</label><select name="app" id="f-app"></select>
-  <label for="f-title">Title</label><input name="title" id="f-title" maxlength="120" required>
-  <label for="f-goal">Goal: one sentence. What can a user do after this, or what must never happen again?</label><textarea name="goal" id="f-goal" required></textarea>
-  <label for="f-check">Done-check: what you could see on the running app that passes or fails</label><textarea name="doneCheck" id="f-check" required></textarea>
-  <label for="f-proof">Proof wanted (optional)</label><textarea name="proof" id="f-proof"></textarea>
-  <label for="f-known">Known (optional): facts and earlier decisions. No file paths, no theory of the cause</label><textarea name="known" id="f-known"></textarea>
-  <p class="bad" id="form-error" role="alert"></p>
-  <div class="fa"><button type="button" class="btn" id="cancel">Cancel</button><button class="btn gold" type="submit">File ticket</button></div>
-</form></div>
 <div id="login" class="modal"><form id="login-form">
   <h3>Sign in</h3>
   <label for="l-token">Access word</label><input name="token" id="l-token" type="password" required autocomplete="current-password">
@@ -375,7 +367,7 @@ body.needs #nypanel{display:block}
 <script>
 'use strict';
 const $ = (selector) => document.querySelector(selector);
-const PH = ['Plan', 'Design', 'Build', 'Test', 'Deploy', 'Maintain'];
+const PH = ['Plan', 'Design', 'Build', 'Test', 'Deploy', 'Done'];
 const WORDS = { waiting: 'Idea', queued: 'Queued', building: 'In progress', review: 'Ready to merge', blocked: 'Blocked', merged: 'Merged', done: 'Done earlier', rejected: 'Rejected' };
 const CHOSEN = { merge: 'Merge', retry: 'Send back', reject: 'Reject' };
 const ORDER = { review: 0, blocked: 1, building: 2, queued: 3, waiting: 4, merged: 5, done: 6, rejected: 7 };
@@ -480,6 +472,7 @@ const chip = (t) => `<span class="chip ${esc(t.status)}">${esc(WORDS[t.status] ?
 
 const visible = () => (S.app ? S.tickets.filter((t) => t.app === S.app) : S.tickets);
 const shownApps = () => (S.app ? S.apps.filter((app) => app.name === S.app) : S.apps);
+const titleFor = (appName) => S.apps.find((app) => app.name === appName)?.title ?? appName;
 const find = (key) => S.tickets.find((t) => keyOf(t) === key);
 const many = () => !S.app && S.apps.length > 1;
 function nowOf(t) {
@@ -604,7 +597,7 @@ function noteMoves() {
 function mkStatic() {
   $('#cols').innerHTML = PH.map((name, i) => `<div class="col" data-p="${i}">${i ? '<div class="parr" aria-hidden="true">→</div>' : ''}<div class="phd z" id="phd${i}">${name}<b class="num">0</b></div><div class="chb" id="chb${i}"></div></div>`).join('');
   $('#legendp').innerHTML = `<h4>How to read the mine</h4>
-  <div class="lg"><span>${gem('raw', 16)}<b>Queued</b> waiting for a slot, or an idea not yet numbered</span><span>${gem('work', 16)}<b>In progress</b> agents are on it</span><span>${gem('ready', 16)}<b>Needs you</b> ready to merge</span><span>${gem('blocked', 16)}<b>Blocked</b> stopped, waiting for you</span><span><i class="lbar"></i><b>Merged</b> a gold bar in Maintain</span></div>
+  <div class="lg"><span>${gem('raw', 16)}<b>Queued</b> waiting for a slot, or an idea not yet numbered</span><span>${gem('work', 16)}<b>In progress</b> agents are on it</span><span>${gem('ready', 16)}<b>Needs you</b> ready to merge</span><span>${gem('blocked', 16)}<b>Blocked</b> stopped, waiting for you</span><span><i class="lbar"></i><b>Merged</b> a gold bar in Done</span></div>
   <h4>Agent roles</h4><div class="lg two" id="legroles"></div>
   <p>Marks on a card are the agents working on it right now, read from Claude Code's own session records. Roles are inferred from what each agent touches. Hover a card for its last action; click for the full story. The cart on the rail moves when a ticket changes phase.</p>`;
 }
@@ -630,10 +623,27 @@ function cardItem(t, dimKeys) {
   let cls = `tl card k-${k}`;
   if (S.sel === key || S.hover === key) cls += ' sel';
   if (dimKeys && !dimKeys.has(key)) cls += ' dim';
-  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(t.app)}</div>` : ''}<div class="m">${G.narrow && tag ? tag : `<span class="tm num"></span>${crewMarks(t)}`}</div>`;
+  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}<div class="m">${G.narrow && tag ? tag : `<span class="tm num"></span>${crewMarks(t)}`}</div>`;
   return { k: key, cls, html, attrs: { role: 'button', tabindex: '0', 'data-key': key }, after: (node) => { const tm = node.querySelector('.tm'); if (tm) { const meta = metaOf(t); if (tm.textContent !== meta) tm.textContent = meta; } } };
 }
 const MAX_BARS = 12;
+const GROUP_BARS = 4;
+const TOTAL_TIP = 'What these runs would cost at list prices, as Claude reports it.';
+function doneGroups(list, cap) {
+  const byApp = new Map();
+  for (const t of list) {
+    if (t.status !== 'merged' && t.status !== 'done') continue;
+    if (!byApp.has(t.app)) byApp.set(t.app, []);
+    byApp.get(t.app).push(t);
+  }
+  const byDate = (a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''));
+  const groups = [...byApp.entries()].map(([app, tickets]) => {
+    const newest = tickets.reduce((max, t) => (String(t.updatedAt ?? '') > max ? String(t.updatedAt ?? '') : max), '');
+    const ordered = [...tickets.filter((t) => t.status === 'merged').sort(byDate), ...tickets.filter((t) => t.status === 'done').sort(byDate)];
+    return { app, newest, count: ordered.length, shown: ordered.slice(0, cap), extra: Math.max(0, ordered.length - cap) };
+  });
+  return groups.sort((a, b) => b.newest.localeCompare(a.newest));
+}
 function renderChambers() {
   const role = S.pin || S.hoverRole || null, dimKeys = role ? roleKeys(role) : null;
   const list = visible();
@@ -642,23 +652,25 @@ function renderChambers() {
     sync($(`#chb${p}`), here.map((t) => cardItem(t, dimKeys)));
     const head = $(`#phd${p}`); setH(head, `${PH[p]}<b class="num">${here.length}</b>`); head.classList.toggle('z', !here.length);
   }
-  const merged = list.filter((t) => t.status === 'merged').sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
-  const week = shownApps().reduce((sum, app) => sum + app.week.usd, 0);
-  const head = $('#phd5'); setH(head, `${PH[5]}<b class="num">${merged.length}</b>`); head.classList.toggle('z', !merged.length);
+  const finished = list.filter((t) => t.status === 'merged' || t.status === 'done');
+  const total = shownApps().reduce((sum, app) => sum + (app.total?.usd ?? 0), 0);
+  const head = $('#phd5'); setH(head, `${PH[5]}<b class="num">${finished.length}</b>`); head.classList.toggle('z', !finished.length);
   const box = $('#chb5');
-  if (!box._made) { box._made = true; box.innerHTML = '<div class="vl"></div><div class="barsg"></div>'; }
-  setH(box.querySelector('.vl'), !S.apps.length ? '' : G.micro ? `<b class="num">$${Math.round(week)}</b> 7 d` : G.narrow ? `<b class="num">$${Math.round(week)}</b> in 7 days` : `<b class="num">${merged.length}</b> merged · <b class="num">${usd(week)}</b> in 7 days`);
-  sync(box.querySelector('.barsg'), merged.slice(0, MAX_BARS).map((t) => {
-    const key = keyOf(t);
-    return { k: key, cls: `tl bar${S.sel === key || S.hover === key ? ' sel' : ''}${dimKeys && !dimKeys.has(key) ? ' dim' : ''}`, html: `<b>${esc(label(t))}</b>`, attrs: { role: 'button', tabindex: '0', 'data-key': key } };
+  if (!box._made) { box._made = true; box.innerHTML = '<div class="vl"></div><div class="dgroups"></div>'; }
+  setH(box.querySelector('.vl'), !S.apps.length ? '' : G.micro ? `<b class="num">${finished.length}</b> done` : G.narrow ? `<b class="num">${finished.length}</b> finished · <b class="num" title="${esc(TOTAL_TIP)}">${usd(total)}</b>` : `<b class="num">${finished.length}</b> finished · <b class="num" title="${esc(TOTAL_TIP)}">${usd(total)}</b> in total`);
+  const groups = doneGroups(list, S.app ? MAX_BARS : GROUP_BARS);
+  sync(box.querySelector('.dgroups'), groups.map((g) => {
+    const cost = S.apps.find((one) => one.name === g.app)?.total?.usd ?? 0;
+    const bars = g.shown.map((t) => {
+      const key = keyOf(t);
+      return `<div class="tl bar${S.sel === key || S.hover === key ? ' sel' : ''}${dimKeys && !dimKeys.has(key) ? ' dim' : ''}" role="button" tabindex="0" data-key="${esc(key)}"><b>${esc(label(t))}</b></div>`;
+    }).join('');
+    const more = g.extra ? `<button class="morebars" data-more-app="${esc(g.app)}">+${g.extra} earlier</button>` : '';
+    const html = `<div class="dhead"><span class="dnm">${esc(titleFor(g.app))}</span><span class="dfig" title="${esc(TOTAL_TIP)}"><b class="num">${g.count}</b> finished · <b class="num">${usd(cost)}</b></span></div><div class="barsg">${bars}</div>${more}`;
+    return { k: g.app, cls: 'dgroup', html };
   }));
-  let more = box.querySelector('.morebars');
-  if (merged.length > MAX_BARS) {
-    if (!more) { more = document.createElement('button'); more.className = 'morebars'; box.appendChild(more); }
-    more.textContent = `+${merged.length - MAX_BARS} more`;
-  } else if (more) more.remove();
   const empty = $('#empty');
-  const message = !S.loaded ? '' : S.apps.length === 0 ? '<b>No project has run yet</b>Run the orchestrator once for a project and it appears here.' : list.length === 0 ? '<b>No tickets yet</b>File the first one with + New ticket.' : '';
+  const message = !S.loaded ? '' : S.apps.length === 0 ? '<b>No project has run yet</b>Run the orchestrator once for a project and it appears here.' : list.length === 0 ? '<b>No tickets yet</b>Add a file under tickets/ready in the project\'s repository.' : '';
   setH(empty, message);
   empty.style.display = message && !document.body.classList.contains('books') ? 'block' : 'none';
 }
@@ -673,7 +685,7 @@ function roleTip(id) {
   if (!role) return '';
   const history = S.wf.history ?? [], values = history.map((sample) => sample.roles?.[id] ?? 0);
   const minutes = history.length > 1 ? Math.max(1, Math.round((Date.parse(history.at(-1).at) - Date.parse(history[0].at)) / 60000)) : 0;
-  const on = role.tickets.map((t) => (S.apps.length > 1 ? `${t.app} ${label(t)}` : label(t)));
+  const on = role.tickets.map((t) => (S.apps.length > 1 ? `${titleFor(t.app)} ${label(t)}` : label(t)));
   const what = id === 'sensors' ? 'Sensor kinds set up in monitoring.json, across projects.' : id === 'logistics' ? 'One per project whose orchestrator is running.' : id === 'gates' ? 'Automatic checks running now: gates and the browser drive.' : '';
   return `<b>${esc(role.name)}</b><div class="tr">${role.working} working${on.length ? ` · on ${esc(on.join(', '))}` : ''}</div>${what ? `<div class="tr">${what}</div>` : ''}${values.length > 1 ? `${sparkline(values)}<div class="tr">Working, last ${minutes} min, sampled every 30 s while this page is open.</div>` : '<div class="tr">No history yet. It is sampled every 30 s while a page is open.</div>'}<div class="tr">Click to keep its tickets highlighted.</div>`;
 }
@@ -700,10 +712,10 @@ function renderRail(fromWatch) {
   const items = list.map((x) => {
     if (x.k === 'err') {
       const key = `err:${x.app}:${x.bug.id}`, open = S.more === key;
-      return { k: key, cls: 'ny', attrs: { 'data-err': '1' }, html: `<div class="k">New error<span class="num">${esc(x.bug.lastSeen ? since(x.bug.lastSeen) : '')}</span></div><div class="t">${esc(x.bug.title)}</div><div class="r">${Number.isFinite(x.bug.count) ? `${plural(x.bug.count, 'event')} on ` : ''}${esc(x.app)} · no ticket yet</div><div class="b"><button class="btn sm gold" data-act="monitoring">Open monitoring</button>${x.bug.link ? `<button class="lnk" data-more="${esc(key)}">${open ? 'Less' : 'More'}</button>` : ''}</div>${open && x.bug.link ? `<div class="mm"><a class="lnk" href="${esc(x.bug.link)}" target="_blank" rel="noopener noreferrer">Open in GlitchTip</a></div>` : ''}` };
+      return { k: key, cls: 'ny', attrs: { 'data-err': '1' }, html: `<div class="k">New error<span class="num">${esc(x.bug.lastSeen ? since(x.bug.lastSeen) : '')}</span></div><div class="t">${esc(x.bug.title)}</div><div class="r">${Number.isFinite(x.bug.count) ? `${plural(x.bug.count, 'event')} on ` : ''}${esc(titleFor(x.app))} · no ticket yet</div><div class="b"><button class="btn sm gold" data-act="monitoring">Open monitoring</button>${x.bug.link ? `<button class="lnk" data-more="${esc(key)}">${open ? 'Less' : 'More'}</button>` : ''}</div>${open && x.bug.link ? `<div class="mm"><a class="lnk" href="${esc(x.bug.link)}" target="_blank" rel="noopener noreferrer">Open in GlitchTip</a></div>` : ''}` };
     }
     const t = x.t, key = keyOf(t), open = S.more === key, hl = S.hover === key || S.sel === key ? ' hl' : '';
-    const right = [many() ? t.app : '', t.updatedAt ? ago(t.updatedAt) : ''].filter(Boolean).join(' · ');
+    const right = [many() ? titleFor(t.app) : '', t.updatedAt ? ago(t.updatedAt) : ''].filter(Boolean).join(' · ');
     const reason = x.k === 'ready' ? [t.verdict ? `Verdict ${t.verdict}` : 'Passed review', t.cost > 0 ? usd(t.cost) : ''].filter(Boolean).join(' · ') : [t.reason || 'No reason recorded', t.attempts ? `attempt ${t.attempts}` : ''].filter(Boolean).join(' · ');
     const buttons = t.decision
       ? `<div class="pend">${esc(CHOSEN[t.decision.action] ?? t.decision.action)} requested… the orchestrator carries it out when it is free.</div><div class="b">${lnk('open', 'Open')}</div>`
@@ -737,8 +749,8 @@ function renderStatus() {
     const reports = apps.map((app) => S.watch[app.name]).filter(Boolean);
     const watched = reports.filter((report) => report.uptime.state !== 'unset');
     for (const report of watched) {
-      if (report.uptime.state !== 'ok') parts.push(`<span class="warn">${esc(report.app)} uptime check not answering</span>`);
-      else if (report.uptime.monitors.length) { const word = overall(report.uptime.monitors); parts.push(`<span class="${word === 'down' ? 'bad' : ''}">${esc(report.app)} <b>${HEALTH[word]}</b> · <span class="num">${percent(report.uptime.monitors[0].uptime.week)}</span> 7d</span>`); }
+      if (report.uptime.state !== 'ok') parts.push(`<span class="warn">${esc(titleFor(report.app))} uptime check not answering</span>`);
+      else if (report.uptime.monitors.length) { const word = overall(report.uptime.monitors); parts.push(`<span class="${word === 'down' ? 'bad' : ''}">${esc(titleFor(report.app))} <b>${HEALTH[word]}</b> · <span class="num">${percent(report.uptime.monitors[0].uptime.week)}</span> 7d</span>`); }
     }
     if (reports.length === apps.length && apps.length && !watched.length) parts.push('<span>monitoring not set up</span>');
     if (reports.some((report) => report.errors.state === 'ok')) { const count = newErrors().length; parts.push(`<span class="${count ? 'warn' : ''}"><b class="num">${count}</b> new error${count === 1 ? '' : 's'}</span>`); }
@@ -791,7 +803,7 @@ function overviewCard(app) {
     : '<p>Reading the uptime check and the error tracker…</p>';
   const maxUsd = Math.max(0.0001, ...app.days.map((d) => d.usd));
   const bars = app.days.map((d) => `<i class="daybar" style="height:${Math.max(2, Math.round(d.usd / maxUsd * 34))}px" title="${esc(`${d.date} · ${usd(d.usd)} · ${plural(d.runs, 'run')}`)}"></i>`).join('');
-  const money = `<div class="ovfigs"><div><span class="big num">${usd(app.today.usd)}</span><span class="lab">today · ${plural(app.today.runs, 'run')}</span></div><div><span class="big num">${usd(app.week.usd)}</span><span class="lab">7 days · ${plural(app.week.runs, 'run')}</span></div></div><div class="days" role="img" aria-label="Cost per day, last 7 days">${bars}</div>`;
+  const money = `<div class="ovfigs"><div><span class="big num">${usd(app.today.usd)}</span><span class="lab">today · ${plural(app.today.runs, 'run')}</span></div><div><span class="big num">${usd(app.week.usd)}</span><span class="lab">7 days · ${plural(app.week.runs, 'run')}</span></div><div title="${esc(TOTAL_TIP)}"><span class="big num">${usd(app.total.usd)}</span><span class="lab">in total · ${plural(app.total.runs, 'run')}</span></div></div><div class="days" role="img" aria-label="Cost per day, last 7 days">${bars}</div>`;
   const appTix = S.tickets.filter((t) => t.app === app.name && t.status !== 'rejected');
   const perPhase = PH.map((_, i) => appTix.filter((t) => t.phase === i).length);
   const phaseBar = `<div class="phbar" role="img" aria-label="Tickets by phase">${PH.map((name, i) => perPhase[i] ? `<span class="seg p${i}" style="flex:${perPhase[i]}" title="${esc(`${name}: ${perPhase[i]}`)}"></span>` : '').join('') || '<span class="seg p0" style="flex:1" title="No tickets"></span>'}</div>`;
@@ -804,7 +816,7 @@ function overviewCard(app) {
     const shown = expanded ? sorted : sorted.slice(0, 3);
     errors = `<div class="ovsec"><span class="lab">Errors</span>${errorsNote(report)}<p><b class="num">${openCount}</b> open</p>${bugRows(shown, app.name)}${sorted.length > 3 ? `<button class="lnk" data-ov-err="${esc(app.name)}">${expanded ? 'Show fewer' : 'All errors'}</button>` : ''}</div>`;
   }
-  return `<div class="ovcard"><button class="ovname" data-app="${esc(app.name)}">${esc(app.name)}</button><div class="ovsec"><span class="lab">App status</span>${status}</div><div class="ovsec"><span class="lab">Money</span>${money}</div><div class="ovsec"><span class="lab">Tickets</span>${tickets}</div>${errors}</div>`;
+  return `<div class="ovcard"><button class="ovname" data-app="${esc(app.name)}">${esc(app.title ?? app.name)}</button><div class="ovsec"><span class="lab">App status</span>${status}</div><div class="ovsec"><span class="lab">Money</span>${money}</div><div class="ovsec"><span class="lab">Tickets</span>${tickets}</div>${errors}</div>`;
 }
 function renderOverview() {
   $('#bover').classList.toggle('on', document.body.classList.contains('overview'));
@@ -816,7 +828,7 @@ function renderOverview() {
   const running = apps.flatMap((app) => app.now.map((now) => ({ app, now })));
   const lines = apps.flatMap((app) => [app.lastLine, ...(app.sensors ?? [])].filter(Boolean).map((line) => ({ app: app.name, ...line })));
   const unique = [...new Map(lines.map((line) => [`${line.app}|${line.at}|${line.text}`, line])).values()].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8);
-  setH($('#ovactivity'), `<h3>Activity</h3>${running.length ? running.map(({ app, now }) => `<div class="mach"><button class="lnk" style="margin-left:-6px;color:var(--txt);font-weight:600" data-open="${esc(`${app.name}/${now.ticket}`)}">${esc(now.ticket)}</button> <span class="sub">${esc(now.phase)} in ${esc(app.name)} · running ${esc(ago(now.since))}</span><div class="sub">${esc(now.step)}</div>${now.action ? `<div class="la" title="${esc(`${now.action.tool} ${now.action.text}`)}">${esc(since(now.action.at))} › ${esc(now.action.tool)} ${esc(now.action.text)}</div>${now.action.subagents ? `<div class="sub">${plural(now.action.subagents, 'helper agent')} at work</div>` : ''}` : ''}</div>`).join('') : `<p>${apps.length ? 'Nothing is running.' : 'No project has run yet.'}</p>`}<div class="feed">${unique.map((line) => `<div class="e"><i class="num">${esc(when(line.at))}</i><span>${many() ? `<b>${esc(line.app)}</b> ` : ''}${esc(line.text)}</span></div>`).join('')}</div>`);
+  setH($('#ovactivity'), `<h3>Activity</h3>${running.length ? running.map(({ app, now }) => `<div class="mach"><button class="lnk" style="margin-left:-6px;color:var(--txt);font-weight:600" data-open="${esc(`${app.name}/${now.ticket}`)}">${esc(now.ticket)}</button> <span class="sub">${esc(now.phase)} in ${esc(app.title ?? app.name)} · running ${esc(ago(now.since))}</span><div class="sub">${esc(now.step)}</div>${now.action ? `<div class="la" title="${esc(`${now.action.tool} ${now.action.text}`)}">${esc(since(now.action.at))} › ${esc(now.action.tool)} ${esc(now.action.text)}</div>${now.action.subagents ? `<div class="sub">${plural(now.action.subagents, 'helper agent')} at work</div>` : ''}` : ''}</div>`).join('') : `<p>${apps.length ? 'Nothing is running.' : 'No project has run yet.'}</p>`}<div class="feed">${unique.map((line) => `<div class="e"><i class="num">${esc(when(line.at))}</i><span>${many() ? `<b>${esc(titleFor(line.app))}</b> ` : ''}${esc(line.text)}</span></div>`).join('')}</div>`);
 }
 
 function renderBooks() {
@@ -824,9 +836,9 @@ function renderBooks() {
   const list = [...visible()].sort((a, b) => ORDER[a.status] - ORDER[b.status] || String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
   const rows = list.map((t) => {
     const all = t.status === 'merged' || t.status === 'done', roles = working(t);
-    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt">${esc(t.title)}</td><td>${esc(t.app)}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
+    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt">${esc(t.title)}</td><td>${esc(titleFor(t.app))}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
   }).join('');
-  setH($('#books'), `<h3>All tickets <span class="lab" style="margin-left:8px">${list.length}${S.app ? ` in ${esc(S.app)}` : ' in all projects'} · needs-you first, then in progress, queued, merged, done, rejected</span></h3>${list.length ? `<table><tr><th>Ticket</th><th>Title</th><th>Project</th><th>Phase</th><th>Status</th><th class="n">Tries</th><th class="n">Updated</th><th class="n">Cost</th><th>Crew now</th></tr>${rows}</table>` : '<p style="color:var(--mute)">No tickets yet.</p>'}`);
+  setH($('#books'), `<h3>All tickets <span class="lab" style="margin-left:8px">${list.length}${S.app ? ` in ${esc(titleFor(S.app))}` : ' in all projects'} · needs-you first, then in progress, queued, merged, done, rejected</span></h3>${list.length ? `<table><tr><th>Ticket</th><th>Title</th><th>Project</th><th>Phase</th><th>Status</th><th class="n">Tries</th><th class="n">Updated</th><th class="n">Cost</th><th>Crew now</th></tr>${rows}</table>` : '<p style="color:var(--mute)">No tickets yet.</p>'}`);
 }
 
 function file(key, name, text, open) {
@@ -884,7 +896,7 @@ function renderDetail() {
   if (!S.sel) return;
   const panel = $('#detail');
   if (!d || d.key !== S.sel) {
-    setH($('#dhead'), `<div class="meta"><b>${esc(S.sel.split('/').slice(1).join('/').replace(/^\d{13}-.*/, 'new'))}</b><span>${esc(S.sel.split('/')[0])}</span></div><h2>${d === null ? 'Loading…' : ''}</h2>`);
+    setH($('#dhead'), `<div class="meta"><b>${esc(S.sel.split('/').slice(1).join('/').replace(/^\d{13}-.*/, 'new'))}</b><span>${esc(titleFor(S.sel.split('/')[0]))}</span></div><h2>${d === null ? 'Loading…' : ''}</h2>`);
     for (const id of ['#dverd', '#dacts', '#dchosen', '#dprev', '#dstats', '#db']) setH($(id), '');
     panel.classList.remove('calls');
     return;
@@ -895,7 +907,7 @@ function renderDetail() {
   }
   const t = d.ticket, call = Boolean(t.review), blocked = t.status === 'blocked', preview = t.review?.preview;
   panel.classList.toggle('calls', call);
-  setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(d.app)}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
+  setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(titleFor(d.app))}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
   const verdictText = t.phases.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
   setH($('#dverd'), !call ? '' : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}</div>`);
   setH($('#dacts'), `<button class="btn gold" data-act="merge" ${call ? '' : 'disabled title="Only a ticket that is ready to merge or blocked waits for your decision"'}>${blocked ? 'Merge anyway' : 'Merge'}</button><button class="btn" data-act="retry" ${call ? '' : 'disabled'}>Send back</button><button class="btn" data-act="reject" ${call ? '' : 'disabled'}>Reject</button><button class="btn" data-act="preview" ${call && preview?.configured ? '' : `disabled title="${call ? 'No live preview is set up for this project' : 'A preview can be started when the ticket waits for your decision'}"`}>${preview?.showing === t.id ? 'Restart preview' : 'Preview'}</button>`);
@@ -985,11 +997,10 @@ function writeHash() {
 function renderTabs() {
   if (S.app && S.loaded && !S.apps.some((app) => app.name === S.app)) S.app = '';
   const show = S.apps.length >= 2;
-  document.documentElement.style.setProperty('--tabsh', show ? '35px' : '0px');
   $('#tabs').style.display = show ? '' : 'none';
   if (!show) return setH($('#tabsin'), '');
   const sorted = [...S.apps].sort((a, b) => a.name.localeCompare(b.name));
-  const html = `<button class="tab${S.app === '' ? ' cur' : ''}" data-app="" aria-current="${S.app === ''}">All</button>${sorted.map((app) => `<button class="tab${S.app === app.name ? ' cur' : ''}" data-app="${esc(app.name)}" aria-current="${S.app === app.name}"><i class="dot ${appDot(app.name)}"></i>${esc(app.name)}${app.now.length ? `<b class="num">${app.now.length}</b>` : ''}${needsCountFor(app.name) ? `<b class="num need">${needsCountFor(app.name)}</b>` : ''}</button>`).join('')}`;
+  const html = `<button class="tab${S.app === '' ? ' cur' : ''}" data-app="" aria-current="${S.app === ''}">All</button>${sorted.map((app) => `<button class="tab${S.app === app.name ? ' cur' : ''}" data-app="${esc(app.name)}" aria-current="${S.app === app.name}"><i class="dot ${appDot(app.name)}"></i>${esc(app.title ?? app.name)}${app.now.length ? `<b class="num">${app.now.length}</b>` : ''}${needsCountFor(app.name) ? `<b class="num need">${needsCountFor(app.name)}</b>` : ''}</button>`).join('')}`;
   setH($('#tabsin'), html);
 }
 function renderAll() {
@@ -1034,8 +1045,8 @@ function ticketTip(t) {
   const now = nowOf(t), counts = {};
   for (const role of working(t)) counts[role] = (counts[role] ?? 0) + 1;
   const head = `<b>${esc(label(t))}</b> ${esc(t.title)}`;
-  if (t.status === 'merged') return `${head}<div class="tr">Merged${t.updatedAt ? ` · ${esc(when(t.updatedAt))}` : ''}${t.cost > 0 ? ` · ${usd(t.cost)}` : ''}${many() ? ` · ${esc(t.app)}` : ''}</div>`;
-  return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? t.app : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
+  if (t.status === 'merged') return `${head}<div class="tr">Merged${t.updatedAt ? ` · ${esc(when(t.updatedAt))}` : ''}${t.cost > 0 ? ` · ${usd(t.cost)}` : ''}${many() ? ` · ${esc(titleFor(t.app))}` : ''}</div>`;
+  return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? titleFor(t.app) : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
 }
 
 function positionNeeds() {
@@ -1082,16 +1093,13 @@ function setBooks(on) {
   $('#bbooks').classList.toggle('on', on);
   renderBooks(); renderChambers();
 }
-function openNew() {
-  $('#f-app').innerHTML = S.apps.map((app) => `<option value="${esc(app.name)}"${app.name === S.app ? ' selected' : ''}>${esc(app.name)}</option>`).join('');
-  $('#form-error').textContent = S.apps.length ? '' : 'No project yet. Run the orchestrator once for a project first.';
-  $('#modal').classList.add('on');
-  $('#f-title').focus();
-}
-
 const cols = $('#cols');
 cols.addEventListener('click', (event) => {
-  if (event.target.closest('.morebars')) return setBooks(true);
+  const moreBtn = event.target.closest('.morebars');
+  if (moreBtn) {
+    if (moreBtn.dataset.moreApp) { S.app = moreBtn.dataset.moreApp; S.more = null; writeHash(); renderTabs(); }
+    return setBooks(true);
+  }
   const card = event.target.closest('.tl');
   if (card) openDetail(card.dataset.key);
   else if (S.sel) closeDetail();
@@ -1163,24 +1171,6 @@ $('#tabsin').addEventListener('click', (event) => {
   if (S.sel && S.app && !S.sel.startsWith(`${S.app}/`)) closeDetail();
   writeHash(); renderAll();
 });
-$('#newt').addEventListener('click', openNew);
-$('#cancel').addEventListener('click', () => $('#modal').classList.remove('on'));
-$('#modal').addEventListener('mousedown', (event) => { if (event.target.id === 'modal') $('#modal').classList.remove('on'); });
-$('#form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const data = Object.fromEntries(new FormData(event.target));
-  if (!data.app) { $('#form-error').textContent = 'No project yet. Run the orchestrator once for a project first.'; return; }
-  try {
-    await call(api(data.app, 'tickets'), data);
-    event.target.reset();
-    $('#modal').classList.remove('on');
-    setBooks(false);
-    toast(`"${data.title}" filed. It waits in Plan until the orchestrator's next run gives it a number.`);
-    await refresh();
-  } catch (error) {
-    $('#form-error').textContent = error.message;
-  }
-});
 $('#login-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   try {
@@ -1194,8 +1184,7 @@ $('#login-form').addEventListener('submit', async (event) => {
 });
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || $('#login').classList.contains('on')) return;
-  if ($('#modal').classList.contains('on')) $('#modal').classList.remove('on');
-  else if (document.body.classList.contains('legend')) $('#bleg').click();
+  if (document.body.classList.contains('legend')) $('#bleg').click();
   else if (S.needsOpen) setNeeds(false);
   else if (S.sel) closeDetail();
   else if (document.body.classList.contains('overview')) { setOverview(false); writeHash(); }
@@ -1211,6 +1200,15 @@ window.addEventListener('hashchange', () => {
 mkStatic();
 new ResizeObserver(measure).observe(stage);
 measure();
+const topEl = $('#top'), tabsEl = $('#tabs');
+function syncChrome() {
+  document.documentElement.style.setProperty('--top', `${Math.round(topEl.getBoundingClientRect().height)}px`);
+  document.documentElement.style.setProperty('--tabsh', `${Math.round(tabsEl.getBoundingClientRect().height)}px`);
+}
+const chromeObserver = new ResizeObserver(syncChrome);
+chromeObserver.observe(topEl);
+chromeObserver.observe(tabsEl);
+syncChrome();
 {
   const parts = decodeURIComponent(location.hash.slice(1)).split('/');
   S.app = parts[0] || '';

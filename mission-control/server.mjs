@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
-import { fileIdea, listApps, orchestratorRunning, overview, ticket, tickets } from "./lib/data.mjs";
+import { listApps, orchestratorRunning, overview, ticket, tickets } from "./lib/data.mjs";
 import { createMachines } from "./lib/machines.mjs";
 import { monitoring, settings } from "./lib/monitoring.mjs";
 import { startPreview, stopPreview } from "./lib/preview.mjs";
@@ -17,7 +17,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const BODY_LIMIT = 20_000;
 const REPORT_LIMIT = 400_000;
 const MACHINE_NAME = /^[\w.-]{1,60}$/;
-const FIELDS = ["title", "goal", "doneCheck", "proof", "known"];
 
 function send(res, status, body, type = "application/json") {
   const text = type === "application/json" ? JSON.stringify(body) : body;
@@ -60,13 +59,6 @@ function bearer(req) {
 function sameOrigin(req) {
   const origin = req.headers.origin;
   return origin === undefined || new URL(origin).host === req.headers.host;
-}
-
-function idea(input) {
-  const clean = {};
-  for (const field of FIELDS) clean[field] = typeof input[field] === "string" ? input[field].slice(0, 4000) : "";
-  if (clean.title.trim() === "" || clean.goal.trim() === "" || clean.doneCheck.trim() === "") return undefined;
-  return clean;
 }
 
 function childEnv(config) {
@@ -114,11 +106,6 @@ function preview(res, app, id) {
 async function post(config, req, res, app, parts) {
   if (!sameOrigin(req) || !String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 403, { error: "This request did not come from the page." });
   const input = await readBody(req);
-  if (parts.length === 1 && parts[0] === "tickets") {
-    const clean = idea(input);
-    if (clean === undefined) return send(res, 400, { error: "A ticket needs a title, a goal and a done-check." });
-    return send(res, 201, { id: fileIdea(app, clean) });
-  }
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "decision") return decide(config, res, app, parts[1], input);
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "preview") return preview(res, app, parts[1]);
   if (parts.length === 2 && parts[0] === "preview" && parts[1] === "stop") return send(res, 200, { stopped: stopPreview(app) });

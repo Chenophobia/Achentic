@@ -1,6 +1,40 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { costPerDay } from "../lib/data.mjs";
+import { costPerDay, repoTitle } from "../lib/data.mjs";
+
+function git(repo, ...args) {
+  execFileSync("git", args, { cwd: repo, encoding: "utf8" });
+}
+
+function repoWithOrigin(url) {
+  const repo = mkdtempSync(join(tmpdir(), "mc-title-"));
+  git(repo, "init", "-q", "-b", "main");
+  if (url) git(repo, "remote", "add", "origin", url);
+  return repo;
+}
+
+test("repoTitle reads the repository's name from an HTTPS origin, capitals and all", () => {
+  const repo = repoWithOrigin("https://github.com/Owner/Some-Name.git");
+  assert.equal(repoTitle(repo, "some-name"), "Some-Name");
+});
+
+test("repoTitle reads the repository's name from an SSH origin", () => {
+  const repo = repoWithOrigin("git@github.com:Owner/Some-Name.git");
+  assert.equal(repoTitle(repo, "some-name"), "Some-Name");
+});
+
+test("repoTitle falls back to the folder's name when the repository has no origin", () => {
+  const repo = repoWithOrigin(undefined);
+  assert.equal(repoTitle(repo, "some-name"), "some-name");
+});
+
+test("repoTitle falls back to the folder's name when the repository is missing", () => {
+  assert.equal(repoTitle(join(mkdtempSync(join(tmpdir(), "mc-title-")), "nope"), "some-name"), "some-name");
+});
 
 const now = new Date(2026, 0, 15, 12, 0, 0).getTime();
 

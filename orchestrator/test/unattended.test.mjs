@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -58,7 +58,8 @@ function setup(plan, extra = {}) {
     ...extra.config,
   };
   const calls = () => readFileSync(`${planFile}.calls`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-  return { repo, config, state: openState(join(root, "state")), calls };
+  const now = extra.now ?? (() => new Date("2026-01-01T12:00:00Z"));
+  return { repo, config, state: openState(join(root, "state"), { now }), calls };
 }
 
 function promptOf(call) {
@@ -118,9 +119,61 @@ test("run --all waits out a pause and then finishes the ticket", async () => {
   assert.equal(slept.length, 1);
 });
 
-test("run --all gives up waiting after the allowed number of pauses", async () => {
+test("run --all gives up waiting after the allowed number of pauses, and says so", async () => {
   const { config, state } = setup([LIMIT, LIMIT, LIMIT, LIMIT], { config: { maxPauses: 2 } });
-  assert.deepEqual(await runAll(config, state, { sleep: async () => {} }), ["paused", "paused", "paused"]);
+  assert.deepEqual(await runAll(config, state, { sleep: async () => {} }), ["paused", "paused", "paused, the waits are used up"]);
+});
+
+test("continuing a ticket paused at the account's limit does not use another day's start, and the notice names when it continues", async () => {
+  const tickets = { "002-other": "# Other\n" };
+  const plan = [LIMIT, GOOD, PASS, { write: { "other.txt": "o" }, commit: true }, PASS];
+  const { config, state } = setup(plan, { tickets, config: { dailyCap: 2 } });
+  assert.equal(await runOnce(config, state), "paused");
+  assert.equal(state.startedToday(), 1);
+  assert.match(readFileSync(join(state.dir, "orchestrator.log"), "utf8"), /Continues at \d{4}-\d{2}-\d{2}T/);
+  assert.equal(await runOnce(config, state), "review");
+  assert.equal(state.startedToday(), 1);
+  assert.equal(await runOnce(config, state), "review");
+  assert.equal(state.startedToday(), 2);
+});
+
+test("while a run waits for a limit to reset, waiting.json says why, since when, until when and which ticket, the lock is free, and it is gone once the run goes on", async () => {
+  const { config, state } = setup([LIMIT, GOOD, PASS]);
+  let seen;
+  const sleep = async () => {
+    seen = JSON.parse(readFileSync(join(state.dir, "waiting.json"), "utf8"));
+    assert.equal(state.lock(), true);
+    state.unlock();
+  };
+  assert.deepEqual(await runAll(config, state, { sleep }), ["paused", "review"]);
+  assert.equal(seen.reason, "account limit");
+  assert.deepEqual(seen.tickets, [ID]);
+  assert.ok(Date.parse(seen.since) <= Date.parse(seen.until));
+  assert.equal(existsSync(join(state.dir, "waiting.json")), false);
+});
+
+test("run --all waits out the daily cap until the next day and then goes on, and a stale waiting.json from a killed run does not linger", async () => {
+  const tickets = { "002-other": "# Other\n" };
+  const plan = [GOOD, PASS, { write: { "other.txt": "o" }, commit: true }, PASS];
+  let clock = new Date();
+  clock.setHours(23, 59, 0, 0);
+  const { config, state } = setup(plan, { tickets, config: { dailyCap: 1, maxPauses: 1, autoMerge: true }, now: () => clock });
+  state.writeWaiting({ reason: "stale from a killed run", since: clock.toISOString(), until: clock.toISOString(), tickets: [] });
+  let seen;
+  const sleep = async (ms) => {
+    seen = JSON.parse(readFileSync(join(state.dir, "waiting.json"), "utf8"));
+    clock = new Date(clock.getTime() + ms);
+  };
+  assert.deepEqual(await runAll(config, state, { sleep }), ["merged", "skipped", "merged", "idle"]);
+  assert.equal(seen.reason, "daily cap");
+  assert.deepEqual(seen.tickets, ["002-other"]);
+  assert.equal(existsSync(join(state.dir, "waiting.json")), false);
+});
+
+test("run --all gives up waiting on the daily cap after the allowed number of pauses, and says so", async () => {
+  const tickets = { "002-other": "# Other\n" };
+  const { config, state } = setup([GOOD, PASS], { tickets, config: { dailyCap: 1, maxPauses: 0, autoMerge: true } });
+  assert.deepEqual(await runAll(config, state, { sleep: async () => {} }), ["merged", "daily cap of 1 reached, the waits are used up"]);
 });
 
 test("retry --keep sends a blocked ticket back to the same builder session on the same branch with the finding and the note", async () => {

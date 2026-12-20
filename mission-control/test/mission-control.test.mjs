@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -167,21 +167,21 @@ test("a ticket is laid out by phase: plan, design note, build, test files, deplo
   assert.equal((await fetch(`${base}/api/apps/elsewhere/tickets`)).status, 404);
 });
 
-test("a new ticket lands in the inbox, shows as waiting, and never touches the repository", async () => {
-  const refused = await post("/api/apps/notes/tickets", { title: "No goal" });
-  assert.equal(refused.status, 400);
-  const made = await post("/api/apps/notes/tickets", { title: "Dark mode!", goal: "A dark page.", doneCheck: "Toggle flips it.", known: "" });
-  assert.equal(made.status, 201);
-  const files = readdirSync(join(root, "home/notes/inbox"));
-  assert.equal(files.length, 1);
-  assert.match(files[0], /^\d+-dark-mode\.md$/);
-  const text = readFileSync(join(root, "home/notes/inbox", files[0]), "utf8");
-  assert.match(text, /^# Dark mode!\n\n## Goal\nA dark page\.\n\n## Done-check/);
-  assert.doesNotMatch(text, /## Known/);
+test("the server refuses to file a ticket, as any unknown address is, and the inbox stays empty", async () => {
+  const refused = await post("/api/apps/notes/tickets", { title: "Dark mode!", goal: "A dark page.", doneCheck: "Toggle flips it." });
+  assert.equal(refused.status, 404);
+  assert.ok(!existsSync(join(root, "home/notes/inbox")));
   assert.equal(git(join(root, "work/notes"), "status", "--porcelain"), "");
+});
+
+test("a file dropped in the inbox by hand still shows as an idea with no number, and its panel opens", async () => {
+  mkdirSync(join(root, "home/notes/inbox"), { recursive: true });
+  writeFileSync(join(root, "home/notes/inbox/9000000000000-dark-mode.md"), "# Dark mode!\n\n## Goal\nA dark page.\n");
   const list = await get("/api/apps/notes/tickets");
   assert.equal(list[0].status, "waiting");
   assert.equal(list[0].title, "Dark mode!");
+  const detail = await get(`/api/apps/notes/tickets/${list[0].id}`);
+  assert.match(detail.phases.Plan.text, /^# Dark mode!/);
 });
 
 test("requests from another site, wrong content type or odd paths are refused", async () => {
@@ -210,12 +210,14 @@ test("the page is one file that asks only this server for data and holds no made
   assert.match(answer.headers.get("content-type"), /^text\/html/);
   assert.equal(answer.headers.get("x-frame-options"), "DENY");
   const page = await answer.text();
-  for (const phase of ["Plan", "Design", "Build", "Test", "Deploy", "Maintain"]) assert.ok(page.includes(`'${phase}'`), phase);
-  for (const part of ["Needs you", "All tickets", "+ New ticket", "Overview", "Access word"]) assert.ok(page.includes(part), part);
+  for (const phase of ["Plan", "Design", "Build", "Test", "Deploy", "Done"]) assert.ok(page.includes(`'${phase}'`), phase);
+  assert.ok(page.includes("gold bar in Done"), "legend calls the sixth chamber Done, not Maintain");
+  for (const part of ["Needs you", "All tickets", "Overview", "Access word"]) assert.ok(page.includes(part), part);
   assert.ok(page.includes('id="tabs"'), "project tabs");
   assert.ok(!page.includes('id="proj"'), "project drop-down gone");
   assert.ok(!page.includes('id="dw-money"'), "Details drawer gone");
   assert.ok(!page.includes("Wall"), "no Wall control");
+  assert.ok(!page.includes("New ticket") && !page.includes('id="newt"') && !page.includes('id="form"') && !page.includes("openNew"), "the New ticket button, its form and its script are gone");
   for (const path of ["/api/overview", "/api/workforce", "/api/machines", "tickets", "monitoring", "decision", "preview", "/login"]) assert.ok(page.includes(path), path);
   assert.doesNotMatch(page, /<script[^>]+src=|<link\b|@import|url\(\s*["']?https?:|<img\b|<iframe\b/i);
   assert.deepEqual([...page.matchAll(/https?:\/\/[^\s"'`<)]+/g)].map((found) => found[0]).filter((url) => !url.startsWith("http://127.0.0.1")), []);

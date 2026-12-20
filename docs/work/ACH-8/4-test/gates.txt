@@ -1,0 +1,1266 @@
+$ sh scripts/gates.sh
+gate: no comments
+gate: tests
+2026-12-20T06:44:00.374Z APP-3 Show a note count!: queued: Project app, from issue #7
+✔ an owner's labelled issue becomes one committed ticket and one Discord post (197.973542ms)
+2026-12-20T06:44:00.509Z app: issue #8 ignored: Opened by stranger, who is not on the allowed list.
+✔ issues from anyone else are ignored and reported once; pull requests are skipped (113.347542ms)
+2026-12-20T06:44:00.601Z intake: GitHub answered 500
+✔ a token is sent when given; GitHub down or a busy repository files nothing (131.5605ms)
+✔ a ticket that went through the arena shows the winner, the decision, its record, each proposal and what the arena cost (126.03475ms)
+✔ a helper's role comes from its type, then the files it wrote, then its task (1.477667ms)
+✔ the builder is development unless its edits sit on one side, and the verifier is review (0.072208ms)
+✔ the orchestrator log says which step of an attempt is running (0.227083ms)
+✔ while a ticket builds, the builder and its unanswered helpers are working and the rest have left (0.522417ms)
+✔ during the gates the builder has left and an automatic QA check is working (0.105ms)
+✔ the documentation writer works between the browser check and the verifier (0.091458ms)
+✔ the verifier arrives as a new session after the browser check (0.094917ms)
+✔ a builder session resumed over two attempts is one person, and a finished ticket has nobody working (0.099375ms)
+✔ a transcript says which helpers have reported back and what each did last (9.683583ms)
+✔ during an arena round the named researchers are working, then the judge, and earlier ones have left (0.43925ms)
+✔ costPerDay returns seven zero-filled buckets, oldest first (0.7635ms)
+✔ a calendar day with no runs still appears with zeros (0.211958ms)
+✔ runs straddling local midnight land in the correct adjacent day buckets (0.09475ms)
+✔ a project's all-time total counts every run of every ticket and role, and a project with none gives zero (187.523541ms)
+✔ doneGroups orders projects by their newest finished ticket, caps bars per view, and keeps done-earlier tickets after merged ones (9.23375ms)
+✔ the sixth chamber's story section and an overview card's phase bar say Done, never Maintain (1.369083ms)
+✔ a session is working while a tool runs or the model is answering, and idle once it has answered (0.476125ms)
+✔ the snapshot lists recent sessions with their folder, title, last action and helper agents (15.100417ms)
+✔ a report from another machine shows up in mission control with its counts (27.835291ms)
+✔ with an access word set, a report needs it and the list stays closed without it (10.691167ms)
+✔ a report from a web page on another site, a bad name or a non-JSON body is refused (7.218041ms)
+✔ a machine that stops reporting goes offline, hides its sessions and is forgotten after a day (0.337292ms)
+✔ what a reporter sends is cut to size and stripped of anything unexpected (0.443375ms)
+✔ overview and ticket list show each ticket in its phase (20.044917ms)
+✔ the ticket list says who worked on each ticket and in which role (118.883958ms)
+✔ a ticket is laid out by phase: plan, design note, build, test files, deploy (275.670208ms)
+✔ the server refuses to file a ticket, as any unknown address is, and the inbox stays empty (15.141959ms)
+✔ a file dropped in the inbox by hand still shows as an idea with no number, and its panel opens (4.723584ms)
+✔ requests from another site, wrong content type or odd paths are refused (4.249625ms)
+✔ with an access word set, nothing is served until it is given (8.398541ms)
+✔ the page is one file that asks only this server for data and holds no made-up tickets (3.302916ms)
+✔ on a phone, Overview and All tickets open below the top bar and tabs, not over them (1.894209ms)
+✔ monitoring shows uptime, history and percentages from the uptime check (418.995292ms)
+✔ every bug and error is listed with its count, last seen and the tickets it became (7.873417ms)
+✔ a project with no sensors set up says so instead of failing (3.239041ms)
+✔ sensors that do not answer, or a missing token, are reported and the tickets still show (10.202958ms)
+✔ no notice when tickets load before monitoring, on first load (12.889875ms)
+✔ no notice when monitoring loads before tickets, on first load (1.815625ms)
+✔ no notice when the first ticket answer is genuinely empty (1.281833ms)
+✔ the page's own renderRail-style premature empty call does not swallow the real baseline (0.880167ms)
+✔ something that stops needing you and later needs you again is announced again (0.60275ms)
+✔ tickets built at the same time all show as in progress, each with its own live action (280.72575ms)
+✔ a ticket's column follows the step really running: back with the builder when sent back, off the floor once it has passed (133.787666ms)
+✔ a project named in the address is still chosen once the project list answers, even though it loads after the first render (14.8655ms)
+✔ a project missing from the real list falls back to All only once the list has actually answered (2.505583ms)
+✔ an address naming no project stays on All throughout (1.565708ms)
+✔ a ticket waiting on you can be previewed from its own branch (826.615542ms)
+✔ a decision is only taken for a ticket waiting on you, from the page itself (22.781625ms)
+✔ approving a ticket has the orchestrator merge it locally, with no agent and no push (248.183625ms)
+✔ a decision is still carried out when the calling process has its own ACHENTIC_BASE and ACHENTIC_GATES set for a different project (231.036709ms)
+✔ the headcount counts working crew by role, in a fixed order, and leaves out who has left (1.523959ms)
+✔ sessions on other machines are reported as by hand and never added to a role (1.407166ms)
+✔ sensors are the kinds a project's monitoring file sets up (0.399584ms)
+✔ the history takes one sample per interval and keeps only the newest (1.074542ms)
+✔ the server answers the headcount of a running project, with machines by hand and a history that grows slowly (678.592917ms)
+✔ the headcount is behind the access word like the rest, and an empty home counts nobody (4.258084ms)
+Switched to a new branch 'agent/001-thing'
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:01.784Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:01.817Z 001-thing Thing: arena · research: Minimalist, Sceptic, Scalability
+✔ an arena ticket is researched side by side, critiqued, judged, and the builder is given the decision (1295.312625ms)
+2026-12-20T06:44:03.426Z 001-thing Thing: arena · judging: Minimalist, Sceptic, Scalability
+2026-12-20T06:44:03.564Z 001-thing Thing: arena · decided: Winner: Sceptic. Decision in docs/work/001-thing/2-design/arena/decision.md
+2026-12-20T06:44:03.564Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:03.754Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:03.760Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:03.760Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:03.857Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:03.905Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:04.101Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:04.135Z 001-thing Thing: arena · research: Minimalist, Sceptic, Scalability
+✔ researchers of one round run at the same time, not one after another (2316.744125ms)
+2026-12-20T06:44:04.237Z 001-thing Thing: arena · judging: Minimalist, Sceptic, Scalability
+2026-12-20T06:44:04.377Z 001-thing Thing: arena · decided: Winner: Sceptic. Decision in docs/work/001-thing/2-design/arena/decision.md
+2026-12-20T06:44:04.377Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:04.558Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:04.566Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:04.566Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:04.678Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:04.744Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:04.931Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:04.976Z 001-thing Thing: arena · research: Minimalist, Sceptic
+2026-12-20T06:44:05.071Z 001-thing Thing: arena · judging: Minimalist, Sceptic
+2026-12-20T06:44:05.230Z 001-thing Thing: arena · decided: Winner: Sceptic. Decision in docs/work/001-thing/2-design/arena/decision.md
+2026-12-20T06:44:05.230Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:05.402Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:05.408Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:05.408Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:05.498Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:05.545Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:05.726Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:05.766Z 001-thing Thing: arena · research: Minimalist, Sceptic, Scalability, Speed, User advocate
+2026-12-20T06:44:05.868Z 001-thing Thing: arena · judging: Minimalist, Sceptic, Scalability, Speed, User advocate
+2026-12-20T06:44:06.027Z 001-thing Thing: arena · decided: Winner: Sceptic. Decision in docs/work/001-thing/2-design/arena/decision.md
+2026-12-20T06:44:06.027Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:06.195Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:06.199Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:06.199Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:06.283Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:06.325Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:06.523Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:06.572Z 001-thing Thing: arena · research: Speed, Scalability
+2026-12-20T06:44:06.657Z 001-thing Thing: arena · judging: Speed, Scalability
+2026-12-20T06:44:06.796Z 001-thing Thing: arena · decided: Winner: Sceptic. Decision in docs/work/001-thing/2-design/arena/decision.md
+2026-12-20T06:44:06.796Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:06.955Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:06.962Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:06.962Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:07.063Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:07.102Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:07.267Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:07.301Z 001-thing Thing: arena · research: Speed, User advocate
+2026-12-20T06:44:07.382Z 001-thing Thing: arena · judging: Speed, User advocate
+2026-12-20T06:44:07.513Z 001-thing Thing: arena · decided: Winner: Sceptic. Decision in docs/work/001-thing/2-design/arena/decision.md
+2026-12-20T06:44:07.514Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:07.658Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:07.664Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:07.665Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:07.754Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:07.792Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:07.945Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:07.946Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:08.096Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:08.100Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:08.101Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:08.177Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:08.217Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:08.353Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:08.353Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:08.474Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:08.479Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:08.479Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:08.548Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:08.585Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:08.709Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:08.709Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:08.828Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:08.833Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:08.833Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:08.905Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:08.936Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:09.068Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:09.069Z 001-thing Thing: arena · unknown lenses ignored: nonsense
+2026-12-20T06:44:09.069Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:09.188Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:09.192Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:09.192Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:09.259Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:09.289Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:09.391Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:09.391Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:09.498Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:09.501Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:09.501Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:09.561Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:09.590Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:09.722Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:09.722Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:09.834Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:09.837Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:09.837Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:09.900Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:09.928Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:10.044Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:10.044Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:10.148Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:10.152Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:10.152Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:10.210Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:10.236Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+✔ a number picks the first lenses of the default order, Crew still works, and anything else means no arena (6309.206166ms)
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:10.733Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:10.751Z 001-thing Thing: arena · research: Offline first, sceptic
+✔ a lens the ticket names but nobody defined is announced and left out (405.302041ms)
+2026-12-20T06:44:10.803Z 001-thing Thing: arena · judging: Offline first, sceptic
+2026-12-20T06:44:10.876Z 001-thing Thing: arena · decided: Winner: Sceptic. Decision in docs/work/001-thing/2-design/arena/decision.md
+2026-12-20T06:44:10.876Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:10.970Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:10.973Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:10.973Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:11.025Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:11.047Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:11.131Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:11.148Z 001-thing Thing: arena · research: Sceptic, Speed, Minimalist
+✔ an app can add its own lens, give it a model, and replace the rubric (402.841333ms)
+2026-12-20T06:44:11.200Z 001-thing Thing: arena · judging: Sceptic, Minimalist
+2026-12-20T06:44:11.270Z 001-thing Thing: arena · decided: Winner: Sceptic. Decision in docs/work/001-thing/2-design/arena/decision.md
+2026-12-20T06:44:11.270Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:11.358Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:11.361Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:11.361Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:11.412Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:11.434Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+fatal: path 'docs/work/001-thing/2-design/arena/speed.md' does not exist in 'agent/001-thing'
+Switched to a new branch 'agent/001-thing'
+Switched to branch 'main'
+fatal: path 'docs/work/001-thing/2-design/arena/sceptic.md' does not exist in 'agent/001-thing'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:11.845Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:11.864Z 001-thing Thing: arena · research: Sceptic, Speed
+✔ the arena goes on with the researchers that answered, and is skipped when fewer than two did (715.244ms)
+2026-12-20T06:44:11.910Z 001-thing Thing: arena · critique: Sceptic, Speed
+2026-12-20T06:44:11.958Z 001-thing Thing: arena · judging: Sceptic, Speed
+2026-12-20T06:44:12.026Z 001-thing Thing: arena · decided: Winner: Sceptic. Decision in docs/work/001-thing/2-design/arena/decision.md
+2026-12-20T06:44:12.026Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:12.113Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:12.116Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:12.116Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:12.169Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:12.192Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+fatal: path 'docs/work/001-thing/2-design/arena/speed-critique.md' does not exist in 'agent/001-thing'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:12.289Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:12.307Z 001-thing Thing: arena · research: Sceptic, Speed
+✔ a failed critique keeps that researcher's first proposal in front of the judge (443.092375ms)
+2026-12-20T06:44:12.355Z 001-thing Thing: arena · judging: Sceptic, Speed
+2026-12-20T06:44:12.421Z 001-thing Thing: arena · undecided: The judge gave no decision; the builder chooses among the proposals in docs/work/001-thing/2-design/arena
+2026-12-20T06:44:12.421Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:12.509Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:12.511Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:12.512Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:12.564Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:12.587Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+fatal: path 'docs/work/001-thing/2-design/arena/decision.md' does not exist in 'agent/001-thing'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:12.684Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:12.701Z 001-thing Thing: arena · research: Sceptic, Speed
+2026-12-20T06:44:12.749Z 001-thing Thing: arena · judging: Sceptic, Speed
+2026-12-20T06:44:12.816Z 001-thing Thing: arena · undecided: The judge gave no decision; the builder chooses among the proposals in docs/work/001-thing/2-design/arena
+2026-12-20T06:44:12.816Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:12.903Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:12.906Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:12.906Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:12.957Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:12.979Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+fatal: path 'docs/work/001-thing/2-design/arena/decision.md' does not exist in 'agent/001-thing'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:13.076Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:13.093Z 001-thing Thing: arena · research: Sceptic, Speed
+✔ when the judge fails or names no winner, the builder is told to choose among the saved proposals (786.654917ms)
+2026-12-20T06:44:13.141Z 001-thing Thing: blocked: An arena agent changed the repository; the arena is void
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:13.261Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:13.278Z 001-thing Thing: arena · research: Sceptic, Speed
+2026-12-20T06:44:13.325Z 001-thing Thing: arena · judging: Sceptic, Speed
+2026-12-20T06:44:13.394Z 001-thing Thing: blocked: An arena agent changed the repository; the arena is void
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:13.477Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:13.496Z 001-thing Thing: arena · research: Sceptic, Speed, Outsider
+✔ an arena agent that changes the repository voids the arena and blocks the ticket before any build (400.750667ms)
+2026-12-20T06:44:13.542Z 001-thing Thing: arena · judging: Sceptic, Speed
+2026-12-20T06:44:13.610Z 001-thing Thing: arena · decided: Winner: Sceptic. Decision in docs/work/001-thing/2-design/arena/decision.md
+2026-12-20T06:44:13.610Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:13.700Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:13.703Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:13.703Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:13.754Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:13.776Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:13.861Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:13.878Z 001-thing Thing: arena · research: Sceptic, Speed
+✔ a lens that asks for an engine nobody has plugged in counts as a researcher that did not answer (383.937166ms)
+2026-12-20T06:44:13.926Z 001-thing Thing: arena · judging: Sceptic, Speed
+2026-12-20T06:44:13.993Z 001-thing Thing: arena · decided: Winner: Sceptic. Decision in docs/work/001-thing/2-design/arena/decision.md
+2026-12-20T06:44:13.993Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:14.081Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:14.084Z 001-thing Thing: attempt 1 · gates failed, sent back to the builder: Gates (sh scripts/gates.sh) exited 1:
+2026-12-20T06:44:14.084Z 001-thing Thing: attempt 2 · building
+2026-12-20T06:44:14.167Z 001-thing Thing: attempt 2 · branch checks passed
+2026-12-20T06:44:14.169Z 001-thing Thing: attempt 2 · gates passed
+2026-12-20T06:44:14.169Z 001-thing Thing: attempt 2 · browser drive passed
+2026-12-20T06:44:14.220Z 001-thing Thing: attempt 2 · verdict PASS
+2026-12-20T06:44:14.242Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 2 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:14.326Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:14.344Z 001-thing Thing: arena · research: Sceptic, Speed
+✔ the arena is not held again when a finding is sent back to the builder (464.808166ms)
+2026-12-20T06:44:14.393Z 001-thing Thing: arena · judging: Sceptic, Speed
+2026-12-20T06:44:14.440Z 001-thing Thing: arena · lesson kept: Ask for the smallest data shape first.
+2026-12-20T06:44:14.462Z 001-thing Thing: arena · decided: Winner: Sceptic. Decision in docs/work/001-thing/2-design/arena/decision.md
+2026-12-20T06:44:14.463Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:14.552Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:14.555Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:14.555Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:14.607Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:14.632Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:14.726Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:14.743Z 001-thing Thing: arena · research: Sceptic, Speed
+2026-12-20T06:44:14.791Z 001-thing Thing: arena · judging: Sceptic, Speed
+2026-12-20T06:44:14.861Z 001-thing Thing: arena · decided: Winner: Sceptic. Decision in docs/work/001-thing/2-design/arena/decision.md
+2026-12-20T06:44:14.861Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:14.948Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:14.951Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:14.951Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:15.002Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:15.024Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+✔ the judge is shown the project's past decisions by title and tags, then the shared lessons, and a new lesson is kept once (782.278958ms)
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:15.404Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:15.443Z 001-thing Thing: arena · routed to the arena: Speed, User advocate
+2026-12-20T06:44:15.456Z 001-thing Thing: arena · research: Speed, User advocate
+2026-12-20T06:44:15.502Z 001-thing Thing: arena · judging: Speed, User advocate
+2026-12-20T06:44:15.570Z 001-thing Thing: arena · decided: Winner: Sceptic. Decision in docs/work/001-thing/2-design/arena/decision.md
+2026-12-20T06:44:15.570Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:15.658Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:15.661Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:15.661Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:15.713Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:15.736Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:15.819Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:15.856Z 001-thing Thing: arena · routed to the fast path: The routing call gave no usable answer
+2026-12-20T06:44:15.869Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:15.955Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:15.958Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:15.958Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:16.008Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:16.030Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:16.112Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:16.152Z 001-thing Thing: arena · routed to the fast path: The routing call gave no usable answer
+2026-12-20T06:44:16.164Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:16.253Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:16.255Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:16.255Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:16.307Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:16.328Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:16.412Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:16.450Z 001-thing Thing: arena · routed to the fast path: The routing call gave no usable answer
+2026-12-20T06:44:16.463Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:16.549Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:16.552Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:16.552Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:16.603Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:16.625Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:16.707Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:16.746Z 001-thing Thing: arena · routed to the fast path: One builder is enough for this ticket
+2026-12-20T06:44:16.758Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:16.845Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:16.848Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:16.848Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:16.900Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:16.921Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:17.005Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:17.024Z 001-thing Thing: arena · research: Sceptic, Speed
+2026-12-20T06:44:17.070Z 001-thing Thing: arena · judging: Sceptic, Speed
+2026-12-20T06:44:17.145Z 001-thing Thing: arena · decided: Winner: Sceptic. Decision in docs/work/001-thing/2-design/arena/decision.md
+2026-12-20T06:44:17.145Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:17.239Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:17.242Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:17.242Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:17.293Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:17.315Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+✔ Arena: auto asks a routing call first, which sends the ticket to the fast path or picks the lenses (2292.035792ms)
+✔ the template's own documentation meets the standard (409.341292ms)
+✔ the check fails on a required page that is gone (367.28075ms)
+✔ the check fails on a Markdown file outside the tree (378.903042ms)
+✔ the check fails on a loose page straight under docs (367.520375ms)
+✔ the check fails on sections out of order (366.330541ms)
+✔ the check fails on a section the type does not have (340.349709ms)
+✔ the check fails on no front matter (344.369083ms)
+✔ the check fails on the wrong type for the folder (389.281625ms)
+✔ the check fails on a source that does not exist (384.173833ms)
+✔ the check fails on a link that goes nowhere (377.213417ms)
+✔ the check fails on an anchor that is not there (378.61175ms)
+✔ the check fails on a page the index does not list (425.416125ms)
+✔ the check fails on a listed word (412.879ms)
+✔ the check fails on a sentence over the limit (379.973667ms)
+✔ the check fails on a paragraph over the limit (414.922416ms)
+✔ the check fails on a code block with no language (373.076125ms)
+✔ the check fails on a prompt in a command (380.021042ms)
+✔ the check fails on a checked command that fails (226.2195ms)
+✔ the check fails on a second H1 (354.367542ms)
+✔ the check fails on a heading that skips a level (323.548458ms)
+✔ the check fails on a bare URL (320.927167ms)
+✔ the check fails on link text that says nothing (291.765083ms)
+✔ the check fails on a page over its line limit (274.094916ms)
+✔ words inside code and decision records are not held to the writing rules (275.347792ms)
+✔ the check and its standard pass Biome once a project lints its scripts folder (1890.905042ms)
+✔ --affected names the pages whose sources a branch changed (125.555208ms)
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:00.616Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:00.616Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:00.804Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:00.811Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:00.811Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:00.903Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:00.946Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+2026-12-20T06:44:01.138Z 001-thing: merge done: merged into main, gates green
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:01.360Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:01.361Z 001-thing Thing: attempt 1 · building
+✔ approving a passed ticket merges it on the base branch, keeps the note and takes it off the queue (753.491292ms)
+2026-12-20T06:44:01.552Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:01.561Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:01.562Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:01.657Z 001-thing Thing: attempt 1 · verifier failed, sent back to the builder: A non-author verifier failed the change:
+2026-12-20T06:44:01.657Z 001-thing Thing: blocked: Still failing after 1 attempts. Last finding:
+Switched to branch 'main'
+2026-12-20T06:44:01.837Z 001-thing: merge done: merged into main, gates green
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:02.002Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:02.002Z 001-thing Thing: attempt 1 · building
+✔ merging a blocked ticket records that it went in without a passing verdict (657.655333ms)
+2026-12-20T06:44:02.165Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:02.172Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:02.172Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:02.257Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:02.303Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+2026-12-20T06:44:02.499Z 001-thing: merge refused: Merged into main, then undone because a check failed there. The gates (sh scripts/gates.sh) failed:
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:02.667Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:02.667Z 001-thing Thing: attempt 1 · building
+✔ a merge whose gates fail on the base branch is undone and the ticket stops with the reason (662.007667ms)
+2026-12-20T06:44:02.835Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:02.840Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:02.840Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:02.933Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:02.983Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+2026-12-20T06:44:03.169Z 001-thing: merge refused: Merging agent/001-thing into main had conflicts, so nothing was merged. Send it back so the builder starts again from main, or merge it by hand.
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:03.359Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:03.359Z 001-thing Thing: attempt 1 · building
+✔ a merge with conflicts changes nothing on the base branch (670.4595ms)
+2026-12-20T06:44:03.545Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:03.555Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:03.555Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:03.645Z 001-thing Thing: attempt 1 · verdict PASS+NOTES
+2026-12-20T06:44:03.710Z 001-thing Thing: ready to merge (PASS+NOTES): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+2026-12-20T06:44:03.844Z 001-thing: retry done: back in the queue, old attempt kept as stale/001-thing-1797749043831
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:03.903Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:03.903Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:04.081Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:04.091Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:04.091Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:04.194Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:04.237Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:04.450Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:04.450Z 001-thing Thing: attempt 1 · building
+✔ sending a ticket back adds the note to it, keeps the old work and builds again (1105.619375ms)
+2026-12-20T06:44:04.623Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:04.630Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:04.630Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:04.741Z 001-thing Thing: attempt 1 · verifier failed, sent back to the builder: A non-author verifier failed the change:
+2026-12-20T06:44:04.742Z 001-thing Thing: blocked: Still failing after 1 attempts. Last finding:
+Switched to branch 'main'
+2026-12-20T06:44:04.899Z 001-thing: reject done: rejected, its work kept as stale/001-thing-1797749044885
+fatal: path 'tickets/ready/001-thing.md' does not exist in 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:05.103Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:05.103Z 001-thing Thing: attempt 1 · building
+✔ rejecting a ticket moves it out of the queue for good (641.018833ms)
+2026-12-20T06:44:05.285Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:05.291Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:05.292Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:05.391Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:05.447Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+2026-12-20T06:44:05.499Z decisions waiting: repository is not clean on main
+fatal: path 'feature.txt' does not exist in 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:05.668Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:05.668Z 001-thing Thing: attempt 1 · building
+✔ decisions wait while the repository is not clean on the base branch (570.782333ms)
+2026-12-20T06:44:05.860Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:05.868Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:05.868Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:05.971Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:06.031Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+2026-12-20T06:44:06.130Z 001-thing: merged: merged into main, gates green
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:06.291Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:06.291Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:06.476Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:06.483Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:06.483Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:06.582Z 001-thing Thing: attempt 1 · verdict PASS+NOTES
+2026-12-20T06:44:06.632Z 001-thing Thing: ready to merge (PASS+NOTES): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+fatal: path 'feature.txt' does not exist in 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:06.860Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:06.860Z 001-thing Thing: attempt 1 · building
+✔ with auto-merge on, a plain PASS is merged and a PASS+NOTES waits for you (1162.272542ms)
+2026-12-20T06:44:07.040Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:07.047Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:07.047Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:07.131Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:07.174Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'trunk'
+✔ a decision from mission control is applied by `decide` with the base branch and gates of the last run (703.809ms)
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:00.886Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:00.887Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:01.069Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:01.071Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:01.072Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:01.072Z 001-thing Thing: attempt 1 · documenting
+2026-12-20T06:44:01.557Z 001-thing Thing: attempt 1 · documentation passed
+2026-12-20T06:44:01.659Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:01.712Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:01.976Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:01.977Z 001-thing Thing: attempt 1 · building
+✔ a repository with the standard gets a documentation writer between the checks and the verifier (1093.701208ms)
+2026-12-20T06:44:02.130Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:02.133Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:02.133Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:02.133Z 001-thing Thing: attempt 1 · documenting
+2026-12-20T06:44:02.748Z 001-thing Thing: attempt 1 · documentation passed
+2026-12-20T06:44:02.831Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:02.900Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:03.151Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:03.152Z 001-thing Thing: attempt 1 · building
+✔ a writer that touches code loses its work and is asked again (1164.479916ms)
+2026-12-20T06:44:03.316Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:03.320Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:03.320Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:03.320Z 001-thing Thing: attempt 1 · documenting
+2026-12-20T06:44:04.194Z 001-thing Thing: attempt 1 · documentation failed, sent back to the builder: The documentation still fails its check after the documentation writer tried 2 times. Fix the documentation so the check passes, and change nothing else:
+2026-12-20T06:44:04.194Z 001-thing Thing: attempt 2 · building
+2026-12-20T06:44:04.324Z 001-thing Thing: attempt 2 · branch checks passed
+2026-12-20T06:44:04.327Z 001-thing Thing: attempt 2 · gates passed
+2026-12-20T06:44:04.327Z 001-thing Thing: attempt 2 · browser drive passed
+2026-12-20T06:44:04.327Z 001-thing Thing: attempt 2 · documenting
+2026-12-20T06:44:04.854Z 001-thing Thing: attempt 2 · documentation passed
+2026-12-20T06:44:04.957Z 001-thing Thing: attempt 2 · verdict PASS
+2026-12-20T06:44:05.012Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 2 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:05.247Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:05.247Z 001-thing Thing: attempt 1 · building
+✔ documentation that still fails its check after two tries goes back to the builder (2105.263834ms)
+2026-12-20T06:44:05.438Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:05.440Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:05.440Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:05.440Z 001-thing Thing: attempt 1 · documenting
+2026-12-20T06:44:06.088Z 001-thing Thing: attempt 1 · documentation passed
+2026-12-20T06:44:06.184Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:06.237Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:06.471Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:06.472Z 001-thing Thing: attempt 1 · building
+✔ a writer with no note is asked for it (1209.883708ms)
+2026-12-20T06:44:06.657Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:06.661Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:06.661Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:06.661Z 001-thing Thing: attempt 1 · documenting
+2026-12-20T06:44:06.799Z 001-thing Thing: attempt 1 · documentation paused
+2026-12-20T06:44:06.800Z 001-thing Thing: paused, it continues by itself: The documentation writer stopped at the account's limit: You've hit your session limit · resets 1am (Europe/Lisbon)
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:07.014Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:07.014Z 001-thing Thing: attempt 1 · building
+✔ a writer stopped by the usage limit pauses the ticket (578.674334ms)
+2026-12-20T06:44:07.124Z 001-thing Thing: attempt 1 · branch checks stopped the ticket: Change touches protected files: scripts/docs-standard.json
+2026-12-20T06:44:07.124Z 001-thing Thing: blocked: Change touches protected files: scripts/docs-standard.json
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:07.382Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:07.382Z 001-thing Thing: attempt 1 · building
+✔ a builder may not change the documentation check or its standard (312.831958ms)
+2026-12-20T06:44:07.536Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:07.539Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:07.539Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:07.539Z 001-thing Thing: attempt 1 · documenting
+2026-12-20T06:44:07.966Z 001-thing Thing: attempt 1 · documentation passed
+2026-12-20T06:44:08.052Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:08.088Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+✔ a project can replace the writer's personality with its own file (958.330875ms)
+✔ heartbeat reports the result, keeps the token path, and never throws (17.133459ms)
+✔ posts to the Discord webhook with pings disabled, trims long bodies, never throws (27.070958ms)
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:00.940Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:00.940Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:01.128Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:01.135Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:01.135Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:01.220Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:01.284Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:01.548Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:01.548Z 001-thing Thing: attempt 1 · building
+✔ passing change ends in review with the verdict recorded on the branch (596.239833ms)
+2026-12-20T06:44:01.721Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:01.728Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:01.728Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:01.836Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:01.901Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/002-other'
+2026-12-20T06:44:02.025Z 002-other Other: started: Project app, branch agent/002-other
+2026-12-20T06:44:02.026Z 002-other Other: attempt 1 · building
+2026-12-20T06:44:02.186Z 002-other Other: attempt 1 · branch checks passed
+2026-12-20T06:44:02.192Z 002-other Other: attempt 1 · gates passed
+2026-12-20T06:44:02.192Z 002-other Other: attempt 1 · browser drive passed
+2026-12-20T06:44:02.276Z 002-other Other: attempt 1 · verdict PASS
+2026-12-20T06:44:02.321Z 002-other Other: ready to merge (PASS): Branch agent/002-other, 1 attempt(s). Files in docs/work/002-other/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:02.610Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:02.610Z 001-thing Thing: attempt 1 · building
+✔ two open tickets merge without conflict and stay done without the state file (1083.65125ms)
+2026-12-20T06:44:02.776Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:02.781Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:02.781Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:02.870Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:02.947Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:03.135Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:03.135Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:03.312Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:03.319Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:03.319Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:03.403Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:03.452Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:03.628Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:03.628Z 001-thing Thing: attempt 1 · building
+✔ sandbox mode passes a settings file that confines commands and tells the agents (1021.387125ms)
+2026-12-20T06:44:03.817Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:03.823Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:03.823Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:03.916Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:03.961Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:04.168Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:04.169Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:04.235Z 001-thing Thing: blocked: Builder run failed: error_max_budget_usd
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+✔ each agent run carries its own spending cap, and going over it blocks the ticket (783.74975ms)
+Switched to branch 'main'
+2026-12-20T06:44:05.195Z APP-2 Dark mode: queued: Project app, from mission control
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:05.261Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:05.262Z 001-thing Thing: attempt 1 · building
+✔ every step of a ticket is announced, in order (751.587792ms)
+2026-12-20T06:44:05.432Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:05.440Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:05.440Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:05.532Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:05.581Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/APP-2'
+2026-12-20T06:44:05.672Z APP-2 Dark mode: started: Project app, branch agent/APP-2
+2026-12-20T06:44:05.672Z APP-2 Dark mode: attempt 1 · building
+2026-12-20T06:44:05.860Z APP-2 Dark mode: attempt 1 · branch checks passed
+2026-12-20T06:44:05.867Z APP-2 Dark mode: attempt 1 · gates passed
+2026-12-20T06:44:05.867Z APP-2 Dark mode: attempt 1 · browser drive passed
+2026-12-20T06:44:05.972Z APP-2 Dark mode: attempt 1 · verdict PASS
+2026-12-20T06:44:06.028Z APP-2 Dark mode: ready to merge (PASS): Branch agent/APP-2, 1 attempt(s). Files in docs/work/APP-2/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:06.212Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:06.213Z 001-thing Thing: attempt 1 · building
+✔ an idea left in the inbox becomes a numbered, committed ticket and is built (1061.170542ms)
+2026-12-20T06:44:06.375Z 001-thing Thing: attempt 1 · branch checks failed, sent back to the builder: These notes are missing; write and commit them: docs/work/001-thing/2-design/design.md, docs/work/001-thing/3-build/report.md
+2026-12-20T06:44:06.375Z 001-thing Thing: attempt 2 · building
+2026-12-20T06:44:06.549Z 001-thing Thing: attempt 2 · branch checks passed
+2026-12-20T06:44:06.561Z 001-thing Thing: attempt 2 · gates passed
+2026-12-20T06:44:06.561Z 001-thing Thing: attempt 2 · browser drive passed
+2026-12-20T06:44:06.656Z 001-thing Thing: attempt 2 · verdict PASS
+2026-12-20T06:44:06.705Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 2 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:06.898Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:06.899Z 001-thing Thing: attempt 1 · building
+✔ a builder that skips its design or build note is sent back for them (659.220583ms)
+2026-12-20T06:44:07.065Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:07.070Z 001-thing Thing: attempt 1 · gates failed, sent back to the builder: Gates (sh scripts/gates.sh) exited 1:
+2026-12-20T06:44:07.070Z 001-thing Thing: attempt 2 · building
+2026-12-20T06:44:07.223Z 001-thing Thing: attempt 2 · branch checks passed
+2026-12-20T06:44:07.229Z 001-thing Thing: attempt 2 · gates passed
+2026-12-20T06:44:07.229Z 001-thing Thing: attempt 2 · browser drive passed
+2026-12-20T06:44:07.324Z 001-thing Thing: attempt 2 · verdict PASS+NOTES
+2026-12-20T06:44:07.371Z 001-thing Thing: ready to merge (PASS+NOTES): Branch agent/001-thing, 2 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:07.513Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:07.513Z 001-thing Thing: attempt 1 · building
+✔ gate failure goes back to the same builder session with the output (658.175083ms)
+2026-12-20T06:44:07.663Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:07.667Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:07.667Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:07.754Z 001-thing Thing: attempt 1 · verifier failed, sent back to the builder: A non-author verifier failed the change:
+2026-12-20T06:44:07.754Z 001-thing Thing: attempt 2 · building
+2026-12-20T06:44:07.901Z 001-thing Thing: attempt 2 · branch checks passed
+2026-12-20T06:44:07.906Z 001-thing Thing: attempt 2 · gates passed
+2026-12-20T06:44:07.906Z 001-thing Thing: attempt 2 · browser drive passed
+2026-12-20T06:44:07.989Z 001-thing Thing: attempt 2 · verifier failed, sent back to the builder: A non-author verifier failed the change:
+2026-12-20T06:44:07.990Z 001-thing Thing: attempt 3 · building
+2026-12-20T06:44:08.127Z 001-thing Thing: attempt 3 · branch checks passed
+2026-12-20T06:44:08.132Z 001-thing Thing: attempt 3 · gates passed
+2026-12-20T06:44:08.132Z 001-thing Thing: attempt 3 · browser drive passed
+2026-12-20T06:44:08.205Z 001-thing Thing: attempt 3 · verifier failed, sent back to the builder: A non-author verifier failed the change:
+2026-12-20T06:44:08.206Z 001-thing Thing: blocked: Still failing after 3 attempts. Last finding:
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:08.360Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:08.361Z 001-thing Thing: attempt 1 · building
+✔ verifier FAIL is fed back, then blocks after three attempts (853.887083ms)
+2026-12-20T06:44:08.447Z 001-thing Thing: attempt 1 · branch checks stopped the ticket: Change touches protected files: scripts/gates.sh
+2026-12-20T06:44:08.448Z 001-thing Thing: blocked: Change touches protected files: scripts/gates.sh
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:08.567Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:08.567Z 001-thing Thing: attempt 1 · building
+✔ touching a gate file blocks at once and never reaches the verifier (216.768959ms)
+2026-12-20T06:44:08.661Z 001-thing Thing: attempt 1 · branch checks stopped the ticket: Change edits package.json scripts, which the gates run through
+2026-12-20T06:44:08.661Z 001-thing Thing: blocked: Change edits package.json scripts, which the gates run through
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:08.791Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:08.792Z 001-thing Thing: attempt 1 · building
+✔ editing package.json scripts blocks (215.570583ms)
+2026-12-20T06:44:08.869Z 001-thing Thing: attempt 1 · branch checks failed, sent back to the builder: There is no commit on the branch. Commit the work.
+2026-12-20T06:44:08.869Z 001-thing Thing: attempt 2 · building
+2026-12-20T06:44:08.992Z 001-thing Thing: attempt 2 · branch checks passed
+2026-12-20T06:44:08.996Z 001-thing Thing: attempt 2 · gates passed
+2026-12-20T06:44:08.996Z 001-thing Thing: attempt 2 · browser drive passed
+2026-12-20T06:44:09.065Z 001-thing Thing: attempt 2 · verifier stopped the ticket: Verifier changed the repository; its verdict is void
+2026-12-20T06:44:09.065Z 001-thing Thing: blocked: Verifier changed the repository; its verdict is void
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:09.237Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:09.238Z 001-thing Thing: attempt 1 · building
+✔ uncommitted work is sent back, and a verifier that edits is void (458.704042ms)
+2026-12-20T06:44:09.276Z 001-thing Thing: blocked: Builder run failed: OAuth session expired
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:09.380Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:09.380Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:09.490Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:09.494Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:09.494Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:09.555Z 001-thing Thing: attempt 1 · verifier stopped the ticket: Verifier gave no VERDICT line
+2026-12-20T06:44:09.555Z 001-thing Thing: blocked: Verifier gave no VERDICT line
+Switched to branch 'main'
+2026-12-20T06:44:09.635Z skipped: daily cap of 0 reached
+2026-12-20T06:44:09.722Z another run holds the lock
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:09.761Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:09.761Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:09.872Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:09.875Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:09.875Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:09.937Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:09.969Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+✔ builder error, missing verdict line, daily cap and lock (847.685125ms)
+✔ the orchestrator refuses to work on the checkout it runs from (100.270333ms)
+2026-12-20T06:44:01.058Z T-1 One: started: Project app, branch agent/T-1, alongside 1 other(s), ports from 4510
+2026-12-20T06:44:01.141Z T-2 Two: started: Project app, branch agent/T-2, alongside 1 other(s), ports from 4520
+2026-12-20T06:44:01.142Z T-1 One: attempt 1 · building
+2026-12-20T06:44:01.142Z T-2 Two: attempt 1 · building
+2026-12-20T06:44:01.353Z T-2 Two: attempt 1 · branch checks passed
+2026-12-20T06:44:01.435Z T-1 One: attempt 1 · branch checks passed
+2026-12-20T06:44:01.437Z T-2 Two: attempt 1 · gates passed
+2026-12-20T06:44:01.438Z T-2 Two: attempt 1 · browser drive passed
+2026-12-20T06:44:01.464Z T-1 One: attempt 1 · gates passed
+2026-12-20T06:44:01.464Z T-1 One: attempt 1 · browser drive passed
+2026-12-20T06:44:01.566Z T-1 One: attempt 1 · verdict PASS
+2026-12-20T06:44:01.596Z T-2 Two: attempt 1 · verdict PASS
+2026-12-20T06:44:01.642Z T-1 One: ready to merge (PASS): Branch agent/T-1, 1 attempt(s). Files in docs/work/T-1/
+2026-12-20T06:44:01.722Z T-2 Two: ready to merge (PASS): Branch agent/T-2, 1 attempt(s). Files in docs/work/T-2/
+2026-12-20T06:44:02.037Z T-1 One: started: Project app, branch agent/T-1, alongside 1 other(s), ports from 4510
+2026-12-20T06:44:02.114Z T-2 Two: started: Project app, branch agent/T-2, alongside 1 other(s), ports from 4520
+2026-12-20T06:44:02.114Z T-1 One: attempt 1 · building
+2026-12-20T06:44:02.114Z T-2 Two: attempt 1 · building
+✔ two tickets are built at the same moment, each in its own checkout with its own ports (1008.177042ms)
+2026-12-20T06:44:02.292Z T-2 Two: attempt 1 · branch checks passed
+2026-12-20T06:44:02.362Z T-1 One: attempt 1 · branch checks passed
+2026-12-20T06:44:02.363Z T-2 Two: attempt 1 · gates passed
+2026-12-20T06:44:02.364Z T-2 Two: attempt 1 · browser drive passed
+2026-12-20T06:44:02.379Z T-1 One: attempt 1 · gates passed
+2026-12-20T06:44:02.379Z T-1 One: attempt 1 · browser drive passed
+2026-12-20T06:44:02.462Z T-2 Two: attempt 1 · verdict PASS
+2026-12-20T06:44:02.488Z T-1 One: attempt 1 · verdict PASS
+2026-12-20T06:44:02.550Z T-1 One: ready to merge (PASS): Branch agent/T-1, 1 attempt(s). Files in docs/work/T-1/
+2026-12-20T06:44:02.659Z T-1: merged: merged into main, gates green
+2026-12-20T06:44:02.714Z T-2 Two: brought up to date with main, checking again
+2026-12-20T06:44:02.765Z T-2 Two: ready to merge (PASS): Branch agent/T-2, 1 attempt(s). Files in docs/work/T-2/
+2026-12-20T06:44:02.861Z T-2: merged: merged into main, gates green
+2026-12-20T06:44:03.124Z T-1 One: started: Project app, branch agent/T-1, alongside 1 other(s), ports from 4510
+2026-12-20T06:44:03.203Z T-2 Two: started: Project app, branch agent/T-2, alongside 1 other(s), ports from 4520
+2026-12-20T06:44:03.203Z T-1 One: attempt 1 · building
+2026-12-20T06:44:03.203Z T-2 Two: attempt 1 · building
+✔ with auto-merge, the second ticket is brought up to date, rechecked and merged (1091.388917ms)
+2026-12-20T06:44:03.363Z T-1 One: attempt 1 · branch checks passed
+2026-12-20T06:44:03.435Z T-2 Two: attempt 1 · branch checks passed
+2026-12-20T06:44:03.437Z T-1 One: attempt 1 · gates passed
+2026-12-20T06:44:03.437Z T-1 One: attempt 1 · browser drive passed
+2026-12-20T06:44:03.451Z T-2 Two: attempt 1 · gates passed
+2026-12-20T06:44:03.451Z T-2 Two: attempt 1 · browser drive passed
+2026-12-20T06:44:03.532Z T-1 One: attempt 1 · verdict PASS
+2026-12-20T06:44:03.563Z T-2 Two: attempt 1 · verdict PASS
+2026-12-20T06:44:03.630Z T-1 One: ready to merge (PASS): Branch agent/T-1, 1 attempt(s). Files in docs/work/T-1/
+2026-12-20T06:44:03.751Z T-1: merged: merged into main, gates green
+2026-12-20T06:44:03.814Z T-2 Two: conflicts with main, sent back to the builder
+2026-12-20T06:44:03.814Z T-2 Two: attempt 2 · building
+2026-12-20T06:44:04.030Z T-2 Two: attempt 2 · branch checks passed
+2026-12-20T06:44:04.040Z T-2 Two: attempt 2 · gates passed
+2026-12-20T06:44:04.040Z T-2 Two: attempt 2 · browser drive passed
+2026-12-20T06:44:04.136Z T-2 Two: attempt 2 · verdict PASS
+2026-12-20T06:44:04.191Z T-2 Two: ready to merge (PASS): Branch agent/T-2, 2 attempt(s). Files in docs/work/T-2/
+2026-12-20T06:44:04.296Z T-2: merged: merged into main, gates green
+2026-12-20T06:44:04.580Z T-1 One: started: Project app, branch agent/T-1, alongside 1 other(s), ports from 4510
+2026-12-20T06:44:04.659Z T-2 Two: started: Project app, branch agent/T-2, alongside 1 other(s), ports from 4520
+2026-12-20T06:44:04.659Z T-1 One: attempt 1 · building
+2026-12-20T06:44:04.659Z T-2 Two: attempt 1 · building
+✔ a ticket that conflicts with one merged before it goes back to its builder, then merges (1416.326459ms)
+2026-12-20T06:44:04.855Z T-1 One: attempt 1 · branch checks passed
+2026-12-20T06:44:04.924Z T-2 Two: attempt 1 · branch checks passed
+2026-12-20T06:44:04.926Z T-1 One: attempt 1 · gates passed
+2026-12-20T06:44:04.926Z T-1 One: attempt 1 · browser drive passed
+2026-12-20T06:44:04.939Z T-2 Two: attempt 1 · gates passed
+2026-12-20T06:44:04.939Z T-2 Two: attempt 1 · browser drive passed
+2026-12-20T06:44:05.041Z T-1 One: attempt 1 · verdict PASS
+2026-12-20T06:44:05.080Z T-2 Two: attempt 1 · verdict PASS
+2026-12-20T06:44:05.147Z T-1 One: ready to merge (PASS): Branch agent/T-1, 1 attempt(s). Files in docs/work/T-1/
+2026-12-20T06:44:05.250Z T-1: merged: merged into main, gates green
+2026-12-20T06:44:05.301Z T-2 Two: brought up to date with main, checking again
+2026-12-20T06:44:05.308Z T-2 Two: attempt 2 · building
+2026-12-20T06:44:05.479Z T-2 Two: attempt 2 · branch checks passed
+2026-12-20T06:44:05.485Z T-2 Two: attempt 2 · gates passed
+2026-12-20T06:44:05.485Z T-2 Two: attempt 2 · browser drive passed
+2026-12-20T06:44:05.580Z T-2 Two: attempt 2 · verdict PASS
+2026-12-20T06:44:05.625Z T-2 Two: ready to merge (PASS): Branch agent/T-2, 2 attempt(s). Files in docs/work/T-2/
+2026-12-20T06:44:05.726Z T-2: merged: merged into main, gates green
+2026-12-20T06:44:05.996Z T-1 One: started: Project app, branch agent/T-1, alongside 0 other(s), ports from 4510
+2026-12-20T06:44:05.997Z T-1 One: attempt 1 · building
+✔ a clean merge that breaks the gates goes back to the builder with the gate output (1418.070791ms)
+2026-12-20T06:44:06.162Z T-1 One: attempt 1 · branch checks passed
+2026-12-20T06:44:06.170Z T-1 One: attempt 1 · gates passed
+2026-12-20T06:44:06.170Z T-1 One: attempt 1 · browser drive passed
+2026-12-20T06:44:06.255Z T-1 One: attempt 1 · verdict PASS
+2026-12-20T06:44:06.298Z T-1 One: ready to merge (PASS): Branch agent/T-1, 1 attempt(s). Files in docs/work/T-1/
+2026-12-20T06:44:06.485Z T-2 Two: started: Project app, branch agent/T-2, alongside 0 other(s), ports from 4510
+2026-12-20T06:44:06.485Z T-2 Two: attempt 1 · building
+2026-12-20T06:44:06.664Z T-2 Two: attempt 1 · branch checks passed
+2026-12-20T06:44:06.673Z T-2 Two: attempt 1 · gates passed
+2026-12-20T06:44:06.673Z T-2 Two: attempt 1 · browser drive passed
+2026-12-20T06:44:06.773Z T-2 Two: attempt 1 · verdict PASS
+2026-12-20T06:44:06.829Z T-2 Two: ready to merge (PASS): Branch agent/T-2, 1 attempt(s). Files in docs/work/T-2/
+Switched to a new branch 'agent/T-1'
+2026-12-20T06:44:07.049Z T-1 One: started: Project app, branch agent/T-1
+2026-12-20T06:44:07.049Z T-1 One: attempt 1 · building
+✔ a ticket waits until the tickets it depends on are merged (1138.139667ms)
+2026-12-20T06:44:07.195Z T-1 One: attempt 1 · branch checks passed
+2026-12-20T06:44:07.201Z T-1 One: attempt 1 · gates passed
+2026-12-20T06:44:07.201Z T-1 One: attempt 1 · browser drive passed
+2026-12-20T06:44:07.285Z T-1 One: attempt 1 · verdict PASS
+2026-12-20T06:44:07.335Z T-1 One: ready to merge (PASS): Branch agent/T-1, 1 attempt(s). Files in docs/work/T-1/
+Switched to branch 'main'
+2026-12-20T06:44:07.393Z skipped: daily cap of 1 reached
+2026-12-20T06:44:07.567Z T-1 One: started: Project app, branch agent/T-1, alongside 1 other(s), ports from 4510
+2026-12-20T06:44:07.622Z T-2 Two: started: Project app, branch agent/T-2, alongside 1 other(s), ports from 4520
+2026-12-20T06:44:07.622Z T-1 One: attempt 1 · building
+2026-12-20T06:44:07.622Z T-2 Two: attempt 1 · building
+2026-12-20T06:44:07.767Z T-2 Two: attempt 1 · branch checks passed
+2026-12-20T06:44:07.774Z T-2 Two: attempt 1 · gates passed
+2026-12-20T06:44:07.774Z T-2 Two: attempt 1 · browser drive passed
+2026-12-20T06:44:07.862Z T-2 Two: attempt 1 · verdict PASS
+2026-12-20T06:44:07.863Z T-1 One: blocked: Builder run failed: login expired
+2026-12-20T06:44:07.944Z T-2 Two: ready to merge (PASS): Branch agent/T-2, 1 attempt(s). Files in docs/work/T-2/
+2026-12-20T06:44:08.040Z T-2: merged: merged into main, gates green
+2026-12-20T06:44:08.208Z T-1 One: started: Project app, branch agent/T-1, alongside 1 other(s), ports from 4510
+2026-12-20T06:44:08.270Z T-2 Two: started: Project app, branch agent/T-2, alongside 1 other(s), ports from 4520
+✔ the daily cap limits how many start together, and one blocked ticket does not stop the other (1170.279458ms)
+2026-12-20T06:44:08.273Z T-1 One: blocked: Setting up the ticket's checkout (false) failed:
+2026-12-20T06:44:08.297Z T-2 Two: blocked: Setting up the ticket's checkout (false) failed:
+✔ a checkout that cannot be set up blocks its ticket and leaves nothing behind (277.39775ms)
+To /var/folders/f2/sp8xwltj4cb5_0wnmr39__0w0000gn/T/publish-x3YMSh/origin.git
+ * [new branch]      main -> achentic-tickets
+✔ with the setting off, a run pushes, fetches and asks gh about nothing (262.209958ms)
+2026-12-20T06:44:01.864Z publish: pull request #1 opened (draft), tickets ACH-1
+To /var/folders/f2/sp8xwltj4cb5_0wnmr39__0w0000gn/T/publish-L2JSLp/origin.git
+ * [new branch]      main -> achentic-tickets
+✔ a run pushes a new branch and opens a draft pull request naming what it waits for (693.246042ms)
+2026-12-20T06:44:02.502Z publish: pull request #1 opened (draft), tickets ACH-1
+To /var/folders/f2/sp8xwltj4cb5_0wnmr39__0w0000gn/T/publish-L2JSLp/origin.git
+   376e700..2981a8f  main -> achentic-tickets
+2026-12-20T06:44:02.950Z publish: pull request #1 updated, marked ready, tickets ACH-1, ACH-2 (ready)
+To /var/folders/f2/sp8xwltj4cb5_0wnmr39__0w0000gn/T/publish-rPcTue/origin.git
+ * [new branch]      master -> achentic-tickets
+✔ a later push rewrites the tracked block, keeps the rest of the body, and marks the draft ready once nothing is left to start (1057.840375ms)
+2026-12-20T06:44:03.506Z publish: pull request #1 opened (ready), tickets ACH-1
+2026-12-20T06:44:03.757Z review: pull request #1: 1 posted
+To /var/folders/f2/sp8xwltj4cb5_0wnmr39__0w0000gn/T/publish-KyMhHr/origin.git
+ ! [rejected]        main -> achentic-tickets (fetch first)
+error: failed to push some refs to '/var/folders/f2/sp8xwltj4cb5_0wnmr39__0w0000gn/T/publish-KyMhHr/origin.git'
+hint: Updates were rejected because the remote contains work that you do not
+hint: have locally. This is usually caused by another repository pushing to
+hint: the same ref. If you want to integrate the remote changes, use
+hint: 'git pull' before pushing again.
+hint: See the 'Note about fast-forwards' in 'git push --help' for details.
+2026-12-20T06:44:04.295Z publish: push to achentic-tickets was refused: hint: the same ref. If you want to integrate the remote changes, use
+hint: 'git pull' before pushing again.
+hint: See the 'Note about fast-forwards' in 'git push --help' for details.
+To /var/folders/f2/sp8xwltj4cb5_0wnmr39__0w0000gn/T/publish-0KJgTc/origin.git
+ * [new branch]      main -> achentic-tickets
+✔ review finds the pull request by the published branch, not the base (806.353291ms)
+✔ a push that is not a fast-forward is refused, logged, and nothing is forced (547.997541ms)
+2026-12-20T06:44:04.747Z publish: gh failed: gh repo view --json url exited 1: HTTP 401: Bad credentials
+To /var/folders/f2/sp8xwltj4cb5_0wnmr39__0w0000gn/T/publish-gC54Wu/origin.git
+ * [new branch]      main -> achentic-tickets
+✔ gh failing to find the pull request is logged, and the already-pushed branch is left as it is (471.09975ms)
+2026-12-20T06:44:05.397Z publish: pull request #1 opened (ready), tickets ACH-1
+To /var/folders/f2/sp8xwltj4cb5_0wnmr39__0w0000gn/T/publish-gC54Wu/origin.git
+ - [deleted]         achentic-tickets
+Successfully rebased and updated refs/heads/main.
+2026-12-20T06:44:05.884Z publish: main caught up with main after achentic-tickets was merged
+To /var/folders/f2/sp8xwltj4cb5_0wnmr39__0w0000gn/T/publish-VuFIBz/origin.git
+ * [new branch]      main -> achentic-tickets
+✔ once the pull request is merged, the base catches up to the default branch and the published branch is deleted (1171.514583ms)
+2026-12-20T06:44:06.574Z publish: pull request #1 opened (ready), tickets ACH-1
+To /var/folders/f2/sp8xwltj4cb5_0wnmr39__0w0000gn/T/publish-VuFIBz/origin.git
+ - [deleted]         achentic-tickets
+Rebasing (1/1)
+Successfully rebased and updated refs/heads/main.
+2026-12-20T06:44:07.067Z publish: main caught up with main after achentic-tickets was merged
+To /var/folders/f2/sp8xwltj4cb5_0wnmr39__0w0000gn/T/publish-VuFIBz/origin.git
+ * [new branch]      main -> achentic-tickets
+2026-12-20T06:44:07.446Z publish: pull request #2 opened (ready), tickets ACH-2
+To /var/folders/f2/sp8xwltj4cb5_0wnmr39__0w0000gn/T/publish-FAHKA3/origin.git
+ * [new branch]      main -> achentic-tickets
+✔ a ticket merged locally after the push rides along onto the new default branch commit, and only it carries into the next pull request (1520.952792ms)
+2026-12-20T06:44:07.974Z publish: pull request #1 opened (ready), tickets ACH-1
+2026-12-20T06:44:08.255Z publish: merged main into main
+To /var/folders/f2/sp8xwltj4cb5_0wnmr39__0w0000gn/T/publish-FAHKA3/origin.git
+   df04817..b3599c5  main -> achentic-tickets
+To /var/folders/f2/sp8xwltj4cb5_0wnmr39__0w0000gn/T/publish-AyqKAN/origin.git
+ * [new branch]      main -> achentic-tickets
+✔ while the pull request is still open, a change elsewhere on the default branch is merged into the base without a force push (1008.163791ms)
+2026-12-20T06:44:09.015Z publish: pull request #1 opened (ready), tickets ACH-1
+2026-12-20T06:44:09.245Z publish: bringing main into main would conflict; left main as it was
+✔ when bringing in the default branch would conflict, the merge is undone and the base is left as it was (784.924333ms)
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:01.259Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:01.260Z 001-thing Thing: attempt 1 · building
+✔ the checklist has one row per gate, per browser flow and per verifier line, in the file's order (2.698167ms)
+✔ a failed gate run marks the gate it stopped at, and a ticket from before the checklist still gets every row (0.420875ms)
+✔ an arena ticket lists its lenses, its winner and a link to the decision record (0.519875ms)
+fatal: path 'package.json' does not exist in 'main'
+fatal: path 'package.json' does not exist in 'HEAD'
+2026-12-20T06:44:01.439Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:01.448Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:01.448Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:01.549Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:01.595Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+✔ the verifier is asked for every verifier line of the checklist file (535.616ms)
+2026-12-20T06:44:02.347Z review: pull request #7: 2 posted
+2026-12-20T06:44:02.578Z review: pull request #7: 2 unchanged
+2026-12-20T06:44:02.904Z review: pull request #7: 1 unchanged, 1 updated
+✔ review posts one comment per ticket the pull request adds, then leaves them alone until something changes (1276.2025ms)
+2026-12-20T06:44:03.322Z review: no open pull request for work
+2026-12-20T06:44:03.361Z review failed: gh api repos/{owner}/{repo}/pulls?state=open&head={owner}:work exited 1: HTTP 401: Bad credentials
+✔ review says so when there is no pull request, and a failing gh never throws (456.422583ms)
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:02.062Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:02.062Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:02.230Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:02.237Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:02.237Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:02.319Z 001-thing Thing: attempt 1 · verdict PASS+NOTES
+2026-12-20T06:44:02.369Z 001-thing Thing: ready to merge (PASS+NOTES): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+2026-12-20T06:44:02.471Z 001-thing: merged: merged into main, gates green
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:02.626Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:02.626Z 001-thing Thing: attempt 1 · building
+✔ auto-merge set to notes merges a PASS+NOTES by itself and says which verdict it merged (579.302125ms)
+2026-12-20T06:44:02.780Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:02.785Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:02.785Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:02.903Z 001-thing Thing: attempt 1 · verifier failed, sent back to the builder: A non-author verifier failed the change:
+2026-12-20T06:44:02.903Z 001-thing Thing: blocked: Still failing after 1 attempts. Last finding:
+Switched to branch 'main'
+fatal: path 'feature.txt' does not exist in 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:03.117Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:03.118Z 001-thing Thing: attempt 1 · building
+✔ auto-merge set to notes never merges a ticket the verifier failed (466.294708ms)
+2026-12-20T06:44:03.290Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:03.298Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:03.298Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:03.391Z 001-thing Thing: attempt 1 · verdict PASS+NOTES
+2026-12-20T06:44:03.439Z 001-thing Thing: ready to merge (PASS+NOTES): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+2026-12-20T06:44:03.549Z 001-thing: merged: merged into main, gates green
+Switched to a new branch 'agent/002-next'
+2026-12-20T06:44:03.614Z 002-next Next: started: Project app, branch agent/002-next
+2026-12-20T06:44:03.615Z 002-next Next: attempt 1 · building
+2026-12-20T06:44:03.805Z 002-next Next: attempt 1 · branch checks passed
+2026-12-20T06:44:03.812Z 002-next Next: attempt 1 · gates passed
+2026-12-20T06:44:03.812Z 002-next Next: attempt 1 · browser drive passed
+2026-12-20T06:44:03.915Z 002-next Next: attempt 1 · verdict PASS
+2026-12-20T06:44:03.968Z 002-next Next: ready to merge (PASS): Branch agent/002-next, 1 attempt(s). Files in docs/work/002-next/
+Switched to branch 'main'
+2026-12-20T06:44:04.085Z 002-next: merged: merged into main, gates green
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:04.256Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:04.257Z 001-thing Thing: attempt 1 · building
+✔ run --all works through the queue, a ticket and then the one that waited for it (1144.063916ms)
+2026-12-20T06:44:04.435Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:04.445Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:04.445Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:04.550Z 001-thing Thing: attempt 1 · verifier failed, sent back to the builder: A non-author verifier failed the change:
+2026-12-20T06:44:04.550Z 001-thing Thing: blocked: Still failing after 1 attempts. Last finding:
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:04.763Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:04.763Z 001-thing Thing: attempt 1 · building
+✔ run --all stops at the first ticket that does not merge (484.6255ms)
+2026-12-20T06:44:04.831Z 001-thing Thing: paused, it continues by itself: The builder stopped at the account's limit: You've hit your session limit · resets 1am (Europe/Lisbon)
+Switched to branch 'main'
+Switched to branch 'agent/001-thing'
+2026-12-20T06:44:04.925Z 001-thing Thing: continued: Project app, branch agent/001-thing
+2026-12-20T06:44:04.925Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:05.116Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:05.123Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:05.123Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:05.238Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:05.292Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:05.484Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:05.484Z 001-thing Thing: attempt 1 · building
+✔ the account's limit pauses the ticket without using an attempt, and it continues on its branch (741.15525ms)
+2026-12-20T06:44:05.544Z 001-thing Thing: paused, it continues by itself: The builder stopped at the account's limit: You've hit your session limit · resets 1am (Europe/Lisbon)
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:05.724Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:05.724Z 001-thing Thing: attempt 1 · building
+✔ a paused ticket stays out of the queue until its wait is over (259.535541ms)
+2026-12-20T06:44:05.795Z 001-thing Thing: paused, it continues by itself: The builder stopped at the account's limit: You've hit your session limit · resets 1am (Europe/Lisbon)
+Switched to branch 'main'
+Switched to branch 'agent/001-thing'
+2026-12-20T06:44:05.898Z 001-thing Thing: continued: Project app, branch agent/001-thing
+2026-12-20T06:44:05.898Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:06.093Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:06.101Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:06.101Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:06.192Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:06.237Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+2026-12-20T06:44:06.360Z 001-thing: merged: merged into main, gates green
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:06.506Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:06.507Z 001-thing Thing: attempt 1 · building
+✔ run --all waits out a pause and then finishes the ticket (777.364792ms)
+2026-12-20T06:44:06.570Z 001-thing Thing: paused, it continues by itself: The builder stopped at the account's limit: You've hit your session limit · resets 1am (Europe/Lisbon)
+Switched to branch 'main'
+Switched to branch 'agent/001-thing'
+2026-12-20T06:44:06.654Z 001-thing Thing: continued: Project app, branch agent/001-thing
+2026-12-20T06:44:06.654Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:06.712Z 001-thing Thing: paused, it continues by itself: The builder stopped at the account's limit: You've hit your session limit · resets 1am (Europe/Lisbon)
+Switched to branch 'main'
+Switched to branch 'agent/001-thing'
+2026-12-20T06:44:06.821Z 001-thing Thing: continued: Project app, branch agent/001-thing
+2026-12-20T06:44:06.822Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:06.876Z 001-thing Thing: paused, it continues by itself: The builder stopped at the account's limit: You've hit your session limit · resets 1am (Europe/Lisbon)
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:07.051Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:07.051Z 001-thing Thing: attempt 1 · building
+✔ run --all gives up waiting after the allowed number of pauses (542.340917ms)
+2026-12-20T06:44:07.197Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:07.203Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:07.203Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:07.288Z 001-thing Thing: attempt 1 · verifier failed, sent back to the builder: A non-author verifier failed the change:
+2026-12-20T06:44:07.289Z 001-thing Thing: blocked: Still failing after 1 attempts. Last finding:
+Switched to branch 'main'
+Switched to branch 'agent/001-thing'
+2026-12-20T06:44:07.390Z 001-thing Thing: continued: Project app, branch agent/001-thing
+2026-12-20T06:44:07.390Z 001-thing Thing: attempt 2 · building
+2026-12-20T06:44:07.536Z 001-thing Thing: attempt 2 · branch checks passed
+2026-12-20T06:44:07.542Z 001-thing Thing: attempt 2 · gates passed
+2026-12-20T06:44:07.542Z 001-thing Thing: attempt 2 · browser drive passed
+2026-12-20T06:44:07.619Z 001-thing Thing: attempt 2 · verdict PASS
+2026-12-20T06:44:07.658Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 2 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:07.854Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:07.854Z 001-thing Thing: attempt 1 · building
+✔ retry --keep sends a blocked ticket back to the same builder session on the same branch with the finding and the note (822.496875ms)
+2026-12-20T06:44:07.996Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:08.001Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:08.002Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:08.077Z 001-thing Thing: attempt 1 · verifier failed, sent back to the builder: A non-author verifier failed the change:
+2026-12-20T06:44:08.077Z 001-thing Thing: blocked: Still failing after 1 attempts. Last finding:
+Switched to branch 'main'
+Switched to a new branch 'agent/001-thing'
+2026-12-20T06:44:08.241Z 001-thing Thing: started: Project app, branch agent/001-thing
+2026-12-20T06:44:08.241Z 001-thing Thing: attempt 1 · building
+✔ retry --keep refuses a ticket whose branch is gone (402.243334ms)
+2026-12-20T06:44:08.375Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:08.380Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:08.380Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:08.452Z 001-thing Thing: attempt 1 · verifier failed, sent back to the builder: A non-author verifier failed the change:
+2026-12-20T06:44:08.452Z 001-thing Thing: blocked: Still failing after 1 attempts. Last finding:
+Switched to branch 'main'
+Switched to branch 'agent/001-thing'
+2026-12-20T06:44:08.520Z 001-thing Thing: continued: Project app, branch agent/001-thing
+2026-12-20T06:44:08.520Z 001-thing Thing: attempt 2 · building
+2026-12-20T06:44:08.641Z 001-thing Thing: attempt 2 · branch checks passed
+2026-12-20T06:44:08.645Z 001-thing Thing: attempt 2 · gates passed
+2026-12-20T06:44:08.645Z 001-thing Thing: attempt 2 · browser drive passed
+2026-12-20T06:44:08.713Z 001-thing Thing: attempt 2 · verdict PASS
+2026-12-20T06:44:08.744Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 2 attempt(s). Files in docs/work/001-thing/
+Switched to branch 'main'
+2026-12-20T06:44:08.906Z 001-thing Thing: started: Project app, branch agent/001-thing, alongside 1 other(s), ports from 4510
+2026-12-20T06:44:08.957Z 002-other Other: started: Project app, branch agent/002-other, alongside 1 other(s), ports from 4520
+2026-12-20T06:44:08.957Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:08.957Z 002-other Other: attempt 1 · building
+✔ a ticket continued without a saved session is told an earlier attempt is on the branch (637.79525ms)
+2026-12-20T06:44:09.087Z 002-other Other: attempt 1 · branch checks passed
+2026-12-20T06:44:09.094Z 002-other Other: attempt 1 · gates passed
+2026-12-20T06:44:09.095Z 002-other Other: attempt 1 · browser drive passed
+2026-12-20T06:44:09.164Z 002-other Other: attempt 1 · verdict PASS
+2026-12-20T06:44:09.165Z 001-thing Thing: paused, it continues by itself: The builder stopped at the account's limit: You've hit your session limit · resets 1am (Europe/Lisbon)
+2026-12-20T06:44:09.216Z 002-other Other: ready to merge (PASS): Branch agent/002-other, 1 attempt(s). Files in docs/work/002-other/
+2026-12-20T06:44:09.296Z 001-thing Thing: started: Project app, branch agent/001-thing, alongside 0 other(s), ports from 4510
+2026-12-20T06:44:09.296Z 001-thing Thing: attempt 1 · building
+2026-12-20T06:44:09.395Z 001-thing Thing: attempt 1 · branch checks passed
+2026-12-20T06:44:09.399Z 001-thing Thing: attempt 1 · gates passed
+2026-12-20T06:44:09.399Z 001-thing Thing: attempt 1 · browser drive passed
+2026-12-20T06:44:09.461Z 001-thing Thing: attempt 1 · verdict PASS
+2026-12-20T06:44:09.485Z 001-thing Thing: ready to merge (PASS): Branch agent/001-thing, 1 attempt(s). Files in docs/work/001-thing/
+✔ a ticket paused while built alongside another continues in its own checkout (752.390541ms)
+✔ no unresolved errors files nothing, and the token is sent as a bearer (109.459416ms)
+2026-12-20T06:44:03.710Z APP-5 Live error: TypeError: Cannot read properties of null: queued: Project app, from the error tracker
+✔ a new error becomes one committed ticket with its stack, once (192.789083ms)
+2026-12-20T06:44:03.867Z APP-5 Live error: first: queued: Project app, from the error tracker
+2026-12-20T06:44:03.906Z APP-6 Live error: second: queued: Project app, from the error tracker
+2026-12-20T06:44:03.906Z app: live errors waiting, ticket cap reached: 1 not filed today
+2026-12-20T06:44:03.923Z app: live errors waiting, ticket cap reached: 1 not filed today
+✔ oldest first, stops at the daily cap, quiet errors wait for more events (196.450542ms)
+2026-12-20T06:44:04.070Z APP-5 Live error: boom: queued: Project app, from the error tracker
+2026-12-20T06:44:04.073Z sensor: marked tracker issue 1 resolved (ticket APP-5 was judged)
+2026-12-20T06:44:04.133Z APP-6 Live error: boom: queued: Project app, from the error tracker
+✔ a judged ticket resolves the tracker issue; if the error returns it is filed again (209.793ms)
+2026-12-20T06:44:04.226Z app: error tracker not answering: GET /api/0/projects/home/notes/issues/?query=is%3Aunresolved&limit=50 answered 401
+✔ tracker down or refusing the token files nothing; off the base branch defers (126.699375ms)
+✔ healthy app files nothing (135.8585ms)
+2026-12-20T06:44:04.599Z sensor: add-delete failed (1 in a row): note appearing in the DOM not met within 5000ms
+2026-12-20T06:44:04.647Z sensor: add-delete failed (2 in a row): note appearing in the DOM not met within 5000ms
+2026-12-20T06:44:04.744Z APP-5 Live check failing: add-delete: queued: Project app. note appearing in the DOM not met within 5000ms
+2026-12-20T06:44:04.822Z sensor: add-delete failed (3 in a row): note appearing in the DOM not met within 7000ms
+✔ one failure is a suspect, the second files one committed ticket, the third none (355.714417ms)
+2026-12-20T06:44:04.962Z sensor: add-delete failed (1 in a row): boom
+2026-12-20T06:44:05.068Z sensor: add-delete failed (1 in a row): boom
+✔ a pass in between resets the count (246.31425ms)
+2026-12-20T06:44:05.214Z sensor: add-delete failed (1 in a row): first problem
+2026-12-20T06:44:05.264Z sensor: add-delete failed (2 in a row): first problem
+2026-12-20T06:44:05.316Z APP-5 Live check failing: add-delete: queued: Project app. first problem
+2026-12-20T06:44:05.357Z sensor: add-delete failed (3 in a row): second problem
+2026-12-20T06:44:05.418Z APP-6 Live check failing: add-delete: queued: Project app. second problem
+2026-12-20T06:44:05.458Z sensor: add-delete failed (4 in a row): third problem
+2026-12-20T06:44:05.465Z app: live check failing, ticket cap reached: third problem
+✔ a different failure gets its own ticket until the daily cap (397.352708ms)
+2026-12-20T06:44:05.597Z sensor: add-delete failed (1 in a row): boom
+2026-12-20T06:44:05.636Z sensor: add-delete failed (2 in a row): boom
+2026-12-20T06:44:05.688Z APP-5 Live check failing: add-delete: queued: Project app. boom
+2026-12-20T06:44:05.734Z sensor: add-delete failed (3 in a row): boom
+2026-12-20T06:44:05.819Z APP-6 Live check failing: add-delete: queued: Project app. boom
+2026-12-20T06:44:05.911Z app: unreachable: http://127.0.0.1:9 does not answer. No ticket filed; this is not a code problem until proven otherwise.
+✔ the same failure after its ticket was judged files a new ticket (353.472375ms)
+✔ unreachable or gateway error is an outage, not a ticket (95.656ms)
+2026-12-20T06:44:06.062Z sensor: add-delete failed (1 in a row): boom
+2026-12-20T06:44:06.119Z sensor: add-delete failed (2 in a row): boom
+2026-12-20T06:44:06.134Z app: live check failing, repository busy: boom
+✔ off the base branch defers, a held lock skips (220.181666ms)
+ℹ tests 178
+ℹ suites 0
+ℹ pass 178
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 17203.91525
+gates: ok
+
+exit 0

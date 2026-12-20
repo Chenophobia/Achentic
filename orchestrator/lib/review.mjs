@@ -60,7 +60,7 @@ async function post(config, state, pull, comments, id) {
 }
 
 export async function postChecklists(config, state) {
-  const [pull] = JSON.parse(await gh(config, `repos/{owner}/{repo}/pulls?state=open&head={owner}:${config.base}`));
+  const [pull] = JSON.parse(await gh(config, `repos/{owner}/{repo}/pulls?state=open&head={owner}:${config.publish ?? config.base}`));
   if (pull === undefined) return `no open pull request for ${config.base}`;
   if (git(config.repo, "cat-file", "-t", pull.head.sha) !== "commit") return `pull request #${pull.number} is at a commit this machine does not have`;
   const ids = git(config.repo, "diff", "--name-only", "--diff-filter=A", `origin/${pull.base.ref}...${pull.head.sha}`, "--", "docs/work")
