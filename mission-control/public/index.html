@@ -586,7 +586,7 @@ function frame(now) {
   if (rides.length || rings.length || parts.length) requestAnimationFrame(frame); else animating = false;
 }
 const seenPhase = new Map();
-let seenNeeds = null, watchSeeded = false;
+let seenNeeds = null, ticketsLoaded = false, watchLoaded = false;
 function noteMoves() {
   const next = new Map();
   for (const t of S.tickets) {
@@ -1060,9 +1060,12 @@ function showNeedsNotice(fresh) {
   node._t = setTimeout(() => node.classList.remove('on'), 6000);
 }
 function checkNeedsNotice(list, fromWatch) {
+  if (!S.loaded) return;
+  const wasComplete = ticketsLoaded && watchLoaded;
+  if (fromWatch) watchLoaded = true; else ticketsLoaded = true;
+  const complete = ticketsLoaded && watchLoaded;
   const keys = new Set(list.map(needKey));
-  if (seenNeeds === null) { seenNeeds = keys; return; }
-  if (fromWatch && !watchSeeded) { for (const k of keys) seenNeeds.add(k); watchSeeded = true; return; }
+  if (!complete || !wasComplete) { seenNeeds = keys; return; }
   const fresh = list.filter((x) => !seenNeeds.has(needKey(x)));
   seenNeeds = keys;
   if (fresh.length) showNeedsNotice(fresh);
