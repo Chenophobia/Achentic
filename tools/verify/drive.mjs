@@ -27,6 +27,7 @@ import {
   stopChrome,
   openTab,
   closeTab,
+  listTargets,
 } from "./lib/harness.mjs";
 import { FLOWS, WIDTHS } from "./flows.mjs";
 
@@ -132,6 +133,21 @@ async function runOne(slug, width) {
           `${body}\n\n## Constraints\n- Do not edit gate or CI configuration.\n- Commit locally on the branch \`agent/${realId}\`. Do not push.\n`,
         );
       },
+      setupPreview: async () => {
+        const previewPort = await findFreePort();
+        const serveScript = join(root, "preview-serve.mjs");
+        await writeFile(
+          serveScript,
+          `import { createServer } from "node:http";\ncreateServer((_, res) => res.end(\`\${process.env.PREVIEW_TICKET} ok\`)).listen(Number(process.env.PORT), process.env.HOST);\n`,
+        );
+        await writeFile(
+          join(home, "learn-japanese", "preview.json"),
+          JSON.stringify({ command: `node ${serveScript}`, port: previewPort, url: "https://preview.example" }),
+        );
+        return { port: previewPort };
+      },
+      listTargets: () => listTargets(cdpPort),
+      closeTarget: (targetId) => closeTab(cdpPort, targetId),
     };
 
     await FLOWS[slug](ctx);
@@ -149,6 +165,21 @@ async function runOne(slug, width) {
     if (tab) await closeTab(cdpPort, tab.id);
     cdp?.close();
     await stopChrome(chrome);
+    // The preview flow's second tab asks the server to start a preview, which
+    // spawns a detached child that outlives the server. Kill its process group
+    // by the pid the server recorded, so no stray server is left listening.
+    try {
+      const { pid } = JSON.parse(await readFile(join(home, "learn-japanese", "preview-running.json"), "utf8"));
+      if (pid) {
+        try {
+          process.kill(-pid, "SIGTERM");
+        } catch {
+          process.kill(pid, "SIGTERM");
+        }
+      }
+    } catch {
+      // no preview was started, or it left no record; nothing to stop
+    }
     stopServer(server);
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     await log("torn down");
