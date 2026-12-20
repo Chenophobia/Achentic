@@ -3,12 +3,13 @@ import { basename, join } from "node:path";
 import { build, judge } from "./agents.mjs";
 import { arena } from "./arena.mjs";
 import { checkLine } from "./check.mjs";
-import { applyDecisions, autoMerges, merge } from "./decisions.mjs";
+import { applyDecisions, autoMerges, shipOrMerge } from "./decisions.mjs";
 import { document, documented } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
 import { git, portEnv, run, tail } from "./proc.mjs";
+import { merging, syncMerging } from "./ship.mjs";
 import { arenaOf, commitTicket, dependsOn, forecastIds, isJudged, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
 const PROTECTED = [
@@ -306,9 +307,12 @@ async function handle(config, state, id) {
 
 async function land(config, state, id, result) {
   if (result !== "review" || !autoMerges(config, state.tickets[id])) return result;
-  const merged = await merge(config, state, id, { by: `the orchestrator (verdict ${state.tickets[id].verdict}, auto-merge on)` });
-  await notify(config, state, `${id}: ${merged.ok ? "merged" : "not merged"}`, merged.text);
-  return merged.ok ? "merged" : "blocked";
+  const landed = await shipOrMerge(config, state, id, { by: `the orchestrator (verdict ${state.tickets[id].verdict}, auto-merge on)` });
+  await notify(config, state, `${id}: ${landed.ok ? "merged" : "not merged"}`, landed.text);
+  const status = state.tickets[id]?.status;
+  if (status === "merging") return "merging";
+  if (status === "resume") return "resumed";
+  return landed.ok ? "merged" : "blocked";
 }
 
 function treeFor(config, state, job, slot) {
@@ -397,8 +401,8 @@ async function catchUp(local, state, job, result) {
 
 async function landFromTree(config, state, { job, local, result }) {
   try {
-    const merging = result.kind === "pass" && autoMerges(config, result);
-    const final = merging ? await catchUp(local, state, job, result) : result;
+    const autoMerging = result.kind === "pass" && autoMerges(config, result);
+    const final = autoMerging ? await catchUp(local, state, job, result) : result;
     const status = await settle(local, state, job, final);
     dropTree(config, local, job.id);
     return await land(config, state, job.id, status);
@@ -434,7 +438,7 @@ function summary(refused, outcomes) {
   const all = [...Array(refused).fill("blocked"), ...outcomes];
   if (all.length === 1) return all[0];
   const count = (word) => all.filter((outcome) => outcome === word).length;
-  return ["merged", "review", "paused", "blocked"].filter((word) => count(word) > 0).map((word) => `${count(word)} ${word}`).join(", ");
+  return ["merged", "merging", "resumed", "review", "paused", "blocked"].filter((word) => count(word) > 0).map((word) => `${count(word)} ${word}`).join(", ");
 }
 
 function inboxFiles(state) {
@@ -473,6 +477,7 @@ export async function runOnce(config, state) {
     return "locked";
   }
   try {
+    await syncMerging(config, state);
     await drainInbox(config, state);
     await applyDecisions(config, state);
     const ready = queue(config, state);
@@ -533,9 +538,18 @@ export async function runAll(config, state, { once = runOnce, sleep = wait } = {
       results.push(result);
       pauses += 1;
       await waitOut(state, sleep, { reason: "daily cap", tickets: queue(config, state) }, nextDayStart(state.now().getTime()));
+    } else if (result === "idle" && merging(state).length > 0) {
+      if (pauses >= (config.maxPauses ?? 0)) {
+        results.push(`${result}, the waits are used up`);
+        return results;
+      }
+      results.push(result);
+      pauses += 1;
+      const waitMs = state.ghDown ? 5 * 60_000 : 30_000;
+      await waitOut(state, sleep, { reason: "pull request", tickets: merging(state) }, state.now().getTime() + waitMs);
     } else {
       results.push(result);
-      if (!result.includes("merged")) return results;
+      if (!result.includes("merged") && !result.includes("merging") && !result.includes("resumed")) return results;
     }
   }
 }

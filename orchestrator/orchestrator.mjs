@@ -8,6 +8,7 @@ import { held, inboxIdeas, queue, runAll, runOnce } from "./lib/pipeline.mjs";
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
 import { review } from "./lib/review.mjs";
+import { logLeftover } from "./lib/ship.mjs";
 import { openState } from "./lib/state.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
 
@@ -40,6 +41,7 @@ function configFor(repo) {
     gates: env.ACHENTIC_GATES ?? last.gates ?? "sh scripts/gates.sh",
     publishRaw,
     publish: publishRaw === undefined || publishRaw === "off" ? undefined : publishRaw,
+    merge: (env.ACHENTIC_MERGE ?? last.merge) === "pr" ? "pr" : "local",
     checkRaw: env.ACHENTIC_CHECK ?? last.check,
     claudeBin: env.ACHENTIC_CLAUDE_BIN ?? "claude",
     builderModel: env.ACHENTIC_BUILDER_MODEL ?? "sonnet",
@@ -85,6 +87,10 @@ function status(config, state) {
   for (const idea of inboxIdeas(config, state)) console.log(`${idea.id}: idea — ${idea.title}`);
   for (const entry of held(config, state)) console.log(`${entry.id}: waiting for ${entry.on.join(", ")} to be merged`);
   for (const [id, entry] of Object.entries(state.tickets)) {
+    if (entry.status === "merging") {
+      console.log(`${id}: merging in pull request #${entry.pr?.number}`);
+      continue;
+    }
     const detail = entry.reason ? entry.reason.split("\n")[0] : (entry.verdict ?? "");
     const merged = entry.status === "review" && isJudged(config.repo, id);
     console.log(`${id}: ${merged ? "merged" : entry.status} on ${entry.branch} — ${detail}`);
@@ -123,12 +129,13 @@ async function main() {
   const state = openState(config.home);
   writeFileSync(join(config.home, "repo"), config.repo);
   if (action === "run") {
-    writeFileSync(join(config.home, "orchestrator.json"), `${JSON.stringify({ base: config.base, gates: config.gates, publish: config.publishRaw, check: config.checkRaw }, null, 2)}\n`);
+    writeFileSync(join(config.home, "orchestrator.json"), `${JSON.stringify({ base: config.base, gates: config.gates, publish: config.publishRaw, merge: config.merge, check: config.checkRaw }, null, 2)}\n`);
     await syncBase(config, state);
     const result = rest.includes("--all") ? (await runAll(config, state)).join("; ") : await runOnce(config, state);
     state.log(`run: ${result}`);
     if (config.prReview) await review(config, state);
     await publish(config, state);
+    if (config.merge === "pr" && queue(config, state).length === 0) logLeftover(config, state);
     await beat(process.env.ACHENTIC_HEARTBEAT_URL, result);
     return;
   }
