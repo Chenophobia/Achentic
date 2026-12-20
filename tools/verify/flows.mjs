@@ -1,6 +1,6 @@
 // The flows mission control's browser check drives. Each is an async
 // function of a ctx the runner in drive.mjs builds per (flow, width):
-//   { cdp, width, appUrl, log, screenshot(label), mutateHome(fn), setRun({waiting, appendLog, lock}) }
+//   { cdp, width, appUrl, log, screenshot(label), mutateHome(fn), setRun({waiting, appendLog, lock}), appendLiveStep(text) }
 // Flows assert through the pure expect helper so a failure reads as "expected X,
 // found Y". They drive the real UI (clicks, keydowns) and read back DOM/computed
 // state; the only internal names they touch (S.loaded, ticketsLoaded,
@@ -13,6 +13,11 @@
 //   .cur = current), .tl[data-key] (ticket cards, key is `${app}/${id}`),
 //   #chb5 .dgroup/.dnm/.tl.bar/.morebars (the Done chamber), #overview h3 /
 //   #ovcards .ovcard / #ovmachines / #ovactivity, #detail/#dx (ticket panel).
+//   #dlive/#djump (the Live step log + its jump-to-newest button), .steps li
+//   (one step row, in #dlive or in a [data-showlog] run's own .loglist.run),
+//   [data-showlog] (a finished run's Show/Hide log button, keyed role:attempt),
+//   .ovact (one running ticket's row in Overview Activity, with its own
+//   .loglist.mini last-five-steps).
 
 import { sleep, waitFor } from "./lib/cdp.mjs";
 import { FlowFailure, expect, expectThat } from "./lib/expect.mjs";
@@ -512,6 +517,137 @@ async function idea({ cdp, renumberIdea, screenshot }) {
   await screenshot("renumbered");
 }
 
+async function liveLog({ cdp, width, appendLiveStep, screenshot }) {
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr('!!document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-7"]\')'), {
+    timeoutMs: 8000,
+    label: "LJA-7's card rendering (it is built alongside LJA-9 in the fixture)",
+  });
+
+  await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-7"]\').click()');
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+    timeoutMs: 6000,
+    label: "LJA-7's panel opening",
+  });
+  await waitFor(() => cdp.evalExpr("document.querySelectorAll('#dlive .steps li').length >= 1"), {
+    timeoutMs: 8000,
+    label: "the Live section filling with LJA-7's own steps",
+  });
+  const first = await cdp.evalExpr(`(() => {
+    const whos = [...document.querySelectorAll('#dlive .steps li .who')].map((el) => el.textContent);
+    return { count: whos.length, whos, liveLabel: (document.querySelector('.lab.live')?.textContent || '').trim() };
+  })()`);
+  expectThat("the Live section shows the lead's own role among its steps", first.whos.includes("builder"), `who values were ${JSON.stringify(first.whos)}`);
+  expectThat(
+    "the Live section shows a helper agent's steps too, by its description",
+    first.whos.includes("Explore how decks are stored"),
+    `who values were ${JSON.stringify(first.whos)}`,
+  );
+  expect("the Live section is labelled", "Live", first.liveLabel);
+  await screenshot("live-open");
+
+  const marker = `verify flow marker ${Date.now()}`;
+  await appendLiveStep(marker);
+  await waitFor(
+    () =>
+      cdp.evalExpr(`(() => {
+        const texts = [...document.querySelectorAll('#dlive .steps li .sb')].map((el) => el.textContent);
+        return texts.some((text) => text.includes(${JSON.stringify(marker)}));
+      })()`),
+    { timeoutMs: 7000, label: "the 3-second poll picking up a step appended after the panel opened" },
+  );
+  const grew = await cdp.evalExpr("document.querySelectorAll('#dlive .steps li').length");
+  expectThat("the step count rose once the poll picked up the new step", grew > first.count, `was ${first.count}, now ${grew}`);
+  await screenshot("live-polled");
+
+  await cdp.evalExpr("(() => { const el = document.getElementById('dlive'); el.scrollTop = 0; el.dispatchEvent(new Event('scroll', { bubbles: true })); })()");
+  await waitFor(() => cdp.evalExpr("document.getElementById('djump').hidden === false"), {
+    timeoutMs: 4000,
+    label: "Jump to newest appearing once the Live list is scrolled away from the bottom",
+  });
+  await screenshot("scrolled-up");
+
+  await cdp.evalExpr("document.getElementById('djump').click()");
+  const stuck = await waitFor(
+    () =>
+      cdp.evalExpr(`(() => {
+        const el = document.getElementById('dlive');
+        return document.getElementById('djump').hidden === true && el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+      })()`),
+    { timeoutMs: 4000, label: "Jump to newest returning the list to the bottom and hiding itself" },
+  );
+  expect("Jump to newest works", true, stuck);
+  await screenshot("jumped-back");
+
+  await cdp.evalExpr("document.getElementById('dx').click()");
+  await waitFor(() => cdp.evalExpr('!!document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\')'), {
+    timeoutMs: 6000,
+    label: "LJA-2's card rendering (a finished, non-building ticket)",
+  });
+  await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\').click()');
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-2's panel opening" });
+  const notBuilding = await cdp.evalExpr("document.getElementById('dlive') === null");
+  expect("a finished ticket's panel has no Live section at all", true, notBuilding);
+
+  await waitFor(() => cdp.evalExpr('!!document.querySelector(\'[data-showlog="builder:1"]\')'), {
+    timeoutMs: 8000,
+    label: 'LJA-2\'s builder run offering a "Show log" control',
+  });
+  await cdp.evalExpr('document.querySelector(\'[data-showlog="builder:1"]\').click()');
+  await waitFor(() => cdp.evalExpr('document.querySelectorAll(\'[data-showlog="builder:1"]\').length >= 1 && document.querySelector(\'.loglist.run .steps li\') !== null'), {
+    timeoutMs: 6000,
+    label: "Show log opening the builder run's own steps",
+  });
+  const shown = await cdp.evalExpr(`(() => {
+    const texts = [...document.querySelectorAll('.loglist.run .steps li .sb')].map((el) => el.textContent).join(' | ');
+    return { texts, label: document.querySelector('[data-showlog="builder:1"]')?.textContent || '' };
+  })()`);
+  expectThat("Show log shows that run's own recorded steps", /scheduler\.ts|review\.ts|Explore the review queue/.test(shown.texts), shown.texts);
+  expect('Show log becomes "Hide log" once open', "Hide log", shown.label);
+  await screenshot("show-log");
+
+  await cdp.evalExpr('document.querySelector(\'[data-showlog="builder:1"]\').click()');
+  await waitFor(() => cdp.evalExpr("document.querySelector('.loglist.run') === null"), { timeoutMs: 4000, label: "Hide log closing the run's steps again" });
+  await cdp.evalExpr("document.getElementById('dx').click()");
+
+  await cdp.evalExpr("document.getElementById('bover').click()");
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "Overview opening" });
+  await waitFor(() => cdp.evalExpr("[...document.querySelectorAll('.ovact')].some((row) => row.textContent.includes('LJA-7'))"), {
+    timeoutMs: 8000,
+    label: "Overview's Activity listing LJA-7 as running",
+  });
+  const activity = await cdp.evalExpr(`(() => {
+    const row = [...document.querySelectorAll('.ovact')].find((el) => el.textContent.includes('LJA-7'));
+    return { crew: row.querySelectorAll('.crewl > div').length, steps: row.querySelectorAll('.loglist.mini .steps li').length };
+  })()`);
+  expectThat("LJA-7's Activity row names who is on it", activity.crew >= 1, `found ${activity.crew} crew entries`);
+  expectThat("LJA-7's Activity row carries its last steps", activity.steps >= 1 && activity.steps <= 5, `found ${activity.steps} steps`);
+  await screenshot("overview-activity");
+
+  await cdp.evalExpr(`[...document.querySelectorAll('.ovact')].find((el) => el.textContent.includes('LJA-7')).querySelector('[data-open]').click()`);
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail') && !document.body.classList.contains('overview')"), {
+    timeoutMs: 6000,
+    label: "clicking an Activity row opening that ticket's panel",
+  });
+  const landed = await cdp.evalExpr("S.sel === 'learn-japanese/LJA-7' && document.getElementById('dlive') !== null");
+  expect("the panel opened from Activity lands on LJA-7 with its Live section present", true, landed);
+  await screenshot("activity-opened");
+
+  if (width === 390) {
+    const geo = await cdp.evalExpr(`(() => {
+      const rows = [...document.querySelectorAll('#dlive .steps li')];
+      const overlaps = rows.some((row, i) => i > 0 && row.getBoundingClientRect().top < rows[i - 1].getBoundingClientRect().bottom - 1);
+      const overflow = rows.some((row) => { const sb = row.querySelector('.sb'); return sb.scrollWidth > sb.clientWidth + 40; });
+      const list = document.getElementById('dlive').getBoundingClientRect();
+      return { rows: rows.length, overlaps, overflow, listRight: Math.round(list.right), innerWidth };
+    })()`);
+    expectThat("no two Live step rows overlap at 390px", !geo.overlaps, `rows=${geo.rows}`);
+    expectThat("a Live step's text does not force the row far wider than its column at 390px", !geo.overflow, "a .sb grew far past its clamped width");
+    expectThat("the Live list stays inside the viewport at 390px", geo.listRight <= geo.innerWidth + 1, `list right edge ${geo.listRight} vs viewport ${geo.innerWidth}`);
+    await screenshot("mobile-geometry");
+  }
+}
+
 export const FLOWS = {
   loading,
   "needs-you": needsYou,
@@ -522,6 +658,7 @@ export const FLOWS = {
   ticket,
   idea,
   "run-state": runState,
+  "live-log": liveLog,
 };
 
 export const WIDTHS = [1440, 1100, 390];

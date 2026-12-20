@@ -109,6 +109,17 @@ async function runOne(slug, width) {
         if (appendLog !== undefined) await appendFile(join(dir, "orchestrator.log"), `${appendLog}\n`);
         if (lock !== undefined) await writeFile(join(lockDir, "pid"), String(lock));
       },
+      appendLiveStep: async (text) => {
+        const tree = join(home, "learn-japanese", "worktrees", "LJA-7");
+        const slug = tree.replace(/[^a-zA-Z0-9]/g, "-");
+        const file = join(claudeHome, "projects", slug, "lja7-live.jsonl");
+        const row = JSON.stringify({
+          type: "assistant",
+          timestamp: new Date().toISOString(),
+          message: { role: "assistant", content: [{ type: "tool_use", id: `verify-${Date.now()}`, name: "Bash", input: { command: text } }], model: "claude-sonnet-5" },
+        });
+        await appendFile(file, `${row}\n`);
+      },
       renumberIdea: async (appName, realId) => {
         const inboxDir = join(home, appName, "inbox");
         const [name] = await readdir(inboxDir);
