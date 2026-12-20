@@ -517,11 +517,19 @@ async function idea({ cdp, renumberIdea, screenshot }) {
   await screenshot("renumbered");
 }
 
-async function liveLog({ cdp, width, appendLiveStep, screenshot }) {
+async function liveLog({ cdp, width, setRun, appendLiveStep, screenshot }) {
   await waitLoaded(cdp);
   await waitFor(() => cdp.evalExpr('!!document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-7"]\')'), {
     timeoutMs: 8000,
     label: "LJA-7's card rendering (it is built alongside LJA-9 in the fixture)",
+  });
+
+  // The fixture starts with no lock held (see runState's own "starts with ... no
+  // lock held" check), so nothing reads as "building" until a run holds the lock.
+  await setRun({ lock: process.pid });
+  await waitFor(() => cdp.evalExpr("S.tickets.find((t) => t.app === 'learn-japanese' && t.id === 'LJA-7')?.status === 'building'"), {
+    timeoutMs: 20000,
+    label: "LJA-7 turning building once a run holds the lock",
   });
 
   await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-7"]\').click()');
