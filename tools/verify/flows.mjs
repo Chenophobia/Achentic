@@ -568,6 +568,15 @@ async function liveLog({ cdp, width, setRun, appendLiveStep, screenshot }) {
   expectThat("the step count rose once the poll picked up the new step", grew > first.count, `was ${first.count}, now ${grew}`);
   await screenshot("live-polled");
 
+  // Scrolling only means something once the list holds more than its fixed
+  // height can show; the fixture alone isn't reliably tall enough for that, so
+  // force real overflow before testing scroll-stick and Jump to newest.
+  for (let index = 0; index < 20; index += 1) await appendLiveStep(`filler step ${index} to force the Live list to overflow`);
+  await waitFor(() => cdp.evalExpr("(() => { const el = document.getElementById('dlive'); return el.scrollHeight > el.clientHeight + 40; })()"), {
+    timeoutMs: 10000,
+    label: "the Live list growing tall enough to actually scroll",
+  });
+
   await cdp.evalExpr("(() => { const el = document.getElementById('dlive'); el.scrollTop = 0; el.dispatchEvent(new Event('scroll', { bubbles: true })); })()");
   await waitFor(() => cdp.evalExpr("document.getElementById('djump').hidden === false"), {
     timeoutMs: 4000,
@@ -637,7 +646,13 @@ async function liveLog({ cdp, width, setRun, appendLiveStep, screenshot }) {
     timeoutMs: 6000,
     label: "clicking an Activity row opening that ticket's panel",
   });
-  const landed = await cdp.evalExpr("S.sel === 'learn-japanese/LJA-7' && document.getElementById('dlive') !== null");
+  // has-detail flips synchronously in openDetail(); #dlive only appears once
+  // loadDetail()'s async fetch resolves and renders the loaded ticket, so this
+  // needs its own wait rather than a single check right after the class flips.
+  const landed = await waitFor(() => cdp.evalExpr("S.sel === 'learn-japanese/LJA-7' && document.getElementById('dlive') !== null"), {
+    timeoutMs: 6000,
+    label: "the panel opened from Activity landing on LJA-7 with its Live section present",
+  });
   expect("the panel opened from Activity lands on LJA-7 with its Live section present", true, landed);
   await screenshot("activity-opened");
 
