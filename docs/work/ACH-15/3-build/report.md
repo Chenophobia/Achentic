@@ -1,0 +1,19 @@
+# ACH-15: Preview link on a ticket's tile — build report
+
+## What changed and why
+Built on top of four commits already on this branch (design, `scripts/preview.sh`, the tile/Needs-you/merged-panel link plus the page's wait view, the `tools/verify/` flow, and previewing any ref so a merged ticket shows its merge commit). Verifying that work against the ticket's "Proof wanted" (tests for done-checks 3, 5, 6, 7) surfaced a real bug while writing them: the wait view read `data.ticket?.preview` from `GET tickets/:id`, but that route answers the ticket object directly with no `ticket` wrapper, so `pv` was always `undefined` — every wait tab immediately rendered "no preview" and never started or watched anything. Fixed to `data.preview` (`mission-control/public/index.html`). Also updated `mission-control/README.md`'s Previews section, which design.md listed as a file to touch but the earlier commits never changed, to describe the tile/Needs-you/merged-panel link and the wait-then-redirect behavior.
+
+## Removed or simplified
+Nothing further beyond what design.md's "Removed or simplified" already records (the flat `needsDecision`/`preview` fields, one shared preview-link markup). No new duplication was introduced by the bug fix or its test.
+
+## How I proved it
+`sh scripts/gates.sh`, 249 of 249 (244 before this session). New `mission-control/test/preview-wait.test.mjs` (5 tests) drives the page's `previewWait` function directly inside the existing `vm`-sandboxed page-script harness (`mission-control/test/support/dom.mjs`, extended with an overridable `Date.now` and `location.search`/`.replace` so the harness can fake the browser clock and the tab's own navigation without breaking its five existing callers): an already-answering preview redirects straight to its address with no second start (done-check 2); a ticket with no preview, and a failed start, both say so and never render a blank page (done-check 3); a start still running past ten minutes says so and keeps the log tail (done-check 3); starting a second ticket's preview replaces the first and the waiting tab names the ticket that replaced it (done-check 6). I confirmed each of the four non-trivial tests actually fails on the pre-fix line (reverted `data.preview` to `data.ticket?.preview` by hand, reran, saw all four fail on "no preview" exactly as expected, then restored the fix) — real regression coverage, not a test that would pass either way. `mission-control/test/review.test.mjs` already covers done-checks 5 and 7 (merged ticket previews the merge commit; no preview configured shows no link, with `previewable` false). `mission-control/test/preview-script.test.mjs` covers done-check 8.
+
+## Gate failures and how I resolved them
+None in `sh scripts/gates.sh` itself. The one real failure was the `data.ticket?.preview` bug above, caught and fixed before any gate ran red.
+
+## What I could not verify
+Headless Chrome cannot start in this sandbox, so `tools/verify/`'s new flow (done-checks 1, 2, 4, 7 — the tile/Needs-you link, the click opening a tab without opening the panel, no link when unconfigured) was never driven here; the orchestrator runs it after this build (`.verify-evidence/orchestrator-drive.txt`). The 32px/390px link sizing (done-check 10) is read from the CSS (`min-height:32px`, block, its own `margin-top`), not measured in a rendered page. The `vm` sandbox mocks `fetch`, `setInterval` and `Date.now`, so the real 2-second poll cadence and the real ten-minute wall clock were not themselves exercised, only the branches they select. Not looked at on the Mac mini's running mission control.
+
+## Playbook
+Followed the **feature** playbook under `/pstack:poteto-mode`, reading the design.md already on the branch, subtracting first (the README gap design.md had flagged, closed instead of left), then adding the missing test coverage the ticket's proof-wanted section asked for — which is what caught the bug.
