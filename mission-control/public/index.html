@@ -97,6 +97,12 @@ a{color:var(--gold2)}
 .vl b{color:var(--mute);font-weight:600}
 .barsg{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .morebars{flex:none;text-align:left;font-size:11px;color:var(--gold2);padding:2px 0}
+.dgroups{flex:none;display:flex;flex-direction:column;gap:16px}
+.dgroup{flex:none;display:flex;flex-direction:column;gap:6px}
+.dhead{display:flex;align-items:baseline;gap:8px;min-width:0}
+.dnm{font-size:13px;font-weight:600;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.dfig{flex:none;font-size:11px;color:var(--dim);white-space:nowrap}
+.dfig b{color:var(--mute);font-weight:600}
 .tl{flex:none;cursor:pointer;background:rgba(27,23,17,.92);border:1px solid transparent;border-radius:7px;padding:9px 10px 8px;font-size:13px;line-height:1.3;overflow:hidden;transition:opacity .3s,border-color .2s,background .2s;text-align:left}
 .tl .h{display:flex;align-items:center;gap:6px;height:22px}
 .tl .h b{font-size:13px;font-weight:700;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -375,7 +381,7 @@ body.needs #nypanel{display:block}
 <script>
 'use strict';
 const $ = (selector) => document.querySelector(selector);
-const PH = ['Plan', 'Design', 'Build', 'Test', 'Deploy', 'Maintain'];
+const PH = ['Plan', 'Design', 'Build', 'Test', 'Deploy', 'Done'];
 const WORDS = { waiting: 'Idea', queued: 'Queued', building: 'In progress', review: 'Ready to merge', blocked: 'Blocked', merged: 'Merged', done: 'Done earlier', rejected: 'Rejected' };
 const CHOSEN = { merge: 'Merge', retry: 'Send back', reject: 'Reject' };
 const ORDER = { review: 0, blocked: 1, building: 2, queued: 3, waiting: 4, merged: 5, done: 6, rejected: 7 };
@@ -604,7 +610,7 @@ function noteMoves() {
 function mkStatic() {
   $('#cols').innerHTML = PH.map((name, i) => `<div class="col" data-p="${i}">${i ? '<div class="parr" aria-hidden="true">→</div>' : ''}<div class="phd z" id="phd${i}">${name}<b class="num">0</b></div><div class="chb" id="chb${i}"></div></div>`).join('');
   $('#legendp').innerHTML = `<h4>How to read the mine</h4>
-  <div class="lg"><span>${gem('raw', 16)}<b>Queued</b> waiting for a slot, or an idea not yet numbered</span><span>${gem('work', 16)}<b>In progress</b> agents are on it</span><span>${gem('ready', 16)}<b>Needs you</b> ready to merge</span><span>${gem('blocked', 16)}<b>Blocked</b> stopped, waiting for you</span><span><i class="lbar"></i><b>Merged</b> a gold bar in Maintain</span></div>
+  <div class="lg"><span>${gem('raw', 16)}<b>Queued</b> waiting for a slot, or an idea not yet numbered</span><span>${gem('work', 16)}<b>In progress</b> agents are on it</span><span>${gem('ready', 16)}<b>Needs you</b> ready to merge</span><span>${gem('blocked', 16)}<b>Blocked</b> stopped, waiting for you</span><span><i class="lbar"></i><b>Merged</b> a gold bar in Done</span></div>
   <h4>Agent roles</h4><div class="lg two" id="legroles"></div>
   <p>Marks on a card are the agents working on it right now, read from Claude Code's own session records. Roles are inferred from what each agent touches. Hover a card for its last action; click for the full story. The cart on the rail moves when a ticket changes phase.</p>`;
 }
@@ -634,6 +640,23 @@ function cardItem(t, dimKeys) {
   return { k: key, cls, html, attrs: { role: 'button', tabindex: '0', 'data-key': key }, after: (node) => { const tm = node.querySelector('.tm'); if (tm) { const meta = metaOf(t); if (tm.textContent !== meta) tm.textContent = meta; } } };
 }
 const MAX_BARS = 12;
+const GROUP_BARS = 4;
+const TOTAL_TIP = 'What these runs would cost at list prices, as Claude reports it.';
+function doneGroups(list, cap) {
+  const byApp = new Map();
+  for (const t of list) {
+    if (t.status !== 'merged' && t.status !== 'done') continue;
+    if (!byApp.has(t.app)) byApp.set(t.app, []);
+    byApp.get(t.app).push(t);
+  }
+  const byDate = (a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''));
+  const groups = [...byApp.entries()].map(([app, tickets]) => {
+    const newest = tickets.reduce((max, t) => (String(t.updatedAt ?? '') > max ? String(t.updatedAt ?? '') : max), '');
+    const ordered = [...tickets.filter((t) => t.status === 'merged').sort(byDate), ...tickets.filter((t) => t.status === 'done').sort(byDate)];
+    return { app, newest, count: ordered.length, shown: ordered.slice(0, cap), extra: Math.max(0, ordered.length - cap) };
+  });
+  return groups.sort((a, b) => b.newest.localeCompare(a.newest));
+}
 function renderChambers() {
   const role = S.pin || S.hoverRole || null, dimKeys = role ? roleKeys(role) : null;
   const list = visible();
@@ -642,21 +665,23 @@ function renderChambers() {
     sync($(`#chb${p}`), here.map((t) => cardItem(t, dimKeys)));
     const head = $(`#phd${p}`); setH(head, `${PH[p]}<b class="num">${here.length}</b>`); head.classList.toggle('z', !here.length);
   }
-  const merged = list.filter((t) => t.status === 'merged').sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
-  const week = shownApps().reduce((sum, app) => sum + app.week.usd, 0);
-  const head = $('#phd5'); setH(head, `${PH[5]}<b class="num">${merged.length}</b>`); head.classList.toggle('z', !merged.length);
+  const finished = list.filter((t) => t.status === 'merged' || t.status === 'done');
+  const total = shownApps().reduce((sum, app) => sum + (app.total?.usd ?? 0), 0);
+  const head = $('#phd5'); setH(head, `${PH[5]}<b class="num">${finished.length}</b>`); head.classList.toggle('z', !finished.length);
   const box = $('#chb5');
-  if (!box._made) { box._made = true; box.innerHTML = '<div class="vl"></div><div class="barsg"></div>'; }
-  setH(box.querySelector('.vl'), !S.apps.length ? '' : G.micro ? `<b class="num">$${Math.round(week)}</b> 7 d` : G.narrow ? `<b class="num">$${Math.round(week)}</b> in 7 days` : `<b class="num">${merged.length}</b> merged · <b class="num">${usd(week)}</b> in 7 days`);
-  sync(box.querySelector('.barsg'), merged.slice(0, MAX_BARS).map((t) => {
-    const key = keyOf(t);
-    return { k: key, cls: `tl bar${S.sel === key || S.hover === key ? ' sel' : ''}${dimKeys && !dimKeys.has(key) ? ' dim' : ''}`, html: `<b>${esc(label(t))}</b>`, attrs: { role: 'button', tabindex: '0', 'data-key': key } };
+  if (!box._made) { box._made = true; box.innerHTML = '<div class="vl"></div><div class="dgroups"></div>'; }
+  setH(box.querySelector('.vl'), !S.apps.length ? '' : G.micro ? `<b class="num">${finished.length}</b> done` : G.narrow ? `<b class="num">${finished.length}</b> finished · <b class="num" title="${esc(TOTAL_TIP)}">${usd(total)}</b>` : `<b class="num">${finished.length}</b> finished · <b class="num" title="${esc(TOTAL_TIP)}">${usd(total)}</b> in total`);
+  const groups = doneGroups(list, S.app ? MAX_BARS : GROUP_BARS);
+  sync(box.querySelector('.dgroups'), groups.map((g) => {
+    const cost = S.apps.find((one) => one.name === g.app)?.total?.usd ?? 0;
+    const bars = g.shown.map((t) => {
+      const key = keyOf(t);
+      return `<div class="tl bar${S.sel === key || S.hover === key ? ' sel' : ''}${dimKeys && !dimKeys.has(key) ? ' dim' : ''}" role="button" tabindex="0" data-key="${esc(key)}"><b>${esc(label(t))}</b></div>`;
+    }).join('');
+    const more = g.extra ? `<button class="morebars" data-more-app="${esc(g.app)}">+${g.extra} earlier</button>` : '';
+    const html = `<div class="dhead"><span class="dnm">${esc(g.app)}</span><span class="dfig" title="${esc(TOTAL_TIP)}"><b class="num">${g.count}</b> finished · <b class="num">${usd(cost)}</b></span></div><div class="barsg">${bars}</div>${more}`;
+    return { k: g.app, cls: 'dgroup', html };
   }));
-  let more = box.querySelector('.morebars');
-  if (merged.length > MAX_BARS) {
-    if (!more) { more = document.createElement('button'); more.className = 'morebars'; box.appendChild(more); }
-    more.textContent = `+${merged.length - MAX_BARS} more`;
-  } else if (more) more.remove();
   const empty = $('#empty');
   const message = !S.loaded ? '' : S.apps.length === 0 ? '<b>No project has run yet</b>Run the orchestrator once for a project and it appears here.' : list.length === 0 ? '<b>No tickets yet</b>File the first one with + New ticket.' : '';
   setH(empty, message);
@@ -791,7 +816,7 @@ function overviewCard(app) {
     : '<p>Reading the uptime check and the error tracker…</p>';
   const maxUsd = Math.max(0.0001, ...app.days.map((d) => d.usd));
   const bars = app.days.map((d) => `<i class="daybar" style="height:${Math.max(2, Math.round(d.usd / maxUsd * 34))}px" title="${esc(`${d.date} · ${usd(d.usd)} · ${plural(d.runs, 'run')}`)}"></i>`).join('');
-  const money = `<div class="ovfigs"><div><span class="big num">${usd(app.today.usd)}</span><span class="lab">today · ${plural(app.today.runs, 'run')}</span></div><div><span class="big num">${usd(app.week.usd)}</span><span class="lab">7 days · ${plural(app.week.runs, 'run')}</span></div></div><div class="days" role="img" aria-label="Cost per day, last 7 days">${bars}</div>`;
+  const money = `<div class="ovfigs"><div><span class="big num">${usd(app.today.usd)}</span><span class="lab">today · ${plural(app.today.runs, 'run')}</span></div><div><span class="big num">${usd(app.week.usd)}</span><span class="lab">7 days · ${plural(app.week.runs, 'run')}</span></div><div title="${esc(TOTAL_TIP)}"><span class="big num">${usd(app.total.usd)}</span><span class="lab">in total · ${plural(app.total.runs, 'run')}</span></div></div><div class="days" role="img" aria-label="Cost per day, last 7 days">${bars}</div>`;
   const appTix = S.tickets.filter((t) => t.app === app.name && t.status !== 'rejected');
   const perPhase = PH.map((_, i) => appTix.filter((t) => t.phase === i).length);
   const phaseBar = `<div class="phbar" role="img" aria-label="Tickets by phase">${PH.map((name, i) => perPhase[i] ? `<span class="seg p${i}" style="flex:${perPhase[i]}" title="${esc(`${name}: ${perPhase[i]}`)}"></span>` : '').join('') || '<span class="seg p0" style="flex:1" title="No tickets"></span>'}</div>`;
@@ -1091,7 +1116,11 @@ function openNew() {
 
 const cols = $('#cols');
 cols.addEventListener('click', (event) => {
-  if (event.target.closest('.morebars')) return setBooks(true);
+  const moreBtn = event.target.closest('.morebars');
+  if (moreBtn) {
+    if (moreBtn.dataset.moreApp) { S.app = moreBtn.dataset.moreApp; S.more = null; writeHash(); renderTabs(); }
+    return setBooks(true);
+  }
   const card = event.target.closest('.tl');
   if (card) openDetail(card.dataset.key);
   else if (S.sel) closeDetail();

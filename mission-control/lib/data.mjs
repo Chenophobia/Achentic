@@ -331,6 +331,7 @@ export function overview(home, claudeHome) {
       tally,
       today: cost(runs, DAY),
       week: cost(runs, 7 * DAY),
+      total: cost(runs, Infinity),
       days: costPerDay(runs),
       lastLine: lines.at(-1),
       sensors: lines.filter((line) => /sensor|intake/.test(line.text)).slice(-3),
