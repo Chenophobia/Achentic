@@ -191,7 +191,8 @@ function learnJapanese(root, home, claudeHome) {
     row("user", now, "<command-name>/pstack:poteto-mode</command-name> Implement the ticket"),
     use(now, "Agent", { description: "Explore how decks are stored", subagent_type: "Explore" }, "a1"),
     use(now, "Agent", { description: "Plan the importer", subagent_type: "Plan" }, "a2"),
-    use(now, "Read", { file_path: "docs/react-rebuild/feature-inventory.md" }),
+    use(now, "Read", { file_path: "docs/react-rebuild/feature-inventory.md" }, "a3"),
+    row("user", now, [{ type: "tool_result", tool_use_id: "a3", content: "FILE BODY: export const DECK_SCHEMA = 'LEAK-CANARY-7 this tool output must never surface in a step';" }]),
   ], [
     { description: "Explore how decks are stored", kind: "Explore", rows: [use(now, "Grep", { pattern: "decks" })] },
     { description: "Plan the importer", kind: "Plan", rows: [use(now, "Read", { file_path: "src/server/db/schema.ts" })] },

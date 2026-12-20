@@ -7,8 +7,10 @@ import { pending } from "../../orchestrator/lib/decisions.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
 import { previewFor } from "./preview.mjs";
-import { crewOf, stageOf } from "./crew.mjs";
-import { activity, liveAction, liveSession } from "./transcript.mjs";
+import { crewOf, liveRole, stageOf } from "./crew.mjs";
+import { activity, liveAction, liveSession, sessionSteps, short } from "./transcript.mjs";
+
+const ROLE_WHO = { builder: "builder", verifier: "verifier", "docs-writer": "documentation writer" };
 
 const DAY = 864e5;
 const TESTING = /branch checks passed|gates|browser drive|documenting|documentation|verifier|verdict/;
@@ -329,6 +331,45 @@ export function costPerDay(runs, days = 7, now = Date.now()) {
   return buckets.map((slot) => ({ date: slot.date, usd: slot.usd, runs: slot.runs }));
 }
 
+function orchestratorSteps(said) {
+  return said.map((line) => ({ at: line.at, who: "orchestrator", text: short(line.text, 160) }));
+}
+
+function withNotFound(steps) {
+  return [...steps, { at: new Date().toISOString(), who: "orchestrator", text: "This agent's own record was not found on this machine." }];
+}
+
+function liveMerge(app, claudeHome, id, said) {
+  const base = orchestratorSteps(said);
+  const tree = treeOf(app, id);
+  const live = liveSession(claudeHome, existsSync(tree) ? tree : app.repo);
+  const roleWord = liveRole(stageOf(said));
+  const found = live ? sessionSteps(claudeHome, live.session, ROLE_WHO[roleWord] ?? roleWord) : undefined;
+  const merged = found ? [...base, ...found] : withNotFound(base);
+  return merged.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+
+export function ticketLog(app, claudeHome, id, run, after) {
+  if (tickets(app).find((item) => item.id === id) === undefined) return undefined;
+  const said = mentions(logLines(app.dir), id);
+  const base = orchestratorSteps(said);
+  let steps;
+  if (run) {
+    const [role, attempt] = String(run).split(":");
+    const found = jsonLines(join(app.dir, "runs.jsonl")).filter((item) => item.ticket === id).find((item) => item.role === role && String(item.attempt) === String(attempt));
+    const sessionId = found ? json(join(app.dir, "logs", found.log ?? `${id}-${found.role}-${found.attempt}.json`), {}).session_id : undefined;
+    const runSteps = sessionId ? sessionSteps(claudeHome, sessionId, ROLE_WHO[found.role] ?? found.role) : undefined;
+    steps = runSteps ? [...base, ...runSteps] : withNotFound(base);
+  } else if (tickets(app, claudeHome).find((item) => item.id === id)?.status === "building") {
+    steps = liveMerge(app, claudeHome, id, said);
+  } else {
+    steps = base;
+  }
+  steps = steps.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  if (after) steps = steps.filter((step) => String(step.at) > after);
+  return steps.length > 200 ? steps.slice(-200) : steps;
+}
+
 function now(app, claudeHome, lines, list) {
   return runningTickets(app, lines).map((id) => {
     const said = mentions(lines, id);
@@ -341,6 +382,7 @@ function now(app, claudeHome, lines, list) {
       since: said.findLast((line) => /started/.test(line.text))?.at,
       step: stageOf(said) === "landing" ? LANDING : (said.at(-1)?.text.replace(/^.*?: /, "") ?? "starting"),
       action: liveAction(claudeHome, existsSync(tree) ? tree : app.repo),
+      log: liveMerge(app, claudeHome, id, said).slice(-5),
     };
   });
 }
