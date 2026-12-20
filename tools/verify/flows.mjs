@@ -1,4 +1,4 @@
-// The seven flows mission control's browser check drives. Each is an async
+// The eight flows mission control's browser check drives. Each is an async
 // function of a ctx the runner in drive.mjs builds per (flow, width):
 //   { cdp, width, appUrl, log, screenshot(label), mutateHome(fn) }
 // Flows assert through the pure expect helper so a failure reads as "expected X,
@@ -366,6 +366,65 @@ async function ticket({ cdp, screenshot }) {
   await screenshot("closed");
 }
 
+async function idea({ cdp, renumberIdea, screenshot }) {
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr("S.tickets.some((t) => t.status === 'waiting')"), {
+    timeoutMs: 8000,
+    label: "the idea from the inbox appearing in the ticket list",
+  });
+  const info = await cdp.evalExpr(`(() => {
+    const t = S.tickets.find((x) => x.status === 'waiting');
+    const key = t.app + '/' + t.id;
+    const card = document.querySelector('.tl.card[data-key="' + CSS.escape(key) + '"]');
+    return {
+      app: t.app,
+      forecastId: t.forecastId,
+      waitsFor: t.waitsFor,
+      cardLabel: card ? card.querySelector('.h b').textContent : null,
+      key,
+    };
+  })()`);
+  expectThat(
+    "the idea's forecast id reads like a real ticket id (KEY-number), not literally \"new\"",
+    /^[A-Z][A-Z0-9]*-\d+$/.test(info.forecastId ?? ""),
+    `forecastId was ${JSON.stringify(info.forecastId)}`,
+  );
+  expect("the idea's card shows its forecast id as the label", info.forecastId, info.cardLabel);
+  expectThat(
+    "the idea names what it waits for, from its own Depends on: line",
+    (info.waitsFor ?? []).length > 0,
+    `waitsFor was ${JSON.stringify(info.waitsFor)}`,
+  );
+  await screenshot("forecast-label");
+
+  await cdp.evalExpr(`document.querySelector('.tl.card[data-key="' + CSS.escape(${JSON.stringify(info.key)}) + '"]').click()`);
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+    timeoutMs: 6000,
+    label: "the idea's panel opening",
+  });
+  const opened = await cdp.evalExpr("document.querySelector('#dhead b').textContent");
+  expect("the open panel's heading is the idea's forecast id", info.forecastId, opened);
+  await screenshot("panel-open");
+
+  const realId = info.forecastId;
+  await renumberIdea(info.app, realId);
+  await waitFor(() => cdp.evalExpr(`S.tickets.some((t) => t.id === ${JSON.stringify(realId)})`), {
+    timeoutMs: 8000,
+    label: "the numbered ticket appearing once the orchestrator drains the inbox",
+  });
+  const after = await cdp.evalExpr(`(() => ({
+    sel: S.sel,
+    hasDetail: document.body.classList.contains('has-detail'),
+    heading: document.querySelector('#dhead b')?.textContent ?? null,
+    cardPresent: !!document.querySelector('.tl.card[data-key="' + CSS.escape(${JSON.stringify(info.app)} + '/' + ${JSON.stringify(realId)}) + '"]'),
+  }))()`);
+  expect("the panel stays open, now keyed on the numbered ticket", `${info.app}/${realId}`, after.sel);
+  expect("the panel is still showing (has-detail)", true, after.hasDetail);
+  expect("the open panel's heading after numbering", realId, after.heading);
+  expect("a card exists under the numbered ticket's key", true, after.cardPresent);
+  await screenshot("renumbered");
+}
+
 export const FLOWS = {
   loading,
   "needs-you": needsYou,
@@ -374,6 +433,7 @@ export const FLOWS = {
   done,
   overview,
   ticket,
+  idea,
 };
 
 export const WIDTHS = [1440, 1100, 390];

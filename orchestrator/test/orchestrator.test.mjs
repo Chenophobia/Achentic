@@ -155,6 +155,18 @@ test("an idea left in the inbox becomes a numbered, committed ticket and is buil
   assert.equal(git(repo, "status", "--porcelain"), "");
 });
 
+test("orchestrator.mjs status lists an idea left in the inbox under the id it will get, not as new", () => {
+  const { repo } = setup([GOOD, PASS]);
+  const home = join(dirname(repo), "home");
+  mkdirSync(join(home, "app", "inbox"), { recursive: true });
+  writeFileSync(join(home, "app", "inbox/1700000000000-dark-mode.md"), "# Dark mode\n\n## Goal\nA dark page.\n");
+  const out = execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "status", "--repo", repo], {
+    env: { ...process.env, ACHENTIC_HOME: home },
+    encoding: "utf8",
+  });
+  assert.match(out, /^APP-2: idea — Dark mode$/m);
+});
+
 test("a builder that skips its design or build note is sent back for them", async () => {
   const bare = { write: { "feature.txt": "x" }, commit: true, noNotes: true };
   const { config, state, calls } = setup([bare, { commit: true }, PASS]);

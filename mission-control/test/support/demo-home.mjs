@@ -105,7 +105,7 @@ function learnJapanese(root, home, claudeHome) {
     },
     days: {},
   }));
-  put(join(dir, "inbox", `${Date.now() - 20 * MIN}-export-progress-as-csv.md`), ticketText("Export progress as CSV"));
+  put(join(dir, "inbox", `${Date.now() - 20 * MIN}-export-progress-as-csv.md`), ticketText("Export progress as CSV", "\nDepends on: LJA-11\n"));
 
   const runs = [];
   const run = (msAgo, ticket, role, attempt, costUsd, extra = {}) => runs.push({ at: ago(msAgo), ticket, role, attempt, model: role === "verifier" ? "opus" : "sonnet", ok: true, costUsd, wallMs: 14 * MIN, ...extra });

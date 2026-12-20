@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { dependsOn, isJudged, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
+import { dependsOn, forecastIds, isJudged, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
 import { pending } from "../../orchestrator/lib/decisions.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
@@ -88,12 +88,28 @@ function ticketFiles(repo) {
   return found;
 }
 
-function inbox(dir) {
-  const folder = join(dir, "inbox");
+function inbox(app) {
+  const folder = join(app.dir, "inbox");
   if (!existsSync(folder)) return [];
-  return readdirSync(folder).filter((name) => name.endsWith(".md")).sort().map((name) => {
+  const names = readdirSync(folder).filter((name) => name.endsWith(".md")).sort();
+  const forecasts = forecastIds(app.repo, names.length);
+  return names.map((name, index) => {
+    const id = basename(name, ".md");
     const text = read(join(folder, name));
-    return { id: basename(name, ".md"), number: undefined, title: titleOf(text, name), status: "waiting", phase: 0, text, cost: 0, attempts: 0, updatedAt: undefined };
+    const forecastId = forecasts[index];
+    return {
+      id,
+      number: ticketNumber(forecastId),
+      forecastId,
+      title: titleOf(text, name),
+      status: "waiting",
+      phase: 0,
+      text,
+      cost: 0,
+      attempts: 0,
+      updatedAt: undefined,
+      waitsFor: dependsOn(text).filter((other) => other !== id && !isJudged(app.repo, other)),
+    };
   });
 }
 
@@ -213,7 +229,7 @@ export function tickets(app, claudeHome) {
       waitsFor: status === "queued" ? dependsOn(read(files[id].file)).filter((other) => other !== id && !isJudged(app.repo, other)) : [],
     };
   });
-  return [...inbox(app.dir), ...list];
+  return [...inbox(app), ...list];
 }
 
 function origin(text) {
@@ -240,7 +256,7 @@ function usedSkills(runs) {
 }
 
 export async function ticket(app, claudeHome, id) {
-  const waiting = inbox(app.dir).find((item) => item.id === id);
+  const waiting = inbox(app).find((item) => item.id === id);
   if (waiting) return { ...waiting, timeline: [], phases: { Plan: { text: waiting.text, origin: "You, in mission control" } }, skills: skillsByPhase([]) };
   const summary = tickets(app).find((item) => item.id === id);
   if (summary === undefined) return undefined;
