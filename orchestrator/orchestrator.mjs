@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { beat } from "./lib/heartbeat.mjs";
 import { held, queue, runAll, runOnce } from "./lib/pipeline.mjs";
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
+import { publish, syncBase } from "./lib/publish.mjs";
 import { review } from "./lib/review.mjs";
 import { openState } from "./lib/state.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
@@ -31,11 +32,14 @@ function configFor(repo) {
   const env = process.env;
   const home = join(env.ACHENTIC_HOME ?? join(homedir(), ".achentic"), basename(repo));
   const last = remembered(home);
+  const publishRaw = env.ACHENTIC_PUBLISH ?? last.publish;
   return {
     repo,
     home,
     base: env.ACHENTIC_BASE ?? last.base ?? "main",
     gates: env.ACHENTIC_GATES ?? last.gates ?? "sh scripts/gates.sh",
+    publishRaw,
+    publish: publishRaw === undefined || publishRaw === "off" ? undefined : publishRaw,
     claudeBin: env.ACHENTIC_CLAUDE_BIN ?? "claude",
     builderModel: env.ACHENTIC_BUILDER_MODEL ?? "sonnet",
     verifierModel: env.ACHENTIC_VERIFIER_MODEL ?? "opus",
@@ -117,10 +121,12 @@ async function main() {
   const state = openState(config.home);
   writeFileSync(join(config.home, "repo"), config.repo);
   if (action === "run") {
-    writeFileSync(join(config.home, "orchestrator.json"), `${JSON.stringify({ base: config.base, gates: config.gates }, null, 2)}\n`);
+    writeFileSync(join(config.home, "orchestrator.json"), `${JSON.stringify({ base: config.base, gates: config.gates, publish: config.publishRaw }, null, 2)}\n`);
+    await syncBase(config, state);
     const result = rest.includes("--all") ? (await runAll(config, state)).join("; ") : await runOnce(config, state);
     state.log(`run: ${result}`);
     if (config.prReview) await review(config, state);
+    await publish(config, state);
     await beat(process.env.ACHENTIC_HEARTBEAT_URL, result);
     return;
   }

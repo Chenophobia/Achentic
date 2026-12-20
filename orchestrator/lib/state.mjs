@@ -82,5 +82,12 @@ export function openState(dir) {
     saveOutput(name, text) {
       writeFileSync(join(dir, "logs", name), text);
     },
+    getPublished() {
+      return data.publish;
+    },
+    setPublished(info) {
+      data.publish = info;
+      save();
+    },
   };
 }
