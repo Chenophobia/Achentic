@@ -48,7 +48,6 @@ a{color:var(--gold2)}
 #bneeds .num{font-weight:700;margin-left:2px}
 #bneeds.zero{background:#2a251d;color:var(--mute);border-color:var(--line2)}
 #bneeds.zero:hover{background:#322c22}
-#newt{border-style:dashed;color:var(--gold2)}
 .lnk{font-size:13px;color:var(--mute);padding:4px 6px;border-radius:4px;text-decoration:none}
 .lnk:hover{color:var(--txt);background:rgba(255,226,160,.07)}
 #banner{position:fixed;left:0;right:0;top:calc(var(--top) + var(--tabsh));z-index:28;display:none;background:#3a1611;color:#ffd9d2;border-bottom:1px solid var(--red);padding:7px 20px;text-align:center}
@@ -308,9 +307,7 @@ body.needs #nypanel{display:block}
 .modal form{width:460px;max-width:92vw;max-height:94vh;overflow:auto;background:#14100c;border:1px solid var(--line2);border-radius:10px;padding:24px}
 .modal h3{font-size:16px;font-weight:600;margin-bottom:12px}
 .modal label{display:block;font-size:11px;color:var(--mute);margin:10px 0 4px;font-weight:600}
-.modal input,.modal textarea,.modal select{width:100%;background:#0c0b09;border:1px solid #4a4132;border-radius:6px;color:var(--txt);font:inherit;padding:8px 10px}
-.modal ::placeholder{color:#6f6757}
-.modal textarea{height:58px;resize:vertical}
+.modal input{width:100%;background:#0c0b09;border:1px solid #4a4132;border-radius:6px;color:var(--txt);font:inherit;padding:8px 10px}
 .modal .fa{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .modal .bad{color:#ffb3a8;font-size:11px;min-height:16px;margin-top:8px}
 #login{z-index:70;background:rgba(5,4,3,.92)}
@@ -328,7 +325,7 @@ body.needs #nypanel{display:block}
   <div id="brand"><b>Motherlode</b></div>
   <div id="total"><b class="num" id="totn">0</b><span><b>working</b><span id="tots" class="num"></span></span></div>
   <div id="census" aria-label="Agents at work by role"></div>
-  <div id="acts"><button class="btn zero" id="bneeds" aria-haspopup="true" aria-expanded="false">Needs you <b class="num" id="nyc">0</b></button><button class="btn" id="newt">+ New ticket</button><button class="btn" id="bover">Overview</button><button class="btn" id="bbooks">All tickets</button><button class="btn" id="bleg" aria-label="Legend">?</button></div>
+  <div id="acts"><button class="btn zero" id="bneeds" aria-haspopup="true" aria-expanded="false">Needs you <b class="num" id="nyc">0</b></button><button class="btn" id="bover">Overview</button><button class="btn" id="bbooks">All tickets</button><button class="btn" id="bleg" aria-label="Legend">?</button></div>
 </div></header>
 <nav id="tabs" aria-label="Projects"><div class="in" id="tabsin"></div></nav>
 <div id="banner" role="alert"></div>
@@ -360,17 +357,6 @@ body.needs #nypanel{display:block}
 <div id="legendp"></div>
 <div id="nypanel" aria-label="Needs you"><div id="nyl"></div></div>
 <div id="nynotice" role="status"></div>
-<div id="modal" class="modal"><form id="form" autocomplete="off">
-  <h3>New ticket</h3>
-  <label for="f-app">Project</label><select name="app" id="f-app"></select>
-  <label for="f-title">Title</label><input name="title" id="f-title" maxlength="120" required>
-  <label for="f-goal">Goal: one sentence. What can a user do after this, or what must never happen again?</label><textarea name="goal" id="f-goal" required></textarea>
-  <label for="f-check">Done-check: what you could see on the running app that passes or fails</label><textarea name="doneCheck" id="f-check" required></textarea>
-  <label for="f-proof">Proof wanted (optional)</label><textarea name="proof" id="f-proof"></textarea>
-  <label for="f-known">Known (optional): facts and earlier decisions. No file paths, no theory of the cause</label><textarea name="known" id="f-known"></textarea>
-  <p class="bad" id="form-error" role="alert"></p>
-  <div class="fa"><button type="button" class="btn" id="cancel">Cancel</button><button class="btn gold" type="submit">File ticket</button></div>
-</form></div>
 <div id="login" class="modal"><form id="login-form">
   <h3>Sign in</h3>
   <label for="l-token">Access word</label><input name="token" id="l-token" type="password" required autocomplete="current-password">
@@ -486,6 +472,7 @@ const chip = (t) => `<span class="chip ${esc(t.status)}">${esc(WORDS[t.status] ?
 
 const visible = () => (S.app ? S.tickets.filter((t) => t.app === S.app) : S.tickets);
 const shownApps = () => (S.app ? S.apps.filter((app) => app.name === S.app) : S.apps);
+const titleFor = (appName) => S.apps.find((app) => app.name === appName)?.title ?? appName;
 const find = (key) => S.tickets.find((t) => keyOf(t) === key);
 const many = () => !S.app && S.apps.length > 1;
 function nowOf(t) {
@@ -636,7 +623,7 @@ function cardItem(t, dimKeys) {
   let cls = `tl card k-${k}`;
   if (S.sel === key || S.hover === key) cls += ' sel';
   if (dimKeys && !dimKeys.has(key)) cls += ' dim';
-  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(t.app)}</div>` : ''}<div class="m">${G.narrow && tag ? tag : `<span class="tm num"></span>${crewMarks(t)}`}</div>`;
+  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}<div class="m">${G.narrow && tag ? tag : `<span class="tm num"></span>${crewMarks(t)}`}</div>`;
   return { k: key, cls, html, attrs: { role: 'button', tabindex: '0', 'data-key': key }, after: (node) => { const tm = node.querySelector('.tm'); if (tm) { const meta = metaOf(t); if (tm.textContent !== meta) tm.textContent = meta; } } };
 }
 const MAX_BARS = 12;
@@ -679,11 +666,11 @@ function renderChambers() {
       return `<div class="tl bar${S.sel === key || S.hover === key ? ' sel' : ''}${dimKeys && !dimKeys.has(key) ? ' dim' : ''}" role="button" tabindex="0" data-key="${esc(key)}"><b>${esc(label(t))}</b></div>`;
     }).join('');
     const more = g.extra ? `<button class="morebars" data-more-app="${esc(g.app)}">+${g.extra} earlier</button>` : '';
-    const html = `<div class="dhead"><span class="dnm">${esc(g.app)}</span><span class="dfig" title="${esc(TOTAL_TIP)}"><b class="num">${g.count}</b> finished · <b class="num">${usd(cost)}</b></span></div><div class="barsg">${bars}</div>${more}`;
+    const html = `<div class="dhead"><span class="dnm">${esc(titleFor(g.app))}</span><span class="dfig" title="${esc(TOTAL_TIP)}"><b class="num">${g.count}</b> finished · <b class="num">${usd(cost)}</b></span></div><div class="barsg">${bars}</div>${more}`;
     return { k: g.app, cls: 'dgroup', html };
   }));
   const empty = $('#empty');
-  const message = !S.loaded ? '' : S.apps.length === 0 ? '<b>No project has run yet</b>Run the orchestrator once for a project and it appears here.' : list.length === 0 ? '<b>No tickets yet</b>File the first one with + New ticket.' : '';
+  const message = !S.loaded ? '' : S.apps.length === 0 ? '<b>No project has run yet</b>Run the orchestrator once for a project and it appears here.' : list.length === 0 ? '<b>No tickets yet</b>Add a file under tickets/ready in the project\'s repository.' : '';
   setH(empty, message);
   empty.style.display = message && !document.body.classList.contains('books') ? 'block' : 'none';
 }
@@ -698,7 +685,7 @@ function roleTip(id) {
   if (!role) return '';
   const history = S.wf.history ?? [], values = history.map((sample) => sample.roles?.[id] ?? 0);
   const minutes = history.length > 1 ? Math.max(1, Math.round((Date.parse(history.at(-1).at) - Date.parse(history[0].at)) / 60000)) : 0;
-  const on = role.tickets.map((t) => (S.apps.length > 1 ? `${t.app} ${label(t)}` : label(t)));
+  const on = role.tickets.map((t) => (S.apps.length > 1 ? `${titleFor(t.app)} ${label(t)}` : label(t)));
   const what = id === 'sensors' ? 'Sensor kinds set up in monitoring.json, across projects.' : id === 'logistics' ? 'One per project whose orchestrator is running.' : id === 'gates' ? 'Automatic checks running now: gates and the browser drive.' : '';
   return `<b>${esc(role.name)}</b><div class="tr">${role.working} working${on.length ? ` · on ${esc(on.join(', '))}` : ''}</div>${what ? `<div class="tr">${what}</div>` : ''}${values.length > 1 ? `${sparkline(values)}<div class="tr">Working, last ${minutes} min, sampled every 30 s while this page is open.</div>` : '<div class="tr">No history yet. It is sampled every 30 s while a page is open.</div>'}<div class="tr">Click to keep its tickets highlighted.</div>`;
 }
@@ -725,10 +712,10 @@ function renderRail(fromWatch) {
   const items = list.map((x) => {
     if (x.k === 'err') {
       const key = `err:${x.app}:${x.bug.id}`, open = S.more === key;
-      return { k: key, cls: 'ny', attrs: { 'data-err': '1' }, html: `<div class="k">New error<span class="num">${esc(x.bug.lastSeen ? since(x.bug.lastSeen) : '')}</span></div><div class="t">${esc(x.bug.title)}</div><div class="r">${Number.isFinite(x.bug.count) ? `${plural(x.bug.count, 'event')} on ` : ''}${esc(x.app)} · no ticket yet</div><div class="b"><button class="btn sm gold" data-act="monitoring">Open monitoring</button>${x.bug.link ? `<button class="lnk" data-more="${esc(key)}">${open ? 'Less' : 'More'}</button>` : ''}</div>${open && x.bug.link ? `<div class="mm"><a class="lnk" href="${esc(x.bug.link)}" target="_blank" rel="noopener noreferrer">Open in GlitchTip</a></div>` : ''}` };
+      return { k: key, cls: 'ny', attrs: { 'data-err': '1' }, html: `<div class="k">New error<span class="num">${esc(x.bug.lastSeen ? since(x.bug.lastSeen) : '')}</span></div><div class="t">${esc(x.bug.title)}</div><div class="r">${Number.isFinite(x.bug.count) ? `${plural(x.bug.count, 'event')} on ` : ''}${esc(titleFor(x.app))} · no ticket yet</div><div class="b"><button class="btn sm gold" data-act="monitoring">Open monitoring</button>${x.bug.link ? `<button class="lnk" data-more="${esc(key)}">${open ? 'Less' : 'More'}</button>` : ''}</div>${open && x.bug.link ? `<div class="mm"><a class="lnk" href="${esc(x.bug.link)}" target="_blank" rel="noopener noreferrer">Open in GlitchTip</a></div>` : ''}` };
     }
     const t = x.t, key = keyOf(t), open = S.more === key, hl = S.hover === key || S.sel === key ? ' hl' : '';
-    const right = [many() ? t.app : '', t.updatedAt ? ago(t.updatedAt) : ''].filter(Boolean).join(' · ');
+    const right = [many() ? titleFor(t.app) : '', t.updatedAt ? ago(t.updatedAt) : ''].filter(Boolean).join(' · ');
     const reason = x.k === 'ready' ? [t.verdict ? `Verdict ${t.verdict}` : 'Passed review', t.cost > 0 ? usd(t.cost) : ''].filter(Boolean).join(' · ') : [t.reason || 'No reason recorded', t.attempts ? `attempt ${t.attempts}` : ''].filter(Boolean).join(' · ');
     const buttons = t.decision
       ? `<div class="pend">${esc(CHOSEN[t.decision.action] ?? t.decision.action)} requested… the orchestrator carries it out when it is free.</div><div class="b">${lnk('open', 'Open')}</div>`
@@ -762,8 +749,8 @@ function renderStatus() {
     const reports = apps.map((app) => S.watch[app.name]).filter(Boolean);
     const watched = reports.filter((report) => report.uptime.state !== 'unset');
     for (const report of watched) {
-      if (report.uptime.state !== 'ok') parts.push(`<span class="warn">${esc(report.app)} uptime check not answering</span>`);
-      else if (report.uptime.monitors.length) { const word = overall(report.uptime.monitors); parts.push(`<span class="${word === 'down' ? 'bad' : ''}">${esc(report.app)} <b>${HEALTH[word]}</b> · <span class="num">${percent(report.uptime.monitors[0].uptime.week)}</span> 7d</span>`); }
+      if (report.uptime.state !== 'ok') parts.push(`<span class="warn">${esc(titleFor(report.app))} uptime check not answering</span>`);
+      else if (report.uptime.monitors.length) { const word = overall(report.uptime.monitors); parts.push(`<span class="${word === 'down' ? 'bad' : ''}">${esc(titleFor(report.app))} <b>${HEALTH[word]}</b> · <span class="num">${percent(report.uptime.monitors[0].uptime.week)}</span> 7d</span>`); }
     }
     if (reports.length === apps.length && apps.length && !watched.length) parts.push('<span>monitoring not set up</span>');
     if (reports.some((report) => report.errors.state === 'ok')) { const count = newErrors().length; parts.push(`<span class="${count ? 'warn' : ''}"><b class="num">${count}</b> new error${count === 1 ? '' : 's'}</span>`); }
@@ -829,7 +816,7 @@ function overviewCard(app) {
     const shown = expanded ? sorted : sorted.slice(0, 3);
     errors = `<div class="ovsec"><span class="lab">Errors</span>${errorsNote(report)}<p><b class="num">${openCount}</b> open</p>${bugRows(shown, app.name)}${sorted.length > 3 ? `<button class="lnk" data-ov-err="${esc(app.name)}">${expanded ? 'Show fewer' : 'All errors'}</button>` : ''}</div>`;
   }
-  return `<div class="ovcard"><button class="ovname" data-app="${esc(app.name)}">${esc(app.name)}</button><div class="ovsec"><span class="lab">App status</span>${status}</div><div class="ovsec"><span class="lab">Money</span>${money}</div><div class="ovsec"><span class="lab">Tickets</span>${tickets}</div>${errors}</div>`;
+  return `<div class="ovcard"><button class="ovname" data-app="${esc(app.name)}">${esc(app.title ?? app.name)}</button><div class="ovsec"><span class="lab">App status</span>${status}</div><div class="ovsec"><span class="lab">Money</span>${money}</div><div class="ovsec"><span class="lab">Tickets</span>${tickets}</div>${errors}</div>`;
 }
 function renderOverview() {
   $('#bover').classList.toggle('on', document.body.classList.contains('overview'));
@@ -841,7 +828,7 @@ function renderOverview() {
   const running = apps.flatMap((app) => app.now.map((now) => ({ app, now })));
   const lines = apps.flatMap((app) => [app.lastLine, ...(app.sensors ?? [])].filter(Boolean).map((line) => ({ app: app.name, ...line })));
   const unique = [...new Map(lines.map((line) => [`${line.app}|${line.at}|${line.text}`, line])).values()].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8);
-  setH($('#ovactivity'), `<h3>Activity</h3>${running.length ? running.map(({ app, now }) => `<div class="mach"><button class="lnk" style="margin-left:-6px;color:var(--txt);font-weight:600" data-open="${esc(`${app.name}/${now.ticket}`)}">${esc(now.ticket)}</button> <span class="sub">${esc(now.phase)} in ${esc(app.name)} · running ${esc(ago(now.since))}</span><div class="sub">${esc(now.step)}</div>${now.action ? `<div class="la" title="${esc(`${now.action.tool} ${now.action.text}`)}">${esc(since(now.action.at))} › ${esc(now.action.tool)} ${esc(now.action.text)}</div>${now.action.subagents ? `<div class="sub">${plural(now.action.subagents, 'helper agent')} at work</div>` : ''}` : ''}</div>`).join('') : `<p>${apps.length ? 'Nothing is running.' : 'No project has run yet.'}</p>`}<div class="feed">${unique.map((line) => `<div class="e"><i class="num">${esc(when(line.at))}</i><span>${many() ? `<b>${esc(line.app)}</b> ` : ''}${esc(line.text)}</span></div>`).join('')}</div>`);
+  setH($('#ovactivity'), `<h3>Activity</h3>${running.length ? running.map(({ app, now }) => `<div class="mach"><button class="lnk" style="margin-left:-6px;color:var(--txt);font-weight:600" data-open="${esc(`${app.name}/${now.ticket}`)}">${esc(now.ticket)}</button> <span class="sub">${esc(now.phase)} in ${esc(app.title ?? app.name)} · running ${esc(ago(now.since))}</span><div class="sub">${esc(now.step)}</div>${now.action ? `<div class="la" title="${esc(`${now.action.tool} ${now.action.text}`)}">${esc(since(now.action.at))} › ${esc(now.action.tool)} ${esc(now.action.text)}</div>${now.action.subagents ? `<div class="sub">${plural(now.action.subagents, 'helper agent')} at work</div>` : ''}` : ''}</div>`).join('') : `<p>${apps.length ? 'Nothing is running.' : 'No project has run yet.'}</p>`}<div class="feed">${unique.map((line) => `<div class="e"><i class="num">${esc(when(line.at))}</i><span>${many() ? `<b>${esc(titleFor(line.app))}</b> ` : ''}${esc(line.text)}</span></div>`).join('')}</div>`);
 }
 
 function renderBooks() {
@@ -849,9 +836,9 @@ function renderBooks() {
   const list = [...visible()].sort((a, b) => ORDER[a.status] - ORDER[b.status] || String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
   const rows = list.map((t) => {
     const all = t.status === 'merged' || t.status === 'done', roles = working(t);
-    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt">${esc(t.title)}</td><td>${esc(t.app)}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
+    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt">${esc(t.title)}</td><td>${esc(titleFor(t.app))}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
   }).join('');
-  setH($('#books'), `<h3>All tickets <span class="lab" style="margin-left:8px">${list.length}${S.app ? ` in ${esc(S.app)}` : ' in all projects'} · needs-you first, then in progress, queued, merged, done, rejected</span></h3>${list.length ? `<table><tr><th>Ticket</th><th>Title</th><th>Project</th><th>Phase</th><th>Status</th><th class="n">Tries</th><th class="n">Updated</th><th class="n">Cost</th><th>Crew now</th></tr>${rows}</table>` : '<p style="color:var(--mute)">No tickets yet.</p>'}`);
+  setH($('#books'), `<h3>All tickets <span class="lab" style="margin-left:8px">${list.length}${S.app ? ` in ${esc(titleFor(S.app))}` : ' in all projects'} · needs-you first, then in progress, queued, merged, done, rejected</span></h3>${list.length ? `<table><tr><th>Ticket</th><th>Title</th><th>Project</th><th>Phase</th><th>Status</th><th class="n">Tries</th><th class="n">Updated</th><th class="n">Cost</th><th>Crew now</th></tr>${rows}</table>` : '<p style="color:var(--mute)">No tickets yet.</p>'}`);
 }
 
 function file(key, name, text, open) {
@@ -909,7 +896,7 @@ function renderDetail() {
   if (!S.sel) return;
   const panel = $('#detail');
   if (!d || d.key !== S.sel) {
-    setH($('#dhead'), `<div class="meta"><b>${esc(S.sel.split('/').slice(1).join('/').replace(/^\d{13}-.*/, 'new'))}</b><span>${esc(S.sel.split('/')[0])}</span></div><h2>${d === null ? 'Loading…' : ''}</h2>`);
+    setH($('#dhead'), `<div class="meta"><b>${esc(S.sel.split('/').slice(1).join('/').replace(/^\d{13}-.*/, 'new'))}</b><span>${esc(titleFor(S.sel.split('/')[0]))}</span></div><h2>${d === null ? 'Loading…' : ''}</h2>`);
     for (const id of ['#dverd', '#dacts', '#dchosen', '#dprev', '#dstats', '#db']) setH($(id), '');
     panel.classList.remove('calls');
     return;
@@ -920,7 +907,7 @@ function renderDetail() {
   }
   const t = d.ticket, call = Boolean(t.review), blocked = t.status === 'blocked', preview = t.review?.preview;
   panel.classList.toggle('calls', call);
-  setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(d.app)}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
+  setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(titleFor(d.app))}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
   const verdictText = t.phases.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
   setH($('#dverd'), !call ? '' : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}</div>`);
   setH($('#dacts'), `<button class="btn gold" data-act="merge" ${call ? '' : 'disabled title="Only a ticket that is ready to merge or blocked waits for your decision"'}>${blocked ? 'Merge anyway' : 'Merge'}</button><button class="btn" data-act="retry" ${call ? '' : 'disabled'}>Send back</button><button class="btn" data-act="reject" ${call ? '' : 'disabled'}>Reject</button><button class="btn" data-act="preview" ${call && preview?.configured ? '' : `disabled title="${call ? 'No live preview is set up for this project' : 'A preview can be started when the ticket waits for your decision'}"`}>${preview?.showing === t.id ? 'Restart preview' : 'Preview'}</button>`);
@@ -1014,7 +1001,7 @@ function renderTabs() {
   $('#tabs').style.display = show ? '' : 'none';
   if (!show) return setH($('#tabsin'), '');
   const sorted = [...S.apps].sort((a, b) => a.name.localeCompare(b.name));
-  const html = `<button class="tab${S.app === '' ? ' cur' : ''}" data-app="" aria-current="${S.app === ''}">All</button>${sorted.map((app) => `<button class="tab${S.app === app.name ? ' cur' : ''}" data-app="${esc(app.name)}" aria-current="${S.app === app.name}"><i class="dot ${appDot(app.name)}"></i>${esc(app.name)}${app.now.length ? `<b class="num">${app.now.length}</b>` : ''}${needsCountFor(app.name) ? `<b class="num need">${needsCountFor(app.name)}</b>` : ''}</button>`).join('')}`;
+  const html = `<button class="tab${S.app === '' ? ' cur' : ''}" data-app="" aria-current="${S.app === ''}">All</button>${sorted.map((app) => `<button class="tab${S.app === app.name ? ' cur' : ''}" data-app="${esc(app.name)}" aria-current="${S.app === app.name}"><i class="dot ${appDot(app.name)}"></i>${esc(app.title ?? app.name)}${app.now.length ? `<b class="num">${app.now.length}</b>` : ''}${needsCountFor(app.name) ? `<b class="num need">${needsCountFor(app.name)}</b>` : ''}</button>`).join('')}`;
   setH($('#tabsin'), html);
 }
 function renderAll() {
@@ -1059,8 +1046,8 @@ function ticketTip(t) {
   const now = nowOf(t), counts = {};
   for (const role of working(t)) counts[role] = (counts[role] ?? 0) + 1;
   const head = `<b>${esc(label(t))}</b> ${esc(t.title)}`;
-  if (t.status === 'merged') return `${head}<div class="tr">Merged${t.updatedAt ? ` · ${esc(when(t.updatedAt))}` : ''}${t.cost > 0 ? ` · ${usd(t.cost)}` : ''}${many() ? ` · ${esc(t.app)}` : ''}</div>`;
-  return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? t.app : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
+  if (t.status === 'merged') return `${head}<div class="tr">Merged${t.updatedAt ? ` · ${esc(when(t.updatedAt))}` : ''}${t.cost > 0 ? ` · ${usd(t.cost)}` : ''}${many() ? ` · ${esc(titleFor(t.app))}` : ''}</div>`;
+  return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? titleFor(t.app) : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
 }
 
 function positionNeeds() {
@@ -1107,13 +1094,6 @@ function setBooks(on) {
   $('#bbooks').classList.toggle('on', on);
   renderBooks(); renderChambers();
 }
-function openNew() {
-  $('#f-app').innerHTML = S.apps.map((app) => `<option value="${esc(app.name)}"${app.name === S.app ? ' selected' : ''}>${esc(app.name)}</option>`).join('');
-  $('#form-error').textContent = S.apps.length ? '' : 'No project yet. Run the orchestrator once for a project first.';
-  $('#modal').classList.add('on');
-  $('#f-title').focus();
-}
-
 const cols = $('#cols');
 cols.addEventListener('click', (event) => {
   const moreBtn = event.target.closest('.morebars');
@@ -1192,24 +1172,6 @@ $('#tabsin').addEventListener('click', (event) => {
   if (S.sel && S.app && !S.sel.startsWith(`${S.app}/`)) closeDetail();
   writeHash(); renderAll();
 });
-$('#newt').addEventListener('click', openNew);
-$('#cancel').addEventListener('click', () => $('#modal').classList.remove('on'));
-$('#modal').addEventListener('mousedown', (event) => { if (event.target.id === 'modal') $('#modal').classList.remove('on'); });
-$('#form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const data = Object.fromEntries(new FormData(event.target));
-  if (!data.app) { $('#form-error').textContent = 'No project yet. Run the orchestrator once for a project first.'; return; }
-  try {
-    await call(api(data.app, 'tickets'), data);
-    event.target.reset();
-    $('#modal').classList.remove('on');
-    setBooks(false);
-    toast(`"${data.title}" filed. It waits in Plan until the orchestrator's next run gives it a number.`);
-    await refresh();
-  } catch (error) {
-    $('#form-error').textContent = error.message;
-  }
-});
 $('#login-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   try {
@@ -1223,8 +1185,7 @@ $('#login-form').addEventListener('submit', async (event) => {
 });
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || $('#login').classList.contains('on')) return;
-  if ($('#modal').classList.contains('on')) $('#modal').classList.remove('on');
-  else if (document.body.classList.contains('legend')) $('#bleg').click();
+  if (document.body.classList.contains('legend')) $('#bleg').click();
   else if (S.needsOpen) setNeeds(false);
   else if (S.sel) closeDetail();
   else if (document.body.classList.contains('overview')) { setOverview(false); writeHash(); }

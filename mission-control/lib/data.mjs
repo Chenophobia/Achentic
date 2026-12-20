@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { dependsOn, isJudged, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
@@ -49,6 +49,12 @@ function git(repo, ...args) {
   } catch {
     return "";
   }
+}
+
+export function repoTitle(repo, fallback) {
+  const url = git(repo, "config", "--get", "remote.origin.url");
+  const last = url.split(/[/:]/).pop();
+  return last ? last.replace(/\.git$/, "") : fallback;
 }
 
 function alive(pid) {
@@ -140,7 +146,10 @@ export function listApps(home) {
   if (!existsSync(home)) return [];
   return readdirSync(home, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(home, entry.name, "repo")))
-    .map((entry) => ({ name: entry.name, dir: join(home, entry.name), repo: read(join(home, entry.name, "repo")).trim() }))
+    .map((entry) => {
+      const repo = read(join(home, entry.name, "repo")).trim();
+      return { name: entry.name, dir: join(home, entry.name), repo, title: repoTitle(repo, entry.name) };
+    })
     .filter((app) => existsSync(app.repo));
 }
 
@@ -326,6 +335,7 @@ export function overview(home, claudeHome) {
     for (const item of list) tally[item.status] = (tally[item.status] ?? 0) + 1;
     return {
       name: app.name,
+      title: app.title,
       repo: app.repo,
       now: now(app, claudeHome, lines, list),
       tally,
@@ -337,17 +347,4 @@ export function overview(home, claudeHome) {
       sensors: lines.filter((line) => /sensor|intake/.test(line.text)).slice(-3),
     };
   });
-}
-
-function slug(text) {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "ticket";
-}
-
-export function fileIdea(app, idea) {
-  const name = `${Date.now()}-${slug(idea.title)}`;
-  const section = (heading, text) => (text?.trim() ? `\n## ${heading}\n${text.trim()}\n` : "");
-  const body = `# ${idea.title.trim()}\n${section("Goal", idea.goal)}${section("Done-check (must be able to pass or fail)", idea.doneCheck)}${section("Proof wanted", idea.proof)}${section("Known", idea.known)}`;
-  mkdirSync(join(app.dir, "inbox"), { recursive: true });
-  writeFileSync(join(app.dir, "inbox", `${name}.md`), body);
-  return name;
 }
