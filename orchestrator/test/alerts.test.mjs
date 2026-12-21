@@ -1,0 +1,525 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, before, beforeEach, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { runOnce } from "../lib/alerts.mjs";
+import { notify } from "../lib/notify.mjs";
+import { collect } from "../../sensors/lib/errors.mjs";
+import { intake } from "../../intake/lib/issues.mjs";
+import { openState } from "../lib/state.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const FAKE_GH = join(here, "fake-gh.mjs");
+
+let hubServer;
+let hubUrl;
+let hub;
+let kumaServer;
+let kumaUrl;
+let kuma;
+
+function stamp(iso) {
+  return `<t:${Math.floor(Date.parse(iso) / 1000)}:t>`;
+}
+
+function listen(server) {
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+}
+
+before(async () => {
+  hubServer = createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      hub.requests.push(body);
+      if (hub.status >= 200 && hub.status < 300) hub.posts.push(JSON.parse(body));
+      res.writeHead(hub.status).end();
+    });
+  });
+  kumaServer = createServer((req, res) => {
+    if (kuma.status !== 200) return res.writeHead(kuma.status).end("{}");
+    const body = kuma.pages[req.url];
+    if (!body) return res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ msg: "not found" }));
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
+  });
+  await listen(hubServer);
+  await listen(kumaServer);
+  hubUrl = `http://127.0.0.1:${hubServer.address().port}/hook`;
+  kumaUrl = `http://127.0.0.1:${kumaServer.address().port}`;
+});
+
+after(() => {
+  hubServer.close();
+  kumaServer.close();
+});
+
+beforeEach(() => {
+  hub = { posts: [], requests: [], status: 204 };
+  kuma = { pages: {}, status: 200 };
+});
+
+function git(repo, ...args) {
+  return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+}
+
+function root(prefix) {
+  return mkdtempSync(join(tmpdir(), prefix));
+}
+
+function plainApp(home, name, { tickets = {}, monitoring, ticketFiles = {} } = {}) {
+  const dir = join(home, name);
+  const repo = join(dir, "work");
+  mkdirSync(join(repo, "tickets", "ready"), { recursive: true });
+  for (const [id, title] of Object.entries(ticketFiles)) writeFileSync(join(repo, "tickets", "ready", `${id}.md`), `${title}\n`);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "repo"), repo);
+  if (tickets) writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets, days: {} }));
+  if (monitoring) writeFileSync(join(dir, "monitoring.json"), JSON.stringify(monitoring));
+  return { dir, repo };
+}
+
+function originRepo(base, name, originName) {
+  const origin = join(base, `${originName}.git`);
+  const repo = join(base, name);
+  git(base, "init", "-q", "--bare", "-b", "main", origin);
+  git(base, "init", "-q", "-b", "main", repo);
+  git(repo, "config", "user.name", "test");
+  git(repo, "config", "user.email", "test@localhost");
+  git(repo, "remote", "add", "origin", origin);
+  mkdirSync(join(repo, "tickets", "ready"), { recursive: true });
+  writeFileSync(join(repo, "README.md"), "init\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "init");
+  git(repo, "push", "-q", "origin", "main:main");
+  return { origin, repo };
+}
+
+function ghDir(base) {
+  const gh = join(base, "gh");
+  mkdirSync(gh, { recursive: true });
+  process.env.FAKE_GH = gh;
+  return gh;
+}
+
+function setPrs(gh, list) {
+  writeFileSync(join(gh, "prs.json"), JSON.stringify(list));
+}
+
+function prListCalls(gh) {
+  const file = join(gh, "calls");
+  if (!existsSync(file)) return [];
+  return readFileSync(file, "utf8")
+    .trim()
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter((entry) => typeof entry.path === "string" && entry.path.startsWith("pr list"));
+}
+
+function clock(iso) {
+  return { t: new Date(iso) };
+}
+
+function baseConfig(home, seenFile, c, extra = {}) {
+  const logs = [];
+  const config = {
+    home,
+    seenFile,
+    discordUrl: hubUrl,
+    mcUrl: "https://example",
+    extraRepos: [],
+    blockGraceMs: 600_000,
+    ghBin: FAKE_GH,
+    maxAttempts: 3,
+    now: () => new Date(c.t.getTime()),
+    log: (line) => logs.push(line),
+    ...extra,
+  };
+  return { config, logs };
+}
+
+test("with the webhook variable set, a ticket step, a failing sensor and an intake issue post nothing to it", async () => {
+  const base = root("alerts-sender-");
+  const repo = join(base, "app");
+  mkdirSync(join(repo, "tickets", "ready"), { recursive: true });
+  writeFileSync(join(repo, "tickets", "ready", "002-earlier.md"), "# Earlier\n");
+  git(repo, "init", "-q", "-b", "main");
+  git(repo, "config", "user.name", "test");
+  git(repo, "config", "user.email", "test@localhost");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "init");
+
+  const issuesServer = createServer((req, res) => {
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify([
+      { number: 7, title: "Add a thing", body: "### Goal\n\nThing.\n\n### Done-check\n\nIt shows.", user: { login: "owner" }, html_url: "https://gh/issues/7" },
+    ]));
+  });
+  await listen(issuesServer);
+  const api = `http://127.0.0.1:${issuesServer.address().port}`;
+
+  const state = openState(join(base, "state"));
+  await notify({ discordUrl: hubUrl }, state, "APP-1 building: started", "line one\nline two");
+  await collect({ repo, url: "http://127.0.0.1:1", org: "o", project: "p", token: "t", base: "main", minEvents: 1, dailyCap: 2, discordUrl: hubUrl }, state);
+  await intake({ repo, github: "owner/app", authors: ["owner"], label: "agent", api, base: "main", discordUrl: hubUrl }, state);
+
+  issuesServer.close();
+  assert.equal(hub.requests.length, 0, "nothing posts to the webhook even though discordUrl is set everywhere");
+  assert.ok(existsSync(join(repo, "tickets", "ready", "APP-3.md")), "the intake issue still became a ticket");
+});
+
+test("a blocked ticket posts once past the grace period, not again for the same reason, again for a new one", async () => {
+  const base = root("alerts-blocked-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  const app = plainApp(home, "Achentic", { tickets: {}, ticketFiles: { "ACH-26": "# Discord gets a message only when something is down" } });
+  const seenFile = join(base, "seen.json");
+  const c = clock("2026-12-21T09:00:00.000Z");
+  const { config } = baseConfig(home, seenFile, c);
+
+  await runOnce(config);
+  assert.equal(hub.posts.length, 0, "baseline posts nothing");
+
+  const block = (reason) => writeFileSync(join(app.dir, "state.json"), JSON.stringify({ tickets: { "ACH-26": { status: "blocked", reason, attempts: 3, branch: "agent/ACH-26" } }, days: {} }));
+  block("Gates failed: 3 mission-control tests failing");
+  await runOnce(config);
+  assert.equal(hub.posts.length, 0, "inside the grace period nothing is posted yet");
+  const since = stamp(new Date(c.t.getTime()).toISOString());
+
+  c.t = new Date(c.t.getTime() + 601_000);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 1, "crossing the grace threshold posts once");
+  assert.deepEqual(hub.posts[0], {
+    username: "Achentic",
+    content: `⛔ **Blocked · ACH-26** Discord gets a message only when something is down\nAchentic · since ${since} · attempt 3 of 3\n> Gates failed: 3 mission-control tests failing\n-# [Open in mission control](https://example/#Achentic)`,
+    allowed_mentions: { parse: [] },
+    flags: 4,
+  });
+
+  c.t = new Date(c.t.getTime() + 601_000);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 1, "the same reason is never posted twice");
+
+  block("Gates failed: a different test now");
+  await runOnce(config);
+  assert.equal(hub.posts.length, 1, "a new reason restarts the grace clock");
+  c.t = new Date(c.t.getTime() + 601_000);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 2, "the new reason posts once its own grace passes");
+  c.t = new Date(c.t.getTime() + 601_000);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 2, "and not again");
+});
+
+test("a block that clears within the grace period is never posted", async () => {
+  const base = root("alerts-blocked-clear-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  const app = plainApp(home, "Achentic", { tickets: {}, ticketFiles: { "ACH-9": "# Something" } });
+  const seenFile = join(base, "seen.json");
+  const c = clock("2026-12-21T09:00:00.000Z");
+  const { config } = baseConfig(home, seenFile, c);
+
+  await runOnce(config);
+  writeFileSync(join(app.dir, "state.json"), JSON.stringify({ tickets: { "ACH-9": { status: "blocked", reason: "flaky", attempts: 1 } }, days: {} }));
+  c.t = new Date(c.t.getTime() + 120_000);
+  await runOnce(config);
+  writeFileSync(join(app.dir, "state.json"), JSON.stringify({ tickets: { "ACH-9": { status: "merged" } }, days: {} }));
+  c.t = new Date(c.t.getTime() + 600_000);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 0, "the block was gone before the grace period elapsed");
+});
+
+test("a long blocked title is truncated with an ellipsis", async () => {
+  const base = root("alerts-blocked-trunc-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  const long = "A".repeat(200);
+  plainApp(home, "app", { tickets: { "X-1": { status: "blocked", reason: "r", attempts: 2 } }, ticketFiles: { "X-1": `# ${long}` } });
+  const seenFile = join(base, "seen.json");
+  const c = clock("2026-12-21T09:00:00.000Z");
+  const { config } = baseConfig(home, seenFile, c, {});
+  writeFileSync(seenFile, JSON.stringify({ initialized: true }));
+  await runOnce(config);
+  c.t = new Date(c.t.getTime() + 601_000);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 1);
+  const head = hub.posts[0].content.split("\n")[0];
+  assert.ok(head.endsWith("…"), "the title is cut with an ellipsis");
+  assert.ok(head.length < 200);
+});
+
+test("a merged pull request carrying tickets is posted once, with a title or a fallback, and non-ticket PRs are not", async () => {
+  const base = root("alerts-merged-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  const { repo } = originRepo(base, "clone", "Learn-Japanese-Anki");
+  writeFileSync(join(repo, "tickets", "ready", "LJA-19.md"), "# Talk tab: typed conversation partner\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "add LJA-19 ticket");
+  const sha = git(repo, "rev-parse", "HEAD");
+  mkdirSync(join(home, "lja"), { recursive: true });
+  writeFileSync(join(home, "lja", "repo"), repo);
+  writeFileSync(join(home, "lja", "state.json"), JSON.stringify({ tickets: { "LJA-5": { status: "merged" } }, days: {} }));
+  const gh = ghDir(base);
+  const seenFile = join(base, "seen.json");
+  const c = clock("2026-12-21T09:00:00.000Z");
+  const { config } = baseConfig(home, seenFile, c);
+
+  setPrs(gh, []);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 0, "baseline posts no merges");
+
+  setPrs(gh, [
+    { number: 8, state: "MERGED", headRefName: "agent/LJA-19", baseRefName: "main", title: "LJA-19: whatever", url: "https://github.com/me/app/pull/8", mergeCommit: { oid: sha } },
+    { number: 9, state: "MERGED", headRefName: "lja-tickets", baseRefName: "main", title: "Tickets LJA-20: Kana drill", url: "https://github.com/me/app/pull/9", mergeCommit: { oid: sha } },
+    { number: 10, state: "MERGED", headRefName: "dependabot/npm/foo", baseRefName: "main", title: "Bump foo from 1 to 2", url: "https://github.com/me/app/pull/10", mergeCommit: null },
+  ]);
+  c.t = new Date(c.t.getTime() + 6 * 60_000);
+  await runOnce(config);
+
+  const byPr = (n) => hub.posts.find((post) => post.content.includes(`#${n}`));
+  assert.equal(hub.posts.length, 2, "two ticket-carrying merges, the Dependabot one ignored");
+  assert.equal(byPr(8).content, "✅ **Merged · Learn-Japanese-Anki #8** into main\nLJA-19 Talk tab: typed conversation partner\n-# [Pull request](https://github.com/me/app/pull/8) · [Mission control](https://example/#Learn-Japanese-Anki)");
+  assert.match(byPr(9).content, /^✅ \*\*Merged · Learn-Japanese-Anki #9\*\* into main\nLJA-20 Kana drill\n/);
+  assert.equal(byPr(10), undefined, "a PR with no ticket id is not posted");
+  assert.equal(byPr(8).flags, 4);
+
+  c.t = new Date(c.t.getTime() + 6 * 60_000);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 2, "nothing is posted twice");
+});
+
+test("gh failing logs once and posts nothing, then succeeds on a later pass", async () => {
+  const base = root("alerts-ghfail-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  const { repo } = originRepo(base, "clone", "app");
+  writeFileSync(join(repo, "tickets", "ready", "A-1.md"), "# A thing\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "ticket");
+  const sha = git(repo, "rev-parse", "HEAD");
+  mkdirSync(join(home, "app"), { recursive: true });
+  writeFileSync(join(home, "app", "repo"), repo);
+  const gh = ghDir(base);
+  const seenFile = join(base, "seen.json");
+  const c = clock("2026-12-21T09:00:00.000Z");
+  const { config, logs } = baseConfig(home, seenFile, c);
+
+  setPrs(gh, [{ number: 3, state: "MERGED", headRefName: "agent/A-1", baseRefName: "main", title: "A-1: A thing", url: "https://github.com/me/app/pull/3", mergeCommit: { oid: sha } }]);
+  writeFileSync(join(gh, "down"), "");
+  await runOnce(config);
+  assert.equal(hub.posts.length, 0);
+  assert.ok(logs.some((line) => line.includes("gh failed")), "the failure is logged once");
+
+  rmSync(join(gh, "down"));
+  c.t = new Date(c.t.getTime() + 6 * 60_000);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 1, "the next look tries again and posts");
+});
+
+test("uptime: one failed heartbeat is quiet, two post Down once, recovery posts Back up, an unreadable page is silent", async () => {
+  const base = root("alerts-uptime-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  plainApp(home, "Learn-Japanese-Anki", { tickets: {}, monitoring: { uptime: { url: kumaUrl, statusPage: "notes" } } });
+  const seenFile = join(base, "seen.json");
+  const c = clock("2026-12-14T10:00:00.000Z");
+  const { config, logs } = baseConfig(home, seenFile, c);
+
+  const page = { publicGroupList: [{ name: "Apps", monitorList: [{ id: 1, name: "Learn Japanese (public)" }] }] };
+  const beats = (list) => ({ heartbeatList: { 1: list } });
+  const up = { status: 1, time: "2026-12-14T09:59:00.000Z", msg: "" };
+  const fail1 = { status: 0, time: "2026-12-14T10:02:00.000Z", msg: "502 Bad Gateway" };
+  const fail2 = { status: 0, time: "2026-12-14T10:03:00.000Z", msg: "502 Bad Gateway" };
+
+  kuma.pages = { "/api/status-page/notes": page, "/api/status-page/heartbeat/notes": beats([up]) };
+  await runOnce(config);
+  assert.equal(hub.posts.length, 0, "baseline, healthy");
+
+  kuma.pages["/api/status-page/heartbeat/notes"] = beats([up, fail1]);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 0, "one failed heartbeat says nothing");
+
+  kuma.pages["/api/status-page/heartbeat/notes"] = beats([up, fail1, fail2]);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 1, "two in a row post Down once");
+  assert.equal(hub.posts[0].content, `🔴 **Down · Learn Japanese (public)** not answering\nLearn-Japanese-Anki · since ${stamp("2026-12-14T10:02:00.000Z")}\n> 502 Bad Gateway\n-# [Status page](${kumaUrl}/status/notes)`);
+
+  await runOnce(config);
+  assert.equal(hub.posts.length, 1, "still down, not re-posted");
+
+  kuma.status = 500;
+  await runOnce(config);
+  assert.equal(hub.posts.length, 1, "an unreadable status page posts nothing");
+  assert.ok(logs.some((line) => line.includes("status page unreadable")));
+
+  kuma.status = 200;
+  kuma.pages["/api/status-page/heartbeat/notes"] = beats([fail2, up]);
+  c.t = new Date("2026-12-14T10:16:00.000Z");
+  await runOnce(config);
+  assert.equal(hub.posts.length, 2, "recovery posts Back up");
+  assert.equal(hub.posts[1].content, "🟢 **Back up · Learn Japanese (public)**\nLearn-Japanese-Anki · down for 14 min");
+});
+
+test("alert files: one pass is quiet, two post Down once, removing the file posts Back up", async () => {
+  const base = root("alerts-files-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  plainApp(home, "notes", { tickets: {} });
+  const alerts = join(home, "alerts");
+  mkdirSync(alerts, { recursive: true });
+  const file = join(alerts, "notes-live-check.txt");
+  const seenFile = join(base, "seen.json");
+  const c = clock("2026-12-14T10:00:00.000Z");
+  const { config } = baseConfig(home, seenFile, c);
+
+  await runOnce(config);
+  writeFileSync(file, "live check failing, ticket cap reached\nnote appearing in the DOM not met");
+  await runOnce(config);
+  assert.equal(hub.posts.length, 0, "present for one pass only");
+  await runOnce(config);
+  assert.equal(hub.posts.length, 1, "present for two passes posts Down");
+  assert.equal(hub.posts[0].content, `🔴 **Down · notes** live check failing, ticket cap reached\nnotes · since ${stamp(new Date(c.t.getTime()).toISOString())}\n> note appearing in the DOM not met`);
+
+  c.t = new Date("2026-12-14T10:05:00.000Z");
+  rmSync(file);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 2, "removing the file posts Back up");
+  assert.equal(hub.posts[1].content, "🟢 **Back up · notes**\nnotes · down for 5 min");
+});
+
+test("alert files: a file that never spans two passes posts nothing", async () => {
+  const base = root("alerts-files-flap-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  plainApp(home, "notes", { tickets: {} });
+  const alerts = join(home, "alerts");
+  mkdirSync(alerts, { recursive: true });
+  const file = join(alerts, "notes-errors.txt");
+  const seenFile = join(base, "seen.json");
+  const c = clock("2026-12-14T10:00:00.000Z");
+  const { config } = baseConfig(home, seenFile, c);
+
+  await runOnce(config);
+  writeFileSync(file, "error tracker not answering\nboom");
+  await runOnce(config);
+  rmSync(file);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 0, "it appeared and vanished within one pass");
+});
+
+test("the first pass takes current reality as a baseline and posts only on later genuine transitions", async () => {
+  const base = root("alerts-baseline-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  const { repo } = originRepo(base, "clone", "app");
+  writeFileSync(join(repo, "tickets", "ready", "A-7.md"), "# Build the thing\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "ticket");
+  const sha = git(repo, "rev-parse", "HEAD");
+  const dir = join(home, "app");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "repo"), repo);
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: { "A-7": { status: "blocked", reason: "already failing", attempts: 3 } }, days: {} }));
+  const alerts = join(home, "alerts");
+  mkdirSync(alerts, { recursive: true });
+  writeFileSync(join(alerts, "app-errors.txt"), "error tracker not answering\nboom");
+  const gh = ghDir(base);
+  setPrs(gh, [{ number: 1, state: "MERGED", headRefName: "agent/A-7", baseRefName: "main", title: "A-7: Build the thing", url: "https://github.com/me/app/pull/1", mergeCommit: { oid: sha } }]);
+  const seenFile = join(base, "seen.json");
+  const c = clock("2026-12-21T09:00:00.000Z");
+  const { config } = baseConfig(home, seenFile, c);
+
+  await runOnce(config);
+  assert.equal(hub.posts.length, 0, "the first pass posts nothing at all");
+
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: { "A-7": { status: "blocked", reason: "a brand new reason", attempts: 3 } }, days: {} }));
+  await runOnce(config);
+  assert.equal(hub.posts.length, 0, "the new blocked reason is still inside its grace period");
+
+  c.t = new Date(c.t.getTime() + 601_000);
+  setPrs(gh, [
+    { number: 1, state: "MERGED", headRefName: "agent/A-7", baseRefName: "main", title: "A-7: Build the thing", url: "https://github.com/me/app/pull/1", mergeCommit: { oid: sha } },
+    { number: 2, state: "MERGED", headRefName: "agent/A-8", baseRefName: "main", title: "A-8: A fresh merge", url: "https://github.com/me/app/pull/2", mergeCommit: { oid: sha } },
+  ]);
+  rmSync(join(alerts, "app-errors.txt"));
+  await runOnce(config);
+
+  const kinds = hub.posts.map((post) => post.content.split(" ")[0]);
+  assert.ok(kinds.includes("⛔"), "the new blocked reason posts");
+  assert.ok(kinds.includes("✅"), "the fresh merge posts");
+  assert.ok(kinds.includes("🟢"), "the vanished baseline alert file posts Back up");
+  assert.equal(hub.posts.length, 3);
+});
+
+test("a failed post is retried and only counted when it succeeds; a restart re-posts nothing", async () => {
+  const base = root("alerts-retry-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  plainApp(home, "app", { tickets: {}, ticketFiles: { "A-1": "# A thing" } });
+  const seenFile = join(base, "seen.json");
+  const c = clock("2026-12-21T09:00:00.000Z");
+
+  writeFileSync(seenFile, JSON.stringify({ initialized: true }));
+  writeFileSync(join(home, "app", "state.json"), JSON.stringify({ tickets: { "A-1": { status: "blocked", reason: "boom", attempts: 2 } }, days: {} }));
+
+  const dead = createServer(() => {});
+  await listen(dead);
+  const deadUrl = `http://127.0.0.1:${dead.address().port}/hook`;
+  await new Promise((resolve) => dead.close(resolve));
+
+  const { config } = baseConfig(home, seenFile, c, { discordUrl: deadUrl });
+  await runOnce(config);
+  assert.equal(hub.posts.length, 0, "first pass only establishes the pending block");
+
+  c.t = new Date(c.t.getTime() + 601_000);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 0, "the closed port never reached the hub");
+
+  config.discordUrl = hubUrl;
+  await runOnce(config);
+  assert.equal(hub.posts.length, 1, "the retry succeeds and posts once");
+
+  const { config: restarted } = baseConfig(home, seenFile, c);
+  await runOnce(restarted);
+  assert.equal(hub.posts.length, 1, "a restart pointed at the same seen store re-posts nothing");
+});
+
+test("an extra repo is watched for merges and two clones of one remote are asked only once", async () => {
+  const base = root("alerts-settings-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  const shared = originRepo(base, "cloneA", "Shared");
+  const cloneB = join(base, "cloneB");
+  git(base, "init", "-q", "-b", "main", cloneB);
+  git(cloneB, "config", "user.name", "test");
+  git(cloneB, "config", "user.email", "test@localhost");
+  git(cloneB, "remote", "add", "origin", shared.origin);
+  for (const name of ["a", "b"]) {
+    const dir = join(home, name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "repo"), name === "a" ? shared.repo : cloneB);
+  }
+  const extra = originRepo(base, "extra", "Extra");
+  writeFileSync(join(extra.repo, "tickets", "ready", "E-1.md"), "# Extra ticket\n");
+  git(extra.repo, "add", "-A");
+  git(extra.repo, "commit", "-q", "-m", "ticket");
+  const extraSha = git(extra.repo, "rev-parse", "HEAD");
+  const gh = ghDir(base);
+  setPrs(gh, []);
+  const seenFile = join(base, "seen.json");
+  const c = clock("2026-12-21T09:00:00.000Z");
+  const { config } = baseConfig(home, seenFile, c, { extraRepos: [extra.repo] });
+
+  await runOnce(config);
+  assert.equal(prListCalls(gh).length, 2, "one pass asks each distinct remote once (shared clones deduped, plus the extra)");
+
+  setPrs(gh, [{ number: 4, state: "MERGED", headRefName: "agent/E-1", baseRefName: "main", title: "E-1: Extra ticket", url: "https://github.com/me/extra/pull/4", mergeCommit: { oid: extraSha } }]);
+  c.t = new Date(c.t.getTime() + 6 * 60_000);
+  await runOnce(config);
+  assert.ok(hub.posts.some((post) => post.content.includes("Extra #4")), "the extra repo's merge is posted");
+});
