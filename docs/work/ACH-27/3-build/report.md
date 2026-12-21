@@ -70,3 +70,34 @@ total, under every one of the six sizes' budgets (the smallest, 147px at
 375x667, 390x844 and 430x932; landscape gets 150-172px). Still unseen: the
 rest of each view's geometry, since the orchestrator's run stops at the
 first failure.
+## Bug-fix round 3 (a person's real-browser look, at 390x844 and 844x390)
+The `phone` flow stopped at its own first failed assertion, so three runs
+each showed one fault. It now collects every failure across every view and
+size (a `soft()` wrapper around each step, screenshots still taken either
+way) and throws once, capped at 80 lines. A person's own look then named
+five real faults in one pass, all fixed:
+- **44px controls**: `.tab` had no `min-width` (the "All" tab was 39px); the
+  pull request number's link (wall card and All tickets) had no size of its
+  own (`.tm a,td a,#dverd a` now `inline-flex` with `min-width`/`min-height`
+  and padding, same wording); `.ovname` had no `min-height`.
+- **12px text**: `.pb .num` (the bottom bar's own count) was overriding the
+  12px bump with an explicit 11px of its own; `.tag`, code inside Needs you
+  and Overview, `.ovnums`, and `#dprev` (which is also where "the sentence
+  about merging" lives, in the preview-wait panel, not the phase story) were
+  never in the bumped list at all.
+- **Needs you covering the bottom bar**: `#nypanel`'s phone rule never
+  lowered its z-index from the dropdown's 45, so it painted over `#pbar`
+  (z-index 31) instead of under it, the way Overview/All tickets (16) do.
+  Now 16.
+- **All tickets sized wrong**: the table markup has no `<thead>`, so the
+  browser wraps every `<tr>` — header included — in one implicit `<tbody>`;
+  `#books table>tr` (a direct-child selector) never matched anything past
+  that tbody, so neither the header-hiding rule nor a block `display` ever
+  applied, leaving the table under native table layout (hence ~671px and
+  half-width blocks). Now `#books table tbody{display:block}` plus a
+  descendant (not child) selector for hiding the header row.
+- **The shaft had no rail**: the lamp was inline next to each level's own
+  heading, not on a line connecting them. `#cols` now draws one `::before`
+  line down the left edge; each `.phd`'s lamp is absolutely positioned onto
+  it, dim by default and gold (`var(--gold)`, with a soft glow) when its
+  level holds tickets.

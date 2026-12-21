@@ -1083,6 +1083,20 @@ async function reloadGuard({ cdp, setBuild, screenshot }) {
 }
 
 async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
+  const failures = [];
+  // Every step below is wrapped so one bad assertion, or one selector that
+  // did not find what it expected, costs one line in the final report
+  // rather than the whole run: the point of this flow is to name every
+  // fault in a single pass, not to stop at the first one.
+  const soft = async (label, fn) => {
+    try {
+      return await fn();
+    } catch (err) {
+      failures.push(`${label}: ${err?.message ?? String(err)}`);
+      return undefined;
+    }
+  };
+
   await waitLoaded(cdp);
   await waitFor(() => cdp.evalExpr("ticketsLoaded === true && watchLoaded === true"), {
     timeoutMs: 15000,
@@ -1109,17 +1123,22 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
     // (measure(), syncChrome(), PHONE_MQ's change handler) a tick to react
     // before anything here reads layout, since nothing else here waits on
     // a specific pixel value settling.
-    await waitFor(() => cdp.evalExpr(`innerWidth === ${width} && innerHeight === ${height}`), {
-      timeoutMs: 4000,
-      label: `the viewport reporting ${width}x${height} after setViewport`,
-    });
+    await soft(`${width}x${height}`, () =>
+      waitFor(() => cdp.evalExpr(`innerWidth === ${width} && innerHeight === ${height}`), {
+        timeoutMs: 4000,
+        label: `the viewport reporting ${width}x${height} after setViewport`,
+      }),
+    );
     await sleep(150);
     const tag = `${width}x${height}`;
     const view = async (name, act) => {
-      await act();
-      await layoutSound(cdp, `${tag} ${name}`);
-      await screenshot(`${tag}-${name}`);
+      const label = `${tag} ${name}`;
+      await soft(label, act);
+      await soft(label, () => screenshot(`${tag}-${name}`));
+      const found = await soft(label, () => layoutSound(cdp, label));
+      if (found) failures.push(...found);
     };
+    const click = (label, selector) => soft(label, () => cdp.evalExpr(`document.querySelector(${JSON.stringify(selector)}).click()`));
 
     await view("wall-all", async () => {
       await cdp.evalExpr('document.querySelector(\'#tabsin .tab[data-app=""]\').click()');
@@ -1133,11 +1152,11 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
         return bottom('top') + bottom('tabs') + bottom('pbar');
       })()`);
       const budget = width > height ? 0.4 : 0.22;
-      expectThat(
-        `${tag}: the top bar, the tabs and the bottom bar together take at most ${Math.round(budget * 100)}% of the screen's height`,
-        pinned <= height * budget + 1,
-        `pinned chrome ${pinned}px of ${height}px (${Math.round((pinned / height) * 100)}%)`,
-      );
+      if (pinned > height * budget + 1) {
+        failures.push(
+          `${tag} wall-all: expected the top bar, the tabs and the bottom bar together to take at most ${Math.round(budget * 100)}% of the screen's height, found pinned chrome ${pinned}px of ${height}px (${Math.round((pinned / height) * 100)}%)`,
+        );
+      }
     });
 
     await view("wall-one", async () => {
@@ -1145,56 +1164,59 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
       await waitFor(() => cdp.evalExpr("S.app === 'learn-japanese'"), { timeoutMs: 6000, label: "learn-japanese chosen" });
     });
 
-    await view("needs-you", async () => {
-      await cdp.evalExpr("document.getElementById('pneeds').click()");
-      await waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 6000, label: "Needs you opening from the bottom bar" });
-    });
-    await cdp.evalExpr("document.getElementById('pneeds').click()");
-    await waitFor(() => cdp.evalExpr("!document.body.classList.contains('needs')"), { timeoutMs: 4000, label: "Needs you closing" });
+    await view("needs-you", () => click(`${tag} needs-you open`, "#pneeds").then(() =>
+      waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 6000, label: "Needs you opening from the bottom bar" }),
+    ));
+    await click(`${tag} needs-you close`, "#pneeds");
+    await soft(`${tag} needs-you close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('needs')"), { timeoutMs: 4000, label: "Needs you closing" }));
 
-    await view("legend", async () => {
-      await cdp.evalExpr("document.getElementById('bleg').click()");
-      await waitFor(() => cdp.evalExpr("document.body.classList.contains('legend')"), { timeoutMs: 4000, label: "the legend opening" });
-    });
-    await cdp.evalExpr("document.getElementById('bleg').click()");
-    await waitFor(() => cdp.evalExpr("!document.body.classList.contains('legend')"), { timeoutMs: 4000, label: "the legend closing" });
+    await view("legend", () => click(`${tag} legend open`, "#bleg").then(() =>
+      waitFor(() => cdp.evalExpr("document.body.classList.contains('legend')"), { timeoutMs: 4000, label: "the legend opening" }),
+    ));
+    await click(`${tag} legend close`, "#bleg");
+    await soft(`${tag} legend close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('legend')"), { timeoutMs: 4000, label: "the legend closing" }));
 
-    await view("overview", async () => {
-      await cdp.evalExpr("document.getElementById('pover').click()");
-      await waitFor(() => cdp.evalExpr("document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "Overview opening from the bottom bar" });
-    });
-    await cdp.evalExpr("document.getElementById('pover').click()");
-    await waitFor(() => cdp.evalExpr("!document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "Overview closing" });
+    await view("overview", () => click(`${tag} overview open`, "#pover").then(() =>
+      waitFor(() => cdp.evalExpr("document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "Overview opening from the bottom bar" }),
+    ));
+    await click(`${tag} overview close`, "#pover");
+    await soft(`${tag} overview close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "Overview closing" }));
 
-    await view("books", async () => {
-      await cdp.evalExpr("document.getElementById('pbooks').click()");
-      await waitFor(() => cdp.evalExpr("document.body.classList.contains('books')"), { timeoutMs: 6000, label: "All tickets opening from the bottom bar" });
-    });
-    await cdp.evalExpr("document.getElementById('pbooks').click()");
-    await waitFor(() => cdp.evalExpr("!document.body.classList.contains('books')"), { timeoutMs: 6000, label: "All tickets closing" });
+    await view("books", () => click(`${tag} books open`, "#pbooks").then(() =>
+      waitFor(() => cdp.evalExpr("document.body.classList.contains('books')"), { timeoutMs: 6000, label: "All tickets opening from the bottom bar" }),
+    ));
+    await click(`${tag} books close`, "#pbooks");
+    await soft(`${tag} books close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('books')"), { timeoutMs: 6000, label: "All tickets closing" }));
 
     await view("ticket-live", async () => {
       await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-7"]\').click()');
       await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-7's panel opening" });
       await waitFor(() => cdp.evalExpr("document.querySelectorAll('#dlive .steps li').length >= 1"), { timeoutMs: 8000, label: "LJA-7's Live section filling" });
     });
-    await cdp.evalExpr("document.getElementById('dx').click()");
-    await waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-7's panel closing" });
+    await click(`${tag} ticket-live close`, "#dx");
+    await soft(`${tag} ticket-live close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-7's panel closing" }));
 
     await view("ticket-decision", async () => {
       await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-5"]\').click()');
       await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-5's panel opening" });
     });
-    await cdp.evalExpr("document.getElementById('dx').click()");
-    await waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-5's panel closing" });
+    await click(`${tag} ticket-decision close`, "#dx");
+    await soft(`${tag} ticket-decision close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-5's panel closing" }));
 
     await view("ticket-merged", async () => {
       await waitFor(() => cdp.evalExpr("document.querySelectorAll('.tl.bar[data-key]').length >= 1"), { timeoutMs: 6000, label: "a merged ticket's gold bar rendering" });
       await cdp.evalExpr("document.querySelector('.tl.bar[data-key]').click()");
       await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "the merged ticket's panel opening" });
     });
-    await cdp.evalExpr("document.getElementById('dx').click()");
-    await waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "the merged ticket's panel closing" });
+    await click(`${tag} ticket-merged close`, "#dx");
+    await soft(`${tag} ticket-merged close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "the merged ticket's panel closing" }));
+  }
+
+  if (failures.length > 0) {
+    const over = failures.length > 80;
+    const shown = failures.slice(0, over ? 79 : 80);
+    const lines = over ? [...shown, `...and ${failures.length - shown.length} more`] : shown;
+    throw new FlowFailure(lines.join("\n"));
   }
 }
 phone.sizes = [

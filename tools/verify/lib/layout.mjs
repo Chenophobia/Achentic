@@ -1,5 +1,3 @@
-import { expectThat } from "./expect.mjs";
-
 const PAGE_SCRIPT = `(() => {
   const vw = innerWidth;
   const scrollers = [...document.querySelectorAll('#tabsin, #census, #census-m')];
@@ -60,23 +58,33 @@ const PAGE_SCRIPT = `(() => {
   return { overflow, sideScroll, tiny, tooSmall, tooSmallRunning, smallFields, cutOff, wordBreakBad, overlap };
 })()`;
 
+function fail(failures, view, what, ok, found) {
+  if (!ok) failures.push(`${view}: expected ${what}, found ${found}`);
+}
+
 export async function layoutSound(cdp, view) {
   const report = await cdp.evalExpr(PAGE_SCRIPT);
-  expectThat(`${view}: the document does not scroll sideways`, !report.sideScroll, JSON.stringify(report.overflow));
-  expectThat(
-    `${view}: no visible element reaches past the left or right edge outside the tabs or census scrollers`,
+  const failures = [];
+  fail(failures, view, "the document to not scroll sideways", !report.sideScroll, JSON.stringify(report.overflow));
+  fail(
+    failures,
+    view,
+    "no visible element reaching past the left or right edge outside the tabs or census scrollers",
     report.overflow.length === 0,
     JSON.stringify(report.overflow),
   );
-  expectThat(`${view}: no two controls overlap`, !report.overlap, "two control rectangles intersect");
-  expectThat(`${view}: every control is at least 44 by 44 CSS pixels`, report.tiny.length === 0, JSON.stringify(report.tiny));
-  expectThat(`${view}: no text is smaller than 12px`, report.tooSmall.length === 0, JSON.stringify(report.tooSmall));
-  expectThat(`${view}: ticket titles and running text are at least 15px`, report.tooSmallRunning.length === 0, JSON.stringify(report.tooSmallRunning));
-  expectThat(`${view}: every text field has a font size of at least 16px`, report.smallFields.length === 0, JSON.stringify(report.smallFields));
-  expectThat(`${view}: no text is cut off without an ellipsis or a clamp`, report.cutOff.length === 0, JSON.stringify(report.cutOff.slice(0, 5)));
-  expectThat(
-    `${view}: project names and ticket titles wrap at spaces and hyphens only`,
+  fail(failures, view, "no two controls overlapping", !report.overlap, "two control rectangles intersect");
+  fail(failures, view, "every control at least 44 by 44 CSS pixels", report.tiny.length === 0, JSON.stringify(report.tiny));
+  fail(failures, view, "no text smaller than 12px", report.tooSmall.length === 0, JSON.stringify(report.tooSmall));
+  fail(failures, view, "ticket titles and running text at least 15px", report.tooSmallRunning.length === 0, JSON.stringify(report.tooSmallRunning));
+  fail(failures, view, "every text field with a font size of at least 16px", report.smallFields.length === 0, JSON.stringify(report.smallFields));
+  fail(failures, view, "no text cut off without an ellipsis or a clamp", report.cutOff.length === 0, JSON.stringify(report.cutOff.slice(0, 5)));
+  fail(
+    failures,
+    view,
+    "project names and ticket titles wrapping at spaces and hyphens only",
     report.wordBreakBad.length === 0,
     JSON.stringify(report.wordBreakBad),
   );
+  return failures;
 }
