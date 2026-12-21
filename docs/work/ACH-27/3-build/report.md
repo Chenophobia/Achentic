@@ -1,0 +1,45 @@
+# ACH-27 report
+## What changed
+`index.html` gets one new rule, `@media (max-width:600px),(max-height:
+500px)`, reflowing the existing wall DOM into a vertical shaft with a lamp
+rail (`:has(.phd.z)` collapses an empty level), moving Needs you/Overview/
+All tickets to full screens, turning the All-tickets `<table>` into a list
+via `order`/`flex` (Crew hidden), and adding a fixed `#pbar` that calls the
+same `setNeeds`/`setOverview`/`setBooks` the desktop buttons call, kept
+current by one `MutationObserver`. A duplicate `#census-m` mount lets census
+scroll away on phone. The ticket panel's header sticks at top; its actions
+pin at the bottom only while a button is usable. `measure()` gets a phone
+branch so desktop-only text-shrinking never fires on a full-width card.
+`viewport-fit=cover`, `theme-color`, `-webkit-text-size-adjust`, and a `dvh`
+fallback on the two pre-existing `vh` uses cover the Safari items; `clock()`
+passes `hour12:true`. This addresses every item under the ticket's Known —
+small controls/fields, the 820px strip, the table, "09:50 AMbuilder" (a
+widened `ol.steps li` column), and the 844x390 squeeze (height-based, so a
+short landscape phone now gets the phone layout, not a squeezed desktop one).
+## Removed or simplified
+No second ticket-card/Needs-you/All-tickets renderer: phone reuses
+`cardItem()`/`doneGroups()`/the same table, styled differently. `clock()`
+took one added option, not a new formatter. `.parr` arrows are hidden.
+## Verify-tool changes
+`cdp.mjs`'s `setViewport` takes a `touch` option; `drive.mjs` lets a flow
+declare `.sizes`/`.touch` to run once, on one page, moving through its own
+sizes in place — reusable by ACH-29's planned `tablet`. New `lib/layout.mjs
+#layoutSound` checks overflow, overlap, 44px controls, 12/15/16px text,
+cut-off text and mid-word breaks. The new `phone` flow visits the nine
+required views at all six sizes. `done`/`overview` needed no change at 390;
+`merging`'s stale comment was corrected; `runState` now reads `#bleg`, since
+its three buttons moved to `#pbar`. One pre-existing test asserted the page
+never says "Wall"; this ticket overturns that, so it now asserts the
+opposite, by name.
+## How I proved it, and gate failures
+`sh scripts/gates.sh` (327/327, was 326) and the full `mission-control`
+suite: both green, `node --check` on every touched `.mjs`. That suite runs
+the page's inline `<script>` in real V8 via `dom.mjs`'s shim, catching two
+real bugs first: `matchMedia(...).addEventListener` and `MutationObserver`,
+both missing from the shim (fixed there with a no-op stub, like its
+existing `ResizeObserver` one). Two new static-text tests cover the meta
+tags and the `vh`/`dvh` pairing.
+## What I could not verify
+No browser runs here: the shaft, the bottom bar, the full-screen panels and
+the `phone` flow's own screenshots were never rendered. Full list, including
+that nobody has checked a real iPhone, in `docs/05-unverified.md`.

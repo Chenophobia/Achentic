@@ -4,14 +4,17 @@
 //
 //   node tools/verify/drive.mjs <loading|needs-you|arrival|tabs|done|overview|ticket|all>
 //
-// Every (flow, width) combination runs fully isolated: its own made-up home
-// (a fresh mkdtemp'd demo home, built with mission-control/test/support/
-// demo-home.mjs), its own free server port, its own headless Chrome on its own
-// free devtools port and its own profile dir. Teardown happens in a finally even
-// when a flow throws, so nothing is left behind. Each result prints one line,
-// `[<flow>-<width>] PASS` or `[<flow>-<width>] FAIL: <detail>`, flush left, which
-// orchestrator/lib/checklist.mjs parses; a summary line follows. Exit is 0 only
-// when every result passed.
+// Every run is fully isolated: its own made-up home (a fresh mkdtemp'd demo
+// home, built with mission-control/test/support/demo-home.mjs), its own free
+// server port, its own headless Chrome on its own free devtools port and its
+// own profile dir. Teardown happens in a finally even when a flow throws, so
+// nothing is left behind. Most flows run once per entry in WIDTHS, each its
+// own run at that width and height 900; a flow that names its own `sizes`
+// (and optionally `touch: true`) on the exported function instead runs once,
+// starting at its first size, and changes size itself as it goes. Each result
+// prints one line, `[<name>] PASS` or `[<name>] FAIL: <detail>`, flush left,
+// which orchestrator/lib/checklist.mjs parses; a summary line follows. Exit is
+// 0 only when every result passed.
 
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, rm, readFile, writeFile, appendFile } from "node:fs/promises";
@@ -56,11 +59,10 @@ function makeLogger(name) {
   };
 }
 
-async function runOne(slug, width) {
-  const name = `${slug}-${width}`;
+async function runOne(slug, name, width, height, touch) {
   const { log, reset } = makeLogger(name);
   await reset();
-  await log(`flow ${slug} at ${width}px`);
+  await log(`flow ${slug} at ${width}x${height}${touch ? ", touch on" : ""}`);
 
   const root = await mkdtemp(join(tmpdir(), "mc-verify-home-"));
   const { home, claudeHome, lockDir } = buildDemoHome(root);
@@ -89,13 +91,15 @@ async function runOne(slug, width) {
     await cdp.send("Page.enable");
     await cdp.send("Runtime.enable");
     const tracker = await trackViolations(cdp, { origin: appUrl });
-    await cdp.setViewport(width, 900);
+    await cdp.setViewport(width, height, { touch });
     await cdp.navigate(`${appUrl}/`);
     await log("page loaded");
 
     const ctx = {
       cdp,
       width,
+      height,
+      sizes: FLOWS[slug].sizes,
       appUrl,
       log,
       screenshot: (label) => cdp.screenshot(join(evidenceDir, `${name}-${label}.png`)),
@@ -197,8 +201,10 @@ async function runOne(slug, width) {
 const toRun = arg === "all" ? slugs : [arg];
 const results = [];
 for (const slug of toRun) {
-  for (const width of WIDTHS) {
-    const result = await runOne(slug, width);
+  const ownSizes = FLOWS[slug].sizes;
+  const runs = ownSizes ? [{ name: slug, width: ownSizes[0][0], height: ownSizes[0][1], touch: Boolean(FLOWS[slug].touch) }] : WIDTHS.map((width) => ({ name: `${slug}-${width}`, width, height: 900, touch: false }));
+  for (const run of runs) {
+    const result = await runOne(slug, run.name, run.width, run.height, run.touch);
     results.push(result);
     if (result.ok) console.log(`[${result.name}] PASS`);
     else console.log(`[${result.name}] FAIL: ${result.reason}`);

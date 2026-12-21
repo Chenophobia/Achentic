@@ -109,14 +109,18 @@ export class CdpSession {
   }
 
   // Forces the viewport the page's own @media breakpoints key off, before the
-  // first navigation, so the very first layout is already at this width.
-  async setViewport(width, height) {
+  // first navigation, so the very first layout is already at this width. A
+  // flow can also call this again later, on the same page, to resize in
+  // place; touch additionally emulates touch input, so the page's own
+  // `pointer: coarse` and `hover: none` media queries match a real phone.
+  async setViewport(width, height, { touch = false } = {}) {
     await this.send("Emulation.setDeviceMetricsOverride", {
       width,
       height,
       deviceScaleFactor: 1,
-      mobile: width <= 390,
+      mobile: touch || width <= 390,
     });
+    await this.send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
   }
 
   // Runs `expression` in the page. Use for driving the real UI (click a button,
