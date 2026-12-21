@@ -801,3 +801,37 @@ guard against an agent listing other processes on the host, so `parentOf`'s Darw
 tested against `lsof` instead, matching the binary `pidsUnderDarwin` already shells out to. The Linux branch
 (`/proc/<pid>/status`'s `PPid:` field) is read, not run, here, the same caveat ACH-25 already recorded for
 `reapByCwd`'s Linux half; CI's `ubuntu-latest` runner exercises it for real every time the gates run there.
+
+## The run watches its waiting pull requests all the time, and says what failed (ACH-30, 2026-12-21)
+
+What changed: `syncMerging` (`orchestrator/lib/ship.mjs`) no longer skips every merging ticket when the
+checkout is busy; `reconcile` takes a `safe` flag and only the two branches that touch git (a merge
+settling, bringing a branch up to date) wait for it, CLOSED and a failed check run every tick regardless.
+`watchMerging` (`pipeline.mjs`) polls `syncMerging` on a `setTimeout` chain around the build phase only —
+`handle()` alone, or the `Promise.all` of worktree builds inside `handleTogether`, never the land phase —
+at `pollDelay` (30s, 5 minutes after `gh` fails, both from new config fields). Its stop function is `async`
+and awaits any in-flight tick before returning, so a tick already switching branches cannot race `land()`.
+`failureDetail` now pulls each TAP `not ok` line and its indented block, and five lines either side of any
+other line holding "error" or "FAIL", capped at 120 lines with the job name as a header, falling back to
+the old 60-line tail when nothing matches. `runAll`'s merging-wait no longer spends `ACHENTIC_MAX_PAUSES`;
+it has its own budget, `ACHENTIC_PR_WAIT_MINUTES` (60 by default), read from the oldest `updatedAt` among
+waiting tickets. `land`'s notice now reads "pull request #<n> opened, auto-merge requested" instead of
+"merged" for a ticket that only started shipping.
+
+What was run: `sh scripts/gates.sh`, green (334 of 334, up from 326 before ACH-31's own count changed and
+this ticket's own new tests). New `ship.test.mjs` tests, checked to fail against the pre-change code (the
+whole file fails to import, since `pollDelay` does not exist there yet): a failed check and a closed pull
+request on two already-merging tickets both land while a third ticket's single build still runs; a merge
+GitHub makes while a worktree build runs settles during that build because the main checkout stays idle on
+the base, proved by asserting at least two `pr view` calls during the window, not only the round's own;
+the TAP-log extraction test from the ticket's own done-check, byte for byte; the two budget tests (ends
+after `ACHENTIC_PR_WAIT_MINUTES` of no change; 20 waits do not end a run whose `ACHENTIC_MAX_PAUSES` is 2).
+
+Not proved: anything against real GitHub — the sandbox this ticket was built in can reach only localhost
+and the npm registry, so every claim above rests on `fake-gh.mjs` and real wall-clock `setTimeout`s standing
+in for GitHub's own timing. In particular: whether 30 seconds is often enough margin against a real check
+run's latency, and whether `gh run view --log-failed` on a real failing Actions run is shaped the way the
+new parser assumes (tab-separated `<job>\t<step>\t<timestamp> <text>` lines); the ticket's own `TAP` example
+is tested verbatim, but a non-TAP test framework's failure shape is only covered by the plain
+error/FAIL-line fallback, untried against a real log. Starting a ticket freed up mid-round, rather than at
+the next round's start, is explicitly out of scope per the ticket and is not attempted.

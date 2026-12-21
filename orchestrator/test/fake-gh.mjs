@@ -16,7 +16,7 @@ function headSha(branch) {
 }
 
 function log(entry) {
-  appendFileSync(join(dir, "calls"), `${JSON.stringify(entry)}\n`);
+  appendFileSync(join(dir, "calls"), `${JSON.stringify({ at: Date.now(), ...entry })}\n`);
 }
 
 function option(name) {
