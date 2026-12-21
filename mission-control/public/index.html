@@ -671,8 +671,8 @@ function cardItem(t, dimKeys) {
   let cls = `tl card k-${k}`;
   if (S.sel === key || S.hover === key) cls += ' sel';
   if (dimKeys && !dimKeys.has(key)) cls += ' dim';
-  const metaHtml = merging ? prLine(t.pr) : `<span class="tm num"></span>${crewMarks(t)}`;
-  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}<div class="m">${G.narrow && tag ? tag : metaHtml}</div>${t.previewable ? previewLink(t.app, t.id, 'prev', 'Preview') : ''}`;
+  const metaHtml = merging ? `<span class="tm">${prLine(t.pr)}</span>` : `<span class="tm num"></span>${crewMarks(t)}`;
+  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow && !merging ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}<div class="m">${merging ? metaHtml : G.narrow && tag ? tag : metaHtml}</div>${t.previewable ? previewLink(t.app, t.id, 'prev', 'Preview') : ''}`;
   return { k: key, cls, html, attrs: { role: 'button', tabindex: '0', 'data-key': key }, after: merging ? undefined : (node) => { const tm = node.querySelector('.tm'); if (tm) { const meta = metaOf(t); if (tm.textContent !== meta) tm.textContent = meta; } } };
 }
 const MAX_BARS = 12;

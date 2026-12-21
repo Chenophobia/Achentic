@@ -131,6 +131,24 @@ test("a merging ticket's card reads as in progress, with the pull request badge 
   assert.doesNotMatch(childHtml(nodes["#chb5"]) ?? "", /A-1/, "a merging ticket is not counted as done");
 });
 
+test("at a narrow chamber width, a merging ticket's card still shows its badge and the pull request line, not just one or the other", () => {
+  const { sandbox, S, G } = loadPage();
+  const nodes = {};
+  sandbox.document.querySelector = (selector) => (nodes[selector] ??= sandbox.document.createElement());
+  S.loaded = true;
+  G.narrow = true;
+  S.apps = [app("demo", "demo")];
+  S.tickets = [{ app: "demo", id: "A-1", title: "Thing", status: "merging", phase: 4, pr: { number: 7, url: "https://github.test/me/app/pull/7" } }];
+  sandbox.renderChambers();
+  const html = childHtml(nodes["#chb4"]);
+  assert.match(html, /In pull request/, "the badge still shows at a narrow width");
+  assert.match(
+    html,
+    /Pull request <a href="https:\/\/github\.test\/me\/app\/pull\/7"[^>]*>#7<\/a> · waiting for GitHub's checks/,
+    "the full pull request line still shows at a narrow width, not replaced by the badge alone",
+  );
+});
+
 test("a merging ticket is never counted in needs you, even once it shows up in the ticket list", () => {
   const { sandbox, S } = loadPage();
   S.loaded = true;

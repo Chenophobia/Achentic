@@ -640,3 +640,38 @@ Why: on 2026-12-20 ACH-8 had passed its build, the gates and the check on attemp
 What was run: `sh scripts/gates.sh`, 267 of 267 (257 before this ticket). New tests in `orchestrator/test/unattended.test.mjs`: a verifier limit pauses, not blocks, with the "continues by itself" notice and a `Continues at` time (fails against the old `block`); resuming re-verifies the same build without a further builder call and without the attempt count moving (checked against `calls()` and `state.tickets[ID].attempts`); the gates (and, by the same `changed` flag, the check) are not rerun when the branch is unchanged but are rerun when a commit is added to the paused branch before resuming (checked against an append-only counter the test's own `scripts/gates.sh` writes outside the repository); a verifier failure that is not a limit message still blocks as before; a ticket depending on a verifier-paused one starts and merges in the same `runAll` call once the first merges. New tests in `orchestrator/test/arena.test.mjs`: the router, a researcher, a critic and the judge each pause the ticket on a limit message instead of falling back to the fast path, dropping that researcher, or leaving the builder to choose; the existing non-limit failure cases in that file (`error: true, result: "quota"`) were read again and confirmed to still take the old silent-degrade path, since "quota" does not match the limit pattern. Mission control needed no change: `mission-control/test/run-state.test.mjs` and `run-status.test.mjs` already prove `status: "resume"` renders as "Paused" with its continue time for an arbitrary `reason` string, and `data.mjs`'s `needsDecision` (read, not changed) is `true` only for `"review"`/`"blocked"`, never `"paused"`.
 
 Not proved: no headless Chrome in this sandbox, so mission control's own rendering of a verifier- or arena-paused ticket (as opposed to the unit-tested state mapping) was not watched; the orchestrator's `drive.mjs all` run after this build is the real check for that, in `.verify-evidence/orchestrator-drive.txt`. The "branch changed" path in `reverify` was exercised with a hand-added commit on the paused branch between two `runOnce` calls, not with the catch-up-from-another-ticket path that moves a branch in the parallel/worktree flow; no scenario in the ticket's done-check calls for that combination. Steps 3 and 7 of the done-check (the wait rules and mission control's rendering) rest entirely on code this ticket did not touch — `settle()`'s pause branch, `runAll`'s wait loop, and `data.mjs`'s status mapping — proved by reading them, not by a new end-to-end run against the verifier/arena paths specifically.
+
+## A merging ticket's browser check, missing since ACH-22, and one bug it would have caught (ACH-24, 2026-12-21)
+
+Corrects ACH-22 (2026-12-20): that ticket's own report claimed its project check "covers steps 1-4 and 6 of
+the done-check at those widths". That was false — the non-author verdict (`docs/work/ACH-22/4-test/verdict.md`)
+caught it: no file under `tools/verify/` named a merging ticket, and the demo fixture had none, so the 33
+flows the orchestrator ran never rendered one. Everything else in ACH-22's build held up; the gap was the
+missing flow, not the feature.
+
+What changed: `mission-control/test/support/demo-home.mjs`'s `achentic-tools` project now carries
+`orchestrator.json` with `merge: "pr"` and one ticket, `AT-4`, `status: "merging"` with a `pr` field (kept off
+`learn-japanese`, whose own `ticket` flow already asserts the non-pull-request wording). A new `merging` flow
+in `tools/verify/flows.mjs` drives that ticket through every item of ACH-24's done-check at 1440, 1100 and
+390px: the Deploy chamber card's badge and pull-request line and link, absence from Needs you, the panel's
+line/link and disabled Merge/Send back/enabled Reject, All tickets' status text, the Deploy-not-Done phase
+count, and that nothing overlaps the viewport.
+
+Reading the rendering code against that done-check this time (not just against ACH-22's own, narrower one)
+found a real bug the new flow would have caught: `cardItem()`'s narrow-width path, meant to save space on a
+ready/blocked card by moving its status tag into the meta row, did the same for a merging card — dropping the
+pull-request number and link entirely at 390px, leaving only the plain "In pull request" badge. Fixed by
+exempting `merging` from that swap, reusing the same ellipsis-safe `.tm` span already used for other cards'
+secondary text. A new test (`mission-control/test/run-status.test.mjs`) pins this at a narrow width by setting
+the page's own `G.narrow`, now exposed from the test sandbox (`mission-control/test/support/dom.mjs`) the same
+way `S` already is; it was confirmed to fail against the pre-fix line.
+
+What was run: `sh scripts/gates.sh`, 305 of 305 (304 before this ticket). The new test was checked against the
+unfixed `cardItem()` by hand (reverted via `git stash`, rerun, restored) and failed on the missing pull-request
+line, as expected.
+
+Not proved: no headless Chrome in this sandbox, so the new `merging` flow itself — the one thing this ticket
+exists to add — has never driven a real page; the orchestrator's run of `drive.mjs all` after this build is the
+real check, read `.verify-evidence/orchestrator-check.txt` for it. Whether the 390px fix actually avoids
+overlap in a rendered browser (as opposed to the flow's own `getBoundingClientRect` assertions once that run
+happens) rests on the same unrun check.

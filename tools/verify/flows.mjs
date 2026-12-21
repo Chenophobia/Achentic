@@ -25,6 +25,9 @@
 //   on a ready-to-merge or blocked-with-commits tile, inside a Needs-you card's
 //   More menu, and in a merged ticket's panel; an <a target="_blank"> to the
 //   page's own /?preview=<app>/<id>).
+//   #chb4 (the Deploy chamber; its cards carry .tg.wait/".m a" for a merging
+//   ticket's badge and pull-request link), [data-act="merge"|"retry"|"reject"]
+//   (the panel's action buttons), tr.r[data-key] (an All tickets row).
 
 import { sleep, waitFor } from "./lib/cdp.mjs";
 import { FlowFailure, expect, expectThat } from "./lib/expect.mjs";
@@ -478,6 +481,126 @@ async function runState({ cdp, width, setRun, screenshot }) {
     timeoutMs: 20000,
     label: "the stopped-run need going away once a run is active again",
   });
+}
+
+const MERGING_KEY = "achentic-tools/AT-4";
+const MERGING_PR_URL = "https://github.com/demo/achentic-tools/pull/42";
+
+async function merging({ cdp, width, screenshot }) {
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr(`!!document.querySelector('.tl.card[data-key="${MERGING_KEY}"]')`), {
+    timeoutMs: 8000,
+    label: "the merging ticket's card rendering",
+  });
+
+  // done-check 1: the card sits in the Deploy chamber (#chb4) with the "In
+  // pull request" badge and the full pull-request line, whose number links to
+  // the pull request's address and opens in a new tab.
+  const card = await cdp.evalExpr(`(() => {
+    const el = document.querySelector('.tl.card[data-key="${MERGING_KEY}"]');
+    const link = el.querySelector('.m a');
+    return {
+      inDeploy: !!document.querySelector('#chb4 .tl.card[data-key="${MERGING_KEY}"]'),
+      badge: (el.querySelector('.tg.wait')?.textContent || '').trim(),
+      lineText: (el.querySelector('.m')?.textContent || '').trim(),
+      linkHref: link?.getAttribute('href') || null,
+      linkTarget: link?.getAttribute('target') || null,
+      cardRight: Math.round(el.getBoundingClientRect().right),
+    };
+  })()`);
+  expect("the merging ticket's card sits in the Deploy chamber", true, card.inDeploy);
+  expect('the card carries the "In pull request" badge', "In pull request", card.badge);
+  expect("the card's line reads the pull request line", "Pull request #42 · waiting for GitHub's checks", card.lineText);
+  expect("the pull request number links to the pull request's address", MERGING_PR_URL, card.linkHref);
+  expect("the pull request link opens in a new tab", "_blank", card.linkTarget);
+  expectThat("the card stays inside the viewport", card.cardRight <= width + 1, `card right edge ${card.cardRight} vs viewport ${width}`);
+  await screenshot("card");
+
+  // done-check 2: not counted in Needs you.
+  await openNeeds(cdp);
+  const inNeeds = await cdp.evalExpr(`!!document.querySelector('#nyl .ny[data-key="${MERGING_KEY}"]')`);
+  expect("the merging ticket is not listed in Needs you", false, inNeeds);
+  await cdp.evalExpr("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  await assertNeedsClosed(cdp, "after checking Needs you");
+
+  // done-check 3: the panel shows the same line and link, disables Merge and
+  // Send back with a reason, and leaves Reject enabled.
+  await cdp.evalExpr(`document.querySelector('.tl.card[data-key="${MERGING_KEY}"]').click()`);
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+    timeoutMs: 6000,
+    label: "the merging ticket's panel opening",
+  });
+  await waitFor(() => cdp.evalExpr("(document.getElementById('dverd')?.textContent || '').includes('waiting for')"), {
+    timeoutMs: 6000,
+    label: "the panel's verdict line rendering the pull request line",
+  });
+  const panel = await cdp.evalExpr(`(() => {
+    const verdLink = document.querySelector('#dverd a');
+    const merge = document.querySelector('[data-act="merge"]');
+    const retry = document.querySelector('[data-act="retry"]');
+    const reject = document.querySelector('[data-act="reject"]');
+    const btns = [...document.querySelectorAll('#dacts .btn')].map((b) => b.getBoundingClientRect());
+    const overlap = btns.some((r, i) => i > 0 && r.left < btns[i - 1].right - 1 && r.top < btns[i - 1].bottom - 1 && r.bottom > btns[i - 1].top + 1);
+    return {
+      verdText: (document.getElementById('dverd').textContent || '').trim(),
+      verdLinkHref: verdLink?.getAttribute('href') || null,
+      verdLinkTarget: verdLink?.getAttribute('target') || null,
+      mergeDisabled: merge.disabled,
+      mergeTitle: merge.getAttribute('title') || '',
+      retryDisabled: retry.disabled,
+      retryTitle: retry.getAttribute('title') || '',
+      rejectDisabled: reject.disabled,
+      buttonsOverlap: overlap,
+      storyText: document.getElementById('db').innerText,
+    };
+  })()`);
+  expect("the panel's verdict line reads the pull request line", "Pull request #42 · waiting for GitHub's checks", panel.verdText);
+  expect("the panel's pull request link points at the pull request", MERGING_PR_URL, panel.verdLinkHref);
+  expect("the panel's pull request link opens in a new tab", "_blank", panel.verdLinkTarget);
+  expect("Merge is disabled", true, panel.mergeDisabled);
+  expect("Merge says why", "GitHub merges it when its checks pass", panel.mergeTitle);
+  expect("Send back is disabled", true, panel.retryDisabled);
+  expect("Send back says why", "GitHub merges it when its checks pass", panel.retryTitle);
+  expect("Reject stays enabled", false, panel.rejectDisabled);
+  expectThat("the panel's action buttons do not overlap", !panel.buttonsOverlap, "two action buttons' rects intersect");
+
+  // done-check 5: the merging sentence says the ticket gets its own pull
+  // request, and no longer says merging happens on this machine only.
+  expectThat(
+    "the merging sentence says the ticket gets its own pull request, merged by GitHub once its checks pass",
+    /gets its own pull request/.test(panel.storyText) && /GitHub merges it when its checks pass/.test(panel.storyText),
+    panel.storyText,
+  );
+  expectThat(
+    "the merging sentence no longer claims merging happens on this machine only",
+    !/merges on this machine only/.test(panel.storyText),
+    panel.storyText,
+  );
+  await screenshot("panel");
+
+  await cdp.evalExpr("document.getElementById('dx').click()");
+  await waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), {
+    timeoutMs: 6000,
+    label: "the merging ticket's panel closing",
+  });
+
+  // done-check 4: All tickets shows "In pull request #<number>" as its status.
+  await cdp.evalExpr("document.getElementById('bbooks').click()");
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('books')"), { timeoutMs: 6000, label: "All tickets opening" });
+  const row = await cdp.evalExpr(`document.querySelector('tr.r[data-key="${MERGING_KEY}"]')?.textContent || ''`);
+  expectThat('All tickets shows "In pull request #42" as its status', row.includes("In pull request") && row.includes("42"), row);
+  await screenshot("books");
+  await cdp.evalExpr("document.getElementById('bbooks').click()");
+  await waitFor(() => cdp.evalExpr("!document.body.classList.contains('books')"), { timeoutMs: 6000, label: "All tickets closing" });
+
+  // done-check 6: the top bar and the tabs count it as in progress (the
+  // Deploy column), not as finished (the Done chamber never lists it).
+  const tally = await cdp.evalExpr(`(() => ({
+    deployCount: Number(document.querySelector('#phd4 .num')?.textContent),
+    inDone: !!document.querySelector('#chb5 [data-key="${MERGING_KEY}"]'),
+  }))()`);
+  expectThat("the Deploy column's count includes the merging ticket", tally.deployCount >= 1, `Deploy count was ${tally.deployCount}`);
+  expect("the merging ticket is not listed in the Done chamber", false, tally.inDone);
 }
 
 async function ticket({ cdp, screenshot }) {
@@ -937,6 +1060,7 @@ export const FLOWS = {
   idea,
   "run-state": runState,
   "live-log": liveLog,
+  merging,
   preview,
   reload,
   "reload-guard": reloadGuard,
