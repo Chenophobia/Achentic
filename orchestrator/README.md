@@ -166,6 +166,10 @@ Every ticket, with or without an arena: the builder is told to look first for wh
 
 A blocked ticket stays out of the queue until `retry` (or Send back in mission control), which keeps the old branch as `stale/<ticket-id>-<time>`. A rejected ticket moves to `tickets/rejected/` and never runs again.
 
+## Nothing a ticket's build can touch the live mission control
+
+Every process a run starts for a ticket — builder, documentation writer, verifier, gates, the check — gets its own `ACHENTIC_MC_PORT` and `ACHENTIC_MC_HOST=127.0.0.1`, and a throwaway `ACHENTIC_HOME` and `CLAUDE_CONFIG_DIR` made for that attempt under `$ACHENTIC_HOME/<app>/attempt-homes/<ticket-id>/`. A stray `node mission-control/server.mjs` run by hand inside a build therefore never takes port 4400 or reads the real `~/.achentic`, whether the ticket is built alone or alongside others. This holds even when `ACHENTIC_PARALLEL` is 1: every ticket now gets a port block from `ACHENTIC_PORT_BASE`, not only tickets built together. When a ticket's attempt ends, and again right before its worktree is removed, the orchestrator ends every process whose working directory is still inside it — SIGTERM, then SIGKILL five seconds later if it is still there, one log line per process ended — so nothing it started outlives the build. See [mission-control/README.md](../mission-control/README.md#nothing-a-ticket-can-shadow-the-live-page) for the other half.
+
 ## Settings
 
 Environment variables, all optional.
@@ -180,7 +184,7 @@ Environment variables, all optional.
 | `ACHENTIC_CHECK` | unset | Command run after the gates to check the running app; remembered like the base and gates. Unset falls back to `scripts/check.sh`, then `tools/verify/drive.mjs all`, then no check. `off` turns it off |
 | `ACHENTIC_DAILY_CAP` | `3` | Tickets started per day; continuing a ticket paused at the account's usage limit does not count |
 | `ACHENTIC_PARALLEL` | `1` | Tickets built at the same time. See "Several tickets at once" |
-| `ACHENTIC_PORT_BASE` | `4510` | First port handed to tickets built at the same time, ten each |
+| `ACHENTIC_PORT_BASE` | `4510` | First port handed to a ticket's own block of ten, whether it builds alone or alongside others |
 | `ACHENTIC_TREE_SETUP` | `npm ci` when there is a lockfile | Command that prepares a ticket's checkout when building several at once |
 | `ACHENTIC_MAX_ATTEMPTS` | `3` | Builder attempts per ticket |
 | `ACHENTIC_BUILD_MAX_USD` | `25` | Runaway guard for one builder run, API-equivalent. Going over blocks the ticket |

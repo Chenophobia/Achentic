@@ -675,3 +675,82 @@ exists to add — has never driven a real page; the orchestrator's run of `drive
 real check, read `.verify-evidence/orchestrator-check.txt` for it. Whether the 390px fix actually avoids
 overlap in a rendered browser (as opposed to the flow's own `getBoundingClientRect` assertions once that run
 happens) rests on the same unrun check.
+
+## Nothing a ticket's build can take over the live mission control or outlive the build (ACH-25, 2026-12-21)
+
+Why: on 2026-12-21 the builder of ACH-24 started `node mission-control/server.mjs` by hand in its worktree to
+look at the page. With no settings it took `127.0.0.1:4400`, the live mission control's port, and read the
+live `~/.achentic`. The live one listens on `0.0.0.0:4400`; a process that binds the wildcard address and one
+that binds the specific loopback address at the same port can both succeed, and the OS then routes loopback
+traffic to the more specific bind — so every request over loopback went to the builder's copy for 35 minutes,
+and it answered `400 ENOENT` once the worktree was removed from under it. The process had detached and
+survived the end of the build.
+
+What changed: `orchestrator/lib/proc.mjs`'s `portEnv` now also sets `ACHENTIC_MC_PORT`, `ACHENTIC_MC_HOST`
+and (when the config carries them) a throwaway `ACHENTIC_HOME`/`CLAUDE_CONFIG_DIR`, so every process a run
+starts for a ticket — builder, documentation writer, verifier, gates, the check — gets them, whether the
+ticket builds alone or alongside others. `pipeline.mjs`'s new `attemptConfig` makes the port block and the
+two throwaway directories (under `$ACHENTIC_HOME/<app>/attempt-homes/<ticket-id>/`); `endAttempt` reaps
+stray processes and removes them, called from `dropTree` (worktree builds) and from `handle`'s `finally`
+(the single-ticket path, which previously had no port or isolation at all). `proc.mjs`'s new `reapByCwd`
+finds every process whose cwd is under a directory — `lsof -a -d cwd +D <dir> -Fpc` on macOS, `/proc/*/cwd`
+on Linux — and SIGTERMs it, then SIGKILLs whatever is still there five seconds later, one log line per
+process. `mission-control/server.mjs` now also claims `127.0.0.1` on its own port whenever `ACHENTIC_MC_HOST`
+is `0.0.0.0` or `::`, so a second copy's loopback bind gets "address in use" instead of shadowing it; if the
+loopback address is already taken when it starts, it prints which process holds it and exits without binding
+the wildcard address either (see the 2026-12-21 follow-up below for the exact order, revised after a Linux
+CI failure). The builder's and verifier's shared prompt text now says "never use port 4400, mission control's
+own" alongside the port range it already named.
+
+What was run: `sh scripts/gates.sh`, green. `node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs
+intake/test/*.test.mjs mission-control/test/*.test.mjs`, 313 of 313 (306 before this ticket). New
+`orchestrator/test/proc.test.mjs`:
+`portEnv` carries the new variables and never 4400 (fails on the old `portEnv`, which exports none of them);
+a real `node mission-control/server.mjs`, started with that env while the test process's own
+`ACHENTIC_HOME` pointed at a fixture home holding one real project, answers on its assigned port with an
+empty `/api/overview`, not 4400 and not the fixture's project; `reapByCwd` ends a detached, session-less
+child process whose cwd is inside a temporary directory and leaves an identical one outside it running
+(confirmed on this sandbox's Darwin; the `/proc`-based Linux branch is read, not run, here — CI's
+`ubuntu-latest` runner exercises it for real every time the gates run there). New
+`mission-control/test/loopback-guard.test.mjs`: starting on `0.0.0.0` makes a second explicit
+`127.0.0.1`-only bind at the same port fail while the first still answers over loopback; a loopback address
+already held when starting on `0.0.0.0` rejects before the main server ever reaches `listening`; a
+non-wildcard host claims nothing. The existing `orchestrator/test/parallel.test.mjs` and
+`orchestrator/test/orchestrator.test.mjs` suites, which drive the worktree and single-ticket paths
+end-to-end against a fake builder, were re-read against the new port/home/reap behaviour and still pass
+unchanged, including the one that pins the exact ports and cwds builders see.
+
+Not proved: the Linux half of `reapByCwd`, as above — reasoned from `/proc` being the standard way, and
+exercised by CI, not by hand here. Whether `lsof`'s exit code 1 for "nothing matched" (checked by hand once)
+holds across lsof versions on a machine other than this one. That a real, unsandboxed orchestrator run would
+actually have stopped the ACH-24 incident end to end — this is a unit-level and one-process-level proof that
+the pieces work, not a second live mission control stood up on the Mac mini to watch it fail to take over.
+
+### Follow-up: PR #32's "Orchestrator pipeline tests" failed on Linux CI (2026-12-21)
+
+Why: `listenGuarded` bound the explicit `127.0.0.1` loopback socket *before* the real `server.listen(port,
+host)` call. On macOS, binding `127.0.0.1:<port>` and then `0.0.0.0:<port>` both succeed as distinct sockets.
+On Linux, a wildcard bind is refused once a more specific address on the same port is already bound, with no
+exception for same-process ownership — so the second `listen` failed with `EADDRINUSE: address already in
+use 0.0.0.0:<port>` on `ubuntu-latest`, never on this Mac.
+
+What changed: `listenGuarded` now probes `127.0.0.1:<port>` with a throwaway bind-then-close first (catching
+a genuine prior holder before the main server ever starts, so done-check 3's "does not start half" still
+holds), then does the real `server.listen(port, host)`, then calls `claimLoopback` for real. A failure at
+that last step is now swallowed rather than reported: by the time it runs, the probe already proved loopback
+was free a moment earlier, so the only thing that could make the explicit claim fail now is the wildcard
+bind this same call just made covering it — Linux's behaviour, decided by what happened, not by
+`process.platform`. `mission-control/test/loopback-guard.test.mjs`'s first test was reordered to match
+(`server.listen` first, then `claimLoopback`, tolerating `EADDRINUSE` there) and re-verified; its two
+neighbours needed no change since they exercise `claimLoopback` directly, not through `listenGuarded`.
+
+What was run: the full `node --test` suite (313/313) and `sh scripts/gates.sh`, both green. Two real
+end-to-end runs of `node mission-control/server.mjs` on this Mac, ports 7161 and 7162 (outside the
+orchestrator's own range, inside this ticket's 7160-7169): a second real process against a live wildcard
+one exits 1 printing the holder's pid while the first keeps answering 200 on both the wildcard and loopback
+address; a bare TCP holder pre-bound to loopback makes mission control exit 1 before printing its "mission
+control on http://..." line at all, i.e. never half-starts.
+
+Not proved: the Linux "wildcard bind refused while a more specific bind on the same port already exists,
+even from the same process" rule is reasoned from the CI failure message and Linux's documented bind
+semantics, not run on a Linux box here — the next `ubuntu-latest` run of PR #32's checks is the real proof.

@@ -161,6 +161,10 @@ Whoever can open this page can read your tickets and agent reports, and can queu
 
 Built in: requests that change something must come from the page itself (same origin, JSON), ticket names are checked, every piece of data is escaped before it is put on the page, the page loads nothing from other sites, and it cannot be framed by another site.
 
+## Nothing a ticket can shadow the live page
+
+Started on a wildcard host (`ACHENTIC_MC_HOST=0.0.0.0` or `::`, for a tailnet address), mission control checks whether `127.0.0.1` on the same port is already held before it binds anything, then binds the wildcard address, then explicitly claims `127.0.0.1` itself too. That way a second copy — started by hand inside a ticket's build, on whatever host and port it defaults to with no settings of its own — cannot take the loopback address the live page answers over; its own loopback bind gets "address in use" instead of quietly shadowing requests meant for the live one. If something already holds that loopback address when the live page starts, it exits at once with one line naming what holds it, rather than starting half-bound. See [orchestrator/README.md](../orchestrator/README.md#nothing-a-tickets-build-can-touch-the-live-mission-control) for the other half: every build gets its own port and a throwaway home, so it has no reason to start a second mission control on 4400 in the first place.
+
 ## Settings
 
 | Variable | Default | Meaning |
