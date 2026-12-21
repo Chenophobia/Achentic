@@ -13,7 +13,7 @@ Yao on 2026-12-21: 32 Achentic tickets and 26 for the Japanese app in three days
    d. Small fixes share a ticket. Small unconnected fixes that wait at the same time go into one ticket named for what they are.
    e. Split only for a reason you can name, and name it in the ticket: it could not be built and checked in one go, or one half must be live before the other can be judged.
    f. Before filing, read what is waiting (`orchestrator.mjs status`) and add to a waiting ticket when the work belongs there.
-2. Both ticket templates gain the optional line `Add to: <id of a waiting ticket this belongs to>` next to `Depends on:`, with one sentence on what it does. `node scripts/check-docs.mjs` still passes.
+2. Both ticket templates gain the optional line `Add to: <id of a waiting ticket this belongs to>` next to `Depends on:`, with one sentence on what it does. The template's own gates still pass (its docs check is `template/scripts/check-docs.mjs`; this repository has none at its root).
 
 ### Part 2: the inbox can add to a waiting ticket
 New tests go in the orchestrator's pipeline tests.
