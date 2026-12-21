@@ -63,7 +63,7 @@ async function openNeeds(cdp) {
   await waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 4000, label: "needs panel opening" });
 }
 
-async function loading({ cdp, screenshot }) {
+async function loading({ cdp, width, screenshot }) {
   await waitLoaded(cdp);
   await screenshot("loaded");
   const bar = await cdp.evalExpr(`(() => {
@@ -85,7 +85,11 @@ async function loading({ cdp, screenshot }) {
   expect("the All tickets button text", "All tickets", bar.books);
   expect("a help button labelled Legend", true, bar.leg && bar.legLabel === "Legend");
   expectThat('no "+ New ticket" control', !/New ticket/i.test(bar.pageText), "the page text contains \"New ticket\"");
-  expectThat('no "Wall"', !/\bWall\b/.test(bar.pageText), "the page text contains \"Wall\"");
+  // Below the phone breakpoint the bottom bar's Wall place is rendered
+  // (visible) text, so this flips: a phone page must say "Wall", any other
+  // width must not, same as before this ticket.
+  if (width <= 600) expectThat('the phone bottom bar names "Wall"', /\bWall\b/.test(bar.pageText), "the page text does not contain \"Wall\"");
+  else expectThat('no "Wall"', !/\bWall\b/.test(bar.pageText), "the page text contains \"Wall\"");
   const deadline = Date.now() + 9000;
   while (Date.now() < deadline) {
     const notice = await cdp.evalExpr(
@@ -1078,7 +1082,7 @@ async function reloadGuard({ cdp, setBuild, screenshot }) {
   await screenshot("after-cleared");
 }
 
-async function phone({ cdp, sizes, setRun, mutateHome, screenshot }) {
+async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
   await waitLoaded(cdp);
   await waitFor(() => cdp.evalExpr("ticketsLoaded === true && watchLoaded === true"), {
     timeoutMs: 15000,
@@ -1089,16 +1093,27 @@ async function phone({ cdp, sizes, setRun, mutateHome, screenshot }) {
     timeoutMs: 20000,
     label: "LJA-7 turning building once a run holds the lock, for the live-log view",
   });
-  await mutateHome((state) => {
-    state.tickets["LJA-5"].decision = { action: "retry" };
-  });
+  // A decision is a file the orchestrator reads, dropped by its own "decide"
+  // endpoint (mission-control/server.mjs -> orchestrator/lib/decisions.mjs's
+  // request()), not a field inside state.json's ticket entry.
+  await setDecision("learn-japanese", "LJA-5", "retry");
   await waitFor(() => cdp.evalExpr("S.tickets.find((t) => t.id === 'LJA-5')?.decision?.action === 'retry'"), {
-    timeoutMs: 8000,
+    timeoutMs: 20000,
     label: "LJA-5 picking up its pending send-back decision, for the decision view",
   });
 
   for (const [width, height] of sizes) {
     await cdp.setViewport(width, height, { touch: true });
+    // setViewport changes the device metrics the browser side; give the
+    // page's own resize event, ResizeObserver and matchMedia listeners
+    // (measure(), syncChrome(), PHONE_MQ's change handler) a tick to react
+    // before anything here reads layout, since nothing else here waits on
+    // a specific pixel value settling.
+    await waitFor(() => cdp.evalExpr(`innerWidth === ${width} && innerHeight === ${height}`), {
+      timeoutMs: 4000,
+      label: `the viewport reporting ${width}x${height} after setViewport`,
+    });
+    await sleep(150);
     const tag = `${width}x${height}`;
     const view = async (name, act) => {
       await act();

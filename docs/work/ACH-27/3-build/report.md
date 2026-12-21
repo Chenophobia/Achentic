@@ -43,3 +43,17 @@ tags and the `vh`/`dvh` pairing.
 No browser runs here: the shaft, the bottom bar, the full-screen panels and
 the `phone` flow's own screenshots were never rendered. Full list, including
 that nobody has checked a real iPhone, in `docs/05-unverified.md`.
+## Bug-fix round (orchestrator's first real run)
+Real Chrome found two bugs no amount of reasoning here had: `loading` at
+390px failed because the bottom bar legitimately renders "Wall" now, and the
+flow's old "no Wall" check didn't know that — fixed by flipping it below the
+phone breakpoint. `phone` failed because `setDecision` wrote to
+`state.json`, but a pending decision lives in `<app>/decisions/<id>.json`
+(`orchestrator/lib/decisions.mjs`), a file the client polls for, not a
+ticket field — added a `setDecision` ctx helper that writes the right file.
+While fixing that I also found, by re-reading rather than running, that
+nothing paused between `cdp.setViewport` and reading layout in the `phone`
+flow's per-size loop, racing the page's own resize/matchMedia handlers; it
+now waits for `innerWidth`/`innerHeight` to match and settles briefly. None
+of the nine views' own geometry has run in a real browser yet — this round
+only got the flow as far as the decision wait.

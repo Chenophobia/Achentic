@@ -109,6 +109,11 @@ async function runOne(slug, name, width, height, touch) {
         await fn(state);
         await writeFile(file, JSON.stringify(state));
       },
+      setDecision: async (appName, id, action, note = "") => {
+        const dir = join(home, appName, "decisions");
+        await mkdir(dir, { recursive: true });
+        await writeFile(join(dir, `${id}.json`), JSON.stringify({ id, action, note, at: new Date().toISOString() }));
+      },
       setRemoteName: (name) => {
         execFileSync("git", ["remote", "set-url", "origin", `git@github.com:demo/${name}.git`], {
           cwd: join(root, "work/learn-japanese"),
