@@ -6,7 +6,7 @@ import { checkLine } from "./check.mjs";
 import { applyDecisions, autoMerges, shipOrMerge } from "./decisions.mjs";
 import { document, documented } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
-import { nextLimitReset } from "./limits.mjs";
+import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
 import { git, portEnv, run, tail } from "./proc.mjs";
 import { merging, syncMerging } from "./ship.mjs";
@@ -29,7 +29,6 @@ const ok = () => ({ kind: "ok" });
 const retry = (message) => ({ kind: "retry", message });
 const block = (message) => ({ kind: "block", message });
 const pause = (message) => ({ kind: "pause", message });
-const LIMIT = /\b(session|usage|weekly|rate) limit\b/i;
 
 function isProtected(path) {
   return PROTECTED.some((entry) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry));
@@ -109,6 +108,7 @@ async function verdict(config, state, job, attempt) {
   const head = git(config.repo, "rev-parse", "HEAD");
   const result = await judge(config, job);
   record(state, job.id, "verifier", attempt, config.verifierModel, { ...result, cwd: config.tree });
+  if (!result.ok && LIMIT.test(result.error)) return { ...pause(`The verifier stopped at the account's limit: ${result.error}`), verifying: head };
   if (!result.ok) return block(`Verifier run failed: ${result.error}`);
   const moved = git(config.repo, "rev-parse", "HEAD") !== head;
   if (moved || git(config.repo, "status", "--porcelain") !== "") {
@@ -135,6 +135,16 @@ function progress(label, step) {
   return `${label} stopped the ticket`;
 }
 
+async function runChecks(config, state, tag, checks) {
+  let step = ok();
+  for (const [label, perform] of checks) {
+    step = await perform();
+    await notify(config, state, `${tag} · ${progress(label, step)}`, step.kind === "retry" || step.kind === "block" ? step.message : "");
+    if (step.kind !== "ok") break;
+  }
+  return step;
+}
+
 async function attemptOnce(config, state, job, attempt, feedback, session) {
   const tag = `${job.label}: attempt ${attempt}`;
   await notify(config, state, `${tag} · building`);
@@ -149,25 +159,41 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
     ...(documented(config) ? [["documentation", () => writeDocs(config, state, job, attempt)]] : []),
     ["verifier", () => verdict(config, state, job, attempt)],
   ];
-  let step = ok();
-  for (const [label, check] of checks) {
-    step = await check();
-    await notify(config, state, `${tag} · ${progress(label, step)}`, step.kind === "retry" || step.kind === "block" ? step.message : "");
-    if (step.kind !== "ok") break;
-  }
+  const step = await runChecks(config, state, tag, checks);
   return { step, session: result.session ?? session };
+}
+
+async function reverify(config, state, job, attempt, headAtPause) {
+  const tag = `${job.label}: attempt ${attempt}`;
+  const changed = git(config.repo, "rev-parse", "HEAD") !== headAtPause;
+  const checks = [
+    ...(changed ? [["gates", () => command(config, state, job, "Gates", config.gates)]] : []),
+    ...(changed && checkLine(config) !== undefined ? [["check", () => check(config, state, job)]] : []),
+    ["verifier", () => verdict(config, state, job, attempt)],
+  ];
+  return await runChecks(config, state, tag, checks);
 }
 
 async function work(config, state, job, earlier = {}) {
   let feedback = earlier.feedback;
   let session = earlier.session;
-  const from = earlier.attempts ?? 0;
+  let from = earlier.attempts ?? 0;
   let plan;
+  if (earlier.verifying !== undefined) {
+    const attempt = from + 1;
+    const step = await reverify(config, state, job, attempt, earlier.verifying);
+    if (step.kind === "pass") return { ...step, attempts: attempt, session };
+    if (step.kind === "block") return { ...step, attempts: attempt, session };
+    if (step.kind === "pause") return { ...step, attempts: attempt - 1, session, finding: step.finding ?? feedback };
+    feedback = step.message;
+    from = attempt;
+  }
   const fresh = from === 0 && session === undefined;
   if (fresh && job.unknownLenses.length > 0) await notify(config, state, `${job.label}: arena · unknown lenses ignored`, job.unknownLenses.join(", "));
   if (fresh && (job.lenses !== undefined || job.routed)) {
     const held = await arena(config, state, job);
     if (held.kind === "block") return { ...held, attempts: 0 };
+    if (held.kind === "pause") return { ...held, attempts: 0, session };
     plan = held.plan;
   }
   const last = from + config.maxAttempts;
@@ -223,7 +249,7 @@ function resumes(state, id) {
 function earlier(state, id) {
   const entry = state.tickets[id];
   if (entry?.status !== "resume") return undefined;
-  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0 };
+  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, verifying: entry.verifying };
 }
 
 function unmet(config, id) {
@@ -278,7 +304,7 @@ async function settle(config, state, job, result) {
   if (result.kind === "pause") {
     const nowMs = state.now().getTime();
     const notBefore = new Date(nextLimitReset(result.message, nowMs) ?? nowMs + (config.pauseMs ?? 0)).toISOString();
-    state.setTicket(job.id, { status: "resume", branch: job.branch, reason: result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore });
+    state.setTicket(job.id, { status: "resume", branch: job.branch, reason: result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying });
     await notify(config, state, `${job.label}: paused, it continues by itself`, `Continues at ${notBefore}.\n${result.message}`);
     return "paused";
   }

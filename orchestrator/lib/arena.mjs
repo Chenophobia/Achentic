@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from "node:path";
 import { READ_ONLY_TOOLS, ask } from "./agents.mjs";
 import { knownLenses, learn, lessonsFor, rubricFor, slug } from "./lenses.mjs";
+import { LIMIT } from "./limits.mjs";
 import { notify } from "./notify.mjs";
 import { git } from "./proc.mjs";
 import { ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
@@ -133,11 +134,14 @@ function save(config, dir, name, text) {
 const answered = (entry) => entry.result.ok && entry.result.text.trim() !== "";
 const names = (entries) => entries.map((entry) => entry.lens.name).join(", ");
 const VOID = { kind: "block", message: "An arena agent changed the repository; the arena is void" };
+const limited = (result) => !result.ok && LIMIT.test(result.error);
+const pauseFor = (who, result) => ({ kind: "pause", message: `The ${who} stopped at the account's limit: ${result.error}` });
 
 async function judged(config, state, job, dir, entries) {
   const model = config.judgeModel ?? config.verifierModel;
   const result = await ask(config, { prompt: judgePrompt(config, job, dir, entries), model, mode: "default", tools: READ_ONLY_TOOLS, timeoutMs: config.verdictTimeoutMs, maxUsd: config.verdictMaxUsd });
   record(state, job, "judge", "judge", "decision", model, result);
+  if (limited(result)) return { paused: result };
   const winner = [...result.text.matchAll(WINNER_LINE)].at(-1)?.[1];
   if (!result.ok || winner === undefined) return undefined;
   return { text: result.text, winner, adr: result.text.match(ADR_PART)?.[1]?.trim(), lesson: result.text.match(LESSON_LINE)?.[1] };
@@ -148,15 +152,16 @@ async function routed(config, state, job, say) {
   const model = config.routerModel ?? config.arenaModel ?? config.builderModel;
   const result = await ask(config, { prompt: routePrompt(config, job, [...known.values()]), model, mode: "default", tools: READ_ONLY_TOOLS, timeoutMs: config.arenaTimeoutMs ?? config.verdictTimeoutMs, maxUsd: config.arenaMaxUsd ?? config.verdictMaxUsd });
   record(state, job, "judge", "judge", "routing", model, result);
+  if (limited(result)) return { paused: result };
   const [, route, rest = ""] = [...result.text.matchAll(ROUTE_LINE)].at(-1) ?? [];
   const keys = [...new Set(rest.split(",").map(slug))];
   const lenses = keys.filter((key) => known.has(key)).slice(0, MAX_ROUTED).map((key) => known.get(key));
   if (result.ok && route === "ARENA" && lenses.length >= 2) {
     await say("routed to the arena", lenses.map((lens) => lens.name).join(", "));
-    return lenses;
+    return { lenses };
   }
   await say("routed to the fast path", result.ok && route === "FAST" ? "One builder is enough for this ticket" : "The routing call gave no usable answer");
-  return undefined;
+  return { lenses: undefined };
 }
 
 function adrText(job, decision, entries) {
@@ -188,13 +193,20 @@ export async function arena(config, state, job) {
   const dir = `${workDir(job.id)}/2-design/arena`;
   const say = (step, detail = "") => notify(config, state, `${job.label}: arena · ${step}`, detail);
   const head = git(config.repo, "rev-parse", "HEAD");
-  const chosen = job.lenses ?? (await routed(config, state, job, say));
+  let chosen = job.lenses;
+  if (chosen === undefined) {
+    const route = await routed(config, state, job, say);
+    if (route.paused) return pauseFor("router", route.paused);
+    chosen = route.lenses;
+  }
   if (!untouched(config, head, dir)) return VOID;
   if (chosen === undefined) return { kind: "ok" };
   const started = chosen.map((lens) => ({ lens }));
 
   await say("research", names(started));
   const researched = await round(config, state, job, "research", started, (lens, others) => researchPrompt(job, lens, others));
+  const researchLimit = researched.find((entry) => limited(entry.result));
+  if (researchLimit) return pauseFor(`researcher (${researchLimit.lens.name})`, researchLimit.result);
   if (!untouched(config, head, dir)) return VOID;
   const proposals = researched.filter(answered).map((entry) => ({ lens: entry.lens, session: entry.result.session, proposal: entry.result.text }));
   if (proposals.length < 2) {
@@ -207,6 +219,8 @@ export async function arena(config, state, job) {
   if (config.arenaCritique !== false) {
     await say("critique", names(proposals));
     const critiqued = await round(config, state, job, "critique", proposals, (lens, others) => critiquePrompt(dir, lens, others));
+    const critiqueLimit = critiqued.find((entry) => limited(entry.result));
+    if (critiqueLimit) return pauseFor(`researcher (${critiqueLimit.lens.name})`, critiqueLimit.result);
     if (!untouched(config, head, dir)) return VOID;
     entries = critiqued.map(({ result, ...entry }) => (answered({ result }) ? { ...entry, critique: result.text } : entry));
     for (const entry of entries) if (entry.critique) save(config, dir, `${entry.lens.key}-critique.md`, entry.critique);
@@ -214,6 +228,7 @@ export async function arena(config, state, job) {
 
   await say("judging", names(entries));
   const decision = await judged(config, state, job, dir, entries);
+  if (decision?.paused) return pauseFor("judge", decision.paused);
   if (!untouched(config, head, dir)) return VOID;
   if (decision) save(config, dir, "decision.md", decision.text);
   if (decision?.adr) save(config, ADRS, `${job.id}.md`, adrText(job, decision, entries));

@@ -1,6 +1,6 @@
 # Mission control shows a ticket that is waiting in its pull request
 
-Depends on: ACH-21, ACH-19
+Depends on: ACH-21
 
 ## Goal
 A ticket whose own pull request is open on GitHub (status `merging`, from ACH-21) reads on the page as what it is: built, verified, waiting for GitHub's checks. It does not ask the person for anything.

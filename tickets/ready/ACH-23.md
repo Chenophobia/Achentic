@@ -1,7 +1,5 @@
 # An open mission control tab picks up an update by itself
 
-Depends on: ACH-19
-
 ## Goal
 A tab that was opened before mission control was updated shows the new page without the person doing anything. On 2026-12-20 Yao saw "new" on two ideas and none of the day's changes, although the server had served the new page for hours: the open tab was still running the page it had loaded the night before. The page only fetches data, it never fetches itself again.
 

@@ -27,7 +27,7 @@ function setup(plan, extra = {}) {
   const repo = join(root, "app");
   mkdirSync(join(repo, "scripts"), { recursive: true });
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
-  writeFileSync(join(repo, "scripts/gates.sh"), "test ! -e bad\n");
+  writeFileSync(join(repo, "scripts/gates.sh"), extra.gatesSh ?? "test ! -e bad\n");
   writeFileSync(join(repo, "package.json"), '{"scripts":{"gates":"sh scripts/gates.sh"}}\n');
   writeFileSync(join(repo, `tickets/ready/${ID}.md`), "# Thing\n");
   for (const [name, text] of Object.entries(extra.tickets ?? {})) writeFileSync(join(repo, `tickets/ready/${name}.md`), text);
@@ -217,4 +217,66 @@ test("a ticket paused while built alongside another continues in its own checkou
   assert.equal(await runOnce(config, state), "review");
   assert.equal(git(repo, "show", `agent/${ID}:feature.txt`), "x");
   assert.equal(git(repo, "status", "--porcelain"), "");
+});
+
+test("a verifier run that fails with a limit message pauses the ticket, not blocks it, and its notice says it continues by itself and when", async () => {
+  const { config, state } = setup([GOOD, LIMIT, PASS]);
+  assert.equal(await runOnce(config, state), "paused");
+  assert.equal(state.tickets[ID].status, "resume");
+  assert.match(state.tickets[ID].reason, /The verifier stopped at the account's limit/);
+  assert.match(readFileSync(join(state.dir, "orchestrator.log"), "utf8"), /paused, it continues by itself[\s\S]*Continues at \d{4}-\d{2}-\d{2}T/);
+});
+
+test("when the limit is over, the verifier runs again on the same build: the builder does not run again, and no attempt is counted", async () => {
+  const { repo, config, state, calls } = setup([GOOD, LIMIT, PASS]);
+  assert.equal(await runOnce(config, state), "paused");
+  assert.equal(state.tickets[ID].attempts, 0);
+  assert.equal(calls().length, 2);
+  assert.equal(await runOnce(config, state), "review");
+  assert.equal(calls().length, 3);
+  assert.doesNotMatch(promptOf(calls()[2]), /Implement the ticket/);
+  assert.equal(state.tickets[ID].verdict, "PASS");
+  assert.equal(state.tickets[ID].attempts, 1);
+  assert.equal(git(repo, "show", `agent/${ID}:feature.txt`), "x");
+});
+
+test("a paused verifier resumed with the branch unchanged does not run the gates or the check again", async () => {
+  const { repo, config, state } = setup([GOOD, LIMIT, PASS], { gatesSh: "echo run >> ../gate-runs.txt\n" });
+  const runs = join(dirname(repo), "gate-runs.txt");
+  assert.equal(await runOnce(config, state), "paused");
+  assert.equal(readFileSync(runs, "utf8").trim().split("\n").filter(Boolean).length, 1);
+  assert.equal(await runOnce(config, state), "review");
+  assert.equal(readFileSync(runs, "utf8").trim().split("\n").filter(Boolean).length, 1);
+});
+
+test("a paused verifier resumed after the branch changed checks the gates and the check again before verifying", async () => {
+  const { repo, config, state, calls } = setup([GOOD, LIMIT, PASS], { gatesSh: "echo run >> ../gate-runs.txt\n" });
+  const runs = join(dirname(repo), "gate-runs.txt");
+  assert.equal(await runOnce(config, state), "paused");
+  assert.equal(readFileSync(runs, "utf8").trim().split("\n").filter(Boolean).length, 1);
+  git(repo, "switch", `agent/${ID}`);
+  writeFileSync(join(repo, "late.txt"), "late");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "a commit made while paused");
+  git(repo, "switch", "main");
+  assert.equal(await runOnce(config, state), "review");
+  assert.equal(readFileSync(runs, "utf8").trim().split("\n").filter(Boolean).length, 2);
+  assert.equal(calls().length, 3);
+});
+
+test("a verifier run that fails for any other reason still blocks the ticket", async () => {
+  const CRASH = { result: "the verifier crashed", error: true };
+  const { config, state } = setup([GOOD, CRASH]);
+  assert.equal(await runOnce(config, state), "blocked");
+  assert.equal(state.tickets[ID].status, "blocked");
+  assert.match(state.tickets[ID].reason, /Verifier run failed: the verifier crashed/);
+});
+
+test("a ticket that depends on a verifier-paused ticket starts as soon as the paused one merges, in the same run", async () => {
+  const tickets = { "002-next": "# Next\n\nDepends on: 001-thing\n" };
+  const plan = [GOOD, LIMIT, PASS, { write: { "next.txt": "z" }, commit: true }, PASS];
+  const { repo, config, state } = setup(plan, { tickets, config: { autoMerge: true } });
+  const sleep = async () => {};
+  assert.deepEqual(await runAll(config, state, { sleep }), ["paused", "merged", "merged", "idle"]);
+  assert.equal(git(repo, "show", "main:next.txt"), "z");
 });
