@@ -9,6 +9,9 @@ import { PHASES, skillsByPhase } from "./phases.mjs";
 import { previewFor, previewSettings } from "./preview.mjs";
 import { crewOf, liveRole, stageOf } from "./crew.mjs";
 import { activity, liveAction, liveSession, sessionSteps, short } from "./transcript.mjs";
+import { repoTitle } from "../../orchestrator/lib/proc.mjs";
+
+export { repoTitle };
 
 const ROLE_WHO = { builder: "builder", verifier: "verifier", "docs-writer": "documentation writer" };
 
@@ -57,12 +60,6 @@ function git(repo, ...args) {
   } catch {
     return "";
   }
-}
-
-export function repoTitle(repo, fallback) {
-  const url = git(repo, "config", "--get", "remote.origin.url");
-  const last = url.split(/[/:]/).pop();
-  return last ? last.replace(/\.git$/, "") : fallback;
 }
 
 function alive(pid) {

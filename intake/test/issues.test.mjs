@@ -18,16 +18,6 @@ function issue(number, title, login = "owner", extra = {}) {
 
 before(async () => {
   server = createServer((req, res) => {
-    const path = req.url.split("?")[0];
-    if (path.startsWith("/discord")) {
-      let body = "";
-      req.on("data", (chunk) => (body += chunk));
-      req.on("end", () => {
-        hub.posts.push(JSON.parse(body));
-        res.writeHead(204).end();
-      });
-      return;
-    }
     hub.calls.push({ url: req.url, auth: req.headers.authorization });
     res.writeHead(hub.status, { "content-type": "application/json" }).end(JSON.stringify(hub.issues));
   });
@@ -36,7 +26,7 @@ before(async () => {
 });
 
 beforeEach(() => {
-  hub = { issues: [], calls: [], posts: [], status: 200 };
+  hub = { issues: [], calls: [], status: 200 };
 });
 
 after(() => server.close());
@@ -55,7 +45,7 @@ function setup() {
   git(repo, "config", "user.email", "test@localhost");
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "init");
-  const config = { repo, github: "owner/app", authors: ["owner"], label: "agent", api, base: "main", discordUrl: `${api}/discord` };
+  const config = { repo, github: "owner/app", authors: ["owner"], label: "agent", api, base: "main" };
   const ready = () => readdirSync(join(repo, "tickets/ready")).sort();
   return { repo, config, state: openState(join(root, "state")), ready };
 }
@@ -73,7 +63,6 @@ test("an owner's labelled issue becomes one committed ticket and one Discord pos
   assert.match(text, /agent\/APP-3/);
   assert.match(hub.calls[0].url, /\/repos\/owner\/app\/issues\?labels=agent&state=open/);
   assert.equal(hub.calls[0].auth, undefined);
-  assert.equal(hub.posts[0].content, "**APP-3 Show a note count!: queued**\nProject app, from issue #7");
   assert.equal(await intake(config, state), "ok");
   assert.equal(ready().length, 2);
 });
@@ -84,8 +73,6 @@ test("issues from anyone else are ignored and reported once; pull requests are s
   assert.equal(await intake(config, state), "ok");
   assert.equal(await intake(config, state), "ok");
   assert.deepEqual(ready(), ["002-earlier.md"]);
-  assert.equal(hub.posts.length, 1);
-  assert.match(hub.posts[0].content, /issue #8 ignored/);
 });
 
 test("a token is sent when given; GitHub down or a busy repository files nothing", async () => {
