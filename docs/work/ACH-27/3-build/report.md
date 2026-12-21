@@ -133,3 +133,26 @@ count badge, `#totn`) have nothing that should force them narrower than
 their own content given everything above, so this may already be resolved
 as a side effect of the `.phd` fix — unconfirmed, since nothing here runs
 a browser.
+## Bug-fix round 5 (both residual bugs were in the checker, not the page)
+"num: 9" and a widening set of "two controls overlapping" turned out to be
+the same kind of mistake, in `tools/verify/lib/layout.mjs`, not the page:
+- **"num: 9"**: `clientWidth`/`scrollWidth` are specified to read 0 on a
+  plain `display:inline` element (any bare `<b>`/`<i>`/`<span>`, which is
+  most of `.num`), so `scrollWidth > clientWidth` is true for nearly any
+  such element regardless of whether anything is actually cut off. The
+  cut-off check now skips elements computed `display:inline`.
+- **Overlap, widening with every size**: `.dacts` pins to the bottom only
+  once a ticket has an enabled action (merge/send back/reject); `#pbar`
+  always sits at the bottom too. Both really do occupy the same rectangle
+  then, but `.dacts` (z-index 3, inside the full-screen `#detail`, z-index
+  35) is the one a person can actually reach — `#pbar` (z-index 31) is
+  behind it, same as it is behind every other full-screen view (Overview,
+  All tickets, Needs you), which never triggered this because their own
+  content isn't a `button`/`a`/`.tab`/`.pb`. `visible()` checked CSS
+  display/opacity, not what is actually on top at a point; `reachable()`
+  now also asks `elementFromPoint` at each control's own centre, the usual
+  way a test tells "on top" from "merely not display:none".
+- **`#overview code` still 12px**: it lives inside `#overview p`, which
+  this check already treats as running text (needs 15px); moved it there.
+These three are checker fixes, not page changes, except the last one's
+font-size, which is real. Nothing here runs a browser to confirm either.

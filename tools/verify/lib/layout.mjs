@@ -8,6 +8,18 @@ const PAGE_SCRIPT = `(() => {
     const style = getComputedStyle(el);
     return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) !== 0;
   };
+  // A control can be visible by CSS and still sit behind an opaque overlay
+  // (the wall's #pbar is never display:none, even while the full-screen
+  // ticket panel covers it) - elementFromPoint at its own centre is the only
+  // reliable way to tell a control a person could actually reach from one a
+  // person cannot, the way a modal over a page is reached in a real browser.
+  const reachable = (el) => {
+    const rect = el.getBoundingClientRect();
+    const cx = Math.min(Math.max(rect.left + rect.width / 2, 0), innerWidth - 1);
+    const cy = Math.min(Math.max(rect.top + rect.height / 2, 0), innerHeight - 1);
+    const top = document.elementFromPoint(cx, cy);
+    return top === el || el.contains(top) || Boolean(top && top.contains(el));
+  };
   const all = [...document.querySelectorAll('body *')].filter(visible);
 
   const overflow = all.filter((el) => !insideScroller(el)).filter((el) => {
@@ -16,7 +28,7 @@ const PAGE_SCRIPT = `(() => {
   }).map((el) => el.id || el.className || el.tagName);
   const sideScroll = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
 
-  const controls = [...document.querySelectorAll("button, a[href], [role='button'], .tl, tr.r, .ny, .tab, .cell")].filter(visible);
+  const controls = [...document.querySelectorAll("button, a[href], [role='button'], .tl, tr.r, .ny, .tab, .cell")].filter(visible).filter(reachable);
   const tiny = controls.filter((el) => {
     const rect = el.getBoundingClientRect();
     return rect.width < 43.5 || rect.height < 43.5;
@@ -29,6 +41,11 @@ const PAGE_SCRIPT = `(() => {
     const size = parseFloat(getComputedStyle(el).fontSize);
     if (size < 11.5) tooSmall.push(\`\${el.className || el.tagName} \${size}px\`);
     if (RUNNING.some((sel) => el.closest(sel)) && size < 14.5) tooSmallRunning.push(\`\${el.className || el.tagName} \${size}px\`);
+    // clientWidth/clientHeight are specified to be 0 on a plain inline
+    // element (a bare <b>/<i>/<span>), so scrollWidth > clientWidth is true
+    // for almost any such element regardless of whether it is actually cut
+    // off; only block-level and similar boxes measure this meaningfully.
+    if (getComputedStyle(el).display === 'inline') continue;
     if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) {
       const style = getComputedStyle(el);
       const clamped = style.webkitLineClamp !== 'none' || style.textOverflow === 'ellipsis';
@@ -46,7 +63,7 @@ const PAGE_SCRIPT = `(() => {
     if (style.overflowWrap === 'anywhere' || style.wordBreak === 'break-all') wordBreakBad.push(el.className || el.tagName);
   }
 
-  const rects = [...document.querySelectorAll("button, a[href], .tab, .pb")].filter(visible).map((el) => el.getBoundingClientRect());
+  const rects = [...document.querySelectorAll("button, a[href], .tab, .pb")].filter(visible).filter(reachable).map((el) => el.getBoundingClientRect());
   let overlap = false;
   for (let i = 0; i < rects.length && !overlap; i++) {
     for (let j = i + 1; j < rects.length; j++) {
