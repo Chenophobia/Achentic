@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { applyDecisions, request, sendBack } from "../lib/decisions.mjs";
 import { runAll, runOnce } from "../lib/pipeline.mjs";
 import { review } from "../lib/review.mjs";
-import { logLeftover } from "../lib/ship.mjs";
+import { logLeftover, syncMerging } from "../lib/ship.mjs";
 import { openState } from "../lib/state.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -198,6 +198,19 @@ test("a failing check on the pull request sends the ticket back to the builder w
   assert.equal(await runOnce(config, state), "merging");
   assert.equal(state.tickets[ID].pr.number, number);
   assert.equal(git(repo, "show", `agent/${ID}:fix.txt`), "y");
+});
+
+test("a failing check's reason names the check, for mission control to show, instead of the generic send-back placeholder", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
+  const { config, state, setPr } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  const number = state.tickets[ID].pr.number;
+  setPr(number, { statusCheckRollup: [{ name: "lint", conclusion: "FAILURE" }] });
+  await syncMerging(config, state);
+  assert.equal(state.tickets[ID].status, "resume");
+  assert.equal(state.tickets[ID].reason, `Pull request #${number}'s checks failed: lint`);
+  assert.doesNotMatch(state.tickets[ID].reason, /Sent back to the builder on the same branch/);
+  assert.match(state.tickets[ID].finding, /lint/);
 });
 
 test("when GitHub reports the pull request needs the base merged in, the branch is brought up to date, rechecked and pushed again on the same pull request", async () => {

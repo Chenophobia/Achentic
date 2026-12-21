@@ -91,7 +91,8 @@ function applySoon(config, app) {
 function decide(config, res, app, id, input) {
   const found = tickets(app).find((item) => item.id === id);
   if (found === undefined) return send(res, 404, { error: "No such ticket." });
-  if (found.status !== "review" && found.status !== "blocked") return send(res, 409, { error: "Only a ticket that is ready to merge or blocked waits for your decision." });
+  const mayReject = found.status === "merging" && input.action === "reject";
+  if (found.status !== "review" && found.status !== "blocked" && !mayReject) return send(res, 409, { error: "Only a ticket that is ready to merge or blocked waits for your decision." });
   if (!ACTIONS.includes(input.action)) return send(res, 400, { error: "Choose merge, retry or reject." });
   const decision = request(app.dir, id, input.action, typeof input.note === "string" ? input.note : "");
   const now = config.applyDecisions === false ? false : applySoon(config, app);

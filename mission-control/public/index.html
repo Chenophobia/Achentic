@@ -392,9 +392,9 @@ body.pwait #pwait{display:flex}
 'use strict';
 const $ = (selector) => document.querySelector(selector);
 const PH = ['Plan', 'Design', 'Build', 'Test', 'Deploy', 'Done'];
-const WORDS = { waiting: 'Idea', queued: 'Queued', paused: 'Paused', building: 'In progress', review: 'Ready to merge', blocked: 'Blocked', merged: 'Merged', done: 'Done earlier', rejected: 'Rejected' };
+const WORDS = { waiting: 'Idea', queued: 'Queued', paused: 'Paused', building: 'In progress', merging: 'In pull request', review: 'Ready to merge', blocked: 'Blocked', merged: 'Merged', done: 'Done earlier', rejected: 'Rejected' };
 const CHOSEN = { merge: 'Merge', retry: 'Send back', reject: 'Reject' };
-const ORDER = { review: 0, blocked: 1, paused: 2, building: 3, queued: 4, waiting: 5, merged: 6, done: 7, rejected: 8 };
+const ORDER = { review: 0, blocked: 1, merging: 2, paused: 3, building: 4, queued: 5, waiting: 6, merged: 7, done: 8, rejected: 9 };
 const RC = { dev: '#5a90ff', research: '#3fd4ff', design: '#ff7ac8', frontend: '#54e38e', backend: '#a78bff', qa: '#c3ee3a', review: '#f1f4fb', docs: '#ffb454', gates: '#e25cff', logistics: '#93a4bd', sensors: '#1fd6b6' };
 const TAU = Math.PI * 2;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -420,7 +420,7 @@ function totsHtml(wf) {
 }
 const keyOf = (t) => `${t.app}/${t.id}`;
 const label = (t) => t.forecastId ?? t.id;
-const kind = (t) => (t.status === 'blocked' ? 'blocked' : t.status === 'review' ? 'ready' : t.status === 'building' ? 'work' : 'raw');
+const kind = (t) => (t.status === 'blocked' ? 'blocked' : t.status === 'review' ? 'ready' : t.status === 'building' || t.status === 'merging' ? 'work' : 'raw');
 function ago(iso) {
   if (!iso) return '';
   const minutes = Math.round((Date.now() - Date.parse(iso)) / 60000);
@@ -660,14 +660,16 @@ function metaOf(t) {
   if (G.narrow && cost) return cost;
   return [time, cost].filter(Boolean).join(' · ');
 }
+const prLine = (pr) => (pr ? `Pull request <a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">#${esc(pr.number)}</a> · waiting for GitHub's checks` : "Waiting for GitHub's checks");
 function cardItem(t, dimKeys) {
-  const k = kind(t), key = keyOf(t);
-  const tag = k === 'ready' ? '<span class="tg need">Needs you</span>' : k === 'blocked' ? '<span class="tg blk">Blocked</span>' : '';
+  const k = kind(t), key = keyOf(t), merging = t.status === 'merging';
+  const tag = k === 'ready' ? '<span class="tg need">Needs you</span>' : k === 'blocked' ? '<span class="tg blk">Blocked</span>' : merging ? '<span class="tg wait">In pull request</span>' : '';
   let cls = `tl card k-${k}`;
   if (S.sel === key || S.hover === key) cls += ' sel';
   if (dimKeys && !dimKeys.has(key)) cls += ' dim';
-  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}<div class="m">${G.narrow && tag ? tag : `<span class="tm num"></span>${crewMarks(t)}`}</div>${t.previewable ? previewLink(t.app, t.id, 'prev', 'Preview') : ''}`;
-  return { k: key, cls, html, attrs: { role: 'button', tabindex: '0', 'data-key': key }, after: (node) => { const tm = node.querySelector('.tm'); if (tm) { const meta = metaOf(t); if (tm.textContent !== meta) tm.textContent = meta; } } };
+  const metaHtml = merging ? prLine(t.pr) : `<span class="tm num"></span>${crewMarks(t)}`;
+  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}<div class="m">${G.narrow && tag ? tag : metaHtml}</div>${t.previewable ? previewLink(t.app, t.id, 'prev', 'Preview') : ''}`;
+  return { k: key, cls, html, attrs: { role: 'button', tabindex: '0', 'data-key': key }, after: merging ? undefined : (node) => { const tm = node.querySelector('.tm'); if (tm) { const meta = metaOf(t); if (tm.textContent !== meta) tm.textContent = meta; } } };
 }
 const MAX_BARS = 12;
 const GROUP_BARS = 4;
@@ -691,7 +693,7 @@ function renderChambers() {
   const role = S.pin || S.hoverRole || null, dimKeys = role ? roleKeys(role) : null;
   const list = visible();
   for (let p = 0; p < 5; p++) {
-    const here = list.filter((t) => t.phase === p && ['building', 'review', 'blocked', 'paused', 'queued', 'waiting'].includes(t.status)).sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.number ?? 1e9) - (b.number ?? 1e9));
+    const here = list.filter((t) => t.phase === p && ['building', 'review', 'merging', 'blocked', 'paused', 'queued', 'waiting'].includes(t.status)).sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.number ?? 1e9) - (b.number ?? 1e9));
     sync($(`#chb${p}`), here.map((t) => cardItem(t, dimKeys)));
     const head = $(`#phd${p}`); setH(head, `${PH[p]}<b class="num">${here.length}</b>`); head.classList.toggle('z', !here.length);
   }
@@ -886,7 +888,7 @@ function renderBooks() {
   const list = [...visible()].sort((a, b) => ORDER[a.status] - ORDER[b.status] || String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
   const rows = list.map((t) => {
     const all = t.status === 'merged' || t.status === 'done', roles = working(t);
-    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt">${esc(t.title)}</td><td>${esc(titleFor(t.app))}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.status === 'paused' ? ` <span class="sub">continues ${esc(clock(t.resumesAt))}</span>` : ''}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
+    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt">${esc(t.title)}</td><td>${esc(titleFor(t.app))}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.status === 'merging' && t.pr ? ` <span class="sub">#<a href="${esc(t.pr.url)}" target="_blank" rel="noopener noreferrer">${esc(t.pr.number)}</a></span>` : ''}${t.status === 'paused' ? ` <span class="sub">continues ${esc(clock(t.resumesAt))}</span>` : ''}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
   }).join('');
   setH($('#books'), `<h3>All tickets <span class="lab" style="margin-left:8px">${list.length}${S.app ? ` in ${esc(titleFor(S.app))}` : ' in all projects'} · needs-you first, then in progress, queued, merged, done, rejected</span></h3>${list.length ? `<table><tr><th>Ticket</th><th>Title</th><th>Project</th><th>Phase</th><th>Status</th><th class="n">Tries</th><th class="n">Updated</th><th class="n">Cost</th><th>Crew now</th></tr>${rows}</table>` : '<p style="color:var(--mute)">No tickets yet.</p>'}`);
 }
@@ -927,7 +929,7 @@ function runTotals(runs) {
 }
 function story(t, app) {
   const p = t.phases, over = t.status === 'merged' || t.status === 'done';
-  const state = (i) => (over || i < t.phase ? 'done' : i === t.phase ? (t.status === 'blocked' ? 'bad' : t.status === 'building' ? 'live' : 'next') : 'todo');
+  const state = (i) => (over || i < t.phase ? 'done' : i === t.phase ? (t.status === 'blocked' ? 'bad' : t.status === 'building' || t.status === 'merging' ? 'live' : 'next') : 'todo');
   const word = { done: 'done', live: 'in progress', bad: 'stopped here', next: 'next', todo: '' };
   const section = (i, extra, body) => {
     const skills = t.skills?.[PH[i]] ?? [];
@@ -939,7 +941,7 @@ function story(t, app) {
   if (p.Design) out.push(section(1, '', arenaStory(p.Design.arena) + (p.Design.note ? file('design', 'design.md', p.Design.note, t.phase <= 2) : q(t.phase > 1 ? 'No design note was saved for this ticket (it was built before notes were required).' : 'The builder writes its design note here before it changes any code.'))));
   if (p.Build) out.push(section(2, runTotals(p.Build.runs), p.Build.runs.map(agentCard).join('') + file('report', 'report.md', p.Build.note, false) + (p.Build.changed.length ? file('changed', `Files changed (${Math.max(0, p.Build.changed.length - 1)})`, p.Build.changed.join('\n'), false) : '') + (p.Build.runs.length === 0 && !p.Build.note ? q('Nothing built yet.') : '')));
   if (p.Test) out.push(section(3, runTotals(p.Test.runs), checks(p.Test.checklist) + file('gates', 'gates.txt', p.Test.gates, false) + file('check', 'check.txt', p.Test.check, false) + p.Test.runs.map(agentCard).join('') + file('verdict', 'verdict.md', p.Test.verdict, t.phase === 4) + (!p.Test.gates && !p.Test.verdict && p.Test.runs.length === 0 ? q("Gates, the project's check and the second agent's verdict land here.") : '')));
-  if (p.Deploy) out.push(section(4, '', (p.Deploy.merged ? `<p>Merged ${esc(when(p.Deploy.merged.at))} as <span class="tag">${esc(p.Deploy.merged.commit)}</span> ${esc(p.Deploy.merged.subject)}</p>${t.preview?.configured ? `<p>${previewLink(app, t.id, 'lnk', 'Preview the state right after this change')}</p>` : ''}` : p.Deploy.ready ? `<p>Waiting for you: merge <span class="tag">${esc(p.Deploy.branch)}</span>, send it back or reject it with the buttons at the top.</p>` : q('Not reached yet.')) + (p.Deploy.mergedBy ? q(`Merged by ${p.Deploy.mergedBy}.`) : '') + (t.publish ? q(`The orchestrator merges on this machine only. The end of a run pushes ${t.base ?? 'the base branch'} to ${t.publish} and opens the pull request. Pulling the running copy and restarting the app are still done by a person.`) : q('The orchestrator merges on this machine only. Pushing and restarting the app are done by you. GitHub Actions reruns the gates after the push.'))));
+  if (p.Deploy) out.push(section(4, '', (p.Deploy.merged ? `<p>Merged ${esc(when(p.Deploy.merged.at))} as <span class="tag">${esc(p.Deploy.merged.commit)}</span> ${esc(p.Deploy.merged.subject)}</p>${t.preview?.configured ? `<p>${previewLink(app, t.id, 'lnk', 'Preview the state right after this change')}</p>` : ''}` : t.status === 'merging' ? `<p>${prLine(t.pr)}</p>` : p.Deploy.ready ? `<p>Waiting for you: merge <span class="tag">${esc(p.Deploy.branch)}</span>, send it back or reject it with the buttons at the top.</p>` : q('Not reached yet.')) + (p.Deploy.mergedBy ? q(`Merged by ${p.Deploy.mergedBy}.`) : '') + (t.prMerge ? q('This ticket gets its own pull request. GitHub merges it when its checks pass.') : t.publish ? q(`The orchestrator merges on this machine only. The end of a run pushes ${t.base ?? 'the base branch'} to ${t.publish} and opens the pull request. Pulling the running copy and restarting the app are still done by a person.`) : q('The orchestrator merges on this machine only. Pushing and restarting the app are done by you. GitHub Actions reruns the gates after the push.'))));
   if (p.Maintain) out.push(section(5, '', p.Maintain.sensors.length ? `<ol class="tline">${p.Maintain.sensors.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : q(t.status === 'merged' ? 'No sensor has reported on this project since the merge.' : 'After the merge, the live check, the error tracker and the uptime check watch the running app.')));
   return out.join('');
 }
@@ -958,19 +960,20 @@ function renderDetail() {
     setH($('#dhead'), `<div class="meta"><b>${esc(S.sel)}</b></div><h2>${esc(d.error)}</h2>`);
     return;
   }
-  const t = d.ticket, call = Boolean(t.needsDecision), blocked = t.status === 'blocked', preview = t.preview;
+  const t = d.ticket, call = Boolean(t.needsDecision), blocked = t.status === 'blocked', merging = t.status === 'merging', preview = t.preview;
   panel.classList.toggle('calls', call);
   setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(titleFor(d.app))}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
   const verdictText = t.phases.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
-  setH($('#dverd'), !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, continues ${esc(clock(t.resumesAt))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : '') : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}</div>`);
-  setH($('#dacts'), `<button class="btn gold" data-act="merge" ${call ? '' : 'disabled title="Only a ticket that is ready to merge or blocked waits for your decision"'}>${blocked ? 'Merge anyway' : 'Merge'}</button><button class="btn" data-act="retry" ${call ? '' : 'disabled'}>Send back</button><button class="btn" data-act="reject" ${call ? '' : 'disabled'}>Reject</button><button class="btn" data-act="preview" ${call && preview?.configured ? '' : `disabled title="${call ? 'No live preview is set up for this project' : 'A preview can be started when the ticket waits for your decision'}"`}>${preview?.showing === t.id ? 'Restart preview' : 'Preview'}</button>`);
+  setH($('#dverd'), merging ? `<div class="verdict">${prLine(t.pr)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, continues ${esc(clock(t.resumesAt))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : '') : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}</div>`);
+  const shipTip = 'title="GitHub merges it when its checks pass"';
+  setH($('#dacts'), `<button class="btn gold" data-act="merge" ${call ? '' : merging ? `disabled ${shipTip}` : 'disabled title="Only a ticket that is ready to merge or blocked waits for your decision"'}>${blocked ? 'Merge anyway' : 'Merge'}</button><button class="btn" data-act="retry" ${call ? '' : merging ? `disabled ${shipTip}` : 'disabled'}>Send back</button><button class="btn" data-act="reject" ${call || merging ? '' : 'disabled'}>Reject</button><button class="btn" data-act="preview" ${call && preview?.configured ? '' : `disabled title="${call ? 'No live preview is set up for this project' : 'A preview can be started when the ticket waits for your decision'}"`}>${preview?.showing === t.id ? 'Restart preview' : 'Preview'}</button>`);
   setH($('#dchosen'), t.decision ? `You chose <b>${esc((CHOSEN[t.decision.action] ?? t.decision.action).toLowerCase())}</b> at ${esc(clock(t.decision.at))}.${t.decision.note ? ` Note: ${esc(t.decision.note)}` : ''} The orchestrator carries it out when it is not busy. You can change your mind until then.` : '');
   let prev = '';
   if (call && preview) {
     const mine = preview.showing === t.id;
     if (!preview.configured) prev = `No live preview is set up for this project. See "Previews" in mission-control/README.md, then add <span class="tag">${esc(preview.file)}</span>.`;
     else prev = [mine && preview.answering ? `<a href="${esc(preview.url)}" target="_blank" rel="noopener noreferrer">Open the preview (${esc(preview.commit)})</a>` : '', mine && !preview.answering ? `Starting ${esc(preview.commit)}, building can take a few minutes…` : '', preview.showing && !mine ? `The preview is showing ${esc(preview.showing)} now. Starting this one replaces it.` : '', preview.log && !preview.answering ? file('prevlog', 'Preview log', preview.log, false) : ''].filter(Boolean).join(' ');
-    prev += `<div style="margin-top:6px">Merging happens on this machine only, into ${esc(t.base ?? 'the base branch')}. ${t.publish ? `The end of a run pushes it to ${esc(t.publish)} and opens the pull request.` : 'Nothing is pushed.'}</div>`;
+    prev += `<div style="margin-top:6px">${t.prMerge ? 'This ticket gets its own pull request. GitHub merges it when its checks pass.' : `Merging happens on this machine only, into ${esc(t.base ?? 'the base branch')}. ${t.publish ? `The end of a run pushes it to ${esc(t.publish)} and opens the pull request.` : 'Nothing is pushed.'}`}</div>`;
   }
   setH($('#dprev'), prev);
   const now = t.status === 'building' ? nowOf({ app: d.app, id: t.id }) : undefined;
