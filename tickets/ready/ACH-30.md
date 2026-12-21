@@ -1,5 +1,7 @@
 # The run watches its waiting pull requests all the time, and says what failed
 
+Depends on: ACH-31
+
 ## Goal
 2026-12-21 was the first day tickets went through real pull requests, and three things showed. ACH-25's pull request #32 failed a check on GitHub at 13:42, one minute after the run had started ACH-27, and the run did not look at it again: waiting pull requests are looked at only when a round starts (`syncMerging` in `runOnce`, `orchestrator/lib/pipeline.mjs`), so a pull request that merges, fails or is closed while another ticket builds is noticed only when that build has ended, which can be more than an hour. What the builder is then given is the last 60 lines of `gh run view --log-failed`, which for a test run is the summary, not the failing test. And every 30-second wait for a pull request counts as one of the pauses meant for the account's usage limit.
 
