@@ -20,9 +20,26 @@ Run `sh setup/status.sh` and summarise it. The same picture, with every ticket's
 
 - Never type, generate or store a password, a login token or an API key. The person creates the Claude token, the GlitchTip token and every account, and pastes secrets into files themselves. Tell them which file.
 - Never run `sudo`. Print the exact command and let the person run it.
-- Never push, merge or deploy unless asked for that specific action.
+- Never push straight to a default branch and never merge by hand. The routes that are allowed are in the next section.
 - Check `claude auth status` shows the personal account before any headless run. A work login must not be used for this.
 - Do not edit `template/scripts/`, `template/biome.json`, `template/tsconfig.json` or `template/knip.json` to make something pass. Those are the gates.
+
+## The owner's standing rules
+
+These hold for every session that works with Achentic, on any machine. The owner set them between 2026-12-16 and 2026-12-21. The READMEs and the pages under `docs/` say how each thing is done; this says what is wanted.
+
+- All work on an app, and on this repository, goes through tickets, so it shows in mission control. File the ticket first and tell the owner its number, then build. Only the files tickets may not touch (this file, `.github/`, `.claude/`, the gate files) are changed directly, by a pull request, when the owner asked for the change.
+- Tickets that do not need each other's result build side by side, two at a time unless the owner names another number (`ACHENTIC_PARALLEL=2` in the machine's settings; left unset the orchestrator builds one at a time).
+- Every ticket ships through its own pull request, which GitHub squash-merges by itself when its checks pass (`ACHENTIC_MERGE=pr`). A verdict of PASS with minor notes merges too, with the notes in the pull request (`ACHENTIC_AUTO_MERGE=notes`).
+- Judge routine steps yourself instead of asking. A step that follows from what the owner asked for and can be undone is done first and reported afterwards. Merged, checked work is put live, and an issue that a merged pull request fixed is checked and closed, without asking. Ask only before something that cannot be undone or goes beyond the request, once, with everything in one question.
+- A run nobody watches must not stop on a question. When a command is refused or a prompt appears, say so in one line and take the route that needs no approval: add what you found to the ticket and send it back (`orchestrator.mjs retry <id> --keep --note`), and keep the run going. Do not work around the refusal and do not change permission settings. After the account's usage limit a run continues by itself; leave it running.
+- GitHub workflows: none runs on a schedule, except Dependabot's monthly update. Each check runs once per change: on the pull request, not a second time after the merge.
+- Code: strictly typed, as simple as it can be, no comments, and take something away before adding something. The gates and [docs/02-clean-code-rules.md](docs/02-clean-code-rules.md) hold the details.
+- Screens: clarity before decoration. Every screen works on a phone, a tablet and a computer, with a finger as well as a mouse. Show the owner a before and an after picture of a changed screen.
+- Alerts to the owner: only a ticket that is stuck, a change that is merged or live, and something that is down or back up. Nothing else is posted.
+- Never play sound out loud on the machine. Mute test browsers, and inspect a sound file with a tool instead of playing it.
+
+What cannot travel with this repository: sign-ins, tokens, the alert address, and each project's state under `~/.achentic/`. On a new machine they are created by following [setup/SETUP.md](setup/SETUP.md); they are never copied into a repository.
 
 ## When writing a ticket, for this repository or any project
 
