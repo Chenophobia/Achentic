@@ -754,3 +754,50 @@ control on http://..." line at all, i.e. never half-starts.
 Not proved: the Linux "wildcard bind refused while a more specific bind on the same port already exists,
 even from the same process" rule is reasoned from the CI failure message and Linux's documented bind
 semantics, not run on a Linux box here — the next `ubuntu-latest` run of PR #32's checks is the real proof.
+
+### Correction: ACH-25's throwaway `CLAUDE_CONFIG_DIR` broke every real run (ACH-31, 2026-12-21)
+
+ACH-25's "What changed" above says `portEnv` sets a throwaway `CLAUDE_CONFIG_DIR` alongside `ACHENTIC_HOME`,
+following its ticket's wording, and that this was covered by `proc.test.mjs`. What was actually seen, tried
+by hand on this machine the same day: `claude -p` with an empty `CLAUDE_CONFIG_DIR` answers "Not logged in ·
+Please run /login" and nothing else, since the real credentials, plugins, settings and the session a later
+attempt resumes all live there. No test caught it because every pipeline test here uses the stand-in agent
+in `orchestrator/test/fake-claude.mjs`, which does not care whether it can sign in. The running copy of the
+orchestrator was held on the commit before ACH-25 until ACH-31, below, removed the folder. `handle`'s
+cleanup had the same shape of problem: it reaped every process under the whole app repository, not only
+what the attempt itself had started.
+
+## Builders keep their own Claude sign-in, and the cleanup after an attempt ends only what the attempt left behind (ACH-31, 2026-12-21)
+
+What changed: `portEnv` (`orchestrator/lib/proc.mjs`) no longer sets `CLAUDE_CONFIG_DIR`; `attemptClaudeHome`
+and the folder it made are gone from `pipeline.mjs`'s `attemptConfig`. `CLAUDE_CONFIG_DIR` now reaches every
+agent process exactly as it reaches the orchestrator itself, since `portEnv` already builds the agent's
+environment from `{...process.env}`. `reapByCwd` (`proc.mjs`) gained `before` (a pid snapshot) and
+`orphansOnly` (true only if a candidate's parent is process 1, read via a new `parentOf`); the one-at-a-time
+path in `handle` (`pipeline.mjs`) now snapshots `pidsUnder(repo)` before the attempt starts and passes both
+to `endAttempt`, so cleanup there only ends a process that is new since the attempt began and has been
+orphaned, not every process whose cwd happens to be inside the shared repository. The worktree path
+(`dropTree`) is unchanged: it still ends everything under the worktree, since nothing there predates the
+ticket or belongs to anyone else.
+
+What was run: `sh scripts/gates.sh`, green. `node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs
+intake/test/*.test.mjs mission-control/test/*.test.mjs`, 329 of 329 (326 before this ticket). New tests, each
+checked to fail against the pre-change code: `proc.test.mjs` — `portEnv` carries the orchestrator's own
+`CLAUDE_CONFIG_DIR` unchanged and sets none when there is none (fails on the old code, which still
+overwrote it from a stale `attemptClaudeHome`-shaped field); `reapByCwd` with `before`/`orphansOnly` spares
+a process that predates the attempt and one with a living parent, and ends only a newly orphaned one (fails
+to import on the old code, which has neither option). `orchestrator.test.mjs` and `parallel.test.mjs`: one
+pipeline test each, one-at-a-time and worktree, where the stand-in agent writes down the
+`CLAUDE_CONFIG_DIR`, `ACHENTIC_HOME`, `ACHENTIC_MC_PORT` and `ACHENTIC_MC_HOST` it was started with; both
+fail on the old code (the agent sees the throwaway claude folder, not the value set in the test).
+
+Not proved: that a real `claude -p` keeps a usable sign-in through this change — no test here starts the
+real binary, by design (`CLAUDE.md`: "Do not start `claude` in a test"). That is proved only by the try on
+this machine on 2026-12-21 that found the original bug, and will be proved again by the first real
+orchestrator run after this ticket merges. The macOS half of the new orphan filter was exercised by hand on
+this machine using `lsof`'s `R` field for a process's parent pid, not `ps`: this build's own command sandbox
+returns `EPERM` for `ps` and `pgrep` even called directly through `execFileSync`, apparently as a deliberate
+guard against an agent listing other processes on the host, so `parentOf`'s Darwin branch was written and
+tested against `lsof` instead, matching the binary `pidsUnderDarwin` already shells out to. The Linux branch
+(`/proc/<pid>/status`'s `PPid:` field) is read, not run, here, the same caveat ACH-25 already recorded for
+`reapByCwd`'s Linux half; CI's `ubuntu-latest` runner exercises it for real every time the gates run there.

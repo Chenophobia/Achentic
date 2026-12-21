@@ -73,7 +73,16 @@ test("two tickets are built at the same moment, each in its own checkout with it
   };
   const { repo, config, state, calls } = setup(plan, undefined, { sandbox: true });
   const before = git(repo, "rev-parse", "main");
-  assert.equal(await runOnce(config, state), "2 review");
+  const savedClaudeConfigDir = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = "/orchestrators/own/claude";
+  let outcome;
+  try {
+    outcome = await runOnce(config, state);
+  } finally {
+    if (savedClaudeConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = savedClaudeConfigDir;
+  }
+  assert.equal(outcome, "2 review");
   assertHome(repo, state);
   assert.equal(git(repo, "rev-parse", "main"), before);
   assert.equal(state.tickets["T-1"].status, "review");
@@ -85,6 +94,12 @@ test("two tickets are built at the same moment, each in its own checkout with it
   assert.notEqual(builders[0].cwd, builders[1].cwd);
   assert.ok(builders.every((call) => !call.cwd.startsWith(repo)));
   assert.match(builders.find((call) => call.port === "4520").args[1], /only ports 4520 to 4529/);
+  for (const call of builders) {
+    assert.equal(call.claudeConfigDir, "/orchestrators/own/claude");
+    assert.equal(call.mcHost, "127.0.0.1");
+    assert.equal(call.mcPort, String(Number(call.port) + 1));
+    assert.match(call.achenticHome, /attempt-homes/);
+  }
   const settings = JSON.parse(readFileSync(join(config.home, "agent-settings.json"), "utf8"));
   assert.ok(settings.sandbox.filesystem.allowWrite.includes(join(repo, ".git")));
   const runs = readFileSync(join(state.dir, "runs.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
