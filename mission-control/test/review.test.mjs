@@ -46,6 +46,7 @@ before(async () => {
   writeFileSync(join(repo, "scripts/gates.sh"), "test ! -e bad\n");
   writeFileSync(join(repo, "tickets/ready/NOT-1.md"), "# Count\n");
   writeFileSync(join(repo, "tickets/ready/NOT-2.md"), "# Later\n");
+  writeFileSync(join(repo, "tickets/ready/NOT-7.md"), "# Ship\n");
   git("init", "-q", "-b", "main");
   git("config", "user.name", "t");
   git("config", "user.email", "t@localhost");
@@ -73,7 +74,7 @@ before(async () => {
   git("switch", "-q", "main");
   writeFileSync(join(dir, "repo"), repo);
   writeFileSync(join(dir, "orchestrator.json"), JSON.stringify({ base: "main", gates: "sh scripts/gates.sh" }));
-  writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: { "NOT-1": { status: "review", branch: "agent/NOT-1", verdict: "PASS+NOTES", attempts: 1 }, "NOT-3": { status: "review", branch: "agent/NOT-3", verdict: "PASS", attempts: 1 }, "NOT-5": { status: "blocked", branch: "agent/NOT-5", reason: "Branch already exists" }, "NOT-6": { status: "blocked", branch: "agent/NOT-6", reason: "Branch already exists" } }, days: {} }));
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: { "NOT-1": { status: "review", branch: "agent/NOT-1", verdict: "PASS+NOTES", attempts: 1 }, "NOT-3": { status: "review", branch: "agent/NOT-3", verdict: "PASS", attempts: 1 }, "NOT-5": { status: "blocked", branch: "agent/NOT-5", reason: "Branch already exists" }, "NOT-6": { status: "blocked", branch: "agent/NOT-6", reason: "Branch already exists" }, "NOT-7": { status: "merging", branch: "agent/NOT-7", pr: { number: 42, url: "https://github.test/me/app/pull/42" } } }, days: {} }));
   port = await freePort();
   writeFileSync(join(root, "serve.mjs"), 'import { createServer } from "node:http"; import { readFileSync } from "node:fs"; createServer((q, s) => s.end(`${process.env.PREVIEW_TICKET} ${readFileSync("feature.txt", "utf8")}`)).listen(Number(process.env.PORT), process.env.HOST);\n');
   const config = { home: join(root, "home"), claudeHome: join(root, "claude"), token: "", monitoringTtlMs: 0 };
@@ -167,6 +168,17 @@ test("a merged ticket previews the merge commit, not its raw branch", async () =
   assert.equal(await (await fetch(`http://127.0.0.1:${port}/`)).text(), "NOT-1 x");
   assert.equal((await (await post("live", "/preview/stop", {})).json()).stopped, true);
   assert.equal(await until(async () => !(await get("/tickets/NOT-1")).preview.showing), true);
+});
+
+test("a ticket waiting in its own pull request needs no decision, can still be rejected, but refuses merge and retry", async () => {
+  assert.equal((await get("/tickets/NOT-7")).needsDecision, false, "GitHub, not a person, decides a merging ticket's fate");
+  assert.equal((await get("/tickets/NOT-7")).status, "merging");
+  assert.equal((await post("held", "/tickets/NOT-7/decision", { action: "merge" })).status, 409);
+  assert.equal((await post("held", "/tickets/NOT-7/decision", { action: "retry" })).status, 409);
+  const rejected = await post("held", "/tickets/NOT-7/decision", { action: "reject", note: "Wrong approach." });
+  assert.equal(rejected.status, 202);
+  assert.deepEqual(readdirSync(join(dir, "decisions")), ["NOT-7.json"]);
+  rmSync(join(dir, "decisions"), { recursive: true });
 });
 
 test("a decision is still carried out when the calling process has its own ACHENTIC_BASE and ACHENTIC_GATES set for a different project", async () => {

@@ -115,6 +115,77 @@ test("a waiting project's tab carries the same state, a building or idle one doe
   assert.doesNotMatch(captured.node.innerHTML.split('data-app="other"')[1], /Paused/);
 });
 
+test("a merging ticket's card reads as in progress, with the pull request badge and a link to it, in the Deploy chamber", () => {
+  const { sandbox, S } = loadPage();
+  const nodes = {};
+  sandbox.document.querySelector = (selector) => (nodes[selector] ??= sandbox.document.createElement());
+  S.loaded = true;
+  S.apps = [app("demo", "demo")];
+  S.tickets = [{ app: "demo", id: "A-1", title: "Thing", status: "merging", phase: 4, pr: { number: 7, url: "https://github.test/me/app/pull/7" } }];
+  sandbox.renderChambers();
+  const html = childHtml(nodes["#chb4"]);
+  assert.match(html, /A-1/);
+  assert.match(nodes["#chb4"].children[0].className, /k-work/, "not styled as ready to merge or blocked");
+  assert.match(html, /In pull request/);
+  assert.match(html, /Pull request <a href="https:\/\/github\.test\/me\/app\/pull\/7"[^>]*target="_blank"[^>]*>#7<\/a> · waiting for GitHub's checks/);
+  assert.doesNotMatch(childHtml(nodes["#chb5"]) ?? "", /A-1/, "a merging ticket is not counted as done");
+});
+
+test("a merging ticket is never counted in needs you, even once it shows up in the ticket list", () => {
+  const { sandbox, S } = loadPage();
+  S.loaded = true;
+  S.apps = [app("demo", "demo")];
+  S.tickets = [{ app: "demo", id: "A-1", status: "merging", updatedAt: "2026-01-01T00:00:00Z" }];
+  S.watch = {};
+  assert.equal(sandbox.needs().length, 0);
+  assert.equal(sandbox.needsCountFor("demo"), 0);
+});
+
+test("a merging ticket's panel shows the pull request line and link, disables Merge and Send back with GitHub's reason, and leaves Reject enabled", () => {
+  const { sandbox, S } = loadPage();
+  const nodes = {};
+  sandbox.document.querySelector = (selector) => (nodes[selector] ??= sandbox.document.createElement());
+  const t = { id: "A-1", app: "demo", title: "Thing", status: "merging", phase: 4, phases: {}, pr: { number: 7, url: "https://github.test/me/app/pull/7" }, needsDecision: false };
+  S.sel = "demo/A-1";
+  S.detail = { key: S.sel, ticket: t, app: "demo" };
+  sandbox.renderDetail();
+  assert.match(nodes["#dverd"].innerHTML, /Pull request <a href="https:\/\/github\.test\/me\/app\/pull\/7"[^>]*>#7<\/a> · waiting for GitHub's checks/);
+  const acts = nodes["#dacts"].innerHTML;
+  assert.match(acts, /data-act="merge"[^>]*disabled[^>]*title="GitHub merges it when its checks pass"/);
+  assert.match(acts, /data-act="retry"[^>]*disabled[^>]*title="GitHub merges it when its checks pass"/);
+  assert.doesNotMatch(acts, /data-act="reject"[^>]*disabled/);
+});
+
+test("the Deploy phase story names GitHub's pull request merge for a project configured that way, not local-only merging", () => {
+  const { sandbox } = loadPage();
+  const reviewTicket = { status: "review", phase: 4, phases: { Deploy: { ready: true, branch: "agent/A-1" } }, prMerge: true, base: "main" };
+  const reviewHtml = sandbox.story(reviewTicket, "demo");
+  assert.match(reviewHtml, /gets its own pull request/);
+  assert.match(reviewHtml, /GitHub merges it when its checks pass/);
+  assert.doesNotMatch(reviewHtml, /merges on this machine only/);
+
+  const mergingTicket = { status: "merging", phase: 4, phases: { Deploy: {} }, prMerge: true, pr: { number: 7, url: "https://github.test/me/app/pull/7" } };
+  const mergingHtml = sandbox.story(mergingTicket, "demo");
+  assert.match(mergingHtml, /Pull request <a href="https:\/\/github\.test\/me\/app\/pull\/7"[^>]*>#7<\/a> · waiting for GitHub's checks/);
+
+  const localTicket = { status: "review", phase: 4, phases: { Deploy: { ready: true, branch: "agent/A-1" } }, prMerge: false, base: "main" };
+  const localHtml = sandbox.story(localTicket, "demo");
+  assert.match(localHtml, /merges on this machine only/);
+  assert.doesNotMatch(localHtml, /gets its own pull request/);
+});
+
+test("All tickets shows a merging ticket's pull request number next to its status", () => {
+  const { sandbox, S } = loadPage();
+  const nodes = {};
+  sandbox.document.querySelector = (selector) => (nodes[selector] ??= sandbox.document.createElement());
+  sandbox.document.body.classList.add("books");
+  S.apps = [app("demo", "demo")];
+  S.tickets = [{ app: "demo", id: "A-1", title: "Thing", status: "merging", phase: 4, pr: { number: 7, url: "https://github.test/me/app/pull/7" } }];
+  sandbox.renderBooks();
+  assert.match(nodes["#books"].innerHTML, /In pull request/);
+  assert.match(nodes["#books"].innerHTML, /#<a href="https:\/\/github\.test\/me\/app\/pull\/7"[^>]*>7<\/a>/);
+});
+
 test("with All chosen, every waiting project's phrase shows; with one chosen, only its own", () => {
   const { sandbox, S } = loadPage();
   S.apps = [app("alpha", "Alpha", waitingRun("daily cap", "2026-01-02T00:00:00.000Z")), app("beta", "Beta", waitingRun("account limit", "2026-01-01T01:31:00.000Z"))];

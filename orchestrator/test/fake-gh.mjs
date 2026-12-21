@@ -1,9 +1,19 @@
 #!/usr/bin/env node
+import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const dir = process.env.FAKE_GH;
 const args = process.argv.slice(2);
+const repo = process.cwd();
+
+function headSha(branch) {
+  try {
+    return execFileSync("git", ["rev-parse", branch], { cwd: repo, encoding: "utf8" }).trim();
+  } catch {
+    return undefined;
+  }
+}
 
 function log(entry) {
   appendFileSync(join(dir, "calls"), `${JSON.stringify(entry)}\n`);
@@ -77,5 +87,34 @@ if (args[0] === "api") {
   } else if (args[0] === "pr" && args[1] === "ready") {
     const number = Number(args[2]);
     savePrs(loadPrs().map((pull) => (pull.number === number ? { ...pull, isDraft: false } : pull)));
+  } else if (args[0] === "pr" && args[1] === "view") {
+    const number = Number(args[2]);
+    const pull = loadPrs().find((entry) => entry.number === number);
+    if (pull === undefined) {
+      console.error(`HTTP 404: could not find pull request #${number}`);
+      process.exit(1);
+    }
+    console.log(JSON.stringify({
+      number: pull.number,
+      state: pull.state,
+      url: pull.url,
+      headRefName: pull.headRefName,
+      headRefOid: headSha(pull.headRefName) ?? pull.headRefOid,
+      baseRefName: pull.baseRefName,
+      mergeable: pull.mergeable ?? "MERGEABLE",
+      mergeStateStatus: pull.mergeStateStatus ?? "CLEAN",
+      statusCheckRollup: pull.statusCheckRollup ?? [],
+      mergedBy: pull.mergedBy,
+    }));
+  } else if (args[0] === "pr" && args[1] === "merge") {
+    const number = Number(args[2]);
+    savePrs(loadPrs().map((pull) => (pull.number === number ? { ...pull, autoMergeRequested: args.includes("--auto") } : pull)));
+  } else if (args[0] === "pr" && args[1] === "close") {
+    const number = Number(args[2]);
+    savePrs(loadPrs().map((pull) => (pull.number === number ? { ...pull, state: "CLOSED" } : pull)));
+  } else if (args[0] === "run" && args[1] === "view") {
+    const runId = args[2];
+    const file = join(dir, "runs", `${runId}.log`);
+    console.log(existsSync(file) ? readFileSync(file, "utf8") : "");
   }
 }

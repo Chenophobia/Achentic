@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { costPerDay, listApps, repoTitle, ticketLog } from "../lib/data.mjs";
+import { costPerDay, listApps, repoTitle, ticket, ticketLog, tickets } from "../lib/data.mjs";
 import { buildDemoHome } from "./support/demo-home.mjs";
 
 function git(repo, ...args) {
@@ -161,6 +161,31 @@ test("a building ticket whose live session is missing shows the orchestrator lin
   const log = ticketLog(app, claudeHome, "A-1");
   assert.ok(log.some((step) => step.who === "orchestrator" && /started/.test(step.text)));
   assert.ok(log.some((step) => step.who === "orchestrator" && /was not found/.test(step.text)));
+});
+
+test("a ticket whose own pull request is open reads as merging, in the Deploy phase, carrying the pull request and not needing a decision", async () => {
+  const { app, claudeHome } = bareApp("mc-merging-", ({ repo, dir }) => {
+    writeFileSync(join(repo, "tickets/ready/A-2.md"), "# Two\n\n## Goal\nTwo.\n");
+    writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: { "A-2": { status: "merging", branch: "agent/A-2", pr: { number: 9, url: "https://github.test/me/app/pull/9" } } }, days: {} }));
+    writeFileSync(join(dir, "orchestrator.json"), JSON.stringify({ base: "main", merge: "pr" }));
+  });
+  const found = tickets(app).find((item) => item.id === "A-2");
+  assert.equal(found.status, "merging");
+  assert.equal(found.phase, 4);
+  assert.deepEqual(found.pr, { number: 9, url: "https://github.test/me/app/pull/9" });
+
+  const detail = await ticket(app, claudeHome, "A-2");
+  assert.equal(detail.needsDecision, false, "GitHub, not a person, decides a merging ticket's fate");
+  assert.equal(detail.prMerge, true);
+});
+
+test("without the pr setting, a ticket detail reads prMerge as false", async () => {
+  const { app, claudeHome } = bareApp("mc-local-merge-", ({ dir }) => {
+    writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: {}, days: {} }));
+    writeFileSync(join(dir, "orchestrator.json"), JSON.stringify({ base: "main" }));
+  });
+  const detail = await ticket(app, claudeHome, "A-1");
+  assert.equal(detail.prMerge, false);
 });
 
 test("the after cursor returns only strictly newer steps, and the log is capped at the newest 200", () => {

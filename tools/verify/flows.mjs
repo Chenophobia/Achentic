@@ -1,7 +1,8 @@
 // The flows mission control's browser check drives. Each is an async
 // function of a ctx the runner in drive.mjs builds per (flow, width):
 //   { cdp, width, appUrl, log, screenshot(label), mutateHome(fn), setRun({waiting, appendLog, lock}), appendLiveStep(text),
-//     setupPreview() -> { port } (writes the project's preview.json), listTargets() (every open tab/target), closeTarget(id) }
+//     setupPreview() -> { port } (writes the project's preview.json), listTargets() (every open tab/target), closeTarget(id),
+//     setRemoteName(name) (points learn-japanese's git remote at <name>, so its displayed title becomes <name> on the next load) }
 // Flows assert through the pure expect helper so a failure reads as "expected X,
 // found Y". They drive the real UI (clicks, keydowns) and read back DOM/computed
 // state; the only internal names they touch (S.loaded, ticketsLoaded,
@@ -205,7 +206,27 @@ async function tabs({ cdp, appUrl, screenshot }) {
   await screenshot("fallback-all");
 }
 
-async function done({ cdp, screenshot }) {
+async function doneNameGeometry(cdp, name) {
+  return cdp.evalExpr(`(() => {
+    const group = [...document.querySelectorAll('#chb5 .dgroup')].find((g) => g.querySelector('.dnm')?.textContent.trim() === ${JSON.stringify(name)});
+    if (!group) return null;
+    const dnm = group.querySelector('.dnm');
+    const dfig = group.querySelector('.dfig');
+    const chamber = document.getElementById('chb5');
+    const dnmRect = dnm.getBoundingClientRect();
+    const dfigRect = dfig.getBoundingClientRect();
+    const chamberRect = chamber.getBoundingClientRect();
+    return {
+      name: dnm.textContent.trim(),
+      title: dnm.getAttribute('title'),
+      dfigText: dfig.textContent.trim(),
+      dfigVisible: dfigRect.width > 0 && dfigRect.height > 0,
+      overflowsChamber: dnmRect.right > chamberRect.right + 1 || dfigRect.right > chamberRect.right + 1 || chamber.scrollWidth > chamber.clientWidth + 1,
+    };
+  })()`);
+}
+
+async function done({ cdp, width, appUrl, setRemoteName, screenshot }) {
   await waitLoaded(cdp);
   await waitFor(() => cdp.evalExpr("document.querySelectorAll('#chb5 .dgroup').length >= 1"), {
     timeoutMs: 8000,
@@ -226,6 +247,50 @@ async function done({ cdp, screenshot }) {
   expect("every Done group names its project", true, info.named);
   expectThat('a "+N earlier" control', info.more >= 1, `found ${info.more} "+N earlier" controls`);
   await screenshot("done");
+
+  const full = await doneNameGeometry(cdp, "Learn-Japanese-Anki");
+  expectThat("the Learn-Japanese-Anki group is in the Done chamber", !!full, "no .dgroup named Learn-Japanese-Anki was found");
+  expect("the group heading shows the whole project name, not cut short", "Learn-Japanese-Anki", full.name);
+  expect("the name's tooltip carries the whole name", "Learn-Japanese-Anki", full.title);
+  expectThat("its finished count and cost stay visible", full.dfigVisible && /finished/.test(full.dfigText), `dfig=${JSON.stringify(full.dfigText)} visible=${full.dfigVisible}`);
+  expectThat("the heading pushes nothing out of the chamber", !full.overflowsChamber, JSON.stringify(full));
+  await screenshot("name-full");
+
+  if (width !== 390) {
+    await cdp.evalExpr("document.querySelector('#chb5 .tl.bar[data-key]').click()");
+    await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+      timeoutMs: 6000,
+      label: "a ticket panel opening from the Done chamber",
+    });
+    const withPanel = await doneNameGeometry(cdp, "Learn-Japanese-Anki");
+    expectThat("the Learn-Japanese-Anki group is still found with the ticket panel open", !!withPanel, "no .dgroup named Learn-Japanese-Anki was found with the panel open");
+    expect("the name stays whole with the ticket panel open", "Learn-Japanese-Anki", withPanel.name);
+    expectThat("its finished count and cost stay visible with the panel open", withPanel.dfigVisible, JSON.stringify(withPanel));
+    expectThat("the heading still pushes nothing out of the chamber with the panel open", !withPanel.overflowsChamber, JSON.stringify(withPanel));
+    await screenshot("name-full-detail");
+    await cdp.evalExpr("document.getElementById('dx').click()");
+    await waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "the ticket panel closing" });
+  }
+
+  const longName = "A".repeat(40);
+  setRemoteName(longName);
+  await cdp.navigate("about:blank");
+  await cdp.navigate(`${appUrl}/`);
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr("document.querySelectorAll('#chb5 .dgroup').length >= 1"), {
+    timeoutMs: 8000,
+    label: "the Done chamber rendering its groups after the project is renamed",
+  });
+  const longGeo = await doneNameGeometry(cdp, longName);
+  expectThat(`a group named with ${longName.length} characters and no space is in the Done chamber`, !!longGeo, `no .dgroup named ${longName} was found`);
+  expect("the whole long name is kept in the DOM rather than cut to an ellipsis string", longName, longGeo.name);
+  expect("the long name's tooltip carries the whole name", longName, longGeo.title);
+  expectThat(
+    "a name too long for even its own line wraps or clips inside the chamber, pushing nothing out",
+    !longGeo.overflowsChamber,
+    JSON.stringify(longGeo),
+  );
+  await screenshot("name-overlong");
 
   const moreApp = await cdp.evalExpr("document.querySelector('#chb5 .morebars')?.dataset.moreApp ?? null");
   await cdp.evalExpr("document.querySelector('#chb5 .morebars').click()");

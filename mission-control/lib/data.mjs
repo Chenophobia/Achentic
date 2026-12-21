@@ -134,7 +134,7 @@ function phaseOf(app, id, status, said) {
   if (status === "waiting" || status === "queued") return 0;
   if (status === "merged" || status === "done") return 5;
   if (status === "rejected") return 0;
-  if (status === "review") return 4;
+  if (status === "review" || status === "merging") return 4;
   if (status === "building") return STAGE_PHASE[stageOf(said)] ?? (saved(app, id, "2-design/design.md") ? 2 : 1);
   const sinceStart = said.slice(said.findLastIndex((line) => /started/.test(line.text)) + 1);
   if (sinceStart.some((line) => /branch checks stopped/.test(line.text))) return 2;
@@ -144,6 +144,7 @@ function phaseOf(app, id, status, said) {
 function statusOf(app, id, entry, place, running) {
   if (running.includes(id)) return "building";
   if (isJudged(app.repo, id)) return "merged";
+  if (entry?.status === "merging") return "merging";
   if (entry?.status === "rejected" || place === "rejected") return "rejected";
   if (entry?.status === "review") return "review";
   if (entry?.status === "blocked") return "blocked";
@@ -241,6 +242,7 @@ export function tickets(app, claudeHome) {
       reason: entry?.reason?.split("\n")[0],
       resumesAt: entry?.notBefore,
       branch: entry?.branch,
+      pr: entry?.pr,
       attempts: Math.max(0, ...mine.map((run) => run.attempt ?? 0)),
       cost: mine.reduce((total, run) => total + (run.costUsd ?? 0), 0),
       updatedAt: said.at(-1)?.at ?? entry?.updatedAt,
@@ -300,12 +302,14 @@ export async function ticket(app, claudeHome, id) {
   const gates = saved(app, id, "4-test/gates.txt") || read(join(app.dir, "logs", `${id}-gates.txt`));
   const check = saved(app, id, "4-test/check.txt") || saved(app, id, "4-test/browser.txt") || read(join(app.dir, "logs", `${id}-check.txt`)) || read(join(app.dir, "logs", `${id}-browser.txt`));
   const arena = arenaOf(app, id, runs);
+  const orchestratorConfig = json(join(app.dir, "orchestrator.json"), {});
   return {
     ...summary,
     crew: crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building"),
     reason: full?.reason,
-    base: json(join(app.dir, "orchestrator.json"), {}).base,
-    publish: publishBranch(json(join(app.dir, "orchestrator.json"), {})),
+    base: orchestratorConfig.base,
+    publish: publishBranch(orchestratorConfig),
+    prMerge: orchestratorConfig.merge === "pr",
     needsDecision: summary.status === "review" || summary.status === "blocked",
     preview: summary.status === "review" || summary.status === "blocked" || merged !== undefined ? await previewFor(app, id) : undefined,
     timeline: mentions(lines, id).map((line) => ({ at: line.at, text: line.text.replace(/^.*?: /, "") })),
