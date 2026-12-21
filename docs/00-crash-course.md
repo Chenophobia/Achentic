@@ -32,7 +32,7 @@ Six phases — Plan, Design, Build, Test, Deploy, Maintain — and how tickets a
 | Uptime check | `sensors/uptime-kuma/` | Every minute: is it up? Are the jobs still running? Alerts only | Built, setup is yours |
 | Error collection | `sensors/glitchtip/`, `sensors/errors.mjs` | Hourly: any new error in the live app? Files a ticket per error | Built, ran end to end once |
 | Mission control | `mission-control/` | One page for all projects: running now, every ticket's stations and history with agents, skills and helper agents; a form to file tickets | Built, tested, seen on real history |
-| Intake + progress | `intake/`, `orchestrator/lib/notify.mjs` | A GitHub issue becomes a ticket; every step is posted to Discord | Built, tested against fakes |
+| Intake + alerts | `intake/`, `orchestrator/alerts.mjs` | A GitHub issue becomes a ticket; the one watcher posts to Discord only on a block, a merge or an app going down or back up | Built, tested against fakes |
 | CI | `.github/workflows/ci.yml` | Runs the gates on GitHub once per pull request | Running |
 | Agent user | `setup/agent-user/` | A separate macOS account that owns nothing valuable | Scripts written, not run |
 
@@ -60,14 +60,14 @@ Six phases — Plan, Design, Build, Test, Deploy, Maintain — and how tickets a
                  └──── VERIFIER claude -p, Opus, fresh process ◄── uses tokens
                                │ PASS: verdict file committed on the branch
                                ▼
- YOU ◄── Discord: every step ── branch agent/MA-1 is ready ── you merge, you push
+ YOU ◄── branch agent/MA-1 is ready to merge, you push
                                │
                                ▼
                         GITHUB ACTIONS runs the gates again     no tokens
 
 
  LIVE APP ◄── every hour ── LIVE CHECK ── broken twice ──► tickets/ready/ (back to the top)
- LIVE APP ◄── every minute ─ UPTIME KUMA ── down ──► Discord alert only, never a ticket
+ LIVE APP ◄── every minute ─ UPTIME KUMA ── down ──► orchestrator/alerts.mjs ── Discord, once
  ORCHESTRATOR and LIVE CHECK ── ping after each run ──► UPTIME KUMA (silence = alert)
 ```
 
@@ -174,7 +174,7 @@ Full steps: [setup/agent-user/README.md](../setup/agent-user/README.md), [sensor
 | 5 | Schedule the orchestrator, every 30 minutes | `sudo sh setup/agent-user/install-daemon.sh agent orchestrator /Users/agent/work/my-app` |
 | 6 | Schedule the live check, every hour | `sudo sh setup/agent-user/install-daemon.sh agent sensor /Users/agent/work/my-app https://my-app.example.com` |
 | 7 | Start the uptime check, then set it up in its web page | `docker compose -f sensors/uptime-kuma/compose.yml up -d` |
-| 8 | Issues in, progress out: create a Discord webhook, add `ACHENTIC_DISCORD_WEBHOOK_URL` and `ACHENTIC_GITHUB_REPO` to `~/.achentic/env` | [intake/README.md](../intake/README.md) |
+| 8 | Issues in: add `ACHENTIC_GITHUB_REPO` to `~/.achentic/env`. Alerts out: create a Discord webhook, add `ACHENTIC_DISCORD_WEBHOOK_URL`, run `orchestrator/alerts.mjs` | [intake/README.md](../intake/README.md), [orchestrator/README.md](../orchestrator/README.md#alerts-to-discord) |
 | 9 | On GitHub: protect `main`, require the `gates` check | |
 
 Steps 5 and 6 each print the command that starts the job. Nothing starts by itself.

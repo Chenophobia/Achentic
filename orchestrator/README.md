@@ -41,7 +41,7 @@ A ticket is `tickets/ready/<ID>.md`, where the id is the project's initials and 
 7. Runs the verifier in a new process with a different model. It cannot edit; if the repository changed while it ran, the verdict is void.
 8. On PASS or PASS+NOTES: saves the ticket, the gate output, the check output and the verdict under `docs/work/<ID>/`, commits them on the branch, marks the ticket `review`. Once the branch is merged, the verdict file on the base branch is what keeps the ticket out of the queue.
 9. On a failed check, gate, verify or verdict: resumes the builder's session with the finding and tries again, three attempts in total.
-10. Returns to the base branch, stashing anything left behind, and notifies.
+10. Returns to the base branch, stashing anything left behind, and logs what happened. Nothing here posts anywhere; see "Alerts to Discord" for what does.
 
 It never pushes or deploys. It merges only when you decide so in mission control, or when `ACHENTIC_AUTO_MERGE=1` and the verdict is a plain PASS, or when `ACHENTIC_AUTO_MERGE=notes` and the verdict is PASS or PASS+NOTES. A ticket never reaches the base branch without the verifier's verdict unless you merge it yourself. With `ACHENTIC_MERGE=pr` that merge is a pull request instead; see "Shipping each ticket through its own pull request".
 
@@ -201,7 +201,6 @@ Environment variables, all optional.
 | `ACHENTIC_ARENA_MAX_USD` | `3` | Cap for each research, critique and routing run. The judge uses `ACHENTIC_VERDICT_MAX_USD` |
 | `ACHENTIC_ARENA_MINUTES` | `15` | Timeout for each research, critique and routing run |
 | `ACHENTIC_GATES_MINUTES` | `10` | Gates and check timeout |
-| `ACHENTIC_DISCORD_WEBHOOK_URL` | unset | Every step is posted to this Discord channel. Unset means log only. See [intake/README.md](../intake/README.md) |
 | `ACHENTIC_AUTO_MERGE` | unset | `1` merges a plain PASS into the base branch on this machine, after gates on the base; PASS+NOTES and blocked tickets wait for you. `notes` merges PASS+NOTES too; the notes stay in the ticket's `4-test/verdict.md` |
 | `ACHENTIC_PAUSE_MINUTES` | 30 | Fallback wait after the builder hits the account's usage limit, used only when the limit message names no time, or one more than six hours off. Otherwise the ticket continues one minute past the time the message names, in the zone it names or the machine's own |
 | `ACHENTIC_MAX_PAUSES` | 12 | How many such waits, and how many day-rollovers past the daily cap, `run --all` sits through before it gives up |
@@ -214,6 +213,48 @@ Environment variables, all optional.
 The orchestrator does not restrict how pstack works. pstack may hand parts of a ticket to subagents on larger models, or build competing versions and pick one (its arena). `--model sonnet` sets the lead agent only. Do not run `/pstack:setup-pstack` with a reduced budget unless you want to cut usage.
 
 What that means for usage: a simple ticket has cost $3 to $4 API-equivalent, and the one ticket where pstack ran its arena cost $15 and took 28 minutes. The caps above are set to let that through and stop only a runaway. The daily ticket cap is the brake that protects the weekly limit.
+
+## Alerts to Discord
+
+Nothing above posts anywhere; it only logs. One long-running watcher, `orchestrator/alerts.mjs`, is the only thing in this repository that posts to Discord, and it posts three kinds of message, each in the same shape: an icon and a bold headline, the project and when, a quoted reason for Blocked and Down, and a small line of links.
+
+```
+⛔ **Blocked · ACH-26** Discord gets a message only when something is down
+Achentic · since <t:1797847200:t> · attempt 3 of 3
+> Gates failed: 3 mission-control tests failing
+-# [Open in mission control](https://example/#Achentic)
+```
+```
+✅ **Merged · Learn-Japanese-Anki #8** into main
+LJA-19 Talk tab: typed conversation partner
+-# [Pull request](https://github.com/me/app/pull/8) · [Mission control](https://example/#Learn-Japanese-Anki)
+```
+```
+🔴 **Down · Learn Japanese (public)** not answering
+Learn-Japanese-Anki · since <t:1797847200:t>
+> 502 Bad Gateway
+-# [Status page](http://127.0.0.1:3011/status/notes)
+```
+```
+🟢 **Back up · Learn Japanese (public)**
+Learn-Japanese-Anki · down for 14 min
+```
+
+- **Blocked**: a ticket whose status has stayed `blocked` with the same reason for ten minutes (`ACHENTIC_ALERT_BLOCK_GRACE`, seconds). A block that clears within that time, or repeats with the exact reason already posted, is never posted again; the same ticket blocked again later for a different reason posts again.
+- **Merged**: a pull request merged into a watched repository's default branch on GitHub, when its head branch is `agent/<ID>` or its title names ticket ids. Checked every five minutes.
+- **Down and Back up**: a project's Uptime Kuma status page (`uptime.url`/`uptime.statusPage` in `~/.achentic/<app>/monitoring.json`), checked every minute, two failed heartbeats in a row; and the shared alert files the two sensors below write and clear (`~/.achentic/alerts/<key>.txt`), present for two checks in a row.
+
+Run it with `node orchestrator/alerts.mjs` (long-running; stop it with Ctrl-C) or `--once` for a single pass, the same way mission control runs long-lived. Settings:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ACHENTIC_DISCORD_WEBHOOK_URL` | unset | Where the three kinds of message are posted. Unset means every message that would post is written to the log instead |
+| `ACHENTIC_MC_PUBLIC_URL` | unset | Mission control's public address, used for the masked links. Unset drops that link rather than breaking it |
+| `ACHENTIC_NOTIFY_REPOS` | unset | Extra repository paths to watch for merges, colon-separated, besides every `~/.achentic/<app>/repo`. Two clones of the same GitHub repository are asked about merges once |
+| `ACHENTIC_ALERT_BLOCK_GRACE` | `600` | Seconds a ticket must stay blocked with the same reason before it is posted |
+| `ACHENTIC_NOTIFY_SEEN` | `~/.achentic/alerts.seen.json` | What has already been posted, so a restart posts nothing twice. On its very first run, with no such file, the watcher takes the current state of everything as the starting point and posts nothing |
+
+The webhook URL is a secret: anyone who has it can post to the channel. Create it once in your Discord server's channel settings → Integrations → Webhooks, and paste it into the agent's `~/.achentic/env` as `ACHENTIC_DISCORD_WEBHOOK_URL=…`. Messages are sent with mentions and link previews switched off.
 
 ## State
 

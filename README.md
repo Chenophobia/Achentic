@@ -41,7 +41,7 @@ Deploying on the Mac mini from start to finish: [Deploy on Mac mini.pptx](Deploy
 | [docs/08-phases.md](docs/08-phases.md) | The six phases, what each saves, where pstack sits in each, how tickets are named |
 | [orchestrator/](orchestrator) | The script that runs the loop: one ticket per run, retries, verdict, launchd installer, tests |
 | [mission-control/](mission-control) | One page for all projects: what runs now, every ticket's stations and full history (agents, skills, helper agents, cost), and a form to file tickets |
-| [intake/](intake) | GitHub issues in, Discord progress out: create work and follow it from anywhere |
+| [intake/](intake) | GitHub issues in: create work from anywhere. `orchestrator/alerts.mjs` is the Discord output, posting only on a block, a merge or an app going down or back up |
 | [sensors/](sensors) | Scripts that watch a deployed app and file tickets. First one: the scheduled live check |
 | [tickets/](tickets) | This repository's own tickets. Achentic is a project of its own orchestrator, built in a second clone: [setup/SETUP.md](setup/SETUP.md), "Achentic as a project" |
 | [scripts/gates.sh](scripts/gates.sh) | The gates for this repository itself: no comments, every test |
