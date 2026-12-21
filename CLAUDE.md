@@ -26,14 +26,14 @@ Run `sh setup/status.sh` and summarise it. The same picture, with every ticket's
 
 ## When writing a ticket, for this repository or any project
 
-Fewer, bigger tickets. The owner set this rule on 2026-12-21, after three days had produced 32 tickets here and 26 in one app, many of them work that belonged together.
+Fewer, bigger tickets, grouped by result. The owner set this rule on 2026-12-21, after three days had produced 32 tickets here and 26 in one app, many of them work that belonged together.
 
-- One ticket is one goal: something the owner would name as one thing, with everything it needs (the behaviour, the look, the tests, the docs). Do not cut a goal into tickets by file, by layer or by step.
-- Connected work is one ticket: work on the same screen or the same part of the machinery for the same reason, or work that makes no sense without the other. A `Depends on:` between two tickets nobody has started is a sign they are one ticket.
-- A follow-up joins the open ticket. A fix, a missing test or a small addition for a ticket that is not merged goes into that ticket. While it waits, add it to the ticket's text: `tickets/ready/<id>.md` on the base branch of the clone the tickets are built in, committed, with the working tree clean, or the inbox's own way of adding where [orchestrator/README.md](orchestrator/README.md) describes one. Once it has started, send it back with a note (`orchestrator.mjs retry <id> --keep --note`). It gets a ticket of its own only when the first one is merged.
-- Small fixes share a ticket. Small unconnected fixes that wait at the same time go into one ticket named for what they are.
-- Split only for a reason you can name, and name it in the ticket: it could not be built and checked in one go, or one half must be live before the other can be judged.
-- Before filing, read what is waiting (`node orchestrator/orchestrator.mjs status --repo <project>`) and add to a waiting ticket when the work belongs there. Say the number of the ticket the work went into, not a new one.
+- The test: would the owner describe both pieces of work as the same result, in one sentence? If yes, they are one ticket, even across several screens ("the app works on iPhone and iPad" is one ticket, every screen included). If no, they are separate tickets that build side by side.
+- Never group by what happens to be waiting, by which files are touched, or by who asked when. Unrelated work is not added to a waiting ticket to save a number.
+- A follow-up joins its own ticket while that is open. A fix, a missing test or a small addition to a result that is not merged yet goes into that ticket: while it waits, add it to the ticket's text (`tickets/ready/<id>.md` on the base branch of the clone the tickets are built in, committed, with the working tree clean, or the inbox's own way of adding where [orchestrator/README.md](orchestrator/README.md) describes one); once it has started, send it back with a note (`orchestrator.mjs retry <id> --keep --note`). It gets a ticket of its own only when the first one is merged.
+- `Depends on:` only when a ticket really needs the other one's result. Two tickets nobody has started that have the same result and depend on each other are one ticket.
+- Split one goal only when it is too big to build and check in one go, and say so in the ticket.
+- Before filing, read what is waiting, apply the test, and tell the owner the number the work went into.
 
 ## Working on this repository itself
 
