@@ -31,10 +31,12 @@ export async function findFreePort() {
   });
 }
 
-export async function startServer({ port, home, claudeHome, repoRoot }) {
+export async function startServer({ port, home, claudeHome, repoRoot, buildFile }) {
   const env = { ...process.env, ACHENTIC_HOME: home, CLAUDE_CONFIG_DIR: claudeHome, ACHENTIC_MC_PORT: String(port), ACHENTIC_MC_HOST: "127.0.0.1" };
   env.ACHENTIC_MC_TOKEN = "";
   delete env.ACHENTIC_GLITCHTIP_TOKEN;
+  if (buildFile) env.ACHENTIC_MC_BUILD_FILE = buildFile;
+  else delete env.ACHENTIC_MC_BUILD_FILE;
   const proc = spawn(process.execPath, ["mission-control/server.mjs"], {
     cwd: repoRoot,
     env,

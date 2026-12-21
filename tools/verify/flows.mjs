@@ -2,7 +2,8 @@
 // function of a ctx the runner in drive.mjs builds per (flow, width):
 //   { cdp, width, appUrl, log, screenshot(label), mutateHome(fn), setRun({waiting, appendLog, lock}), appendLiveStep(text),
 //     setupPreview() -> { port } (writes the project's preview.json), listTargets() (every open tab/target), closeTarget(id),
-//     setRemoteName(name) (points learn-japanese's git remote at <name>, so its displayed title becomes <name> on the next load) }
+//     setRemoteName(name) (points learn-japanese's git remote at <name>, so its displayed title becomes <name> on the next load),
+//     setBuild(value) (writes the server's build-override file so /api/workforce reports a new build hash, with no restart) }
 // Flows assert through the pure expect helper so a failure reads as "expected X,
 // found Y". They drive the real UI (clicks, keydowns) and read back DOM/computed
 // state; the only internal names they touch (S.loaded, ticketsLoaded,
@@ -833,6 +834,98 @@ async function preview({ cdp, setupPreview, listTargets, closeTarget, screenshot
   await closeTarget(opened.id);
 }
 
+async function openLja2({ cdp }) {
+  await waitLoaded(cdp);
+  await cdp.evalExpr('document.querySelector(\'#tabsin .tab[data-app="learn-japanese"]\').click()');
+  await waitFor(() => cdp.evalExpr("S.app === 'learn-japanese'"), { timeoutMs: 6000, label: "choosing the learn-japanese tab" });
+  await waitFor(() => cdp.evalExpr('!!document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\')'), {
+    timeoutMs: 8000,
+    label: "LJA-2's card rendering",
+  });
+  await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\').click()');
+  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+    timeoutMs: 6000,
+    label: "the ticket panel opening",
+  });
+}
+
+async function waitForBuild(cdp, hash, timeoutMs, label) {
+  await waitFor(
+    async () => {
+      try {
+        return await cdp.evalExpr(`S.build && S.build.hash === ${JSON.stringify(hash)}`);
+      } catch {
+        return false;
+      }
+    },
+    { timeoutMs, label },
+  );
+}
+
+async function reload({ cdp, setBuild, screenshot }) {
+  await openLja2({ cdp });
+  const before = await cdp.evalExpr("({ app: S.app, sel: S.sel, hash: location.hash })");
+  await screenshot("before");
+
+  await setBuild("verify-reload-build");
+  await waitForBuild(cdp, "verify-reload-build", 16000, "the page reloading onto the new build within about two polls");
+
+  const after = await cdp.evalExpr("({ app: S.app, sel: S.sel, hash: location.hash, hasDetail: document.body.classList.contains('has-detail') })");
+  expect("the same project is chosen after the reload", before.app, after.app);
+  expect("the same ticket panel is open after the reload", before.sel, after.sel);
+  expect("the address keeps the project hash after the reload", before.hash, after.hash);
+  expect("the ticket panel is open after the reload", true, after.hasDetail);
+  await screenshot("after");
+
+  const cacheControl = await cdp.evalExpr("fetch('/').then((r) => r.headers.get('cache-control'))");
+  expect("the page is still served with cache-control: no-store after the reload", "no-store", cacheControl);
+}
+
+async function reloadGuard({ cdp, setBuild, screenshot }) {
+  await openLja2({ cdp });
+  await cdp.evalExpr(
+    "(() => { const n = document.getElementById('dnote'); n.value = 'not sent yet'; n.dispatchEvent(new Event('input', { bubbles: true })); })()",
+  );
+  const before = await cdp.evalExpr("({ app: S.app, sel: S.sel })");
+
+  await setBuild("verify-guard-build");
+  await waitFor(() => cdp.evalExpr("document.getElementById('updatebar').classList.contains('on')"), {
+    timeoutMs: 12000,
+    label: "the update bar appearing once the build changes",
+  });
+  await screenshot("bar-shown");
+
+  const geo = await cdp.evalExpr(`(() => {
+    const bar = document.getElementById('updatebar').getBoundingClientRect();
+    const acts = document.getElementById('acts').getBoundingClientRect();
+    return { barTop: Math.round(bar.top), actsBottom: Math.round(acts.bottom) };
+  })()`);
+  expectThat("the update bar sits below the top bar's buttons, not over them", geo.barTop >= geo.actsBottom, JSON.stringify(geo));
+
+  await sleep(11000);
+  const stillThere = await cdp.evalExpr(
+    "({ app: S.app, sel: S.sel, hasDetail: document.body.classList.contains('has-detail'), noteValue: document.getElementById('dnote').value })",
+  );
+  expect("the project stays the same while the note field holds unsent text", before.app, stillThere.app);
+  expect("the ticket panel stays open while the note field holds unsent text", before.sel, stillThere.sel);
+  expectThat("the ticket panel is still open while the note field holds unsent text", stillThere.hasDetail, JSON.stringify(stillThere));
+  expect("the note's text survives because no reload happened", "not sent yet", stillThere.noteValue);
+
+  await cdp.evalExpr(
+    "(() => { const n = document.getElementById('dnote'); n.value = ''; n.dispatchEvent(new Event('input', { bubbles: true })); })()",
+  );
+  await waitForBuild(cdp, "verify-guard-build", 12000, "the page reloading once the note is cleared");
+
+  const after = await cdp.evalExpr(
+    "({ app: S.app, sel: S.sel, hasDetail: document.body.classList.contains('has-detail'), barOn: document.getElementById('updatebar').classList.contains('on') })",
+  );
+  expect("the same project after the deferred reload", before.app, after.app);
+  expect("the same ticket panel after the deferred reload", before.sel, after.sel);
+  expect("the ticket panel is open after the deferred reload", true, after.hasDetail);
+  expect("the update bar is gone once the new build has landed", false, after.barOn);
+  await screenshot("after-cleared");
+}
+
 export const FLOWS = {
   loading,
   "needs-you": needsYou,
@@ -845,6 +938,8 @@ export const FLOWS = {
   "run-state": runState,
   "live-log": liveLog,
   preview,
+  reload,
+  "reload-guard": reloadGuard,
 };
 
 export const WIDTHS = [1440, 1100, 390];

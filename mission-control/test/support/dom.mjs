@@ -76,7 +76,18 @@ function fakeDate(now) {
   };
 }
 
+function fakeStorage() {
+  const store = new Map();
+  return {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key),
+    clear: () => store.clear(),
+  };
+}
+
 export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}) {
+  const reloads = [];
   const sandbox = {
     document: {
       body: fakeNode(),
@@ -87,8 +98,9 @@ export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}
       querySelector: () => fakeNode(),
       addEventListener() {},
     },
-    window: { addEventListener() {}, devicePixelRatio: 1 },
-    location: { hash, search, replace() {} },
+    window: { addEventListener() {}, devicePixelRatio: 1, confirm: () => true },
+    location: { hash, search, replace() {}, reload: () => reloads.push(Date.now()) },
+    sessionStorage: fakeStorage(),
     matchMedia: () => ({ matches: false }),
     ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
     fetch: () => Promise.reject(new Error("no network in test")),
@@ -104,7 +116,7 @@ export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(`${inlineScript}\nglobalThis.__S = S;`, sandbox);
-  return { sandbox, S: sandbox.__S };
+  return { sandbox, S: sandbox.__S, reloads };
 }
 
 export async function settle() {
