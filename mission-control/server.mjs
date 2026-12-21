@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { execFile, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -202,6 +202,49 @@ export function createMissionControl(config) {
   });
 }
 
+function wildcardHost(host) {
+  return host === "0.0.0.0" || host === "::" || host === "";
+}
+
+function holderOf(port) {
+  try {
+    const out = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN"], { encoding: "utf8" }).trim().split("\n");
+    const line = out[1];
+    if (line === undefined) return "another process";
+    const [name, pid] = line.trim().split(/\s+/);
+    return `${name} (pid ${pid})`;
+  } catch {
+    return "another process";
+  }
+}
+
+export function claimLoopback(server, host, port) {
+  if (!wildcardHost(host)) return Promise.resolve(undefined);
+  const handler = server.listeners("request")[0];
+  const loopback = createServer(handler);
+  return new Promise((resolve, reject) => {
+    loopback.once("error", reject);
+    loopback.listen(port, "127.0.0.1", () => resolve(loopback.unref()));
+  });
+}
+
+async function listenGuarded(server, host, port, onReady) {
+  try {
+    await claimLoopback(server, host, port);
+  } catch (error) {
+    if (error.code !== "EADDRINUSE") throw error;
+    console.error(`mission control: 127.0.0.1:${port} is already taken by ${holderOf(port)}`);
+    process.exitCode = 1;
+    return;
+  }
+  server.once("error", (error) => {
+    if (error.code !== "EADDRINUSE") throw error;
+    console.error(`mission control: ${host}:${port} is already taken by ${holderOf(port)}`);
+    process.exitCode = 1;
+  });
+  server.listen(port, host, onReady);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = process.env;
   const config = {
@@ -214,5 +257,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   };
   const host = env.ACHENTIC_MC_HOST ?? "127.0.0.1";
   const port = Number(env.ACHENTIC_MC_PORT ?? 4400);
-  createMissionControl(config).listen(port, host, () => console.log(`mission control on http://${host}:${port}  (projects from ${config.home})`));
+  await listenGuarded(createMissionControl(config), host, port, () => console.log(`mission control on http://${host}:${port}  (projects from ${config.home})`));
 }

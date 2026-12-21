@@ -84,8 +84,8 @@ function sharedNote(config) {
   const last = config.port + config.portBlock - 1;
   return `\n\n${[
     "Other tickets are being worked on in other checkouts on this machine at the same time.",
-    `For any server you start use only ports ${config.port} to ${last}; PORT is already set to ${config.port}.`,
-    "Never stop a process you did not start, and never free a port by killing whatever holds it.",
+    `For any server you start use only ports ${config.port} to ${last}; PORT is already set to ${config.port}. Never use port 4400, mission control's own.`,
+    "Stop everything you start, and never free a port by killing whatever holds it.",
     "This checkout is a git worktree: stay in it, and do not add, remove or switch worktrees.",
   ].join(" ")}`;
 }

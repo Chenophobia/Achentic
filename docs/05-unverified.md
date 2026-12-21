@@ -675,3 +675,52 @@ exists to add — has never driven a real page; the orchestrator's run of `drive
 real check, read `.verify-evidence/orchestrator-check.txt` for it. Whether the 390px fix actually avoids
 overlap in a rendered browser (as opposed to the flow's own `getBoundingClientRect` assertions once that run
 happens) rests on the same unrun check.
+
+## Nothing a ticket's build can take over the live mission control or outlive the build (ACH-25, 2026-12-21)
+
+Why: on 2026-12-21 the builder of ACH-24 started `node mission-control/server.mjs` by hand in its worktree to
+look at the page. With no settings it took `127.0.0.1:4400`, the live mission control's port, and read the
+live `~/.achentic`. The live one listens on `0.0.0.0:4400`; a process that binds the wildcard address and one
+that binds the specific loopback address at the same port can both succeed, and the OS then routes loopback
+traffic to the more specific bind — so every request over loopback went to the builder's copy for 35 minutes,
+and it answered `400 ENOENT` once the worktree was removed from under it. The process had detached and
+survived the end of the build.
+
+What changed: `orchestrator/lib/proc.mjs`'s `portEnv` now also sets `ACHENTIC_MC_PORT`, `ACHENTIC_MC_HOST`
+and (when the config carries them) a throwaway `ACHENTIC_HOME`/`CLAUDE_CONFIG_DIR`, so every process a run
+starts for a ticket — builder, documentation writer, verifier, gates, the check — gets them, whether the
+ticket builds alone or alongside others. `pipeline.mjs`'s new `attemptConfig` makes the port block and the
+two throwaway directories (under `$ACHENTIC_HOME/<app>/attempt-homes/<ticket-id>/`); `endAttempt` reaps
+stray processes and removes them, called from `dropTree` (worktree builds) and from `handle`'s `finally`
+(the single-ticket path, which previously had no port or isolation at all). `proc.mjs`'s new `reapByCwd`
+finds every process whose cwd is under a directory — `lsof -a -d cwd +D <dir> -Fpc` on macOS, `/proc/*/cwd`
+on Linux — and SIGTERMs it, then SIGKILLs whatever is still there five seconds later, one log line per
+process. `mission-control/server.mjs` now binds `127.0.0.1` on its own port itself, before the wildcard
+bind, whenever `ACHENTIC_MC_HOST` is `0.0.0.0` or `::`, so a second copy's loopback bind gets "address in
+use" instead of shadowing it; if the loopback address is already taken when it starts, it prints which
+process holds it and exits without binding the wildcard address either. The builder's and verifier's shared
+prompt text now says "never use port 4400, mission control's own" alongside the port range it already named.
+
+What was run: `sh scripts/gates.sh`, green. `node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs
+intake/test/*.test.mjs mission-control/test/*.test.mjs`, 313 of 313 (306 before this ticket). New
+`orchestrator/test/proc.test.mjs`:
+`portEnv` carries the new variables and never 4400 (fails on the old `portEnv`, which exports none of them);
+a real `node mission-control/server.mjs`, started with that env while the test process's own
+`ACHENTIC_HOME` pointed at a fixture home holding one real project, answers on its assigned port with an
+empty `/api/overview`, not 4400 and not the fixture's project; `reapByCwd` ends a detached, session-less
+child process whose cwd is inside a temporary directory and leaves an identical one outside it running
+(confirmed on this sandbox's Darwin; the `/proc`-based Linux branch is read, not run, here — CI's
+`ubuntu-latest` runner exercises it for real every time the gates run there). New
+`mission-control/test/loopback-guard.test.mjs`: starting on `0.0.0.0` makes a second explicit
+`127.0.0.1`-only bind at the same port fail while the first still answers over loopback; a loopback address
+already held when starting on `0.0.0.0` rejects before the main server ever reaches `listening`; a
+non-wildcard host claims nothing. The existing `orchestrator/test/parallel.test.mjs` and
+`orchestrator/test/orchestrator.test.mjs` suites, which drive the worktree and single-ticket paths
+end-to-end against a fake builder, were re-read against the new port/home/reap behaviour and still pass
+unchanged, including the one that pins the exact ports and cwds builders see.
+
+Not proved: the Linux half of `reapByCwd`, as above — reasoned from `/proc` being the standard way, and
+exercised by CI, not by hand here. Whether `lsof`'s exit code 1 for "nothing matched" (checked by hand once)
+holds across lsof versions on a machine other than this one. That a real, unsandboxed orchestrator run would
+actually have stopped the ACH-24 incident end to end — this is a unit-level and one-process-level proof that
+the pieces work, not a second live mission control stood up on the Mac mini to watch it fail to take over.

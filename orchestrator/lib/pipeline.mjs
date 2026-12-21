@@ -8,7 +8,7 @@ import { document, documented } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
-import { git, portEnv, run, tail } from "./proc.mjs";
+import { git, portEnv, reapByCwd, run, tail } from "./proc.mjs";
 import { merging, syncMerging } from "./ship.mjs";
 import { arenaOf, commitTicket, dependsOn, forecastIds, isJudged, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -316,6 +316,7 @@ async function settle(config, state, job, result) {
 async function handle(config, state, id) {
   const job = jobFor(config, id);
   if (await taken(config, state, job)) return "blocked";
+  const local = attemptConfig(config, state, job, 0);
   const before = earlier(state, id);
   if (before === undefined) {
     state.countStart();
@@ -325,8 +326,9 @@ async function handle(config, state, id) {
   }
   await notify(config, state, `${job.label}: ${before === undefined ? "started" : "continued"}`, `Project ${basename(config.repo)}, branch ${job.branch}`);
   try {
-    return await settle(config, state, job, await work(config, state, job, before));
+    return await settle(config, state, job, await work(local, state, job, before));
   } finally {
+    await endAttempt(state, local, id);
     leaveBranch(config, id);
   }
 }
@@ -341,6 +343,23 @@ async function land(config, state, id, result) {
   return landed.ok ? "merged" : "blocked";
 }
 
+function attemptConfig(config, state, job, slot) {
+  const portBase = config.portBase ?? 4510;
+  const portBlock = config.portBlock ?? 10;
+  const dir = join(state.dir, "attempt-homes", job.id);
+  rmSync(dir, { recursive: true, force: true });
+  const attemptHome = join(dir, "home");
+  const attemptClaudeHome = join(dir, "claude");
+  mkdirSync(attemptHome, { recursive: true });
+  mkdirSync(attemptClaudeHome, { recursive: true });
+  return { ...config, port: portBase + slot * portBlock, attemptHome, attemptClaudeHome };
+}
+
+async function endAttempt(state, local, id) {
+  await reapByCwd(local.tree ?? local.repo, (line) => state.log(line));
+  rmSync(join(state.dir, "attempt-homes", id), { recursive: true, force: true });
+}
+
 function treeFor(config, state, job, slot) {
   const tree = join(state.dir, "worktrees", job.id);
   rmSync(tree, { recursive: true, force: true });
@@ -348,7 +367,7 @@ function treeFor(config, state, job, slot) {
   if (earlier(state, job.id) === undefined) git(config.repo, "worktree", "add", "-q", "-b", job.branch, tree, config.base);
   else git(config.repo, "worktree", "add", "-q", tree, job.branch);
   const shared = git(config.repo, "rev-parse", "--path-format=absolute", "--git-common-dir");
-  return { ...config, repo: tree, tree, port: config.portBase + slot * config.portBlock, writable: [shared] };
+  return { ...attemptConfig(config, state, job, slot), repo: tree, tree, writable: [shared] };
 }
 
 async function treeOrBlock(config, state, job, slot) {
@@ -362,7 +381,8 @@ async function treeOrBlock(config, state, job, slot) {
   }
 }
 
-function dropTree(config, local, id) {
+async function dropTree(config, state, local, id) {
+  await endAttempt(state, local, id);
   try {
     if (git(local.tree, "status", "--porcelain") !== "") {
       git(local.tree, "stash", "push", "--include-untracked", "-m", `orchestrator ${id}`);
@@ -430,10 +450,10 @@ async function landFromTree(config, state, { job, local, result }) {
     const autoMerging = result.kind === "pass" && autoMerges(config, result);
     const final = autoMerging ? await catchUp(local, state, job, result) : result;
     const status = await settle(local, state, job, final);
-    dropTree(config, local, job.id);
+    await dropTree(config, state, local, job.id);
     return await land(config, state, job.id, status);
   } catch (error) {
-    dropTree(config, local, job.id);
+    await dropTree(config, state, local, job.id);
     state.setTicket(job.id, { status: "blocked", branch: job.branch, reason: `The orchestrator failed on this ticket: ${error.message}` });
     await notify(config, state, `${job.label}: blocked`, error.message);
     return "blocked";
