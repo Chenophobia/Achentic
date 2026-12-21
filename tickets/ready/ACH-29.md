@@ -6,7 +6,7 @@ In one sentence: Mission control now fills an iPad's screen, and everything on i
 Version: minor
 
 ## Goal
-Mission control must work and look right on an iPad, upright and sideways, and with a finger at every size. ACH-27 did the phone layout and ACH-28 made a ticket open in a pop-up. This ticket covers every size between a phone and a wide screen, and what a touch screen needs anywhere. It holds what were two tickets, the touch one and the tablet one, because they are one goal. The faults under Known were found on the live page on 2026-12-21.
+Mission control must work and look right on an iPad, upright and sideways, and with a finger at every size. ACH-27 did the phone layout and ACH-28 made a ticket open in a pop-up. This ticket covers every size between a phone and a wide screen, and what a touch screen needs anywhere. It is the second half of one result, mission control works on iPhone and iPad, and is a ticket apart from ACH-27 only because the whole was too big to build and check in one go: the phone half alone took five tries. The faults under Known were found on the live page on 2026-12-21.
 
 ## The design, decided
 - From 601px wide (and more than 500px high) up to 1250px the page is the wall as on a wide screen: six chambers side by side, the top bar, the tabs, the money strip. No shaft here; a tablet is wide enough for the chambers.
