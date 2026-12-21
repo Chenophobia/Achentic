@@ -99,9 +99,9 @@ a{color:var(--gold2)}
 .morebars{flex:none;text-align:left;font-size:11px;color:var(--gold2);padding:2px 0}
 .dgroups{flex:none;display:flex;flex-direction:column;gap:16px}
 .dgroup{flex:none;display:flex;flex-direction:column;gap:6px}
-.dhead{display:flex;align-items:baseline;gap:8px;min-width:0}
-.dnm{font-size:13px;font-weight:600;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
-.dfig{flex:none;font-size:11px;color:var(--dim);white-space:nowrap}
+.dhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-width:0}
+.dnm{font-size:13px;font-weight:600;color:var(--mute);overflow-wrap:anywhere;min-width:0;flex:1}
+.dfig{flex:none;margin-left:auto;font-size:11px;color:var(--dim);white-space:nowrap}
 .dfig b{color:var(--mute);font-weight:600}
 .tl{flex:none;cursor:pointer;background:rgba(27,23,17,.92);border:1px solid transparent;border-radius:7px;padding:9px 10px 8px;font-size:13px;line-height:1.3;overflow:hidden;transition:opacity .3s,border-color .2s,background .2s;text-align:left}
 .tl .h{display:flex;align-items:center;gap:6px;height:22px}
@@ -709,7 +709,7 @@ function renderChambers() {
       return `<div class="tl bar${S.sel === key || S.hover === key ? ' sel' : ''}${dimKeys && !dimKeys.has(key) ? ' dim' : ''}" role="button" tabindex="0" data-key="${esc(key)}"><b>${esc(label(t))}</b></div>`;
     }).join('');
     const more = g.extra ? `<button class="morebars" data-more-app="${esc(g.app)}">+${g.extra} earlier</button>` : '';
-    const html = `<div class="dhead"><span class="dnm">${esc(titleFor(g.app))}</span><span class="dfig" title="${esc(TOTAL_TIP)}"><b class="num">${g.count}</b> finished · <b class="num">${usd(cost)}</b></span></div><div class="barsg">${bars}</div>${more}`;
+    const html = `<div class="dhead"><span class="dnm" title="${esc(titleFor(g.app))}">${esc(titleFor(g.app))}</span><span class="dfig" title="${esc(TOTAL_TIP)}"><b class="num">${g.count}</b> finished · <b class="num">${usd(cost)}</b></span></div><div class="barsg">${bars}</div>${more}`;
     return { k: g.app, cls: 'dgroup', html };
   }));
   const empty = $('#empty');

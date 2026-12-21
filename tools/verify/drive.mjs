@@ -13,6 +13,7 @@
 // orchestrator/lib/checklist.mjs parses; a summary line follows. Exit is 0 only
 // when every result passed.
 
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, rm, readFile, writeFile, appendFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -102,6 +103,11 @@ async function runOne(slug, width) {
         const state = JSON.parse(await readFile(file, "utf8"));
         await fn(state);
         await writeFile(file, JSON.stringify(state));
+      },
+      setRemoteName: (name) => {
+        execFileSync("git", ["remote", "set-url", "origin", `git@github.com:demo/${name}.git`], {
+          cwd: join(root, "work/learn-japanese"),
+        });
       },
       setRun: async ({ waiting, appendLog, lock } = {}) => {
         const dir = join(home, "learn-japanese");
