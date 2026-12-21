@@ -14,8 +14,8 @@ function blocked(state, id, entry, reason) {
   return { ok: false, text: reason };
 }
 
-function sentBack(state, id, entry, finding) {
-  state.setTicket(id, { ...entry, status: "resume", finding, reason: "Sent back to the builder on the same branch" });
+function sentBack(state, id, entry, finding, reason = "Sent back to the builder on the same branch") {
+  state.setTicket(id, { ...entry, status: "resume", finding, reason });
 }
 
 function behindBase(config, branch) {
@@ -190,7 +190,8 @@ async function reconcile(config, state, id) {
   }
   const failed = (pull.statusCheckRollup ?? []).filter((check) => check.conclusion === "FAILURE");
   if (failed.length > 0) {
-    sentBack(state, id, entry, `Pull request #${number}'s checks failed:\n\n${await failureDetail(config, failed)}`);
+    const names = failed.map((check) => check.name).join(", ");
+    sentBack(state, id, entry, `Pull request #${number}'s checks failed:\n\n${await failureDetail(config, failed)}`, `Pull request #${number}'s checks failed: ${names}`);
     return { down: false, stop: false };
   }
   if (pull.mergeStateStatus === "DIRTY" || pull.mergeable === "CONFLICTING") {
