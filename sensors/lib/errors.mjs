@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import { notify } from "../../orchestrator/lib/notify.mjs";
+import { clearAlert, writeAlert } from "../../orchestrator/lib/alertfiles.mjs";
 import { git } from "../../orchestrator/lib/proc.mjs";
 import { commitTicket, fenced, isJudged, nextId, openMemory, today } from "./tickets.mjs";
 
@@ -105,7 +106,7 @@ async function fileNew(config, state, memory, issues, name) {
   let filed = 0;
   for (const issue of fresh) {
     if ((memory.data.days[today()] ?? 0) >= config.dailyCap) {
-      await notify(config, state, `${name}: live errors waiting, ticket cap reached`, `${fresh.length - filed} not filed today`);
+      writeAlert(state, `${name}-errors`, "live errors waiting, ticket cap reached", `${fresh.length - filed} not filed today`);
       return filed > 0 ? "ticket" : "capped";
     }
     await fileOne(config, state, memory, issue, name);
@@ -122,9 +123,10 @@ export async function collect(config, state) {
     await closeFixed(config, state, memory);
     const issues = await unresolved(config);
     memory.data.down = false;
+    clearAlert(state, `${name}-errors`);
     return await fileNew(config, state, memory, issues, name);
   } catch (error) {
-    if (!memory.data.down) await notify(config, state, `${name}: error tracker not answering`, error.message);
+    if (!memory.data.down) writeAlert(state, `${name}-errors`, "error tracker not answering", error.message);
     memory.data.down = true;
     return "down";
   } finally {
