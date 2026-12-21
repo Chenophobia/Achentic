@@ -21,7 +21,7 @@ Nothing dead found; the `cardItem()` fix narrows an existing conditional, no par
 
 ## How I proved it
 
-- `sh scripts/gates.sh` — exit 0, 305/305 (304 before).
+- `sh scripts/gates.sh` — exit 0, 306/306 (305 before this bug-fix round added one more).
 - TDD on the real fix: wrote the test, confirmed it failed against the unfixed `cardItem()` (`git stash`,
   rerun, pop), then passed with the fix.
 - Read every other done-check item against the code and ACH-22's own unit tests (already covering the
@@ -43,8 +43,35 @@ plain `.includes()` checks on the All-tickets row — simpler, no escaping risk.
   sandbox would not let a later tool call signal it. I left the other, unrelated process on that port (pid
   35875) untouched. **Please stop pid 2008 by hand.**
 
+## Bug fix round (orchestrator's `drive.mjs all` rejected the above)
+
+Two failures: `done-1100` ("the heading still pushes nothing out of the chamber with the panel open") and
+`merging-390` ("expected the card stays inside the viewport, found card right edge 738 vs viewport 390").
+
+- **`merging-390` was my test's bug, not the page's.** At ≤820px the page deliberately renders `#cols` at a
+  fixed 900px and scrolls it horizontally (`index.html`'s own `@media` rule) — checking a chamber card against
+  the 390px viewport was never going to hold, by design. Fixed the flow to check the card against its own
+  chamber's box instead (`#chb4`'s `getBoundingClientRect()`), the same way the existing `done` flow already
+  checks a Done group's heading against its chamber, not the viewport.
+- **`done-1100` traced to a real, if unrelated-looking, gap.** I read through `.chb`'s CSS (`position:absolute`,
+  independent per chamber, `html,body{overflow:hidden}` so no page scrollbar can ever appear) and `--cx`/`--det`
+  (both fixed by viewport width, not by content) to rule out any way *my* fixture change — one more card in the
+  Deploy chamber — could move Learn-Japanese-Anki's heading in the Done chamber; it can't, those boxes don't
+  interact. What's real: at 1100px with the panel open, the Done chamber is only ~100px wide, and `.dfig`
+  (`flex:none;white-space:nowrap`, "7 finished · $65.60") never shrank or compacted the way every other tight
+  spot on this page already does (`cardItem()`'s `.m`, the sixth chamber's own `.vl` line) — it was always a
+  latent gap, just not one any prior fixture state happened to tip over. Gave `.dfig` the same two-step
+  compacting (`doneFigure()`, a new named function so it's directly unit-testable): drop the cost at `G.narrow`,
+  drop the word too at `G.micro`.
+
+What I could not do: verify either fix rendered correctly, same sandbox limit as before. The `merging-390` fix
+is a geometry-math change I'm confident reads correctly; the `done-1100` fix is a best-reasoned CSS change from
+static analysis, not from watching the chamber actually stop overflowing.
+
 ## Playbook
 
-Followed **feature** under `/pstack:poteto-mode`: **Subtract Before You Add** (reused `.tm`, no new CSS),
-**Test Behavior, Not Implementation** (test asserts rendered HTML), **Prove It Works** (red before the fix,
-green after, via `git stash`).
+Followed **feature** then **Bug fix** (per the orchestrator's rejection) under `/pstack:poteto-mode`:
+**Subtract Before You Add** (reused `.tm`; extracted `doneFigure` as the one new function, no parallel path),
+**Test Behavior, Not Implementation** (tests assert rendered HTML/returned strings), **Attack the Premise**
+(traced the done-1100 failure through the actual CSS before changing anything, rather than guessing), **Prove
+It Works** (both new tests confirmed red before their fix and green after, via `git stash`).

@@ -678,6 +678,11 @@ function cardItem(t, dimKeys) {
 const MAX_BARS = 12;
 const GROUP_BARS = 4;
 const TOTAL_TIP = 'What these runs would cost at list prices, as Claude reports it.';
+function doneFigure(count, cost) {
+  if (G.micro) return `<b class="num">${count}</b>`;
+  if (G.narrow) return `<b class="num">${count}</b> finished`;
+  return `<b class="num">${count}</b> finished · <b class="num">${usd(cost)}</b>`;
+}
 function doneGroups(list, cap) {
   const byApp = new Map();
   for (const t of list) {
@@ -715,7 +720,7 @@ function renderChambers() {
       return `<div class="tl bar${S.sel === key || S.hover === key ? ' sel' : ''}${dimKeys && !dimKeys.has(key) ? ' dim' : ''}" role="button" tabindex="0" data-key="${esc(key)}"><b>${esc(label(t))}</b></div>`;
     }).join('');
     const more = g.extra ? `<button class="morebars" data-more-app="${esc(g.app)}">+${g.extra} earlier</button>` : '';
-    const html = `<div class="dhead"><span class="dnm" title="${esc(titleFor(g.app))}">${esc(titleFor(g.app))}</span><span class="dfig" title="${esc(TOTAL_TIP)}"><b class="num">${g.count}</b> finished · <b class="num">${usd(cost)}</b></span></div><div class="barsg">${bars}</div>${more}`;
+    const html = `<div class="dhead"><span class="dnm" title="${esc(titleFor(g.app))}">${esc(titleFor(g.app))}</span><span class="dfig" title="${esc(TOTAL_TIP)}">${doneFigure(g.count, cost)}</span></div><div class="barsg">${bars}</div>${more}`;
     return { k: g.app, cls: 'dgroup', html };
   }));
   const empty = $('#empty');

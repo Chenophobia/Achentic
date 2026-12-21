@@ -486,7 +486,7 @@ async function runState({ cdp, width, setRun, screenshot }) {
 const MERGING_KEY = "achentic-tools/AT-4";
 const MERGING_PR_URL = "https://github.com/demo/achentic-tools/pull/42";
 
-async function merging({ cdp, width, screenshot }) {
+async function merging({ cdp, screenshot }) {
   await waitLoaded(cdp);
   await waitFor(() => cdp.evalExpr(`!!document.querySelector('.tl.card[data-key="${MERGING_KEY}"]')`), {
     timeoutMs: 8000,
@@ -496,16 +496,25 @@ async function merging({ cdp, width, screenshot }) {
   // done-check 1: the card sits in the Deploy chamber (#chb4) with the "In
   // pull request" badge and the full pull-request line, whose number links to
   // the pull request's address and opens in a new tab.
+  // The Deploy chamber sits inside #cols, which at a mobile width is a fixed,
+  // wider-than-the-viewport canvas meant to be scrolled horizontally (see
+  // index.html's own @media(max-width:820px) rule), so "inside the viewport"
+  // is the wrong test at 390px; check the card against its own chamber's box
+  // instead, the same way doneNameGeometry checks a Done group's heading.
   const card = await cdp.evalExpr(`(() => {
     const el = document.querySelector('.tl.card[data-key="${MERGING_KEY}"]');
     const link = el.querySelector('.m a');
+    const cardRect = el.getBoundingClientRect();
+    const chamberRect = document.getElementById('chb4').getBoundingClientRect();
     return {
       inDeploy: !!document.querySelector('#chb4 .tl.card[data-key="${MERGING_KEY}"]'),
       badge: (el.querySelector('.tg.wait')?.textContent || '').trim(),
       lineText: (el.querySelector('.m')?.textContent || '').trim(),
       linkHref: link?.getAttribute('href') || null,
       linkTarget: link?.getAttribute('target') || null,
-      cardRight: Math.round(el.getBoundingClientRect().right),
+      overflowsChamber: cardRect.right > chamberRect.right + 1,
+      cardRight: Math.round(cardRect.right),
+      chamberRight: Math.round(chamberRect.right),
     };
   })()`);
   expect("the merging ticket's card sits in the Deploy chamber", true, card.inDeploy);
@@ -513,7 +522,11 @@ async function merging({ cdp, width, screenshot }) {
   expect("the card's line reads the pull request line", "Pull request #42 · waiting for GitHub's checks", card.lineText);
   expect("the pull request number links to the pull request's address", MERGING_PR_URL, card.linkHref);
   expect("the pull request link opens in a new tab", "_blank", card.linkTarget);
-  expectThat("the card stays inside the viewport", card.cardRight <= width + 1, `card right edge ${card.cardRight} vs viewport ${width}`);
+  expectThat(
+    "the card's pull-request line stays inside its own chamber, not just the viewport",
+    !card.overflowsChamber,
+    `card right edge ${card.cardRight} vs chamber right edge ${card.chamberRight}`,
+  );
   await screenshot("card");
 
   // done-check 2: not counted in Needs you.
