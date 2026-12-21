@@ -392,6 +392,40 @@ test("alert files: one pass is quiet, two post Down once, removing the file post
   assert.equal(hub.posts[1].content, "🟢 **Back up · notes**\nnotes · down for 5 min");
 });
 
+test("alert files: a Back up that fails to post is retried on the next pass, not dropped", async () => {
+  const base = root("alerts-files-retry-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  plainApp(home, "notes", { tickets: {} });
+  const alerts = join(home, "alerts");
+  mkdirSync(alerts, { recursive: true });
+  const file = join(alerts, "notes-live-check.txt");
+  const seenFile = join(base, "seen.json");
+  const c = clock("2026-12-14T10:00:00.000Z");
+  const { config } = baseConfig(home, seenFile, c);
+
+  await runOnce(config);
+  writeFileSync(file, "live check failing, ticket cap reached\nnote appearing in the DOM not met");
+  await runOnce(config);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 1, "present for two passes posts Down");
+
+  c.t = new Date("2026-12-14T10:05:00.000Z");
+  rmSync(file);
+  hub.status = 500;
+  await runOnce(config);
+  assert.equal(hub.posts.length, 1, "the Back up failed to post and is not counted");
+
+  hub.status = 204;
+  c.t = new Date("2026-12-14T10:06:00.000Z");
+  await runOnce(config);
+  assert.equal(hub.posts.length, 2, "the next pass retries it and it arrives once");
+  assert.equal(hub.posts[1].content, "🟢 **Back up · notes**\nnotes · down for 6 min");
+
+  await runOnce(config);
+  assert.equal(hub.posts.length, 2, "and never a second time");
+});
+
 test("alert files: a file that never spans two passes posts nothing", async () => {
   const base = root("alerts-files-flap-");
   const home = join(base, "home");

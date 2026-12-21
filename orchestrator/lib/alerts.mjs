@@ -390,12 +390,15 @@ async function checkAlertFiles(apps, seen, now, baseline, config, send) {
   for (const key of Object.keys(seen.alertFiles)) {
     if (present.has(key)) continue;
     const entry = seen.alertFiles[key];
-    if (!baseline && entry.posted) {
-      const app = matchApp(apps, key);
-      const subject = app ? repoTitle(app.repo, app.name) : key;
-      await send(backUpMessage({ subject, project: subject, downSince: entry.downSince, now: now() }));
+    if (baseline || !entry.posted) {
+      delete seen.alertFiles[key];
+      continue;
     }
-    delete seen.alertFiles[key];
+    const app = matchApp(apps, key);
+    const subject = app ? repoTitle(app.repo, app.name) : key;
+    if (await send(backUpMessage({ subject, project: subject, downSince: entry.downSince, now: now() }))) {
+      delete seen.alertFiles[key];
+    }
   }
 }
 
