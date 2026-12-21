@@ -1,6 +1,9 @@
 # Mission control with a finger and on an iPad: nothing needs a mouse, and the wall fills the screen at every size
 
 Depends on: ACH-28
+Short name: Touch and iPad
+In one sentence: Mission control now fills an iPad's screen, and everything on it works with a finger.
+Version: minor
 
 ## Goal
 Mission control must work and look right on an iPad, upright and sideways, and with a finger at every size. ACH-27 did the phone layout and ACH-28 made a ticket open in a pop-up. This ticket covers every size between a phone and a wide screen, and what a touch screen needs anywhere. It holds what were two tickets, the touch one and the tablet one, because they are one goal. The faults under Known were found on the live page on 2026-12-21.

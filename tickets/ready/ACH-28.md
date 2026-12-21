@@ -1,6 +1,9 @@
 # A ticket opens in a large pop-up with one Preview button that works once it is finished; Merge, Send back and Reject go; Needs you opens the right thing
 
 Depends on: ACH-27
+Short name: Ticket pop-up
+In one sentence: A ticket now opens in a large pop-up with one Preview button once it is finished, and Merge, Send back and Reject are gone.
+Version: major
 
 ## Goal
 Yao on 2026-12-21, about opening a ticket in mission control and acting on it: the Preview button cannot be clicked on a finished ticket; Merge, Send back and Reject are never used because everything merges by itself, so they go; an item in Needs you opens the wrong ticket; and a ticket should open in a large pop-up in the middle of the screen instead of the drawer on the right, with room to see clearly what is being done. All of it is one ticket because it is one screen. The faults under Known were reproduced on the live page that day.

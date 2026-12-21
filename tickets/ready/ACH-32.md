@@ -1,5 +1,9 @@
 # Fewer, bigger tickets: one ticket per goal, a follow-up joins a waiting ticket instead of getting a new number (with the two Discord alert fixes that were waiting)
 
+Short name: Bigger tickets
+In one sentence: Tickets are now grouped by goal, a follow-up can join a waiting ticket, and Discord alerts are cards.
+Version: minor
+
 ## Goal
 Yao on 2026-12-21: 32 Achentic tickets and 26 for the Japanese app in three days are too many, and many of them belong together. From now on one ticket holds one whole goal, connected work goes into one ticket, and a follow-up fix or a missing test joins a ticket that is still open instead of getting a new number. This ticket writes that rule where tickets get written, gives the inbox a way to add to a waiting ticket, and, as the rule itself asks, carries the small Discord alert fixes that were waiting as a ticket of their own.
 
