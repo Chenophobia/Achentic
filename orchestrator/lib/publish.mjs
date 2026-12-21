@@ -1,30 +1,11 @@
 import { queue } from "./pipeline.mjs";
-import { git, run, tail } from "./proc.mjs";
+import { defaultBranchOf, gh, levelBase, quietGit as quiet } from "./gh.mjs";
+import { git, tail } from "./proc.mjs";
 import { ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
-const GH_TIMEOUT_MS = 60_000;
 const VERDICT_FILE = /^docs\/work\/([^/]+)\/4-test\/verdict\.md$/;
 const START = "<!-- achentic:tickets -->";
 const END = "<!-- /achentic:tickets -->";
-
-function quiet(repo, ...args) {
-  try {
-    return git(repo, ...args);
-  } catch {
-    return undefined;
-  }
-}
-
-async function gh(config, args) {
-  const outcome = await run(config.ghBin ?? "gh", args, { cwd: config.repo, timeoutMs: GH_TIMEOUT_MS });
-  if (outcome.code === 0 && !outcome.timedOut) return outcome.stdout;
-  throw new Error(`gh ${args.join(" ")} ${outcome.timedOut ? "timed out" : `exited ${outcome.code}`}: ${tail(outcome.stderr || outcome.stdout, 3)}`);
-}
-
-function defaultBranchOf(config) {
-  const out = quiet(config.repo, "ls-remote", "--symref", "origin", "HEAD");
-  return out?.match(/^ref:\s*refs\/heads\/(\S+)/m)?.[1];
-}
 
 async function findPull(config, branch, state) {
   const list = JSON.parse(await gh(config, ["pr", "list", "--head", branch, "--state", state, "--json", "number,state,isDraft,title,body,url"]));
@@ -162,13 +143,11 @@ async function doSync(config, state) {
     if (quiet(config.repo, "rev-parse", `origin/${config.publish}`) === since) {
       quiet(config.repo, "push", "origin", "--delete", config.publish);
     }
-    try {
-      if (since === undefined) git(config.repo, "reset", "--hard", `origin/${defaultBranch}`);
-      else git(config.repo, "rebase", "--rebase-merges", "--onto", `origin/${defaultBranch}`, since, config.base);
-      state.setPublished({ branch: config.publish, sha: git(config.repo, "rev-parse", config.base) });
+    const sha = levelBase(config, defaultBranch, since);
+    if (sha !== undefined) {
+      state.setPublished({ branch: config.publish, sha });
       state.log(`publish: ${config.base} caught up with ${defaultBranch} after ${config.publish} was merged`);
-    } catch {
-      quiet(config.repo, "rebase", "--abort");
+    } else {
       state.log(`publish: could not bring ${config.base} back in line with ${defaultBranch} after the merge; left ${config.base} as it was`);
     }
     return;

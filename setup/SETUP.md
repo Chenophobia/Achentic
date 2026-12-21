@@ -70,6 +70,8 @@ The folder must be named `Achentic`: that name is the project in mission control
 
 Add `ACHENTIC_PUBLISH=achentic-tickets` to put merged tickets on GitHub by itself: each run pushes the clone's `master` to that branch and keeps a pull request into the default branch open or ready, and brings `master` back up to date once that pull request is merged. Still needed from you: pulling the running checkout and restarting mission control after the merge, same as for any other project.
 
+Add `ACHENTIC_MERGE=pr` instead to have every would-be merge go through the ticket's own pull request, with GitHub asked to auto-merge it, rather than merging on the machine; see [orchestrator/README.md](../orchestrator/README.md#shipping-each-ticket-through-its-own-pull-request). The GitHub repository needs "Allow auto-merge" turned on, and a ruleset or branch protection on the default branch with required status checks, since without required checks GitHub merges a pull request as soon as it opens. Still needed from you: pulling the running checkout and restarting mission control once a ticket's pull request merges.
+
 ## Where to look
 
 | Question | Command or file |

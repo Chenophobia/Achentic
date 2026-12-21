@@ -2,7 +2,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checklist, checklistItems, markdown, marker } from "./checklist.mjs";
+import { gh as ghCli } from "./gh.mjs";
 import { run, tail } from "./proc.mjs";
+import { merging } from "./ship.mjs";
 import { ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
 const GH_TIMEOUT_MS = 60_000;
@@ -59,7 +61,31 @@ async function post(config, state, pull, comments, id) {
   return old ? "updated" : "posted";
 }
 
+async function pullFor(config, number) {
+  const info = JSON.parse(await ghCli(config, ["pr", "view", String(number), "--json", "number,url,headRefName,headRefOid"]));
+  const htmlUrl = JSON.parse(await ghCli(config, ["repo", "view", "--json", "url"])).url;
+  return { number: info.number, head: { sha: info.headRefOid, ref: info.headRefName }, base: { repo: { html_url: htmlUrl } } };
+}
+
+export async function postOwnPulls(config, state) {
+  const ids = merging(state);
+  if (ids.length === 0) return "no ticket is merging";
+  const said = [];
+  for (const id of ids) {
+    try {
+      const pull = await pullFor(config, state.tickets[id].pr.number);
+      const comments = await existing(config, pull.number);
+      const outcome = await post(config, state, pull, comments, id);
+      said.push(`${id} pull request #${pull.number}: ${outcome}`);
+    } catch (error) {
+      said.push(`${id}: ${error.message}`);
+    }
+  }
+  return said.join("; ");
+}
+
 export async function postChecklists(config, state) {
+  if (config.merge === "pr") return postOwnPulls(config, state);
   const [pull] = JSON.parse(await gh(config, `repos/{owner}/{repo}/pulls?state=open&head={owner}:${config.publish ?? config.base}`));
   if (pull === undefined) return `no open pull request for ${config.base}`;
   if (git(config.repo, "cat-file", "-t", pull.head.sha) !== "commit") return `pull request #${pull.number} is at a commit this machine does not have`;

@@ -63,3 +63,33 @@ done-checks and the typing/comments/subtract/lean/notes checks PASS).
 Proved by rereading the corrected sentence against the actual diff
 (`git diff ec8f6c5~1 ec8f6c5 -- orchestrator/test/publish.test.mjs`): it
 adds `handMerge`, not `squashMerge`.
+
+## Round 2: merge with master
+
+While this ticket was out for verification, ACH-19 and ACH-21 merged into
+`master`. ACH-21 moved `quiet`/`gh`/`defaultBranchOf` out of `publish.mjs`
+into a new `orchestrator/lib/gh.mjs`, and extracted the reset-or-rebase
+catch-up into a shared `levelBase(config, defaultBranch, since)` used by
+both `publish.mjs` and a new `ship.mjs`. Ran `git merge master` (no
+rebase): git auto-merged everything except one hunk in `doSync`'s
+merged-PR branch, where this ticket's guarded reset/rebase and master's
+`levelBase` call collided. Resolved by keeping this ticket's guard (the
+file-equality check before touching `base`, and the sha-matched deletion
+check) ahead of a call to `levelBase`, and moving the `--rebase-merges`
+flag into `levelBase` itself in `gh.mjs` so `ship.mjs`'s own catch-up
+(`settleMerged`) gets the same merge-commit-preserving replay.
+`ship.mjs` never calls `levelBase` with `since` as `undefined` (it always
+computes a real merge-base first), so the destructive-reset guard stays
+specific to `publish.mjs`'s `doSync`, the one call site that can run with
+no recorded push.
+
+Proof: `node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs
+intake/test/*.test.mjs mission-control/test/*.test.mjs` — 286 pass, 0 fail
+(271 from before the merge plus ACH-19/ACH-21's new tests, `ship.test.mjs`
+included, confirming `levelBase`'s new flag doesn't break their flow).
+`sh scripts/gates.sh` — green. Committed as a merge commit, not a rebase;
+master's history is kept, not discarded.
+
+Not verified: real `gh pr merge --auto` end-to-end (ACH-21's own flow,
+out of this ticket's scope) beyond the existing `fake-gh` coverage already
+in `ship.test.mjs`.
