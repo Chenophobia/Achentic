@@ -62,9 +62,13 @@ if (args[0] === "api") {
     console.log(JSON.stringify({ url: "https://github.test/me/app" }));
   } else if (args[0] === "pr" && args[1] === "list") {
     const head = option("--head");
+    const base = option("--base");
     const state = option("--state") ?? "open";
-    const list = loadPrs().filter((pull) => pull.headRefName === head && (state === "all" || pull.state === state.toUpperCase()));
-    console.log(JSON.stringify(list));
+    const list = loadPrs().filter((pull) =>
+      (head === undefined || pull.headRefName === head) &&
+      (base === undefined || pull.baseRefName === base) &&
+      (state === "all" || pull.state === state.toUpperCase()));
+    console.log(JSON.stringify(list.map((pull) => ({ mergedAt: null, mergeCommit: null, ...pull }))));
   } else if (args[0] === "pr" && args[1] === "create") {
     const prs = loadPrs();
     const number = prs.length + 1;

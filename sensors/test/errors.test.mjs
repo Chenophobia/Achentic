@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -98,6 +98,12 @@ test("oldest first, stops at the daily cap, quiet errors wait for more events", 
   assert.deepEqual(ready(), ["004-earlier.md", "APP-5.md", "APP-6.md"]);
   assert.equal(await collect({ ...config, minEvents: 2 }, state), "capped");
   assert.equal(ready().length, 3);
+  const alert = join(state.dir, "..", "alerts", "app-errors.txt");
+  assert.ok(existsSync(alert));
+  assert.match(readFileSync(alert, "utf8"), /^live errors waiting, ticket cap reached/);
+  tracker.issues = [];
+  assert.equal(await collect(config, state), "ok");
+  assert.ok(!existsSync(alert), "a healthy pass with nothing capped removes the alert file");
 });
 
 test("a judged ticket resolves the tracker issue; if the error returns it is filed again", async () => {
@@ -120,9 +126,13 @@ test("tracker down or refusing the token files nothing; off the base branch defe
   tracker.issues = [issue("1", "boom")];
   tracker.status = 401;
   assert.equal(await collect(config, state), "down");
+  const alert = join(state.dir, "..", "alerts", "app-errors.txt");
+  assert.ok(existsSync(alert));
+  assert.match(readFileSync(alert, "utf8"), /^error tracker not answering/);
   assert.equal(await collect({ ...config, url: "http://127.0.0.1:9" }, state), "down");
   tracker.status = 200;
   git(repo, "switch", "-q", "-c", "agent/004-earlier");
   assert.equal(await collect(config, state), "deferred");
   assert.deepEqual(ready(), ["004-earlier.md"]);
+  assert.ok(!existsSync(alert), "the tracker answering again removes the alert file");
 });

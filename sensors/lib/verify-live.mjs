@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { notify } from "../../orchestrator/lib/notify.mjs";
+import { clearAlert, writeAlert } from "../../orchestrator/lib/alertfiles.mjs";
 import { git, run, tail } from "../../orchestrator/lib/proc.mjs";
 import { commitTicket, fenced, isJudged, isQueued, nextId, openMemory, today } from "./tickets.mjs";
 
@@ -76,6 +77,7 @@ async function onDown(config, state, memory, name) {
 }
 
 async function onPass(config, state, memory, name) {
+  clearAlert(state, `${name}-live-check`);
   if (memory.data.down || memory.data.streak >= config.confirmations) {
     await notify(config, state, `${name}: live check passing again`, config.url);
   }
@@ -96,11 +98,11 @@ async function onFail(config, state, memory, name, output) {
     return "known";
   }
   if ((memory.data.days[today()] ?? 0) >= config.dailyCap) {
-    await notify(config, state, `${name}: live check failing, ticket cap reached`, failure.message);
+    writeAlert(state, `${name}-live-check`, "live check failing, ticket cap reached", failure.message);
     return "capped";
   }
   if (git(config.repo, "branch", "--show-current") !== config.base) {
-    await notify(config, state, `${name}: live check failing, repository busy`, failure.message);
+    writeAlert(state, `${name}-live-check`, "live check failing, repository busy", failure.message);
     return "deferred";
   }
   const ticket = fileTicket(config, state, failure, memory.data.streak, output);

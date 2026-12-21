@@ -58,7 +58,6 @@ function configFor(repo) {
     arenaCritique: env.ACHENTIC_ARENA_CRITIQUE !== "0",
     arenaMaxUsd: number("ACHENTIC_ARENA_MAX_USD", 3),
     arenaTimeoutMs: number("ACHENTIC_ARENA_MINUTES", 15) * MINUTE,
-    discordUrl: env.ACHENTIC_DISCORD_WEBHOOK_URL,
     sandbox: env.ACHENTIC_SANDBOX === "1",
     autoMerge: env.ACHENTIC_AUTO_MERGE === "notes" ? "notes" : env.ACHENTIC_AUTO_MERGE === "1",
     pauseMs: number("ACHENTIC_PAUSE_MINUTES", 30) * MINUTE,

@@ -25,7 +25,6 @@ async function main() {
     token: env.ACHENTIC_GITHUB_TOKEN,
     api: env.ACHENTIC_GITHUB_API ?? "https://api.github.com",
     base: env.ACHENTIC_BASE ?? "main",
-    discordUrl: env.ACHENTIC_DISCORD_WEBHOOK_URL,
   };
   const home = join(env.ACHENTIC_HOME ?? join(homedir(), ".achentic"), basename(config.repo));
   const state = openState(home);

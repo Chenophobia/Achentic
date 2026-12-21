@@ -55,6 +55,15 @@ export function git(repo, ...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
 }
 
+export function repoTitle(repo, fallback) {
+  let url = "";
+  try {
+    url = execFileSync("git", ["config", "--get", "remote.origin.url"], { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {}
+  const last = url.split(/[/:]/).pop();
+  return last ? last.replace(/\.git$/, "") : fallback;
+}
+
 export function portEnv(config) {
   if (config.port === undefined) return process.env;
   const env = {

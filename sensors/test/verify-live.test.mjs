@@ -99,6 +99,12 @@ test("a different failure gets its own ticket until the daily cap", async () => 
   set("third problem");
   assert.equal(await check(config, state), "capped");
   assert.equal(ready().length, 3);
+  const alert = join(state.dir, "..", "alerts", "app-live-check.txt");
+  assert.ok(existsSync(alert));
+  assert.match(readFileSync(alert, "utf8"), /^live check failing, ticket cap reached/);
+  set("pass");
+  assert.equal(await check(config, state), "ok");
+  assert.ok(!existsSync(alert), "a healthy pass removes the alert file");
 });
 
 test("the same failure after its ticket was judged files a new ticket", async () => {
@@ -129,6 +135,9 @@ test("off the base branch defers, a held lock skips", async () => {
   git(repo, "switch", "-q", "-c", "agent/004-earlier");
   assert.equal(await check(config, state), "deferred");
   assert.deepEqual(ready(), ["004-earlier.md"]);
+  const alert = join(state.dir, "..", "alerts", "app-live-check.txt");
+  assert.ok(existsSync(alert));
+  assert.match(readFileSync(alert, "utf8"), /^live check failing, repository busy/);
   mkdirSync(join(state.dir, "lock"));
   writeFileSync(join(state.dir, "lock/pid"), String(process.pid));
   assert.equal(await check(config, state), "locked");
