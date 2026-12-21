@@ -228,21 +228,42 @@ export function claimLoopback(server, host, port) {
   });
 }
 
+function probeLoopback(port) {
+  const probe = createServer();
+  return new Promise((resolve, reject) => {
+    probe.once("error", reject);
+    probe.listen(port, "127.0.0.1", () => probe.close(resolve));
+  });
+}
+
 async function listenGuarded(server, host, port, onReady) {
-  try {
-    await claimLoopback(server, host, port);
-  } catch (error) {
-    if (error.code !== "EADDRINUSE") throw error;
-    console.error(`mission control: 127.0.0.1:${port} is already taken by ${holderOf(port)}`);
-    process.exitCode = 1;
-    return;
+  if (wildcardHost(host)) {
+    try {
+      await probeLoopback(port);
+    } catch (error) {
+      if (error.code !== "EADDRINUSE") throw error;
+      console.error(`mission control: 127.0.0.1:${port} is already taken by ${holderOf(port)}`);
+      process.exitCode = 1;
+      return;
+    }
   }
-  server.once("error", (error) => {
+  server.on("error", (error) => {
     if (error.code !== "EADDRINUSE") throw error;
     console.error(`mission control: ${host}:${port} is already taken by ${holderOf(port)}`);
     process.exitCode = 1;
   });
-  server.listen(port, host, onReady);
+  const listening = await new Promise((resolve) => {
+    server.once("listening", () => resolve(true));
+    server.once("error", () => resolve(false));
+    server.listen(port, host);
+  });
+  if (!listening) return;
+  try {
+    await claimLoopback(server, host, port);
+  } catch (error) {
+    if (error.code !== "EADDRINUSE") throw error;
+  }
+  onReady();
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

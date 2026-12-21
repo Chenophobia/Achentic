@@ -2,38 +2,39 @@
 
 ## What I found
 
-Every builder/verifier/docs-writer/gates/check run goes through `run(..., { env: portEnv(config) })`.
-`portEnv` only ever set `PORT`/`ACHENTIC_PORT`, only when `config.port` was set — which only `treeFor` (the
-parallel/worktree path) did. `handle` (the single-ticket path, `ACHENTIC_PARALLEL` unset or 1) runs the
-builder/verifier directly in the orchestrator's one checkout with no port and no isolated home, so a builder
-that starts `mission-control/server.mjs` by hand inherits the real `process.env` — exactly ACH-24. `server.mjs`
-already reads `ACHENTIC_MC_PORT`/`HOST`/`ACHENTIC_HOME`/`CLAUDE_CONFIG_DIR`; nothing set them. It also binds
-one socket on the configured host; a process on `0.0.0.0` and one on `127.0.0.1` at the same port can both
-succeed, which is how the stray copy shadowed loopback traffic to the live one.
+Earlier on this branch: `handle` (the single-ticket path) ran builders/verifiers with no port or throwaway
+home at all — the exact ACH-24 gap — while `treeFor` did its own inline port math. `mission-control/server.mjs`
+bound a wildcard host and a separate `127.0.0.1` clone, which is how a stray copy could shadow loopback traffic.
+That work landed and passed locally (`docs/work/ACH-25/4-test/verdict.md`: PASS+NOTES), but PR #32's Linux CI
+check then failed on `loopback-guard.test.mjs`'s first test: `listenGuarded` bound loopback *before* the
+wildcard `server.listen`. macOS allows both binds as distinct sockets in either order; Linux refuses a
+wildcard bind once a more specific address on the same port is already bound, with no exception for the same
+process — so the second `listen` in that order gets `EADDRINUSE` only on Linux.
 
 ## Shapes considered
 
-1. Give `handle()` a port and throwaway home the way `treeFor` does, both calling one shared piece. Minimal.
-2. Unify both paths into one worktree-always flow. Bigger diff, touches unrelated tests, not asked for.
-Chose (1): both call one `attemptConfig`, which assigns a port block and two throwaway directories (home,
-Claude config) under `state.dir`; `portEnv` turns those into env vars. `endAttempt` removes them and reaps
-stray processes by cwd, called from `dropTree` and from `handle`'s `finally`.
-
-Finding processes by cwd: macOS has no `/proc`; `lsof -a -d cwd +D <dir> -Fpc` lists the pids whose cwd is
-under a directory, recursively (verified by hand). Linux's `/proc/<pid>/cwd` symlink is the standard way
-there (reasoned, not run — no Linux box here); `proc.mjs` branches on `process.platform`.
-
-Files touched: `proc.mjs`, `pipeline.mjs`, `agents.mjs` (role text), `mission-control/server.mjs` (dual
-bind guard), both READMEs, `docs/05-unverified.md`, new tests.
+1. `if (process.platform === "linux") skip the explicit claim` — decides by the system's name, forbidden.
+2. Probe who answers `127.0.0.1:<port>` by HTTP after a failed claim — works, but a genuine second
+   mission-control instance could look identical, and it needs a live round trip to decide.
+3. Chosen: reorder. A throwaway probe binds `127.0.0.1:<port>` and closes it immediately, catching a real
+   prior holder before the main server touches anything, so a conflict still ends without starting half.
+   Then the real `server.listen(port, host)` runs, then `claimLoopback` for real; if that now fails, the
+   probe already proved loopback was free a moment earlier, so the cause can only be this same call's own
+   wildcard bind covering it — decided by what happened, not by the platform name.
 
 ## Removed or simplified
 
-`treeFor`'s inline port arithmetic is replaced by the shared `attemptConfig`, so both paths share one idea
-of "this ticket's ports and home" instead of one having none.
+Nothing removed; `attemptConfig`/`endAttempt`/`reapByCwd` from the earlier attempt are untouched. This fix
+only reorders `listenGuarded` and adds one small `probeLoopback` helper; no new state to track.
+
+Files touched: `mission-control/server.mjs` (`listenGuarded`, new `probeLoopback`),
+`mission-control/test/loopback-guard.test.mjs` (test 40's bind order), `mission-control/README.md`
+(the order sentence), `docs/05-unverified.md`.
 
 ## Risks
 
-- The Linux cwd-finder, and `lsof` exit code 1 meaning "nothing matched", are reasoned and checked by hand
-  on this machine only, not run on Linux; CI's `ubuntu-latest` run of the gates is the real check for both.
-- Reaping by cwd under the single checkout could end a process a human cwd'd into that same checkout;
-  mirrors the existing worktree behaviour and only runs right after a ticket's own attempt ends.
+- The Linux "wildcard bind refused while a more specific bind on the same port exists" rule is reasoned from
+  the CI error message and Linux's bind semantics, not run on Linux here; the next `ubuntu-latest` run is
+  the real check.
+- The probe-then-close-then-bind has a race window between closing the probe and the real claim; negligibly
+  small, no narrower than the window the original code already had.

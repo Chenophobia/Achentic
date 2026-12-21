@@ -21,8 +21,12 @@ test("starting on 0.0.0.0 also claims 127.0.0.1, so a second process asking for 
   const port = await findFreePort();
   const server = createMissionControl({ home: home(), claudeHome: "", token: "" });
   servers.push(server);
-  servers.push(await claimLoopback(server, "0.0.0.0", port));
   await new Promise((resolve) => server.listen(port, "0.0.0.0", resolve));
+  try {
+    servers.push(await claimLoopback(server, "0.0.0.0", port));
+  } catch (error) {
+    assert.equal(error.code, "EADDRINUSE");
+  }
 
   const shadow = createServer();
   const failure = await new Promise((resolve) => {
