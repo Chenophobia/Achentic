@@ -14,7 +14,23 @@ const matched = plan.find((entry) => entry.when !== undefined && new RegExp(entr
 const inOrder = plan.filter((entry) => entry.when === undefined);
 const index = existsSync(counter) ? Number(readFileSync(counter, "utf8")) : 0;
 if (matched === undefined) writeFileSync(counter, String(index + 1));
-appendFileSync(`${planFile}.calls`, `${JSON.stringify(Array.isArray(whole) ? args : { branch, cwd: process.cwd(), port: process.env.PORT, args })}\n`);
+appendFileSync(
+  `${planFile}.calls`,
+  `${JSON.stringify(
+    Array.isArray(whole)
+      ? args
+      : {
+          branch,
+          cwd: process.cwd(),
+          port: process.env.PORT,
+          claudeConfigDir: process.env.CLAUDE_CONFIG_DIR,
+          achenticHome: process.env.ACHENTIC_HOME,
+          mcPort: process.env.ACHENTIC_MC_PORT,
+          mcHost: process.env.ACHENTIC_MC_HOST,
+          args,
+        },
+  )}\n`,
+);
 
 const step = matched ?? inOrder[index] ?? { result: "no step planned", error: true };
 if (step.meet) {

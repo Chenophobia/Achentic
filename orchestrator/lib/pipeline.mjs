@@ -8,7 +8,7 @@ import { document, documented } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
-import { git, portEnv, reapByCwd, run, tail } from "./proc.mjs";
+import { git, pidsSnapshot, portEnv, reapByCwd, run, tail } from "./proc.mjs";
 import { merging, syncMerging } from "./ship.mjs";
 import { arenaOf, commitTicket, dependsOn, forecastIds, isJudged, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -317,6 +317,7 @@ async function handle(config, state, id) {
   const job = jobFor(config, id);
   if (await taken(config, state, job)) return "blocked";
   const local = attemptConfig(config, state, job, 0);
+  const pidsBefore = pidsSnapshot(local.repo);
   const before = earlier(state, id);
   if (before === undefined) {
     state.countStart();
@@ -328,7 +329,7 @@ async function handle(config, state, id) {
   try {
     return await settle(config, state, job, await work(local, state, job, before));
   } finally {
-    await endAttempt(state, local, id);
+    await endAttempt(state, local, id, { before: pidsBefore, orphansOnly: true });
     leaveBranch(config, id);
   }
 }
@@ -349,14 +350,12 @@ function attemptConfig(config, state, job, slot) {
   const dir = join(state.dir, "attempt-homes", job.id);
   rmSync(dir, { recursive: true, force: true });
   const attemptHome = join(dir, "home");
-  const attemptClaudeHome = join(dir, "claude");
   mkdirSync(attemptHome, { recursive: true });
-  mkdirSync(attemptClaudeHome, { recursive: true });
-  return { ...config, port: portBase + slot * portBlock, attemptHome, attemptClaudeHome };
+  return { ...config, port: portBase + slot * portBlock, attemptHome };
 }
 
-async function endAttempt(state, local, id) {
-  await reapByCwd(local.tree ?? local.repo, (line) => state.log(line));
+async function endAttempt(state, local, id, reapOptions) {
+  await reapByCwd(local.tree ?? local.repo, (line) => state.log(line), reapOptions);
   rmSync(join(state.dir, "attempt-homes", id), { recursive: true, force: true });
 }
 

@@ -105,6 +105,26 @@ test("sandbox mode passes a settings file that confines commands and tells the a
   assert.ok(plain.calls().every((call) => !call.includes("--settings")));
 });
 
+test("every agent process keeps the orchestrator's own CLAUDE_CONFIG_DIR and gets its own mission-control port, host and throwaway ACHENTIC_HOME", async () => {
+  const { config, state, calls } = setup({ "agent/001-thing": [GOOD, PASS] });
+  const saved = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = "/orchestrators/own/claude";
+  try {
+    await runOnce(config, state);
+  } finally {
+    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = saved;
+  }
+  const runs = calls();
+  assert.ok(runs.length > 0);
+  for (const call of runs) {
+    assert.equal(call.claudeConfigDir, "/orchestrators/own/claude");
+    assert.equal(call.mcHost, "127.0.0.1");
+    assert.equal(call.mcPort, String(Number(call.port) + 1));
+    assert.match(call.achenticHome, /attempt-homes/);
+  }
+});
+
 test("each agent run carries its own spending cap, and going over it blocks the ticket", async () => {
   const { config, state, calls } = setup([GOOD, PASS]);
   await runOnce(config, state);
