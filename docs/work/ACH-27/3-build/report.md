@@ -101,3 +101,35 @@ five real faults in one pass, all fixed:
   line down the left edge; each `.phd`'s lamp is absolutely positioned onto
   it, dim by default and gold (`var(--gold)`, with a soft glow) when its
   level holds tickets.
+## Bug-fix round 4 (the restructured flow's first full report)
+With every failure collected instead of one per run, the real shape of what
+was left showed up at once, repeating across every view and size:
+- **`.phd` reaching past the screen edge, and two controls overlapping in
+  every open ticket panel**: giving `.phd` `position:relative` for the new
+  lamp kept the *desktop* rule's `left:var(--cx)`/`right:4px`/`top:20px` —
+  meant for `position:absolute` — still in effect, shifting every phase
+  heading sideways and down. Reset to `auto`. Separately, `#dx` grew from
+  30px to 44px but `#dh h2`/`#dh .meta`'s clearance margin stayed at 30px,
+  so the heading and the close button overlapped; margin now 58px.
+- **A lamp that vanished on the first real render**: `mkStatic()` put it in
+  the initial markup, but every later `renderChambers()` call replaced a
+  level's whole heading with a string that never included it. Both
+  `setH()` calls for a `.phd` now rebuild the lamp too.
+- **Running text still under 15px**: `<time>` tags in the Live/timeline
+  lists and `<pre>` blocks were still 11px (missed entirely); `.ny .t`
+  (a Needs-you card's title) was 13px (only its word-breaking was fixed
+  last round, not its size); `<p class="q">` phase-story lines were
+  deliberately held at 12px under the mistaken idea that they were a
+  label, not running prose — all three now 12-15px as the rest of their
+  category.
+- **Titles breaking mid-word**: `.tl .ti` and `.ny .t` have always used
+  `overflow-wrap:anywhere` (not new to this ticket, a pre-existing safety
+  net for an unbroken long string), which also breaks ordinary words. Now
+  `overflow-wrap:normal` on phone, where titles come from real tickets with
+  real spaces.
+Not fixed with full confidence: one `.num`-classed element reporting as cut
+off ("num: 9") in every view. The likeliest candidates (a phase or Done
+count badge, `#totn`) have nothing that should force them narrower than
+their own content given everything above, so this may already be resolved
+as a side effect of the `.phd` fix — unconfirmed, since nothing here runs
+a browser.

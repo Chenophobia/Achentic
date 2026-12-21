@@ -379,7 +379,7 @@ html,body{overflow:auto;height:auto}
 .col{position:static;border-top:1px solid var(--line);padding-left:24px}
 .col:first-child{border-top:0}
 .parr{display:none}
-.phd{position:relative;display:flex;align-items:center;gap:8px;padding:12px;font-size:15px;line-height:1.2;white-space:normal}
+.phd{position:relative;left:auto;right:auto;top:auto;display:flex;align-items:center;gap:8px;padding:12px;font-size:15px;line-height:1.2;white-space:normal}
 .phd .lamp{position:absolute;left:-15px;top:50%;transform:translateY(-50%);width:9px;height:9px;border-radius:50%;background:#3a3327;flex:none;z-index:1}
 .phd:not(.z) .lamp{background:var(--gold);box-shadow:0 0 6px rgba(217,177,95,.55)}
 .col:has(.phd.z) .chb{display:none}
@@ -416,16 +416,19 @@ tr.r td:nth-child(7){order:8}
 tr.r td:nth-child(9){display:none}
 #nypanel{position:fixed!important;left:0!important;right:0!important;top:calc(var(--top) + var(--tabsh))!important;bottom:0;z-index:16!important;width:auto;max-width:none;max-height:none;border:0;border-radius:0;padding:12px 12px calc(var(--pbarh) + 16px + env(safe-area-inset-bottom));box-shadow:none;overflow-y:auto}
 ol.steps li{grid-template-columns:72px 1fr}
-ol.steps .sb,ol.tline li,.ph p,#overview p,.verdict,#books td.tt{font-size:15px}
+ol.steps .sb,ol.tline li,.ph p,.ph p.q,#overview p,.verdict,#books td.tt,.ny .t{font-size:15px}
+ol.steps time,ol.tline time,pre{font-size:12px}
+.tl .ti,.ny .t{overflow-wrap:normal;word-break:normal}
 .btn,.lnk,#ureload{min-height:44px}
 .tm a,td a,#dverd a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 6px}
 .ovname{min-height:44px;display:inline-flex;align-items:center}
 .btn.sm{height:44px}
 .lnk{display:inline-flex;align-items:center;padding:0 10px}
 #dx{width:44px;height:44px}
+#dh h2,#dh .meta{margin-right:58px}
 .cell{min-height:44px}
 #l-token,#dnote{font-size:16px}
-.lab,.sub,.mono,#tip .tr,#dh .meta,.crewl span,.ph h4 small,.ph p.q,.kv,.checks .why,summary,.agent .who,.agent ul,.chip,#total span,.cell .nm,.tab .num.need,.ny .k,.ny .r,.ny .pend,.vl,#dsaid,.dfig,.tl .pj,.tl .tm,.crew i,.tg,#status .in,#brand b,.feed .e,#legendp p,.modal label,.modal .bad,.morebars,.tl.bar b,.tag,.ny .b code,#overview code,.ovnums,.pb .num,#dprev{font-size:12px}
+.lab,.sub,.mono,#tip .tr,#dh .meta,.crewl span,.ph h4 small,.kv,.checks .why,summary,.agent .who,.agent ul,.chip,#total span,.cell .nm,.tab .num.need,.ny .k,.ny .r,.ny .pend,.vl,#dsaid,.dfig,.tl .pj,.tl .tm,.crew i,.tg,#status .in,#brand b,.feed .e,#legendp p,.modal label,.modal .bad,.morebars,.tl.bar b,.tag,.ny .b code,#overview code,.ovnums,.pb .num,#dprev{font-size:12px}
 #pbar{display:flex}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -808,11 +811,11 @@ function renderChambers() {
   for (let p = 0; p < 5; p++) {
     const here = list.filter((t) => t.phase === p && ['building', 'review', 'merging', 'blocked', 'paused', 'queued', 'waiting'].includes(t.status)).sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.number ?? 1e9) - (b.number ?? 1e9));
     sync($(`#chb${p}`), here.map((t) => cardItem(t, dimKeys)));
-    const head = $(`#phd${p}`); setH(head, `${PH[p]}<b class="num">${here.length}</b>`); head.classList.toggle('z', !here.length);
+    const head = $(`#phd${p}`); setH(head, `<span class="lamp" aria-hidden="true"></span>${PH[p]}<b class="num">${here.length}</b>`); head.classList.toggle('z', !here.length);
   }
   const finished = list.filter((t) => t.status === 'merged' || t.status === 'done');
   const total = shownApps().reduce((sum, app) => sum + (app.total?.usd ?? 0), 0);
-  const head = $('#phd5'); setH(head, `${PH[5]}<b class="num">${finished.length}</b>`); head.classList.toggle('z', !finished.length);
+  const head = $('#phd5'); setH(head, `<span class="lamp" aria-hidden="true"></span>${PH[5]}<b class="num">${finished.length}</b>`); head.classList.toggle('z', !finished.length);
   const box = $('#chb5');
   if (!box._made) { box._made = true; box.innerHTML = '<div class="vl"></div><div class="dgroups"></div>'; }
   setH(box.querySelector('.vl'), !S.apps.length ? '' : G.micro ? `<b class="num">${finished.length}</b> done` : G.narrow ? `<b class="num">${finished.length}</b> finished · <b class="num" title="${esc(TOTAL_TIP)}">${usd(total)}</b>` : `<b class="num">${finished.length}</b> finished · <b class="num" title="${esc(TOTAL_TIP)}">${usd(total)}</b> in total`);
