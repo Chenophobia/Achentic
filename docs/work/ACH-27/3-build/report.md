@@ -57,3 +57,16 @@ flow's per-size loop, racing the page's own resize/matchMedia handlers; it
 now waits for `innerWidth`/`innerHeight` to match and settles briefly. None
 of the nine views' own geometry has run in a real browser yet — this round
 only got the flow as far as the decision wait.
+## Bug-fix round 2 (orchestrator's second real run)
+`phone` got into the view loop this time and failed the pinned-chrome
+budget at 375x667: 179px (27%) against a 22% (147px) ceiling. The 44x44
+control-size fix and the bar's own padding were both adding up: `#top .in`
+and `#tabs .in` each had 6-8px of vertical padding on top of a 44px-tall
+child, and `#pbar` had 12px of padding around a 48px `.pb`. Removed the
+vertical padding from both `.in` rules (phone-scoped only) and dropped `.pb`
+from 48px to the 44px floor the done-check actually asks for, so each bar's
+height now equals its tallest control (44px) plus a 1px border — 135px
+total, under every one of the six sizes' budgets (the smallest, 147px at
+375x667, 390x844 and 430x932; landscape gets 150-172px). Still unseen: the
+rest of each view's geometry, since the orchestrator's run stops at the
+first failure.
