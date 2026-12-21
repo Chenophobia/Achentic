@@ -115,8 +115,8 @@ export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(`${inlineScript}\nglobalThis.__S = S;`, sandbox);
-  return { sandbox, S: sandbox.__S, reloads };
+  vm.runInContext(`${inlineScript}\nglobalThis.__S = S;\nglobalThis.__G = G;`, sandbox);
+  return { sandbox, S: sandbox.__S, G: sandbox.__G, reloads };
 }
 
 export async function settle() {

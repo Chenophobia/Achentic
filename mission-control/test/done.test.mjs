@@ -89,3 +89,14 @@ test("the sixth chamber's story section and an overview card's phase bar say Don
   assert.match(cardHtml, /in total/);
   assert.ok(cardHtml.includes(usd(12.5)), "the overview card shows the same all-time total mission control serves");
 });
+
+test("a Done group's heading drops its cost, then its count-and-cost wording, as its chamber narrows, so a long project name keeps room", () => {
+  const { sandbox, G } = loadPage();
+  assert.equal(sandbox.doneFigure(7, 65.6), '<b class="num">7</b> finished · <b class="num">$65.60</b>', "full width keeps the count and the cost");
+
+  G.narrow = true;
+  assert.equal(sandbox.doneFigure(7, 65.6), '<b class="num">7</b> finished', "a narrow chamber drops the cost but keeps the count and the word");
+
+  G.micro = true;
+  assert.equal(sandbox.doneFigure(7, 65.6), '<b class="num">7</b>', "a very narrow chamber keeps only the count");
+});

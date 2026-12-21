@@ -228,11 +228,18 @@ function achentic(root, home) {
   put(join(repo, "tickets/ready/AT-1.md"), ticketText("Declare agent roles in the orchestrator"));
   put(join(repo, "tickets/ready/AT-2.md"), ticketText("Mission control redesign"));
   put(join(repo, "tickets/ready/AT-3.md"), ticketText("Add project cost totals to mission control"));
+  put(join(repo, "tickets/ready/AT-4.md"), ticketText("Retry a failed pull request check automatically"));
   put(join(repo, "docs/work/AT-1/4-test/verdict.md"), "Fine.\n\nVERDICT: PASS\n");
   put(join(repo, "docs/work/AT-3/4-test/verdict.md"), "Fine.\n\nVERDICT: PASS\n");
   initRepo(repo);
   put(join(dir, "repo"), repo);
-  put(join(dir, "state.json"), JSON.stringify({ tickets: {}, days: {} }));
+  put(join(dir, "orchestrator.json"), JSON.stringify({ base: "main", gates: "npm run gates", merge: "pr" }));
+  put(join(dir, "state.json"), JSON.stringify({
+    tickets: {
+      "AT-4": { status: "merging", branch: "agent/AT-4", attempts: 1, pr: { number: 42, url: "https://github.com/demo/achentic-tools/pull/42" } },
+    },
+    days: {},
+  }));
   put(join(dir, "runs.jsonl"), `${[
     { at: ago(4 * DAY), ticket: "AT-1", role: "builder", attempt: 1, model: "sonnet", ok: true, costUsd: 6.2, wallMs: 30 * MIN },
     { at: ago(4 * DAY - HOUR), ticket: "AT-1", role: "verifier", attempt: 1, model: "opus", ok: true, costUsd: 3.05, verdict: "PASS" },
