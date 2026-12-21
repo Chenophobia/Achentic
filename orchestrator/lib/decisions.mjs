@@ -4,6 +4,7 @@ import { isJudged, workDir } from "../../sensors/lib/tickets.mjs";
 import { checkLine } from "./check.mjs";
 import { notify } from "./notify.mjs";
 import { git, run, tail } from "./proc.mjs";
+import { closeMerging, shipTicket } from "./ship.mjs";
 
 export const ACTIONS = ["merge", "retry", "reject"];
 const NOTE_LIMIT = 4000;
@@ -127,6 +128,10 @@ export async function merge(config, state, id, decision = {}) {
   return { ok: true, text: `merged into ${config.base}, gates green` };
 }
 
+export function shipOrMerge(config, state, id, decision = {}) {
+  return config.merge === "pr" ? shipTicket(config, state, id, decision) : merge(config, state, id, decision);
+}
+
 function retry(config, state, id, decision) {
   const ticket = `tickets/ready/${id}.md`;
   if (decision.note && existsSync(join(config.repo, ticket))) {
@@ -136,9 +141,10 @@ function retry(config, state, id, decision) {
   return { ok: true, text: `back in the queue${stale ? `, old attempt kept as ${stale}` : ""}` };
 }
 
-function reject(config, state, id, decision) {
+async function reject(config, state, id, decision) {
   const { repo } = config;
   const entry = state.tickets[id] ?? {};
+  if (entry.status === "merging") await closeMerging(config, state, id, decision);
   const from = `tickets/ready/${id}.md`;
   const to = `tickets/rejected/${id}.md`;
   if (existsSync(join(repo, from))) {
@@ -151,7 +157,7 @@ function reject(config, state, id, decision) {
   return { ok: true, text: `rejected${stale ? `, its work kept as ${stale}` : ""}` };
 }
 
-const APPLY = { merge, retry, reject };
+const APPLY = { merge: shipOrMerge, retry, reject };
 
 export async function applyDecisions(config, state) {
   const list = pending(state.dir);
