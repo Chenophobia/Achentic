@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beat } from "./lib/heartbeat.mjs";
-import { held, inboxIdeas, queue, runAll, runOnce } from "./lib/pipeline.mjs";
+import { held, inboxAdditions, inboxIdeas, queue, runAll, runOnce } from "./lib/pipeline.mjs";
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
 import { review } from "./lib/review.mjs";
@@ -84,6 +84,7 @@ function status(config, state) {
   console.log(`ready: ${queue(config, state).join(", ") || "none"}`);
   console.log(`at a time: ${config.parallel}`);
   for (const idea of inboxIdeas(config, state)) console.log(`${idea.id}: idea — ${idea.title}`);
+  for (const addition of inboxAdditions(config, state)) console.log(`${addition.id}: addition: ${addition.title}`);
   for (const entry of held(config, state)) console.log(`${entry.id}: waiting for ${entry.on.join(", ")} to be merged`);
   for (const [id, entry] of Object.entries(state.tickets)) {
     if (entry.status === "merging") {
