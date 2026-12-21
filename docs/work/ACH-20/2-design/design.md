@@ -49,8 +49,10 @@ publish/sync split already has no other duplication.
 
 - `orchestrator/lib/publish.mjs` — `doSync`'s merged-PR branch.
 - `orchestrator/test/publish.test.mjs` — new tests for done-checks 1, 2, 4, 5;
-  `squashMerge` helper extended to carry a head sha so the deletion check has
-  something to compare.
+  a new `handMerge` helper (not an extension of `squashMerge`) sets up the
+  "merged by hand, no recorded push" shape the new tests need. The deletion
+  check compares against `state.getPublished().sha`, not a head sha carried
+  by either helper.
 
 ## Risks
 

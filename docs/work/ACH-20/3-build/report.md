@@ -49,3 +49,17 @@ None — gates passed on the first run after the fix.
   not run end-to-end; the done-check 5 test constructs the same branch
   shape (a merge of `base` into a ticket branch before that branch is
   merged back) by hand with plain git commands to exercise the replay path.
+
+## Round 2: bug fix
+
+The verifier's PASS+NOTES verdict flagged one stale sentence: `design.md`'s
+"Files touched" section said `squashMerge` was "extended to carry a head
+sha," but the diff never touched `squashMerge` — a separate `handMerge`
+helper was added instead, and the deletion check compares against
+`state.getPublished().sha`, not a sha carried by either helper. Fixed by
+correcting that sentence in `design.md`; no code changed, since the
+verifier found the logic itself correct (`VERDICT: PASS+NOTES`, all six
+done-checks and the typing/comments/subtract/lean/notes checks PASS).
+Proved by rereading the corrected sentence against the actual diff
+(`git diff ec8f6c5~1 ec8f6c5 -- orchestrator/test/publish.test.mjs`): it
+adds `handMerge`, not `squashMerge`.
