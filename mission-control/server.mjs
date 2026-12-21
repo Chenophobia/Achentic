@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFile, spawn } from "node:child_process";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
@@ -144,11 +144,11 @@ async function machineReport(machines, req, res, name) {
   return send(res, 202, { ok: true });
 }
 
-function workforce(config, machines, history) {
+function workforce(config, machines, history, startedAt) {
   const apps = listApps(config.home).map((app) => ({ name: app.name, tickets: tickets(app, config.claudeHome), running: orchestratorRunning(app), sensors: sensorKinds(settings(app)) }));
   const count = headcount(apps, machines.list());
   history.record(count);
-  return { ...count, history: history.list() };
+  return { ...count, history: history.list(), build: buildInfo(config, startedAt) };
 }
 
 function withRunCommand(config, apps) {
@@ -156,9 +156,15 @@ function withRunCommand(config, apps) {
   return apps;
 }
 
-async function api(config, machines, history, req, res, path, query) {
+function buildInfo(config, startedAt) {
+  if (config.buildFile && existsSync(config.buildFile)) return { hash: readFileSync(config.buildFile, "utf8").trim(), startedAt };
+  const hash = createHash("sha1").update(readFileSync(join(here, "public/index.html"))).digest("hex").slice(0, 12);
+  return { hash, startedAt };
+}
+
+async function api(config, machines, history, startedAt, req, res, path, query) {
   if (path === "/api/overview") return send(res, 200, withRunCommand(config, overview(config.home, config.claudeHome)));
-  if (path === "/api/workforce" && req.method === "GET") return send(res, 200, workforce(config, machines, history));
+  if (path === "/api/workforce" && req.method === "GET") return send(res, 200, workforce(config, machines, history, startedAt));
   if (path === "/api/machines" && req.method === "GET") return send(res, 200, machines.list());
   if (path.startsWith("/api/machines/") && req.method === "POST") return machineReport(machines, req, res, decodeURIComponent(path.slice("/api/machines/".length)));
   const [, , kind, name, ...parts] = path.split("/").map(decodeURIComponent);
@@ -180,6 +186,7 @@ export function createMissionControl(config) {
   const page = () => readFileSync(join(here, "public/index.html"), "utf8");
   const machines = createMachines();
   const history = createHistory({ everyMs: config.workforceSampleMs });
+  const startedAt = new Date().toISOString();
   return createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", "http://localhost");
@@ -188,7 +195,7 @@ export function createMissionControl(config) {
       if (path === "/") return send(res, 200, page(), "text/html");
       if (!path.startsWith("/api/")) return send(res, 404, { error: "Nothing here." });
       if (config.token && !same(cookie(req, "mc"), config.token) && !same(bearer(req), config.token)) return send(res, 401, { error: "Sign in first." });
-      return await api(config, machines, history, req, res, path, url.searchParams);
+      return await api(config, machines, history, startedAt, req, res, path, url.searchParams);
     } catch (error) {
       if (!res.headersSent) send(res, 400, { error: error.message });
     }
@@ -203,6 +210,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     token: env.ACHENTIC_MC_TOKEN ?? "",
     glitchtipToken: env.ACHENTIC_GLITCHTIP_TOKEN ?? "",
     runCommand: env.ACHENTIC_MC_RUN_COMMAND ?? RUN_COMMAND_DEFAULT,
+    buildFile: env.ACHENTIC_MC_BUILD_FILE || undefined,
   };
   const host = env.ACHENTIC_MC_HOST ?? "127.0.0.1";
   const port = Number(env.ACHENTIC_MC_PORT ?? 4400);

@@ -69,6 +69,7 @@ async function runOne(slug, width) {
   const appPort = await findFreePort();
   const cdpPort = await findFreePort();
   const appUrl = `http://127.0.0.1:${appPort}`;
+  const buildFile = join(root, "build-override.txt");
   await log(`app port ${appPort}, devtools port ${cdpPort}, home ${root}`);
 
   let server;
@@ -76,7 +77,7 @@ async function runOne(slug, width) {
   let tab;
   let cdp;
   try {
-    server = await startServer({ port: appPort, home, claudeHome, repoRoot });
+    server = await startServer({ port: appPort, home, claudeHome, repoRoot, buildFile });
     await log("server ready");
 
     chrome = await startChrome(cdpPort);
@@ -154,6 +155,7 @@ async function runOne(slug, width) {
       },
       listTargets: () => listTargets(cdpPort),
       closeTarget: (targetId) => closeTab(cdpPort, targetId),
+      setBuild: (value) => writeFile(buildFile, value),
     };
 
     await FLOWS[slug](ctx);

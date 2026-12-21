@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mission control</title>
 <style>
-:root{--bg:#0a0806;--panel:#100d0a;--panel2:#18140f;--line:rgba(217,177,95,.16);--line2:rgba(217,177,95,.4);--gold:#d9b15f;--gold2:#f0d391;--txt:#f1ebde;--mute:#a89f8c;--dim:#7d7566;--amber:#ffb020;--red:#ff5a44;--ok:#cfc5b0;--fw:min(1480px,100vw);--fl:calc((100vw - var(--fw))/2);--top:72px;--bot:34px;--det:396px;--cx:15px;--tabsh:0px}
+:root{--bg:#0a0806;--panel:#100d0a;--panel2:#18140f;--line:rgba(217,177,95,.16);--line2:rgba(217,177,95,.4);--gold:#d9b15f;--gold2:#f0d391;--txt:#f1ebde;--mute:#a89f8c;--dim:#7d7566;--amber:#ffb020;--red:#ff5a44;--ok:#cfc5b0;--fw:min(1480px,100vw);--fl:calc((100vw - var(--fw))/2);--top:72px;--bot:34px;--det:396px;--cx:15px;--tabsh:0px;--barh:0px}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font:13px/1.4 "Avenir Next","Segoe UI","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -50,8 +50,11 @@ a{color:var(--gold2)}
 #bneeds.zero:hover{background:#322c22}
 .lnk{font-size:13px;color:var(--mute);padding:4px 6px;border-radius:4px;text-decoration:none}
 .lnk:hover{color:var(--txt);background:rgba(255,226,160,.07)}
-#banner{position:fixed;left:0;right:0;top:calc(var(--top) + var(--tabsh));z-index:28;display:none;background:#3a1611;color:#ffd9d2;border-bottom:1px solid var(--red);padding:7px 20px;text-align:center}
+#banner{position:fixed;left:0;right:0;top:calc(var(--top) + var(--tabsh) + var(--barh));z-index:28;display:none;background:#3a1611;color:#ffd9d2;border-bottom:1px solid var(--red);padding:7px 20px;text-align:center}
 #banner.on{display:block}
+#updatebar{position:fixed;left:0;right:0;top:calc(var(--top) + var(--tabsh));z-index:27;display:none;align-items:center;justify-content:center;gap:12px;background:#241b0a;color:var(--gold2);border-bottom:1px solid var(--line2);padding:7px 20px;text-align:center}
+#updatebar.on{display:flex}
+#updatebar #ureload{background:var(--gold);color:#1a140b;border:0;border-radius:5px;padding:4px 12px;font:inherit;font-weight:600;cursor:pointer}
 
 #tabs{position:fixed;left:0;right:0;top:var(--top);height:auto;background:var(--panel);border-bottom:1px solid var(--line);z-index:29;overflow:hidden}
 #tabs .in{width:var(--fw);margin:0 auto;height:100%;display:flex;align-items:center;gap:6px;padding:0 20px;overflow-x:auto;white-space:nowrap}
@@ -339,7 +342,7 @@ body.pwait #pwait{display:flex}
 .pw pre{margin-top:12px}
 
 @media (max-width:1250px){:root{--det:368px}#top .in{padding:0 14px}#brand{width:106px}#brand b{font-size:11px;letter-spacing:.1em}#total{padding-right:14px;gap:8px}#totn{font-size:34px}#total span b{font-size:13px}#tots i+i{display:none}#tots i{max-width:130px}.cell{padding-left:6px}.cell .nm{font-size:10.5px;letter-spacing:-.02em}#acts{padding-left:8px;gap:6px}#acts .btn{padding:0 9px}#bleg{padding:0}#status .in>span{padding-right:18px}}
-@media (max-width:820px){html,body{overflow:auto;height:auto}#top{position:sticky;height:auto}#top .in{flex-wrap:wrap;padding:8px 12px;gap:6px 0}#census{flex-basis:100%;order:5;overflow-x:auto}#tots i{max-width:120px}.cell{min-width:64px;padding-bottom:6px}#acts{margin-left:auto}#tabs{position:sticky}#tabs .in{padding:6px 12px}#frame{position:static;width:auto;flex-direction:column}#stage{flex:none;height:620px;overflow-x:auto}#cols,#cav,#fx{width:900px}#cols{right:auto}#detail{position:fixed;inset:0;width:auto;z-index:35}#status{position:sticky}#status .in{overflow-x:auto}#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));z-index:16}#banner{position:sticky}}
+@media (max-width:820px){html,body{overflow:auto;height:auto}#top{position:sticky;height:auto}#top .in{flex-wrap:wrap;padding:8px 12px;gap:6px 0}#census{flex-basis:100%;order:5;overflow-x:auto}#tots i{max-width:120px}.cell{min-width:64px;padding-bottom:6px}#acts{margin-left:auto}#tabs{position:sticky}#tabs .in{padding:6px 12px}#frame{position:static;width:auto;flex-direction:column}#stage{flex:none;height:620px;overflow-x:auto}#cols,#cav,#fx{width:900px}#cols{right:auto}#detail{position:fixed;inset:0;width:auto;z-index:35}#status{position:sticky}#status .in{overflow-x:auto}#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));z-index:16}#banner{position:sticky}#updatebar{position:sticky}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -351,6 +354,7 @@ body.pwait #pwait{display:flex}
   <div id="acts"><button class="btn zero" id="bneeds" aria-haspopup="true" aria-expanded="false">Needs you <b class="num" id="nyc">0</b></button><button class="btn" id="bover">Overview</button><button class="btn" id="bbooks">All tickets</button><button class="btn" id="bleg" aria-label="Legend">?</button></div>
 </div></header>
 <nav id="tabs" aria-label="Projects"><div class="in" id="tabsin"></div></nav>
+<div id="updatebar" role="status"><span>Mission control was updated.</span><button type="button" id="ureload">Reload</button></div>
 <div id="banner" role="alert"></div>
 <div id="pwait" aria-live="polite"></div>
 <div id="frame">
@@ -398,7 +402,7 @@ const ORDER = { review: 0, blocked: 1, merging: 2, paused: 3, building: 4, queue
 const RC = { dev: '#5a90ff', research: '#3fd4ff', design: '#ff7ac8', frontend: '#54e38e', backend: '#a78bff', qa: '#c3ee3a', review: '#f1f4fb', docs: '#ffb454', gates: '#e25cff', logistics: '#93a4bd', sensors: '#1fd6b6' };
 const TAU = Math.PI * 2;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const S = { loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false };
+const S = { loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, confirming: false };
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1070,8 +1074,8 @@ function said(text, bad) { const node = $('#dsaid'); node.textContent = text; no
 async function decide(key, action, note) {
   const t = find(key);
   if (!t) return;
-  if (action === 'merge' && t.status === 'blocked' && !window.confirm('This ticket did not pass. Merge it anyway? The gates run again on the base branch first, and the merge is undone if they fail.')) return;
-  if (action === 'reject' && !window.confirm('Reject this ticket? It leaves the queue for good; its work is kept on a stale branch.')) return;
+  if (action === 'merge' && t.status === 'blocked' && !confirmGuarded('This ticket did not pass. Merge it anyway? The gates run again on the base branch first, and the merge is undone if they fail.')) return;
+  if (action === 'reject' && !confirmGuarded('Reject this ticket? It leaves the queue for good; its work is kept on a stale branch.')) return;
   try {
     const answer = await call(api(t.app, `tickets/${encodeURIComponent(t.id)}/decision`), { action, note: note ?? '' });
     toast(`${label(t)}: ${CHOSEN[action].toLowerCase()} requested. ${answer.message}`);
@@ -1117,6 +1121,40 @@ function renderAll() {
   renderTabs(); renderCensus(); renderRail(); renderChambers(); renderStatus(); renderBooks(); renderOverview();
   const banner = $('#banner'); banner.textContent = S.error; banner.classList.toggle('on', Boolean(S.error));
 }
+const RELOAD_KEY = 'mcReloadAt';
+const REOPEN_KEY = 'mcReopen';
+const RELOAD_GAP_MS = 60000;
+let reopenPending = null;
+function reloadGuarded() {
+  return ($('#dnote').value ?? '').trim() !== '' || S.confirming;
+}
+function canReloadNow() {
+  const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
+  return Date.now() - last >= RELOAD_GAP_MS;
+}
+function setUpdateBar(on) {
+  $('#updatebar').classList.toggle('on', on);
+}
+function reloadForUpdate() {
+  sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+  sessionStorage.setItem(REOPEN_KEY, JSON.stringify({ app: S.app, sel: S.sel }));
+  location.reload();
+}
+function applyBuild(build) {
+  if (!build) return;
+  if (!S.build) { S.build = build; return; }
+  if (build.hash !== S.build.hash) S.staleBuild = build;
+  if (!S.staleBuild) return setUpdateBar(false);
+  if (reloadGuarded() || !canReloadNow()) return setUpdateBar(true);
+  reloadForUpdate();
+}
+function confirmGuarded(message) {
+  S.confirming = true;
+  const ok = window.confirm(message);
+  S.confirming = false;
+  if (S.staleBuild) applyBuild(S.staleBuild);
+  return ok;
+}
 let refreshing = false;
 async function refresh() {
   if (refreshing) return;
@@ -1127,6 +1165,7 @@ async function refresh() {
     S.apps = apps; S.wf = wf; S.machines = machines; S.tickets = lists.flat(); S.loaded = true; S.error = '';
     $('#login').classList.remove('on');
     noteMoves();
+    applyBuild(wf.build);
     renderAll();
     if (S.sel) {
       if (!find(S.sel) && S.selNumber != null) {
@@ -1135,6 +1174,11 @@ async function refresh() {
         if (renumbered) S.sel = keyOf(renumbered);
       }
       if (find(S.sel) || S.detail?.key === S.sel) loadDetail(); else closeDetail();
+    }
+    if (reopenPending) {
+      const pending = reopenPending;
+      reopenPending = null;
+      if (pending.sel && !S.sel && find(pending.sel)) openDetail(pending.sel);
     }
     Promise.all(apps.map(async (app) => { try { return [app.name, await call(api(app.name, 'monitoring'))]; } catch { return [app.name, S.watch[app.name]]; } })).then((found) => {
       S.watch = Object.fromEntries(found.filter(([, report]) => report));
@@ -1277,6 +1321,8 @@ $('#detail').addEventListener('scroll', (event) => {
   const button = $('#djump');
   if (button) button.hidden = S.live.stuck || S.live.steps.length === 0;
 }, true);
+$('#dnote').addEventListener('input', () => { if (S.staleBuild) applyBuild(S.staleBuild); });
+$('#ureload').addEventListener('click', () => { if (S.staleBuild) reloadForUpdate(); });
 $('#status').addEventListener('click', () => { setOverview(true); writeHash(); });
 $('#overview').addEventListener('click', (event) => {
   const name = event.target.closest('.ovname');
@@ -1330,18 +1376,25 @@ function boot() {
   mkStatic();
   new ResizeObserver(measure).observe(stage);
   measure();
-  const topEl = $('#top'), tabsEl = $('#tabs');
+  const topEl = $('#top'), tabsEl = $('#tabs'), barEl = $('#updatebar');
   const syncChrome = () => {
     document.documentElement.style.setProperty('--top', `${Math.round(topEl.getBoundingClientRect().height)}px`);
     document.documentElement.style.setProperty('--tabsh', `${Math.round(tabsEl.getBoundingClientRect().height)}px`);
+    document.documentElement.style.setProperty('--barh', `${Math.round(barEl.getBoundingClientRect().height)}px`);
   };
   const chromeObserver = new ResizeObserver(syncChrome);
   chromeObserver.observe(topEl);
   chromeObserver.observe(tabsEl);
+  chromeObserver.observe(barEl);
   syncChrome();
   const parts = decodeURIComponent(location.hash.slice(1)).split('/');
   S.app = parts[0] || '';
   if (parts[1] === 'overview') document.body.classList.add('overview');
+  try {
+    const saved = sessionStorage.getItem(REOPEN_KEY);
+    if (saved) reopenPending = JSON.parse(saved);
+    sessionStorage.removeItem(REOPEN_KEY);
+  } catch {}
   renderAll();
   refresh();
   setInterval(refresh, 5000);
