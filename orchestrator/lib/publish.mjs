@@ -135,10 +135,15 @@ async function doSync(config, state) {
   }
   if (pull === undefined) return;
   if (pull.state === "MERGED") {
-    if (quiet(config.repo, "rev-parse", `origin/${config.publish}`) !== undefined) {
+    const since = state.getPublished()?.sha;
+    if (since === undefined && quiet(config.repo, "diff", "--name-only", `origin/${defaultBranch}`, config.base) !== "") {
+      state.log(`publish: ${config.base} holds work ${defaultBranch} does not have after ${config.publish} was merged; left ${config.base} alone`);
+      return;
+    }
+    if (quiet(config.repo, "rev-parse", `origin/${config.publish}`) === since) {
       quiet(config.repo, "push", "origin", "--delete", config.publish);
     }
-    const sha = levelBase(config, defaultBranch, state.getPublished()?.sha);
+    const sha = levelBase(config, defaultBranch, since);
     if (sha !== undefined) {
       state.setPublished({ branch: config.publish, sha });
       state.log(`publish: ${config.base} caught up with ${defaultBranch} after ${config.publish} was merged`);

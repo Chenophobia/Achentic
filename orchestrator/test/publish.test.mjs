@@ -227,6 +227,114 @@ test("while the pull request is still open, a change elsewhere on the default br
   assert.doesNotMatch(log(), /force/);
 });
 
+function handMerge(repo, origin, ticket) {
+  git(repo, "push", "-q", "origin", `main:achentic-tickets`);
+  git(repo, "push", "-q", "origin", "main:main");
+  writeFileSync(join(process.env.FAKE_GH, "prs.json"), JSON.stringify([{
+    number: 1,
+    state: "MERGED",
+    isDraft: false,
+    headRefName: "achentic-tickets",
+    baseRefName: "main",
+    title: `${ticket}: Thing ${ticket}`,
+    body: "",
+    url: "https://github.test/me/app/pull/1",
+  }]));
+}
+
+test("when the orchestrator has no record of a push and the base holds a merged ticket the default branch lacks, a merged pull request leaves the base and the branch alone, then the run still publishes it", async () => {
+  const { repo, origin, config, state, prs, log } = setup();
+  addTicket(repo, "ACH-1");
+  handMerge(repo, origin, "ACH-1");
+
+  addTicket(repo, "ACH-2");
+  const before = git(repo, "rev-parse", "main");
+
+  await syncBase(config, state);
+
+  assert.equal(git(repo, "rev-parse", "main"), before);
+  assert.ok(git(repo, "show", "main:docs/work/ACH-1/4-test/verdict.md").length > 0);
+  assert.ok(git(repo, "show", "main:docs/work/ACH-2/4-test/verdict.md").length > 0);
+  assert.match(log(), /main holds work main does not have/);
+  assert.ok(git(origin, "ls-remote", "--heads", origin, "achentic-tickets").includes("achentic-tickets"));
+  assert.equal(state.getPublished(), undefined);
+
+  await publish(config, state);
+  const [opened] = prs().filter((pull) => pull.state === "OPEN");
+  assert.equal(opened.title, "ACH-2: Thing ACH-2");
+});
+
+test("when the orchestrator has no record of a push and the base's files already match the default branch, the base is reset as today and the push is recorded", async () => {
+  const { repo, origin, config, state, log } = setup();
+  addTicket(repo, "ACH-1");
+  handMerge(repo, origin, "ACH-1");
+  const merged = git(repo, "rev-parse", "main");
+
+  await syncBase(config, state);
+
+  assert.equal(git(repo, "rev-parse", "main"), merged);
+  assert.deepEqual(state.getPublished(), { branch: "achentic-tickets", sha: merged });
+  assert.match(log(), /caught up with main/);
+  assert.ok(git(origin, "ls-remote", "--heads", origin, "achentic-tickets").includes("achentic-tickets"));
+});
+
+test("a branch that was pushed again after the merge is not deleted, and the base still catches up", async () => {
+  const setupResult = setup();
+  const { root, repo, origin, config, state, log } = setupResult;
+  addTicket(repo, "ACH-1");
+  await publish(config, state);
+  squashMerge(setupResult, "ACH-1");
+
+  const elsewhere = clone(root, origin, "elsewhere-push");
+  git(elsewhere, "fetch", "-q", "origin", "achentic-tickets");
+  git(elsewhere, "switch", "-q", "achentic-tickets");
+  writeFileSync(join(elsewhere, "new-round.txt"), "y");
+  git(elsewhere, "add", "-A");
+  git(elsewhere, "commit", "-q", "-m", "next round pushed early");
+  git(elsewhere, "push", "-q", "origin", "achentic-tickets");
+
+  await syncBase(config, state);
+
+  assert.ok(git(origin, "ls-remote", "--heads", origin, "achentic-tickets").includes("achentic-tickets"));
+  assert.equal(git(repo, "rev-parse", "main"), git(origin, "rev-parse", "main"));
+  assert.match(log(), /caught up with main/);
+});
+
+test("a ticket merged locally after the push is still on the base afterwards even when its branch had merged the base into itself before it was merged", async () => {
+  const setupResult = setup();
+  const { repo, origin, config, state, prs } = setupResult;
+  addTicket(repo, "ACH-1");
+  await publish(config, state);
+  squashMerge(setupResult, "ACH-1");
+
+  git(repo, "switch", "-q", "-c", "agent/ACH-2");
+  addTicket(repo, "ACH-2");
+  git(repo, "switch", "-q", "main");
+  writeFileSync(join(repo, "hotfix.txt"), "h\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "hotfix landed on base while ACH-2 was building");
+  git(repo, "switch", "-q", "agent/ACH-2");
+  git(repo, "merge", "-q", "--no-edit", "main");
+  git(repo, "switch", "-q", "main");
+  git(repo, "merge", "-q", "--no-edit", "agent/ACH-2");
+
+  await syncBase(config, state);
+
+  assert.ok(git(repo, "show", "main:docs/work/ACH-2/4-test/verdict.md").length > 0);
+  assert.ok(git(repo, "show", "main:hotfix.txt").length > 0);
+  git(repo, "fetch", "-q", "origin", "main");
+  const addedByUs = [...new Set(
+    git(repo, "diff", "--name-only", "--diff-filter=A", "origin/main...main", "--", "docs/work")
+      .split("\n").filter(Boolean).map((path) => path.split("/")[2]),
+  )];
+  assert.deepEqual(addedByUs, ["ACH-2"]);
+
+  await publish(config, state);
+  const [open] = prs().filter((pull) => pull.state === "OPEN");
+  assert.equal(open.title, "ACH-2: Thing ACH-2");
+  assert.ok(git(origin, "ls-remote", "--heads", origin, "achentic-tickets").includes("achentic-tickets"));
+});
+
 test("when bringing in the default branch would conflict, the merge is undone and the base is left as it was", async () => {
   const setupResult = setup();
   const { root, repo, origin, config, state, log } = setupResult;

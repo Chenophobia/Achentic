@@ -24,7 +24,7 @@ export function defaultBranchOf(config) {
 export function levelBase(config, defaultBranch, since) {
   try {
     if (since === undefined) git(config.repo, "reset", "--hard", `origin/${defaultBranch}`);
-    else git(config.repo, "rebase", "--onto", `origin/${defaultBranch}`, since, config.base);
+    else git(config.repo, "rebase", "--rebase-merges", "--onto", `origin/${defaultBranch}`, since, config.base);
     return git(config.repo, "rev-parse", config.base);
   } catch {
     quietGit(config.repo, "rebase", "--abort");
