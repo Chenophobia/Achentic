@@ -755,6 +755,40 @@ Not proved: the Linux "wildcard bind refused while a more specific bind on the s
 even from the same process" rule is reasoned from the CI failure message and Linux's documented bind
 semantics, not run on a Linux box here — the next `ubuntu-latest` run of PR #32's checks is the real proof.
 
+## A phone layout for mission control, written and never seen (ACH-27, 2026-12-21)
+
+Why: this sandbox cannot start a browser, so the whole phone layout — a new `@media
+(max-width:600px),(max-height:500px)` block, a bottom bar, a left-edge rail of lamps, a reflowed All
+tickets list, a full-screen Needs you and ticket panel — was written and reasoned about from the markup,
+the CSS cascade and the existing `@media (max-width:820px)` rule it sits next to, never rendered. The new
+`phone` verify flow (`tools/verify/flows.mjs`) and its `layoutSound` helper (`tools/verify/lib/layout.mjs`)
+were written the same way: they read as correct CSS/JS and they pass `node --check`, but no run of
+`node tools/verify/drive.mjs phone` has happened anywhere, in or out of this sandbox.
+
+What changed: see `docs/work/ACH-27/3-build/report.md` for the full list. In short, the wall's existing
+`.col`/`.phd`/`.chb`/`.tl` DOM is reused and reflowed rather than rendered twice; a new `#pbar` bottom bar
+calls the same `setNeeds`/`setOverview`/`setBooks` functions the desktop buttons already call; a duplicate
+`#census-m` mount lets the role census scroll away on phone from the same `sync()` call that keeps the
+pinned one current; `drive.mjs` and `cdp.mjs` learned to let one flow declare its own sizes and ask for
+touch, so `phone` runs once, on one page, moving through six sizes in place, the way ACH-29's `tablet`
+flow (already named in `tickets/ready/ACH-29.md`) is expected to as well.
+
+What was run: `sh scripts/gates.sh` (327/327) and the full `mission-control` suite directly, both green —
+these execute the page's own inline `<script>` through `mission-control/test/support/dom.mjs`'s small DOM
+shim inside a real V8, which caught two real bugs (`matchMedia(...).addEventListener` missing on the
+shim's fake media query list, and `MutationObserver` missing from the shim entirely) before they could
+reach a real browser. Two new static source checks in `mission-control.test.mjs` cover the Safari/safe-area
+meta tags and the `vh`→`dvh` fallback pattern by reading the page text; they do not prove it renders.
+
+Not proved: everything that only a running Chrome can show — whether anything actually overlaps, whether
+`:has()` (used twice, to collapse an empty wall level and to pin the ticket panel's action bar only when a
+button is usable) is supported by the Chrome `harness.mjs` launches, whether the six sizes' screenshots
+look like one shaft rather than something squeezed or lost, whether the pinned-chrome budget (22%/40%) and
+every 44px control actually measure out that way. And, named directly by the ticket: nothing about what a
+real iPhone or the iOS Simulator does differently from an emulated Chrome page — Safari hiding and showing
+its own bars as the page scrolls, the notch, the home indicator and `env(safe-area-inset-*)` actually
+resolving to something nonzero. Nobody has checked this on a real iPhone or in the iOS Simulator.
+
 ### Correction: ACH-25's throwaway `CLAUDE_CONFIG_DIR` broke every real run (ACH-31, 2026-12-21)
 
 ACH-25's "What changed" above says `portEnv` sets a throwaway `CLAUDE_CONFIG_DIR` alongside `ACHENTIC_HOME`,

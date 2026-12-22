@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { dependsOn, forecastIds, isJudged, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
+import { addTo, dependsOn, forecastIds, isJudged, joinReason, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
 import { pending } from "../../orchestrator/lib/decisions.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
@@ -93,29 +93,47 @@ function ticketFiles(repo) {
   return found;
 }
 
-function inbox(app) {
+function inboxEntries(app) {
   const folder = join(app.dir, "inbox");
   if (!existsSync(folder)) return [];
-  const names = readdirSync(folder).filter((name) => name.endsWith(".md")).sort();
-  const forecasts = forecastIds(app.repo, names.length);
-  return names.map((name, index) => {
-    const id = basename(name, ".md");
-    const text = read(join(folder, name));
+  return readdirSync(folder).filter((name) => name.endsWith(".md")).sort().map((name) => ({ name, text: read(join(folder, name)) }));
+}
+
+function classified(app, ticketsState, entry) {
+  const target = addTo(entry.text);
+  if (target === undefined) return { ...entry, kind: "idea" };
+  return joinReason(app.repo, ticketsState, target) === undefined ? { ...entry, kind: "addition", target } : { ...entry, kind: "idea" };
+}
+
+function inbox(app, ticketsState) {
+  const ideas = inboxEntries(app).map((entry) => classified(app, ticketsState, entry)).filter((entry) => entry.kind === "idea");
+  const forecasts = forecastIds(app.repo, ideas.length);
+  return ideas.map((entry, index) => {
+    const id = basename(entry.name, ".md");
     const forecastId = forecasts[index];
     return {
       id,
       number: ticketNumber(forecastId),
       forecastId,
-      title: titleOf(text, name),
+      title: titleOf(entry.text, entry.name),
       status: "waiting",
       phase: 0,
-      text,
+      text: entry.text,
       cost: 0,
       attempts: 0,
       updatedAt: undefined,
-      waitsFor: dependsOn(text).filter((other) => other !== id && !isJudged(app.repo, other)),
+      waitsFor: dependsOn(entry.text).filter((other) => other !== id && !isJudged(app.repo, other)),
     };
   });
+}
+
+function additionsByTarget(app, ticketsState) {
+  const additions = {};
+  for (const entry of inboxEntries(app).map((entry) => classified(app, ticketsState, entry))) {
+    if (entry.kind !== "addition") continue;
+    (additions[entry.target] ??= []).push(titleOf(entry.text, entry.name));
+  }
+  return additions;
 }
 
 function mentions(lines, id) {
@@ -223,6 +241,7 @@ export function tickets(app, claudeHome) {
   const decided = Object.fromEntries(pending(app.dir).map((decision) => [decision.id, decision]));
   const ids = [...new Set([...Object.keys(files), ...Object.keys(state.tickets)])].sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
   const configured = previewSettings(app) !== undefined;
+  const additions = additionsByTarget(app, state.tickets);
   const list = ids.map((id) => {
     const entry = state.tickets[id];
     const mine = runs.filter((run) => run.ticket === id);
@@ -246,9 +265,10 @@ export function tickets(app, claudeHome) {
       decision: decided[id],
       crew: claudeHome === undefined ? undefined : crewFor(app, claudeHome, id, mine.map((run) => runDetail(app, claudeHome, run)), said, status === "building"),
       waitsFor: status === "queued" ? dependsOn(read(files[id].file)).filter((other) => other !== id && !isJudged(app.repo, other)) : [],
+      additions: additions[id],
     };
   });
-  return [...inbox(app), ...list];
+  return [...inbox(app, state.tickets), ...list];
 }
 
 function origin(text) {
@@ -283,7 +303,7 @@ function usedSkills(runs) {
 }
 
 export async function ticket(app, claudeHome, id) {
-  const waiting = inbox(app).find((item) => item.id === id);
+  const waiting = inbox(app, json(join(app.dir, "state.json"), { tickets: {} }).tickets).find((item) => item.id === id);
   if (waiting) return { ...waiting, timeline: [], phases: { Plan: { text: waiting.text, origin: "You, in mission control" } }, skills: skillsByPhase([]) };
   const summary = tickets(app).find((item) => item.id === id);
   if (summary === undefined) return undefined;

@@ -1,0 +1,4 @@
+# One container name per line. keep-running.sh starts any of these that Docker left stopped.
+# Copy this to ~/.achentic/keep-running.txt and list your own containers. Lines starting with # are ignored.
+uptime-kuma
+glitchtip-web

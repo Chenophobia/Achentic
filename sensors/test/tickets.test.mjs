@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { forecastIds, nextId } from "../lib/tickets.mjs";
+import { addTo, forecastIds, joinReason, nextId } from "../lib/tickets.mjs";
 
 function put(repo, path, text) {
   mkdirSync(join(repo, dirname(path)), { recursive: true });
@@ -37,4 +37,25 @@ test("forecastIds predicts the same ids the orchestrator gives one at a time as 
     return id;
   });
   assert.deepEqual(given, forecast);
+});
+
+test("addTo reads a join target like Depends on, and ignores a line that names no real ticket", () => {
+  assert.equal(addTo("# Fix\n\nAdd to: ACH-7\n"), "ACH-7");
+  assert.equal(addTo("# Fix\n\nadd to:  ACH-7.\n"), "ACH-7");
+  assert.equal(addTo("# Fix\n\nAdd to: <id of a waiting ticket>\n"), undefined);
+  assert.equal(addTo("# Fix\n\nNo such line here.\n"), undefined);
+});
+
+test("joinReason says why a ticket cannot be joined, and nothing when it can", () => {
+  const repo = achRepo();
+  put(repo, "tickets/rejected/ACH-20.md", "# Rejected\n");
+  const tickets = {
+    "ACH-5": { status: "review" },
+    "ACH-6": { status: "rejected" },
+  };
+  assert.equal(joinReason(repo, tickets, "ACH-1"), undefined);
+  assert.equal(joinReason(repo, tickets, "ACH-5"), "started");
+  assert.equal(joinReason(repo, tickets, "ACH-6"), "rejected");
+  assert.equal(joinReason(repo, tickets, "ACH-20"), "rejected");
+  assert.equal(joinReason(repo, tickets, "ACH-99"), "not a ticket here");
 });
