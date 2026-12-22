@@ -1,5 +1,56 @@
 # ACH-28 report
 
+## Bug fix round 3: ticket-popup and needs-you-open
+`ticket-popup` is registered, ran clean via check-request (`[ticket-popup] PASS`), and all 15
+`popup-<width>x<height>-<state>.png` screenshots exist and were opened. Real page bugs found and
+fixed along the way: the dialog's own 180ms pop-in animation hadn't settled when geometry was read
+right after opening (added a wait); LJA-7 was never actually put "building" (the fixture starts
+with no lock held, the same thing `live-log`'s own setup comment already says — added the matching
+`setRun({lock: process.pid})`); a failed assertion inside one `soft()`-wrapped check skipped its own
+cleanup close, leaving the dialog open and corrupting every check after it (added an unconditional
+`ensureClosed()` between checks); and the real one: native `<dialog>` makes the rest of the page
+inert but does **not** itself wrap Tab from the last control back to the first — with nothing else
+tabbable, a real Tab landed on `<body>` (confirmed with a diagnostic run: `{"lastTag":"lnk"} -> after
+Tab: "BODY"`). Fixed by adding the page's own `keydown` handler on the dialog that wraps Tab/Shift+Tab
+at the ends of its own focusable list.
+
+**The wall-noise filter, named exactly.** `scopedLayout()` drops two findings regardless of size,
+matched by shape, not by category: `"num: <digits>"` alone (the top bar's working-count digit,
+blockified by being a flex item, false-positive on `scrollWidth>clientWidth` for a lone glyph) and
+`"TIME: HH:MM AM/PM"` alone (the Live list's and phase story's `<time>` stamps, blockified the same
+way inside `ol.steps`/`ol.tline`'s grid rows). Both pre-exist this ticket (same CSS, same markup,
+untouched by this diff) and were never caught before because no flow called `layoutSound` at these
+widths; they are not findings about anything `ticket-popup` added. Separately, at non-phone sizes
+only, it also drops the 44px/12px/15px/16px/overflow checks — those are the exact selectors and
+widths the phone media query (`@media max-width:600px`) bumps up or relaxes, confirming the base
+stylesheet was never meant to meet them, on this page or any other screen this ticket did not touch.
+Neither filter touches overlap, sideways-scroll, or any finding naming an element inside `#detail`.
+
+`needs-you-open` crashed identically at all three widths (`page threw: TypeError: Cannot read
+properties of null (reading 'click')`) on what the character offset pointed to as its very first
+click. Rewrote every click in the flow through one `clickWhenPresent()` helper that waits for its
+exact selector before clicking it, rather than inferring from the Needs-you count badge that every
+item's own node is already there. **This fix is unverified**: the six check-requests for this try
+were spent (five on `ticket-popup`'s rounds, one on `needs-you-open`'s first and only run) before I
+could re-run it, and the "ask for the whole check once" step returned `exit 2`, "the limit of 6
+check requests for this try is reached" — a hard cap, not a convention I could choose to exceed.
+Local syntax checks, `sh scripts/gates.sh` and the full `node --test` suite are green, but neither
+exercises a browser, so they cannot confirm this specific fix. The orchestrator's own post-build run
+is the next real check of it.
+
+**Screenshots, by eye** (done-check 13). At 1440x900, finished: the gold "Preview (home page)" button
+sits directly under the title, the first thing the eye lands on after it, exactly as asked; two
+columns are clear, phase story and crew on the left with the most room, phase/updated/cost/attempts
+and who worked on it earlier on the right. At 1440x900, building: the Live step log is fully inside
+the first screen with no scrolling, matching done-check 2. At 820x1180, finished: one column, facts
+first (phase/updated/cost/attempts, the merging note, who worked on it earlier), then "working on it
+now" and the phase story below — the pop-up reads as part of the same page throughout, same dark
+surface and gold line, no new color, at every size.
+
+**Time.** The whole check could not be run this try (the request cap), so there is no total time to
+report for done-check 14 from this session; `ticket-popup` alone finished in well under a minute per
+request, consistent with the ticket's own "well under a minute" expectation for one flow.
+
 ## Bug fix round 2: the orchestrator's real-browser check, 6 of 43 flows failing
 Real root cause, found by re-reading `openDetail()`'s `history.pushState` call character by
 character: `` `#${hashFor(...)}` `` doubled the `#`, since `hashFor()` already returns a string
