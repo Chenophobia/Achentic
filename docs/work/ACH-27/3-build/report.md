@@ -192,3 +192,26 @@ measurement:
 No screenshot is available in this sandbox at any point in this ticket
 (`.verify-evidence/` is gitignored and built outside it); every fix here
 is from the written measurements, not a look of my own.
+## Bug-fix round 7 (the new census assertion was itself wrong)
+The census check from round 6 regressed: it failed at upright sizes for
+every cell and at 667x375 for one, but passed at the two widest sizes
+(844x390, 932x430) — the opposite of a tabs-covering-content bug, which
+would not improve just because the screen got wider. The real cause: the
+check clamped a cell's centre point into the viewport with `Math.min`/
+`Math.max` before asking `elementFromPoint`, so a cell scrolled past the
+edge of `#census-m`'s own horizontal scroller (expected — `#census-m` is
+one of the two sideways scrollers the ticket names) got checked at the
+clamped edge instead, landing on whatever *other*, visible cell happened
+to sit there, and reading as "covered." More cells overflow at narrower
+widths, matching the exact pattern reported. The check no longer clamps:
+a cell whose true centre falls outside the viewport is skipped (off-screen
+by scroll, not covered by anything), and the failure message now names
+what actually covers an on-screen cell, if anything (tag, id/class,
+position, its rectangle), so the next finding says what is on top rather
+than only that something is.
+I could not run `node tools/verify/drive.mjs all` myself to confirm this
+clean, as asked — this sandbox has no browser, stated in every message
+here including this one's own closing instructions, and nothing about
+that changed between rounds. The reasoning above is as far as this could
+be taken without one; the next orchestrator run is the actual test, same
+as every round before it.
