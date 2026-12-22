@@ -2,7 +2,22 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { defaultBranchOf, gh, quietGit } from "./gh.mjs";
-import { repoTitle } from "./proc.mjs";
+import { repoTitle, run } from "./proc.mjs";
+import {
+  biggestLevel,
+  bumpSemver,
+  compareCommits,
+  compareSemver,
+  createRelease,
+  formatSemver,
+  highestSemver,
+  listReleases,
+  loadLiveConfig,
+  repoWebUrl,
+  runningCommit,
+  typeLabel,
+  versionLevelOf,
+} from "./versions.mjs";
 
 const GH_INTERVAL_MS = 5 * 60_000;
 const FIELD_LIMIT = 300;
@@ -11,6 +26,7 @@ const SHORT_LIMIT = 40;
 const SENTENCE_LIMIT = 200;
 const RED = 15026253;
 const GREEN = 3187820;
+const BLUE = 37119;
 const ZWSP = String.fromCharCode(0x200b);
 
 function sha1(text) {
@@ -32,6 +48,7 @@ function loadSeen(file) {
   seen.merged ??= {};
   seen.uptime ??= {};
   seen.alertFiles ??= {};
+  seen.versions ??= {};
   return seen;
 }
 
@@ -182,6 +199,36 @@ function multiLines(tickets) {
   return lines.join("\n");
 }
 
+function multiSentences(tickets) {
+  const lines = tickets.slice(0, 10).map((ticket) => ticket.sentence || ticket.id);
+  if (tickets.length > 10) lines.push(`and ${tickets.length - 10} more`);
+  return lines.join("\n");
+}
+
+function versionUpEmbed(batch, { live, before, now }) {
+  const newest = batch[batch.length - 1];
+  const tickets = batch.flatMap((entry) => entry.tickets ?? []);
+  const fields = [
+    inlineField("Type", typeLabel(biggestLevel(batch.map((entry) => entry.level)))),
+    inlineField("Before", before),
+    inlineField("Ticket", tickets.map((ticket) => ticket.id).join(", ")),
+    wideField(multiSentences(tickets)),
+    wideField(`[Open the app](${live.url}) · [All that changed](${newest.releaseUrl})`),
+  ];
+  return { color: BLUE, title: clip(`New version: ${live.name} ${newest.version}`, TITLE_LIMIT), fields, timestamp: now.toISOString() };
+}
+
+function notUpYetEmbed(entry, { live, announced, project, now }) {
+  const fields = [
+    inlineField("Project", project),
+    inlineField("Merged", fieldStamp(entry.mergedAt, now)),
+    inlineField("Still running", announced),
+    wideField("It was merged, but the app has not picked it up."),
+    wideField(`[See the change](${entry.releaseUrl})`),
+  ];
+  return { color: RED, title: clip(`Not up yet: ${live.name} ${entry.version}`, TITLE_LIMIT), fields, timestamp: now.toISOString() };
+}
+
 function mergedEmbed(m) {
   const multi = m.tickets.length > 1;
   const title = multi ? `Merged: ${m.tickets.length} tickets` : `Merged: ${m.tickets[0].shortName}`;
@@ -308,19 +355,31 @@ function ticketIds(pull) {
   return found ? [...new Set(found)] : [];
 }
 
-function mergedTicketInfo(repo, pull, id) {
+function ticketTextAt(repo, pull, id) {
   const oid = pull.mergeCommit?.oid;
-  const text = oid ? quietGit(repo, "show", `${oid}:tickets/ready/${id}.md`) : undefined;
+  return oid ? quietGit(repo, "show", `${oid}:tickets/ready/${id}.md`) : undefined;
+}
+
+function ticketInfoFrom(text, pull, id) {
   if (text) return { id, shortName: shortNameOf(text, id), sentence: mergedSentence(text) || shortNameOf(text, id) };
   const fromTitle = String(pull.title ?? "").match(new RegExp(`${id}:\\s*(.+)`));
   const name = fromTitle ? fromTitle[1].trim() : id;
   return { id, shortName: cutWords(name), sentence: name };
 }
 
-async function checkMerged(apps, seen, baseline, config, send, log) {
+function mergedTicketInfo(repo, pull, id) {
+  return ticketInfoFrom(ticketTextAt(repo, pull, id), pull, id);
+}
+
+function versionTicketInfo(repo, pull, id) {
+  const text = ticketTextAt(repo, pull, id);
+  return { id, sentence: ticketInfoFrom(text, pull, id).sentence, level: versionLevelOf(text) };
+}
+
+async function checkMerged(apps, seen, liveByApp, baseline, config, send, log) {
   const byKey = new Map();
   const entries = [
-    ...apps.map((app) => ({ repo: app.repo, project: repoTitle(app.repo, app.name) })),
+    ...apps.filter((app) => !liveByApp.get(app.name)).map((app) => ({ repo: app.repo, project: repoTitle(app.repo, app.name) })),
     ...config.extraRepos.map((repo) => ({ repo, project: repoTitle(repo, basename(repo)) })),
   ];
   for (const entry of entries) {
@@ -368,6 +427,176 @@ async function checkMerged(apps, seen, baseline, config, send, log) {
         tickets: ids.map((id) => mergedTicketInfo(entry.repo, pull, id)),
       });
       if (await send(embed)) seen.merged[mkey] = true;
+    }
+  }
+}
+
+async function seedVersions(state, live, releases, config, app, runCmd, log) {
+  const commit = await runningCommit(live, runCmd);
+  if (commit === undefined) return;
+  const sorted = [...releases].sort((a, b) => compareSemver(b.version, a.version));
+  const waiting = [];
+  for (const release of sorted) {
+    let status;
+    try {
+      status = await compareCommits(config, app.repo, release.commit, commit);
+    } catch (error) {
+      log(`versions: ${app.name} compare failed: ${error.message}`);
+      continue;
+    }
+    if (status === "identical" || status === "ahead") {
+      state.announced = formatSemver(release.version);
+      break;
+    }
+    waiting.push({ tag: release.tag, version: formatSemver(release.version), commit: release.commit, latePosted: true });
+  }
+  state.waiting = waiting.reverse();
+}
+
+function buildNotes(tickets, pull, baseTag, tag, originUrl) {
+  const lines = tickets.map((ticket) => `- ${ticket.sentence} (${ticket.id}, #${pull.number})`);
+  return `${lines.join("\n")}\n\n[All changes since the version before](${repoWebUrl(originUrl)}/compare/${baseTag}...${tag})`;
+}
+
+async function createVersions(state, live, latest, config, app, log) {
+  const branch = defaultBranchOf({ repo: app.repo });
+  if (!branch) {
+    log(`versions: no default branch for ${app.name}`);
+    return;
+  }
+  let pulls;
+  try {
+    const out = await gh(
+      { ghBin: config.ghBin, repo: app.repo },
+      ["pr", "list", "--state", "merged", "--base", branch, "--json", "number,title,headRefName,mergedAt,mergeCommit", "--limit", "30"],
+    );
+    pulls = JSON.parse(out);
+  } catch (error) {
+    log(`versions: ${app.name} pr list failed: ${error.message}`);
+    return;
+  }
+  const originUrl = quietGit(app.repo, "config", "--get", "remote.origin.url");
+  const carried = pulls
+    .filter((pull) => ticketIds(pull).length > 0 && pull.mergeCommit?.oid)
+    .sort((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt));
+  let current = latest;
+  for (const pull of carried) {
+    let status;
+    try {
+      status = await compareCommits(config, app.repo, current.commit, pull.mergeCommit.oid);
+    } catch (error) {
+      log(`versions: ${app.name} compare failed: ${error.message}`);
+      break;
+    }
+    if (status === "identical" || status === "behind") continue;
+    if (status === "diverged") {
+      log(`versions: ${app.name} history diverged at #${pull.number}`);
+      break;
+    }
+    const tickets = ticketIds(pull).map((id) => versionTicketInfo(app.repo, pull, id));
+    const level = biggestLevel(tickets.map((ticket) => ticket.level));
+    const nextVersion = bumpSemver(current.version, level);
+    const tag = `v${formatSemver(nextVersion)}`;
+    let releaseUrl;
+    try {
+      releaseUrl = await createRelease(
+        config,
+        app.repo,
+        tag,
+        pull.mergeCommit.oid,
+        `${live.name} ${formatSemver(nextVersion)}`,
+        buildNotes(tickets, pull, current.tag, tag, originUrl),
+      );
+    } catch (error) {
+      log(`versions: ${app.name} release ${tag} failed: ${error.message}`);
+      break;
+    }
+    current = { tag, version: nextVersion, commit: pull.mergeCommit.oid };
+    state.waiting.push({
+      tag,
+      version: formatSemver(nextVersion),
+      commit: pull.mergeCommit.oid,
+      mergedAt: pull.mergedAt,
+      prNumber: pull.number,
+      level,
+      tickets: tickets.map(({ id, sentence }) => ({ id, sentence })),
+      releaseUrl,
+      latePosted: false,
+    });
+  }
+}
+
+async function checkVersions(apps, seen, liveByApp, baseline, config, log) {
+  const runCmd = config.runCommit ?? run;
+  for (const app of apps) {
+    const live = liveByApp.get(app.name);
+    if (!live) continue;
+    const state = (seen.versions[app.name] ??= { waiting: [] });
+    let releases;
+    try {
+      releases = await listReleases(config, app.repo);
+    } catch (error) {
+      log(`versions: ${app.name} release list failed: ${error.message}`);
+      continue;
+    }
+    const latest = highestSemver(releases);
+    if (latest === undefined) {
+      if (baseline) continue;
+      const commit = await runningCommit(live, runCmd);
+      if (commit === undefined) continue;
+      try {
+        await createRelease(config, app.repo, "v1.0.0", commit, `${live.name} 1.0.0`, "Initial version.");
+        state.announced = "1.0.0";
+      } catch (error) {
+        log(`versions: ${app.name} initial release failed: ${error.message}`);
+      }
+      continue;
+    }
+    if (baseline) await seedVersions(state, live, releases, config, app, runCmd, log);
+    else await createVersions(state, live, latest, config, app, log);
+  }
+}
+
+async function checkVersionsUp(apps, seen, liveByApp, now, config, send, log) {
+  const runCmd = config.runCommit ?? run;
+  for (const app of apps) {
+    const live = liveByApp.get(app.name);
+    if (!live) continue;
+    const state = seen.versions[app.name];
+    if (!state?.waiting?.length) continue;
+    const commit = await runningCommit(live, runCmd);
+    if (commit === undefined) continue;
+    const cache = (state.comparedPairs ??= {});
+    let found = -1;
+    for (let i = state.waiting.length - 1; i >= 0; i -= 1) {
+      const key = `${commit}:${state.waiting[i].commit}`;
+      let status = cache[key];
+      if (status === undefined) {
+        try {
+          status = await compareCommits(config, app.repo, state.waiting[i].commit, commit);
+          cache[key] = status;
+        } catch (error) {
+          log(`versions: ${app.name} up-check compare failed: ${error.message}`);
+          status = "behind";
+        }
+      }
+      if (status === "identical" || status === "ahead") {
+        found = i;
+        break;
+      }
+    }
+    if (found >= 0) {
+      const batch = state.waiting.slice(0, found + 1);
+      if (await send(versionUpEmbed(batch, { live, before: state.announced, now: now() }))) {
+        state.announced = batch[batch.length - 1].version;
+        state.waiting = state.waiting.slice(found + 1);
+      }
+    }
+    for (const entry of state.waiting) {
+      if (live.liveWithinMinutes === undefined || entry.mergedAt === undefined || entry.latePosted) continue;
+      if (now().getTime() - Date.parse(entry.mergedAt) <= live.liveWithinMinutes * 60_000) continue;
+      const embed = notUpYetEmbed(entry, { live, announced: state.announced, project: repoTitle(app.repo, app.name), now: now() });
+      if (await send(embed)) entry.latePosted = true;
     }
   }
 }
@@ -515,6 +744,7 @@ export async function runOnce(config) {
   const seen = loadSeen(config.seenFile);
   const baseline = seen.initialized !== true;
   const apps = listApps(config.home);
+  const liveByApp = new Map(apps.map((app) => [app.name, loadLiveConfig(app.dir, log)]));
   let posted = 0;
   const send = async (embed) => {
     const ok = await post(config, embed, log);
@@ -526,10 +756,12 @@ export async function runOnce(config) {
 
   const at = now();
   if (seen.ghCheckedAt === undefined || at.getTime() - Date.parse(seen.ghCheckedAt) >= GH_INTERVAL_MS) {
-    await checkMerged(apps, seen, baseline, config, send, log);
+    await checkMerged(apps, seen, liveByApp, baseline, config, send, log);
+    await checkVersions(apps, seen, liveByApp, baseline, config, log);
     seen.ghCheckedAt = at.toISOString();
   }
 
+  await checkVersionsUp(apps, seen, liveByApp, now, config, send, log);
   await checkUptime(apps, seen, now, baseline, config, send, log);
   await checkAlertFiles(apps, seen, now, baseline, config, send);
 
