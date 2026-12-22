@@ -20,7 +20,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, rm, readFile, writeFile, appendFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildDemoHome } from "../../mission-control/test/support/demo-home.mjs";
+import { buildDemoHome, startDemoTrackers } from "../../mission-control/test/support/demo-home.mjs";
 import { CdpSession, trackViolations } from "./lib/cdp.mjs";
 import { FlowFailure } from "./lib/expect.mjs";
 import {
@@ -65,7 +65,11 @@ async function runOne(slug, name, width, height, touch) {
   await log(`flow ${slug} at ${width}x${height}${touch ? ", touch on" : ""}`);
 
   const root = await mkdtemp(join(tmpdir(), "mc-verify-home-"));
-  const { home, claudeHome, lockDir } = buildDemoHome(root);
+  const { home, claudeHome, lockDir, monitoringFile } = buildDemoHome(root);
+  // Started before the server so a flow needing a real "new error" Needs-you
+  // item sees it on the page's very first monitoring fetch, rather than
+  // racing monitoring()'s own 30s cache of an earlier, tracker-less answer.
+  let trackers = FLOWS[slug].needsTrackers ? await startDemoTrackers(monitoringFile) : undefined;
   await writeFile(join(lockDir, "pid"), "0");
 
   const appPort = await findFreePort();
@@ -79,7 +83,7 @@ async function runOne(slug, name, width, height, touch) {
   let tab;
   let cdp;
   try {
-    server = await startServer({ port: appPort, home, claudeHome, repoRoot, buildFile });
+    server = await startServer({ port: appPort, home, claudeHome, repoRoot, buildFile, glitchtipToken: FLOWS[slug].needsTrackers ? "verify-token" : undefined });
     await log("server ready");
 
     chrome = await startChrome(cdpPort);
@@ -201,6 +205,7 @@ async function runOne(slug, name, width, height, touch) {
     } catch {
       // no preview was started, or it left no record; nothing to stop
     }
+    trackers?.close();
     stopServer(server);
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     await log("torn down");

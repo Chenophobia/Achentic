@@ -9,7 +9,12 @@
 // true on the exported function (see `phone` below) instead gets one run,
 // starting at its first size with touch emulation on if asked, and is
 // expected to call cdp.setViewport itself to move through the rest of
-// `ctx.sizes` in place, on the one page, the way a phone rotates.
+// `ctx.sizes` in place, on the one page, the way a phone rotates. A flow
+// that sets `.needsTrackers` true gets the demo home's own fake Uptime Kuma
+// and GlitchTip started, and monitoring.json written, before the server
+// and the page's first load - the only way a "new error" Needs-you item
+// (one with no ticket yet) ever appears, since arrival avoids the tracker
+// dependency by using a newly-blocked ticket instead.
 // Flows assert through the pure expect helper so a failure reads as "expected X,
 // found Y". They drive the real UI (clicks, keydowns) and read back DOM/computed
 // state; the only internal names they touch (S.loaded, ticketsLoaded,
@@ -1019,15 +1024,15 @@ async function reload({ cdp, setBuild, screenshot }) {
 
 async function reloadGuard({ cdp, setBuild, screenshot }) {
   await openLja2({ cdp }, "LJA-5");
-  // #dnote only exists once loadDetail()'s async fetch resolves and
+  // #dagainnote only exists once loadDetail()'s async fetch resolves and
   // renderDetail() draws the blocked ticket's note field; the dialog itself
   // opens synchronously, before that.
-  await waitFor(() => cdp.evalExpr("!!document.getElementById('dnote')"), {
+  await waitFor(() => cdp.evalExpr("!!document.getElementById('dagainnote')"), {
     timeoutMs: 8000,
     label: "LJA-5's note field rendering once its panel finishes loading",
   });
   await cdp.evalExpr(
-    "(() => { const n = document.getElementById('dnote'); n.value = 'not sent yet'; n.dispatchEvent(new Event('input', { bubbles: true })); })()",
+    "(() => { const n = document.getElementById('dagainnote'); n.value = 'not sent yet'; n.dispatchEvent(new Event('input', { bubbles: true })); })()",
   );
   const before = await cdp.evalExpr("({ app: S.app, sel: S.sel })");
 
@@ -1047,7 +1052,7 @@ async function reloadGuard({ cdp, setBuild, screenshot }) {
 
   await sleep(11000);
   const stillThere = await cdp.evalExpr(
-    "({ app: S.app, sel: S.sel, hasDetail: document.getElementById('detail').open, noteValue: document.getElementById('dnote').value })",
+    "({ app: S.app, sel: S.sel, hasDetail: document.getElementById('detail').open, noteValue: document.getElementById('dagainnote').value })",
   );
   expect("the project stays the same while the note field holds unsent text", before.app, stillThere.app);
   expect("the ticket panel stays open while the note field holds unsent text", before.sel, stillThere.sel);
@@ -1055,7 +1060,7 @@ async function reloadGuard({ cdp, setBuild, screenshot }) {
   expect("the note's text survives because no reload happened", "not sent yet", stillThere.noteValue);
 
   await cdp.evalExpr(
-    "(() => { const n = document.getElementById('dnote'); n.value = ''; n.dispatchEvent(new Event('input', { bubbles: true })); })()",
+    "(() => { const n = document.getElementById('dagainnote'); n.value = ''; n.dispatchEvent(new Event('input', { bubbles: true })); })()",
   );
   await waitForBuild(cdp, "verify-guard-build", 12000, "the page reloading once the note is cleared");
 
@@ -1492,6 +1497,7 @@ async function needsYouOpen({ cdp, mutateHome, setRun, screenshot }) {
   }
   await screenshot("after-change");
 }
+needsYouOpen.needsTrackers = true;
 
 async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
   const failures = [];
