@@ -2,13 +2,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checklist, checklistItems, markdown, marker } from "./checklist.mjs";
-import { gh as ghCli } from "./gh.mjs";
+import { VERDICT_FILE, gh as ghCli } from "./gh.mjs";
 import { run, tail } from "./proc.mjs";
 import { merging } from "./ship.mjs";
 import { ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
 const GH_TIMEOUT_MS = 60_000;
-const VERDICT_FILE = /^docs\/work\/([^/]+)\/4-test\/verdict\.md$/;
 
 function git(repo, ...args) {
   try {
