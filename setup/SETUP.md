@@ -41,6 +41,24 @@ Do these in order. Each has its own guide; this table is the order and the check
 
 Claude's part in level 2: explain each step, check the "done when" with `sh setup/status.sh` and the logs, and read errors. It does not run the `sudo` steps or handle the token.
 
+## Keeping a project running
+
+What Level 2 above gets you to the start of: the owner's own routine, shipped with the repository under `setup/bin/` so it works the same from a fresh clone on another machine.
+
+- Start a run, detached so it outlives the session: `nohup setup/bin/run-tickets.sh ~/work/<name> >> ~/.achentic/<name>/run-$(date +%F).log 2>&1 &`.
+- Keep it going unattended, also detached: `nohup setup/bin/keep-tickets-running.sh ~/work/<name> >> ~/.achentic/<name>/keeper.log 2>&1 &`. For Achentic's own tickets, set `AFTER=setup/bin/update-running-copy.sh` first, so the checkout mission control runs from comes forward once the night's tickets are merged.
+- Install the four services that should always be running: `sh setup/bin/install-services.sh` (`--replace` to overwrite ones that already differ). It writes mission control, the Discord alerts watcher, the Docker container keeper and the login step as LaunchAgents under `~/Library/LaunchAgents`, and prints the `launchctl` commands that load them.
+
+Settings this routine relies on, and where each lives:
+
+| Setting | Value | Where |
+|---|---|---|
+| `ACHENTIC_PARALLEL` | `2` | `~/.achentic/env`, read by the launcher |
+| `ACHENTIC_MERGE` | `pr` | Remembered per project, in `~/.achentic/<app>/orchestrator.json` once a run sets it |
+| `ACHENTIC_AUTO_MERGE` | `notes` | Set by the launcher itself; not stored anywhere |
+
+What no repository holds, and has to be set up again on a new machine: the Claude sign-in, the GitHub sign-in, the tokens and the alert address in `~/.achentic/env`, GitHub's "Allow auto-merge" and required status checks on each project's default branch, and the monitoring containers with their own accounts (Uptime Kuma, GlitchTip).
+
 ## Hosting
 
 Nothing in this repository deploys an app. The intended layout on the Mac mini:
@@ -77,7 +95,7 @@ Achentic's own changes go through the same cycle as any app: a ticket, the build
 
 ```sh
 git clone https://github.com/Chenophobia/Achentic ~/work/projects/Achentic
-ACHENTIC_BASE=master ACHENTIC_SANDBOX=1 node ~/work/Achentic/orchestrator/orchestrator.mjs run --repo ~/work/projects/Achentic
+ACHENTIC_BASE=master ~/work/Achentic/setup/bin/run-tickets.sh ~/work/projects/Achentic
 ```
 
 The folder must be named `Achentic`: that name is the project in mission control, the folder under `~/.achentic/` and the ticket key, `ACH`. After the first run the project is listed in mission control and New ticket can file to it; the base branch is remembered. Its gates are `sh scripts/gates.sh`: no comments, and every test.

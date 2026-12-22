@@ -10,7 +10,7 @@ import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
 import { git, pidsSnapshot, portEnv, reapByCwd, run, tail } from "./proc.mjs";
 import { merging, pollDelay, syncMerging } from "./ship.mjs";
-import { arenaOf, commitTicket, dependsOn, forecastIds, isJudged, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
+import { addTo, arenaOf, commitTicket, dependsOn, forecastIds, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
 const PROTECTED = [
   "scripts/gates.sh",
@@ -460,15 +460,15 @@ async function landFromTree(config, state, { job, local, result }) {
   }
 }
 
-function watchMerging(config, state) {
+function ticker(nextDelayMs, task) {
   let stopped = false;
   let timer;
   let inFlight = Promise.resolve();
   const schedule = () => {
-    timer = setTimeout(tick, pollDelay(config, state));
+    timer = setTimeout(tick, nextDelayMs());
   };
   const tick = () => {
-    inFlight = syncMerging(config, state).catch(() => {});
+    inFlight = Promise.resolve().then(task).catch(() => {});
     inFlight.then(() => {
       if (!stopped) schedule();
     });
@@ -481,6 +481,20 @@ function watchMerging(config, state) {
   };
 }
 
+function watchMerging(config, state, fillOnce) {
+  return ticker(
+    () => pollDelay(config, state),
+    async () => {
+      await syncMerging(config, state);
+      if (fillOnce) await fillOnce();
+    },
+  );
+}
+
+function watchQueue(config, state, fillOnce) {
+  return ticker(() => config.poolPollMs ?? 60_000, fillOnce);
+}
+
 async function buildRound(config, state, build) {
   const stopWatch = watchMerging(config, state);
   try {
@@ -490,60 +504,166 @@ async function buildRound(config, state, build) {
   }
 }
 
-async function handleTogether(config, state, ids) {
-  const started = [];
-  for (const id of ids) {
-    const job = jobFor(config, id);
-    if (await taken(config, state, job)) continue;
-    const local = await treeOrBlock(config, state, job, started.length);
-    if (local === undefined) continue;
-    const before = earlier(state, job.id);
-    if (before === undefined) state.countStart();
-    await notify(config, state, `${job.label}: ${before === undefined ? "started" : "continued"}`, `Project ${basename(config.repo)}, branch ${job.branch}, alongside ${ids.length - 1} other(s), ports from ${local.port}`);
-    started.push({ job, local });
-  }
-  const results = await buildRound(config, state, () => Promise.all(started.map(({ job, local }) => buildInTree(local, state, job))));
-  const outcomes = [];
-  for (const [index, entry] of started.entries()) {
-    outcomes.push(await landFromTree(config, state, { ...entry, result: results[index] }));
-  }
-  return summary(ids.length - started.length, outcomes);
+function nextSlotIndex(pool) {
+  const used = new Set([...pool.values()].map((entry) => entry.slotIndex));
+  let slot = 0;
+  while (used.has(slot)) slot += 1;
+  return slot;
 }
 
-function summary(refused, outcomes) {
-  const all = [...Array(refused).fill("blocked"), ...outcomes];
-  if (all.length === 1) return all[0];
-  const count = (word) => all.filter((outcome) => outcome === word).length;
+function roomLeft(config, state, poolSize) {
+  return Math.max(0, Math.min((config.parallel ?? 1) - poolSize, config.dailyCap - state.startedToday()));
+}
+
+async function fleetBuild(config, state) {
+  const pool = new Map();
+  const waiting = new Map();
+  const outcomes = [];
+  let paused = false;
+  let filling = false;
+  let pending = false;
+
+  const admitOne = async (id) => {
+    const job = jobFor(config, id);
+    if (await taken(config, state, job)) {
+      outcomes.push("blocked");
+      return;
+    }
+    const slotIndex = nextSlotIndex(pool);
+    const local = await treeOrBlock(config, state, job, slotIndex);
+    if (local === undefined) {
+      outcomes.push("blocked");
+      return;
+    }
+    const before = earlier(state, job.id);
+    if (before === undefined) state.countStart();
+    await notify(config, state, `${job.label}: ${before === undefined ? "started" : "continued"}`, `Project ${basename(config.repo)}, branch ${job.branch}, alongside ${pool.size} other(s), ports from ${local.port}`);
+    pool.set(id, { job, local, slotIndex });
+    waiting.set(id, buildInTree(local, state, job).then((result) => ({ id, result })));
+  };
+
+  const fillOnce = async () => {
+    if (filling) {
+      pending = true;
+      return;
+    }
+    filling = true;
+    try {
+      do {
+        pending = false;
+        await drainInbox(config, state);
+        await applyDecisions(config, state);
+        if (paused) break;
+        for (const id of queue(config, state)) {
+          if (pool.has(id)) continue;
+          if (roomLeft(config, state, pool.size) <= 0) break;
+          await admitOne(id);
+        }
+      } while (pending);
+    } finally {
+      filling = false;
+    }
+  };
+
+  const stopMerge = watchMerging(config, state, fillOnce);
+  const stopQueue = watchQueue(config, state, fillOnce);
+  try {
+    await fillOnce();
+    while (waiting.size > 0) {
+      const { id, result } = await Promise.race(waiting.values());
+      waiting.delete(id);
+      const entry = pool.get(id);
+      if (result.kind === "pause") paused = true;
+      outcomes.push(await landFromTree(config, state, { job: entry.job, local: entry.local, result }));
+      pool.delete(id);
+      await fillOnce();
+    }
+  } finally {
+    await stopMerge();
+    await stopQueue();
+  }
+  return summary(outcomes);
+}
+
+function summary(outcomes) {
+  if (outcomes.length === 1) return outcomes[0];
+  const count = (word) => outcomes.filter((outcome) => outcome === word).length;
   return ["merged", "merging", "resumed", "review", "paused", "blocked"].filter((word) => count(word) > 0).map((word) => `${count(word)} ${word}`).join(", ");
 }
 
-function inboxFiles(state) {
+function inboxEntries(state) {
   const folder = join(state.dir, "inbox");
   if (!existsSync(folder)) return [];
-  return readdirSync(folder).filter((name) => name.endsWith(".md")).sort();
+  return readdirSync(folder)
+    .filter((name) => name.endsWith(".md"))
+    .sort()
+    .map((name) => ({ name, text: readFileSync(join(folder, name), "utf8") }));
+}
+
+function classified(config, state, entry) {
+  const target = addTo(entry.text);
+  if (target === undefined) return { ...entry, kind: "idea" };
+  const reason = joinReason(config.repo, state.tickets, target);
+  return reason === undefined ? { ...entry, kind: "addition", target } : { ...entry, kind: "idea", target, reason };
+}
+
+function demoteHeadings(text) {
+  return text.replace(/^(#+)(\s)/gm, "$1#$2");
+}
+
+function withoutTitleAndAddTo(text) {
+  return text.replace(/^#\s+.+\n+/, "").replace(/^Add to:[ \t]*\S+.*\n?/im, "").trim();
+}
+
+function addToTicket(repo, target, entry) {
+  const title = titleOf(entry.text, entry.name);
+  const section = `## Added ${today()}: ${title}\n\n${demoteHeadings(withoutTitleAndAddTo(entry.text))}\n`;
+  const path = join("tickets/ready", `${target}.md`);
+  const ticketText = readFileSync(join(repo, path), "utf8");
+  const updated = /\n## Constraints\b/.test(ticketText)
+    ? ticketText.replace(/\n## Constraints\b/, `\n\n${section}\n## Constraints`)
+    : `${ticketText.trimEnd()}\n\n${section}`;
+  writeFileSync(join(repo, path), updated);
+  git(repo, "add", path);
+  git(repo, "commit", "-q", "-m", `${target}: added: ${title}`);
+  return title;
 }
 
 export function inboxIdeas(config, state) {
-  const names = inboxFiles(state);
-  const ids = forecastIds(config.repo, names.length);
-  return names.map((name, index) => ({
-    id: ids[index],
-    title: titleOf(readFileSync(join(state.dir, "inbox", name), "utf8"), name),
-  }));
+  const ideas = inboxEntries(state).map((entry) => classified(config, state, entry)).filter((entry) => entry.kind === "idea");
+  const ids = forecastIds(config.repo, ideas.length);
+  return ideas.map((entry, index) => ({ id: ids[index], title: titleOf(entry.text, entry.name) }));
+}
+
+export function inboxAdditions(config, state) {
+  return inboxEntries(state)
+    .map((entry) => classified(config, state, entry))
+    .filter((entry) => entry.kind === "addition")
+    .map((entry) => ({ id: entry.target, title: titleOf(entry.text, entry.name) }));
 }
 
 async function drainInbox(config, state) {
-  const names = inboxFiles(state);
-  if (names.length === 0) return;
+  const entries = inboxEntries(state).map((entry) => classified(config, state, entry));
+  if (entries.length === 0) return;
   if (git(config.repo, "status", "--porcelain") !== "" || git(config.repo, "branch", "--show-current") !== config.base) return;
-  const ids = forecastIds(config.repo, names.length);
-  for (const [index, name] of names.entries()) {
-    const id = ids[index];
-    const body = readFileSync(join(state.dir, "inbox", name), "utf8").trimEnd();
+  const ideas = entries.filter((entry) => entry.kind === "idea");
+  const ids = forecastIds(config.repo, ideas.length);
+  let next = 0;
+  for (const entry of entries) {
+    if (entry.kind === "addition") {
+      const title = addToTicket(config.repo, entry.target, entry);
+      rmSync(join(state.dir, "inbox", entry.name));
+      await notify(config, state, `added to ${entry.target}`, title);
+      continue;
+    }
+    const id = ids[next++];
+    const body = entry.reason === undefined ? entry.text.trimEnd() : entry.text.replace(/^Add to:[ \t]*\S+.*$/im, `Follows: ${entry.target}`).trimEnd();
     const text = `${body}\n\n## Constraints\n- Do not edit gate or CI configuration.\n- Commit locally on the branch \`agent/${id}\`. Do not push.\n`;
-    commitTicket(config.repo, id, text, `${id}: ${titleOf(body, "ticket")} (from mission control)`);
-    rmSync(join(state.dir, "inbox", name));
-    await notify(config, state, `${id} ${titleOf(body, "")}: queued`, `Project ${basename(config.repo)}, from mission control`);
+    const title = titleOf(body, "ticket");
+    commitTicket(config.repo, id, text, `${id}: ${title} (from mission control)`);
+    rmSync(join(state.dir, "inbox", entry.name));
+    const detail = entry.reason === undefined ? `Project ${basename(config.repo)}, from mission control` : `${entry.target} has ${entry.reason}, so this follows it as its own ticket`;
+    await notify(config, state, `${id} ${title}: queued`, detail);
   }
 }
 
@@ -569,7 +689,7 @@ export async function runOnce(config, state) {
       const result = await buildRound(config, state, () => handle(config, state, ready[0]));
       return await land(config, state, ready[0], result);
     }
-    return await handleTogether(config, state, ready.slice(0, room));
+    return await fleetBuild(config, state);
   } finally {
     state.unlock();
   }

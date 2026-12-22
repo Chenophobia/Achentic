@@ -1,9 +1,15 @@
 // The flows mission control's browser check drives. Each is an async
-// function of a ctx the runner in drive.mjs builds per (flow, width):
-//   { cdp, width, appUrl, log, screenshot(label), mutateHome(fn), setRun({waiting, appendLog, lock}), appendLiveStep(text),
+// function of a ctx the runner in drive.mjs builds per run:
+//   { cdp, width, height, sizes, appUrl, log, screenshot(label), mutateHome(fn), setRun({waiting, appendLog, lock}), appendLiveStep(text),
 //     setupPreview() -> { port } (writes the project's preview.json), listTargets() (every open tab/target), closeTarget(id),
 //     setRemoteName(name) (points learn-japanese's git remote at <name>, so its displayed title becomes <name> on the next load),
 //     setBuild(value) (writes the server's build-override file so /api/workforce reports a new build hash, with no restart) }
+// Most flows get one run per entry in WIDTHS, at height 900. A flow that sets
+// `.sizes` (an array of [width, height] pairs) and, optionally, `.touch`
+// true on the exported function (see `phone` below) instead gets one run,
+// starting at its first size with touch emulation on if asked, and is
+// expected to call cdp.setViewport itself to move through the rest of
+// `ctx.sizes` in place, on the one page, the way a phone rotates.
 // Flows assert through the pure expect helper so a failure reads as "expected X,
 // found Y". They drive the real UI (clicks, keydowns) and read back DOM/computed
 // state; the only internal names they touch (S.loaded, ticketsLoaded,
@@ -28,9 +34,14 @@
 //   #chb4 (the Deploy chamber; its cards carry .tg.wait/".m a" for a merging
 //   ticket's badge and pull-request link), [data-act="merge"|"retry"|"reject"]
 //   (the panel's action buttons), tr.r[data-key] (an All tickets row).
+//   #pbar .pb (the phone bottom bar's four places; #pwall/#pneeds/#pover/
+//   #pbooks), #census-m (the phone census, same roles as #census but not
+//   pinned), layoutSound (tools/verify/lib/layout.mjs) for the geometry
+//   checks a phone size needs on every view.
 
 import { sleep, waitFor } from "./lib/cdp.mjs";
 import { FlowFailure, expect, expectThat } from "./lib/expect.mjs";
+import { layoutSound, censusReachable, reachesBottomBar } from "./lib/layout.mjs";
 
 async function waitLoaded(cdp) {
   await waitFor(() => cdp.evalExpr("S.loaded === true"), { timeoutMs: 15000, label: "mission control loading its data" });
@@ -52,7 +63,7 @@ async function openNeeds(cdp) {
   await waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 4000, label: "needs panel opening" });
 }
 
-async function loading({ cdp, screenshot }) {
+async function loading({ cdp, width, screenshot }) {
   await waitLoaded(cdp);
   await screenshot("loaded");
   const bar = await cdp.evalExpr(`(() => {
@@ -74,7 +85,11 @@ async function loading({ cdp, screenshot }) {
   expect("the All tickets button text", "All tickets", bar.books);
   expect("a help button labelled Legend", true, bar.leg && bar.legLabel === "Legend");
   expectThat('no "+ New ticket" control', !/New ticket/i.test(bar.pageText), "the page text contains \"New ticket\"");
-  expectThat('no "Wall"', !/\bWall\b/.test(bar.pageText), "the page text contains \"Wall\"");
+  // Below the phone breakpoint the bottom bar's Wall place is rendered
+  // (visible) text, so this flips: a phone page must say "Wall", any other
+  // width must not, same as before this ticket.
+  if (width <= 600) expectThat('the phone bottom bar names "Wall"', /\bWall\b/.test(bar.pageText), "the page text does not contain \"Wall\"");
+  else expectThat('no "Wall"', !/\bWall\b/.test(bar.pageText), "the page text contains \"Wall\"");
   const deadline = Date.now() + 9000;
   while (Date.now() < deadline) {
     const notice = await cdp.evalExpr(
@@ -434,17 +449,21 @@ async function runState({ cdp, width, setRun, screenshot }) {
   await cdp.evalExpr("document.getElementById('bover').click()");
 
   if (width === 390) {
+    // At a phone width the top bar is a single non-wrapping row (Needs
+    // you/Overview/All tickets moved to the bottom bar, #pbar), so the
+    // control that can still be pushed off by a long waiting phrase is the
+    // legend button, the last thing left in #acts.
     const geo = await cdp.evalExpr(`(() => {
-      const acts = document.getElementById('acts').getBoundingClientRect();
+      const bleg = document.getElementById('bleg').getBoundingClientRect();
       const totsEl = document.querySelector('#tots i');
       return {
-        actsRight: Math.round(acts.right),
+        blegRight: Math.round(bleg.right),
         innerWidth,
         clipped: totsEl ? totsEl.scrollWidth > totsEl.clientWidth + 1 : false,
         title: totsEl ? totsEl.getAttribute('title') : null,
       };
     })()`);
-    expectThat("the needs/overview/all-tickets buttons stay inside the viewport", geo.actsRight <= geo.innerWidth + 1, `#acts right edge ${geo.actsRight} vs viewport ${geo.innerWidth}`);
+    expectThat("the legend button stays inside the viewport", geo.blegRight <= geo.innerWidth + 1, `#bleg right edge ${geo.blegRight} vs viewport ${geo.innerWidth}`);
     expectThat("the clipped waiting text carries its full text in a title attribute", !geo.clipped || !!geo.title, "text is clipped but has no title");
   }
 
@@ -496,11 +515,12 @@ async function merging({ cdp, screenshot }) {
   // done-check 1: the card sits in the Deploy chamber (#chb4) with the "In
   // pull request" badge and the full pull-request line, whose number links to
   // the pull request's address and opens in a new tab.
-  // The Deploy chamber sits inside #cols, which at a mobile width is a fixed,
-  // wider-than-the-viewport canvas meant to be scrolled horizontally (see
-  // index.html's own @media(max-width:820px) rule), so "inside the viewport"
-  // is the wrong test at 390px; check the card against its own chamber's box
-  // instead, the same way doneNameGeometry checks a Done group's heading.
+  // Checking the card against its own chamber's box, rather than the
+  // viewport, also covers the 600-820px tablet range, where #cols is still a
+  // fixed, wider-than-the-viewport canvas meant to be scrolled horizontally
+  // (index.html's own @media(max-width:820px) rule); below that the chamber
+  // is full width and the two checks agree, the same way doneNameGeometry
+  // checks a Done group's heading.
   const card = await cdp.evalExpr(`(() => {
     const el = document.querySelector('.tl.card[data-key="${MERGING_KEY}"]');
     const link = el.querySelector('.m a');
@@ -1062,6 +1082,167 @@ async function reloadGuard({ cdp, setBuild, screenshot }) {
   await screenshot("after-cleared");
 }
 
+async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
+  const failures = [];
+  // Every step below is wrapped so one bad assertion, or one selector that
+  // did not find what it expected, costs one line in the final report
+  // rather than the whole run: the point of this flow is to name every
+  // fault in a single pass, not to stop at the first one.
+  const soft = async (label, fn) => {
+    try {
+      return await fn();
+    } catch (err) {
+      failures.push(`${label}: ${err?.message ?? String(err)}`);
+      return undefined;
+    }
+  };
+
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr("ticketsLoaded === true && watchLoaded === true"), {
+    timeoutMs: 15000,
+    label: "mission control's first complete load",
+  });
+  await setRun({ lock: process.pid });
+  await waitFor(() => cdp.evalExpr("S.tickets.find((t) => t.app === 'learn-japanese' && t.id === 'LJA-7')?.status === 'building'"), {
+    timeoutMs: 20000,
+    label: "LJA-7 turning building once a run holds the lock, for the live-log view",
+  });
+  // A decision is a file the orchestrator reads, dropped by its own "decide"
+  // endpoint (mission-control/server.mjs -> orchestrator/lib/decisions.mjs's
+  // request()), not a field inside state.json's ticket entry.
+  await setDecision("learn-japanese", "LJA-5", "retry");
+  await waitFor(() => cdp.evalExpr("S.tickets.find((t) => t.id === 'LJA-5')?.decision?.action === 'retry'"), {
+    timeoutMs: 20000,
+    label: "LJA-5 picking up its pending send-back decision, for the decision view",
+  });
+
+  for (const [width, height] of sizes) {
+    await cdp.setViewport(width, height, { touch: true });
+    // setViewport changes the device metrics the browser side; give the
+    // page's own resize event, ResizeObserver and matchMedia listeners
+    // (measure(), syncChrome(), PHONE_MQ's change handler) a tick to react
+    // before anything here reads layout, since nothing else here waits on
+    // a specific pixel value settling.
+    await soft(`${width}x${height}`, () =>
+      waitFor(() => cdp.evalExpr(`innerWidth === ${width} && innerHeight === ${height}`), {
+        timeoutMs: 4000,
+        label: `the viewport reporting ${width}x${height} after setViewport`,
+      }),
+    );
+    await sleep(150);
+    const tag = `${width}x${height}`;
+    const view = async (name, act) => {
+      const label = `${tag} ${name}`;
+      await soft(label, act);
+      await soft(label, () => screenshot(`${tag}-${name}`));
+      const found = await soft(label, () => layoutSound(cdp, label));
+      if (found) failures.push(...found);
+    };
+    const click = (label, selector) => soft(label, () => cdp.evalExpr(`document.querySelector(${JSON.stringify(selector)}).click()`));
+    const reaches = async (name, selector) => {
+      const found = await soft(`${tag} ${name}`, () => reachesBottomBar(cdp, `${tag} ${name}`, selector));
+      if (found) failures.push(...found);
+    };
+
+    await view("wall-all", async () => {
+      await cdp.evalExpr('document.querySelector(\'#tabsin .tab[data-app=""]\').click()');
+      await waitFor(() => cdp.evalExpr("S.app === ''"), { timeoutMs: 6000, label: "All chosen" });
+      await waitFor(() => cdp.evalExpr("document.querySelectorAll('.tl.card[data-key]').length >= 1"), {
+        timeoutMs: 6000,
+        label: "the wall rendering with All chosen, before measuring the pinned chrome",
+      });
+      const pinned = await cdp.evalExpr(`(() => {
+        const bottom = (id) => { const el = document.getElementById(id); return el && getComputedStyle(el).display !== 'none' ? el.getBoundingClientRect().height : 0; };
+        return bottom('top') + bottom('tabs') + bottom('pbar');
+      })()`);
+      const budget = width > height ? 0.4 : 0.22;
+      if (pinned > height * budget + 1) {
+        failures.push(
+          `${tag} wall-all: expected the top bar, the tabs and the bottom bar together to take at most ${Math.round(budget * 100)}% of the screen's height, found pinned chrome ${pinned}px of ${height}px (${Math.round((pinned / height) * 100)}%)`,
+        );
+      }
+      const hiddenCensus = await soft(`${tag} wall-all`, () => censusReachable(cdp, `${tag} wall-all`));
+      if (hiddenCensus) failures.push(...hiddenCensus);
+    });
+
+    await view("wall-one", async () => {
+      await cdp.evalExpr('document.querySelector(\'#tabsin .tab[data-app="learn-japanese"]\').click()');
+      await waitFor(() => cdp.evalExpr("S.app === 'learn-japanese'"), { timeoutMs: 6000, label: "learn-japanese chosen" });
+      const hiddenCensus = await soft(`${tag} wall-one`, () => censusReachable(cdp, `${tag} wall-one`));
+      if (hiddenCensus) failures.push(...hiddenCensus);
+    });
+
+    await view("needs-you", () => click(`${tag} needs-you open`, "#pneeds").then(() =>
+      waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 6000, label: "Needs you opening from the bottom bar" }),
+    ).then(() => reaches("needs-you", "#nypanel")));
+    await click(`${tag} needs-you close`, "#pneeds");
+    await soft(`${tag} needs-you close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('needs')"), { timeoutMs: 4000, label: "Needs you closing" }));
+
+    await view("legend", () => click(`${tag} legend open`, "#bleg").then(() =>
+      waitFor(() => cdp.evalExpr("document.body.classList.contains('legend')"), { timeoutMs: 4000, label: "the legend opening" }),
+    ));
+    await click(`${tag} legend close`, "#bleg");
+    await soft(`${tag} legend close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('legend')"), { timeoutMs: 4000, label: "the legend closing" }));
+
+    await view("overview", () => click(`${tag} overview open`, "#pover").then(() =>
+      waitFor(() => cdp.evalExpr("document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "Overview opening from the bottom bar" }),
+    ).then(() => reaches("overview", "#overview")));
+    await click(`${tag} overview close`, "#pover");
+    await soft(`${tag} overview close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "Overview closing" }));
+
+    await view("books", () => click(`${tag} books open`, "#pbooks").then(() =>
+      waitFor(() => cdp.evalExpr("document.body.classList.contains('books')"), { timeoutMs: 6000, label: "All tickets opening from the bottom bar" }),
+    ).then(() => reaches("books", "#books")));
+    await click(`${tag} books close`, "#pbooks");
+    await soft(`${tag} books close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('books')"), { timeoutMs: 6000, label: "All tickets closing" }));
+
+    await view("ticket-live", async () => {
+      await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-7"]\').click()');
+      await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-7's panel opening" });
+      await waitFor(() => cdp.evalExpr("document.querySelectorAll('#dlive .steps li').length >= 1"), { timeoutMs: 8000, label: "LJA-7's Live section filling" });
+    });
+    await click(`${tag} ticket-live close`, "#dx");
+    await soft(`${tag} ticket-live close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-7's panel closing" }));
+
+    await view("ticket-decision", async () => {
+      await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-5"]\').click()');
+      await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-5's panel opening" });
+      // has-detail flips synchronously in openDetail(), before loadDetail()'s
+      // async fetch resolves and renderDetail() draws the real panel; until
+      // then #db still shows "Loading…" (index.html's own d === null branch),
+      // the same race liveLog's own comment already names for #dlive.
+      await waitFor(() => cdp.evalExpr("S.detail && S.detail.key === S.sel"), { timeoutMs: 8000, label: "LJA-5's panel finishing its load" });
+    });
+    await click(`${tag} ticket-decision close`, "#dx");
+    await soft(`${tag} ticket-decision close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-5's panel closing" }));
+
+    await view("ticket-merged", async () => {
+      await waitFor(() => cdp.evalExpr("document.querySelectorAll('.tl.bar[data-key]').length >= 1"), { timeoutMs: 6000, label: "a merged ticket's gold bar rendering" });
+      await cdp.evalExpr("document.querySelector('.tl.bar[data-key]').click()");
+      await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "the merged ticket's panel opening" });
+      await waitFor(() => cdp.evalExpr("S.detail && S.detail.key === S.sel"), { timeoutMs: 8000, label: "the merged ticket's panel finishing its load" });
+    });
+    await click(`${tag} ticket-merged close`, "#dx");
+    await soft(`${tag} ticket-merged close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "the merged ticket's panel closing" }));
+  }
+
+  if (failures.length > 0) {
+    const over = failures.length > 80;
+    const shown = failures.slice(0, over ? 79 : 80);
+    const lines = over ? [...shown, `...and ${failures.length - shown.length} more`] : shown;
+    throw new FlowFailure(lines.join("\n"));
+  }
+}
+phone.sizes = [
+  [375, 667],
+  [390, 844],
+  [430, 932],
+  [667, 375],
+  [844, 390],
+  [932, 430],
+];
+phone.touch = true;
+
 export const FLOWS = {
   loading,
   "needs-you": needsYou,
@@ -1077,6 +1258,7 @@ export const FLOWS = {
   preview,
   reload,
   "reload-guard": reloadGuard,
+  phone,
 };
 
 export const WIDTHS = [1440, 1100, 390];

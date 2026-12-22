@@ -1,3 +1,17 @@
+## How big a ticket is
+
+Would the owner describe both pieces of work as the same result, in one sentence? If yes, they are one ticket, even across several screens — "the app works on iPhone and iPad" is one ticket, every screen included. If no, they are separate tickets that build side by side.
+
+Never group by what happens to be waiting, by which files are touched, or by who asked when. Unrelated work is not added to a waiting ticket to save a number.
+
+A follow-up joins its own ticket while that is open: a fix, a missing test or a small addition to a result that is not merged yet goes into that ticket, added to it while it waits with `Add to: <id>`, or sent back with a note once it has started. After it is merged, it is a new ticket.
+
+`Depends on:` only when a ticket really needs the other one's result. Two tickets nobody has started that have the same result and depend on each other are one ticket.
+
+Split one goal only when it is too big to build and check in one go, and say so in the ticket.
+
+Before filing, read what is waiting (`orchestrator.mjs status`), apply the test above, and tell the owner the number the work went into.
+
 # <short title>
 
 ## Goal
@@ -14,6 +28,12 @@
 <facts, links, earlier decisions. No file paths, no code, no theory of the cause.>
 
 Depends on: <ids of tickets that must be merged first, or delete this line>
+
+Add to: <id of a waiting ticket this is a follow-up for, or delete this line>
+
+Short name: <two to four words, as the owner would say it, read by the Discord alerts>
+
+In one sentence: <what the owner can do now, in plain words, read by the Discord alerts>
 
 Version: <major, minor or fix>
 

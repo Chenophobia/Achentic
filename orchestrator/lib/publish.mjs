@@ -8,7 +8,7 @@ const START = "<!-- achentic:tickets -->";
 const END = "<!-- /achentic:tickets -->";
 
 async function findPull(config, branch, state) {
-  const list = JSON.parse(await gh(config, ["pr", "list", "--head", branch, "--state", state, "--json", "number,state,isDraft,title,body,url"]));
+  const list = JSON.parse(await gh(config, ["pr", "list", "--head", branch, "--state", state, "--json", "number,state,isDraft,title,body,url,headRefOid"]));
   return list[0];
 }
 
@@ -136,6 +136,7 @@ async function doSync(config, state) {
   if (pull === undefined) return;
   if (pull.state === "MERGED") {
     const since = state.getPublished()?.sha;
+    if (since !== undefined && pull.headRefOid !== since) return;
     if (since === undefined && quiet(config.repo, "diff", "--name-only", `origin/${defaultBranch}`, config.base) !== "") {
       state.log(`publish: ${config.base} holds work ${defaultBranch} does not have after ${config.publish} was merged; left ${config.base} alone`);
       return;
@@ -143,12 +144,12 @@ async function doSync(config, state) {
     if (quiet(config.repo, "rev-parse", `origin/${config.publish}`) === since) {
       quiet(config.repo, "push", "origin", "--delete", config.publish);
     }
-    const sha = levelBase(config, defaultBranch, since);
+    const { sha, conflicts } = levelBase(config, defaultBranch, since);
     if (sha !== undefined) {
       state.setPublished({ branch: config.publish, sha });
       state.log(`publish: ${config.base} caught up with ${defaultBranch} after ${config.publish} was merged`);
     } else {
-      state.log(`publish: could not bring ${config.base} back in line with ${defaultBranch} after the merge; left ${config.base} as it was`);
+      state.log(`publish: could not bring ${config.base} back in line with ${defaultBranch} after the merge; left ${config.base} as it was${conflicts?.length ? ` (${conflicts.join(", ")})` : ""}`);
     }
     return;
   }

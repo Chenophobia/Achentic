@@ -12,6 +12,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const PASS = { result: "looked fine\n\nVERDICT: PASS" };
 const A = "agent/T-1";
 const B = "agent/T-2";
+const C = "agent/T-3";
+const LIMIT = { result: "You've hit your session limit · resets 1am (Europe/Lisbon)", error: true };
+
+function said(state) {
+  const lines = [];
+  return { lines, state: { ...state, log: (line) => lines.push(line) } };
+}
 
 function git(repo, ...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
@@ -110,7 +117,7 @@ test("two tickets are built at the same moment, each in its own checkout with it
 test("with auto-merge, the second ticket is brought up to date, rechecked and merged", async () => {
   const plan = {
     [A]: [{ write: { "one.txt": "1" }, commit: true }, PASS],
-    [B]: [{ write: { "two.txt": "2" }, commit: true }, PASS],
+    [B]: [{ write: { "two.txt": "2" }, commit: true, waitMs: 200 }, PASS],
   };
   const { repo, config, state, calls } = setup(plan, undefined, { autoMerge: true });
   assert.equal(await runOnce(config, state), "2 merged");
@@ -125,7 +132,7 @@ test("with auto-merge, the second ticket is brought up to date, rechecked and me
 test("a ticket that conflicts with one merged before it goes back to its builder, then merges", async () => {
   const plan = {
     [A]: [{ write: { "shared.txt": "from one\n" }, commit: true }, PASS],
-    [B]: [{ write: { "shared.txt": "from two\n" }, commit: true }, PASS, { merge: "main", write: { "shared.txt": "from one\nfrom two\n" }, commit: true }, PASS],
+    [B]: [{ write: { "shared.txt": "from two\n" }, commit: true, waitMs: 200 }, PASS, { merge: "main", write: { "shared.txt": "from one\nfrom two\n" }, commit: true }, PASS],
   };
   const { repo, config, state, calls } = setup(plan, undefined, { autoMerge: true });
   assert.equal(await runOnce(config, state), "2 merged");
@@ -142,7 +149,7 @@ test("a ticket that conflicts with one merged before it goes back to its builder
 test("a clean merge that breaks the gates goes back to the builder with the gate output", async () => {
   const plan = {
     [A]: [{ write: { "bad": "" }, commit: true }, PASS],
-    [B]: [{ write: { "two.txt": "2" }, commit: true }, PASS, { remove: ["bad"], commit: true }, PASS],
+    [B]: [{ write: { "two.txt": "2" }, commit: true, waitMs: 200 }, PASS, { remove: ["bad"], commit: true }, PASS],
   };
   const { repo, config, state, calls } = setup(plan, undefined, { autoMerge: true });
   writeFileSync(join(repo, "scripts/gates.sh"), "test ! -e bad || test ! -e two.txt\n");
@@ -186,4 +193,110 @@ test("a checkout that cannot be set up blocks its ticket and leaves nothing behi
   assertHome(repo, state);
   assert.match(state.tickets["T-1"].reason, /Setting up the ticket's checkout \(false\) failed/);
   assert.throws(calls);
+});
+
+test("a free place is filled at once: a third ticket starts beside the second while it still builds", async () => {
+  const plan = {
+    [A]: [{ write: { "one.txt": "1" }, commit: true }, PASS],
+    [B]: [{ write: { "two.txt": "2" }, commit: true, waitMs: 500 }, PASS],
+    [C]: [{ write: { "three.txt": "3" }, commit: true }, PASS],
+  };
+  const tickets = { "T-1": "# One\n", "T-2": "# Two\n", "T-3": "# Three\n" };
+  const { repo, config, state } = setup(plan, tickets, { parallel: 2 });
+  const { lines, state: watched } = said(state);
+  assert.equal(await runOnce(config, watched), "3 review");
+  const startedThree = lines.findIndex((line) => line.includes("T-3 Three: started"));
+  const verdictTwo = lines.findIndex((line) => line.includes("T-2 Two: attempt 1 · verdict"));
+  assert.ok(startedThree !== -1 && verdictTwo !== -1, "both lines must be present");
+  assert.ok(startedThree < verdictTwo, "T-3 must start before T-2's slow build even finishes");
+  assertHome(repo, state);
+});
+
+test("the inbox is drained at least once a minute while a build runs, even before any place frees", async () => {
+  const plan = {
+    [A]: [{ write: { "one.txt": "1" }, commit: true, waitMs: 400 }, PASS],
+    "agent/APP-2": [{ write: { "idea.txt": "i" }, commit: true }, PASS],
+  };
+  const { repo, config, state } = setup(plan, { "T-1": "# One\n" }, { parallel: 2, poolPollMs: 50 });
+  mkdirSync(join(state.dir, "inbox"), { recursive: true });
+  setTimeout(() => writeFileSync(join(state.dir, "inbox/1700000000000-idea.md"), "# Idea\n"), 80);
+  const { lines, state: watched } = said(state);
+  assert.equal(await runOnce(config, watched), "2 review");
+  const startedIdea = lines.findIndex((line) => line.includes("started") && line.includes("Idea"));
+  const verdictOne = lines.findIndex((line) => line.includes("T-1 One: attempt 1 · verdict"));
+  assert.ok(startedIdea !== -1 && verdictOne !== -1, "both lines must be present");
+  assert.ok(startedIdea < verdictOne, "the idea must start while T-1 is still building, from the periodic drain alone");
+  assertHome(repo, state);
+});
+
+test("a ticket that passes merges into the base while its slower sibling is still building", async () => {
+  const plan = {
+    [A]: [{ write: { "one.txt": "1" }, commit: true }, PASS],
+    [B]: [{ write: { "two.txt": "2" }, commit: true, waitMs: 500 }, PASS],
+  };
+  const { repo, config, state } = setup(plan, undefined, { autoMerge: true, parallel: 2 });
+  const { lines, state: watched } = said(state);
+  assert.equal(await runOnce(config, watched), "2 merged");
+  const mergedOne = lines.findIndex((line) => line.includes("T-1: merged"));
+  const verdictTwo = lines.findIndex((line) => line.includes("T-2 Two: attempt 1 · verdict"));
+  assert.ok(mergedOne !== -1 && verdictTwo !== -1, "both lines must be present");
+  assert.ok(mergedOne < verdictTwo, "T-1 must land before T-2's slow build even finishes");
+  assertHome(repo, state);
+});
+
+test("the daily cap stops new admissions mid-fleet even though parallel allows more, and the third ticket waits", async () => {
+  const plan = {
+    [A]: [{ write: { "one.txt": "1" }, commit: true }, PASS],
+    [B]: [{ write: { "two.txt": "2" }, commit: true }, PASS],
+    [C]: [{ write: { "three.txt": "3" }, commit: true }, PASS],
+  };
+  const tickets = { "T-1": "# One\n", "T-2": "# Two\n", "T-3": "# Three\n" };
+  const { config, state } = setup(plan, tickets, { parallel: 3, dailyCap: 2 });
+  assert.equal(await runOnce(config, state), "2 review");
+  assert.equal(state.tickets["T-3"], undefined);
+  assert.equal(state.startedToday(), 2);
+});
+
+test("a pause for the account's limit starts nothing new for the rest of this run, even though a place is free", async () => {
+  const plan = {
+    [A]: [LIMIT],
+    [B]: [{ write: { "two.txt": "2" }, commit: true }, PASS],
+    [C]: [{ write: { "three.txt": "3" }, commit: true }, PASS],
+  };
+  const tickets = { "T-1": "# One\n", "T-2": "# Two\n", "T-3": "# Three\n" };
+  const { config, state, calls } = setup(plan, tickets, { parallel: 2 });
+  assert.equal(await runOnce(config, state), "1 review, 1 paused");
+  assert.equal(state.tickets["T-3"], undefined);
+  assert.ok(!calls().some((call) => call.branch === C), "the third ticket must not have started");
+});
+
+test("every builder that started is landed and its checkout cleaned up, even when they finish in the opposite order they started", async () => {
+  const plan = {
+    [A]: [{ write: { "one.txt": "1" }, commit: true, waitMs: 300 }, PASS],
+    [B]: [{ write: { "two.txt": "2" }, commit: true, waitMs: 100 }, PASS],
+    [C]: [{ write: { "three.txt": "3" }, commit: true }, PASS],
+  };
+  const tickets = { "T-1": "# One\n", "T-2": "# Two\n", "T-3": "# Three\n" };
+  const { repo, config, state } = setup(plan, tickets, { parallel: 3 });
+  assert.equal(await runOnce(config, state), "3 review");
+  for (const id of ["T-1", "T-2", "T-3"]) assert.equal(state.tickets[id].status, "review");
+  assertHome(repo, state);
+  assert.deepEqual(readdirSync(join(state.dir, "attempt-homes")).filter((name) => ["T-1", "T-2", "T-3"].includes(name)), []);
+});
+
+test("a ticket that starts in the middle of a run gets a port range no building ticket holds", async () => {
+  const plan = {
+    [A]: [{ write: { "one.txt": "1" }, commit: true }, PASS],
+    [B]: [{ write: { "two.txt": "2" }, commit: true, waitMs: 500 }, PASS],
+    [C]: [{ write: { "three.txt": "3" }, commit: true }, PASS],
+  };
+  const tickets = { "T-1": "# One\n", "T-2": "# Two\n", "T-3": "# Three\n" };
+  const { repo, config, state, calls } = setup(plan, tickets, { parallel: 2, portBase: 4510, portBlock: 10 });
+  assert.equal(await runOnce(config, state), "3 review");
+  const builders = calls().filter((call) => call.args[1]?.includes("Implement the ticket"));
+  const portOf = (branch) => builders.find((call) => call.branch === branch)?.port;
+  assert.equal(portOf(A), "4510");
+  assert.equal(portOf(B), "4520");
+  assert.equal(portOf(C), "4510");
+  assertHome(repo, state);
 });
