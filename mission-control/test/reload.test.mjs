@@ -7,7 +7,7 @@ function loadPage(now) {
   const nodes = {};
   const base = sandbox.document.querySelector;
   sandbox.document.querySelector = (selector) => (nodes[selector] ??= base(selector));
-  return { sandbox, S, reloads, dnote: () => sandbox.document.querySelector("#dnote"), bar: () => sandbox.document.querySelector("#updatebar") };
+  return { sandbox, S, reloads, dagainnote: () => sandbox.document.querySelector("#dagainnote"), bar: () => sandbox.document.querySelector("#updatebar") };
 }
 
 const build = (hash) => ({ hash, startedAt: "2026-12-20T00:00:00.000Z" });
@@ -39,14 +39,14 @@ test("a changed hash reloads at once when nothing holds it back", () => {
 });
 
 test("a note field holding unsent text shows the bar and blocks the reload until it is cleared", () => {
-  const { sandbox, S, reloads, dnote, bar } = loadPage();
+  const { sandbox, S, reloads, dagainnote, bar } = loadPage();
   sandbox.applyBuild(build("aaa"));
-  dnote().value = "not sent yet";
+  dagainnote().value = "not sent yet";
   sandbox.applyBuild(build("bbb"));
   assert.equal(reloads.length, 0, "the note field holds unsent text, so no reload yet");
   assert.equal(bar().classList.contains("on"), true);
 
-  dnote().value = "";
+  dagainnote().value = "";
   sandbox.applyBuild(S.staleBuild);
   assert.equal(reloads.length, 1, "clearing the note lets the already-seen new build through");
 });

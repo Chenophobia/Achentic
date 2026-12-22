@@ -176,8 +176,8 @@ a{color:var(--gold2)}
 .dacts{display:flex;gap:6px;margin-top:12px}
 .dacts:empty{display:none;margin:0}
 .dacts .btn{flex:1 1 auto;padding:0 6px;min-width:0;overflow:hidden;text-overflow:ellipsis}
-#dnote{width:100%;margin-top:10px;min-height:52px;resize:vertical;background:#0c0b09;border:1px solid #4a4132;border-radius:6px;color:var(--txt);font:inherit;padding:8px 10px}
-#dnote::placeholder{color:#6f6757}
+#dagainnote{width:100%;margin-top:10px;min-height:52px;resize:vertical;background:#0c0b09;border:1px solid #4a4132;border-radius:6px;color:var(--txt);font:inherit;padding:8px 10px}
+#dagainnote::placeholder{color:#6f6757}
 #dchosen:not(:empty){margin-top:10px;font-size:13px;color:var(--gold2);background:var(--panel2);border-radius:6px;padding:8px 10px;overflow-wrap:anywhere}
 #dsaid{font-size:11px;color:var(--mute);margin-top:8px}
 #dsaid.bad{color:#ffb3a8}
@@ -436,7 +436,7 @@ ol.steps time,ol.tline time,pre{font-size:12px}
 #dx{width:44px;height:44px}
 #dh h2,#dh .meta{margin-right:58px}
 .cell{min-height:44px}
-#l-token,#dnote{font-size:16px}
+#l-token,#dagainnote{font-size:16px}
 .lab,.sub,.mono,#tip .tr,#dh .meta,.crewl span,.ph h4 small,.kv,.checks .why,summary,.agent .who,.agent ul,.chip,#total span,.cell .nm,.tab .num.need,.ny .k,.ny .r,.ny .pend,.vl,#dsaid,.dfig,.tl .pj,.tl .tm,.crew i,.tg,#status .in,#brand b,.feed .e,#legendp p,.modal label,.modal .bad,.morebars,.tl.bar b,.tag,.ny .b code,.ovnums,.pb .num,#dprev:not(:empty){font-size:12px}
 .ph p .tag,.verdict .tag{font-size:inherit}
 #pbar{display:flex}
@@ -478,7 +478,7 @@ ol.steps time,ol.tline time,pre{font-size:12px}
       <div id="dfacts">
         <div id="dverd"></div>
         <div class="stats" id="dstats"></div>
-        <div id="dnotewrap"></div>
+        <div id="dagainwrap"></div>
         <div id="dchosen"></div>
         <div id="dprev"></div>
         <p id="dsaid" role="status"></p>
@@ -1094,7 +1094,7 @@ function renderDetail() {
   if (!d || d.key !== S.sel) {
     const known = find(S.sel);
     setH($('#dhead'), `<div class="meta"><b>${esc(known ? label(known) : S.sel.split('/').slice(1).join('/'))}</b><span>${esc(titleFor(S.sel.split('/')[0]))}</span></div><h2>${d === null ? 'Loading…' : ''}</h2>`);
-    for (const id of ['#dacts', '#dverd', '#dstats', '#dnotewrap', '#dchosen', '#dprev', '#dwork', '#dearlier']) setH($(id), '');
+    for (const id of ['#dacts', '#dverd', '#dstats', '#dagainwrap', '#dchosen', '#dprev', '#dwork', '#dearlier']) setH($(id), '');
     return;
   }
   const t = d.ticket, call = Boolean(t.needsDecision), blocked = t.status === 'blocked', finished = t.status === 'merged' || t.status === 'done', merging = t.status === 'merging', preview = t.preview;
@@ -1105,7 +1105,7 @@ function renderDetail() {
   if (blocked) action = `<button class="btn gold" data-act="retry">Try again</button>`;
   else if (finished && preview?.configured) action = previewLink(d.app, t.id, 'btn gold', preview.path ? 'Preview' : 'Preview (home page)');
   setH($('#dacts'), action);
-  setH($('#dnotewrap'), blocked ? '<textarea id="dnote" aria-label="Note" placeholder="Optional note for the builder."></textarea>' : '');
+  setH($('#dagainwrap'), blocked ? '<textarea id="dagainnote" aria-label="Note" placeholder="Optional note for the builder."></textarea>' : '');
   setH($('#dchosen'), t.decision ? `You chose <b>${esc((CHOSEN[t.decision.action] ?? t.decision.action).toLowerCase())}</b> at ${esc(clock(t.decision.at))}.${t.decision.note ? ` Note: ${esc(t.decision.note)}` : ''} The orchestrator carries it out when it is not busy. You can change your mind until then.` : '');
   let prev = '';
   if (preview) {
@@ -1237,7 +1237,7 @@ async function tryAgain(key, note) {
 }
 function act(action, key) {
   if (action === 'open') return openDetail(key);
-  return tryAgain(key, S.sel === key ? ($('#dnote')?.value ?? '') : '');
+  return tryAgain(key, S.sel === key ? ($('#dagainnote')?.value ?? '') : '');
 }
 
 function hashFor(app, seg) {
@@ -1266,7 +1266,7 @@ function renderAll() {
 const RELOAD_KEY = 'mcReloadAt';
 const RELOAD_GAP_MS = 60000;
 function reloadGuarded() {
-  return ($('#dnote')?.value ?? '').trim() !== '';
+  return ($('#dagainnote')?.value ?? '').trim() !== '';
 }
 function canReloadNow() {
   const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
@@ -1486,7 +1486,7 @@ $('#detail').addEventListener('scroll', (event) => {
   const button = $('#djump');
   if (button) button.hidden = S.live.stuck || S.live.steps.length === 0;
 }, true);
-$('#detail').addEventListener('input', (event) => { if (event.target.id === 'dnote' && S.staleBuild) applyBuild(S.staleBuild); });
+$('#detail').addEventListener('input', (event) => { if (event.target.id === 'dagainnote' && S.staleBuild) applyBuild(S.staleBuild); });
 $('#ureload').addEventListener('click', () => { if (S.staleBuild) reloadForUpdate(); });
 $('#status').addEventListener('click', () => openOverview());
 $('#overview').addEventListener('click', (event) => {
