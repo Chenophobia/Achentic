@@ -8,9 +8,9 @@ import { document, documented } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
-import { git, portEnv, reapByCwd, run, tail } from "./proc.mjs";
-import { merging, syncMerging } from "./ship.mjs";
-import { arenaOf, commitTicket, dependsOn, forecastIds, isJudged, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
+import { git, pidsSnapshot, portEnv, reapByCwd, run, tail } from "./proc.mjs";
+import { merging, pollDelay, syncMerging } from "./ship.mjs";
+import { addTo, arenaOf, commitTicket, dependsOn, forecastIds, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
 const PROTECTED = [
   "scripts/gates.sh",
@@ -317,6 +317,7 @@ async function handle(config, state, id) {
   const job = jobFor(config, id);
   if (await taken(config, state, job)) return "blocked";
   const local = attemptConfig(config, state, job, 0);
+  const pidsBefore = pidsSnapshot(local.repo);
   const before = earlier(state, id);
   if (before === undefined) {
     state.countStart();
@@ -328,7 +329,7 @@ async function handle(config, state, id) {
   try {
     return await settle(config, state, job, await work(local, state, job, before));
   } finally {
-    await endAttempt(state, local, id);
+    await endAttempt(state, local, id, { before: pidsBefore, orphansOnly: true });
     leaveBranch(config, id);
   }
 }
@@ -336,7 +337,8 @@ async function handle(config, state, id) {
 async function land(config, state, id, result) {
   if (result !== "review" || !autoMerges(config, state.tickets[id])) return result;
   const landed = await shipOrMerge(config, state, id, { by: `the orchestrator (verdict ${state.tickets[id].verdict}, auto-merge on)` });
-  await notify(config, state, `${id}: ${landed.ok ? "merged" : "not merged"}`, landed.text);
+  const title = landed.ok && config.merge === "pr" ? `${id}: ${landed.text}` : `${id}: ${landed.ok ? "merged" : "not merged"}`;
+  await notify(config, state, title, landed.ok && config.merge === "pr" ? "" : landed.text);
   const status = state.tickets[id]?.status;
   if (status === "merging") return "merging";
   if (status === "resume") return "resumed";
@@ -349,14 +351,12 @@ function attemptConfig(config, state, job, slot) {
   const dir = join(state.dir, "attempt-homes", job.id);
   rmSync(dir, { recursive: true, force: true });
   const attemptHome = join(dir, "home");
-  const attemptClaudeHome = join(dir, "claude");
   mkdirSync(attemptHome, { recursive: true });
-  mkdirSync(attemptClaudeHome, { recursive: true });
-  return { ...config, port: portBase + slot * portBlock, attemptHome, attemptClaudeHome };
+  return { ...config, port: portBase + slot * portBlock, attemptHome };
 }
 
-async function endAttempt(state, local, id) {
-  await reapByCwd(local.tree ?? local.repo, (line) => state.log(line));
+async function endAttempt(state, local, id, reapOptions) {
+  await reapByCwd(local.tree ?? local.repo, (line) => state.log(line), reapOptions);
   rmSync(join(state.dir, "attempt-homes", id), { recursive: true, force: true });
 }
 
@@ -460,6 +460,36 @@ async function landFromTree(config, state, { job, local, result }) {
   }
 }
 
+function watchMerging(config, state) {
+  let stopped = false;
+  let timer;
+  let inFlight = Promise.resolve();
+  const schedule = () => {
+    timer = setTimeout(tick, pollDelay(config, state));
+  };
+  const tick = () => {
+    inFlight = syncMerging(config, state).catch(() => {});
+    inFlight.then(() => {
+      if (!stopped) schedule();
+    });
+  };
+  schedule();
+  return async () => {
+    stopped = true;
+    clearTimeout(timer);
+    await inFlight;
+  };
+}
+
+async function buildRound(config, state, build) {
+  const stopWatch = watchMerging(config, state);
+  try {
+    return await build();
+  } finally {
+    await stopWatch();
+  }
+}
+
 async function handleTogether(config, state, ids) {
   const started = [];
   for (const id of ids) {
@@ -472,7 +502,7 @@ async function handleTogether(config, state, ids) {
     await notify(config, state, `${job.label}: ${before === undefined ? "started" : "continued"}`, `Project ${basename(config.repo)}, branch ${job.branch}, alongside ${ids.length - 1} other(s), ports from ${local.port}`);
     started.push({ job, local });
   }
-  const results = await Promise.all(started.map(({ job, local }) => buildInTree(local, state, job)));
+  const results = await buildRound(config, state, () => Promise.all(started.map(({ job, local }) => buildInTree(local, state, job))));
   const outcomes = [];
   for (const [index, entry] of started.entries()) {
     outcomes.push(await landFromTree(config, state, { ...entry, result: results[index] }));
@@ -487,33 +517,79 @@ function summary(refused, outcomes) {
   return ["merged", "merging", "resumed", "review", "paused", "blocked"].filter((word) => count(word) > 0).map((word) => `${count(word)} ${word}`).join(", ");
 }
 
-function inboxFiles(state) {
+function inboxEntries(state) {
   const folder = join(state.dir, "inbox");
   if (!existsSync(folder)) return [];
-  return readdirSync(folder).filter((name) => name.endsWith(".md")).sort();
+  return readdirSync(folder)
+    .filter((name) => name.endsWith(".md"))
+    .sort()
+    .map((name) => ({ name, text: readFileSync(join(folder, name), "utf8") }));
+}
+
+function classified(config, state, entry) {
+  const target = addTo(entry.text);
+  if (target === undefined) return { ...entry, kind: "idea" };
+  const reason = joinReason(config.repo, state.tickets, target);
+  return reason === undefined ? { ...entry, kind: "addition", target } : { ...entry, kind: "idea", target, reason };
+}
+
+function demoteHeadings(text) {
+  return text.replace(/^(#+)(\s)/gm, "$1#$2");
+}
+
+function withoutTitleAndAddTo(text) {
+  return text.replace(/^#\s+.+\n+/, "").replace(/^Add to:[ \t]*\S+.*\n?/im, "").trim();
+}
+
+function addToTicket(repo, target, entry) {
+  const title = titleOf(entry.text, entry.name);
+  const section = `## Added ${today()}: ${title}\n\n${demoteHeadings(withoutTitleAndAddTo(entry.text))}\n`;
+  const path = join("tickets/ready", `${target}.md`);
+  const ticketText = readFileSync(join(repo, path), "utf8");
+  const updated = /\n## Constraints\b/.test(ticketText)
+    ? ticketText.replace(/\n## Constraints\b/, `\n\n${section}\n## Constraints`)
+    : `${ticketText.trimEnd()}\n\n${section}`;
+  writeFileSync(join(repo, path), updated);
+  git(repo, "add", path);
+  git(repo, "commit", "-q", "-m", `${target}: added: ${title}`);
+  return title;
 }
 
 export function inboxIdeas(config, state) {
-  const names = inboxFiles(state);
-  const ids = forecastIds(config.repo, names.length);
-  return names.map((name, index) => ({
-    id: ids[index],
-    title: titleOf(readFileSync(join(state.dir, "inbox", name), "utf8"), name),
-  }));
+  const ideas = inboxEntries(state).map((entry) => classified(config, state, entry)).filter((entry) => entry.kind === "idea");
+  const ids = forecastIds(config.repo, ideas.length);
+  return ideas.map((entry, index) => ({ id: ids[index], title: titleOf(entry.text, entry.name) }));
+}
+
+export function inboxAdditions(config, state) {
+  return inboxEntries(state)
+    .map((entry) => classified(config, state, entry))
+    .filter((entry) => entry.kind === "addition")
+    .map((entry) => ({ id: entry.target, title: titleOf(entry.text, entry.name) }));
 }
 
 async function drainInbox(config, state) {
-  const names = inboxFiles(state);
-  if (names.length === 0) return;
+  const entries = inboxEntries(state).map((entry) => classified(config, state, entry));
+  if (entries.length === 0) return;
   if (git(config.repo, "status", "--porcelain") !== "" || git(config.repo, "branch", "--show-current") !== config.base) return;
-  const ids = forecastIds(config.repo, names.length);
-  for (const [index, name] of names.entries()) {
-    const id = ids[index];
-    const body = readFileSync(join(state.dir, "inbox", name), "utf8").trimEnd();
+  const ideas = entries.filter((entry) => entry.kind === "idea");
+  const ids = forecastIds(config.repo, ideas.length);
+  let next = 0;
+  for (const entry of entries) {
+    if (entry.kind === "addition") {
+      const title = addToTicket(config.repo, entry.target, entry);
+      rmSync(join(state.dir, "inbox", entry.name));
+      await notify(config, state, `added to ${entry.target}`, title);
+      continue;
+    }
+    const id = ids[next++];
+    const body = entry.reason === undefined ? entry.text.trimEnd() : entry.text.replace(/^Add to:[ \t]*\S+.*$/im, `Follows: ${entry.target}`).trimEnd();
     const text = `${body}\n\n## Constraints\n- Do not edit gate or CI configuration.\n- Commit locally on the branch \`agent/${id}\`. Do not push.\n`;
-    commitTicket(config.repo, id, text, `${id}: ${titleOf(body, "ticket")} (from mission control)`);
-    rmSync(join(state.dir, "inbox", name));
-    await notify(config, state, `${id} ${titleOf(body, "")}: queued`, `Project ${basename(config.repo)}, from mission control`);
+    const title = titleOf(body, "ticket");
+    commitTicket(config.repo, id, text, `${id}: ${title} (from mission control)`);
+    rmSync(join(state.dir, "inbox", entry.name));
+    const detail = entry.reason === undefined ? `Project ${basename(config.repo)}, from mission control` : `${entry.target} has ${entry.reason}, so this follows it as its own ticket`;
+    await notify(config, state, `${id} ${title}: queued`, detail);
   }
 }
 
@@ -535,7 +611,10 @@ export async function runOnce(config, state) {
       return "skipped";
     }
     const room = Math.min(config.parallel ?? 1, config.dailyCap - state.startedToday());
-    if (room <= 1) return await land(config, state, ready[0], await handle(config, state, ready[0]));
+    if (room <= 1) {
+      const result = await buildRound(config, state, () => handle(config, state, ready[0]));
+      return await land(config, state, ready[0], result);
+    }
     return await handleTogether(config, state, ready.slice(0, room));
   } finally {
     state.unlock();
@@ -586,14 +665,15 @@ export async function runAll(config, state, { once = runOnce, sleep = wait } = {
       pauses += 1;
       await waitOut(state, sleep, { reason: "daily cap", tickets: queue(config, state) }, nextDayStart(state.now().getTime()));
     } else if (result === "idle" && merging(state).length > 0) {
-      if (pauses >= (config.maxPauses ?? 0)) {
-        results.push(`${result}, the waits are used up`);
+      const waiting = merging(state);
+      const lastChange = Math.max(...waiting.map((id) => Date.parse(state.tickets[id].updatedAt ?? 0)));
+      const named = waiting.map((id) => `${id} (pull request #${state.tickets[id].pr?.number})`).join(", ");
+      if (state.now().getTime() - lastChange >= (config.prWaitMs ?? 60 * 60_000)) {
+        results.push(`${result}, left waiting without change: ${named}`);
         return results;
       }
       results.push(result);
-      pauses += 1;
-      const waitMs = state.ghDown ? 5 * 60_000 : 30_000;
-      await waitOut(state, sleep, { reason: "pull request", tickets: merging(state) }, state.now().getTime() + waitMs);
+      await waitOut(state, sleep, { reason: "pull request", tickets: waiting }, state.now().getTime() + pollDelay(config, state));
     } else {
       results.push(result);
       if (!result.includes("merged") && !result.includes("merging") && !result.includes("resumed")) return results;

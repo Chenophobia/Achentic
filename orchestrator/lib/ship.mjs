@@ -130,6 +130,55 @@ export function merging(state) {
   return Object.entries(state.tickets).filter(([, entry]) => entry.status === "merging").map(([id]) => id);
 }
 
+export function pollDelay(config, state) {
+  return state.ghDown ? config.prPollDownMs ?? 5 * 60_000 : config.prPollMs ?? 30_000;
+}
+
+const LOG_LINE = /^([^\t]+)\t([^\t]+)\t(\S+) (.*)$/;
+const TAP_FAIL = /^not ok\b/;
+const MARK = /\berror\b|\bFAIL\b/;
+
+function parseLogLine(line) {
+  const match = LOG_LINE.exec(line);
+  return match ? { job: match[1], text: match[4] } : { job: undefined, text: line };
+}
+
+function tapBlock(parsed, i, picked) {
+  picked.add(i);
+  let j = i + 1;
+  while (j < parsed.length && /^\s/.test(parsed[j].text) && parsed[j].text.trim() !== "" && !/^(ok|not ok)\b/.test(parsed[j].text.trim())) {
+    picked.add(j);
+    j += 1;
+  }
+}
+
+function relevantLines(raw, limit) {
+  const parsed = raw.trimEnd().split("\n").map(parseLogLine);
+  const picked = new Set();
+  parsed.forEach((entry, i) => {
+    if (TAP_FAIL.test(entry.text)) tapBlock(parsed, i, picked);
+  });
+  parsed.forEach((entry, i) => {
+    if (picked.has(i) || TAP_FAIL.test(entry.text) || !MARK.test(entry.text)) return;
+    for (let k = Math.max(0, i - 5); k <= Math.min(parsed.length - 1, i + 5); k += 1) picked.add(k);
+  });
+  if (picked.size === 0) return undefined;
+  const indices = [...picked].sort((a, b) => a - b).slice(0, limit);
+  const lines = [];
+  let job;
+  let previous = -2;
+  for (const i of indices) {
+    const entry = parsed[i];
+    if (entry.job !== undefined && (entry.job !== job || i !== previous + 1)) {
+      lines.push(entry.job);
+      job = entry.job;
+    }
+    lines.push(entry.text);
+    previous = i;
+  }
+  return lines.join("\n");
+}
+
 async function failureDetail(config, failed) {
   const lines = [];
   for (const check of failed) {
@@ -137,7 +186,8 @@ async function failureDetail(config, failed) {
     let log = "";
     if (runId !== undefined) {
       try {
-        log = tail(await gh(config, ["run", "view", runId, "--log-failed"]), 60);
+        const raw = await gh(config, ["run", "view", runId, "--log-failed"]);
+        log = relevantLines(raw, 120) ?? tail(raw, 60);
       } catch {}
     }
     lines.push(`- ${check.name}${log ? `:\n${log}` : ""}`);
@@ -158,9 +208,9 @@ async function settleMerged(config, state, id, entry, pull) {
     state.log(`ship: could not fetch origin to level ${config.base} after ${id} merged: ${tail(String(error.message ?? error), 3)}; the run stops`);
     return false;
   }
-  const sha = levelBase(config, defaultBranch, since);
+  const { sha, conflicts } = levelBase(config, defaultBranch, since);
   if (sha === undefined) {
-    state.log(`ship: bringing ${config.base} in line with ${defaultBranch} after ${id} merged would conflict; left ${config.base} as it was, the run stops`);
+    state.log(`ship: bringing ${config.base} in line with ${defaultBranch} after ${id} merged would conflict; left ${config.base} as it was, the run stops${conflicts?.length ? ` (${conflicts.join(", ")})` : ""}`);
     return false;
   }
   quietGit(config.repo, "push", "origin", "--delete", entry.branch);
@@ -170,7 +220,7 @@ async function settleMerged(config, state, id, entry, pull) {
   return true;
 }
 
-async function reconcile(config, state, id) {
+async function reconcile(config, state, id, safe) {
   const entry = state.tickets[id];
   const number = entry.pr?.number;
   let pull;
@@ -181,6 +231,7 @@ async function reconcile(config, state, id) {
     return { down: true, stop: false };
   }
   if (pull.state === "MERGED") {
+    if (!safe) return { down: false, stop: false };
     const leveled = await settleMerged(config, state, id, entry, pull);
     return { down: false, stop: !leveled };
   }
@@ -194,7 +245,7 @@ async function reconcile(config, state, id) {
     sentBack(state, id, entry, `Pull request #${number}'s checks failed:\n\n${await failureDetail(config, failed)}`, `Pull request #${number}'s checks failed: ${names}`);
     return { down: false, stop: false };
   }
-  if (pull.mergeStateStatus === "DIRTY" || pull.mergeable === "CONFLICTING") {
+  if (safe && (pull.mergeStateStatus === "DIRTY" || pull.mergeable === "CONFLICTING")) {
     if (await bringUpToDate(config, state, id, entry)) {
       const opened = await openPr(config, state, id, state.tickets[id]);
       if (!opened.ok) state.log(`ship: ${id}: ${opened.text}`);
@@ -210,14 +261,11 @@ export async function syncMerging(config, state) {
     state.ghDown = false;
     return { down: false, stop: false };
   }
-  if (git(config.repo, "status", "--porcelain") !== "" || git(config.repo, "branch", "--show-current") !== config.base) {
-    state.log(`ship: waiting, repository is not clean on ${config.base}`);
-    return { down: false, stop: false };
-  }
+  const safe = git(config.repo, "status", "--porcelain") === "" && git(config.repo, "branch", "--show-current") === config.base;
   let down = false;
   let stop = false;
   for (const id of ids) {
-    const result = await reconcile(config, state, id);
+    const result = await reconcile(config, state, id, safe);
     down = down || result.down;
     stop = stop || result.stop;
   }

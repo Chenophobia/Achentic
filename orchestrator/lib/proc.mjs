@@ -74,7 +74,6 @@ export function portEnv(config) {
     ACHENTIC_MC_HOST: "127.0.0.1",
   };
   if (config.attemptHome !== undefined) env.ACHENTIC_HOME = config.attemptHome;
-  if (config.attemptClaudeHome !== undefined) env.CLAUDE_CONFIG_DIR = config.attemptClaudeHome;
   return env;
 }
 
@@ -126,9 +125,31 @@ function pidsUnder(dir) {
   return process.platform === "darwin" ? pidsUnderDarwin(dir) : pidsUnderLinux(dir);
 }
 
-export async function reapByCwd(dir, log = () => {}, { graceMs = REAP_GRACE_MS } = {}) {
+export function parentOf(pid) {
+  try {
+    if (process.platform === "darwin") {
+      const match = execFileSync("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-FpR"], { encoding: "utf8" }).match(/^R(\d+)$/m);
+      return match ? Number(match[1]) : undefined;
+    }
+    const match = readFileSync(`/proc/${pid}/status`, "utf8").match(/^PPid:\s*(\d+)/m);
+    return match ? Number(match[1]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function pidsSnapshot(dir) {
+  return new Set(pidsUnder(dir).map((entry) => entry.pid));
+}
+
+export async function reapByCwd(dir, log = () => {}, { graceMs = REAP_GRACE_MS, before, orphansOnly = false } = {}) {
   const self = process.pid;
-  const first = pidsUnder(dir).filter((entry) => entry.pid !== self);
+  const eligible = () =>
+    pidsUnder(dir)
+      .filter((entry) => entry.pid !== self)
+      .filter((entry) => before === undefined || !before.has(entry.pid))
+      .filter((entry) => !orphansOnly || parentOf(entry.pid) === 1);
+  const first = eligible();
   if (first.length === 0) return;
   for (const { pid, command } of first) {
     try {
@@ -137,7 +158,7 @@ export async function reapByCwd(dir, log = () => {}, { graceMs = REAP_GRACE_MS }
     } catch {}
   }
   await new Promise((resolve) => setTimeout(resolve, graceMs));
-  const left = pidsUnder(dir).filter((entry) => entry.pid !== self);
+  const left = eligible();
   for (const { pid, command } of left) {
     try {
       process.kill(pid, "SIGKILL");

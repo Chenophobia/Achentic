@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { applyDecisions, request, sendBack } from "../lib/decisions.mjs";
 import { runAll, runOnce } from "../lib/pipeline.mjs";
 import { review } from "../lib/review.mjs";
-import { logLeftover, syncMerging } from "../lib/ship.mjs";
+import { logLeftover, pollDelay, syncMerging } from "../lib/ship.mjs";
 import { openState } from "../lib/state.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -104,6 +104,9 @@ test("with the pr setting, auto-merge pushes the ticket's own branch, opens its 
   assert.equal(git(repo, "branch", "--show-current"), "main");
   assert.equal(git(repo, "status", "--porcelain"), "");
   assert.equal(git(repo, "rev-parse", "main"), git(origin, "rev-parse", "main"));
+  const log = readFileSync(join(state.dir, "orchestrator.log"), "utf8");
+  assert.match(log, new RegExp(`${ID}: pull request #1 opened, auto-merge requested`));
+  assert.doesNotMatch(log, new RegExp(`${ID}: merged`));
 });
 
 test("status prints which pull request a merging ticket is waiting in", async () => {
@@ -121,13 +124,60 @@ test("status prints which pull request a merging ticket is waiting in", async ()
 test("a run does not end while a ticket is merging, and a ticket that does not depend on it is built meanwhile", async () => {
   const tickets = { "002-other": "# Other\n" };
   const plan = [GOOD, PASS, { write: { "other.txt": "o" }, commit: true }, PASS];
-  const { config, state } = setup(plan, { tickets, config: { merge: "pr", maxPauses: 1 } });
-  const sleep = async () => {};
-  const results = await runAll(config, state, { sleep });
-  assert.equal(results[0], "merging");
-  assert.equal(results[1], "merging");
+  const { config, state } = setup(plan, { tickets, config: { merge: "pr" } });
+  assert.equal(await runOnce(config, state), "merging");
+  assert.equal(await runOnce(config, state), "merging");
   assert.equal(state.tickets[ID].status, "merging");
   assert.equal(state.tickets["002-other"].status, "merging");
+});
+
+function prViewCalls(gh, number) {
+  return readFileSync(join(gh, "calls"), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
+    .filter((call) => call.path?.startsWith(`pr view ${number} `));
+}
+
+test("a failed check and a closed pull request, on two tickets already merging, are both handled at once while a third ticket's build still runs, even though the repository is busy with it", async () => {
+  const tickets = { "002-e": "# E\n", "003-other": "# Other\n" };
+  const plan = [GOOD, PASS, { write: { "e.txt": "e" }, commit: true }, PASS, { write: { "other.txt": "o" }, commit: true, waitMs: 600 }, PASS];
+  const setupResult = setup(plan, { tickets, config: { merge: "pr", prPollMs: 40 } });
+  const { config, state, gh, setPr } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  const failedNumber = state.tickets[ID].pr.number;
+  assert.equal(await runOnce(config, state), "merging");
+  const closedNumber = state.tickets["002-e"].pr.number;
+  setTimeout(() => {
+    mkdirSync(join(gh, "runs"), { recursive: true });
+    writeFileSync(join(gh, "runs", "555.log"), "boom: the button overlaps on mobile\n");
+    setPr(failedNumber, { statusCheckRollup: [{ name: "lint", conclusion: "FAILURE", detailsUrl: "https://github.test/me/app/actions/runs/555/job/1" }] });
+  }, 150);
+  setTimeout(() => setPr(closedNumber, { state: "CLOSED" }), 300);
+  assert.equal(await runOnce(config, state), "merging");
+  assert.equal(state.tickets[ID].status, "resume");
+  assert.match(state.tickets[ID].finding, /button overlaps on mobile/);
+  assert.equal(state.tickets["002-e"].status, "blocked");
+  assert.match(state.tickets["002-e"].reason, new RegExp(`pull request #${closedNumber} was closed without merging`));
+  assert.ok(prViewCalls(gh, failedNumber).length >= 3, "the background poll, not only the round's own top-level check, looked at the failed check's pull request");
+});
+
+test("while another ticket's build still runs in its own worktree, a pull request that GitHub merges in the meantime settles at once because the main checkout stays free", async () => {
+  const plan = [GOOD, PASS, { write: { "other.txt": "o" }, commit: true, waitMs: 600 }, PASS];
+  const setupResult = setup(plan, { config: { merge: "pr", parallel: 2, portBase: 4600, prPollMs: 40 } });
+  const { repo, config, state, gh } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  const number = state.tickets[ID].pr.number;
+  writeFileSync(join(repo, "tickets/ready/002-other.md"), "# Other\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "002-other: filed while 001-thing's pull request was open");
+  setTimeout(() => squashMergeOnGitHub(setupResult, `agent/${ID}`), 200);
+  assert.equal(await runOnce(config, state), "merging");
+  assert.equal(state.tickets[ID].status, "merged");
+  assert.equal(state.tickets["002-other"].status, "merging");
+  assert.equal(git(repo, "status", "--porcelain"), "");
+  assert.equal(git(repo, "branch", "--show-current"), "main");
+  assert.ok(prViewCalls(gh, number).length >= 2, "the background poll, not only the round's own top-level check, settled the merge during the build");
 });
 
 test("once GitHub merges the ticket's own pull request, the base catches up, the ticket counts merged, its branch is deleted on origin, and a dependent starts", async () => {
@@ -145,6 +195,24 @@ test("once GitHub merges the ticket's own pull request, the base catches up, the
   assert.equal(git(repo, "branch", "--show-current"), "main");
   assert.ok(!git(origin, "branch", "-a").includes(`agent/${ID}`));
   assert.equal(state.tickets["002-next"].status, "merging");
+});
+
+test("settling a merge does not stop just because the base had edited the same file more than once before the ticket's branch was cut", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
+  const { repo, config, state } = setupResult;
+  writeFileSync(join(repo, "shared.txt"), "one\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "edit shared once");
+  writeFileSync(join(repo, "shared.txt"), "two\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "edit shared twice");
+  assert.equal(await runOnce(config, state), "merging");
+  squashMergeOnGitHub(setupResult, `agent/${ID}`);
+  await syncMerging(config, state);
+  assert.equal(state.tickets[ID].status, "merged");
+  assert.equal(git(repo, "show", "main:shared.txt"), "two");
+  assert.equal(git(repo, "status", "--porcelain"), "");
+  assert.equal(git(repo, "branch", "--show-current"), "main");
 });
 
 test("a ticket filed while another's pull request is open is still on the base after levelling, and travels into the next ticket's own pull request", async () => {
@@ -200,6 +268,35 @@ test("a failing check on the pull request sends the ticket back to the builder w
   assert.equal(git(repo, "show", `agent/${ID}:fix.txt`), "y");
 });
 
+test("a failing check's finding holds the failing test and its error lines, not the surrounding hundreds of ok lines or the summary alone", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
+  const { config, state, gh, setPr } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  const number = state.tickets[ID].pr.number;
+  const job = "test (ubuntu-latest)";
+  const step = "Run tests";
+  const stamp = "2026-12-21T13:42:00.0000000Z";
+  const line = (text) => `${job}\t${step}\t${stamp} ${text}`;
+  const okLines = Array.from({ length: 200 }, (_, i) => line(`ok ${i + 1} - passed`));
+  const failLines = [
+    line("not ok 40 - starting on 0.0.0.0 also claims 127.0.0.1, so a second process asking for it there gets address in use, and the first still answers"),
+    line("  error: 'listen EADDRINUSE: address already in use 0.0.0.0:39313'"),
+    line("  code: 'EADDRINUSE'"),
+  ];
+  const summaryLines = [line("# tests 313"), line("# pass 312"), line("# fail 1"), line("See the full report at https://example.test/report")];
+  const raw = [...okLines, ...failLines, ...okLines, ...summaryLines].join("\n");
+  mkdirSync(join(gh, "runs"), { recursive: true });
+  writeFileSync(join(gh, "runs", "555.log"), raw);
+  setPr(number, { statusCheckRollup: [{ name: "lint", conclusion: "FAILURE", detailsUrl: "https://github.test/me/app/actions/runs/555/job/1" }] });
+  await syncMerging(config, state);
+  const finding = state.tickets[ID].finding;
+  assert.match(finding, /not ok 40 - starting on 0\.0\.0\.0 also claims 127\.0\.0\.1, so a second process asking for it there gets address in use, and the first still answers/);
+  assert.match(finding, /error: 'listen EADDRINUSE: address already in use 0\.0\.0\.0:39313'/);
+  assert.match(finding, /code: 'EADDRINUSE'/);
+  assert.doesNotMatch(finding, /full report at https:\/\/example\.test\/report/);
+  assert.ok(finding.split("\n").length <= 130);
+});
+
 test("a failing check's reason names the check, for mission control to show, instead of the generic send-back placeholder", async () => {
   const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
   const { config, state, setPr } = setupResult;
@@ -239,20 +336,46 @@ test("when the pull request is closed without being merged, the ticket is blocke
   assert.match(state.tickets[ID].reason, new RegExp(`pull request #${number} was closed without merging`));
 });
 
-test("gh being unreachable while a pull request is open leaves the ticket merging and waits five minutes, not a tight loop", async () => {
-  const setupResult = setup([GOOD, PASS], { config: { merge: "pr", maxPauses: 1 } });
+test("gh being unreachable while a pull request is open leaves the ticket merging and waits five minutes, not a tight loop", () => {
+  assert.equal(pollDelay({}, { ghDown: false }), 30_000);
+  assert.equal(pollDelay({}, { ghDown: true }), 5 * 60_000);
+  assert.equal(pollDelay({ prPollMs: 40, prPollDownMs: 90 }, { ghDown: false }), 40);
+  assert.equal(pollDelay({ prPollMs: 40, prPollDownMs: 90 }, { ghDown: true }), 90);
+});
+
+test("waiting for a pull request no longer spends ACHENTIC_MAX_PAUSES, and ends only after its own budget sees no change", async () => {
+  let clock = new Date("2026-01-01T00:00:00Z");
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr", maxPauses: 1, prWaitMs: 10 * 60_000 }, now: () => clock });
   const { config, state, gh } = setupResult;
   assert.equal(await runOnce(config, state), "merging");
   writeFileSync(join(gh, "down"), "");
   const slept = [];
   const sleep = async (ms) => {
     slept.push(ms);
-    rmSync(join(gh, "down"), { force: true });
+    clock = new Date(clock.getTime() + ms);
   };
   const results = await runAll(config, state, { sleep });
-  assert.deepEqual(slept, [5 * 60_000]);
+  assert.deepEqual(slept, [5 * 60_000, 5 * 60_000]);
   assert.equal(state.tickets[ID].status, "merging");
-  assert.equal(results.at(-1), "idle, the waits are used up");
+  assert.match(results.at(-1), new RegExp(`idle, left waiting without change: ${ID} \\(pull request #${state.tickets[ID].pr.number}\\)`));
+});
+
+test("20 waits of 30 seconds for an unchanged pull request do not end a run whose pauses are set to 2", async () => {
+  let clock = new Date("2026-01-01T00:00:00Z");
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr", maxPauses: 2 }, now: () => clock });
+  const { config, state, setPr } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  const number = state.tickets[ID].pr.number;
+  const slept = [];
+  const sleep = async (ms) => {
+    slept.push(ms);
+    clock = new Date(clock.getTime() + ms);
+    if (slept.length === 20) setPr(number, { state: "CLOSED" });
+  };
+  const results = await runAll(config, state, { sleep });
+  assert.deepEqual(slept, Array(20).fill(30_000));
+  assert.equal(results.filter((result) => result === "idle").length, 21);
+  assert.equal(state.tickets[ID].status, "blocked");
 });
 
 test("ACHENTIC_PR_REVIEW posts the checklist on each merging ticket's own pull request, not an aggregate one", async () => {

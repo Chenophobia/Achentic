@@ -105,6 +105,26 @@ test("sandbox mode passes a settings file that confines commands and tells the a
   assert.ok(plain.calls().every((call) => !call.includes("--settings")));
 });
 
+test("every agent process keeps the orchestrator's own CLAUDE_CONFIG_DIR and gets its own mission-control port, host and throwaway ACHENTIC_HOME", async () => {
+  const { config, state, calls } = setup({ "agent/001-thing": [GOOD, PASS] });
+  const saved = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = "/orchestrators/own/claude";
+  try {
+    await runOnce(config, state);
+  } finally {
+    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = saved;
+  }
+  const runs = calls();
+  assert.ok(runs.length > 0);
+  for (const call of runs) {
+    assert.equal(call.claudeConfigDir, "/orchestrators/own/claude");
+    assert.equal(call.mcHost, "127.0.0.1");
+    assert.equal(call.mcPort, String(Number(call.port) + 1));
+    assert.match(call.achenticHome, /attempt-homes/);
+  }
+});
+
 test("each agent run carries its own spending cap, and going over it blocks the ticket", async () => {
   const { config, state, calls } = setup([GOOD, PASS]);
   await runOnce(config, state);
@@ -164,6 +184,51 @@ test("orchestrator.mjs status lists an idea left in the inbox under the id it wi
     encoding: "utf8",
   });
   assert.match(out, /^APP-2: idea — Dark mode$/m);
+});
+
+test("an inbox file with Add to: a waiting ticket joins it instead of becoming a new ticket, and the next idea still gets the number it would have without it", async () => {
+  const { repo, config, state } = setup([GOOD, PASS, GOOD, PASS]);
+  mkdirSync(join(state.dir, "inbox"), { recursive: true });
+  writeFileSync(join(state.dir, "inbox/1700000000000-addition.md"), "# Follow-up\n\nAdd to: 001-thing\n\n## Notes\nSmall fix.\n");
+  writeFileSync(join(state.dir, "inbox/1700000000001-idea.md"), "# Second idea\n");
+  const said = [];
+  assert.equal(await runOnce(config, { ...state, log: (line) => said.push(line) }), "review");
+  assert.equal(readdirSync(join(state.dir, "inbox")).length, 0);
+  const joined = readFileSync(join(repo, "tickets/ready/001-thing.md"), "utf8");
+  assert.match(joined, /## Added \d{4}-\d{2}-\d{2}: Follow-up/);
+  assert.match(joined, /### Notes\nSmall fix\./);
+  assert.doesNotMatch(joined, /Add to:/);
+  const idea = readFileSync(join(repo, "tickets/ready/APP-2.md"), "utf8");
+  assert.match(idea, /^# Second idea/);
+  assert.ok(said.some((line) => line.includes("added to 001-thing: Follow-up")));
+  assert.ok(!existsSync(join(repo, "tickets/ready/APP-3.md")));
+});
+
+test("an inbox file with Add to: a ticket that has already started becomes its own ticket, keeping Follows: and saying why it could not join", async () => {
+  const { repo, config, state } = setup([GOOD, PASS]);
+  state.setTicket("001-thing", { status: "blocked", branch: "agent/001-thing", reason: "stuck" });
+  mkdirSync(join(state.dir, "inbox"), { recursive: true });
+  writeFileSync(join(state.dir, "inbox/1700000000000-addition.md"), "# Follow-up\n\nAdd to: 001-thing\n");
+  const said = [];
+  assert.equal(await runOnce(config, { ...state, log: (line) => said.push(line) }), "review");
+  const text = readFileSync(join(repo, "tickets/ready/APP-2.md"), "utf8");
+  assert.match(text, /^Follows: 001-thing$/m);
+  assert.doesNotMatch(text, /Add to:/);
+  assert.ok(said.some((line) => line.includes("001-thing has started, so this follows it as its own ticket")));
+});
+
+test("orchestrator.mjs status shows an inbox file that will join a waiting ticket as an addition, taking no number of its own", () => {
+  const { repo } = setup([GOOD, PASS]);
+  const home = join(dirname(repo), "home");
+  mkdirSync(join(home, "app", "inbox"), { recursive: true });
+  writeFileSync(join(home, "app", "inbox/1700000000000-addition.md"), "# Follow-up\n\nAdd to: 001-thing\n");
+  writeFileSync(join(home, "app", "inbox/1700000000001-idea.md"), "# Second idea\n");
+  const out = execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "status", "--repo", repo], {
+    env: { ...process.env, ACHENTIC_HOME: home },
+    encoding: "utf8",
+  });
+  assert.match(out, /^001-thing: addition: Follow-up$/m);
+  assert.match(out, /^APP-2: idea — Second idea$/m);
 });
 
 test("a builder that skips its design or build note is sent back for them", async () => {

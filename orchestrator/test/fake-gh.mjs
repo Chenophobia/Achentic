@@ -8,15 +8,21 @@ const args = process.argv.slice(2);
 const repo = process.cwd();
 
 function headSha(branch) {
-  try {
-    return execFileSync("git", ["rev-parse", branch], { cwd: repo, encoding: "utf8" }).trim();
-  } catch {
-    return undefined;
+  for (const ref of [branch, `origin/${branch}`]) {
+    try {
+      return execFileSync("git", ["rev-parse", ref], { cwd: repo, encoding: "utf8" }).trim();
+    } catch {}
   }
+  return undefined;
+}
+
+function resolvedHeadRefOid(pull) {
+  if (pull.state === "MERGED" || pull.state === "CLOSED") return pull.headRefOid;
+  return headSha(pull.headRefName) ?? pull.headRefOid;
 }
 
 function log(entry) {
-  appendFileSync(join(dir, "calls"), `${JSON.stringify(entry)}\n`);
+  appendFileSync(join(dir, "calls"), `${JSON.stringify({ at: Date.now(), ...entry })}\n`);
 }
 
 function option(name) {
@@ -68,7 +74,7 @@ if (args[0] === "api") {
       (head === undefined || pull.headRefName === head) &&
       (base === undefined || pull.baseRefName === base) &&
       (state === "all" || pull.state === state.toUpperCase()));
-    console.log(JSON.stringify(list.map((pull) => ({ mergedAt: null, mergeCommit: null, ...pull }))));
+    console.log(JSON.stringify(list.map((pull) => ({ mergedAt: null, mergeCommit: null, ...pull, headRefOid: resolvedHeadRefOid(pull) }))));
   } else if (args[0] === "pr" && args[1] === "create") {
     const prs = loadPrs();
     const number = prs.length + 1;
@@ -103,7 +109,7 @@ if (args[0] === "api") {
       state: pull.state,
       url: pull.url,
       headRefName: pull.headRefName,
-      headRefOid: headSha(pull.headRefName) ?? pull.headRefOid,
+      headRefOid: resolvedHeadRefOid(pull),
       baseRefName: pull.baseRefName,
       mergeable: pull.mergeable ?? "MERGEABLE",
       mergeStateStatus: pull.mergeStateStatus ?? "CLEAN",

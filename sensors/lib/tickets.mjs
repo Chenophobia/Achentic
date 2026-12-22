@@ -61,6 +61,19 @@ export function dependsOn(text) {
   return line.split(/[\s,]+/).map((id) => id.replace(/[.;]$/, "")).filter((id) => ticketNumber(id) !== undefined);
 }
 
+export function addTo(text) {
+  const id = text.match(/^Add to:[ \t]*(\S+)/im)?.[1]?.replace(/[.,;]$/, "");
+  return id !== undefined && ticketNumber(id) !== undefined ? id : undefined;
+}
+
+export function joinReason(repo, ticketsState, id) {
+  if (isJudged(repo, id)) return "merged";
+  if (ticketsState[id]?.status === "rejected" || existsSync(join(repo, "tickets/rejected", `${id}.md`))) return "rejected";
+  if (ticketsState[id] !== undefined) return "started";
+  if (!isQueued(repo, id)) return "not a ticket here";
+  return undefined;
+}
+
 export function arenaOf(text) {
   const line = text.match(/^(?:Arena|Crew):[ \t]*(.+)$/im)?.[1]?.trim();
   if (line === undefined || line.startsWith("<")) return undefined;
