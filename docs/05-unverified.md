@@ -940,3 +940,21 @@ Both fixed and covered by a new unit test (`project-choice.test.mjs`) against a 
 `history`/mutable-hash mock added to `test/support/dom.mjs`, which had none before (so no unit test
 could have caught a hash-building bug, only a real browser could). Still not re-run in a real
 browser after this second fix, for the same sandbox reason as above.
+
+A third and fourth real-browser run, each read and acted on with check-request, found and fixed:
+`ticket-popup` and `needs-you-open` not registered at all; both written, registered, and iterated
+against check-request until `ticket-popup` passed clean, surfacing two real page bugs on the way
+(the dialog's own pop-in animation read mid-transition, and native `<dialog>` not actually wrapping
+Tab back to the first control on its own — fixed with the page's own `keydown` handler); `#dnote`
+still named in four places in `reload-guard`, missed by the original rename because this exact fix
+was added afterward, from memory; `needs-you-open`'s "new error" item unreachable in any flow
+because `monitoring.json` is only ever written by a tracker-starting helper no flow had called
+before; and the flow's own wrong assumption about which Needs-you item sorts first, fixed by
+removing whichever one the page actually reports rather than a hardcoded guess. All now confirmed:
+`node tools/verify/drive.mjs all` via check-request, `drive: 47 flow(s) passed`, exit 0, 5 minutes 28
+seconds. The dialog's focus trap, close mechanics, two-column break, phone layout, the Needs-you
+fixes and the two new flows are no longer reasoned-only — a real headless Chrome ran all of it and
+every flow passed, with screenshots read. Still not demonstrated in this sandbox, and still reasoned
+only: the "waiting for your decision, automatic merging is off" line (unchanged from the first
+entry above — no flow or fixture reaches that exact state, and no CLI command creates a merge or
+reject decision once mission control's own buttons are gone).

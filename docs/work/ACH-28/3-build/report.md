@@ -1,5 +1,34 @@
 # ACH-28 report
 
+## Bug fix round 4: the whole check, 47 of 47 flows passing
+Three more real bugs, each confirmed fixed by its own check-request before the next, then by the
+whole check once: `reload-guard` still referenced `document.getElementById('dnote')` in four
+places — a leftover from before the `#dnote`→`#dagainnote` rename, re-typed from memory when an
+earlier round added its "wait for the note field" fix after the rename had already happened.
+`needs-you-open`'s "new error" item could never render anywhere, in any flow, because
+`learn-japanese/monitoring.json` is only ever written by demo-home's own `startDemoTrackers()`,
+which `drive.mjs` had never called before this flow needed it (confirmed against `arrival`, the one
+existing flow that also needs a live Needs-you item, which sidesteps the same gap by using a
+newly-blocked ticket instead of a new error) — added a `.needsTrackers` flag a flow sets on itself,
+read by `runOne()` before the server even starts, which starts the fake Uptime Kuma and GlitchTip,
+writes `monitoring.json`, and sets `ACHENTIC_GLITCHTIP_TOKEN` for that run (the error reader refuses
+to query without one). Last, the flow's own "AT-2 sorts first" assumption was wrong — a real bug in
+the *flow*, not the page: `needs()`'s sort order isn't something this ticket's done-check pins down
+to one specific item, so hardcoding which one removed everything else's chance to be first. Rewrote
+the removal step to read whichever item `firstNeedsItem()` actually reports and remove that one by
+its own real mechanism — a status change for a ticket, a lock for a stopped run, or linking the
+GlitchTip issue to a ticket in `sensor-errors.json` (the same file the live error sensor itself
+writes) for a tracked error; `mutateHome()` gained an optional file-name argument so the last case
+could reach that file.
+
+**The whole check, read.** `node tools/verify/drive.mjs all` via check-request: `drive: 47 flow(s)
+passed`, exit 0, from request to result **5 minutes 28 seconds** (23:40:22 to 23:45:50). Opened
+`needs-you-open-1440-four-items.png`: the Needs-you panel shows five items — two "Run stopped" (one
+per project), one "New error" with "Open monitoring" and no ticket yet, "Blocked · LJA-5" with
+"Try again" and "Open", "Ready to merge · LJA-2" with "Open" and no button — the fifth (LJA-2) was
+already in the fixture, not something this flow added, confirming the panel handles a mix of
+pre-existing and newly-created needs the same way. No Merge, Send back or Reject anywhere on it.
+
 ## Bug fix round 3: ticket-popup and needs-you-open
 `ticket-popup` is registered, ran clean via check-request (`[ticket-popup] PASS`), and all 15
 `popup-<width>x<height>-<state>.png` screenshots exist and were opened. Real page bugs found and
