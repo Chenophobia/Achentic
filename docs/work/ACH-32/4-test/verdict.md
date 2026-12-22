@@ -1,42 +1,35 @@
-All verified. The `json` helper exists and the new call sites are sound. I started no servers and no background processes; nothing is left running.
+I have everything I need. No background processes were started (only one-shot `node`/`git`); nothing is listening on 7170–7179. All imports are present, gates pass, and I verified the data-layer behavior live.
 
-## What I ran
+## Verification of ACH-32 (branch `agent/ACH-32` vs `master`)
 
-- `sh scripts/gates.sh` → `gates: ok`, 336 tests pass, exit 0.
-- Project check: I cannot start headless Chrome in the sandbox, so I read the orchestrator's run in `.verify-evidence/orchestrator-check.txt` → `drive: 42 flow(s) passed`, exit 0.
-- `node --test …` full suite (via gates) → 336 pass, including the 7 new tests for `addTo`/`joinReason`, the join/`Follows:` drain paths, `status`, and mission control's `additions`.
-- Live `orchestrator.mjs status` on a made-up project (one `Add to: 001-thing` file + one new idea): printed `001-thing: addition: Follow-up` and `THI-2: idea — Second idea` — the addition took no number and the idea kept the number it would have had regardless.
-- `template/scripts/check-docs.mjs` against the template → `docs: ok (6 pages)`.
-- Node comparison of the six-point text across `tickets/TEMPLATE.md`, `template/tickets/TEMPLATE.md`, `orchestrator/README.md` → byte-identical.
+### What I ran
+- `sh scripts/gates.sh` → **exit 0**, `gates: ok`, 346 tests pass / 0 fail (329→346 reflects the new tests).
+- The project's own check `node tools/verify/drive.mjs all` drives mission control in a **real headless browser**, which cannot start in this sandbox, so I did not run it; `.verify-evidence/orchestrator-check.txt` is not yet present (the orchestrator runs it after me). This ticket's done-checks are CLI/data-layer, not the page (the ticket explicitly excludes showing `additions` on the page), so the browser flows don't exercise this change anyway.
+- Live runs beyond the author's tests, on a scratch project (`001-thing` ready + one addition + one idea in the inbox):
+  - `inboxIdeas`/`inboxAdditions` → `ideas:[{id:"MYA-2","Second idea"}]`, `additions:[{id:"001-thing","Follow-up"}]`.
+  - mission control `tickets()` → the addition is absent from the list; `001-thing` carries `additions:["Follow-up"]`; the idea is `MYA-2`.
+  - `joinReason` / `addTo` edge cases: merged-but-still-in-`ready` → `"merged"` (not joinable); open ready → `undefined`; multi-id `Add to:` takes the first; trailing `.` stripped; the template placeholder `<id…>` → `undefined` (won't accidentally join).
 
-## What I found
+### What I found
+- **Code matches the notes.** `joinReason` is the single shared decision in `sensors/lib/tickets.mjs`, read by both the orchestrator and mission control; the merged-while-still-in-`ready` risk the design flagged is handled (`isJudged` checked before joinability). The merge-with-master import-union is exactly as described.
+- **Subtraction done.** `inboxFiles`/old `inbox` were replaced in place by the classify-then-handle path; no "every file becomes a ticket" branch left beside the new one.
+- **One minor note (lean):** `classified` and `inboxEntries` exist in both `pipeline.mjs` and `data.mjs` as thin per-module adapters (config-shape vs app-shape). This mirrors the repo's pre-existing split between the two readers and passes the copy-paste gate; only the drift-prone decision (`joinReason`) was shared, which is the right call. Acceptable, worth recording.
 
-- **Done-checks hold.** Part 1: the "How big a ticket is" section is in all five places, byte-identical in the three full-copy locations, and `intake/README.md` + `template/CLAUDE.md` state points a and b then link to `orchestrator/README.md`. Both templates gained `Add to:`, `Short name:`, `In one sentence:`. Part 2: `status`/mission-control classify the joining file as an addition that consumes no number (confirmed live for `status`; mission-control's `additions` field confirmed by its passing test); the join-commit and the `Follows:` fallback are exercised by real `runOnce → drainInbox → addToTicket` runs in the orchestrator tests (real git commits in a temp repo).
-- **Template gate safe.** `CLAUDE.md` and `tickets/` are in the template's `docs-standard.json` `ignore` list, so editing `template/CLAUDE.md` and `template/tickets/TEMPLATE.md` cannot break its docs gate. Verified by running it.
-- **Typing/comments clean.** `.mjs` only; the diff adds no `any`, `!`, `as`, or ts-ignore, and `git diff | grep '^+ *//'` is empty.
-- **Subtract.** The "every inbox file becomes a ticket" assumption was replaced in place in `inboxIdeas`, `drainInbox` and `data.mjs`'s `inbox()`; `inboxFiles` became `inboxEntries`; no legacy path was left beside the new one. The genuinely tricky logic (`joinReason`, `addTo`) is shared via `sensors/lib/tickets.mjs`, so the orchestrator and mission control cannot drift.
-- **Notes accurate.** Design note and build report match the code, including the "merged before ready-to-join" precedence (checked first in `joinReason`) and the removed-or-simplified claims. The report's demo reproduces.
+### What I could not check
+- The browser project-check (sandbox: no headless Chrome) — the orchestrator runs it after me.
+- The template's own gates (`template/scripts/check-docs.mjs`) — not run here; the change only touches `template/tickets/TEMPLATE.md` and `template/CLAUDE.md`, which that docs-shape check does not cover, so low risk.
+- The full `drainInbox` join/commit end-to-end live (needs the mocked builder); it is proven by the passing orchestrator tests that run the real `drainInbox` via `runOnce`, and I confirmed the numbering/classification live.
 
-## What I could not check
-
-- I did not drive a full agent-backed orchestrator run of the join/`Follows:` drain (build agents can't run in the sandbox); I relied on the new tests exercising the real `drainInbox`/`addToTicket` production path plus my live `status` confirmation that no number is consumed.
-- Mission control and the orchestrator UIs were not driven in a browser (sandbox), matching the ticket's Known note that showing `additions` on the page is a different ticket.
-
-## Minor (non-blocking)
-
-- `inboxEntries` and the small `classified` wrapper are mirrored in both `orchestrator/lib/pipeline.mjs` and `mission-control/lib/data.mjs` (slightly divergent signatures). This is a thin near-duplicate, but it continues the repository's existing orchestrator/mission-control mirror and the hard logic is shared; jscpd passed. Worth collapsing only if a shared classifier is wanted later.
-- In `data.mjs`, `tickets()` now reads the inbox from disk twice per call (`inbox` + `additionsByTarget`). Harmless, slightly wasteful.
-
-CHECK done-check 1: PASS - the six-point section stands in all five files, byte-identical across the three full copies, with a and b plus a pointer in the two that abbreviate.
-CHECK done-check 2: PASS - both templates gained the three lines and the template's own `check-docs.mjs` reports `docs: ok` because CLAUDE.md and tickets/ are ignored.
-CHECK done-check 3: PASS - the real `drainInbox`/`addToTicket` run in the orchestrator test commits the addition before `## Constraints`, removes the inbox file, logs `added to`, and preserves the next number, and my live `status` confirmed no number was consumed.
-CHECK done-check 4: PASS - the ineligible-target test shows the file becoming its own ticket with `Add to:` rewritten to `Follows:` and the log stating why.
-CHECK done-check 5: PASS - live `status` printed `001-thing: addition: Follow-up` with the idea keeping `THI-2`, and mission control's passing test shows the `additions` field and the idea-list exclusion.
-CHECK typing: PASS - the change is `.mjs` only and adds no `any`, non-null assertion, `as`, or ts-ignore/ts-expect-error.
-CHECK comments: PASS - the JS diff adds no comments.
-CHECK subtract: PASS - the blanket "every inbox file becomes a ticket" assumption was replaced in place (inboxFiles→inboxEntries, per-file classification) with no legacy path kept beside it.
-CHECK lean: PASS - the hard logic is shared via `joinReason`/`addTo`; only a thin `classified`/`inboxEntries` wrapper is mirrored, which jscpd did not flag and which follows the existing module mirror.
-CHECK notes: PASS - the design note and build report describe what the code does, including the merged-before-join precedence and the removed-or-simplified claims.
-CHECK docs: N/A - this repository has no `scripts/docs-standard.json` at its root and no documentation-writer note was left.
+CHECK done-check 1: PASS - the "How big a ticket is" six-point rule is in all five files, byte-identical across the two templates and `orchestrator/README.md` and stating points a and b plus a pointer in `intake/README.md` and `template/CLAUDE.md`.
+CHECK done-check 2: PASS - both ticket templates add `Add to:`, `Short name:` and `In one sentence:` beside `Depends on:`, each with a one-sentence description.
+CHECK done-check 3: PASS - the passing orchestrator test runs the real `drainInbox` and shows the addition merged as `## Added <date>: <title>` before `## Constraints` with headings demoted, committed `<id>: added: <title>`, the inbox file gone, and the next idea keeping its number; I confirmed live the addition takes no number.
+CHECK done-check 4: PASS - the passing orchestrator test shows an ineligible target become its own ticket with `Add to:` rewritten to `Follows:` and a one-line reason, and I confirmed live `joinReason` returns the blocking word.
+CHECK done-check 5: PASS - I ran `inboxIdeas`/`inboxAdditions` and `tickets()` live: the file shows as `001-thing: addition: Follow-up`, the idea renumbers to `MYA-2`, and `001-thing` carries `additions:["Follow-up"]` while the addition is absent from the list.
+CHECK typing: PASS - plain JavaScript; the diff adds no any, non-null assertion, unsound type assertion or ts-ignore.
+CHECK comments: PASS - the diff adds no `//` or `/* */` comment to any `.mjs` file.
+CHECK subtract: PASS - `inboxFiles` and the old `inbox` body were replaced in place by the classify-then-handle path in both modules, and the shared decision was lifted into one `joinReason`.
+CHECK lean: PASS - no dead code remains; the only near-duplicate is the thin per-module `classified`/`inboxEntries`, which mirrors the repo's existing orchestrator/mission-control split and passes the copy-paste gate.
+CHECK notes: PASS - the design note and build report describe what the code does, including the import-line merge resolution.
+CHECK docs: N/A - the repository has no `scripts/docs-standard.json`, so no separate documentation pass applies.
 
 VERDICT: PASS+NOTES
