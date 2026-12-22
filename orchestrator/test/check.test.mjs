@@ -106,6 +106,61 @@ test("a failing check sends the builder back with the check's name and output, t
   assert.equal(state.tickets[ID].attempts, 2);
 });
 
+test("a failing check's send-back says, before the finding, to run the check on the fix and read it before committing, and names the same check-on-request instructions as the first message", async () => {
+  const fix = { write: { "scripts/check.sh": "exit 0\n" }, commit: true };
+  const { config, state, calls } = setup([GOOD, fix, PASS], { checkScript: "echo nope\nexit 1\n" });
+  assert.equal(await runOnce(config, state), "review");
+  const first = calls()[0][1];
+  const retry = calls()[1][1];
+  assert.match(retry, /have the check run on it and read the answer.*a failing flow can be asked for by its name/i);
+  assert.ok(retry.indexOf("have the check run on it") < retry.indexOf("Check (sh scripts/check.sh) exited 1"));
+  const checkNote = /The orchestrator runs sh scripts\/check\.sh after you[\s\S]*check-result-\$N\.txt"/;
+  assert.match(first, checkNote);
+  assert.match(retry, checkNote);
+});
+
+test("a failing gates send-back carries the same check-on-request instructions, but not the check's own fix-it sentence", async () => {
+  const bad = { write: { bad: "x" }, commit: true };
+  const fix = { remove: ["bad"], commit: true };
+  const { config, state, calls } = setup([bad, fix, PASS], { checkScript: "exit 0\n" });
+  assert.equal(await runOnce(config, state), "review");
+  const retry = calls()[1][1];
+  assert.match(retry, /Gates \(sh scripts\/gates\.sh\) exited 1/);
+  assert.match(retry, /The orchestrator runs sh scripts\/check\.sh after you/);
+  assert.doesNotMatch(retry, /have the check run on it and read the answer/i);
+});
+
+test("a reviewer's FAIL send-back carries the same check-on-request instructions, but not the check's own fix-it sentence", async () => {
+  const again = { write: { "feature.txt": "y" }, commit: true };
+  const FAIL = { result: "crashes on empty input\n\nVERDICT: FAIL" };
+  const { config, state, calls } = setup([GOOD, FAIL, again, PASS], { checkScript: "exit 0\n" });
+  assert.equal(await runOnce(config, state), "review");
+  const retry = calls()[2][1];
+  assert.match(retry, /crashes on empty input/);
+  assert.match(retry, /The orchestrator runs sh scripts\/check\.sh after you/);
+  assert.doesNotMatch(retry, /have the check run on it and read the answer/i);
+});
+
+test("a builder continued after ending without a commit is told the same check-on-request instructions", async () => {
+  const { config, state, calls } = setup([{}, GOOD, PASS], { checkScript: "exit 0\n" });
+  assert.equal(await runOnce(config, state), "review");
+  const continued = calls()[1][1];
+  assert.match(continued, /Your run ended without a commit/);
+  assert.match(continued, /The orchestrator runs sh scripts\/check\.sh after you/);
+  assert.doesNotMatch(continued, /have the check run on it and read the answer/i);
+});
+
+test("when the project declares no check, a failing-gates send-back carries none of the check-on-request text", async () => {
+  const bad = { write: { bad: "x" }, commit: true };
+  const fix = { remove: ["bad"], commit: true };
+  const { config, state, calls } = setup([bad, fix, PASS]);
+  assert.equal(await runOnce(config, state), "review");
+  const retry = calls()[1][1];
+  assert.match(retry, /Gates \(sh scripts\/gates\.sh\) exited 1/);
+  assert.doesNotMatch(retry, /check-request/);
+  assert.doesNotMatch(retry, /have the check run on it and read the answer/i);
+});
+
 test("a check that runs out of time sends the builder back saying it timed out", async () => {
   const a = { write: { "a.txt": "1" }, commit: true };
   const b = { write: { "b.txt": "2" }, commit: true };

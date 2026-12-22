@@ -37,6 +37,10 @@ function setup(plan, extra = {}) {
   writeFileSync(join(repo, "package.json"), '{"scripts":{"gates":"sh scripts/gates.sh"}}\n');
   writeFileSync(join(repo, `tickets/ready/${ID}.md`), "# Thing\n");
   for (const [name, text] of Object.entries(extra.tickets ?? {})) writeFileSync(join(repo, `tickets/ready/${name}.md`), text);
+  if (extra.checkScript !== undefined) {
+    writeFileSync(join(repo, "scripts/check.sh"), extra.checkScript);
+    writeFileSync(join(repo, ".gitignore"), ".verify-evidence/\n");
+  }
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "init");
   git(repo, "push", "-q", "origin", "main");
@@ -67,7 +71,8 @@ function setup(plan, extra = {}) {
   const state = openState(join(root, "state"), extra.now ? { now: extra.now } : {});
   const prs = () => JSON.parse(readFileSync(join(gh, "prs.json"), "utf8"));
   const setPr = (number, patch) => writeFileSync(join(gh, "prs.json"), JSON.stringify(prs().map((pull) => (pull.number === number ? { ...pull, ...patch } : pull))));
-  return { root, origin, repo, config, state, gh, prs, setPr };
+  const calls = () => readFileSync(`${planFile}.calls`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  return { root, origin, repo, config, state, gh, prs, setPr, calls };
 }
 
 function squashMergeOnGitHub(setupResult, branch, mergedBy = "octocat") {
@@ -288,6 +293,20 @@ test("a failing check on the pull request sends the ticket back to the builder w
   assert.equal(await runOnce(config, state), "merging");
   assert.equal(state.tickets[ID].pr.number, number);
   assert.equal(git(repo, "show", `agent/${ID}:fix.txt`), "y");
+});
+
+test("a failing check on the pull request tells the resumed builder the same check-on-request instructions as the first message, but not the check's own fix-it sentence", async () => {
+  const setupResult = setup([GOOD, PASS, FIX, PASS_AGAIN], { config: { merge: "pr" }, checkScript: "exit 0\n" });
+  const { config, state, gh, setPr, calls } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  const number = state.tickets[ID].pr.number;
+  mkdirSync(join(gh, "runs"), { recursive: true });
+  writeFileSync(join(gh, "runs", "555.log"), "boom: the button overlaps on mobile\n");
+  setPr(number, { statusCheckRollup: [{ name: "lint", conclusion: "FAILURE", detailsUrl: "https://github.test/me/app/actions/runs/555/job/1" }] });
+  assert.equal(await runOnce(config, state), "merging");
+  const sentBack = calls().map((call) => call[1]).find((prompt) => /checks failed/.test(prompt));
+  assert.match(sentBack, /The orchestrator runs sh scripts\/check\.sh after you/);
+  assert.doesNotMatch(sentBack, /have the check run on it and read the answer/i);
 });
 
 test("a failing check's finding holds the failing test and its error lines, not the hundreds of ok lines surrounding them", async () => {
