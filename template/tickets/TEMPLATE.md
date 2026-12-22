@@ -15,6 +15,8 @@
 
 Depends on: <ids of tickets that must be merged first, or delete this line>
 
+Version: <major, minor or fix>
+
 Arena: <two to five lenses, for example "scalability, speed, sceptic", or a number, or "auto"; researchers propose and criticise designs and a judge decides before the build. It costs several times more, so delete this line for ordinary tickets>
 
 ## Constraints

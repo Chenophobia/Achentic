@@ -42,7 +42,7 @@ The orchestrator names two files in its prompt, under `docs/work/<ticket>/`. Wri
 
 ## Tickets
 
-Goal, pass/fail done-check, proof wanted, known facts, real constraints. See `tickets/TEMPLATE.md`.
+Goal, pass/fail done-check, proof wanted, known facts, real constraints. See `tickets/TEMPLATE.md`. The `Version:` line (`major`, `minor` or `fix`) is the ticket writer's call, as defined in Achentic's `orchestrator/README.md`; it sizes the version the merge gives the app.
 
 ## Limits
 
