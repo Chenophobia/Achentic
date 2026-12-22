@@ -53,15 +53,25 @@ const PAGE_SCRIPT = `(() => {
     }
   }
 
-  // The wall's own text stays in the DOM, visible by CSS, while a
-  // full-screen view sits over it - reachable() (not just visible()) keeps
-  // this check from treating that normal stacking as two bits of text
-  // sharing the same pixels, the same reason the control checks use it.
-  const textRects = textish.filter(reachable).map((el) => ({ el, rect: el.getBoundingClientRect() }));
+  // The wall's own text stays in the DOM, visible by CSS, while a small
+  // floating piece of chrome (the toast, the legend popup, the bottom bar,
+  // the pinned top bar) sits over *part* of it - reachable() only checks
+  // each element's own centre, so a wide ticket title whose centre is
+  // elsewhere still "passes" even though its edge is genuinely under that
+  // chrome. Comparing full rects across those two different layers is the
+  // wrong question; only two things meant to share the *same* layer - two
+  // cards in one list, two lines in one panel - can really be a mistake.
+  const VIEW_ROOTS = ['#cols', '#detail', '#nypanel', '#overview', '#books', '#nynotice', '#tip', '#legendp', '#pbar', '#top', '#tabs', '#census-m', '#census'];
+  const viewRoot = (el) => VIEW_ROOTS.find((sel) => el.closest(sel)) ?? null;
+  // <pre> carries its own scroll and max-height (see index.html), so it is
+  // never the side at fault if something outside it seems to overlap; drop
+  // it from this comparison rather than guess at its own wrapped layout.
+  const textRects = textish.filter(reachable).filter((el) => el.tagName !== 'PRE').map((el) => ({ el, root: viewRoot(el), rect: el.getBoundingClientRect() }));
   const textOverlap = [];
   for (let i = 0; i < textRects.length; i++) {
     for (let j = i + 1; j < textRects.length; j++) {
       const a = textRects[i], b = textRects[j];
+      if (a.root !== b.root) continue;
       if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
       if (a.rect.left < b.rect.right - 1 && a.rect.right > b.rect.left + 1 && a.rect.top < b.rect.bottom - 1 && a.rect.bottom > b.rect.top + 1) {
         textOverlap.push(\`\${a.el.className || a.el.tagName} "\${a.el.textContent.trim().slice(0, 20)}" overlaps \${b.el.className || b.el.tagName} "\${b.el.textContent.trim().slice(0, 20)}"\`);

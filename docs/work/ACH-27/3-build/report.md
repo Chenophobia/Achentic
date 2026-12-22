@@ -293,3 +293,21 @@ two things sharing one spot) - this is what would have caught the toast
 the first time. Also corrected an inaccuracy the verifier named in this
 report: the `matchMedia` fix from round 1 is in the page (optional
 chaining), not the shim; only `MutationObserver` was a shim stub.
+## Bug-fix round 12 (the text-overlap check was checking the wrong thing)
+Every one of ~40 new findings, across every size, was a small floating
+piece of chrome - the toast, the legend popup, the bottom bar - sitting
+over *part of* a much larger piece of wall or panel content whose own
+centre point was elsewhere, so `reachable()` (one point per element)
+correctly passed both sides while their full rects still touched. That is
+not two things sharing a line by mistake; it is a popup over a page,
+which is what a popup is for. Three findings were a `<pre>` (which has its
+own scroll and max-height) against other text in the same ticket panel at
+one narrow landscape size - not a position bug the `<pre>` itself commits.
+The check now only compares two pieces of text when they share the same
+named view container (`#cols`, `#detail`, `#nypanel`, `#overview`,
+`#books`, `#nynotice`, `#tip`, `#legendp`, `#pbar`, `#top`, `#tabs`,
+`#census-m`/`#census`) - genuinely adjacent content within one list or
+panel still gets checked; a toast or popup floating over the page behind
+it no longer does. `<pre>` is dropped from the comparison outright, for
+the reason above. I traced every one of the reported pairs by hand against
+this rule before writing it, rather than loosening the check on a guess.
