@@ -231,6 +231,28 @@ test("a ticket filed while another's pull request is open is still on the base a
   assert.ok(git(repo, "show", "agent/002-next:tickets/ready/003-filed.md").length > 0);
 });
 
+test("a ticket whose dependency merges while a second, independent ticket is still building becomes ready and starts beside it", async () => {
+  const tickets = { "003-next": "# Next\n\nDepends on: 001-thing\n" };
+  const plan = {
+    [`agent/${ID}`]: [GOOD, PASS],
+    "agent/002-other": [{ write: { "other.txt": "o" }, commit: true, waitMs: 600 }, PASS],
+    "agent/003-next": [{ write: { "next.txt": "n" }, commit: true }, PASS],
+  };
+  const setupResult = setup(plan, { tickets, config: { merge: "pr", parallel: 2, portBase: 4600, prPollMs: 40 } });
+  const { repo, config, state } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  writeFileSync(join(repo, "tickets/ready/002-other.md"), "# Other\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "002-other: filed while 001-thing's pull request was open");
+  setTimeout(() => squashMergeOnGitHub(setupResult, `agent/${ID}`), 200);
+  assert.equal(await runOnce(config, state), "2 merging");
+  assert.equal(state.tickets[ID].status, "merged");
+  assert.equal(state.tickets["002-other"].status, "merging");
+  assert.equal(state.tickets["003-next"].status, "merging");
+  assert.equal(git(repo, "status", "--porcelain"), "");
+  assert.equal(git(repo, "branch", "--show-current"), "main");
+});
+
 test("when levelling the base after a merge cannot be done cleanly, the base is left as it was and the run stops", async () => {
   const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
   const { repo, origin, config, state } = setupResult;
