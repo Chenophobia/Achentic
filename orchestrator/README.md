@@ -283,13 +283,9 @@ In `$ACHENTIC_HOME/<app>/`:
 
 ## Schedule it on the Mac mini
 
-```sh
-sh orchestrator/install-launchd.sh <app-repo>
-```
+The owner's own routine — a detached run kept going overnight, plus the services that should always be running — is [setup/SETUP.md](../setup/SETUP.md), "Keeping a project running".
 
-It writes a LaunchAgent that runs every 30 minutes and prints the command to start it. A LaunchAgent runs inside the logged-in session, which the Claude login needs, so the Mac mini must log that user in automatically.
-
-Before starting it: `claude auth status` shows the personal Max account, and `node orchestrator/orchestrator.mjs run --repo <app-repo>` has completed one ticket by hand.
+Without that routine, `sh orchestrator/install-launchd.sh <app-repo>` writes a single LaunchAgent that runs every 30 minutes and prints the command to start it. A LaunchAgent runs inside the logged-in session, which the Claude login needs, so the machine must log that user in automatically. Before starting it: `claude auth status` shows the personal Max account, and `node orchestrator/orchestrator.mjs run --repo <app-repo>` has completed one ticket by hand.
 
 ## Tests
 
