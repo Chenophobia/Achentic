@@ -22,12 +22,27 @@ export function defaultBranchOf(config) {
 }
 
 export function levelBase(config, defaultBranch, since) {
+  const target = `origin/${defaultBranch}`;
+  const targetTree = quietGit(config.repo, "rev-parse", `${target}^{tree}`);
+  const mergedTree = quietGit(config.repo, "merge-tree", "--write-tree", config.base, target);
+  if (mergedTree !== undefined && mergedTree.split("\n")[0] === targetTree) {
+    git(config.repo, "reset", "--hard", target);
+    return { sha: git(config.repo, "rev-parse", config.base) };
+  }
+  if (since !== undefined) {
+    try {
+      git(config.repo, "rebase", "--rebase-merges", "--onto", target, since, config.base);
+      return { sha: git(config.repo, "rev-parse", config.base) };
+    } catch {
+      quietGit(config.repo, "rebase", "--abort");
+    }
+  }
   try {
-    if (since === undefined) git(config.repo, "reset", "--hard", `origin/${defaultBranch}`);
-    else git(config.repo, "rebase", "--rebase-merges", "--onto", `origin/${defaultBranch}`, since, config.base);
-    return git(config.repo, "rev-parse", config.base);
+    git(config.repo, "merge", "-q", "--no-edit", target);
+    return { sha: git(config.repo, "rev-parse", config.base) };
   } catch {
-    quietGit(config.repo, "rebase", "--abort");
-    return undefined;
+    const conflicts = (quietGit(config.repo, "diff", "--name-only", "--diff-filter=U") ?? "").split("\n").filter(Boolean).slice(0, 10);
+    quietGit(config.repo, "merge", "--abort");
+    return { conflicts };
   }
 }

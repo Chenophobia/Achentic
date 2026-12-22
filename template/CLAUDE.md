@@ -53,6 +53,10 @@ The orchestrator names two files in its prompt, under `docs/work/<ticket>/`. Wri
 
 `README.md`, `CHANGELOG.md` and the pages under `docs/` have one fixed shape, set in `scripts/docs-standard.json` and checked by `npm run docs`. A documentation writer, a separate agent, updates them after your gates pass and before the verifier reads the change. When you build a ticket, leave those pages alone and say in the build report what a reader now needs to know: a new command, a new setting, a changed behaviour. Never edit `scripts/check-docs.mjs` or `scripts/docs-standard.json`.
 
+## How big a ticket is
+
+Would the owner describe both pieces of work as the same result, in one sentence? If yes, they are one ticket, even across several screens — "the app works on iPhone and iPad" is one ticket, every screen included. If no, they are separate tickets that build side by side. Never group by what happens to be waiting, by which files are touched, or by who asked when. See Achentic's `orchestrator/README.md`, "How big a ticket is", for the rest of the rule, including how a follow-up joins a ticket that is still open.
+
 ## Tickets
 
 Goal, pass/fail done-check, proof wanted, known facts, real constraints. See `tickets/TEMPLATE.md`.

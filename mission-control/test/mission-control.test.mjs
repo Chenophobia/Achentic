@@ -238,6 +238,22 @@ test("three ideas in the inbox forecast sequential ids in filename order, never 
   assert.deepEqual(ideas[1].waitsFor, ["002-export"]);
 });
 
+test("an inbox file with Add to: a waiting ticket does not list as a new idea, and the ticket it joins carries its title under additions", async () => {
+  writeFileSync(join(root, "home/notes/inbox/9000000000003-addition.md"), "# A small fix\n\nAdd to: 003-search\n");
+  const list = await get("/api/apps/notes/tickets");
+  assert.ok(!list.some((item) => item.title === "A small fix"));
+  const target = list.find((item) => item.id === "003-search");
+  assert.deepEqual(target.additions, ["A small fix"]);
+});
+
+test("an inbox file with Add to: a ticket that already started lists as its own idea instead", async () => {
+  writeFileSync(join(root, "home/notes/inbox/9000000000004-addition.md"), "# Already started\n\nAdd to: 002-export\n");
+  const list = await get("/api/apps/notes/tickets");
+  assert.ok(list.some((item) => item.status === "waiting" && item.title === "Already started"));
+  const blocked = list.find((item) => item.id === "002-export");
+  assert.equal(blocked.additions, undefined);
+});
+
 test("requests from another site, wrong content type or odd paths are refused", async () => {
   const body = { title: "x", goal: "y", doneCheck: "z" };
   assert.equal((await post("/api/apps/notes/tickets", body, { origin: "https://evil.example" })).status, 403);
@@ -270,7 +286,7 @@ test("the page is one file that asks only this server for data and holds no made
   assert.ok(page.includes('id="tabs"'), "project tabs");
   assert.ok(!page.includes('id="proj"'), "project drop-down gone");
   assert.ok(!page.includes('id="dw-money"'), "Details drawer gone");
-  assert.ok(!page.includes("Wall"), "no Wall control");
+  assert.ok(page.includes('data-place="wall">Wall'), "the phone bottom bar names the Wall place");
   assert.ok(!page.includes("New ticket") && !page.includes('id="newt"') && !page.includes('id="form"') && !page.includes("openNew"), "the New ticket button, its form and its script are gone");
   for (const path of ["/api/overview", "/api/workforce", "/api/machines", "tickets", "monitoring", "decision", "preview", "/login"]) assert.ok(page.includes(path), path);
   assert.doesNotMatch(page, /<script[^>]+src=|<link\b|@import|url\(\s*["']?https?:|<img\b|<iframe\b/i);
@@ -284,4 +300,16 @@ test("on a phone, Overview and All tickets open below the top bar and tabs, not 
   const rule = narrow.match(/#books,#overview\{([^}]*)\}/)[1];
   assert.doesNotMatch(rule, /top:0\b/, "must not start at the viewport top, covering the sticky top bar and tabs");
   assert.match(rule, /top:calc\(var\(--top\)\s*\+\s*var\(--tabsh\)\)/, "must start below the top bar and the tab row's own heights");
+});
+
+test("the page carries the Safari details a phone needs, at every size", async () => {
+  const page = await (await fetch(`${base}/`)).text();
+  assert.match(page, /<meta name="viewport" content="[^"]*viewport-fit=cover[^"]*">/, "viewport-fit=cover");
+  assert.match(page, /<meta name="theme-color" content="#0a0806">/, "theme-color meta tag matching the page's ground colour");
+  assert.match(page, /-webkit-text-size-adjust:100%/, "no surprise text zoom on rotation");
+  assert.match(page, /env\(safe-area-inset-bottom\)/, "the bottom bar and pinned bottom edges clear the home indicator");
+  assert.match(page, /env\(safe-area-inset-left\)/, "sideways content clears the notch on the left");
+  assert.match(page, /env\(safe-area-inset-right\)/, "sideways content clears the notch on the right");
+  const bareVh = [...page.matchAll(/(?<![a-z-])([a-z-]+):([0-9.]+)vh\b(?!;\1:\2dvh)/g)];
+  assert.deepEqual(bareVh.map((match) => match[0]), [], "a vh length with no dvh line of the same value right after it, as the fallback");
 });

@@ -1,0 +1,201 @@
+const PAGE_SCRIPT = `(() => {
+  const vw = innerWidth;
+  const scrollers = [...document.querySelectorAll('#tabsin, #census, #census-m')];
+  const insideScroller = (el) => scrollers.some((scroller) => scroller.contains(el));
+  const visible = (el) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    const style = getComputedStyle(el);
+    return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) !== 0;
+  };
+  // A control can be visible by CSS and still sit behind an opaque overlay
+  // (the wall's #pbar is never display:none, even while the full-screen
+  // ticket panel covers it) - elementFromPoint at its own centre is the only
+  // reliable way to tell a control a person could actually reach from one a
+  // person cannot, the way a modal over a page is reached in a real browser.
+  const reachable = (el) => {
+    const rect = el.getBoundingClientRect();
+    const cx = Math.min(Math.max(rect.left + rect.width / 2, 0), innerWidth - 1);
+    const cy = Math.min(Math.max(rect.top + rect.height / 2, 0), innerHeight - 1);
+    const top = document.elementFromPoint(cx, cy);
+    return top === el || el.contains(top) || Boolean(top && top.contains(el));
+  };
+  const all = [...document.querySelectorAll('body *')].filter(visible);
+
+  const overflow = all.filter((el) => !insideScroller(el)).filter((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.right > vw + 1 || rect.left < -1;
+  }).map((el) => el.id || el.className || el.tagName);
+  const sideScroll = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
+
+  const controls = [...document.querySelectorAll("button, a[href], [role='button'], .tl, tr.r, .ny, .tab, .cell")].filter(visible).filter(reachable);
+  const tiny = controls.filter((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.width < 43.5 || rect.height < 43.5;
+  }).map((el) => { const rect = el.getBoundingClientRect(); return \`\${el.tagName}.\${[...el.classList].join('.')} \${Math.round(rect.width)}x\${Math.round(rect.height)}\`; });
+
+  const textish = all.filter((el) => el.children.length === 0 && el.textContent.trim().length > 0);
+  const RUNNING = ['.tl .ti', '.ny .t', '#books td.tt', '.ph p', '#overview p', '.verdict'];
+  const tooSmall = [], tooSmallRunning = [], cutOff = [];
+  for (const el of textish) {
+    const size = parseFloat(getComputedStyle(el).fontSize);
+    if (size < 11.5) tooSmall.push(\`\${el.className || el.tagName} \${size}px\`);
+    if (RUNNING.some((sel) => el.closest(sel)) && size < 14.5) tooSmallRunning.push(\`\${el.className || el.tagName} \${size}px\`);
+    // clientWidth/clientHeight are specified to be 0 on a plain inline
+    // element (a bare <b>/<i>/<span>), so scrollWidth > clientWidth is true
+    // for almost any such element regardless of whether it is actually cut
+    // off; only block-level and similar boxes measure this meaningfully.
+    if (getComputedStyle(el).display === 'inline') continue;
+    if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) {
+      const style = getComputedStyle(el);
+      const clamped = style.webkitLineClamp !== 'none' || style.textOverflow === 'ellipsis';
+      if (!clamped) cutOff.push(\`\${el.className || el.tagName}: \${el.textContent.slice(0, 40)}\`);
+    }
+  }
+
+  // The wall's own text stays in the DOM, visible by CSS, while a small
+  // floating piece of chrome (the toast, the legend popup, the bottom bar,
+  // the pinned top bar) sits over *part* of it - reachable() only checks
+  // each element's own centre, so a wide ticket title whose centre is
+  // elsewhere still "passes" even though its edge is genuinely under that
+  // chrome. Comparing full rects across those two different layers is the
+  // wrong question; only two things meant to share the *same* layer - two
+  // cards in one list, two lines in one panel - can really be a mistake.
+  const VIEW_ROOTS = ['#cols', '#detail', '#nypanel', '#overview', '#books', '#nynotice', '#tip', '#legendp', '#pbar', '#top', '#tabs', '#census-m', '#census'];
+  const viewRoot = (el) => VIEW_ROOTS.find((sel) => el.closest(sel)) ?? null;
+  // <pre> carries its own scroll and max-height (see index.html), so it is
+  // never the side at fault if something outside it seems to overlap; drop
+  // it from this comparison rather than guess at its own wrapped layout.
+  const textRects = textish.filter(reachable).filter((el) => el.tagName !== 'PRE').map((el) => ({ el, root: viewRoot(el), rect: el.getBoundingClientRect() }));
+  const textOverlap = [];
+  for (let i = 0; i < textRects.length; i++) {
+    for (let j = i + 1; j < textRects.length; j++) {
+      const a = textRects[i], b = textRects[j];
+      if (a.root !== b.root) continue;
+      if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      if (a.rect.left < b.rect.right - 1 && a.rect.right > b.rect.left + 1 && a.rect.top < b.rect.bottom - 1 && a.rect.bottom > b.rect.top + 1) {
+        textOverlap.push(\`\${a.el.className || a.el.tagName} "\${a.el.textContent.trim().slice(0, 20)}" overlaps \${b.el.className || b.el.tagName} "\${b.el.textContent.trim().slice(0, 20)}"\`);
+      }
+    }
+  }
+
+  const fields = [...document.querySelectorAll('input, textarea')].filter(visible);
+  const smallFields = fields.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 15.5).map((el) => el.id);
+
+  const wordBreakBad = [];
+  for (const el of document.querySelectorAll('.tl .ti, .ny .t, #tabsin .tab')) {
+    if (!visible(el)) continue;
+    const style = getComputedStyle(el);
+    if (style.overflowWrap === 'anywhere' || style.wordBreak === 'break-all') wordBreakBad.push(el.className || el.tagName);
+  }
+
+  // A control can end up partly under a scrolling ancestor's own edge (the
+  // last row of a scrolled list, for instance): its layout rect still
+  // reaches past that edge even though nothing of that part is shown. Clip
+  // to every scrolling ancestor's own box before comparing two controls.
+  const shownRect = (el) => {
+    let rect = el.getBoundingClientRect();
+    for (let node = el.parentElement; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (!/(auto|scroll)/.test(style.overflowX) && !/(auto|scroll)/.test(style.overflowY)) continue;
+      const bound = node.getBoundingClientRect();
+      rect = {
+        left: Math.max(rect.left, bound.left),
+        right: Math.min(rect.right, bound.right),
+        top: Math.max(rect.top, bound.top),
+        bottom: Math.min(rect.bottom, bound.bottom),
+      };
+    }
+    return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.right - rect.left, height: rect.bottom - rect.top };
+  };
+  const describe = (el) => {
+    const id = el.id ? \`#\${el.id}\` : '';
+    const cls = el.className ? \`.\${String(el.className).trim().split(/\\s+/).join('.')}\` : '';
+    const words = el.textContent.trim().split(/\\s+/).slice(0, 4).join(' ');
+    return \`\${el.tagName}\${id}\${cls}\${words ? \` "\${words}"\` : ''}\`;
+  };
+  const overlapCandidates = [...document.querySelectorAll("button, a[href], .tab, .pb")].filter(visible).filter(reachable)
+    .map((el) => ({ el, rect: shownRect(el) })).filter(({ rect }) => rect.width > 0 && rect.height > 0);
+  const overlapPairs = [];
+  for (let i = 0; i < overlapCandidates.length; i++) {
+    for (let j = i + 1; j < overlapCandidates.length; j++) {
+      const a = overlapCandidates[i], b = overlapCandidates[j];
+      if (a.rect.left < b.rect.right - 1 && a.rect.right > b.rect.left + 1 && a.rect.top < b.rect.bottom - 1 && a.rect.bottom > b.rect.top + 1) {
+        overlapPairs.push(\`\${describe(a.el)} \${JSON.stringify(a.rect)} overlaps \${describe(b.el)} \${JSON.stringify(b.rect)}\`);
+      }
+    }
+  }
+
+  return { overflow, sideScroll, tiny, tooSmall, tooSmallRunning, smallFields, cutOff, wordBreakBad, overlapPairs, textOverlap };
+})()`;
+
+const CENSUS_SCRIPT = `(() => {
+  scrollTo(0, 0);
+  const describe = (el) => {
+    if (!el) return 'nothing';
+    const id = el.id ? \`#\${el.id}\` : '';
+    const cls = el.className ? \`.\${String(el.className).trim().split(/\\s+/).join('.')}\` : '';
+    return \`\${el.tagName}\${id}\${cls}\`;
+  };
+  const cells = [...document.querySelectorAll('#census-m .cell')];
+  const findings = [];
+  for (const el of cells) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    const cx = Math.floor(rect.left + rect.width / 2), cy = Math.floor(rect.top + rect.height / 2);
+    // A cell scrolled past the edge of #census-m's own horizontal scroller
+    // is not covered by anything - it is simply not the one in view right
+    // now, the same as a tab that does not fit. Only a cell inside the
+    // viewport, at a point this page is actually responsible for, counts.
+    if (cx < 0 || cx >= innerWidth || cy < 0 || cy >= innerHeight) continue;
+    // elementFromPoint returning null for a point inside both the viewport
+    // and a cell's own box is not a real page state - every in-viewport
+    // pixel paints something, down to <html> at worst - it is this exact
+    // floating-point coordinate landing on a sub-pixel seam the browser's
+    // hit-test does not resolve. Nudge one device pixel in before giving up.
+    const top = document.elementFromPoint(cx, cy) ?? document.elementFromPoint(cx - 1, cy - 1);
+    if (!top) continue;
+    if (top === el || el.contains(top) || top.contains(el)) continue;
+    findings.push(\`cell top=\${Math.round(rect.top)} covered by \${describe(top)} position=\${getComputedStyle(top).position} rect=\${JSON.stringify(top.getBoundingClientRect())}\`);
+  }
+  return findings;
+})()`;
+
+function fail(failures, view, what, ok, found) {
+  if (!ok) failures.push(`${view}: expected ${what}, found ${found}`);
+}
+
+export async function layoutSound(cdp, view) {
+  const report = await cdp.evalExpr(PAGE_SCRIPT);
+  const failures = [];
+  fail(failures, view, "the document to not scroll sideways", !report.sideScroll, JSON.stringify(report.overflow));
+  fail(
+    failures,
+    view,
+    "no visible element reaching past the left or right edge outside the tabs or census scrollers",
+    report.overflow.length === 0,
+    JSON.stringify(report.overflow),
+  );
+  fail(failures, view, "no two controls overlapping", report.overlapPairs.length === 0, report.overlapPairs.slice(0, 10).join("; "));
+  fail(failures, view, "no text overlapping other text", report.textOverlap.length === 0, report.textOverlap.slice(0, 10).join("; "));
+  fail(failures, view, "every control at least 44 by 44 CSS pixels", report.tiny.length === 0, JSON.stringify(report.tiny));
+  fail(failures, view, "no text smaller than 12px", report.tooSmall.length === 0, JSON.stringify(report.tooSmall));
+  fail(failures, view, "ticket titles and running text at least 15px", report.tooSmallRunning.length === 0, JSON.stringify(report.tooSmallRunning));
+  fail(failures, view, "every text field with a font size of at least 16px", report.smallFields.length === 0, JSON.stringify(report.smallFields));
+  fail(failures, view, "no text cut off without an ellipsis or a clamp", report.cutOff.length === 0, JSON.stringify(report.cutOff.slice(0, 5)));
+  fail(
+    failures,
+    view,
+    "project names and ticket titles wrapping at spaces and hyphens only",
+    report.wordBreakBad.length === 0,
+    JSON.stringify(report.wordBreakBad),
+  );
+  return failures;
+}
+
+export async function censusReachable(cdp, view) {
+  const hidden = await cdp.evalExpr(CENSUS_SCRIPT);
+  const failures = [];
+  fail(failures, view, "every census cell within the viewport to be the top element at its own centre", hidden.length === 0, JSON.stringify(hidden));
+  return failures;
+}

@@ -197,6 +197,24 @@ test("once GitHub merges the ticket's own pull request, the base catches up, the
   assert.equal(state.tickets["002-next"].status, "merging");
 });
 
+test("settling a merge does not stop just because the base had edited the same file more than once before the ticket's branch was cut", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
+  const { repo, config, state } = setupResult;
+  writeFileSync(join(repo, "shared.txt"), "one\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "edit shared once");
+  writeFileSync(join(repo, "shared.txt"), "two\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "edit shared twice");
+  assert.equal(await runOnce(config, state), "merging");
+  squashMergeOnGitHub(setupResult, `agent/${ID}`);
+  await syncMerging(config, state);
+  assert.equal(state.tickets[ID].status, "merged");
+  assert.equal(git(repo, "show", "main:shared.txt"), "two");
+  assert.equal(git(repo, "status", "--porcelain"), "");
+  assert.equal(git(repo, "branch", "--show-current"), "main");
+});
+
 test("a ticket filed while another's pull request is open is still on the base after levelling, and travels into the next ticket's own pull request", async () => {
   const tickets = { "002-next": "# Next\n\nDepends on: 001-thing\n" };
   const plan = [GOOD, PASS, { write: { "next.txt": "z" }, commit: true }, PASS];
@@ -211,6 +229,28 @@ test("a ticket filed while another's pull request is open is still on the base a
   assert.equal(state.tickets[ID].status, "merged");
   assert.ok(git(repo, "show", "main:tickets/ready/003-filed.md").length > 0);
   assert.ok(git(repo, "show", "agent/002-next:tickets/ready/003-filed.md").length > 0);
+});
+
+test("a ticket whose dependency merges while a second, independent ticket is still building becomes ready and starts beside it", async () => {
+  const tickets = { "003-next": "# Next\n\nDepends on: 001-thing\n" };
+  const plan = {
+    [`agent/${ID}`]: [GOOD, PASS],
+    "agent/002-other": [{ write: { "other.txt": "o" }, commit: true, waitMs: 600 }, PASS],
+    "agent/003-next": [{ write: { "next.txt": "n" }, commit: true }, PASS],
+  };
+  const setupResult = setup(plan, { tickets, config: { merge: "pr", parallel: 2, portBase: 4600, prPollMs: 40 } });
+  const { repo, config, state } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  writeFileSync(join(repo, "tickets/ready/002-other.md"), "# Other\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "002-other: filed while 001-thing's pull request was open");
+  setTimeout(() => squashMergeOnGitHub(setupResult, `agent/${ID}`), 200);
+  assert.equal(await runOnce(config, state), "2 merging");
+  assert.equal(state.tickets[ID].status, "merged");
+  assert.equal(state.tickets["002-other"].status, "merging");
+  assert.equal(state.tickets["003-next"].status, "merging");
+  assert.equal(git(repo, "status", "--porcelain"), "");
+  assert.equal(git(repo, "branch", "--show-current"), "main");
 });
 
 test("when levelling the base after a merge cannot be done cleanly, the base is left as it was and the run stops", async () => {

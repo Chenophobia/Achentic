@@ -72,7 +72,7 @@ function learnJapanese(root, home, claudeHome) {
     "LJA-2": "Review queue with FSRS",
     "LJA-5": "Daily streak stats",
     "LJA-7": "Deck import from Anki (.apkg)",
-    "LJA-8": "Kanji stroke order view",
+    "LJA-8": "Kanji stroke order view with a per-radical breakdown so beginners can trace every stroke correctly",
     "LJA-9": "Furigana toggle on review cards",
     "LJA-10": "Dark mode",
     "LJA-14": "Search across decks",
@@ -148,14 +148,14 @@ function learnJapanese(root, home, claudeHome) {
   say(70 * MIN, "LJA-2 Review queue with FSRS: ready to merge (PASS+NOTES)");
   say(65 * MIN, "sensor: ok");
   say(60 * MIN, "LJA-14 Search across decks: started: Branch agent/LJA-14");
-  say(48 * MIN, "LJA-8 Kanji stroke order view: started: Branch agent/LJA-8");
+  say(48 * MIN, "LJA-8 Kanji stroke order view with a per-radical breakdown so beginners can trace every stroke correctly: started: Branch agent/LJA-8");
   say(22 * MIN, "LJA-9 Furigana toggle on review cards: started: Branch agent/LJA-9");
   say(14 * MIN, "LJA-7 Deck import from Anki (.apkg): started: Branch agent/LJA-7");
   say(12 * MIN, "LJA-14 Search across decks: attempt 1 · branch checks passed");
   say(11 * MIN, "LJA-14 Search across decks: attempt 1 · gates passed");
   say(9 * MIN, "LJA-14 Search across decks: attempt 1 · check passed");
   say(6 * MIN, "sensor errors: ok");
-  say(3 * MIN, "LJA-8 Kanji stroke order view: attempt 1 · branch checks passed");
+  say(3 * MIN, "LJA-8 Kanji stroke order view with a per-radical breakdown so beginners can trace every stroke correctly: attempt 1 · branch checks passed");
   put(join(dir, "orchestrator.log"), `${log.join("\n")}\n`);
 
   put(join(dir, "logs/LJA-2-builder-1.json"), JSON.stringify({ result: "Added the scheduler and wired the review queue to it.", session_id: "lja2-build" }));
