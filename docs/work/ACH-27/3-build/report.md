@@ -225,3 +225,25 @@ does not resolve, not a hole in the page. The point is now floored to a
 whole pixel, and a null result is retried one device pixel in before
 being treated as "nothing to report" rather than a finding with nothing
 to name. The underlying page has not changed this round.
+## Bug-fix round 9 (the verifier found a real race the build never saw)
+Gates were green and the orchestrator's `drive.mjs` run passed 43/43, but
+a non-author verifier opened the actual screenshots in `.verify-evidence/`
+and found `ticket-decision` and `ticket-merged` were captured and
+`layoutSound`-checked while `#db` still read "Loading…": `openDetail()`
+flips `has-detail` synchronously, but `loadDetail()`'s fetch resolves
+later, and `renderDetail()` (`index.html:1075`) only draws the real panel
+once `S.detail.key === S.sel`. `ticket-live` already waits past this (for
+`#dlive .steps li`, a sign unique to a building ticket); the other two
+views had no equivalent wait for a ticket with no live log, so they
+screenshotted and measured a loading placeholder at every size — the
+`.dacts`-vs-`#pbar` overlap rounds 4-6 said they fixed was never actually
+exercised. Both views now wait for `S.detail && S.detail.key === S.sel`
+before taking their screenshot, the general form of the same condition
+`ticket-live`'s own wait is a special case of.
+Timing (done-check 11): the ticket's Known section records 4.5 minutes
+before this ticket. The orchestrator's own run in `.verify-evidence/`
+(every flow's own timestamped log) ran start to finish in 4 minutes 55
+seconds (first timestamp in `loading-1440.log` to the last line of
+`phone.log`), under the seven-minute bound. This number is from that run,
+not one made here, since nothing here can start the browser `drive.mjs`
+needs.

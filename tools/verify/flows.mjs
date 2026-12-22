@@ -1203,6 +1203,11 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
     await view("ticket-decision", async () => {
       await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-5"]\').click()');
       await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-5's panel opening" });
+      // has-detail flips synchronously in openDetail(), before loadDetail()'s
+      // async fetch resolves and renderDetail() draws the real panel; until
+      // then #db still shows "Loading…" (index.html's own d === null branch),
+      // the same race liveLog's own comment already names for #dlive.
+      await waitFor(() => cdp.evalExpr("S.detail && S.detail.key === S.sel"), { timeoutMs: 8000, label: "LJA-5's panel finishing its load" });
     });
     await click(`${tag} ticket-decision close`, "#dx");
     await soft(`${tag} ticket-decision close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-5's panel closing" }));
@@ -1211,6 +1216,7 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
       await waitFor(() => cdp.evalExpr("document.querySelectorAll('.tl.bar[data-key]').length >= 1"), { timeoutMs: 6000, label: "a merged ticket's gold bar rendering" });
       await cdp.evalExpr("document.querySelector('.tl.bar[data-key]').click()");
       await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "the merged ticket's panel opening" });
+      await waitFor(() => cdp.evalExpr("S.detail && S.detail.key === S.sel"), { timeoutMs: 8000, label: "the merged ticket's panel finishing its load" });
     });
     await click(`${tag} ticket-merged close`, "#dx");
     await soft(`${tag} ticket-merged close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "the merged ticket's panel closing" }));
