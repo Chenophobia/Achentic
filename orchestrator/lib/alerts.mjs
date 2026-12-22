@@ -5,10 +5,13 @@ import { defaultBranchOf, gh, quietGit } from "./gh.mjs";
 import { repoTitle } from "./proc.mjs";
 
 const GH_INTERVAL_MS = 5 * 60_000;
-const TITLE_LIMIT = 80;
-const MESSAGE_LIMIT = 1900;
-const REASON_LINES = 3;
-const REASON_CHARS = 300;
+const FIELD_LIMIT = 300;
+const TITLE_LIMIT = 256;
+const SHORT_LIMIT = 40;
+const SENTENCE_LIMIT = 200;
+const RED = 15026253;
+const GREEN = 3187820;
+const ZWSP = String.fromCharCode(0x200b);
 
 function sha1(text) {
   return createHash("sha1").update(String(text)).digest("hex");
@@ -59,16 +62,7 @@ function repoKey(repo) {
     .toLowerCase();
 }
 
-function headingOf(text) {
-  return text.split("\n").find((line) => line.startsWith("# "))?.slice(2).trim();
-}
-
-function ticketTitle(repo, id) {
-  const text = readJsonText(join(repo, "tickets", "ready", `${id}.md`));
-  return (text && headingOf(text)) || id;
-}
-
-function readJsonText(file) {
+function readText(file) {
   try {
     return readFileSync(file, "utf8");
   } catch {
@@ -76,13 +70,82 @@ function readJsonText(file) {
   }
 }
 
-function truncate(text, limit) {
-  const flat = String(text ?? "");
-  return flat.length > limit ? `${flat.slice(0, limit)}…` : flat;
+function headingOf(text) {
+  return text.split("\n").find((line) => line.startsWith("# "))?.slice(2).trim();
 }
 
-function stamp(iso) {
-  return `<t:${Math.floor(Date.parse(iso) / 1000)}:t>`;
+function lineValue(text, label) {
+  if (!text) return undefined;
+  const prefix = `${label}:`;
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (line.startsWith(prefix)) return line.slice(prefix.length).trim();
+  }
+  return undefined;
+}
+
+function clip(text, limit) {
+  const flat = String(text ?? "");
+  return flat.length > limit ? `${flat.slice(0, limit - 1)}…` : flat;
+}
+
+function cutWords(text) {
+  const flat = String(text ?? "").trim();
+  if (flat.length <= SHORT_LIMIT) return flat;
+  const slice = flat.slice(0, SHORT_LIMIT - 1);
+  const trimmed = slice.replace(/\s+\S*$/, "").trimEnd();
+  return `${trimmed || slice.trimEnd()}…`;
+}
+
+function shortNameOf(text, fallback) {
+  const line = lineValue(text, "Short name");
+  if (line) return clip(line, TITLE_LIMIT);
+  const heading = text ? headingOf(text) : undefined;
+  return heading ? cutWords(heading) : fallback;
+}
+
+function goalSection(text) {
+  const match = String(text ?? "").match(/^##\s+Goal\s*\n([\s\S]*?)(?=\n##\s|$)/m);
+  return match ? match[1].trim() : "";
+}
+
+function firstSentence(text) {
+  const flat = String(text ?? "").replace(/\s+/g, " ").trim();
+  const match = flat.match(/^(.*?[.!?])(\s|$)/);
+  return (match ? match[1] : flat).trim();
+}
+
+function stripAttribution(text) {
+  return String(text ?? "").replace(/^\s*[A-Z][A-Za-z]+(?:\s+on\s+\d{4}-\d{2}-\d{2})?:\s*/, "");
+}
+
+function mergedSentence(text) {
+  const line = lineValue(text, "In one sentence");
+  if (line) return clip(line, SENTENCE_LIMIT);
+  return clip(firstSentence(stripAttribution(goalSection(text))), SENTENCE_LIMIT);
+}
+
+function blockSentence(reason) {
+  const stripped = String(reason ?? "")
+    .replace(/`[^`]*`/g, " ")
+    .replace(/\S*\/\S*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return clip(firstSentence(stripped), SENTENCE_LIMIT);
+}
+
+function fieldStamp(iso, now) {
+  const unix = Math.floor(Date.parse(iso) / 1000);
+  const d = new Date(iso);
+  const sameDay =
+    d.getUTCFullYear() === now.getUTCFullYear() && d.getUTCMonth() === now.getUTCMonth() && d.getUTCDate() === now.getUTCDate();
+  return `<t:${unix}:${sameDay ? "t" : "f"}>`;
+}
+
+function toUtcIso(time) {
+  const s = String(time).trim();
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(s)) return new Date(s).toISOString();
+  return new Date(`${s.replace(" ", "T")}Z`).toISOString();
 }
 
 function duration(fromIso, now) {
@@ -92,66 +155,83 @@ function duration(fromIso, now) {
   return ms < 60_000 ? "under a minute" : `${Math.round(ms / 60_000)} min`;
 }
 
-function quote(text) {
-  const capped = String(text ?? "").slice(0, REASON_CHARS);
-  return capped
-    .split("\n")
-    .slice(0, REASON_LINES)
-    .map((line) => `> ${line}`)
-    .join("\n");
+function inlineField(name, value) {
+  return { name, value: clip(value, FIELD_LIMIT), inline: true };
 }
 
-function cap(text) {
-  return text.length > MESSAGE_LIMIT ? `${text.slice(0, MESSAGE_LIMIT)}…` : text;
+function wideField(value) {
+  return { name: ZWSP, value: clip(value, FIELD_LIMIT), inline: false };
 }
 
-function blockedMessage(config, b) {
-  const lines = [
-    `⛔ **Blocked · ${b.id}** ${truncate(b.title, TITLE_LIMIT)}`,
-    `${b.project} · since ${stamp(b.since)} · attempt ${b.attempts} of ${config.maxAttempts}`,
+function blockedEmbed(b, now) {
+  const fields = [
+    inlineField("Project", b.project),
+    inlineField("Ticket", b.id),
+    inlineField("Tries", `${b.attempts} of ${b.maxAttempts}`),
+    inlineField("Stuck since", fieldStamp(b.since, now)),
   ];
-  if (b.reason) lines.push(quote(b.reason));
-  if (config.mcUrl) lines.push(`-# [Open in mission control](${config.mcUrl}/#${b.project})`);
-  return cap(lines.join("\n"));
+  const sentence = blockSentence(b.reason);
+  if (sentence) fields.push(wideField(sentence));
+  if (b.mcUrl) fields.push(wideField(`[Open ticket](${b.mcUrl}/#${b.folder})`));
+  return { color: RED, title: clip(`Blocked: ${b.shortName}`, TITLE_LIMIT), fields, timestamp: b.since };
 }
 
-function mergedMessage(config, m) {
-  const lines = [`✅ **Merged · ${m.project} #${m.prNumber}** into ${m.baseBranch}`];
-  for (const ticket of m.tickets.slice(0, 10)) lines.push(`${ticket.id} ${truncate(ticket.title, TITLE_LIMIT)}`);
-  if (m.tickets.length > 10) lines.push(`and ${m.tickets.length - 10} more`);
-  const mc = config.mcUrl ? ` · [Mission control](${config.mcUrl}/#${m.project})` : "";
-  lines.push(`-# [Pull request](${m.url})${mc}`);
-  return cap(lines.join("\n"));
+function multiLines(tickets) {
+  const lines = tickets.slice(0, 10).map((ticket) => ticket.shortName);
+  if (tickets.length > 10) lines.push(`and ${tickets.length - 10} more`);
+  return lines.join("\n");
 }
 
-function downMessage(d) {
-  const lines = [`🔴 **Down · ${d.subject}** ${d.shortTitle}`, `${d.project} · since ${stamp(d.since)}`];
-  if (d.error) lines.push(quote(d.error));
-  if (d.statusLink) lines.push(`-# [Status page](${d.statusLink})`);
-  return cap(lines.join("\n"));
+function mergedEmbed(m) {
+  const multi = m.tickets.length > 1;
+  const title = multi ? `Merged: ${m.tickets.length} tickets` : `Merged: ${m.tickets[0].shortName}`;
+  const sentence = multi ? multiLines(m.tickets) : m.tickets[0].sentence || m.tickets[0].shortName;
+  const fields = [
+    inlineField("Project", m.project),
+    inlineField("Ticket", m.tickets.map((ticket) => ticket.id).join(", ")),
+    inlineField("Pull request", `#${m.prNumber}`),
+    wideField(sentence),
+    wideField(`[See the change](${m.url})`),
+  ];
+  return { color: GREEN, title: clip(title, TITLE_LIMIT), fields, timestamp: m.mergedAt };
 }
 
-function backUpMessage(b) {
-  return cap([`🟢 **Back up · ${b.subject}**`, `${b.project} · down for ${duration(b.downSince, b.now)}`].join("\n"));
+function downEmbed(d, now) {
+  const fields = [inlineField("Project", d.project), inlineField("Since", fieldStamp(d.since, now))];
+  fields.push(wideField(d.sentence || "Not answering."));
+  if (d.statusLink) fields.push(wideField(`[Status page](${d.statusLink})`));
+  return { color: RED, title: clip(`Down: ${d.subject}`, TITLE_LIMIT), fields, timestamp: d.since };
 }
 
-async function post(config, content, log) {
+function backUpEmbed(b, now) {
+  const fields = [
+    inlineField("Project", b.project),
+    inlineField("Down for", duration(b.downSince, now)),
+    inlineField("Since", fieldStamp(b.downSince, now)),
+    wideField("Answering again."),
+  ];
+  if (b.statusLink) fields.push(wideField(`[Status page](${b.statusLink})`));
+  return { color: GREEN, title: clip(`Back up: ${b.subject}`, TITLE_LIMIT), fields, timestamp: b.nowIso };
+}
+
+async function post(config, embed, log) {
+  const body = { username: "Achentic", content: "", embeds: [embed], allowed_mentions: { parse: [] } };
   if (config.discordUrl === undefined || config.discordUrl === "") {
-    log(`would post:\n${content}`);
+    log(`would post: ${embed.title}`);
     return true;
   }
   try {
     const response = await fetch(config.discordUrl, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ username: "Achentic", content, allowed_mentions: { parse: [] }, flags: 4 }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) {
       log(`post failed: Discord answered ${response.status}`);
       return false;
     }
-    log(`posted: ${content.split("\n")[0]}`);
+    log(`posted: ${embed.title}`);
     return true;
   } catch (error) {
     log(`post failed: ${error.message}`);
@@ -163,6 +243,10 @@ async function fetchJson(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
   return response.json();
+}
+
+function ticketText(repo, id) {
+  return readText(join(repo, "tickets", "ready", `${id}.md`));
 }
 
 function checkBlocked(apps, seen, now, baseline, config, send) {
@@ -190,23 +274,31 @@ function checkBlocked(apps, seen, now, baseline, config, send) {
       if (now().getTime() - Date.parse(seen.blockedPending[key].since) < config.blockGraceMs) continue;
       work.push({
         postedKey,
-        content: blockedMessage(config, {
-          id,
-          title: ticketTitle(app.repo, id),
-          project,
-          since: seen.blockedPending[key].since,
-          attempts: entry.attempts ?? config.maxAttempts,
-          reason: entry.reason ?? "",
-        }),
+        embed: blockedEmbed(
+          {
+            id,
+            shortName: shortNameOf(ticketText(app.repo, id), id),
+            project,
+            folder: app.name,
+            since: seen.blockedPending[key].since,
+            attempts: entry.attempts ?? config.maxAttempts,
+            maxAttempts: config.maxAttempts,
+            reason: entry.reason ?? "",
+            mcUrl: config.mcUrl,
+          },
+          now(),
+        ),
       });
     }
   }
   for (const key of Object.keys(seen.blockedPending)) {
     if (!active.has(key)) delete seen.blockedPending[key];
   }
-  return Promise.all(work.map(async (item) => {
-    if (await send(item.content)) seen.blockedPosted[item.postedKey] = true;
-  }));
+  return Promise.all(
+    work.map(async (item) => {
+      if (await send(item.embed)) seen.blockedPosted[item.postedKey] = true;
+    }),
+  );
 }
 
 function ticketIds(pull) {
@@ -216,15 +308,13 @@ function ticketIds(pull) {
   return found ? [...new Set(found)] : [];
 }
 
-function mergedTitle(repo, pull, id) {
+function mergedTicketInfo(repo, pull, id) {
   const oid = pull.mergeCommit?.oid;
-  if (oid) {
-    const text = quietGit(repo, "show", `${oid}:tickets/ready/${id}.md`);
-    const heading = text && headingOf(text);
-    if (heading) return heading;
-  }
+  const text = oid ? quietGit(repo, "show", `${oid}:tickets/ready/${id}.md`) : undefined;
+  if (text) return { id, shortName: shortNameOf(text, id), sentence: mergedSentence(text) || shortNameOf(text, id) };
   const fromTitle = String(pull.title ?? "").match(new RegExp(`${id}:\\s*(.+)`));
-  return fromTitle ? fromTitle[1].trim() : id;
+  const name = fromTitle ? fromTitle[1].trim() : id;
+  return { id, shortName: cutWords(name), sentence: name };
 }
 
 async function checkMerged(apps, seen, baseline, config, send, log) {
@@ -270,14 +360,14 @@ async function checkMerged(apps, seen, baseline, config, send, log) {
         seen.merged[mkey] = true;
         continue;
       }
-      const content = mergedMessage(config, {
+      const embed = mergedEmbed({
         project: entry.project,
         prNumber: pull.number,
-        baseBranch: pull.baseRefName ?? branch,
         url: pull.url,
-        tickets: ids.map((id) => ({ id, title: mergedTitle(entry.repo, pull, id) })),
+        mergedAt: pull.mergedAt,
+        tickets: ids.map((id) => mergedTicketInfo(entry.repo, pull, id)),
       });
-      if (await send(content)) seen.merged[mkey] = true;
+      if (await send(embed)) seen.merged[mkey] = true;
     }
   }
 }
@@ -286,7 +376,7 @@ function downSinceFrom(beats, fallback) {
   let since = fallback;
   for (let index = beats.length - 1; index >= 0; index -= 1) {
     if (beats[index].status === 1) break;
-    if (beats[index].time) since = new Date(beats[index].time).toISOString();
+    if (beats[index].time) since = toUtcIso(beats[index].time);
   }
   return since;
 }
@@ -298,6 +388,7 @@ async function checkUptime(apps, seen, now, baseline, config, send, log) {
     const base = String(mon.url).replace(/\/+$/, "");
     const slug = mon.statusPage;
     const project = repoTitle(app.repo, app.name);
+    const statusLink = `${base}/status/${slug}`;
     let page;
     let heartbeats;
     try {
@@ -325,8 +416,9 @@ async function checkUptime(apps, seen, now, baseline, config, send, log) {
         entry.fails = (entry.fails ?? 0) + 1;
         if (entry.fails >= 2 && !entry.posted) {
           const downSince = downSinceFrom(beats, now().toISOString());
-          const content = downMessage({ subject: name, shortTitle: "not answering", project, since: downSince, error: latest.msg ?? "", statusLink: `${base}/status/${slug}` });
-          if (await send(content)) {
+          const sentence = (latest.msg ?? "").trim() || "Not answering.";
+          const embed = downEmbed({ subject: name, project, since: downSince, sentence, statusLink }, now());
+          if (await send(embed)) {
             entry.posted = true;
             entry.downSince = downSince;
           }
@@ -339,7 +431,8 @@ async function checkUptime(apps, seen, now, baseline, config, send, log) {
         }
         const entry = seen.uptime[key];
         if (entry?.posted) {
-          if (await send(backUpMessage({ subject: name, project, downSince: entry.downSince, now: now() }))) seen.uptime[key] = { fails: 0 };
+          const embed = backUpEmbed({ subject: name, project, downSince: entry.downSince, statusLink, nowIso: now().toISOString() }, now());
+          if (await send(embed)) seen.uptime[key] = { fails: 0 };
         } else {
           seen.uptime[key] = { fails: 0 };
         }
@@ -352,6 +445,20 @@ function matchApp(apps, key) {
   return apps.find((app) => key === app.name || key.startsWith(`${app.name}-`));
 }
 
+function titleCase(words) {
+  const flat = String(words).replace(/-+/g, " ").trim();
+  return flat ? flat.charAt(0).toUpperCase() + flat.slice(1) : flat;
+}
+
+function alertSubject(apps, key) {
+  const app = matchApp(apps, key);
+  if (app) {
+    const rest = key.slice(app.name.length).replace(/^-+/, "");
+    return { project: repoTitle(app.repo, app.name), subject: titleCase(rest || key) };
+  }
+  return { project: "Mac mini", subject: titleCase(key) };
+}
+
 async function checkAlertFiles(apps, seen, now, baseline, config, send) {
   const dir = join(config.home, "alerts");
   const present = new Set();
@@ -362,7 +469,7 @@ async function checkAlertFiles(apps, seen, now, baseline, config, send) {
   for (const file of files) {
     const key = file.replace(/\.txt$/, "");
     present.add(key);
-    const content = readJsonText(join(dir, file));
+    const content = readText(join(dir, file));
     if (content === undefined) continue;
     const [summary, ...rest] = content.split("\n");
     const detail = rest.join("\n").trim();
@@ -377,10 +484,11 @@ async function checkAlertFiles(apps, seen, now, baseline, config, send) {
     }
     entry.passes = (entry.passes ?? 1) + 1;
     if (entry.passes >= 2 && !entry.posted) {
-      const app = matchApp(apps, key);
-      const subject = app ? repoTitle(app.repo, app.name) : key;
+      const { project, subject } = alertSubject(apps, key);
       const since = now().toISOString();
-      if (await send(downMessage({ subject, shortTitle: summary, project: subject, since, error: detail }))) {
+      const head = summary.trim();
+      const sentence = detail ? `${head}\n${detail}`.trim() : head;
+      if (await send(downEmbed({ subject, project, since, sentence }, now()))) {
         entry.posted = true;
         entry.downSince = since;
       }
@@ -394,9 +502,8 @@ async function checkAlertFiles(apps, seen, now, baseline, config, send) {
       delete seen.alertFiles[key];
       continue;
     }
-    const app = matchApp(apps, key);
-    const subject = app ? repoTitle(app.repo, app.name) : key;
-    if (await send(backUpMessage({ subject, project: subject, downSince: entry.downSince, now: now() }))) {
+    const { project, subject } = alertSubject(apps, key);
+    if (await send(backUpEmbed({ subject, project, downSince: entry.downSince, nowIso: now().toISOString() }, now()))) {
       delete seen.alertFiles[key];
     }
   }
@@ -409,8 +516,8 @@ export async function runOnce(config) {
   const baseline = seen.initialized !== true;
   const apps = listApps(config.home);
   let posted = 0;
-  const send = async (content) => {
-    const ok = await post(config, content, log);
+  const send = async (embed) => {
+    const ok = await post(config, embed, log);
     if (ok) posted += 1;
     return ok;
   };
