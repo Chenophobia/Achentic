@@ -1467,6 +1467,7 @@ async function needsYouOpen({ cdp, mutateHome, setRun, screenshot }) {
   // first item opens the ticket that item names.
   await clickWhenPresent(cdp, "#bneeds", "the Needs you button");
   await waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 6000, label: "reopening the needs panel before the home changes" });
+  await waitFor(() => cdp.evalExpr("!!document.querySelector('#nyl .ny')"), { timeoutMs: 8000, label: "the needs list rendering before its first item is read" });
   const before = await firstNeedsItem(cdp);
   // AT-2 was just blocked above with no said-text and no updatedAt of its
   // own, so needs()'s sort (oldest "at" first, '' for a ticket with none)
