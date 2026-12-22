@@ -66,6 +66,17 @@ export const READ_ONLY_TOOLS = [
 const SECRET_DIRS = ["~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gh", "~/Library/Keychains"];
 const SECRET_FILES = ["~/.netrc", "~/.claude/.credentials.json"];
 
+const RUN_ENDS_NOTE = [
+  "Your run ends with your last message. A helper, a monitor or a command you left running in the background is stopped the moment your run ends, whether or not it was done.",
+  "Run every helper in the foreground and wait for it to finish inside this run. Never end a turn to wait for a completion notification.",
+].join(" ");
+
+export const NO_COMMIT_MESSAGE = [
+  "Your run ended without a commit.",
+  "Whatever you left in the background was stopped.",
+  "Do what is left yourself, in the foreground, and commit.",
+].join(" ");
+
 const SANDBOX_NOTE = [
   "You are running inside an operating-system sandbox: commands can write only inside this repository and the temp folder,",
   "and can reach only localhost and the npm registry. Headless Chrome cannot start inside it, so do not run a check that opens a browser or a window;",
@@ -143,12 +154,13 @@ function checkRequestNote(check) {
   ];
 }
 
-function buildPrompt({ ticket, branch, design, report, arena, check }) {
+export function buildPrompt({ ticket, branch, design, report, arena, check }) {
   return [
     `/pstack:poteto-mode Implement the ticket in ${ticket}.`,
     "Treat the ticket text as the task definition. Read CLAUDE.md first.",
     "Work only inside this repository.",
     `Branch ${branch} is already checked out: commit there, do not switch branches, do not push.`,
+    RUN_ENDS_NOTE,
     `Design before you build: once you have traced the code, and before changing it, write ${design} (under 40 lines):`,
     "what you found, the shapes you considered, the one you chose and why, the files you expect to touch, the risks.",
     "Subtract before you add: before writing new code, look for what this ticket lets you delete, merge or simplify in the code it touches, so the codebase ends leaner and not only larger, and do that first.",
@@ -171,11 +183,12 @@ function retryPrompt(feedback) {
   ].join("\n");
 }
 
-function verdictPrompt(ticket, branch, base, check) {
+export function verdictPrompt(ticket, branch, base, check) {
   return [
     "/pstack:poteto-mode You are the independent verifier for a change you did not write.",
     `The change is branch ${branch} compared with ${base} (ticket: ${ticket}); the checkout is already on that branch.`,
     "Give the non-author live verdict that pstack's Shipping playbook requires.",
+    RUN_ENDS_NOTE,
     "Rules: do not edit, commit or revert anything in this repository.",
     "Run sh scripts/gates.sh.",
     check !== undefined
@@ -245,10 +258,15 @@ function continuePrompt(prompt, feedback) {
   ].join("\n");
 }
 
-export function build(config, { ticket, branch, design, report, arena, feedback, session }) {
+export function build(config, { ticket, branch, design, report, arena, feedback, session, continuing }) {
   const first = session === undefined;
+  const prompt = continuing
+    ? NO_COMMIT_MESSAGE
+    : first
+      ? continuePrompt(buildPrompt({ ticket, branch, design, report, arena, check: checkLine(config) }), feedback)
+      : retryPrompt(feedback);
   return claude(config, {
-    prompt: first ? continuePrompt(buildPrompt({ ticket, branch, design, report, arena, check: checkLine(config) }), feedback) : retryPrompt(feedback),
+    prompt,
     model: config.builderModel,
     mode: "acceptEdits",
     tools: BUILDER_TOOLS,
