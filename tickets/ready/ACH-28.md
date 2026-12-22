@@ -1,6 +1,6 @@
 # A ticket opens in a large pop-up with one Preview button that works once it is finished; Merge, Send back and Reject go; Needs you opens the right thing
 
-Depends on: ACH-27
+Depends on: ACH-27, ACH-38
 Short name: Ticket pop-up
 In one sentence: A ticket now opens in a large pop-up with one Preview button once it is finished, and Merge, Send back and Reject are gone.
 Version: major
@@ -47,6 +47,7 @@ Yao on 2026-12-21, about opening a ticket in mission control and acting on it: t
 - In the report: each fault under Known and what became of it, and anything that was only reasoned about (a real iPhone's swipe from the edge, a real iPad). Add those to `docs/05-unverified.md`.
 
 ## Known
+- Waits for ACH-38 as well as ACH-27. A builder cannot open a browser where it works, so on a page ticket every look at the page costs a whole try: ACH-27 needed ten. With ACH-38 the builder can have the project's check run in a real browser while it builds and read the result and the screenshots. Use that before you say you are done.
 - You cannot start a browser in the sandbox. Expect the orchestrator's run of the check to send the ticket back with what really happened, and open the screenshots in `.verify-evidence/` first when it does. Do not start mission control yourself; the harness starts its own.
 - Seen on the live page on 2026-12-21, on a computer and at 390x844, with finished tickets of both projects (ACH-24, LJA-20, LJA-23): the ticket shows Merge, Send back, Reject and Preview at the top, all four switched off. Preview's reason, "A preview can be started when the ticket waits for your decision", is in a tooltip. The link that does work, "Preview the state right after this change", is 26px high and between 4,400 and 4,800px down the ticket. Both projects' preview addresses answered; the link itself was not pressed that day.
 - Seen the same day on the made-up home: a click on a "Run stopped" item in Needs you opens the drawer with no ticket chosen. With nothing open before, the drawer is empty; with LJA-2 open before, it went on showing LJA-2 although the item belonged to another project. The click handler of the list hands the item's ticket key to the function that opens a ticket, and a stopped run has none. Items of tickets opened the right ticket in that try; the last part of step 10 covers a list that changes while it is open, which was not tried.
