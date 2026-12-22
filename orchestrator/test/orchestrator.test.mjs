@@ -281,9 +281,33 @@ test("uncommitted work is sent back, and a verifier that edits is void", async (
   const meddle = { write: { "feature.txt": "tampered" }, result: "VERDICT: PASS" };
   const { repo, config, state, calls } = setup([{ write: { "feature.txt": "x" } }, { commit: true }, meddle]);
   assert.equal(await runOnce(config, state), "blocked");
-  assert.match(calls()[1][1], /no commit on the branch/);
+  assert.match(calls()[1][1], /Your run ended without a commit/);
   assert.match(state.tickets["001-thing"].reason, /Verifier changed the repository/);
   assertHome(repo);
+});
+
+test("a builder that ends without a commit is continued once, in the same try", async () => {
+  const { config, state, calls } = setup([{}, GOOD, PASS]);
+  assert.equal(await runOnce(config, state), "review");
+  assert.equal(state.tickets["001-thing"].attempts, 1);
+  assert.equal(calls().length, 3);
+  assert.match(calls()[1][1], /Your run ended without a commit/);
+});
+
+test("a builder that changed files but committed nothing is continued the same way", async () => {
+  const { config, state } = setup([{ write: { "feature.txt": "x" } }, GOOD, PASS]);
+  assert.equal(await runOnce(config, state), "review");
+  assert.equal(state.tickets["001-thing"].attempts, 1);
+});
+
+test("a builder that never commits, even after being continued, is sent back and then blocked as today", async () => {
+  const neverCommits = {};
+  const { config, state, calls } = setup(Array(6).fill(neverCommits));
+  assert.equal(await runOnce(config, state), "blocked");
+  assert.equal(state.tickets["001-thing"].attempts, 3);
+  assert.equal(calls().length, 6);
+  assert.match(state.tickets["001-thing"].reason, /Your run ended without a commit/);
+  assert.doesNotMatch(state.tickets["001-thing"].reason, /^Commit the work\.?$/m);
 });
 
 test("builder error, missing verdict line, daily cap and lock", async () => {
