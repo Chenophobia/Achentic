@@ -53,6 +53,22 @@ const PAGE_SCRIPT = `(() => {
     }
   }
 
+  // The wall's own text stays in the DOM, visible by CSS, while a
+  // full-screen view sits over it - reachable() (not just visible()) keeps
+  // this check from treating that normal stacking as two bits of text
+  // sharing the same pixels, the same reason the control checks use it.
+  const textRects = textish.filter(reachable).map((el) => ({ el, rect: el.getBoundingClientRect() }));
+  const textOverlap = [];
+  for (let i = 0; i < textRects.length; i++) {
+    for (let j = i + 1; j < textRects.length; j++) {
+      const a = textRects[i], b = textRects[j];
+      if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      if (a.rect.left < b.rect.right - 1 && a.rect.right > b.rect.left + 1 && a.rect.top < b.rect.bottom - 1 && a.rect.bottom > b.rect.top + 1) {
+        textOverlap.push(\`\${a.el.className || a.el.tagName} "\${a.el.textContent.trim().slice(0, 20)}" overlaps \${b.el.className || b.el.tagName} "\${b.el.textContent.trim().slice(0, 20)}"\`);
+      }
+    }
+  }
+
   const fields = [...document.querySelectorAll('input, textarea')].filter(visible);
   const smallFields = fields.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 15.5).map((el) => el.id);
 
@@ -100,7 +116,7 @@ const PAGE_SCRIPT = `(() => {
     }
   }
 
-  return { overflow, sideScroll, tiny, tooSmall, tooSmallRunning, smallFields, cutOff, wordBreakBad, overlapPairs };
+  return { overflow, sideScroll, tiny, tooSmall, tooSmallRunning, smallFields, cutOff, wordBreakBad, overlapPairs, textOverlap };
 })()`;
 
 const CENSUS_SCRIPT = `(() => {
@@ -151,6 +167,7 @@ export async function layoutSound(cdp, view) {
     JSON.stringify(report.overflow),
   );
   fail(failures, view, "no two controls overlapping", report.overlapPairs.length === 0, report.overlapPairs.slice(0, 10).join("; "));
+  fail(failures, view, "no text overlapping other text", report.textOverlap.length === 0, report.textOverlap.slice(0, 10).join("; "));
   fail(failures, view, "every control at least 44 by 44 CSS pixels", report.tiny.length === 0, JSON.stringify(report.tiny));
   fail(failures, view, "no text smaller than 12px", report.tooSmall.length === 0, JSON.stringify(report.tooSmall));
   fail(failures, view, "ticket titles and running text at least 15px", report.tooSmallRunning.length === 0, JSON.stringify(report.tooSmallRunning));

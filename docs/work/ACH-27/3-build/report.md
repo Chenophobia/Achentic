@@ -35,10 +35,13 @@ opposite, by name.
 `sh scripts/gates.sh` (327/327, was 326) and the full `mission-control`
 suite: both green, `node --check` on every touched `.mjs`. That suite runs
 the page's inline `<script>` in real V8 via `dom.mjs`'s shim, catching two
-real bugs first: `matchMedia(...).addEventListener` and `MutationObserver`,
-both missing from the shim (fixed there with a no-op stub, like its
-existing `ResizeObserver` one). Two new static-text tests cover the meta
-tags and the `vh`/`dvh` pairing.
+real bugs first: the shim's `matchMedia` returns an object with no
+`addEventListener` at all, fixed in the page itself with optional
+chaining (`PHONE_MQ.addEventListener?.(...)`, since the shim's own
+media-query object is not something to add a method to just for the
+test); `MutationObserver` was missing from the shim outright, fixed there
+with a no-op stub, like its existing `ResizeObserver` one. Two new
+static-text tests cover the meta tags and the `vh`/`dvh` pairing.
 ## What I could not verify
 No browser runs here: the shaft, the bottom bar, the full-screen panels and
 the `phone` flow's own screenshots were never rendered. Full list, including
@@ -270,3 +273,23 @@ the 15px running-text list since round 4) — none found more specific in
 the base stylesheet than its phone override. No other small tag-like
 element (`code`, a bare `b`) sits inside a running-text selector; `.tag`
 was the only one. Did not touch `tools/verify/` for this round, as asked.
+## Bug-fix round 11 (a real regression the checks could not see)
+A non-author verifier, reading the orchestrator's screenshots rather than
+running the check, found a real defect `layoutSound` had no way to catch:
+`showNeedsNotice()` and `positionNeeds()` both anchor off `#bneeds`'s own
+`getBoundingClientRect()`. The phone rule hides `#bneeds` (its place moved
+to `#pbar`'s `#pneeds`), so that rect is all zeros, and the toast lands at
+`left:8px,top:6px` - painted straight over the top bar's brand text. This
+is a real regression: before this ticket, `#bneeds` stayed visible at
+every width, so the anchor was always real. A new `needsAnchor()` picks
+`#bneeds` when it has a real rect, `#pneeds` otherwise; both callers use
+it, and since `#pneeds` sits at the bottom, the notice and the needs panel
+now open upward from it instead of downward off-screen. `layoutSound`
+gained the missing category: a text-overlap check (any two leaf text
+elements' rects intersecting, excluding ancestor/descendant pairs, filtered
+through the same `reachable()` the control checks already use so the
+wall's own text sitting under an open full-screen view does not read as
+two things sharing one spot) - this is what would have caught the toast
+the first time. Also corrected an inaccuracy the verifier named in this
+report: the `matchMedia` fix from round 1 is in the page (optional
+chaining), not the shim; only `MutationObserver` was a shim stub.

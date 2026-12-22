@@ -1328,10 +1328,14 @@ function ticketTip(t) {
   return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? titleFor(t.app) : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${t.status === 'paused' ? `<div class="tr">Continues ${esc(clock(t.resumesAt))}${t.reason ? ` · ${esc(t.reason)}` : ''}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
 }
 
+function needsAnchor() {
+  const bneeds = $('#bneeds');
+  return bneeds.getBoundingClientRect().width > 0 ? bneeds : $('#pneeds');
+}
 function positionNeeds() {
-  const rect = $('#bneeds').getBoundingClientRect(), panel = $('#nypanel');
+  const anchor = needsAnchor(), rect = anchor.getBoundingClientRect(), panel = $('#nypanel'), below = anchor.id === 'bneeds';
   panel.style.left = `${Math.round(clamp(rect.left, 8, innerWidth - panel.offsetWidth - 8))}px`;
-  panel.style.top = `${Math.round(rect.bottom + 6)}px`;
+  panel.style.top = below ? `${Math.round(rect.bottom + 6)}px` : `${Math.round(rect.top - panel.offsetHeight - 6)}px`;
 }
 function setNeeds(on) {
   S.needsOpen = on;
@@ -1343,9 +1347,9 @@ function showNeedsNotice(fresh) {
   const node = $('#nynotice');
   node.textContent = fresh.map((x) => (x.k === 'err' ? `${x.bug.title} (new error)` : x.k === 'stopped' ? `${titleFor(x.app)} run stopped` : x.k === 'ready' ? `${label(x.t)} ready to merge` : `${label(x.t)} blocked`)).join(' · ');
   node.classList.add('on');
-  const rect = $('#bneeds').getBoundingClientRect();
+  const anchor = needsAnchor(), rect = anchor.getBoundingClientRect(), below = anchor.id === 'bneeds';
   node.style.left = `${Math.round(clamp(rect.left, 8, innerWidth - node.offsetWidth - 8))}px`;
-  node.style.top = `${Math.round(rect.bottom + 6)}px`;
+  node.style.top = below ? `${Math.round(rect.bottom + 6)}px` : `${Math.round(rect.top - node.offsetHeight - 6)}px`;
   clearTimeout(node._t);
   node._t = setTimeout(() => node.classList.remove('on'), 6000);
 }
