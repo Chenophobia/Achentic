@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+export const CHECK_FAILURE_LABEL = "Check";
+
 export function checkLine(config) {
   if (config.checkRaw === "off") return undefined;
   if (config.checkRaw !== undefined) return config.checkRaw;

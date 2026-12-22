@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { checkLine } from "./check.mjs";
+import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { checklistItems, verifierAsk } from "./checklist.mjs";
 import { portEnv, run } from "./proc.mjs";
 
@@ -154,6 +154,13 @@ function checkRequestNote(check) {
   ];
 }
 
+const CHECK_FIX_SENTENCE =
+  "Before you commit this fix, have the check run on it and read the answer; a failing flow can be asked for by its name, the same way as before.";
+
+function failedCheck(check, feedback) {
+  return check !== undefined && feedback !== undefined && feedback.startsWith(`${CHECK_FAILURE_LABEL} (`);
+}
+
 export function buildPrompt({ ticket, branch, design, report, arena, check }) {
   return [
     `/pstack:poteto-mode Implement the ticket in ${ticket}.`,
@@ -173,14 +180,20 @@ export function buildPrompt({ ticket, branch, design, report, arena, check }) {
   ].join(" ");
 }
 
-function retryPrompt(feedback) {
+function retryPrompt(feedback, check) {
   return [
+    ...(failedCheck(check, feedback) ? [CHECK_FIX_SENTENCE] : []),
     "The orchestrator rejected the change. Its finding is below; treat it as a bug report against your work.",
     "Fix it on the same branch with the Bug fix playbook, commit, leave the working tree clean,",
     "stop every process you start, and end with the same short report.",
+    ...(check !== undefined ? [checkRequestNote(check).join(" ")] : []),
     "",
     feedback,
   ].join("\n");
+}
+
+function continuedPrompt(check) {
+  return [NO_COMMIT_MESSAGE, ...(check !== undefined ? [checkRequestNote(check).join(" ")] : [])].join("\n\n");
 }
 
 export function verdictPrompt(ticket, branch, base, check) {
@@ -260,11 +273,12 @@ function continuePrompt(prompt, feedback) {
 
 export function build(config, { ticket, branch, design, report, arena, feedback, session, continuing }) {
   const first = session === undefined;
+  const check = checkLine(config);
   const prompt = continuing
-    ? NO_COMMIT_MESSAGE
+    ? continuedPrompt(check)
     : first
-      ? continuePrompt(buildPrompt({ ticket, branch, design, report, arena, check: checkLine(config) }), feedback)
-      : retryPrompt(feedback);
+      ? continuePrompt(buildPrompt({ ticket, branch, design, report, arena, check }), feedback)
+      : retryPrompt(feedback, check);
   return claude(config, {
     prompt,
     model: config.builderModel,

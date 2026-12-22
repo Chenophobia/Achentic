@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import { basename, join } from "node:path";
 import { NO_COMMIT_MESSAGE, build, judge } from "./agents.mjs";
 import { arena } from "./arena.mjs";
-import { checkLine } from "./check.mjs";
+import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { applyDecisions, autoMerges, shipOrMerge } from "./decisions.mjs";
 import { document, documented } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
@@ -88,7 +88,7 @@ async function check(config, state, job) {
   writeFileSync(join(config.repo, ".verify-evidence/orchestrator-check.txt"), `$ ${line}\n${output}\nexit ${outcome.code}\n`);
   if (outcome.code === 0 && !outcome.timedOut) return ok();
   const reason = outcome.timedOut ? "timed out" : `exited ${outcome.code}`;
-  return retry(`Check (${line}) ${reason}:\n${finding(output)}`);
+  return retry(`${CHECK_FAILURE_LABEL} (${line}) ${reason}:\n${finding(output)}`);
 }
 
 const REQUEST_WORD = /^[A-Za-z0-9-]+$/;
