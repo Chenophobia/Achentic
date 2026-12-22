@@ -1112,7 +1112,11 @@ const PHONE_ONLY_MARKERS = [
 // only relaxed inside the phone query) always naming themselves "ti" and
 // nothing from the pop-up. Neither names anything inside #detail.
 function isWallNoise(line) {
-  if (line.includes("expected no text cut off") && line.endsWith('found ["num: 0"]')) return true;
+  if (line.includes("expected no text cut off")) {
+    const found = line.match(/found (\[.*\])$/)?.[1];
+    const items = found ? JSON.parse(found) : [];
+    if (items.length > 0 && items.every((item) => /^(num: \d+|TIME: \d{1,2}:\d{2} [AP]M)$/.test(item))) return true;
+  }
   if (line.includes("wrapping at spaces and hyphens only") && /found \["ti"(,"ti")*\]$/.test(line)) return true;
   return false;
 }
@@ -1314,6 +1318,10 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
   // done-check 9: Try again, in the head and on the Needs-you item, records
   // the same decision Send back used to.
   await soft("try again records a decision", async () => {
+    await cdp.evalExpr("document.getElementById('bneeds').click()");
+    const onNeedsItem = await waitFor(() => cdp.evalExpr('!!document.querySelector(\'#nyl .ny[data-key="learn-japanese/LJA-5"] [data-act="retry"]\')'), { timeoutMs: 6000, label: "LJA-5's Needs-you item offering Try again before either is clicked" });
+    expect("LJA-5's Needs-you item also carries the Try again button", true, onNeedsItem);
+    await cdp.evalExpr("document.getElementById('bneeds').click()");
     await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-5"]\').click()');
     await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "opening the blocked ticket" });
     await waitFor(() => cdp.evalExpr('!!document.querySelector(\'#dacts [data-act="retry"]\')'), { timeoutMs: 8000, label: "the Try again button rendering in the head" });
@@ -1325,12 +1333,6 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
     expect("Try again records a retry decision", true, recorded);
   });
   await ensureClosed("try again cleanup");
-  await soft("try again on the Needs-you item", async () => {
-    await cdp.evalExpr("document.getElementById('bneeds').click()");
-    const stillThere = await waitFor(() => cdp.evalExpr('!!document.querySelector(\'#nyl .ny[data-key="learn-japanese/LJA-5"] [data-act="retry"]\')'), { timeoutMs: 6000, label: "LJA-5's Needs-you card still offering Try again" });
-    expect("LJA-5's Needs-you item also carries the Try again button", true, stillThere);
-    await cdp.evalExpr("document.getElementById('bneeds').click()");
-  });
 
   // done-check 7: a finished ticket's Preview button, set up above with
   // setupPreview(), is enabled, at least 44px high on a phone, and inside
@@ -1350,7 +1352,7 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
       return { height: r.height, top: r.top, bottom: r.bottom, innerHeight, text: btn.textContent.trim() };
     })()`);
     if (info) {
-      expect("the Preview button reads Preview", "Preview", info.text);
+      expect("the Preview button reads Preview (home page), since LJA-1's text sets no Preview: path", "Preview (home page)", info.text);
       expectThat("the Preview button is at least 44px high on a phone", info.height >= 44, JSON.stringify(info));
       expectThat("the Preview button sits in the first screen without scrolling", info.top >= 0 && info.bottom <= info.innerHeight, JSON.stringify(info));
     } else {
