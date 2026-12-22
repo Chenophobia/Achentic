@@ -68,6 +68,19 @@ Nothing in this repository deploys an app. The intended layout on the Mac mini:
 - Deploying is: `git pull` on `main`, rebuild, restart. By you.
 - The app gets `ERROR_DSN` in its environment so it reports to GlitchTip.
 
+## Versions
+
+To have a project version itself and let the Discord watcher announce each new version as it goes live, give it two things: changes that arrive as tickets (so every merge carries a `Version:` line), and a `live.json` in its folder under the Achentic home (`~/.achentic/<app>/live.json`) with a command that prints the commit the running app was built from. The watcher then tags each merged pull request as a GitHub release and posts a card once that commit is live. A project without `live.json` is untouched.
+
+The command runs under launchd with `/opt/homebrew/bin:/usr/bin:/bin` as its PATH, so a tool outside those (like `docker` in `/usr/local/bin`) needs its full path. The two projects switched on by hand:
+
+```
+Learn-Japanese-Anki: {"name":"Learn Japanese","commit":["/usr/local/bin/docker","inspect","--format","{{index .Config.Labels \"org.opencontainers.image.revision\"}}","learn-japanese"],"url":"https://learn.chenaners.com","liveWithinMinutes":45}
+Achentic itself: {"name":"Achentic","commit":["git","-C","/Users/chenanigans/work/Achentic","rev-parse","HEAD"],"url":"https://mac-mini.tail6a33d8.ts.net:8443"}
+```
+
+Achentic has no `liveWithinMinutes` because its running copy is updated between runs, sometimes hours after a merge.
+
 ## A new project later
 
 ```sh

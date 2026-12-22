@@ -35,6 +35,8 @@ Short name: <two to four words, as the owner would say it, read by the Discord a
 
 In one sentence: <what the owner can do now, in plain words, read by the Discord alerts>
 
+Version: <major, minor or fix>
+
 Arena: <two to five lenses, for example "scalability, speed, sceptic", or a number, or "auto"; researchers propose and criticise designs and a judge decides before the build. It costs several times more, so delete this line for ordinary tickets>
 
 ## Constraints

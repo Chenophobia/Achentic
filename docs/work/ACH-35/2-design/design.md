@@ -1,0 +1,16 @@
+# ACH-35 design
+
+## Found
+`orchestrator/lib/alerts.mjs` already lists apps under `ACHENTIC_HOME`, scans merged pull requests every 5 min (`checkMerged`, `seen.ghCheckedAt`), and reads a ticket's text at its merge commit with `quietGit(repo, "show", "<oid>:tickets/ready/<id>.md")` (no fetch, no write, read-only against objects already local — the same op this ticket reuses to read `Version:`). `gh(config, args)` runs with `cwd: config.repo` so `gh api repos/{owner}/{repo}/...` already works without computing a slug (`orchestrator/lib/review.mjs` uses this). `orchestrator/lib/proc.mjs`'s `run()` already does a timed, killable spawn — reused for a project's `commit` command. `orchestrator/test/fake-gh.mjs` has no `release` or `compare` handling yet.
+
+## Shape chosen
+New `orchestrator/lib/versions.mjs`: pure semver (`parseSemver`, `formatSemver`, `compareSemver`, `bumpSemver`), ticket `Version:` reading and the major>minor>fix pick, the running-commit check (`proc.mjs`'s `run`, 10s, validates a hex commit), and the three GitHub calls (`release list`, `release create`, `api .../compare/A...B`) wrapped so each returns parsed data, not raw text. `alerts.mjs` gets `checkVersions` (creation, throttled with `seen.ghCheckedAt` like `checkMerged`) and `checkVersionsUp` (every pass, only for apps with a non-empty `waiting` list, so idle apps run no command). State lives in `seen.versions[app.name] = { waiting: [...], announced }`; creation dedup is never read from this state — each pass re-derives "already versioned" from GitHub's own release list and a `compare` against the latest tag's commit, so a lost `seen` file cannot double-version a pull request. A `comparedPairs` cache on each waiting entry skips a repeat `compare` call while the running commit hasn't changed. `checkMerged` skips an app once `loadLiveConfig` returns a value, so a live app posts Merged or Version, never both. Considered keeping the dedup key in `seen` (cheaper) but step 7 of the ticket requires correctness surviving its loss, so GitHub stays the only source of truth for "has a version".
+
+## Removed or simplified
+Nothing existing shrinks: this adds a feature with no prior partial version. `multiLines` (short names, for Merged) is left as is; the version card's "one plain sentence per ticket" needed its own `multiSentences`, since the ticket spec gives Merged and the version card different wording for the same shape rather than reusing it blind.
+
+## Files touched
+`orchestrator/lib/versions.mjs` (new), `orchestrator/lib/alerts.mjs`, `orchestrator/test/fake-gh.mjs`, `orchestrator/test/alerts.test.mjs`, `tickets/TEMPLATE.md`, `template/tickets/TEMPLATE.md`, `orchestrator/README.md`, `template/CLAUDE.md`, `setup/SETUP.md`.
+
+## Risks
+GitHub's real `compare` status for two unrelated histories is a guess (`diverged`); the fake mirrors it with `merge-base --is-ancestor` both ways, not the real API. The release note's exact line format and the "still running" fallback before any version has ever gone up are the ticket's prose, not a fixed string; the build fixes one and says so in the report. `liveWithinMinutes` and the up-check both depend on wall-clock `now()` and a stubbed `run()` in tests, never a real `docker inspect`.

@@ -133,7 +133,17 @@ function arenaNote(arena, design) {
   ];
 }
 
-function buildPrompt({ ticket, branch, design, report, arena }) {
+function checkRequestNote(check) {
+  if (check === undefined) return [];
+  return [
+    `The orchestrator runs ${check} after you, outside the sandbox, and saves it to .verify-evidence/orchestrator-check.txt, but you do not have to wait until then to see it.`,
+    "While you build, you can ask for that same check to run, as often as you need, up to six times this try: write an empty file at .verify-evidence/check-request (make the folder first if it is not there), or put one flow's name in it, letters, digits and dashes only, to run just that flow, then wait for the matching result.",
+    `The shell line for waiting is: mkdir -p .verify-evidence; N=$(( $(ls .verify-evidence/check-result-*.txt 2>/dev/null | wc -l) + 1 )); : > .verify-evidence/check-request; while [ ! -f ".verify-evidence/check-result-$N.txt" ]; do sleep 2; done; cat ".verify-evidence/check-result-$N.txt"`,
+    "Read that result and any screenshots in .verify-evidence/ before you decide you are done. On a ticket that changes a screen, ask for this check and read its result before you say you are done.",
+  ];
+}
+
+function buildPrompt({ ticket, branch, design, report, arena, check }) {
   return [
     `/pstack:poteto-mode Implement the ticket in ${ticket}.`,
     "Treat the ticket text as the task definition. Read CLAUDE.md first.",
@@ -144,6 +154,7 @@ function buildPrompt({ ticket, branch, design, report, arena }) {
     "Subtract before you add: before writing new code, look for what this ticket lets you delete, merge or simplify in the code it touches, so the codebase ends leaner and not only larger, and do that first.",
     `Give ${design} a section headed Removed or simplified that lists it, or says in one line why nothing could go.`,
     ...arenaNote(arena, design),
+    ...checkRequestNote(check),
     `When the work is done write ${report} (under 40 lines): what changed and why, what you removed or simplified, how you proved it, every gate failure and how you resolved it, what you could not verify.`,
     "Commit both notes with the change. Leave the working tree clean. Stop every process you start.",
     "End with one short paragraph naming the playbook you followed.",
@@ -237,7 +248,7 @@ function continuePrompt(prompt, feedback) {
 export function build(config, { ticket, branch, design, report, arena, feedback, session }) {
   const first = session === undefined;
   return claude(config, {
-    prompt: first ? continuePrompt(buildPrompt({ ticket, branch, design, report, arena }), feedback) : retryPrompt(feedback),
+    prompt: first ? continuePrompt(buildPrompt({ ticket, branch, design, report, arena, check: checkLine(config) }), feedback) : retryPrompt(feedback),
     model: config.builderModel,
     mode: "acceptEdits",
     tools: BUILDER_TOOLS,

@@ -42,6 +42,31 @@ function savePrs(list) {
   writeFileSync(prsFile(), JSON.stringify(list));
 }
 
+function releasesFile() {
+  return join(dir, "releases.json");
+}
+
+function loadReleases() {
+  return existsSync(releasesFile()) ? JSON.parse(readFileSync(releasesFile(), "utf8")) : [];
+}
+
+function saveReleases(list) {
+  writeFileSync(releasesFile(), JSON.stringify(list));
+}
+
+function compareStatus(base, head) {
+  if (base === head) return "identical";
+  try {
+    execFileSync("git", ["merge-base", "--is-ancestor", base, head], { cwd: repo });
+    return "ahead";
+  } catch {}
+  try {
+    execFileSync("git", ["merge-base", "--is-ancestor", head, base], { cwd: repo });
+    return "behind";
+  } catch {}
+  return "diverged";
+}
+
 if (args[0] === "api") {
   const path = args.find((arg) => arg.startsWith("repos/"));
   const field = args[args.indexOf("-F") + 1];
@@ -54,7 +79,10 @@ if (args[0] === "api") {
   }
   const commentsFile = join(dir, "comments.json");
   const comments = existsSync(commentsFile) ? JSON.parse(readFileSync(commentsFile, "utf8")) : [];
-  if (path.includes("/pulls?")) console.log(readFileSync(join(dir, "pulls.json"), "utf8"));
+  if (path.includes("/compare/")) {
+    const [base, head] = path.split("/compare/")[1].split("...");
+    console.log(JSON.stringify({ status: compareStatus(base, head) }));
+  } else if (path.includes("/pulls?")) console.log(readFileSync(join(dir, "pulls.json"), "utf8"));
   else if (method === "GET") for (const comment of comments) console.log(JSON.stringify([comment.id, comment.body]));
   else if (method === "POST") writeFileSync(commentsFile, JSON.stringify([...comments, { id: comments.length + 1, body }]));
   else writeFileSync(commentsFile, JSON.stringify(comments.map((comment) => (path.endsWith(`/${comment.id}`) ? { ...comment, body } : comment))));
@@ -122,6 +150,17 @@ if (args[0] === "api") {
   } else if (args[0] === "pr" && args[1] === "close") {
     const number = Number(args[2]);
     savePrs(loadPrs().map((pull) => (pull.number === number ? { ...pull, state: "CLOSED" } : pull)));
+  } else if (args[0] === "release" && args[1] === "create") {
+    if (existsSync(join(dir, "release-fail"))) {
+      console.error("HTTP 422: release already exists");
+      process.exit(1);
+    }
+    const tag = args[2];
+    appendFileSync(join(dir, "release-args"), `${JSON.stringify(args)}\n`);
+    saveReleases([...loadReleases(), { tagName: tag, targetCommitish: option("--target"), title: option("--title"), notes: option("--notes") }]);
+    console.log(`https://github.test/me/app/releases/tag/${tag}`);
+  } else if (args[0] === "release" && args[1] === "list") {
+    console.log(JSON.stringify(loadReleases().map((release) => ({ tagName: release.tagName, targetCommitish: release.targetCommitish }))));
   } else if (args[0] === "run" && args[1] === "view") {
     const runId = args[2];
     const file = join(dir, "runs", `${runId}.log`);
