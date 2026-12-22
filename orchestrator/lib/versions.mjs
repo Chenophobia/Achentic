@@ -82,11 +82,11 @@ export function repoWebUrl(originUrl) {
 }
 
 export async function listReleases(config, repo) {
-  const out = await gh({ ghBin: config.ghBin, repo }, ["release", "list", "--json", "tagName,targetCommitish", "-L", "100"]);
+  const out = await gh({ ghBin: config.ghBin, repo }, ["api", "repos/{owner}/{repo}/releases?per_page=100"]);
   const releases = [];
   for (const entry of JSON.parse(out)) {
-    const version = parseSemver(entry.tagName);
-    if (version) releases.push({ tag: entry.tagName, version, commit: entry.targetCommitish });
+    const version = parseSemver(entry.tag_name);
+    if (version) releases.push({ tag: entry.tag_name, version, commit: entry.target_commitish });
   }
   return releases;
 }
@@ -103,6 +103,6 @@ export async function createRelease(config, repo, tag, commit, title, notes) {
 }
 
 export async function compareCommits(config, repo, base, head) {
-  const out = await gh({ ghBin: config.ghBin, repo }, ["api", `repos/{owner}/{repo}/compare/${base}...${head}`]);
-  return JSON.parse(out).status;
+  const out = await gh({ ghBin: config.ghBin, repo }, ["api", `repos/{owner}/{repo}/compare/${base}...${head}`, "--jq", ".status"]);
+  return out.trim();
 }
