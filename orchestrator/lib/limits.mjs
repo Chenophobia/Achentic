@@ -44,7 +44,7 @@ function nextOccurrence(nowMs, zone, hour, minute) {
   return zonedMs(zone, tomorrow.year, tomorrow.month, tomorrow.day, hour, minute, nowMs);
 }
 
-export function nextLimitReset(message, nowMs) {
+export function limitReset(message, nowMs) {
   const match = RESET.exec(message);
   if (!match) return undefined;
   const [, hourText, minuteText, meridiem, zoneText] = match;
@@ -53,13 +53,14 @@ export function nextLimitReset(message, nowMs) {
   if (meridiem?.toLowerCase() === "am" && hour === 12) hour = 0;
   const minute = Number(minuteText ?? 0);
   const zone = zoneText ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  let occurrence;
   try {
-    occurrence = nextOccurrence(nowMs, zone, hour, minute);
+    return nextOccurrence(nowMs, zone, hour, minute) + MINUTE_MS;
   } catch {
     return undefined;
   }
-  const until = occurrence + MINUTE_MS;
-  if (until - nowMs > SIX_HOURS_MS) return undefined;
-  return until;
+}
+
+export function nextLimitReset(message, nowMs) {
+  const until = limitReset(message, nowMs);
+  return until !== undefined && until - nowMs <= SIX_HOURS_MS ? until : undefined;
 }

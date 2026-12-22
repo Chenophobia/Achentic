@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import { addTo, dependsOn, forecastIds, isJudged, joinReason, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
 import { pending } from "../../orchestrator/lib/decisions.mjs";
+import { limitReset } from "../../orchestrator/lib/limits.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
 import { previewFor, previewSettings } from "./preview.mjs";
@@ -16,6 +17,7 @@ export { repoTitle };
 const ROLE_WHO = { builder: "builder", verifier: "verifier", "docs-writer": "documentation writer" };
 
 const DAY = 864e5;
+const MINUTE = 60_000;
 const TESTING = /branch checks passed|gates|check|documenting|documentation|verifier|verdict/;
 const STAGE_PHASE = { arena: 1, gates: 3, check: 3, docs: 3, verifier: 3, landing: 4 };
 const LANDING = "passed review; lands once the tickets built alongside it have finished";
@@ -156,16 +158,31 @@ function phaseOf(app, id, status, said) {
   return sinceStart.some((line) => TESTING.test(line.text)) ? 3 : 2;
 }
 
-function statusOf(app, id, entry, place, running) {
+function heldBack(entry, nowMs) {
+  return entry.notBefore !== undefined && Date.parse(entry.notBefore) > nowMs;
+}
+
+function statusOf(app, id, entry, place, running, nowMs) {
   if (running.includes(id)) return "building";
   if (isJudged(app.repo, id)) return "merged";
   if (entry?.status === "merging") return "merging";
   if (entry?.status === "rejected" || place === "rejected") return "rejected";
   if (entry?.status === "review") return "review";
   if (entry?.status === "blocked") return "blocked";
-  if (entry?.status === "resume") return "paused";
+  if (entry?.status === "resume") return heldBack(entry, nowMs) ? "paused" : "queued";
   if (place === "ready") return "queued";
   return "done";
+}
+
+function heldUntilOf(entry, nowMs) {
+  if (entry?.reason === undefined || entry.notBefore === undefined) return undefined;
+  const named = limitReset(entry.reason, nowMs);
+  return named !== undefined && named - Date.parse(entry.notBefore) > MINUTE ? new Date(named).toISOString() : undefined;
+}
+
+function reasonOf(status, entry) {
+  if (status === "queued" && entry?.status === "resume" && entry.notBefore !== undefined) return undefined;
+  return entry?.reason?.split("\n")[0];
 }
 
 function treeOf(app, id) {
@@ -232,7 +249,7 @@ function crewFor(app, claudeHome, id, runs, said, running) {
   return crewOf({ runs, said, running, live: running ? liveSession(claudeHome, existsSync(tree) ? tree : app.repo) : undefined });
 }
 
-export function tickets(app, claudeHome) {
+export function tickets(app, claudeHome, nowMs = Date.now()) {
   const state = json(join(app.dir, "state.json"), { tickets: {}, days: {} });
   const runs = jsonLines(join(app.dir, "runs.jsonl"));
   const lines = logLines(app.dir);
@@ -246,7 +263,7 @@ export function tickets(app, claudeHome) {
     const entry = state.tickets[id];
     const mine = runs.filter((run) => run.ticket === id);
     const said = mentions(lines, id);
-    const status = statusOf(app, id, entry, files[id]?.place, running);
+    const status = statusOf(app, id, entry, files[id]?.place, running, nowMs);
     return {
       id,
       number: ticketNumber(id),
@@ -255,8 +272,9 @@ export function tickets(app, claudeHome) {
       previewable: configured && (status === "review" || (status === "blocked" && aheadOfHead(app.repo, entry?.branch))),
       phase: phaseOf(app, id, status, said),
       verdict: entry?.verdict,
-      reason: entry?.reason?.split("\n")[0],
-      resumesAt: entry?.notBefore,
+      reason: reasonOf(status, entry),
+      resumesAt: status === "paused" ? entry?.notBefore : undefined,
+      heldUntil: status === "paused" ? heldUntilOf(entry, nowMs) : undefined,
       branch: entry?.branch,
       pr: entry?.pr,
       attempts: Math.max(0, ...mine.map((run) => run.attempt ?? 0)),
