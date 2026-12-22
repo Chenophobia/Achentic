@@ -6,7 +6,7 @@ In one sentence: Mission control now fills an iPad's screen, and everything on i
 Version: minor
 
 ## Goal
-Mission control must work and look right on an iPad, upright and sideways, and with a finger at every size. ACH-27 did the phone layout and ACH-28 made a ticket open in a pop-up. This ticket covers every size between a phone and a wide screen, and what a touch screen needs anywhere. It is the second half of one result, mission control works on iPhone and iPad, and is a ticket apart from ACH-27 only because the whole was too big to build and check in one go: the phone half alone took five tries. The faults under Known were found on the live page on 2026-12-21.
+Mission control must work and look right on an iPad, upright and sideways, and with a finger at every size. ACH-27 did the phone layout and ACH-28 made a ticket open in a pop-up. This ticket covers every size between a phone and a wide screen, and what a touch screen needs anywhere. It is the second half of one result, mission control works on iPhone and iPad, and is a ticket apart from ACH-27 only because the whole was too big to build and check in one go: the phone half alone took five tries. The faults under Known were found on the live page on 2026-12-21. Three faults that ACH-27 left when a phone is held sideways belong to this ticket too: they were measured on ACH-27's branch on 2026-12-22 and are the last bullets under Known.
 
 ## The design, decided
 - From 601px wide (and more than 500px high) up to 1250px the page is the wall as on a wide screen: six chambers side by side, the top bar, the tabs, the money strip. No shaft here; a tablet is wide enough for the chambers.
@@ -24,9 +24,10 @@ Mission control must work and look right on an iPad, upright and sideways, and w
 7. Nothing needs a mouse. Everything the page shows only on hover or in a `title` tooltip today is written on the page or opens on a tap when the screen has no hover: a card's last action, the full name behind a shortened role name, the meaning of a role mark. The legend no longer says "Hover a card" on such a screen. The report lists every `title` attribute the page had and what became of each.
 8. Touch size at every size: whenever the pointer is coarse, every control is at least 44 by 44 CSS pixels, also on a tablet and on a wide touch screen (the flow also runs the wall, an open ticket and All tickets at 1440x900 with touch on). With a fine pointer the wide layout keeps today's sizes.
 9. Touch feedback: a tapped control shows its pressed state, Safari's grey tap flash is replaced by the page's own, and a double tap on a control does not zoom the page (`touch-action: manipulation` on controls).
-10. The phone sizes and the wide sizes are unchanged: the flows `phone`, `ticket-popup`, `needs-you-open` and all earlier flows stay green.
+10. But for step 13, the phone sizes and the wide sizes are unchanged: the flows `phone`, `ticket-popup`, `needs-you-open` and all earlier flows stay green.
 11. The whole check stays under twelve minutes on this machine. The report says how long it took. If it would not, say so in the report and make the tablet flow visit fewer views at the middle sizes, never fewer sizes.
 12. By eye, from the screenshots at 820x1180 and 1180x820: the wall uses the whole screen, a card's title can be read, and nothing looks squeezed. The verifier opens these screenshots and says what it saw.
+13. A phone held sideways, proved in the `phone` flow at 667x375 and 844x390 and still true at the four upright phone sizes. (a) With Needs you, Overview or All tickets open, the view reaches down to the top edge of the bottom bar: the top element 2px above the bar, at a quarter, a half and three quarters of the width, is inside that view and never a card of the wall. (b) The open legend lies wholly between the bottom of the tabs and the top of the bottom bar, scrolls inside itself when it is longer than that, and its last row can be scrolled into view. (c) The "Needs you" notice meets no button, no tab and not the bottom bar, with a ticket open and with none open. Each of the three is its own assertion in `tools/verify/lib/layout.mjs` or the flow, and each fails on the page as ACH-27 left it.
 
 ## Proof wanted
 - `sh scripts/gates.sh` output, green.
@@ -35,10 +36,14 @@ Mission control must work and look right on an iPad, upright and sideways, and w
 - In the report: anything that was only reasoned about. Nobody has checked this on a real iPad; say so in `docs/05-unverified.md`.
 
 ## Known
-- You cannot start a browser in the sandbox. Expect the orchestrator's run of the check to send the ticket back with what really happened, and open the screenshots in `.verify-evidence/` first when it does. Do not start mission control yourself; the harness starts its own.
+- You cannot start a browser in the sandbox. Expect the orchestrator's run of the check to send the ticket back with what really happened, and open the screenshots in `.verify-evidence/` first when it does. Do not start mission control yourself; the harness starts its own. If your instructions say how to have the check run while you build, use that before you commit.
 - At 820x1180 and below, the rule `@media (max-width:820px)` of 2026-12-21 set the wall to 620px high and 900px wide: 375px of the screen stayed empty under the strip and the Done chamber was cut off. ACH-27 changed the rules for phones; read what it left for these sizes first.
 - At 1180x820 the page is mostly right. Done breaks "Achenti c" and "Learn-Japane se-Anki", and role names are cut to "Docum..." and "Auto ch...". At 834x1194 the census read "D... R... D...".
 - The page had about twenty `title` attributes on 2026-12-21.
+- Measured on ACH-27's branch on 2026-12-22 with a phone held sideways, the Needs you view: at 844x390 `#nypanel` ended at y=330 and the bottom bar `#pbar` began at y=345. The view's bottom was set for a bar 60px high where the bar is 45px high at that size, and in the 15px between them LJA-10's card on the wall was the top element. Look at `#books` and `#overview` for the same mistake.
+- Same day, the legend: at 667x375 `#legendp` was fixed from y=54 to y=547, 491px tall with no max-height, on a screen 375px high whose bottom bar begins at y=330. It covered the right half of the bar and its lower rows could not be reached.
+- Same day, the notice: `#nynotice` is placed above the bottom bar's Needs you button, which is right on the wall. With a ticket open at 390x844 it lay on the top edge of the pinned action row and touched its buttons, and at 667x375 it hung in the middle of the ticket. ACH-28 changed the ticket's screen after that: read what it left before you decide where the notice goes while a ticket is open.
+- Since ACH-27 the text check in `tools/verify/lib/layout.mjs` compares two texts only inside one named view and leaves `<pre>` out. It does not see a floating layer that lies over a control. Do not widen it to floating layers again: that reported forty pairs that were no faults. Step 13 gets its own three assertions.
 - The check has twenty minutes in all.
 
 ## Constraints
