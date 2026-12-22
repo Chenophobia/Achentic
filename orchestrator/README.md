@@ -30,6 +30,24 @@ To queue work, commit a ticket to `tickets/ready/` on the base branch. The lowes
 
 A ticket is `tickets/ready/<ID>.md`, where the id is the project's initials and a number (`TN-6`). The orchestrator numbers tickets that come from mission control; name one you write by hand the same way, with the next free number. Its title is the first heading in the file. Everything the ticket produces is saved by phase under `docs/work/<ID>/` on its branch. See [docs/08-phases.md](../docs/08-phases.md).
 
+## The inbox
+
+A file dropped into `~/.achentic/<app>/inbox/`, by hand or by mission control, is not yet a ticket: it has no number and nothing is built from it. At the start of every run, before taking a ticket, each inbox file in file name order either joins a ticket already waiting or becomes a new one. A file whose text holds a line `Add to: <id>` (read like `Depends on:`) joins `tickets/ready/<id>.md` instead, as long as that ticket is still in `tickets/ready`, has not started and is not judged: its text, minus its title and the `Add to:` line, is added to the target as a section `## Added <date>: <its title>` before that ticket's `## Constraints`, committed as `<id>: added: <its title>`, and the inbox file is gone — it never gets a number and never shows as a new idea. `status` and mission control show it, before that, as `<id>: addition: <its title>`. When the ticket it names has started, is merged, is rejected or does not exist, the file becomes a new ticket as usual, with the line kept as `Follows: <id>` and the run record saying why it could not join.
+
+### How big a ticket is
+
+Would the owner describe both pieces of work as the same result, in one sentence? If yes, they are one ticket, even across several screens — "the app works on iPhone and iPad" is one ticket, every screen included. If no, they are separate tickets that build side by side.
+
+Never group by what happens to be waiting, by which files are touched, or by who asked when. Unrelated work is not added to a waiting ticket to save a number.
+
+A follow-up joins its own ticket while that is open: a fix, a missing test or a small addition to a result that is not merged yet goes into that ticket, added to it while it waits with `Add to: <id>`, or sent back with a note once it has started. After it is merged, it is a new ticket.
+
+`Depends on:` only when a ticket really needs the other one's result. Two tickets nobody has started that have the same result and depend on each other are one ticket.
+
+Split one goal only when it is too big to build and check in one go, and say so in the ticket.
+
+Before filing, read what is waiting (`orchestrator.mjs status`), apply the test above, and tell the owner the number the work went into.
+
 ## What one run does
 
 1. Takes a lock. A lock whose process is dead is cleared.

@@ -208,9 +208,9 @@ async function settleMerged(config, state, id, entry, pull) {
     state.log(`ship: could not fetch origin to level ${config.base} after ${id} merged: ${tail(String(error.message ?? error), 3)}; the run stops`);
     return false;
   }
-  const sha = levelBase(config, defaultBranch, since);
+  const { sha, conflicts } = levelBase(config, defaultBranch, since);
   if (sha === undefined) {
-    state.log(`ship: bringing ${config.base} in line with ${defaultBranch} after ${id} merged would conflict; left ${config.base} as it was, the run stops`);
+    state.log(`ship: bringing ${config.base} in line with ${defaultBranch} after ${id} merged would conflict; left ${config.base} as it was, the run stops${conflicts?.length ? ` (${conflicts.join(", ")})` : ""}`);
     return false;
   }
   quietGit(config.repo, "push", "origin", "--delete", entry.branch);
