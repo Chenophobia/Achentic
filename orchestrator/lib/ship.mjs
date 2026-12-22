@@ -2,7 +2,7 @@ import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkLine } from "./check.mjs";
 import { defaultBranchOf, gh, levelBase, quietGit } from "./gh.mjs";
-import { git, run, tail } from "./proc.mjs";
+import { finding, git, run, tail } from "./proc.mjs";
 import { titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
 function hasBranch(repo, branch) {
@@ -134,51 +134,6 @@ export function pollDelay(config, state) {
   return state.ghDown ? config.prPollDownMs ?? 5 * 60_000 : config.prPollMs ?? 30_000;
 }
 
-const LOG_LINE = /^([^\t]+)\t([^\t]+)\t(\S+) (.*)$/;
-const TAP_FAIL = /^not ok\b/;
-const MARK = /\berror\b|\bFAIL\b/;
-
-function parseLogLine(line) {
-  const match = LOG_LINE.exec(line);
-  return match ? { job: match[1], text: match[4] } : { job: undefined, text: line };
-}
-
-function tapBlock(parsed, i, picked) {
-  picked.add(i);
-  let j = i + 1;
-  while (j < parsed.length && /^\s/.test(parsed[j].text) && parsed[j].text.trim() !== "" && !/^(ok|not ok)\b/.test(parsed[j].text.trim())) {
-    picked.add(j);
-    j += 1;
-  }
-}
-
-function relevantLines(raw, limit) {
-  const parsed = raw.trimEnd().split("\n").map(parseLogLine);
-  const picked = new Set();
-  parsed.forEach((entry, i) => {
-    if (TAP_FAIL.test(entry.text)) tapBlock(parsed, i, picked);
-  });
-  parsed.forEach((entry, i) => {
-    if (picked.has(i) || TAP_FAIL.test(entry.text) || !MARK.test(entry.text)) return;
-    for (let k = Math.max(0, i - 5); k <= Math.min(parsed.length - 1, i + 5); k += 1) picked.add(k);
-  });
-  if (picked.size === 0) return undefined;
-  const indices = [...picked].sort((a, b) => a - b).slice(0, limit);
-  const lines = [];
-  let job;
-  let previous = -2;
-  for (const i of indices) {
-    const entry = parsed[i];
-    if (entry.job !== undefined && (entry.job !== job || i !== previous + 1)) {
-      lines.push(entry.job);
-      job = entry.job;
-    }
-    lines.push(entry.text);
-    previous = i;
-  }
-  return lines.join("\n");
-}
-
 async function failureDetail(config, failed) {
   const lines = [];
   for (const check of failed) {
@@ -187,7 +142,7 @@ async function failureDetail(config, failed) {
     if (runId !== undefined) {
       try {
         const raw = await gh(config, ["run", "view", runId, "--log-failed"]);
-        log = relevantLines(raw, 120) ?? tail(raw, 60);
+        log = finding(raw);
       } catch {}
     }
     lines.push(`- ${check.name}${log ? `:\n${log}` : ""}`);

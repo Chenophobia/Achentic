@@ -268,7 +268,7 @@ test("a failing check on the pull request sends the ticket back to the builder w
   assert.equal(git(repo, "show", `agent/${ID}:fix.txt`), "y");
 });
 
-test("a failing check's finding holds the failing test and its error lines, not the surrounding hundreds of ok lines or the summary alone", async () => {
+test("a failing check's finding holds the failing test and its error lines, not the hundreds of ok lines surrounding them", async () => {
   const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
   const { config, state, gh, setPr } = setupResult;
   assert.equal(await runOnce(config, state), "merging");
@@ -293,7 +293,8 @@ test("a failing check's finding holds the failing test and its error lines, not 
   assert.match(finding, /not ok 40 - starting on 0\.0\.0\.0 also claims 127\.0\.0\.1, so a second process asking for it there gets address in use, and the first still answers/);
   assert.match(finding, /error: 'listen EADDRINUSE: address already in use 0\.0\.0\.0:39313'/);
   assert.match(finding, /code: 'EADDRINUSE'/);
-  assert.doesNotMatch(finding, /full report at https:\/\/example\.test\/report/);
+  assert.doesNotMatch(finding, /ok 1 - passed/);
+  assert.doesNotMatch(finding, /ok 100 - passed/);
   assert.ok(finding.split("\n").length <= 130);
 });
 

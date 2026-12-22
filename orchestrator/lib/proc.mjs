@@ -11,7 +11,7 @@ function killGroup(pid, signal) {
   } catch {}
 }
 
-export function run(command, args, { cwd, timeoutMs, env = process.env }) {
+export function run(command, args, { cwd, timeoutMs, env = process.env, signal }) {
   return new Promise((resolve) => {
     const child = spawn(command, args, {
       cwd,
@@ -23,10 +23,16 @@ export function run(command, args, { cwd, timeoutMs, env = process.env }) {
     let stderr = "";
     let timedOut = false;
     let settled = false;
+    const onAbort = () => killGroup(child.pid, "SIGKILL");
+    if (signal !== undefined) {
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+    }
     const settle = (code) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      if (signal !== undefined) signal.removeEventListener("abort", onAbort);
       resolve({ code, stdout, stderr, timedOut });
     };
     const timer = setTimeout(() => {
@@ -79,6 +85,65 @@ export function portEnv(config) {
 
 export function tail(text, lines) {
   return text.trimEnd().split("\n").slice(-lines).join("\n");
+}
+
+const FAIL_MARK = /fail|not ok|error:|assertionerror|✖/i;
+const ZERO_SUMMARY = /\bfail(?:ed|ure)?s?\s*[:=]?\s*0\b|\b0\s*fail(?:ed|ure)?s?\b/i;
+const FLOW_START = /^\s*(\[[^\]]*\]|ok\b|not ok\b)/i;
+const LOG_LINE = /^([^\t]+)\t([^\t]+)\t(\S+) (.*)$/;
+const FINDING_LIMIT = 120;
+const SUMMARY_LINES = 15;
+const BLOCK_LINES = 20;
+
+function parseLogLine(line) {
+  const match = LOG_LINE.exec(line);
+  return match ? { job: match[1], text: match[4] } : { job: undefined, text: line };
+}
+
+function isFailureLine(text) {
+  return FAIL_MARK.test(text) && !ZERO_SUMMARY.test(text);
+}
+
+function failureIndices(parsed) {
+  const picked = new Set();
+  parsed.forEach((entry, i) => {
+    if (picked.has(i) || !isFailureLine(entry.text)) return;
+    picked.add(i);
+    for (let j = i + 1, added = 0; j < parsed.length && added < BLOCK_LINES && !FLOW_START.test(parsed[j].text); j += 1, added += 1) {
+      picked.add(j);
+    }
+  });
+  return [...picked].sort((a, b) => a - b);
+}
+
+function render(parsed, indices) {
+  const lines = [];
+  let job;
+  let previous = -2;
+  for (const i of indices) {
+    const entry = parsed[i];
+    if (entry.job !== undefined && (entry.job !== job || i !== previous + 1)) {
+      lines.push(entry.job);
+      job = entry.job;
+    }
+    lines.push(entry.text);
+    previous = i;
+  }
+  return lines;
+}
+
+export function finding(raw) {
+  const parsed = raw.trimEnd().split("\n").map(parseLogLine);
+  const indices = failureIndices(parsed);
+  if (indices.length === 0) return tail(raw, 60);
+  const kept = indices.slice(0, FINDING_LIMIT);
+  const lines = render(parsed, kept);
+  if (indices.length > kept.length) lines.push(`(${indices.length - kept.length} more failing line(s) left out)`);
+  const keptSet = new Set(kept);
+  for (let i = Math.max(0, parsed.length - SUMMARY_LINES); i < parsed.length; i += 1) {
+    if (!keptSet.has(i)) lines.push(parsed[i].text);
+  }
+  return lines.join("\n");
 }
 
 function parseLsofCwd(output) {

@@ -835,3 +835,43 @@ new parser assumes (tab-separated `<job>\t<step>\t<timestamp> <text>` lines); th
 is tested verbatim, but a non-TAP test framework's failure shape is only covered by the plain
 error/FAIL-line fallback, untried against a real log. Starting a ticket freed up mid-round, rather than at
 the next round's start, is explicitly out of scope per the ticket and is not attempted.
+
+## Builders see the check: every failure first, and the check on request while it builds (ACH-38, 2026-12-22)
+
+What changed: `finding()` (`orchestrator/lib/proc.mjs`) replaces `ship.mjs`'s old `relevantLines` and the
+plain `tail(output, 60)` in `pipeline.mjs`'s `command()`/`check()`: a line holding FAIL, FAILED, `not ok`,
+`Error:`, `AssertionError` or `node --test`'s `✖`, in any case, except a zero-count summary, leads a block
+of up to 20 lines after it, stopping at the next `[name]`/`ok`/`not ok` line; blocks from every failure
+combine in order, capped at 120 lines with a count of what was left out, followed by the output's last 15
+lines, deduplicated against what is already shown. `attemptOnce` now also races a `watchRequests` loop
+against the builder's own run: `.verify-evidence/check-request` appearing is answered, within a poll of
+300ms, by running the declared check (or one flow of it, by replacing the check line's last word) and
+writing `.verify-evidence/check-result-<n>.txt`, up to 6 per attempt; `proc.mjs`'s `run()` takes an optional
+`AbortSignal` so the builder finishing kills an in-flight requested check the same way a timeout already
+does. The builder's prompt (`agents.mjs`) now says how to ask, the shell line for waiting, and that a
+screen-changing ticket should ask and read the result before calling itself done.
+
+What was run: `sh scripts/gates.sh`, green (354 of 354). New `finding.test.mjs` (the ticket's own example:
+the FAILED line and its five detail lines before 280 passing lines; several failures in order; the 120-line
+cut with its count; each marker kind, case-insensitively; the zero-count exclusion; the 60-line fallback;
+the deduplicated 15-line tail) and `check-request.test.mjs` (a request answered mid-build, logged as one
+line starting and one ending with its exit code; empty vs. one-word vs. malformed request content; the
+sixth request answered and the seventh refused; a requested check that times out; a requested check ended
+because the builder finished first, with the usual post-build check still running after; no check requested
+for a project with none declared), each checked to fail against the pre-change code. `fake-claude.mjs` grew
+a `requests` field (write the request, busy-wait for its numbered result, repeat) to drive this without any
+real model call. The existing TAP-log test in `ship.test.mjs` was updated: under the new, deliberately
+case-insensitive marker, a `# fail 1` summary line now correctly leads a block too, so its assertion moved
+from "the filler line after it never appears" to "the hundreds of unrelated ok lines around it do not".
+
+Not proved: whether `0.3s` (the request poll interval) and `10s` (the ticket's own "sees it within ten
+seconds" bound) leave enough headroom against a real `claude -p` builder's own output buffering and a real
+check script's startup cost — every test here drives `fake-claude.mjs`, a synchronous stand-in, not a real
+Claude session reading the shell line from its prompt and running it. Whether a real check script's own
+children escape the `SIGKILL` sent to its process group on an aborted or timed-out requested check is the
+same limitation the existing build-timeout kill already has, untested against anything but the single-level
+`sleep` used here. The orchestrator's own log lines bracketing a requested check are the only thing meant to
+keep mission control's idle/working read of the builder's transcript from misreading that gap as idleness;
+no code in `mission-control/reporter.mjs` was touched or needed changing, since that reading already comes
+from the builder's own transcript activity, not from the orchestrator's log — this is inferred from reading
+`reporter.mjs`, not demonstrated against a running mission control instance.

@@ -50,6 +50,15 @@ for (const [path, content] of Object.entries(step.write ?? {})) {
   writeFileSync(path, content);
 }
 for (const path of step.remove ?? []) rmSync(path);
+if (step.requests) {
+  mkdirSync(".verify-evidence", { recursive: true });
+  step.requests.forEach((content, i) => {
+    const n = i + 1;
+    writeFileSync(".verify-evidence/check-request", content);
+    const end = Date.now() + 10_000;
+    while (!existsSync(`.verify-evidence/check-result-${n}.txt`) && Date.now() < end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  });
+}
 if (step.waitMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, step.waitMs);
 if (step.commit && !step.noNotes) {
   const id = branch.replace("agent/", "");
