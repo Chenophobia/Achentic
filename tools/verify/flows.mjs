@@ -1074,9 +1074,9 @@ async function reloadGuard({ cdp, setBuild, screenshot }) {
 // modal <dialog> fire its own native "cancel" event, and a trusted Tab is
 // what makes the browser's own focus trap move focus, neither of which a
 // script-dispatched KeyboardEvent triggers.
-async function pressKey(cdp, key, keyCode, shift = false) {
+async function pressKey(cdp, key, keyCode, { shift = false, down = "rawKeyDown" } = {}) {
   const modifiers = shift ? 8 : 0;
-  for (const type of ["rawKeyDown", "keyUp"]) {
+  for (const type of [down, "keyUp"]) {
     await cdp.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode, modifiers });
   }
 }
@@ -1287,10 +1287,10 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
     await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "opening for the tab-trap check" });
     await waitLoadedKey("tab-trap", "learn-japanese/LJA-1");
     await cdp.evalExpr(`(() => {
-      const focusables = [...document.getElementById('detail').querySelectorAll('button, a[href], [tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null);
+      const focusables = [...document.getElementById('detail').querySelectorAll('button, a[href], summary, [tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null);
       (focusables.at(-1) || document.getElementById('dx')).focus();
     })()`);
-    await pressKey(cdp, "Tab", 9);
+    await pressKey(cdp, "Tab", 9, { down: "keyDown" });
     const wrapped = await cdp.evalExpr("document.activeElement === document.getElementById('dx')");
     expect("Tab from the last focusable control wraps back to the close button", true, wrapped);
   });

@@ -1535,6 +1535,14 @@ $('#login-form').addEventListener('submit', async (event) => {
 });
 dialogEl.addEventListener('cancel', (event) => { event.preventDefault(); closeDetail(); });
 dialogEl.addEventListener('click', (event) => { if (event.target === dialogEl) closeDetail(); });
+dialogEl.addEventListener('keydown', (event) => {
+  if (event.key !== 'Tab') return;
+  const focusables = [...dialogEl.querySelectorAll('button, a[href], summary, [tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null);
+  if (!focusables.length) return;
+  const first = focusables[0], last = focusables[focusables.length - 1];
+  if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+});
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || $('#login').classList.contains('on') || S.sel) return;
   if (document.body.classList.contains('legend')) $('#bleg').click();
