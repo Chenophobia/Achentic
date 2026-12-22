@@ -77,8 +77,9 @@ function squashMerge(setupResult, subject) {
   git(work, "merge", "-q", "--squash", "origin/achentic-tickets");
   git(work, "commit", "-q", "-m", `${subject} (#1)`);
   git(work, "push", "-q", "origin", "main");
+  const headRefOid = git(origin, "rev-parse", "achentic-tickets");
   const prs = JSON.parse(readFileSync(join(gh, "prs.json"), "utf8"));
-  writeFileSync(join(gh, "prs.json"), JSON.stringify(prs.map((pull) => ({ ...pull, state: "MERGED" }))));
+  writeFileSync(join(gh, "prs.json"), JSON.stringify(prs.map((pull) => ({ ...pull, state: "MERGED", headRefOid }))));
 }
 
 test("with the setting off, a run pushes, fetches and asks gh about nothing", async () => {
@@ -181,6 +182,26 @@ test("once the pull request is merged, the base catches up to the default branch
   assert.equal(git(repo, "rev-parse", "main"), git(origin, "rev-parse", "main"));
   assert.ok(!git(origin, "branch", "-a").includes("achentic-tickets"));
   assert.ok(git(repo, "show", "main:docs/work/ACH-1/1-plan/ticket.md").length > 0);
+});
+
+test("an older, already-merged pull request of the publish branch does not make a run drop a ticket that has not reached GitHub yet", async () => {
+  const setupResult = setup();
+  const { repo, origin, config, state } = setupResult;
+  addTicket(repo, "ACH-1");
+  await publish(config, state);
+  squashMerge(setupResult, "ACH-1");
+  await syncBase(config, state);
+
+  addTicket(repo, "ACH-2");
+  git(repo, "push", "-q", "origin", "main:achentic-tickets");
+  state.setPublished({ branch: "achentic-tickets", sha: git(repo, "rev-parse", "main") });
+  const before = git(repo, "rev-parse", "main");
+
+  await syncBase(config, state);
+
+  assert.equal(git(repo, "rev-parse", "main"), before);
+  assert.ok(git(repo, "show", "main:docs/work/ACH-2/4-test/verdict.md").length > 0);
+  assert.ok(git(origin, "ls-remote", "--heads", origin, "achentic-tickets").includes("achentic-tickets"));
 });
 
 test("a ticket merged locally after the push rides along onto the new default branch commit, and only it carries into the next pull request", async () => {
