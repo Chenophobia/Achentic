@@ -103,6 +103,7 @@ export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}
     sessionStorage: fakeStorage(),
     matchMedia: () => ({ matches: false }),
     ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
+    MutationObserver: class { observe() {} disconnect() {} },
     fetch: () => Promise.reject(new Error("no network in test")),
     setTimeout,
     clearTimeout,
