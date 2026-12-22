@@ -193,6 +193,24 @@ export async function layoutSound(cdp, view) {
   return failures;
 }
 
+// A full-screen phone view (Needs you, Overview, All tickets) has to end
+// exactly where the bottom bar begins. When it ends higher, the wall behind
+// it shows through as a strip of cut-off text right above the bar, which no
+// rectangle check sees: both layers are where their own CSS put them.
+export async function reachesBottomBar(cdp, view, selector) {
+  const strays = await cdp.evalExpr(`(() => {
+    const root = document.querySelector(${JSON.stringify(selector)});
+    const bar = document.getElementById('pbar').getBoundingClientRect();
+    return [0.25, 0.5, 0.75]
+      .map((part) => document.elementFromPoint(innerWidth * part, bar.top - 2))
+      .filter((top) => !root.contains(top))
+      .map((top) => (top ? top.id || top.className || top.tagName : 'nothing'));
+  })()`);
+  const failures = [];
+  fail(failures, view, `${selector} to reach down to the bottom bar`, strays.length === 0, `2px above the bar: ${JSON.stringify(strays)}`);
+  return failures;
+}
+
 export async function censusReachable(cdp, view) {
   const hidden = await cdp.evalExpr(CENSUS_SCRIPT);
   const failures = [];

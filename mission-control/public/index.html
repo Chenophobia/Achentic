@@ -28,6 +28,7 @@ a{color:var(--gold2)}
 #total span b{display:block;font-size:16px;font-weight:600;color:var(--txt)}
 #tots i{font-style:normal;display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #census{flex:1;display:flex;min-width:0;align-items:stretch}
+#census-m{display:none}
 .cell{flex:1;min-width:0;padding:11px 0 0 10px;text-align:left;position:relative;transition:opacity .2s,background .2s;display:flex;flex-direction:column;align-items:flex-start}
 .cell:hover,.cell.pin{background:rgba(255,226,160,.05)}
 .cell.pin:after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--c)}
@@ -352,7 +353,7 @@ body.pwait #pwait{display:flex}
 @media (max-width:1250px){:root{--det:368px}#top .in{padding:0 14px}#brand{width:106px}#brand b{font-size:11px;letter-spacing:.1em}#total{padding-right:14px;gap:8px}#totn{font-size:34px}#total span b{font-size:13px}#tots i+i{display:none}#tots i{max-width:130px}.cell{padding-left:6px}.cell .nm{font-size:10.5px;letter-spacing:-.02em}#acts{padding-left:8px;gap:6px}#acts .btn{padding:0 9px}#bleg{padding:0}#status .in>span{padding-right:18px}}
 @media (max-width:820px){html,body{overflow:auto;height:auto}#top{position:sticky;height:auto}#top .in{flex-wrap:wrap;padding:8px 12px;gap:6px 0}#census{flex-basis:100%;order:5;overflow-x:auto}#tots i{max-width:120px}.cell{min-width:64px;padding-bottom:6px}#acts{margin-left:auto}#tabs{position:sticky}#tabs .in{padding:6px 12px}#frame{position:static;width:auto;flex-direction:column}#stage{flex:none;height:620px;overflow-x:auto}#cols,#cav,#fx{width:900px}#cols{right:auto}#detail{position:fixed;inset:0;width:auto;z-index:35}#status{position:sticky}#status .in{overflow-x:auto}#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));z-index:16}#banner{position:sticky}#updatebar{position:sticky}}
 @media (max-width:600px),(max-height:500px){
-:root{--pbarh:60px}
+:root{--pbarh:45px}
 html,body{overflow:auto;height:auto}
 #top{position:sticky;top:0;height:auto}
 #top .in{flex-wrap:nowrap;padding:0 12px;gap:8px;align-items:center}

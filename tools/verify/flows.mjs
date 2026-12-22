@@ -41,7 +41,7 @@
 
 import { sleep, waitFor } from "./lib/cdp.mjs";
 import { FlowFailure, expect, expectThat } from "./lib/expect.mjs";
-import { layoutSound, censusReachable } from "./lib/layout.mjs";
+import { layoutSound, censusReachable, reachesBottomBar } from "./lib/layout.mjs";
 
 async function waitLoaded(cdp) {
   await waitFor(() => cdp.evalExpr("S.loaded === true"), { timeoutMs: 15000, label: "mission control loading its data" });
@@ -1139,6 +1139,10 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
       if (found) failures.push(...found);
     };
     const click = (label, selector) => soft(label, () => cdp.evalExpr(`document.querySelector(${JSON.stringify(selector)}).click()`));
+    const reaches = async (name, selector) => {
+      const found = await soft(`${tag} ${name}`, () => reachesBottomBar(cdp, `${tag} ${name}`, selector));
+      if (found) failures.push(...found);
+    };
 
     await view("wall-all", async () => {
       await cdp.evalExpr('document.querySelector(\'#tabsin .tab[data-app=""]\').click()');
@@ -1170,7 +1174,7 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
 
     await view("needs-you", () => click(`${tag} needs-you open`, "#pneeds").then(() =>
       waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 6000, label: "Needs you opening from the bottom bar" }),
-    ));
+    ).then(() => reaches("needs-you", "#nypanel")));
     await click(`${tag} needs-you close`, "#pneeds");
     await soft(`${tag} needs-you close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('needs')"), { timeoutMs: 4000, label: "Needs you closing" }));
 
@@ -1182,13 +1186,13 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
 
     await view("overview", () => click(`${tag} overview open`, "#pover").then(() =>
       waitFor(() => cdp.evalExpr("document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "Overview opening from the bottom bar" }),
-    ));
+    ).then(() => reaches("overview", "#overview")));
     await click(`${tag} overview close`, "#pover");
     await soft(`${tag} overview close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "Overview closing" }));
 
     await view("books", () => click(`${tag} books open`, "#pbooks").then(() =>
       waitFor(() => cdp.evalExpr("document.body.classList.contains('books')"), { timeoutMs: 6000, label: "All tickets opening from the bottom bar" }),
-    ));
+    ).then(() => reaches("books", "#books")));
     await click(`${tag} books close`, "#pbooks");
     await soft(`${tag} books close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('books')"), { timeoutMs: 6000, label: "All tickets closing" }));
 
