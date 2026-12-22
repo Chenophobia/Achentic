@@ -57,6 +57,9 @@ function fakeNode() {
     },
     remove() { if (node.parent) node.parent.children = node.parent.children.filter((one) => one !== node); },
     focus() {},
+    open: false,
+    showModal() { node.open = true; },
+    close() { node.open = false; },
     offsetWidth: 0,
     offsetHeight: 0,
     clientWidth: 0,
@@ -88,6 +91,17 @@ function fakeStorage() {
 
 export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}) {
   const reloads = [];
+  const history = { calls: [] };
+  const location = {
+    get hash() { return history.currentHash ?? hash; },
+    search,
+    replace() {},
+    reload: () => reloads.push(Date.now()),
+  };
+  history.currentHash = hash;
+  history.pushState = (state, title, url) => { history.calls.push(["pushState", url]); if (typeof url === "string") history.currentHash = url.startsWith("#") ? url.slice(1) : url; };
+  history.replaceState = (state, title, url) => { history.calls.push(["replaceState", url]); if (typeof url === "string") history.currentHash = url.startsWith("#") ? url.slice(1) : url; };
+  history.back = () => history.calls.push(["back"]);
   const sandbox = {
     document: {
       body: fakeNode(),
@@ -99,7 +113,8 @@ export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}
       addEventListener() {},
     },
     window: { addEventListener() {}, devicePixelRatio: 1, confirm: () => true },
-    location: { hash, search, replace() {}, reload: () => reloads.push(Date.now()) },
+    location,
+    history,
     sessionStorage: fakeStorage(),
     matchMedia: () => ({ matches: false }),
     ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
@@ -117,7 +132,7 @@ export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(`${inlineScript}\nglobalThis.__S = S;\nglobalThis.__G = G;`, sandbox);
-  return { sandbox, S: sandbox.__S, G: sandbox.__G, reloads };
+  return { sandbox, S: sandbox.__S, G: sandbox.__G, reloads, history };
 }
 
 export async function settle() {

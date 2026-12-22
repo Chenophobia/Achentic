@@ -1207,7 +1207,7 @@ function openDetail(key, { push = true } = {}) {
   if (!dialogEl.open) { returnFocus = document.activeElement; dialogEl.showModal(); }
   renderDetail(); renderChambers(); renderRail();
   loadDetail();
-  if (push) history.pushState(null, '', `#${hashFor(key.slice(0, key.indexOf('/')), key.slice(key.indexOf('/') + 1))}`);
+  if (push) history.pushState(null, '', hashFor(key.slice(0, key.indexOf('/')), key.slice(key.indexOf('/') + 1)));
 }
 function closeDetailUI() {
   if (dialogEl.open) dialogEl.close();

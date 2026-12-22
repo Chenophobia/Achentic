@@ -1,6 +1,26 @@
 # ACH-28 report
 
-## Bug fix round: the orchestrator's real-browser check, 21 of 43 flows failing
+## Bug fix round 2: the orchestrator's real-browser check, 6 of 43 flows failing
+Real root cause, found by re-reading `openDetail()`'s `history.pushState` call character by
+character: `` `#${hashFor(...)}` `` doubled the `#`, since `hashFor()` already returns a string
+starting with `#`. The resulting hash (`##learn-japanese/LJA-2`) makes `location.hash.slice(1)`
+keep one stray `#` glued to the app name (`#learn-japanese`), which matches no real project, so
+`renderTabs()`'s own unknown-app guard then reset `S.app` to `''` — exactly the `reload` flow's
+"found ''" failure. The other three flows that failed were `reload-guard`, throwing
+`TypeError: Cannot set properties of null (setting 'value')`: it set `#dnote`'s value right after
+`openLja2` resolves, but `#dnote` only exists once `loadDetail()`'s async fetch resolves and
+`renderDetail()` draws it — the dialog itself opens synchronously, before that; added a `waitFor`
+on `#dnote` existing. Fixed `openDetail()`'s pushState call to pass `hashFor(...)` directly, with
+no extra `#`. Added a `history`/mutable-hash mock to `test/support/dom.mjs` (previously `location`
+was a static object with no `pushState`/`replaceState` at all, so no unit test could have caught
+this) and a regression test in `project-choice.test.mjs` asserting a single well-formed hash after
+opening a ticket, and that a simulated reload from it recovers the same project. Verified with
+`sh scripts/gates.sh` (green) and the full suite (422 passed, up from 421 — the new test); the
+`reload`/`reload-guard` flows themselves still cannot run in this sandbox, so the fix is argued
+from the corrected character-by-character trace and the new unit test, not re-run against a real
+browser.
+
+## Bug fix round 1: the orchestrator's real-browser check, 21 of 43 flows failing
 Root cause: `tools/verify/flows.mjs` still asserted `document.body.classList.contains('has-detail')`
 in every flow except `merging` (fixed last round) — a class the pop-up rewrite stopped setting,
 since `<dialog>`'s own `.open` is now the source of truth. Every flow that opens a ticket therefore

@@ -930,3 +930,13 @@ exercised producer: no CLI command creates a merge or reject decision once missi
 buttons are gone, only `POST .../decision` does, which nothing in the new page calls with those
 actions any more; the line is reasoned from the orchestrator's own `ACHENTIC_AUTO_MERGE` README
 text, not verified against a fixture that reaches that exact state.
+
+A second real-browser run found the `reload` and `reload-guard` flows still failing after the above
+(21→6 of 43): `openDetail()`'s own `history.pushState` call doubled the `#` it passed (wrapping
+`hashFor()`'s already-`#`-prefixed return in another `` `#${...}` `` template), corrupting `S.app`
+into `"#learn-japanese"` once reloaded, which `renderTabs()`'s unknown-app guard then reset to
+`""`; and `reload-guard` set `#dnote`'s value before `loadDetail()`'s async fetch had drawn it.
+Both fixed and covered by a new unit test (`project-choice.test.mjs`) against a new
+`history`/mutable-hash mock added to `test/support/dom.mjs`, which had none before (so no unit test
+could have caught a hash-building bug, only a real browser could). Still not re-run in a real
+browser after this second fix, for the same sandbox reason as above.

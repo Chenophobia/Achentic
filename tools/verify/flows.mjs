@@ -1019,6 +1019,13 @@ async function reload({ cdp, setBuild, screenshot }) {
 
 async function reloadGuard({ cdp, setBuild, screenshot }) {
   await openLja2({ cdp }, "LJA-5");
+  // #dnote only exists once loadDetail()'s async fetch resolves and
+  // renderDetail() draws the blocked ticket's note field; the dialog itself
+  // opens synchronously, before that.
+  await waitFor(() => cdp.evalExpr("!!document.getElementById('dnote')"), {
+    timeoutMs: 8000,
+    label: "LJA-5's note field rendering once its panel finishes loading",
+  });
   await cdp.evalExpr(
     "(() => { const n = document.getElementById('dnote'); n.value = 'not sent yet'; n.dispatchEvent(new Event('input', { bubbles: true })); })()",
   );
