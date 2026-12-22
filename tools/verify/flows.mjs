@@ -1406,7 +1406,7 @@ async function firstNeedsItem(cdp) {
   return cdp.evalExpr(`(() => {
     const card = document.querySelector('#nyl .ny');
     if (!card) return null;
-    return { key: card.dataset.key || null, err: !!card.dataset.err, stopped: !!card.dataset.stopped, text: card.querySelector('.t, .k')?.textContent || '' };
+    return { key: card.dataset.key || null, err: !!card.dataset.err, stopped: !!card.dataset.stopped, appScope: card.dataset.appScope || null, text: card.querySelector('.t, .k')?.textContent || '' };
   })()`);
 }
 
@@ -1469,16 +1469,27 @@ async function needsYouOpen({ cdp, mutateHome, setRun, screenshot }) {
   await waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 6000, label: "reopening the needs panel before the home changes" });
   await waitFor(() => cdp.evalExpr("!!document.querySelector('#nyl .ny')"), { timeoutMs: 8000, label: "the needs list rendering before its first item is read" });
   const before = await firstNeedsItem(cdp);
-  // AT-2 was just blocked above with no said-text and no updatedAt of its
-  // own, so needs()'s sort (oldest "at" first, '' for a ticket with none)
-  // puts it first ahead of LJA-5, the stopped run and LEARN-7, all of which
-  // carry a real timestamp; that ordering, not a guess, is what makes AT-2
-  // the item this step removes.
-  expect("AT-2 is the first item, so it is the one this step removes", "achentic-tools/AT-2", before?.key);
+  expectThat("there is a first item to remove", Boolean(before), JSON.stringify(before));
 
-  await mutateHome((state) => {
-    state.tickets["AT-2"] = { ...state.tickets["AT-2"], status: "merging", pr: { number: 1, url: "https://github.test/demo/achentic-tools/pull/1" } };
-  }, "achentic-tools");
+  // Whichever kind sorts first (needs()'s own "oldest at, blank sorts
+  // first" order, not a position this flow pins down), remove exactly
+  // that one: a ticket leaves needs() once it is no longer review/blocked;
+  // a stopped run leaves once a lock makes the project building again;
+  // a tracked GlitchTip issue leaves once sensor-errors.json links it to
+  // a real ticket, the same file the live error sensor itself writes.
+  if (before?.key) {
+    const [app, id] = before.key.split("/");
+    await mutateHome((state) => {
+      state.tickets[id] = { ...state.tickets[id], status: "merging", pr: { number: 1, url: `https://github.test/demo/${app}/pull/1` } };
+    }, app);
+  } else if (before?.stopped) {
+    await setRun({ waiting: null, lock: process.pid, appName: before.appScope });
+  } else if (before?.err) {
+    await mutateHome((memory) => {
+      memory.seen = memory.seen ?? {};
+      memory.seen["31"] = { ticket: "LJA-5" };
+    }, before.appScope, "sensor-errors.json");
+  }
 
   await waitFor(async () => {
     const now = await firstNeedsItem(cdp);

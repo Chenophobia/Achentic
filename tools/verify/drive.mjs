@@ -107,9 +107,9 @@ async function runOne(slug, name, width, height, touch) {
       appUrl,
       log,
       screenshot: (label) => cdp.screenshot(join(evidenceDir, `${FLOWS[slug].prefix ?? name}-${label}.png`)),
-      mutateHome: async (fn, appName = "learn-japanese") => {
-        const file = join(home, appName, "state.json");
-        const state = JSON.parse(await readFile(file, "utf8"));
+      mutateHome: async (fn, appName = "learn-japanese", fileName = "state.json") => {
+        const file = join(home, appName, fileName);
+        const state = JSON.parse(await readFile(file, "utf8").catch(() => "{}"));
         await fn(state);
         await writeFile(file, JSON.stringify(state));
       },
