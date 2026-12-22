@@ -311,3 +311,12 @@ panel still gets checked; a toast or popup floating over the page behind
 it no longer does. `<pre>` is dropped from the comparison outright, for
 the reason above. I traced every one of the reported pairs by hand against
 this rule before writing it, rather than loosening the check on a guess.
+## Merge with master (12 unrelated commits, ACH-30 through ACH-39)
+`git merge master`, not rebase. Two real conflicts, both outside this
+ticket's own files: `tickets/ready/ACH-30.md` (my branch's base only had
+"Depends on: ACH-31"; master's version is that plus three new metadata
+lines added everywhere by ACH-32's ticket-format rework — took master's
+side whole, since it is a strict superset) and `docs/05-unverified.md`
+(both sides appended a new entry at the end — kept both, mine then
+master's two). Everything else auto-merged. `sh scripts/gates.sh`: 349/349
+(was 327; master's 22 new tests plus this branch's own all pass together).
