@@ -1,5 +1,6 @@
 # A builder's try is never lost to a helper that was still working when the builder stopped
 
+Depends on: ACH-38
 Short name: No lost tries
 In one sentence: A try is no longer thrown away when the builder hands the work to a helper and ends its turn before the helper has finished.
 
@@ -28,7 +29,7 @@ Tests go in `orchestrator/test/`, with the stand-in agents the other pipeline te
 - The builder is started in `orchestrator/lib/agents.mjs` with `-p`, a model, a permission mode and a list of allowed tools.
 - Tries that ended this way, from the builders' own last messages in the logs under `~/.achentic/`: ACH-11 try 1, ACH-14 tries 1 and 2, ACH-26 tries 1 and 2, ACH-30 try 1, ACH-33 try 1, ACH-35 tries 1 and 2, and in another project LJA-7, LJA-23 and LJA-24, try 1 each. Typical last messages: "I'll wait for the background agent's completion notification rather than polling", "I'll stop here and wait for the Monitor notification", "I've resumed the subagent to finish the test suite, verify gates, and commit. It's running in the background".
 - On ACH-35 the second try was told "There is no commit on the branch. Commit the work." and did the same thing again: it resumed the helper in the background and stopped. The finding must say why nothing was committed.
-- ACH-38 changes the builder's instructions in the same file for another reason, how to ask for the check while building. Keep both.
+- This ticket waits for ACH-38. Both rewrite the builder's instructions and what the orchestrator does after a build, in the same places of `orchestrator/lib/agents.mjs` and `orchestrator/lib/pipeline.mjs`; built side by side, the second one loses a try to the conflict, as ACH-27 and ACH-35 each did on 2026-12-22. Build on what ACH-38 left and keep its text.
 - You are a builder yourself: do this ticket's work in the foreground and commit before your last message.
 
 ## Constraints
