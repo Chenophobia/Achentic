@@ -1405,6 +1405,11 @@ async function firstNeedsItem(cdp) {
   })()`);
 }
 
+async function clickWhenPresent(cdp, selector, label) {
+  await waitFor(() => cdp.evalExpr(`!!document.querySelector(${JSON.stringify(selector)})`), { timeoutMs: 10000, label: `${label} rendering before it is clicked` });
+  await cdp.evalExpr(`document.querySelector(${JSON.stringify(selector)}).click()`);
+}
+
 async function needsYouOpen({ cdp, mutateHome, setRun, screenshot }) {
   await waitLoaded(cdp);
   await mutateHome((state) => {
@@ -1416,23 +1421,23 @@ async function needsYouOpen({ cdp, mutateHome, setRun, screenshot }) {
     timeoutMs: 15000,
     label: "all four needs (two blocked tickets, a stopped run, a new error) rendering",
   });
-  await cdp.evalExpr("document.getElementById('bneeds').click()");
+  await clickWhenPresent(cdp, "#bneeds", "the Needs you button");
   await waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 6000, label: "the needs panel opening" });
   await screenshot("four-items");
 
   // A ticket's item opens the pop-up with that ticket's id.
-  await cdp.evalExpr('document.querySelector(\'#nyl .ny[data-key="learn-japanese/LJA-5"]\').click()');
+  await clickWhenPresent(cdp, '#nyl .ny[data-key="learn-japanese/LJA-5"]', "LJA-5's Needs-you item");
   await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "LJA-5's item opening the pop-up" });
   const opened = await cdp.evalExpr("S.sel");
   expect("a ticket's Needs-you item opens that ticket", "learn-japanese/LJA-5", opened);
-  await cdp.evalExpr("document.getElementById('dx').click()");
+  await clickWhenPresent(cdp, "#dx", "the close button");
   await waitFor(() => cdp.evalExpr("document.getElementById('detail').open === false"), { timeoutMs: 6000, label: "closing LJA-5 before the next check" });
 
   // The stopped run and the error open Overview, and no ticket is shown,
   // also when another ticket was open before (just exercised above).
-  await cdp.evalExpr("document.getElementById('bneeds').click()");
+  await clickWhenPresent(cdp, "#bneeds", "the Needs you button");
   await waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 6000, label: "reopening the needs panel for the stopped-run item" });
-  await cdp.evalExpr('document.querySelector(\'#nyl .ny[data-stopped="1"]\').click()');
+  await clickWhenPresent(cdp, '#nyl .ny[data-stopped="1"]', "the stopped-run item");
   await waitFor(() => cdp.evalExpr("document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "the stopped run opening Overview" });
   let noTicket = await cdp.evalExpr("({ sel: S.sel, open: document.getElementById('detail').open })");
   expect("the stopped run opens Overview with no ticket shown", false, noTicket.open);
@@ -1441,9 +1446,9 @@ async function needsYouOpen({ cdp, mutateHome, setRun, screenshot }) {
   await cdp.evalExpr("history.back()");
   await waitFor(() => cdp.evalExpr("!document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "leaving Overview" });
 
-  await cdp.evalExpr("document.getElementById('bneeds').click()");
+  await clickWhenPresent(cdp, "#bneeds", "the Needs you button");
   await waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 6000, label: "reopening the needs panel for the error item" });
-  await cdp.evalExpr('document.querySelector(\'#nyl .ny[data-err="1"]\').click()');
+  await clickWhenPresent(cdp, '#nyl .ny[data-err="1"]', "the new-error item");
   await waitFor(() => cdp.evalExpr("document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "the new error opening Overview" });
   noTicket = await cdp.evalExpr("({ sel: S.sel, open: document.getElementById('detail').open })");
   expect("the new error opens Overview with no ticket shown", false, noTicket.open);
@@ -1455,7 +1460,7 @@ async function needsYouOpen({ cdp, mutateHome, setRun, screenshot }) {
   // With the list open, the home changes so the first item leaves the
   // list; after the page has taken that in, a click on what is now the
   // first item opens the ticket that item names.
-  await cdp.evalExpr("document.getElementById('bneeds').click()");
+  await clickWhenPresent(cdp, "#bneeds", "the Needs you button");
   await waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 6000, label: "reopening the needs panel before the home changes" });
   const before = await firstNeedsItem(cdp);
   // AT-2 was just blocked above with no said-text and no updatedAt of its
@@ -1475,7 +1480,7 @@ async function needsYouOpen({ cdp, mutateHome, setRun, screenshot }) {
   }, { timeoutMs: 15000, label: "the first item changing once the page has taken in the home's change" });
 
   const after = await firstNeedsItem(cdp);
-  await cdp.evalExpr("document.querySelector('#nyl .ny').click()");
+  await clickWhenPresent(cdp, "#nyl .ny", "the new first item");
   if (after.key) {
     await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "the new first item's pop-up opening" });
     const nowOpen = await cdp.evalExpr("S.sel");
