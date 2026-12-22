@@ -2,6 +2,8 @@ import { git, run, tail } from "./proc.mjs";
 
 const GH_TIMEOUT_MS = 60_000;
 
+export const VERDICT_FILE = /^docs\/work\/([^/]+)\/4-test\/verdict\.md$/;
+
 export function quietGit(repo, ...args) {
   try {
     return git(repo, ...args);
@@ -14,6 +16,10 @@ export async function gh(config, args) {
   const outcome = await run(config.ghBin ?? "gh", args, { cwd: config.repo, timeoutMs: GH_TIMEOUT_MS });
   if (outcome.code === 0 && !outcome.timedOut) return outcome.stdout;
   throw new Error(`gh ${args.join(" ")} ${outcome.timedOut ? "timed out" : `exited ${outcome.code}`}: ${tail(outcome.stderr || outcome.stdout, 3)}`);
+}
+
+export async function ghFileAt(config, path, ref) {
+  return gh(config, ["api", `repos/{owner}/{repo}/contents/${path}?ref=${ref}`, "-H", "Accept: application/vnd.github.raw"]);
 }
 
 export function defaultBranchOf(config) {
