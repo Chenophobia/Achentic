@@ -228,33 +228,18 @@ What that means for usage: a simple ticket has cost $3 to $4 API-equivalent, and
 
 ## Alerts to Discord
 
-Nothing above posts anywhere; it only logs. One long-running watcher, `orchestrator/alerts.mjs`, is the only thing in this repository that posts to Discord, and it posts three kinds of message, each in the same shape: an icon and a bold headline, the project and when, a quoted reason for Blocked and Down, and a small line of links.
+Nothing above posts anywhere; it only logs. One long-running watcher, `orchestrator/alerts.mjs`, is the only thing in this repository that posts to Discord, and it posts four kinds of card, each a single Discord embed (coloured red for Blocked/Down, green for Merged/Back up) with a title, a row of fact fields, a plain-language sentence and a link:
 
-```
-⛔ **Blocked · ACH-26** Discord gets a message only when something is down
-Achentic · since <t:1797847200:t> · attempt 3 of 3
-> Gates failed: 3 mission-control tests failing
--# [Open in mission control](https://example/#Achentic)
-```
-```
-✅ **Merged · Learn-Japanese-Anki #8** into main
-LJA-19 Talk tab: typed conversation partner
--# [Pull request](https://github.com/me/app/pull/8) · [Mission control](https://example/#Learn-Japanese-Anki)
-```
-```
-🔴 **Down · Learn Japanese (public)** not answering
-Learn-Japanese-Anki · since <t:1797847200:t>
-> 502 Bad Gateway
--# [Status page](http://127.0.0.1:3011/status/notes)
-```
-```
-🟢 **Back up · Learn Japanese (public)**
-Learn-Japanese-Anki · down for 14 min
-```
+- **Blocked** — title `Blocked: <ticket's short name>`; fields Project, Ticket, Tries, Stuck since; sentence is why it's stuck; link opens the ticket's project in mission control, at `<folder under ~/.achentic>`, never the GitHub name.
+- **Merged** — title `Merged: <short name>` or `Merged: <n> tickets` for a pull request carrying several; fields Project, Ticket (one id or a comma list), Pull request; sentence is what changed for the user (one line per ticket for a multi-ticket PR); link opens the pull request.
+- **Down** — title `Down: <monitor's or alert file's subject>`; fields Project, Since; sentence is what is wrong; link opens the status page, when there is one.
+- **Back up** — title `Back up: <subject>`; fields Project, Down for, Since (when it went down); sentence is always "Answering again."; link opens the status page, when there is one.
+
+A ticket's `Short name:` and `In one sentence:` lines, when present, are read for the short name and the Merged sentence; otherwise they fall back to the ticket's heading and the first sentence of its `## Goal`. Every time shown in a field is a Discord timestamp (`<t:unix:t>`, or `<t:unix:f>` once it is not today); the embed's own `timestamp` carries the moment of the event, rendered in the reader's own zone. Every field value is capped at 300 characters.
 
 - **Blocked**: a ticket whose status has stayed `blocked` with the same reason for ten minutes (`ACHENTIC_ALERT_BLOCK_GRACE`, seconds). A block that clears within that time, or repeats with the exact reason already posted, is never posted again; the same ticket blocked again later for a different reason posts again.
 - **Merged**: a pull request merged into a watched repository's default branch on GitHub, when its head branch is `agent/<ID>` or its title names ticket ids. Checked every five minutes.
-- **Down and Back up**: a project's Uptime Kuma status page (`uptime.url`/`uptime.statusPage` in `~/.achentic/<app>/monitoring.json`), checked every minute, two failed heartbeats in a row; and the shared alert files the two sensors below write and clear (`~/.achentic/alerts/<key>.txt`), present for two checks in a row.
+- **Down and Back up**: a project's Uptime Kuma status page (`uptime.url`/`uptime.statusPage` in `~/.achentic/<app>/monitoring.json`), checked every minute, two failed heartbeats in a row (heartbeat times with no zone are read as UTC); and the shared alert files the two sensors below write and clear (`~/.achentic/alerts/<key>.txt`), present for two checks in a row. An alert file's key is `<project>-<what>`: the project shows once, in the Project field; a key that names no project shows `Mac mini` there instead.
 
 Run it with `node orchestrator/alerts.mjs` (long-running; stop it with Ctrl-C) or `--once` for a single pass, the same way mission control runs long-lived. Settings:
 

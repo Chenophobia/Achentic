@@ -14,6 +14,7 @@ import { openState } from "../lib/state.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FAKE_GH = join(here, "fake-gh.mjs");
+const ZWSP = "​";
 
 let hubServer;
 let hubUrl;
@@ -106,7 +107,7 @@ function ghDir(base) {
 }
 
 function setPrs(gh, list) {
-  writeFileSync(join(gh, "prs.json"), JSON.stringify(list));
+  writeFileSync(join(gh, "prs.json"), JSON.stringify(list.map((pull) => ({ mergedAt: "2026-12-21T09:06:00.000Z", ...pull }))));
 }
 
 function prListCalls(gh) {
@@ -142,6 +143,29 @@ function baseConfig(home, seenFile, c, extra = {}) {
   return { config, logs };
 }
 
+function embedOf(post) {
+  return post.embeds[0];
+}
+
+function fieldsOf(post) {
+  return Object.fromEntries(embedOf(post).fields.filter((f) => f.name !== ZWSP).map((f) => [f.name, f.value]));
+}
+
+function wideFieldsOf(post) {
+  return embedOf(post).fields.filter((f) => f.name === ZWSP).map((f) => f.value);
+}
+
+function assertCardShape(post, { color }) {
+  assert.equal(post.username, "Achentic");
+  assert.equal(post.content, "");
+  assert.deepEqual(post.allowed_mentions, { parse: [] });
+  assert.equal(post.flags, undefined);
+  assert.equal(embedOf(post).color, color);
+}
+
+const RED = 15026253;
+const GREEN = 3187820;
+
 test("with the webhook variable set, a ticket step, a failing sensor and an intake issue post nothing to it", async () => {
   const base = root("alerts-sender-");
   const repo = join(base, "app");
@@ -175,7 +199,7 @@ test("a blocked ticket posts once past the grace period, not again for the same 
   const base = root("alerts-blocked-");
   const home = join(base, "home");
   mkdirSync(home, { recursive: true });
-  const app = plainApp(home, "Achentic", { tickets: {}, ticketFiles: { "ACH-26": "# Discord gets a message only when something is down" } });
+  const app = plainApp(home, "Achentic", { tickets: {}, ticketFiles: { "ACH-26": "# Discord gets a message" } });
   const seenFile = join(base, "seen.json");
   const c = clock("2026-12-21T09:00:00.000Z");
   const { config } = baseConfig(home, seenFile, c);
@@ -188,16 +212,17 @@ test("a blocked ticket posts once past the grace period, not again for the same 
   await runOnce(config);
   assert.equal(hub.posts.length, 0, "inside the grace period nothing is posted yet");
   const since = stamp(new Date(c.t.getTime()).toISOString());
+  const sinceIso = new Date(c.t.getTime()).toISOString();
 
   c.t = new Date(c.t.getTime() + 601_000);
   await runOnce(config);
   assert.equal(hub.posts.length, 1, "crossing the grace threshold posts once");
-  assert.deepEqual(hub.posts[0], {
-    username: "Achentic",
-    content: `⛔ **Blocked · ACH-26** Discord gets a message only when something is down\nAchentic · since ${since} · attempt 3 of 3\n> Gates failed: 3 mission-control tests failing\n-# [Open in mission control](https://example/#Achentic)`,
-    allowed_mentions: { parse: [] },
-    flags: 4,
-  });
+  const post = hub.posts[0];
+  assertCardShape(post, { color: RED });
+  assert.equal(embedOf(post).title, "Blocked: Discord gets a message");
+  assert.equal(embedOf(post).timestamp, sinceIso);
+  assert.deepEqual(fieldsOf(post), { Project: "Achentic", Ticket: "ACH-26", Tries: "3 of 3", "Stuck since": since });
+  assert.deepEqual(wideFieldsOf(post), ["Gates failed: 3 mission-control tests failing", "[Open ticket](https://example/#Achentic)"]);
 
   c.t = new Date(c.t.getTime() + 601_000);
   await runOnce(config);
@@ -233,7 +258,7 @@ test("a block that clears within the grace period is never posted", async () => 
   assert.equal(hub.posts.length, 0, "the block was gone before the grace period elapsed");
 });
 
-test("a long blocked title is truncated with an ellipsis", async () => {
+test("a long blocked title is truncated at a word, with an ellipsis", async () => {
   const base = root("alerts-blocked-trunc-");
   const home = join(base, "home");
   mkdirSync(home, { recursive: true });
@@ -247,12 +272,36 @@ test("a long blocked title is truncated with an ellipsis", async () => {
   c.t = new Date(c.t.getTime() + 601_000);
   await runOnce(config);
   assert.equal(hub.posts.length, 1);
-  const head = hub.posts[0].content.split("\n")[0];
-  assert.ok(head.endsWith("…"), "the title is cut with an ellipsis");
-  assert.ok(head.length < 200);
+  const title = embedOf(hub.posts[0]).title;
+  assert.equal(title, `Blocked: ${"A".repeat(39)}…`);
+  assert.ok(title.length <= 256);
 });
 
-test("a merged pull request carrying tickets is posted once, with a title or a fallback, and non-ticket PRs are not", async () => {
+test("the mission control link in a Blocked card uses the project's home folder name, not its GitHub name", async () => {
+  const base = root("alerts-folder-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  const { repo } = originRepo(base, "clone", "Learn-Japanese-Anki");
+  writeFileSync(join(repo, "tickets", "ready", "LJA-1.md"), "# Something\n");
+  mkdirSync(join(home, "learn-japanese-anki"), { recursive: true });
+  writeFileSync(join(home, "learn-japanese-anki", "repo"), repo);
+  writeFileSync(join(home, "learn-japanese-anki", "state.json"), JSON.stringify({ tickets: { "LJA-1": { status: "blocked", reason: "boom", attempts: 1 } }, days: {} }));
+  const seenFile = join(base, "seen.json");
+  writeFileSync(seenFile, JSON.stringify({ initialized: true }));
+  const c = clock("2026-12-21T09:00:00.000Z");
+  const { config } = baseConfig(home, seenFile, c);
+
+  await runOnce(config);
+  c.t = new Date(c.t.getTime() + 601_000);
+  await runOnce(config);
+
+  assert.equal(hub.posts.length, 1);
+  const post = hub.posts[0];
+  assert.equal(fieldsOf(post).Project, "Learn-Japanese-Anki", "the shown project text keeps the GitHub name");
+  assert.deepEqual(wideFieldsOf(post), ["boom", "[Open ticket](https://example/#learn-japanese-anki)"]);
+});
+
+test("a merged pull request carrying one ticket is posted once, with a title or a fallback, and non-ticket PRs are not", async () => {
   const base = root("alerts-merged-");
   const home = join(base, "home");
   mkdirSync(home, { recursive: true });
@@ -274,23 +323,102 @@ test("a merged pull request carrying tickets is posted once, with a title or a f
   assert.equal(hub.posts.length, 0, "baseline posts no merges");
 
   setPrs(gh, [
-    { number: 8, state: "MERGED", headRefName: "agent/LJA-19", baseRefName: "main", title: "LJA-19: whatever", url: "https://github.com/me/app/pull/8", mergeCommit: { oid: sha } },
-    { number: 9, state: "MERGED", headRefName: "lja-tickets", baseRefName: "main", title: "Tickets LJA-20: Kana drill", url: "https://github.com/me/app/pull/9", mergeCommit: { oid: sha } },
+    { number: 8, state: "MERGED", headRefName: "agent/LJA-19", baseRefName: "main", title: "LJA-19: whatever", url: "https://github.com/me/app/pull/8", mergeCommit: { oid: sha }, mergedAt: "2026-12-21T09:05:00.000Z" },
+    { number: 9, state: "MERGED", headRefName: "lja-tickets", baseRefName: "main", title: "Tickets LJA-20: Kana drill", url: "https://github.com/me/app/pull/9", mergeCommit: { oid: sha }, mergedAt: "2026-12-21T09:06:00.000Z" },
     { number: 10, state: "MERGED", headRefName: "dependabot/npm/foo", baseRefName: "main", title: "Bump foo from 1 to 2", url: "https://github.com/me/app/pull/10", mergeCommit: null },
   ]);
   c.t = new Date(c.t.getTime() + 6 * 60_000);
   await runOnce(config);
 
-  const byPr = (n) => hub.posts.find((post) => post.content.includes(`#${n}`));
+  const byPr = (n) => hub.posts.find((post) => fieldsOf(post)["Pull request"] === `#${n}`);
   assert.equal(hub.posts.length, 2, "two ticket-carrying merges, the Dependabot one ignored");
-  assert.equal(byPr(8).content, "✅ **Merged · Learn-Japanese-Anki #8** into main\nLJA-19 Talk tab: typed conversation partner\n-# [Pull request](https://github.com/me/app/pull/8) · [Mission control](https://example/#Learn-Japanese-Anki)");
-  assert.match(byPr(9).content, /^✅ \*\*Merged · Learn-Japanese-Anki #9\*\* into main\nLJA-20 Kana drill\n/);
+
+  const post8 = byPr(8);
+  assertCardShape(post8, { color: GREEN });
+  assert.equal(embedOf(post8).title, "Merged: Talk tab: typed conversation partner");
+  assert.equal(embedOf(post8).timestamp, "2026-12-21T09:05:00.000Z");
+  assert.deepEqual(fieldsOf(post8), { Project: "Learn-Japanese-Anki", Ticket: "LJA-19", "Pull request": "#8" });
+  assert.deepEqual(wideFieldsOf(post8), ["Talk tab: typed conversation partner", "[See the change](https://github.com/me/app/pull/8)"]);
+
+  const post9 = byPr(9);
+  assert.equal(fieldsOf(post9).Ticket, "LJA-20");
+  assert.equal(wideFieldsOf(post9)[0], "Kana drill");
   assert.equal(byPr(10), undefined, "a PR with no ticket id is not posted");
-  assert.equal(byPr(8).flags, 4);
 
   c.t = new Date(c.t.getTime() + 6 * 60_000);
   await runOnce(config);
   assert.equal(hub.posts.length, 2, "nothing is posted twice");
+});
+
+test("a merged pull request carrying several tickets is one card, listing every id and one short name per line", async () => {
+  const base = root("alerts-merged-multi-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  const { repo } = originRepo(base, "clone", "Learn-Japanese-Anki");
+  for (const [id, title] of [
+    ["LJA-19", "# Talk tab: typed conversation partner"],
+    ["LJA-20", "# Kana drill"],
+    ["LJA-21", "# Streak counter"],
+    ["LJA-22", "# Offline mode"],
+  ]) {
+    writeFileSync(join(repo, "tickets", "ready", `${id}.md`), `${title}\n`);
+  }
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "tickets");
+  const sha = git(repo, "rev-parse", "HEAD");
+  mkdirSync(join(home, "lja"), { recursive: true });
+  writeFileSync(join(home, "lja", "repo"), repo);
+  writeFileSync(join(home, "lja", "state.json"), JSON.stringify({ tickets: {}, days: {} }));
+  const gh = ghDir(base);
+  setPrs(gh, []);
+  const seenFile = join(base, "seen.json");
+  const c = clock("2026-12-21T09:00:00.000Z");
+  const { config } = baseConfig(home, seenFile, c);
+  await runOnce(config);
+
+  setPrs(gh, [
+    { number: 9, state: "MERGED", headRefName: "lja-multi", baseRefName: "main", title: "Tickets LJA-19, LJA-20, LJA-21, LJA-22", url: "https://github.com/me/app/pull/9", mergeCommit: { oid: sha }, mergedAt: "2026-12-21T09:06:00.000Z" },
+  ]);
+  c.t = new Date(c.t.getTime() + 6 * 60_000);
+  await runOnce(config);
+
+  assert.equal(hub.posts.length, 1);
+  const post = hub.posts[0];
+  assert.equal(embedOf(post).title, "Merged: 4 tickets");
+  assert.deepEqual(fieldsOf(post), { Project: "Learn-Japanese-Anki", Ticket: "LJA-19, LJA-20, LJA-21, LJA-22", "Pull request": "#9" });
+  assert.equal(wideFieldsOf(post)[0], "Talk tab: typed conversation partner\nKana drill\nStreak counter\nOffline mode");
+});
+
+test("a merged pull request's field values stay under the per-field limit even with twelve tickets", async () => {
+  const base = root("alerts-merged-limits-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  const { repo } = originRepo(base, "clone", "BigRepo");
+  const ids = Array.from({ length: 12 }, (_, i) => `BIG-${i + 1}`);
+  for (const id of ids) writeFileSync(join(repo, "tickets", "ready", `${id}.md`), `# Ticket number ${id} does a thing worth describing at length\n`);
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "tickets");
+  const sha = git(repo, "rev-parse", "HEAD");
+  mkdirSync(join(home, "big"), { recursive: true });
+  writeFileSync(join(home, "big", "repo"), repo);
+  writeFileSync(join(home, "big", "state.json"), JSON.stringify({ tickets: {}, days: {} }));
+  const gh = ghDir(base);
+  setPrs(gh, []);
+  const seenFile = join(base, "seen.json");
+  const c = clock("2026-12-21T09:00:00.000Z");
+  const { config } = baseConfig(home, seenFile, c);
+  await runOnce(config);
+
+  setPrs(gh, [{ number: 50, state: "MERGED", headRefName: "big-batch", baseRefName: "main", title: `Tickets ${ids.join(", ")}`, url: "https://github.com/me/big/pull/50", mergeCommit: { oid: sha }, mergedAt: "2026-12-21T09:05:00.000Z" }]);
+  c.t = new Date(c.t.getTime() + 6 * 60_000);
+  await runOnce(config);
+
+  assert.equal(hub.posts.length, 1);
+  const embed = embedOf(hub.posts[0]);
+  assert.ok(embed.title.length <= 256);
+  for (const field of embed.fields) assert.ok(field.value.length <= 300, `${field.name || "field"} is ${field.value.length} chars`);
+  assert.ok(embed.fields.length <= 25);
+  assert.ok(JSON.stringify(embed).length < 6000);
 });
 
 test("gh failing logs once and posts nothing, then succeeds on a later pass", async () => {
@@ -347,7 +475,12 @@ test("uptime: one failed heartbeat is quiet, two post Down once, recovery posts 
   kuma.pages["/api/status-page/heartbeat/notes"] = beats([up, fail1, fail2]);
   await runOnce(config);
   assert.equal(hub.posts.length, 1, "two in a row post Down once");
-  assert.equal(hub.posts[0].content, `🔴 **Down · Learn Japanese (public)** not answering\nLearn-Japanese-Anki · since ${stamp("2026-12-14T10:02:00.000Z")}\n> 502 Bad Gateway\n-# [Status page](${kumaUrl}/status/notes)`);
+  const downPost = hub.posts[0];
+  assertCardShape(downPost, { color: RED });
+  assert.equal(embedOf(downPost).title, "Down: Learn Japanese (public)");
+  assert.equal(embedOf(downPost).timestamp, "2026-12-14T10:02:00.000Z");
+  assert.deepEqual(fieldsOf(downPost), { Project: "Learn-Japanese-Anki", Since: stamp("2026-12-14T10:02:00.000Z") });
+  assert.deepEqual(wideFieldsOf(downPost), ["502 Bad Gateway", `[Status page](${kumaUrl}/status/notes)`]);
 
   await runOnce(config);
   assert.equal(hub.posts.length, 1, "still down, not re-posted");
@@ -362,7 +495,47 @@ test("uptime: one failed heartbeat is quiet, two post Down once, recovery posts 
   c.t = new Date("2026-12-14T10:16:00.000Z");
   await runOnce(config);
   assert.equal(hub.posts.length, 2, "recovery posts Back up");
-  assert.equal(hub.posts[1].content, "🟢 **Back up · Learn Japanese (public)**\nLearn-Japanese-Anki · down for 14 min");
+  const backUpPost = hub.posts[1];
+  assertCardShape(backUpPost, { color: GREEN });
+  assert.equal(embedOf(backUpPost).title, "Back up: Learn Japanese (public)");
+  assert.equal(embedOf(backUpPost).timestamp, "2026-12-14T10:16:00.000Z");
+  assert.deepEqual(fieldsOf(backUpPost), { Project: "Learn-Japanese-Anki", "Down for": "14 min", Since: stamp("2026-12-14T10:02:00.000Z") });
+  assert.deepEqual(wideFieldsOf(backUpPost), ["Answering again.", `[Status page](${kumaUrl}/status/notes)`]);
+});
+
+test("an Uptime Kuma heartbeat with no time zone is read as UTC, not the host machine's zone", async () => {
+  const originalTz = process.env.TZ;
+  process.env.TZ = "Europe/Lisbon";
+  try {
+    const base = root("alerts-tz-");
+    const home = join(base, "home");
+    mkdirSync(home, { recursive: true });
+    plainApp(home, "notes", { tickets: {}, monitoring: { uptime: { url: kumaUrl, statusPage: "tz" } } });
+    const seenFile = join(base, "seen.json");
+    const c = clock("2026-07-14T10:00:00.000Z");
+    const { config } = baseConfig(home, seenFile, c);
+
+    const page = { publicGroupList: [{ name: "Apps", monitorList: [{ id: 1, name: "Notes" }] }] };
+    const beats = (list) => ({ heartbeatList: { 1: list } });
+    const up = { status: 1, time: "2026-07-14 09:59:00.000", msg: "" };
+    const fail1 = { status: 0, time: "2026-07-14 10:02:00.000", msg: "boom" };
+    const fail2 = { status: 0, time: "2026-07-14 10:03:00.000", msg: "boom" };
+
+    kuma.pages = { "/api/status-page/tz": page, "/api/status-page/heartbeat/tz": beats([up]) };
+    await runOnce(config);
+    kuma.pages["/api/status-page/heartbeat/tz"] = beats([up, fail1]);
+    await runOnce(config);
+    kuma.pages["/api/status-page/heartbeat/tz"] = beats([up, fail1, fail2]);
+    await runOnce(config);
+
+    assert.equal(hub.posts.length, 1);
+    const post = hub.posts[0];
+    assert.equal(embedOf(post).timestamp, "2026-07-14T10:02:00.000Z", "the down-since moment is the UTC instant of the heartbeat, not shifted by the host's zone");
+    assert.equal(fieldsOf(post).Since, stamp("2026-07-14T10:02:00.000Z"));
+  } finally {
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+  }
 });
 
 test("alert files: one pass is quiet, two post Down once, removing the file posts Back up", async () => {
@@ -383,13 +556,39 @@ test("alert files: one pass is quiet, two post Down once, removing the file post
   assert.equal(hub.posts.length, 0, "present for one pass only");
   await runOnce(config);
   assert.equal(hub.posts.length, 1, "present for two passes posts Down");
-  assert.equal(hub.posts[0].content, `🔴 **Down · notes** live check failing, ticket cap reached\nnotes · since ${stamp(new Date(c.t.getTime()).toISOString())}\n> note appearing in the DOM not met`);
+  const post = hub.posts[0];
+  assert.equal(embedOf(post).title, "Down: Live check", "the project appears once (in Project), not also in the title");
+  assert.deepEqual(fieldsOf(post), { Project: "notes", Since: stamp(new Date(c.t.getTime()).toISOString()) });
+  assert.equal(wideFieldsOf(post)[0], "live check failing, ticket cap reached\nnote appearing in the DOM not met");
 
   c.t = new Date("2026-12-14T10:05:00.000Z");
   rmSync(file);
   await runOnce(config);
   assert.equal(hub.posts.length, 2, "removing the file posts Back up");
-  assert.equal(hub.posts[1].content, "🟢 **Back up · notes**\nnotes · down for 5 min");
+  assert.equal(embedOf(hub.posts[1]).title, "Back up: Live check");
+  assert.deepEqual(fieldsOf(hub.posts[1]), { Project: "notes", "Down for": "5 min", Since: stamp(new Date("2026-12-14T10:00:00.000Z").toISOString()) });
+});
+
+test("alert files: a key naming no project shows Mac mini, never repeating the key", async () => {
+  const base = root("alerts-files-noproject-");
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  plainApp(home, "notes", { tickets: {} });
+  const alerts = join(home, "alerts");
+  mkdirSync(alerts, { recursive: true });
+  const file = join(alerts, "dryrun-test.txt");
+  const seenFile = join(base, "seen.json");
+  const c = clock("2026-12-14T10:00:00.000Z");
+  const { config } = baseConfig(home, seenFile, c);
+
+  await runOnce(config);
+  writeFileSync(file, "dry run failed\nboom");
+  await runOnce(config);
+  await runOnce(config);
+  assert.equal(hub.posts.length, 1);
+  const post = hub.posts[0];
+  assert.equal(embedOf(post).title, "Down: Dryrun test");
+  assert.deepEqual(fieldsOf(post), { Project: "Mac mini", Since: stamp(new Date(c.t.getTime()).toISOString()) });
 });
 
 test("alert files: a Back up that fails to post is retried on the next pass, not dropped", async () => {
@@ -420,7 +619,8 @@ test("alert files: a Back up that fails to post is retried on the next pass, not
   c.t = new Date("2026-12-14T10:06:00.000Z");
   await runOnce(config);
   assert.equal(hub.posts.length, 2, "the next pass retries it and it arrives once");
-  assert.equal(hub.posts[1].content, "🟢 **Back up · notes**\nnotes · down for 6 min");
+  assert.equal(embedOf(hub.posts[1]).title, "Back up: Live check");
+  assert.equal(fieldsOf(hub.posts[1])["Down for"], "6 min");
 
   await runOnce(config);
   assert.equal(hub.posts.length, 2, "and never a second time");
@@ -483,10 +683,10 @@ test("the first pass takes current reality as a baseline and posts only on later
   rmSync(join(alerts, "app-errors.txt"));
   await runOnce(config);
 
-  const kinds = hub.posts.map((post) => post.content.split(" ")[0]);
-  assert.ok(kinds.includes("⛔"), "the new blocked reason posts");
-  assert.ok(kinds.includes("✅"), "the fresh merge posts");
-  assert.ok(kinds.includes("🟢"), "the vanished baseline alert file posts Back up");
+  const kinds = hub.posts.map((post) => embedOf(post).title.split(":")[0]);
+  assert.ok(kinds.includes("Blocked"), "the new blocked reason posts");
+  assert.ok(kinds.includes("Merged"), "the fresh merge posts");
+  assert.ok(kinds.includes("Back up"), "the vanished baseline alert file posts Back up");
   assert.equal(hub.posts.length, 3);
 });
 
@@ -555,5 +755,7 @@ test("an extra repo is watched for merges and two clones of one remote are asked
   setPrs(gh, [{ number: 4, state: "MERGED", headRefName: "agent/E-1", baseRefName: "main", title: "E-1: Extra ticket", url: "https://github.com/me/extra/pull/4", mergeCommit: { oid: extraSha } }]);
   c.t = new Date(c.t.getTime() + 6 * 60_000);
   await runOnce(config);
-  assert.ok(hub.posts.some((post) => post.content.includes("Extra #4")), "the extra repo's merge is posted");
+  const extraPost = hub.posts.find((post) => fieldsOf(post).Project === "Extra");
+  assert.ok(extraPost, "the extra repo's merge is posted");
+  assert.equal(fieldsOf(extraPost)["Pull request"], "#4");
 });
