@@ -66,6 +66,17 @@ export const READ_ONLY_TOOLS = [
 const SECRET_DIRS = ["~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gh", "~/Library/Keychains"];
 const SECRET_FILES = ["~/.netrc", "~/.claude/.credentials.json"];
 
+const RUN_ENDS_NOTE = [
+  "Your run ends with your last message. A helper, a monitor or a command you left running in the background is stopped the moment your run ends, whether or not it was done.",
+  "Run every helper in the foreground and wait for it to finish inside this run. Never end a turn to wait for a completion notification.",
+].join(" ");
+
+export const NO_COMMIT_MESSAGE = [
+  "Your run ended without a commit.",
+  "Whatever you left in the background was stopped.",
+  "Do what is left yourself, in the foreground, and commit.",
+].join(" ");
+
 const SANDBOX_NOTE = [
   "You are running inside an operating-system sandbox: commands can write only inside this repository and the temp folder,",
   "and can reach only localhost and the npm registry. Headless Chrome cannot start inside it, so do not run a check that opens a browser or a window;",
@@ -133,17 +144,29 @@ function arenaNote(arena, design) {
   ];
 }
 
-function buildPrompt({ ticket, branch, design, report, arena }) {
+function checkRequestNote(check) {
+  if (check === undefined) return [];
+  return [
+    `The orchestrator runs ${check} after you, outside the sandbox, and saves it to .verify-evidence/orchestrator-check.txt, but you do not have to wait until then to see it.`,
+    "While you build, you can ask for that same check to run, as often as you need, up to six times this try: write an empty file at .verify-evidence/check-request (make the folder first if it is not there), or put one flow's name in it, letters, digits and dashes only, to run just that flow, then wait for the matching result.",
+    `The shell line for waiting is: mkdir -p .verify-evidence; N=$(( $(ls .verify-evidence/check-result-*.txt 2>/dev/null | wc -l) + 1 )); : > .verify-evidence/check-request; while [ ! -f ".verify-evidence/check-result-$N.txt" ]; do sleep 2; done; cat ".verify-evidence/check-result-$N.txt"`,
+    "Read that result and any screenshots in .verify-evidence/ before you decide you are done. On a ticket that changes a screen, ask for this check and read its result before you say you are done.",
+  ];
+}
+
+export function buildPrompt({ ticket, branch, design, report, arena, check }) {
   return [
     `/pstack:poteto-mode Implement the ticket in ${ticket}.`,
     "Treat the ticket text as the task definition. Read CLAUDE.md first.",
     "Work only inside this repository.",
     `Branch ${branch} is already checked out: commit there, do not switch branches, do not push.`,
+    RUN_ENDS_NOTE,
     `Design before you build: once you have traced the code, and before changing it, write ${design} (under 40 lines):`,
     "what you found, the shapes you considered, the one you chose and why, the files you expect to touch, the risks.",
     "Subtract before you add: before writing new code, look for what this ticket lets you delete, merge or simplify in the code it touches, so the codebase ends leaner and not only larger, and do that first.",
     `Give ${design} a section headed Removed or simplified that lists it, or says in one line why nothing could go.`,
     ...arenaNote(arena, design),
+    ...checkRequestNote(check),
     `When the work is done write ${report} (under 40 lines): what changed and why, what you removed or simplified, how you proved it, every gate failure and how you resolved it, what you could not verify.`,
     "Commit both notes with the change. Leave the working tree clean. Stop every process you start.",
     "End with one short paragraph naming the playbook you followed.",
@@ -160,11 +183,12 @@ function retryPrompt(feedback) {
   ].join("\n");
 }
 
-function verdictPrompt(ticket, branch, base, check) {
+export function verdictPrompt(ticket, branch, base, check) {
   return [
     "/pstack:poteto-mode You are the independent verifier for a change you did not write.",
     `The change is branch ${branch} compared with ${base} (ticket: ${ticket}); the checkout is already on that branch.`,
     "Give the non-author live verdict that pstack's Shipping playbook requires.",
+    RUN_ENDS_NOTE,
     "Rules: do not edit, commit or revert anything in this repository.",
     "Run sh scripts/gates.sh.",
     check !== undefined
@@ -234,10 +258,15 @@ function continuePrompt(prompt, feedback) {
   ].join("\n");
 }
 
-export function build(config, { ticket, branch, design, report, arena, feedback, session }) {
+export function build(config, { ticket, branch, design, report, arena, feedback, session, continuing }) {
   const first = session === undefined;
+  const prompt = continuing
+    ? NO_COMMIT_MESSAGE
+    : first
+      ? continuePrompt(buildPrompt({ ticket, branch, design, report, arena, check: checkLine(config) }), feedback)
+      : retryPrompt(feedback);
   return claude(config, {
-    prompt: first ? continuePrompt(buildPrompt({ ticket, branch, design, report, arena }), feedback) : retryPrompt(feedback),
+    prompt,
     model: config.builderModel,
     mode: "acceptEdits",
     tools: BUILDER_TOOLS,

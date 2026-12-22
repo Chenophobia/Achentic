@@ -77,10 +77,66 @@ test("a ticket resumed by the orchestrator in the future still counts toward sto
   assert.equal(seen.run.ready, 1, "A-1 resumes far in the future, only A-2 is ready now");
 });
 
-test("a ticket paused at the account's limit shows as paused, not queued, with its continue time", () => {
+test("a ticket paused at the account's limit shows as paused, not queued, with its continue time, while its wait is still ahead", () => {
   const { repo, dir } = app({ "A-1": undefined });
+  const nowMs = Date.parse("2026-01-01T01:00:00.000Z");
   state(dir, { "A-1": { status: "resume", branch: "agent/A-1", reason: "Claude usage limit reached|1700000000", notBefore: "2026-01-01T01:31:00.000Z" } });
-  const [found] = tickets({ repo, dir });
+  const [found] = tickets({ repo, dir }, undefined, nowMs);
   assert.equal(found.status, "paused");
   assert.equal(found.resumesAt, "2026-01-01T01:31:00.000Z");
+});
+
+test("a ticket a limit paused reads queued, not paused, once its wait time has passed, and carries no limit message", () => {
+  const { repo, dir } = app({ "A-1": undefined });
+  const nowMs = Date.parse("2026-01-01T02:00:00.000Z");
+  state(dir, { "A-1": { status: "resume", branch: "agent/A-1", reason: "Claude usage limit reached|1700000000", notBefore: "2026-01-01T01:31:00.000Z" } });
+  const [found] = tickets({ repo, dir }, undefined, nowMs);
+  assert.equal(found.status, "queued");
+  assert.equal(found.reason, undefined, "the past limit message does not carry over once the ticket is back in the queue");
+  assert.equal(found.resumesAt, undefined, "no time that is already past is shown as when it continues");
+});
+
+test("a limit-expired ticket reads queued whether or not a run is currently active", () => {
+  const { repo, dir } = app({ "A-1": undefined, "A-2": undefined });
+  const nowMs = Date.parse("2026-01-01T02:00:00.000Z");
+  state(dir, { "A-1": { status: "resume", branch: "agent/A-1", reason: "Claude usage limit reached|1700000000", notBefore: "2026-01-01T01:31:00.000Z" } });
+  const [idle] = tickets({ repo, dir }, undefined, nowMs);
+  assert.equal(idle.status, "queued");
+
+  mkdirSync(join(dir, "lock"));
+  writeFileSync(join(dir, "lock/pid"), String(process.pid));
+  mkdirSync(join(dir, "worktrees/A-2"), { recursive: true });
+  const [stillQueued] = tickets({ repo, dir }, undefined, nowMs);
+  assert.equal(stillQueued.status, "queued", "A-1 is not the ticket a run holds the place for, so it still reads queued, not paused");
+});
+
+test("a ticket sent back to continue its earlier work reads queued, not paused, and carries that it continues its earlier work", () => {
+  const { repo, dir } = app({ "A-1": undefined });
+  state(dir, { "A-1": { status: "resume", branch: "agent/A-1", reason: "Sent back to the builder on the same branch" } });
+  const [found] = tickets({ repo, dir });
+  assert.equal(found.status, "queued");
+  assert.equal(found.resumesAt, undefined);
+  assert.equal(found.reason, "Sent back to the builder on the same branch");
+});
+
+test("a ticket whose wait time is still ahead reads paused; a reset further off than the retry shows both times", () => {
+  const { repo, dir } = app({ "A-1": undefined });
+  const nowMs = Date.parse("2026-12-19T20:00:00-05:00");
+  const reason = "The builder stopped at the account's limit: You've hit your weekly limit · resets 11:45pm (America/New_York)";
+  const notBefore = new Date(nowMs + 30 * 60_000).toISOString();
+  state(dir, { "A-1": { status: "resume", branch: "agent/A-1", reason, notBefore } });
+  const [found] = tickets({ repo, dir }, undefined, nowMs);
+  assert.equal(found.status, "paused");
+  assert.equal(found.resumesAt, notBefore);
+  assert.equal(found.heldUntil, "2026-12-20T04:46:00.000Z");
+});
+
+test("a ticket whose named reset falls inside the retry window shows one time, not two", () => {
+  const { repo, dir } = app({ "A-1": undefined });
+  const nowMs = Date.parse("2026-12-19T22:26:00Z");
+  const reason = "The builder stopped at the account's limit: You've hit your session limit · resets 1:30am (Europe/Lisbon)";
+  state(dir, { "A-1": { status: "resume", branch: "agent/A-1", reason, notBefore: "2026-12-20T01:31:00.000Z" } });
+  const [found] = tickets({ repo, dir }, undefined, nowMs);
+  assert.equal(found.status, "paused");
+  assert.equal(found.heldUntil, undefined, "the named reset and the retry land at the same minute, so there is only one time to show");
 });

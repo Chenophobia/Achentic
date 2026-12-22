@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { build, judge } from "./agents.mjs";
+import { NO_COMMIT_MESSAGE, build, judge } from "./agents.mjs";
 import { arena } from "./arena.mjs";
 import { checkLine } from "./check.mjs";
 import { applyDecisions, autoMerges, shipOrMerge } from "./decisions.mjs";
@@ -8,7 +8,7 @@ import { document, documented } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
-import { git, pidsSnapshot, portEnv, reapByCwd, run, tail } from "./proc.mjs";
+import { finding, git, pidsSnapshot, portEnv, reapByCwd, run, tail } from "./proc.mjs";
 import { merging, pollDelay, syncMerging } from "./ship.mjs";
 import { addTo, arenaOf, commitTicket, dependsOn, forecastIds, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -42,6 +42,10 @@ function scriptsAt(repo, ref) {
   }
 }
 
+function hasCommit(config) {
+  return git(config.repo, "rev-list", "--count", `${config.base}..HEAD`) !== "0";
+}
+
 function inspect(config, job) {
   const { repo, base } = config;
   const touched = git(repo, "diff", "--name-only", `${base}...HEAD`).split("\n").filter(Boolean);
@@ -49,9 +53,6 @@ function inspect(config, job) {
   if (guarded.length > 0) return block(`Change touches protected files: ${guarded.join(", ")}`);
   if (scriptsAt(repo, base) !== scriptsAt(repo, "HEAD")) {
     return block("Change edits package.json scripts, which the gates run through");
-  }
-  if (git(repo, "rev-list", "--count", `${base}..HEAD`) === "0") {
-    return retry("There is no commit on the branch. Commit the work.");
   }
   const missing = [job.design, job.report].filter((path) => !existsSync(join(repo, path)));
   if (missing.length > 0) return retry(`These notes are missing; write and commit them: ${missing.join(", ")}`);
@@ -64,27 +65,107 @@ function keep(state, job, name, line, outcome) {
   state.saveOutput(`${job.id}-${name}.txt`, `$ ${line}\n${outcome.stdout}${outcome.stderr}\nexit ${outcome.code}\n`);
 }
 
-async function command(config, state, job, label, line) {
+async function runCheckLine(config, line, signal) {
   const [bin, ...args] = line.split(" ");
-  const outcome = await run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: portEnv(config) });
+  return run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: portEnv(config), signal });
+}
+
+async function command(config, state, job, label, line) {
+  const outcome = await runCheckLine(config, line);
   keep(state, job, "gates", line, outcome);
   if (outcome.code === 0 && !outcome.timedOut) return ok();
   const reason = outcome.timedOut ? "timed out" : `exited ${outcome.code}`;
-  return retry(`${label} (${line}) ${reason}:\n${tail(outcome.stdout + outcome.stderr, 60)}`);
+  return retry(`${label} (${line}) ${reason}:\n${finding(outcome.stdout + outcome.stderr)}`);
 }
 
 async function check(config, state, job) {
   const line = checkLine(config);
   if (line === undefined) return ok();
-  const [bin, ...args] = line.split(" ");
-  const outcome = await run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: portEnv(config) });
+  const outcome = await runCheckLine(config, line);
   const output = outcome.stdout + outcome.stderr;
   keep(state, job, "check", line, outcome);
   mkdirSync(join(config.repo, ".verify-evidence"), { recursive: true });
   writeFileSync(join(config.repo, ".verify-evidence/orchestrator-check.txt"), `$ ${line}\n${output}\nexit ${outcome.code}\n`);
   if (outcome.code === 0 && !outcome.timedOut) return ok();
   const reason = outcome.timedOut ? "timed out" : `exited ${outcome.code}`;
-  return retry(`Check (${line}) ${reason}:\n${tail(output, 60)}`);
+  return retry(`Check (${line}) ${reason}:\n${finding(output)}`);
+}
+
+const REQUEST_WORD = /^[A-Za-z0-9-]+$/;
+const REQUEST_LIMIT = 6;
+const REQUEST_POLL_MS = 300;
+
+function evidenceDir(repo) {
+  return join(repo, ".verify-evidence");
+}
+
+function requestFile(repo) {
+  return join(evidenceDir(repo), "check-request");
+}
+
+function resultFile(repo, n) {
+  return join(evidenceDir(repo), `check-result-${n}.txt`);
+}
+
+function clearRequests(repo) {
+  rmSync(requestFile(repo), { force: true });
+  if (!existsSync(evidenceDir(repo))) return;
+  for (const name of readdirSync(evidenceDir(repo))) {
+    if (/^check-result-\d+\.txt$/.test(name)) rmSync(join(evidenceDir(repo), name));
+  }
+}
+
+function requestedLine(base, raw) {
+  const word = raw.trim();
+  if (word === "") return base;
+  if (!REQUEST_WORD.test(word)) return undefined;
+  const parts = base.split(" ");
+  parts[parts.length - 1] = word;
+  return parts.join(" ");
+}
+
+function waitOrAbort(ms, signal) {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      resolve();
+    }, { once: true });
+  });
+}
+
+async function answerRequest(config, state, job, line, n, raw, signal) {
+  mkdirSync(evidenceDir(config.repo), { recursive: true });
+  if (n > REQUEST_LIMIT) {
+    writeFileSync(resultFile(config.repo, n), "The limit of 6 check requests for this try is reached.\nexit 2\n");
+    return "the limit of 6 is reached";
+  }
+  const asked = requestedLine(line, raw);
+  if (asked === undefined) {
+    writeFileSync(resultFile(config.repo, n), "Refused: the request file must be empty, or hold one flow's name in letters, digits and dashes.\nexit 2\n");
+    return "refused, the request did not fit";
+  }
+  const outcome = await runCheckLine(config, asked, signal);
+  keep(state, job, `check-request-${n}`, asked, outcome);
+  const note = signal.aborted ? "Ended because the builder finished before the check finished." : outcome.timedOut ? "Timed out." : undefined;
+  const text = `${note ? `${note}\n` : ""}$ ${asked}\n${outcome.stdout + outcome.stderr}\nexit ${outcome.code}\n`;
+  writeFileSync(resultFile(config.repo, n), text);
+  return `exit ${outcome.code}`;
+}
+
+async function watchRequests(config, state, job, tag, line, signal) {
+  for (let n = 0; !signal.aborted; ) {
+    if (existsSync(requestFile(config.repo))) {
+      n += 1;
+      const raw = readFileSync(requestFile(config.repo), "utf8");
+      rmSync(requestFile(config.repo), { force: true });
+      await notify(config, state, `${tag} · requested check ${n} started`);
+      const said = await answerRequest(config, state, job, line, n, raw, signal);
+      await notify(config, state, `${tag} · requested check ${n} ended (${said})`);
+    }
+    await waitOrAbort(REQUEST_POLL_MS, signal);
+  }
 }
 
 function record(state, id, role, attempt, model, result) {
@@ -145,22 +226,49 @@ async function runChecks(config, state, tag, checks) {
   return step;
 }
 
+async function runBuild(config, state, job, tag, request) {
+  const line = checkLine(config);
+  const controller = new AbortController();
+  if (line !== undefined) clearRequests(config.repo);
+  const watching = line !== undefined ? watchRequests(config, state, job, tag, line, controller.signal) : undefined;
+  try {
+    return await build(config, { ...job, ...request });
+  } finally {
+    controller.abort();
+    if (watching !== undefined) await watching;
+  }
+}
+
 async function attemptOnce(config, state, job, attempt, feedback, session) {
   const tag = `${job.label}: attempt ${attempt}`;
   await notify(config, state, `${tag} · building`);
-  const result = await build(config, { ...job, feedback, session });
+  let result = await runBuild(config, state, job, tag, { feedback, session });
   record(state, job.id, "builder", attempt, config.builderModel, { ...result, cwd: config.tree });
   if (!result.ok && LIMIT.test(result.error)) return { step: pause(`The builder stopped at the account's limit: ${result.error}`), session };
   if (!result.ok) return { step: block(`Builder run failed: ${result.error}`), session };
+  session = result.session ?? session;
+  if (!hasCommit(config)) {
+    await notify(config, state, `${tag} · ended without a commit, continued once`);
+    result = await runBuild(config, state, job, tag, { session, continuing: true });
+    record(state, job.id, "builder-continued", attempt, config.builderModel, { ...result, cwd: config.tree });
+    if (!result.ok && LIMIT.test(result.error)) return { step: pause(`The builder stopped at the account's limit: ${result.error}`), session };
+    if (!result.ok) return { step: block(`Builder run failed: ${result.error}`), session };
+    session = result.session ?? session;
+    if (!hasCommit(config)) {
+      await notify(config, state, `${tag} · no commit after being continued, sent back`);
+      return { step: retry(NO_COMMIT_MESSAGE), session };
+    }
+  }
+  const line = checkLine(config);
   const checks = [
     ["branch checks", () => inspect(config, job)],
     ["gates", () => command(config, state, job, "Gates", config.gates)],
-    ...(checkLine(config) !== undefined ? [["check", () => check(config, state, job)]] : []),
+    ...(line !== undefined ? [["check", () => check(config, state, job)]] : []),
     ...(documented(config) ? [["documentation", () => writeDocs(config, state, job, attempt)]] : []),
     ["verifier", () => verdict(config, state, job, attempt)],
   ];
   const step = await runChecks(config, state, tag, checks);
-  return { step, session: result.session ?? session };
+  return { step, session };
 }
 
 async function reverify(config, state, job, attempt, headAtPause) {
