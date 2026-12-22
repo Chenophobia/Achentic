@@ -10,7 +10,7 @@ import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
 import { git, pidsSnapshot, portEnv, reapByCwd, run, tail } from "./proc.mjs";
 import { merging, pollDelay, syncMerging } from "./ship.mjs";
-import { arenaOf, commitTicket, dependsOn, forecastIds, isJudged, ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
+import { addTo, arenaOf, commitTicket, dependsOn, forecastIds, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
 const PROTECTED = [
   "scripts/gates.sh",
@@ -517,33 +517,79 @@ function summary(refused, outcomes) {
   return ["merged", "merging", "resumed", "review", "paused", "blocked"].filter((word) => count(word) > 0).map((word) => `${count(word)} ${word}`).join(", ");
 }
 
-function inboxFiles(state) {
+function inboxEntries(state) {
   const folder = join(state.dir, "inbox");
   if (!existsSync(folder)) return [];
-  return readdirSync(folder).filter((name) => name.endsWith(".md")).sort();
+  return readdirSync(folder)
+    .filter((name) => name.endsWith(".md"))
+    .sort()
+    .map((name) => ({ name, text: readFileSync(join(folder, name), "utf8") }));
+}
+
+function classified(config, state, entry) {
+  const target = addTo(entry.text);
+  if (target === undefined) return { ...entry, kind: "idea" };
+  const reason = joinReason(config.repo, state.tickets, target);
+  return reason === undefined ? { ...entry, kind: "addition", target } : { ...entry, kind: "idea", target, reason };
+}
+
+function demoteHeadings(text) {
+  return text.replace(/^(#+)(\s)/gm, "$1#$2");
+}
+
+function withoutTitleAndAddTo(text) {
+  return text.replace(/^#\s+.+\n+/, "").replace(/^Add to:[ \t]*\S+.*\n?/im, "").trim();
+}
+
+function addToTicket(repo, target, entry) {
+  const title = titleOf(entry.text, entry.name);
+  const section = `## Added ${today()}: ${title}\n\n${demoteHeadings(withoutTitleAndAddTo(entry.text))}\n`;
+  const path = join("tickets/ready", `${target}.md`);
+  const ticketText = readFileSync(join(repo, path), "utf8");
+  const updated = /\n## Constraints\b/.test(ticketText)
+    ? ticketText.replace(/\n## Constraints\b/, `\n\n${section}\n## Constraints`)
+    : `${ticketText.trimEnd()}\n\n${section}`;
+  writeFileSync(join(repo, path), updated);
+  git(repo, "add", path);
+  git(repo, "commit", "-q", "-m", `${target}: added: ${title}`);
+  return title;
 }
 
 export function inboxIdeas(config, state) {
-  const names = inboxFiles(state);
-  const ids = forecastIds(config.repo, names.length);
-  return names.map((name, index) => ({
-    id: ids[index],
-    title: titleOf(readFileSync(join(state.dir, "inbox", name), "utf8"), name),
-  }));
+  const ideas = inboxEntries(state).map((entry) => classified(config, state, entry)).filter((entry) => entry.kind === "idea");
+  const ids = forecastIds(config.repo, ideas.length);
+  return ideas.map((entry, index) => ({ id: ids[index], title: titleOf(entry.text, entry.name) }));
+}
+
+export function inboxAdditions(config, state) {
+  return inboxEntries(state)
+    .map((entry) => classified(config, state, entry))
+    .filter((entry) => entry.kind === "addition")
+    .map((entry) => ({ id: entry.target, title: titleOf(entry.text, entry.name) }));
 }
 
 async function drainInbox(config, state) {
-  const names = inboxFiles(state);
-  if (names.length === 0) return;
+  const entries = inboxEntries(state).map((entry) => classified(config, state, entry));
+  if (entries.length === 0) return;
   if (git(config.repo, "status", "--porcelain") !== "" || git(config.repo, "branch", "--show-current") !== config.base) return;
-  const ids = forecastIds(config.repo, names.length);
-  for (const [index, name] of names.entries()) {
-    const id = ids[index];
-    const body = readFileSync(join(state.dir, "inbox", name), "utf8").trimEnd();
+  const ideas = entries.filter((entry) => entry.kind === "idea");
+  const ids = forecastIds(config.repo, ideas.length);
+  let next = 0;
+  for (const entry of entries) {
+    if (entry.kind === "addition") {
+      const title = addToTicket(config.repo, entry.target, entry);
+      rmSync(join(state.dir, "inbox", entry.name));
+      await notify(config, state, `added to ${entry.target}`, title);
+      continue;
+    }
+    const id = ids[next++];
+    const body = entry.reason === undefined ? entry.text.trimEnd() : entry.text.replace(/^Add to:[ \t]*\S+.*$/im, `Follows: ${entry.target}`).trimEnd();
     const text = `${body}\n\n## Constraints\n- Do not edit gate or CI configuration.\n- Commit locally on the branch \`agent/${id}\`. Do not push.\n`;
-    commitTicket(config.repo, id, text, `${id}: ${titleOf(body, "ticket")} (from mission control)`);
-    rmSync(join(state.dir, "inbox", name));
-    await notify(config, state, `${id} ${titleOf(body, "")}: queued`, `Project ${basename(config.repo)}, from mission control`);
+    const title = titleOf(body, "ticket");
+    commitTicket(config.repo, id, text, `${id}: ${title} (from mission control)`);
+    rmSync(join(state.dir, "inbox", entry.name));
+    const detail = entry.reason === undefined ? `Project ${basename(config.repo)}, from mission control` : `${entry.target} has ${entry.reason}, so this follows it as its own ticket`;
+    await notify(config, state, `${id} ${title}: queued`, detail);
   }
 }
 

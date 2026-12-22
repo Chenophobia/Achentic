@@ -26,6 +26,10 @@ What one run does:
 
 The app template ships an issue form, `.github/ISSUE_TEMPLATE/agent-ticket.yml`, with the ticket's fields (Goal, Done-check, Proof wanted, Known). Opening an issue with that form adds the label by itself. A plain issue with the label works too.
 
+### How big a ticket is
+
+Would the owner describe both pieces of work as the same result, in one sentence? If yes, they are one ticket, even across several screens — "the app works on iPhone and iPad" is one ticket, every screen included. If no, they are separate tickets that build side by side. Never group by what happens to be waiting, by which files are touched, or by who asked when. See [orchestrator/README.md](../orchestrator/README.md#how-big-a-ticket-is) for the rest of the rule, including how a follow-up joins a ticket that is still open.
+
 ### Why only the owner
 
 On a public repository anyone can open an issue, and an issue form applies its label for them. The text of the issue becomes the builder's task. So the label is not enough: the author must be on the list. Add more people with `--authors login,login` or `ACHENTIC_ISSUE_AUTHORS`.

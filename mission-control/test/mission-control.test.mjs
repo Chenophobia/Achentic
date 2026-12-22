@@ -238,6 +238,22 @@ test("three ideas in the inbox forecast sequential ids in filename order, never 
   assert.deepEqual(ideas[1].waitsFor, ["002-export"]);
 });
 
+test("an inbox file with Add to: a waiting ticket does not list as a new idea, and the ticket it joins carries its title under additions", async () => {
+  writeFileSync(join(root, "home/notes/inbox/9000000000003-addition.md"), "# A small fix\n\nAdd to: 003-search\n");
+  const list = await get("/api/apps/notes/tickets");
+  assert.ok(!list.some((item) => item.title === "A small fix"));
+  const target = list.find((item) => item.id === "003-search");
+  assert.deepEqual(target.additions, ["A small fix"]);
+});
+
+test("an inbox file with Add to: a ticket that already started lists as its own idea instead", async () => {
+  writeFileSync(join(root, "home/notes/inbox/9000000000004-addition.md"), "# Already started\n\nAdd to: 002-export\n");
+  const list = await get("/api/apps/notes/tickets");
+  assert.ok(list.some((item) => item.status === "waiting" && item.title === "Already started"));
+  const blocked = list.find((item) => item.id === "002-export");
+  assert.equal(blocked.additions, undefined);
+});
+
 test("requests from another site, wrong content type or odd paths are refused", async () => {
   const body = { title: "x", goal: "y", doneCheck: "z" };
   assert.equal((await post("/api/apps/notes/tickets", body, { origin: "https://evil.example" })).status, 403);
