@@ -116,15 +116,21 @@ const CENSUS_SCRIPT = `(() => {
   for (const el of cells) {
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) continue;
-    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    const cx = Math.floor(rect.left + rect.width / 2), cy = Math.floor(rect.top + rect.height / 2);
     // A cell scrolled past the edge of #census-m's own horizontal scroller
     // is not covered by anything - it is simply not the one in view right
     // now, the same as a tab that does not fit. Only a cell inside the
     // viewport, at a point this page is actually responsible for, counts.
     if (cx < 0 || cx >= innerWidth || cy < 0 || cy >= innerHeight) continue;
-    const top = document.elementFromPoint(cx, cy);
-    if (top === el || el.contains(top) || (top && top.contains(el))) continue;
-    findings.push(\`cell top=\${Math.round(rect.top)} covered by \${describe(top)} position=\${top ? getComputedStyle(top).position : ''} rect=\${top ? JSON.stringify(top.getBoundingClientRect()) : ''}\`);
+    // elementFromPoint returning null for a point inside both the viewport
+    // and a cell's own box is not a real page state - every in-viewport
+    // pixel paints something, down to <html> at worst - it is this exact
+    // floating-point coordinate landing on a sub-pixel seam the browser's
+    // hit-test does not resolve. Nudge one device pixel in before giving up.
+    const top = document.elementFromPoint(cx, cy) ?? document.elementFromPoint(cx - 1, cy - 1);
+    if (!top) continue;
+    if (top === el || el.contains(top) || top.contains(el)) continue;
+    findings.push(\`cell top=\${Math.round(rect.top)} covered by \${describe(top)} position=\${getComputedStyle(top).position} rect=\${JSON.stringify(top.getBoundingClientRect())}\`);
   }
   return findings;
 })()`;

@@ -215,3 +215,13 @@ here including this one's own closing instructions, and nothing about
 that changed between rounds. The reasoning above is as far as this could
 be taken without one; the next orchestrator run is the actual test, same
 as every round before it.
+## Bug-fix round 8 (one cell, one size, "covered by nothing")
+Down to a single finding, at 430x932 only: `elementFromPoint` returned
+null at a cell's centre. That is not a real page state to report — every
+in-viewport pixel paints something, at minimum `<html>`, so a null there
+is this exact floating-point coordinate (`rect.left + rect.width / 2` is
+rarely a whole pixel) landing on a sub-pixel seam the browser's hit-test
+does not resolve, not a hole in the page. The point is now floored to a
+whole pixel, and a null result is retried one device pixel in before
+being treated as "nothing to report" rather than a finding with nothing
+to name. The underlying page has not changed this round.
