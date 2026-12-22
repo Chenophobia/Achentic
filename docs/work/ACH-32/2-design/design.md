@@ -43,3 +43,14 @@ module.
 inbox file becomes a ticket; the per-file "is this an idea or an addition" test replaces that
 assumption rather than sitting beside it, so no new parallel code path was added for the common
 case. Nothing else in the touched files was dead enough to delete outright.
+
+## Merge with master, 2026-12-22
+
+`master` had moved on with ACH-30, ACH-33 and ACH-34 while this PR waited. `git merge master`
+found one real conflict, in `orchestrator/lib/pipeline.mjs`'s import lines: this branch added
+`addTo`/`joinReason`/`today` from `sensors/lib/tickets.mjs`, master added `pollDelay` from
+`./ship.mjs`. Both halves are used further down the file (`addTo`/`joinReason` by the inbox-join
+code this ticket adds, `pollDelay` by master's pull-request polling), so the only correct
+resolution is the union of both import lists; nothing to choose between. Everything else
+auto-merged cleanly since master's changes (CLAUDE.md, README, alerts, ship) touch code this
+ticket never does. No shape decision needed, so nothing to remove or simplify here.

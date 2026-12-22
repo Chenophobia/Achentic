@@ -66,4 +66,20 @@ one direct run outside the test harness (above); I did not separately verify the
 wording for `Short name:`/`In one sentence:`, since that reader lives in the sibling Discord-alerts
 ticket, not this one.
 
+## Merge with master, 2026-12-22
+
+While the pull request waited, master gained ACH-30, ACH-33 and ACH-34. `git merge master`
+conflicted only in `orchestrator/lib/pipeline.mjs`'s import lines (this branch's `addTo`,
+`joinReason`, `today` from `sensors/lib/tickets.mjs` versus master's `pollDelay` from
+`./ship.mjs`); both halves are read later in the file, so I kept the union of both lines. Every
+other touched file (`CLAUDE.md`, `orchestrator/README.md`, `orchestrator.mjs`, `ship.mjs`,
+`alerts.mjs`, their tests) auto-merged with no marker, since master's changes there don't overlap
+this ticket's code.
+
+Proved with `node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs
+intake/test/*.test.mjs mission-control/test/*.test.mjs` (346 pass, 0 fail) and `sh scripts/gates.sh`
+(exit 0) after resolving, both run again post-merge. No gate failures. Not verified: the merge
+commit's diff against each parent individually beyond `git diff --cached`; I did not re-run the
+orchestrator's own CLI end to end, relying on the test suite as before.
+
 Followed the poteto-mode skill, the Feature playbook.

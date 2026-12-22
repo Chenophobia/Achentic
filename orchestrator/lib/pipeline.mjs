@@ -9,7 +9,7 @@ import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
 import { git, pidsSnapshot, portEnv, reapByCwd, run, tail } from "./proc.mjs";
-import { merging, syncMerging } from "./ship.mjs";
+import { merging, pollDelay, syncMerging } from "./ship.mjs";
 import { addTo, arenaOf, commitTicket, dependsOn, forecastIds, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
 const PROTECTED = [
@@ -337,7 +337,8 @@ async function handle(config, state, id) {
 async function land(config, state, id, result) {
   if (result !== "review" || !autoMerges(config, state.tickets[id])) return result;
   const landed = await shipOrMerge(config, state, id, { by: `the orchestrator (verdict ${state.tickets[id].verdict}, auto-merge on)` });
-  await notify(config, state, `${id}: ${landed.ok ? "merged" : "not merged"}`, landed.text);
+  const title = landed.ok && config.merge === "pr" ? `${id}: ${landed.text}` : `${id}: ${landed.ok ? "merged" : "not merged"}`;
+  await notify(config, state, title, landed.ok && config.merge === "pr" ? "" : landed.text);
   const status = state.tickets[id]?.status;
   if (status === "merging") return "merging";
   if (status === "resume") return "resumed";
@@ -459,6 +460,36 @@ async function landFromTree(config, state, { job, local, result }) {
   }
 }
 
+function watchMerging(config, state) {
+  let stopped = false;
+  let timer;
+  let inFlight = Promise.resolve();
+  const schedule = () => {
+    timer = setTimeout(tick, pollDelay(config, state));
+  };
+  const tick = () => {
+    inFlight = syncMerging(config, state).catch(() => {});
+    inFlight.then(() => {
+      if (!stopped) schedule();
+    });
+  };
+  schedule();
+  return async () => {
+    stopped = true;
+    clearTimeout(timer);
+    await inFlight;
+  };
+}
+
+async function buildRound(config, state, build) {
+  const stopWatch = watchMerging(config, state);
+  try {
+    return await build();
+  } finally {
+    await stopWatch();
+  }
+}
+
 async function handleTogether(config, state, ids) {
   const started = [];
   for (const id of ids) {
@@ -471,7 +502,7 @@ async function handleTogether(config, state, ids) {
     await notify(config, state, `${job.label}: ${before === undefined ? "started" : "continued"}`, `Project ${basename(config.repo)}, branch ${job.branch}, alongside ${ids.length - 1} other(s), ports from ${local.port}`);
     started.push({ job, local });
   }
-  const results = await Promise.all(started.map(({ job, local }) => buildInTree(local, state, job)));
+  const results = await buildRound(config, state, () => Promise.all(started.map(({ job, local }) => buildInTree(local, state, job))));
   const outcomes = [];
   for (const [index, entry] of started.entries()) {
     outcomes.push(await landFromTree(config, state, { ...entry, result: results[index] }));
@@ -580,7 +611,10 @@ export async function runOnce(config, state) {
       return "skipped";
     }
     const room = Math.min(config.parallel ?? 1, config.dailyCap - state.startedToday());
-    if (room <= 1) return await land(config, state, ready[0], await handle(config, state, ready[0]));
+    if (room <= 1) {
+      const result = await buildRound(config, state, () => handle(config, state, ready[0]));
+      return await land(config, state, ready[0], result);
+    }
     return await handleTogether(config, state, ready.slice(0, room));
   } finally {
     state.unlock();
@@ -631,14 +665,15 @@ export async function runAll(config, state, { once = runOnce, sleep = wait } = {
       pauses += 1;
       await waitOut(state, sleep, { reason: "daily cap", tickets: queue(config, state) }, nextDayStart(state.now().getTime()));
     } else if (result === "idle" && merging(state).length > 0) {
-      if (pauses >= (config.maxPauses ?? 0)) {
-        results.push(`${result}, the waits are used up`);
+      const waiting = merging(state);
+      const lastChange = Math.max(...waiting.map((id) => Date.parse(state.tickets[id].updatedAt ?? 0)));
+      const named = waiting.map((id) => `${id} (pull request #${state.tickets[id].pr?.number})`).join(", ");
+      if (state.now().getTime() - lastChange >= (config.prWaitMs ?? 60 * 60_000)) {
+        results.push(`${result}, left waiting without change: ${named}`);
         return results;
       }
       results.push(result);
-      pauses += 1;
-      const waitMs = state.ghDown ? 5 * 60_000 : 30_000;
-      await waitOut(state, sleep, { reason: "pull request", tickets: merging(state) }, state.now().getTime() + waitMs);
+      await waitOut(state, sleep, { reason: "pull request", tickets: waiting }, state.now().getTime() + pollDelay(config, state));
     } else {
       results.push(result);
       if (!result.includes("merged") && !result.includes("merging") && !result.includes("resumed")) return results;

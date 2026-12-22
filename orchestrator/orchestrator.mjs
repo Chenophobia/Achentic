@@ -62,6 +62,7 @@ function configFor(repo) {
     autoMerge: env.ACHENTIC_AUTO_MERGE === "notes" ? "notes" : env.ACHENTIC_AUTO_MERGE === "1",
     pauseMs: number("ACHENTIC_PAUSE_MINUTES", 30) * MINUTE,
     maxPauses: number("ACHENTIC_MAX_PAUSES", 12),
+    prWaitMs: number("ACHENTIC_PR_WAIT_MINUTES", 60) * MINUTE,
     prReview: env.ACHENTIC_PR_REVIEW === "1",
     ghBin: env.ACHENTIC_GH_BIN ?? "gh",
     parallel: Math.floor(number("ACHENTIC_PARALLEL", 1)),
