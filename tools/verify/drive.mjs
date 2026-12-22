@@ -102,9 +102,9 @@ async function runOne(slug, name, width, height, touch) {
       sizes: FLOWS[slug].sizes,
       appUrl,
       log,
-      screenshot: (label) => cdp.screenshot(join(evidenceDir, `${name}-${label}.png`)),
-      mutateHome: async (fn) => {
-        const file = join(home, "learn-japanese", "state.json");
+      screenshot: (label) => cdp.screenshot(join(evidenceDir, `${FLOWS[slug].prefix ?? name}-${label}.png`)),
+      mutateHome: async (fn, appName = "learn-japanese") => {
+        const file = join(home, appName, "state.json");
         const state = JSON.parse(await readFile(file, "utf8"));
         await fn(state);
         await writeFile(file, JSON.stringify(state));
@@ -119,12 +119,16 @@ async function runOne(slug, name, width, height, touch) {
           cwd: join(root, "work/learn-japanese"),
         });
       },
-      setRun: async ({ waiting, appendLog, lock } = {}) => {
-        const dir = join(home, "learn-japanese");
+      setRun: async ({ waiting, appendLog, lock, appName = "learn-japanese" } = {}) => {
+        const dir = join(home, appName);
         if (waiting === null) await rm(join(dir, "waiting.json"), { force: true });
         else if (waiting) await writeFile(join(dir, "waiting.json"), JSON.stringify(waiting));
         if (appendLog !== undefined) await appendFile(join(dir, "orchestrator.log"), `${appendLog}\n`);
-        if (lock !== undefined) await writeFile(join(lockDir, "pid"), String(lock));
+        if (lock !== undefined) {
+          const appLockDir = appName === "learn-japanese" ? lockDir : join(dir, "lock");
+          await mkdir(appLockDir, { recursive: true });
+          await writeFile(join(appLockDir, "pid"), String(lock));
+        }
       },
       appendLiveStep: async (text) => {
         const tree = join(home, "learn-japanese", "worktrees", "LJA-7");
