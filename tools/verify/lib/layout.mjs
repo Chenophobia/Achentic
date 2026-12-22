@@ -63,16 +63,57 @@ const PAGE_SCRIPT = `(() => {
     if (style.overflowWrap === 'anywhere' || style.wordBreak === 'break-all') wordBreakBad.push(el.className || el.tagName);
   }
 
-  const rects = [...document.querySelectorAll("button, a[href], .tab, .pb")].filter(visible).filter(reachable).map((el) => el.getBoundingClientRect());
-  let overlap = false;
-  for (let i = 0; i < rects.length && !overlap; i++) {
-    for (let j = i + 1; j < rects.length; j++) {
-      const a = rects[i], b = rects[j];
-      if (a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) { overlap = true; break; }
+  // A control can end up partly under a scrolling ancestor's own edge (the
+  // last row of a scrolled list, for instance): its layout rect still
+  // reaches past that edge even though nothing of that part is shown. Clip
+  // to every scrolling ancestor's own box before comparing two controls.
+  const shownRect = (el) => {
+    let rect = el.getBoundingClientRect();
+    for (let node = el.parentElement; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (!/(auto|scroll)/.test(style.overflowX) && !/(auto|scroll)/.test(style.overflowY)) continue;
+      const bound = node.getBoundingClientRect();
+      rect = {
+        left: Math.max(rect.left, bound.left),
+        right: Math.min(rect.right, bound.right),
+        top: Math.max(rect.top, bound.top),
+        bottom: Math.min(rect.bottom, bound.bottom),
+      };
+    }
+    return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.right - rect.left, height: rect.bottom - rect.top };
+  };
+  const describe = (el) => {
+    const id = el.id ? \`#\${el.id}\` : '';
+    const cls = el.className ? \`.\${String(el.className).trim().split(/\\s+/).join('.')}\` : '';
+    const words = el.textContent.trim().split(/\\s+/).slice(0, 4).join(' ');
+    return \`\${el.tagName}\${id}\${cls}\${words ? \` "\${words}"\` : ''}\`;
+  };
+  const overlapCandidates = [...document.querySelectorAll("button, a[href], .tab, .pb")].filter(visible).filter(reachable)
+    .map((el) => ({ el, rect: shownRect(el) })).filter(({ rect }) => rect.width > 0 && rect.height > 0);
+  const overlapPairs = [];
+  for (let i = 0; i < overlapCandidates.length; i++) {
+    for (let j = i + 1; j < overlapCandidates.length; j++) {
+      const a = overlapCandidates[i], b = overlapCandidates[j];
+      if (a.rect.left < b.rect.right - 1 && a.rect.right > b.rect.left + 1 && a.rect.top < b.rect.bottom - 1 && a.rect.bottom > b.rect.top + 1) {
+        overlapPairs.push(\`\${describe(a.el)} \${JSON.stringify(a.rect)} overlaps \${describe(b.el)} \${JSON.stringify(b.rect)}\`);
+      }
     }
   }
 
-  return { overflow, sideScroll, tiny, tooSmall, tooSmallRunning, smallFields, cutOff, wordBreakBad, overlap };
+  return { overflow, sideScroll, tiny, tooSmall, tooSmallRunning, smallFields, cutOff, wordBreakBad, overlapPairs };
+})()`;
+
+const CENSUS_SCRIPT = `(() => {
+  scrollTo(0, 0);
+  const cells = [...document.querySelectorAll('#census-m .cell')];
+  return cells.filter((el) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    const cx = Math.min(Math.max(rect.left + rect.width / 2, 0), innerWidth - 1);
+    const cy = Math.min(Math.max(rect.top + rect.height / 2, 0), innerHeight - 1);
+    const top = document.elementFromPoint(cx, cy);
+    return !(top === el || el.contains(top) || (top && top.contains(el)));
+  }).map((el) => \`\${el.className} top=\${Math.round(el.getBoundingClientRect().top)}\`);
 })()`;
 
 function fail(failures, view, what, ok, found) {
@@ -90,7 +131,7 @@ export async function layoutSound(cdp, view) {
     report.overflow.length === 0,
     JSON.stringify(report.overflow),
   );
-  fail(failures, view, "no two controls overlapping", !report.overlap, "two control rectangles intersect");
+  fail(failures, view, "no two controls overlapping", report.overlapPairs.length === 0, report.overlapPairs.slice(0, 10).join("; "));
   fail(failures, view, "every control at least 44 by 44 CSS pixels", report.tiny.length === 0, JSON.stringify(report.tiny));
   fail(failures, view, "no text smaller than 12px", report.tooSmall.length === 0, JSON.stringify(report.tooSmall));
   fail(failures, view, "ticket titles and running text at least 15px", report.tooSmallRunning.length === 0, JSON.stringify(report.tooSmallRunning));
@@ -103,5 +144,12 @@ export async function layoutSound(cdp, view) {
     report.wordBreakBad.length === 0,
     JSON.stringify(report.wordBreakBad),
   );
+  return failures;
+}
+
+export async function censusReachable(cdp, view) {
+  const hidden = await cdp.evalExpr(CENSUS_SCRIPT);
+  const failures = [];
+  fail(failures, view, "every census cell to be the top element at its own centre (not covered by the tabs)", hidden.length === 0, JSON.stringify(hidden));
   return failures;
 }

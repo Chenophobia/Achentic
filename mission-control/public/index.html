@@ -358,7 +358,7 @@ html,body{overflow:auto;height:auto}
 #top .in{flex-wrap:nowrap;padding:0 12px;gap:8px;align-items:center}
 #brand{width:auto}
 #total{padding-right:0;gap:6px}
-#totn{font-size:22px}
+#totn{font-size:22px;line-height:1.3}
 #total span{line-height:1.2}
 #census{display:none}
 #acts{margin-left:auto;padding-left:0;gap:8px}
@@ -366,7 +366,7 @@ html,body{overflow:auto;height:auto}
 #bleg{width:44px;height:44px}
 #census-m{display:flex;overflow-x:auto;align-items:stretch;gap:2px;padding:4px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
 #census-m .cell{min-width:60px;min-height:44px;flex:none;padding:6px 8px 4px}
-#tabs{top:var(--top)}
+#tabs{position:sticky;top:var(--top)}
 #tabs .in{padding:0 12px}
 .tab{height:44px;min-width:44px}
 #banner{position:sticky;top:calc(var(--top) + var(--tabsh))}
@@ -390,7 +390,7 @@ html,body{overflow:auto;height:auto}
 .tl .m{height:auto;min-height:24px}
 .barsg{grid-template-columns:repeat(3,1fr)}
 .tl.bar{height:44px}
-.morebars{min-height:44px;display:flex;align-items:center}
+.morebars{min-height:44px;display:flex;align-items:center;margin-top:6px}
 #empty{position:fixed}
 #detail{position:fixed;inset:0;width:auto;z-index:35}
 #dpin{position:sticky;top:0;margin:-20px -20px 0;padding:calc(20px + env(safe-area-inset-top)) 20px 10px;background:var(--panel);z-index:2;border-bottom:1px solid var(--line)}
@@ -399,7 +399,7 @@ html,body{overflow:auto;height:auto}
 .dacts .btn{height:44px;font-size:14px}
 #status{display:none}
 #ovstatus{display:flex}
-#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));bottom:0;z-index:16;overflow:auto;padding-bottom:calc(var(--pbarh) + 16px + env(safe-area-inset-bottom))}
+#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));bottom:calc(var(--pbarh) + env(safe-area-inset-bottom));z-index:16;overflow:auto;padding-bottom:16px}
 #books table{display:block}
 #books table tbody{display:block}
 #books table tr:not(.r){display:none}
@@ -414,7 +414,7 @@ tr.r td:nth-child(6){order:6}
 tr.r td:nth-child(8){order:7}
 tr.r td:nth-child(7){order:8}
 tr.r td:nth-child(9){display:none}
-#nypanel{position:fixed!important;left:0!important;right:0!important;top:calc(var(--top) + var(--tabsh))!important;bottom:0;z-index:16!important;width:auto;max-width:none;max-height:none;border:0;border-radius:0;padding:12px 12px calc(var(--pbarh) + 16px + env(safe-area-inset-bottom));box-shadow:none;overflow-y:auto}
+#nypanel{position:fixed!important;left:0!important;right:0!important;top:calc(var(--top) + var(--tabsh))!important;bottom:calc(var(--pbarh) + env(safe-area-inset-bottom))!important;z-index:16!important;width:auto;max-width:none;max-height:none;border:0;border-radius:0;padding:12px 12px 16px;box-shadow:none;overflow-y:auto}
 ol.steps li{grid-template-columns:72px 1fr}
 ol.steps .sb,ol.tline li,.ph p,.ph p.q,#overview p,#overview code,.verdict,#books td.tt,.ny .t{font-size:15px}
 ol.steps time,ol.tline time,pre{font-size:12px}
@@ -423,7 +423,7 @@ ol.steps time,ol.tline time,pre{font-size:12px}
 .tm a,td a,#dverd a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 6px}
 .ovname{min-height:44px;display:inline-flex;align-items:center}
 .btn.sm{height:44px}
-.lnk{display:inline-flex;align-items:center;padding:0 10px}
+.lnk{display:inline-flex;align-items:center;padding:0 10px;margin:3px 0}
 #dx{width:44px;height:44px}
 #dh h2,#dh .meta{margin-right:58px}
 .cell{min-height:44px}

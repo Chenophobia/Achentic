@@ -156,3 +156,39 @@ the same kind of mistake, in `tools/verify/lib/layout.mjs`, not the page:
   this check already treats as running text (needs 15px); moved it there.
 These three are checker fixes, not page changes, except the last one's
 font-size, which is real. Nothing here runs a browser to confirm either.
+## Bug-fix round 6 (a person measured exact pixels; "num: 9" was real)
+Round 5's "skip plain `display:inline` elements" was a correct general fix
+but guessed the wrong culprit for "num: 9" — `#totn` is not inline. A
+person measured it directly: `font-size:22px` with the inherited
+`line-height:1` needs a 26px line box in a 22px one. `#totn` now gets
+`line-height:1.3`; the top bar's own height stays 44px either way (driven
+by `#bleg`, taller than either number). Three more, also from a direct
+measurement:
+- **`#census-m` hidden under the tabs, sideways only**: `#tabs` only got
+  `position:sticky` from the pre-existing `@media(max-width:820px)` rule,
+  which stops at 820px; 844x390 and 932x430 are wider than that, so `#tabs`
+  fell back to the base `position:fixed` there, stopped reserving space in
+  normal flow, and `#census-m` (right after it in the DOM) started under
+  `#top` instead of under both bars. `#tabs` now gets `position:sticky`
+  unconditionally inside the phone breakpoint, not only below 820px. Added
+  the requested assertion — every `#census-m .cell` is the top element at
+  its own centre, scrolled to the top, at all six sizes — called from the
+  `wall-all`/`wall-one` views.
+- **Needs you's last control reaching under the bottom bar**: `#nypanel`
+  (and `#books`/`#overview`, the same pattern) stopped at `bottom:0` with
+  `padding-bottom` reserving room for `#pbar` — padding that sits inside
+  the box, not a shorter box, so a control scrolled to the very end could
+  still sit, geometrically, in the same rectangle as `#pbar`, behind it.
+  Their `bottom` is now `calc(var(--pbarh) + env(safe-area-inset-bottom))`
+  instead of `0`, so the box itself — and what `overflow:auto` will ever
+  scroll into view — stops there. The overlap check also now clips every
+  control to its scrolling ancestors' own boxes before comparing rects, as
+  asked, and names both controls (tag, id/class, first words, both
+  rectangles) for up to ten pairs, rather than only announcing that some
+  pair exists.
+- **`.morebars` close enough to `.lnk` to read as crowded**: both grew to
+  44px over earlier rounds without separate margin; `.morebars` now carries
+  `margin-top:6px`, `.lnk` `margin:3px 0`.
+No screenshot is available in this sandbox at any point in this ticket
+(`.verify-evidence/` is gitignored and built outside it); every fix here
+is from the written measurements, not a look of my own.

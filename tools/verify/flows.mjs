@@ -41,7 +41,7 @@
 
 import { sleep, waitFor } from "./lib/cdp.mjs";
 import { FlowFailure, expect, expectThat } from "./lib/expect.mjs";
-import { layoutSound } from "./lib/layout.mjs";
+import { layoutSound, censusReachable } from "./lib/layout.mjs";
 
 async function waitLoaded(cdp) {
   await waitFor(() => cdp.evalExpr("S.loaded === true"), { timeoutMs: 15000, label: "mission control loading its data" });
@@ -1157,11 +1157,15 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
           `${tag} wall-all: expected the top bar, the tabs and the bottom bar together to take at most ${Math.round(budget * 100)}% of the screen's height, found pinned chrome ${pinned}px of ${height}px (${Math.round((pinned / height) * 100)}%)`,
         );
       }
+      const hiddenCensus = await soft(`${tag} wall-all`, () => censusReachable(cdp, `${tag} wall-all`));
+      if (hiddenCensus) failures.push(...hiddenCensus);
     });
 
     await view("wall-one", async () => {
       await cdp.evalExpr('document.querySelector(\'#tabsin .tab[data-app="learn-japanese"]\').click()');
       await waitFor(() => cdp.evalExpr("S.app === 'learn-japanese'"), { timeoutMs: 6000, label: "learn-japanese chosen" });
+      const hiddenCensus = await soft(`${tag} wall-one`, () => censusReachable(cdp, `${tag} wall-one`));
+      if (hiddenCensus) failures.push(...hiddenCensus);
     });
 
     await view("needs-you", () => click(`${tag} needs-you open`, "#pneeds").then(() =>
