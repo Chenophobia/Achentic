@@ -247,3 +247,26 @@ seconds (first timestamp in `loading-1440.log` to the last line of
 `phone.log`), under the seven-minute bound. This number is from that run,
 not one made here, since nothing here can start the browser `drive.mjs`
 needs.
+## Bug-fix round 10 (a person measured the fixed views; two real text sizes)
+With `ticket-decision`/`ticket-merged` now actually rendered (round 9), a
+person measured two font-sizes the phone rules missed, both because a
+base rule was more specific than the override that was supposed to win:
+- **`#dprev` (the preview line, "No live preview is set up…" and the
+  sentence about merging) stayed 11px**: the base rule is
+  `#dprev:not(:empty){font-size:11px}`, one pseudo-class more specific
+  than the phone rule's bare `#dprev`, so it won regardless of source
+  order. The phone list now writes `#dprev:not(:empty)` to match it.
+- **`span.tag` holding a commit hash inside running text stayed 12px**:
+  `.tag` on its own is right for a tag sitting among labels, but inside a
+  sentence (`.ph p`, the Deploy phase's "Merged … as <tag>" and "Waiting
+  for you: merge <tag>" lines; `.verdict`) it has to read at the
+  sentence's own size. Added `.ph p .tag,.verdict .tag{font-size:inherit}`
+  after the phone 12px list.
+Checked once more for the same two mistakes elsewhere, as asked: every
+other selector in the phone rule's 12/15px lists matches its base rule's
+selector exactly (same specificity, phone wins by source order) or is
+already the more specific form (`.ph p.q`, already written that way in
+the 15px running-text list since round 4) — none found more specific in
+the base stylesheet than its phone override. No other small tag-like
+element (`code`, a bare `b`) sits inside a running-text selector; `.tag`
+was the only one. Did not touch `tools/verify/` for this round, as asked.
