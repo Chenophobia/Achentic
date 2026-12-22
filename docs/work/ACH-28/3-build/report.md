@@ -1,5 +1,22 @@
 # ACH-28 report
 
+## Bug fix round: the orchestrator's real-browser check, 21 of 43 flows failing
+Root cause: `tools/verify/flows.mjs` still asserted `document.body.classList.contains('has-detail')`
+in every flow except `merging` (fixed last round) — a class the pop-up rewrite stopped setting,
+since `<dialog>`'s own `.open` is now the source of truth. Every flow that opens a ticket therefore
+waited 6s for a condition that can never become true again, timing out. `merging` passing in the
+same real-browser run (it was the one flow already migrated to `.open`) was the evidence that the
+dialog itself opens correctly and the bug was in the flows, not the page. Fixed by replacing every
+`document.body.classList.contains('has-detail')` with `document.getElementById('detail').open`
+across `flows.mjs`. Two further, related fixes found while reading each call site: the `preview`
+flow still clicked a `[data-more]` toggle before a Needs-you card's Preview link — that toggle no
+longer exists, since Preview is now always visible there, not hidden behind More; and `reloadGuard`
+typed into `#dnote` on LJA-2, a `review`-status ticket, but `#dnote` only renders for a *blocked*
+ticket now — switched it to LJA-5 (blocked) via a new `id` parameter on `openLja2`. Verified with
+`sh scripts/gates.sh` (green) and the full `node --test` suite (421 passed); the browser flows
+themselves still cannot run in this sandbox, so the fix is argued from code and the failing run's
+own evidence (`merging` passing), not re-run here — flagged below.
+
 ## What changed
 - `mission-control/public/index.html`: `#detail` is now a native `<dialog>`, centered, sized
   `min(100vw-48,1120)` by `min(100dvh-48,920)`, pinned head (id/project/status/title/close/one

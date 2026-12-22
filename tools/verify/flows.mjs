@@ -32,8 +32,8 @@
 //   More menu, and in a merged ticket's panel; an <a target="_blank"> to the
 //   page's own /?preview=<app>/<id>).
 //   #chb4 (the Deploy chamber; its cards carry .tg.wait/".m a" for a merging
-//   ticket's badge and pull-request link), [data-act="merge"|"retry"|"reject"]
-//   (the panel's action buttons), tr.r[data-key] (an All tickets row).
+//   ticket's badge and pull-request link), [data-act="retry"] (the pop-up's
+//   or a Needs-you card's Try again button), tr.r[data-key] (an All tickets row).
 //   #pbar .pb (the phone bottom bar's four places; #pwall/#pneeds/#pover/
 //   #pbooks), #census-m (the phone census, same roles as #census but not
 //   pinned), layoutSound (tools/verify/lib/layout.mjs) for the geometry
@@ -277,7 +277,7 @@ async function done({ cdp, width, appUrl, setRemoteName, screenshot }) {
 
   if (width !== 390) {
     await cdp.evalExpr("document.querySelector('#chb5 .tl.bar[data-key]').click()");
-    await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+    await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), {
       timeoutMs: 6000,
       label: "a ticket panel opening from the Done chamber",
     });
@@ -288,7 +288,7 @@ async function done({ cdp, width, appUrl, setRemoteName, screenshot }) {
     expectThat("the heading still pushes nothing out of the chamber with the panel open", !withPanel.overflowsChamber, JSON.stringify(withPanel));
     await screenshot("name-full-detail");
     await cdp.evalExpr("document.getElementById('dx').click()");
-    await waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "the ticket panel closing" });
+    await waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 6000, label: "the ticket panel closing" });
   }
 
   const longName = "A".repeat(40);
@@ -629,20 +629,20 @@ async function ticket({ cdp, screenshot }) {
   });
 
   await cdp.evalExpr("document.querySelector('.tl.card[data-key]').click()");
-  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), {
     timeoutMs: 6000,
     label: "the ticket panel opening from a card",
   });
   const fromCard = await cdp.evalExpr(`(() => ({
-    has: document.body.classList.contains('has-detail'),
+    has: document.getElementById('detail').open,
     display: getComputedStyle(document.getElementById('detail')).display,
   }))()`);
-  expect("a card opens the ticket panel (body has-detail)", true, fromCard.has);
+  expect("a card opens the ticket panel (dialog open)", true, fromCard.has);
   expectThat("the ticket panel is visible", fromCard.display !== "none", `#detail display is ${JSON.stringify(fromCard.display)}`);
   await screenshot("card-detail");
 
   await cdp.evalExpr("document.getElementById('dx').click()");
-  const cardClosed = await waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), {
+  const cardClosed = await waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), {
     timeoutMs: 6000,
     label: "the ticket panel closing after a card",
   });
@@ -653,16 +653,16 @@ async function ticket({ cdp, screenshot }) {
     label: "gold bars rendering",
   });
   await cdp.evalExpr("document.querySelector('.tl.bar[data-key]').click()");
-  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), {
     timeoutMs: 6000,
     label: "the ticket panel opening from a gold bar",
   });
-  const fromBar = await cdp.evalExpr("document.body.classList.contains('has-detail')");
-  expect("a gold bar opens the ticket panel (body has-detail)", true, fromBar);
+  const fromBar = await cdp.evalExpr("document.getElementById('detail').open");
+  expect("a gold bar opens the ticket panel (dialog open)", true, fromBar);
   await screenshot("bar-detail");
 
   await cdp.evalExpr("document.getElementById('dx').click()");
-  const barClosed = await waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), {
+  const barClosed = await waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), {
     timeoutMs: 6000,
     label: "the ticket panel closing after a gold bar",
   });
@@ -670,7 +670,7 @@ async function ticket({ cdp, screenshot }) {
   await screenshot("closed");
 
   await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\').click()');
-  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), {
     timeoutMs: 6000,
     label: "LJA-2's panel opening for the Check and Deploy wording checks",
   });
@@ -726,7 +726,7 @@ async function idea({ cdp, renumberIdea, screenshot }) {
   await screenshot("forecast-label");
 
   await cdp.evalExpr(`document.querySelector('.tl.card[data-key="' + CSS.escape(${JSON.stringify(info.key)}) + '"]').click()`);
-  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), {
     timeoutMs: 6000,
     label: "the idea's panel opening",
   });
@@ -742,12 +742,12 @@ async function idea({ cdp, renumberIdea, screenshot }) {
   });
   const after = await cdp.evalExpr(`(() => ({
     sel: S.sel,
-    hasDetail: document.body.classList.contains('has-detail'),
+    hasDetail: document.getElementById('detail').open,
     heading: document.querySelector('#dhead b')?.textContent ?? null,
     cardPresent: !!document.querySelector('.tl.card[data-key="' + CSS.escape(${JSON.stringify(info.app)} + '/' + ${JSON.stringify(realId)}) + '"]'),
   }))()`);
   expect("the panel stays open, now keyed on the numbered ticket", `${info.app}/${realId}`, after.sel);
-  expect("the panel is still showing (has-detail)", true, after.hasDetail);
+  expect("the panel is still showing (dialog open)", true, after.hasDetail);
   expect("the open panel's heading after numbering", realId, after.heading);
   expect("a card exists under the numbered ticket's key", true, after.cardPresent);
   await screenshot("renumbered");
@@ -769,7 +769,7 @@ async function liveLog({ cdp, width, setRun, appendLiveStep, screenshot }) {
   });
 
   await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-7"]\').click()');
-  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), {
     timeoutMs: 6000,
     label: "LJA-7's panel opening",
   });
@@ -838,7 +838,7 @@ async function liveLog({ cdp, width, setRun, appendLiveStep, screenshot }) {
     label: "LJA-2's card rendering (a finished, non-building ticket)",
   });
   await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\').click()');
-  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-2's panel opening" });
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "LJA-2's panel opening" });
   const notBuilding = await cdp.evalExpr("document.getElementById('dlive') === null");
   expect("a finished ticket's panel has no Live section at all", true, notBuilding);
 
@@ -878,11 +878,11 @@ async function liveLog({ cdp, width, setRun, appendLiveStep, screenshot }) {
   await screenshot("overview-activity");
 
   await cdp.evalExpr(`[...document.querySelectorAll('.ovact')].find((el) => el.textContent.includes('LJA-7')).querySelector('[data-open]').click()`);
-  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail') && !document.body.classList.contains('overview')"), {
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open && !document.body.classList.contains('overview')"), {
     timeoutMs: 6000,
     label: "clicking an Activity row opening that ticket's panel",
   });
-  // has-detail flips synchronously in openDetail(); #dlive only appears once
+  // the dialog opens synchronously in openDetail(); #dlive only appears once
   // loadDetail()'s async fetch resolves and renders the loaded ticket, so this
   // needs its own wait rather than a single check right after the class flips.
   const landed = await waitFor(() => cdp.evalExpr("S.sel === 'learn-japanese/LJA-7' && document.getElementById('dlive') !== null"), {
@@ -937,18 +937,13 @@ async function preview({ cdp, setupPreview, listTargets, closeTarget, screenshot
   expect("the blocked-with-commits ticket's tile shows a Preview link", true, tiles.blocked);
   await screenshot("tile-links");
 
-  // The Needs-you card keeps Preview in its More menu, so expand that first.
+  // The Needs-you card shows Preview directly now, with no hidden More menu.
   await openNeeds(cdp);
-  await waitFor(() => cdp.evalExpr('!!document.querySelector(\'#nyl .ny[data-key="learn-japanese/LJA-2"] [data-more]\')'), {
+  const needsLink = await waitFor(() => cdp.evalExpr('!!document.querySelector(\'#nyl .ny[data-key="learn-japanese/LJA-2"] [data-preview]\')'), {
     timeoutMs: 4000,
-    label: "LJA-2's Needs-you card and its More button rendering",
+    label: "the Preview link appearing in LJA-2's Needs-you card",
   });
-  await cdp.evalExpr('document.querySelector(\'#nyl .ny[data-key="learn-japanese/LJA-2"] [data-more]\').click()');
-  const needsLink = await waitFor(() => cdp.evalExpr('!!document.querySelector(\'#nyl .ny[data-key="learn-japanese/LJA-2"] .mm [data-preview]\')'), {
-    timeoutMs: 4000,
-    label: "the Preview link appearing in LJA-2's Needs-you More menu",
-  });
-  expect("the ready-to-merge ticket's Needs-you card offers a Preview link under More", true, needsLink);
+  expect("the ready-to-merge ticket's Needs-you card offers a Preview link", true, needsLink);
   await screenshot("needs-card-link");
   await cdp.evalExpr("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
   await assertNeedsClosed(cdp, "before clicking the tile's Preview link");
@@ -957,14 +952,14 @@ async function preview({ cdp, setupPreview, listTargets, closeTarget, screenshot
   // page it was clicked from untouched. The anchor is target="_blank", so under
   // CDP the click creates a new page target rather than navigating the current
   // one; find it by diffing the target list rather than watching this page.
-  const before = await cdp.evalExpr("(() => ({ sel: S.sel, hasDetail: document.body.classList.contains('has-detail') }))()");
+  const before = await cdp.evalExpr("(() => ({ sel: S.sel, hasDetail: document.getElementById('detail').open }))()");
   const beforeIds = new Set((await listTargets()).filter((target) => target.type === "page").map((target) => target.id));
   await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"] [data-preview]\').click()');
   const opened = await waitFor(
     async () => (await listTargets()).find((target) => target.type === "page" && !beforeIds.has(target.id) && /preview/i.test(target.url || "")),
     { timeoutMs: 8000, label: "the Preview link opening a new tab pointed at the preview" },
   );
-  const after = await cdp.evalExpr("(() => ({ sel: S.sel, hasDetail: document.body.classList.contains('has-detail') }))()");
+  const after = await cdp.evalExpr("(() => ({ sel: S.sel, hasDetail: document.getElementById('detail').open }))()");
   expect("the page the Preview link was clicked from did not open a ticket panel", false, after.hasDetail);
   expect("the page the Preview link was clicked from did not change its selection", before.sel, after.sel);
   await screenshot("clicked");
@@ -975,16 +970,16 @@ async function preview({ cdp, setupPreview, listTargets, closeTarget, screenshot
   await closeTarget(opened.id);
 }
 
-async function openLja2({ cdp }) {
+async function openLja2({ cdp }, id = "LJA-2") {
   await waitLoaded(cdp);
   await cdp.evalExpr('document.querySelector(\'#tabsin .tab[data-app="learn-japanese"]\').click()');
   await waitFor(() => cdp.evalExpr("S.app === 'learn-japanese'"), { timeoutMs: 6000, label: "choosing the learn-japanese tab" });
-  await waitFor(() => cdp.evalExpr('!!document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\')'), {
+  await waitFor(() => cdp.evalExpr(`!!document.querySelector('.tl.card[data-key="learn-japanese/${id}"]')`), {
     timeoutMs: 8000,
-    label: "LJA-2's card rendering",
+    label: `${id}'s card rendering`,
   });
-  await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\').click()');
-  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+  await cdp.evalExpr(`document.querySelector('.tl.card[data-key="learn-japanese/${id}"]').click()`);
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), {
     timeoutMs: 6000,
     label: "the ticket panel opening",
   });
@@ -1011,7 +1006,7 @@ async function reload({ cdp, setBuild, screenshot }) {
   await setBuild("verify-reload-build");
   await waitForBuild(cdp, "verify-reload-build", 16000, "the page reloading onto the new build within about two polls");
 
-  const after = await cdp.evalExpr("({ app: S.app, sel: S.sel, hash: location.hash, hasDetail: document.body.classList.contains('has-detail') })");
+  const after = await cdp.evalExpr("({ app: S.app, sel: S.sel, hash: location.hash, hasDetail: document.getElementById('detail').open })");
   expect("the same project is chosen after the reload", before.app, after.app);
   expect("the same ticket panel is open after the reload", before.sel, after.sel);
   expect("the address keeps the project hash after the reload", before.hash, after.hash);
@@ -1023,7 +1018,7 @@ async function reload({ cdp, setBuild, screenshot }) {
 }
 
 async function reloadGuard({ cdp, setBuild, screenshot }) {
-  await openLja2({ cdp });
+  await openLja2({ cdp }, "LJA-5");
   await cdp.evalExpr(
     "(() => { const n = document.getElementById('dnote'); n.value = 'not sent yet'; n.dispatchEvent(new Event('input', { bubbles: true })); })()",
   );
@@ -1045,7 +1040,7 @@ async function reloadGuard({ cdp, setBuild, screenshot }) {
 
   await sleep(11000);
   const stillThere = await cdp.evalExpr(
-    "({ app: S.app, sel: S.sel, hasDetail: document.body.classList.contains('has-detail'), noteValue: document.getElementById('dnote').value })",
+    "({ app: S.app, sel: S.sel, hasDetail: document.getElementById('detail').open, noteValue: document.getElementById('dnote').value })",
   );
   expect("the project stays the same while the note field holds unsent text", before.app, stillThere.app);
   expect("the ticket panel stays open while the note field holds unsent text", before.sel, stillThere.sel);
@@ -1058,7 +1053,7 @@ async function reloadGuard({ cdp, setBuild, screenshot }) {
   await waitForBuild(cdp, "verify-guard-build", 12000, "the page reloading once the note is cleared");
 
   const after = await cdp.evalExpr(
-    "({ app: S.app, sel: S.sel, hasDetail: document.body.classList.contains('has-detail'), barOn: document.getElementById('updatebar').classList.contains('on') })",
+    "({ app: S.app, sel: S.sel, hasDetail: document.getElementById('detail').open, barOn: document.getElementById('updatebar').classList.contains('on') })",
   );
   expect("the same project after the deferred reload", before.app, after.app);
   expect("the same ticket panel after the deferred reload", before.sel, after.sel);
@@ -1183,32 +1178,32 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
 
     await view("ticket-live", async () => {
       await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-7"]\').click()');
-      await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-7's panel opening" });
+      await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "LJA-7's panel opening" });
       await waitFor(() => cdp.evalExpr("document.querySelectorAll('#dlive .steps li').length >= 1"), { timeoutMs: 8000, label: "LJA-7's Live section filling" });
     });
     await click(`${tag} ticket-live close`, "#dx");
-    await soft(`${tag} ticket-live close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-7's panel closing" }));
+    await soft(`${tag} ticket-live close`, () => waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 6000, label: "LJA-7's panel closing" }));
 
     await view("ticket-decision", async () => {
       await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-5"]\').click()');
-      await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-5's panel opening" });
-      // has-detail flips synchronously in openDetail(), before loadDetail()'s
+      await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "LJA-5's panel opening" });
+      // the dialog opens synchronously in openDetail(), before loadDetail()'s
       // async fetch resolves and renderDetail() draws the real panel; until
       // then #db still shows "Loading…" (index.html's own d === null branch),
       // the same race liveLog's own comment already names for #dlive.
       await waitFor(() => cdp.evalExpr("S.detail && S.detail.key === S.sel"), { timeoutMs: 8000, label: "LJA-5's panel finishing its load" });
     });
     await click(`${tag} ticket-decision close`, "#dx");
-    await soft(`${tag} ticket-decision close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "LJA-5's panel closing" }));
+    await soft(`${tag} ticket-decision close`, () => waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 6000, label: "LJA-5's panel closing" }));
 
     await view("ticket-merged", async () => {
       await waitFor(() => cdp.evalExpr("document.querySelectorAll('.tl.bar[data-key]').length >= 1"), { timeoutMs: 6000, label: "a merged ticket's gold bar rendering" });
       await cdp.evalExpr("document.querySelector('.tl.bar[data-key]').click()");
-      await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "the merged ticket's panel opening" });
+      await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "the merged ticket's panel opening" });
       await waitFor(() => cdp.evalExpr("S.detail && S.detail.key === S.sel"), { timeoutMs: 8000, label: "the merged ticket's panel finishing its load" });
     });
     await click(`${tag} ticket-merged close`, "#dx");
-    await soft(`${tag} ticket-merged close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), { timeoutMs: 6000, label: "the merged ticket's panel closing" }));
+    await soft(`${tag} ticket-merged close`, () => waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 6000, label: "the merged ticket's panel closing" }));
   }
 
   if (failures.length > 0) {
