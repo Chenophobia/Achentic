@@ -34,6 +34,41 @@ export async function waitFor(fn, { timeoutMs = 5000, intervalMs = 100, label = 
   throw new Error(`${label} not met within ${timeoutMs}ms (last value: ${JSON.stringify(last)})`);
 }
 
+// Walks a value coming out of the page, before Chrome's returnByValue flattens it to
+// JSON, and refuses an element, a rectangle, a Map, a Set or a computed style at any
+// depth inside it — each of those serializes to `{}` with returnByValue, which made a
+// comparison against it silently and permanently false. Kept word-for-word identical
+// in examples/tiny-notes and examples/tiny-notes-ts, which is where a new app's check
+// is copied from; mission-control/test/verify-guard.test.mjs fails if a copy drifts.
+const GUARD_SOURCE = `
+function __acGuard(value, path) {
+  if (value === null || typeof value !== "object") return;
+  if (typeof Element !== "undefined" && value instanceof Element) {
+    throw new Error(path + " is an element - return its numbers, for example getBoundingClientRect().toJSON(), instead");
+  }
+  if (typeof DOMRectReadOnly !== "undefined" && value instanceof DOMRectReadOnly) {
+    throw new Error(path + " is a rectangle - return its numbers, or its toJSON(), instead");
+  }
+  if (value instanceof Map) {
+    throw new Error(path + " is a Map - return [...value] or Object.fromEntries(value) instead");
+  }
+  if (value instanceof Set) {
+    throw new Error(path + " is a Set - return [...value] instead");
+  }
+  if (typeof CSSStyleDeclaration !== "undefined" && value instanceof CSSStyleDeclaration) {
+    throw new Error(path + " is a computed style - return its own properties as numbers or text instead");
+  }
+  if (Array.isArray(value)) {
+    value.forEach(function (item, index) { __acGuard(item, path + "[" + index + "]"); });
+    return;
+  }
+  var proto = Object.getPrototypeOf(value);
+  if (proto === Object.prototype || proto === null) {
+    Object.keys(value).forEach(function (key) { __acGuard(value[key], path + "." + key); });
+  }
+}
+`;
+
 export class CdpSession {
   constructor(webSocketDebuggerUrl) {
     this.wsUrl = webSocketDebuggerUrl;
@@ -101,8 +136,9 @@ export class CdpSession {
   // value and dispatch events, click a button) and for reading back DOM/storage
   // state — never for calling a test-only setter the app doesn't expose to users.
   async evalExpr(expression) {
+    const guarded = `(async () => { ${GUARD_SOURCE} const __acValue = await (${expression}); __acGuard(__acValue, "the returned value"); return __acValue; })()`;
     const result = await this.send("Runtime.evaluate", {
-      expression,
+      expression: guarded,
       returnByValue: true,
       awaitPromise: true,
     });

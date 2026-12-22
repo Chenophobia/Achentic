@@ -31,7 +31,7 @@ The output is kept with the ticket as `docs/work/<ID>/4-test/check.txt` and writ
 
 ### A web app
 
-Click through the running app in a headless browser and assert on what the page shows. The existing worked example is [`examples/tiny-notes/tools/verify/drive.mjs`](../examples/tiny-notes/tools/verify/drive.mjs): it starts the app, opens it over the DevTools protocol in a muted headless Chrome, drives real clicks and keypresses, reads the DOM back, and exits non-zero when a flow does not hold. A project that keeps a file at `tools/verify/drive.mjs` needs no setting at all — it is found by the third rule above.
+Click through the running app in a headless browser and assert on what the page shows. The existing worked example is [`examples/tiny-notes/tools/verify/drive.mjs`](../examples/tiny-notes/tools/verify/drive.mjs): it starts the app, opens it over the DevTools protocol in a muted headless Chrome, drives real clicks and keypresses, reads the DOM back, and exits non-zero when a flow does not hold. A project that keeps a file at `tools/verify/drive.mjs` needs no setting at all — it is found by the third rule above. A check measures inside the page and returns numbers, text, booleans or plain lists and objects of those; the page helper (`tools/verify/lib/cdp.mjs`) refuses the page's own objects — an element, a rectangle, a Map, a Set, a computed style — at any depth, rather than let them arrive silently empty.
 
 ### A command-line tool
 
