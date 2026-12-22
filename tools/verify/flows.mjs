@@ -556,12 +556,12 @@ async function merging({ cdp, screenshot }) {
   await cdp.evalExpr("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
   await assertNeedsClosed(cdp, "after checking Needs you");
 
-  // done-check 3: the panel shows the same line and link, disables Merge and
-  // Send back with a reason, and leaves Reject enabled.
+  // done-check 3: the pop-up shows the same line and link, and no button at
+  // all, since only GitHub decides a merging ticket's fate.
   await cdp.evalExpr(`document.querySelector('.tl.card[data-key="${MERGING_KEY}"]').click()`);
-  await waitFor(() => cdp.evalExpr("document.body.classList.contains('has-detail')"), {
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open === true"), {
     timeoutMs: 6000,
-    label: "the merging ticket's panel opening",
+    label: "the merging ticket's pop-up opening",
   });
   await waitFor(() => cdp.evalExpr("(document.getElementById('dverd')?.textContent || '').includes('waiting for')"), {
     timeoutMs: 6000,
@@ -569,33 +569,18 @@ async function merging({ cdp, screenshot }) {
   });
   const panel = await cdp.evalExpr(`(() => {
     const verdLink = document.querySelector('#dverd a');
-    const merge = document.querySelector('[data-act="merge"]');
-    const retry = document.querySelector('[data-act="retry"]');
-    const reject = document.querySelector('[data-act="reject"]');
-    const btns = [...document.querySelectorAll('#dacts .btn')].map((b) => b.getBoundingClientRect());
-    const overlap = btns.some((r, i) => i > 0 && r.left < btns[i - 1].right - 1 && r.top < btns[i - 1].bottom - 1 && r.bottom > btns[i - 1].top + 1);
     return {
       verdText: (document.getElementById('dverd').textContent || '').trim(),
       verdLinkHref: verdLink?.getAttribute('href') || null,
       verdLinkTarget: verdLink?.getAttribute('target') || null,
-      mergeDisabled: merge.disabled,
-      mergeTitle: merge.getAttribute('title') || '',
-      retryDisabled: retry.disabled,
-      retryTitle: retry.getAttribute('title') || '',
-      rejectDisabled: reject.disabled,
-      buttonsOverlap: overlap,
+      actsEmpty: (document.getElementById('dacts').textContent || '').trim() === '',
       storyText: document.getElementById('db').innerText,
     };
   })()`);
   expect("the panel's verdict line reads the pull request line", "Pull request #42 · waiting for GitHub's checks", panel.verdText);
   expect("the panel's pull request link points at the pull request", MERGING_PR_URL, panel.verdLinkHref);
   expect("the panel's pull request link opens in a new tab", "_blank", panel.verdLinkTarget);
-  expect("Merge is disabled", true, panel.mergeDisabled);
-  expect("Merge says why", "GitHub merges it when its checks pass", panel.mergeTitle);
-  expect("Send back is disabled", true, panel.retryDisabled);
-  expect("Send back says why", "GitHub merges it when its checks pass", panel.retryTitle);
-  expect("Reject stays enabled", false, panel.rejectDisabled);
-  expectThat("the panel's action buttons do not overlap", !panel.buttonsOverlap, "two action buttons' rects intersect");
+  expect("no action button for a ticket only GitHub can decide", true, panel.actsEmpty);
 
   // done-check 5: the merging sentence says the ticket gets its own pull
   // request, and no longer says merging happens on this machine only.
@@ -612,7 +597,7 @@ async function merging({ cdp, screenshot }) {
   await screenshot("panel");
 
   await cdp.evalExpr("document.getElementById('dx').click()");
-  await waitFor(() => cdp.evalExpr("!document.body.classList.contains('has-detail')"), {
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open === false"), {
     timeoutMs: 6000,
     label: "the merging ticket's panel closing",
   });

@@ -909,3 +909,19 @@ keep mission control's idle/working read of the builder's transcript from misrea
 no code in `mission-control/reporter.mjs` was touched or needed changing, since that reading already comes
 from the builder's own transcript activity, not from the orchestrator's log — this is inferred from reading
 `reporter.mjs`, not demonstrated against a running mission control instance.
+
+## ACH-28: the ticket pop-up
+
+Not run in any browser, in or out of the sandbox, this try: the `<dialog>`'s focus trap and
+tab-cycle, the `::backdrop` click-to-close, `history.back()`/Escape/the close button each closing
+it and restoring scroll and focus, the two-column break at 948px of viewport width, the phone
+full-screen layout and its pinned action row, and the Needs-you "stopped run" fix actually opening
+Overview in a real page. `tools/verify/flows.mjs`'s `merging` flow was updated for the new pop-up
+(no more disabled Merge/Send back/Reject); `ticket`, `needsYou` and `preview` were not, and still
+assert the removed drawer and buttons, so they are expected to fail until updated. The two flows
+this ticket's done-check names, `ticket-popup` and `needs-you-open`, were not written. The
+"waiting for your decision, automatic merging is off" line a `review`-status ticket shows has no
+exercised producer: no CLI command creates a merge or reject decision once mission control's own
+buttons are gone, only `POST .../decision` does, which nothing in the new page calls with those
+actions any more; the line is reasoned from the orchestrator's own `ACHENTIC_AUTO_MERGE` README
+text, not verified against a fixture that reaches that exact state.

@@ -31,6 +31,8 @@ Depends on: <ids of tickets that must be merged first, or delete this line>
 
 Add to: <id of a waiting ticket this is a follow-up for, or delete this line>
 
+Preview: <the path this ticket's change is seen at, for example /talk or #/overview, or delete this line>
+
 Short name: <two to four words, as the owner would say it, read by the Discord alerts>
 
 In one sentence: <what the owner can do now, in plain words, read by the Discord alerts>

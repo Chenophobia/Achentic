@@ -36,7 +36,6 @@ test("a changed hash reloads at once when nothing holds it back", () => {
   sandbox.applyBuild(build("bbb"));
   assert.equal(reloads.length, 1);
   assert.equal(S.staleBuild.hash, "bbb");
-  assert.equal(JSON.parse(sandbox.sessionStorage.getItem("mcReopen")).app, S.app);
 });
 
 test("a note field holding unsent text shows the bar and blocks the reload until it is cleared", () => {
@@ -50,27 +49,6 @@ test("a note field holding unsent text shows the bar and blocks the reload until
   dnote().value = "";
   sandbox.applyBuild(S.staleBuild);
   assert.equal(reloads.length, 1, "clearing the note lets the already-seen new build through");
-});
-
-test("a confirmation in progress blocks the reload the same way, and it is retried once the confirmation closes", () => {
-  const { sandbox, S, reloads, bar } = loadPage();
-  sandbox.applyBuild(build("aaa"));
-  S.confirming = true;
-  sandbox.applyBuild(build("bbb"));
-  assert.equal(reloads.length, 0);
-  assert.equal(bar().classList.contains("on"), true);
-
-  let sawConfirming;
-  sandbox.window.confirm = () => {
-    sawConfirming = S.confirming;
-    return true;
-  };
-  S.confirming = false;
-  const ok = sandbox.confirmGuarded("Sure?");
-  assert.equal(ok, true);
-  assert.equal(sawConfirming, true, "the flag is set while window.confirm is actually open");
-  assert.equal(S.confirming, false, "the flag clears once confirm returns");
-  assert.equal(reloads.length, 1, "the pending build is retried as soon as the confirmation closes");
 });
 
 test("the reload never fires more than once a minute, even if the note is clear", () => {

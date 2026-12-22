@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { addTo, forecastIds, joinReason, nextId } from "../lib/tickets.mjs";
+import { addTo, forecastIds, joinReason, nextId, previewPath } from "../lib/tickets.mjs";
 
 function put(repo, path, text) {
   mkdirSync(join(repo, dirname(path)), { recursive: true });
@@ -44,6 +44,12 @@ test("addTo reads a join target like Depends on, and ignores a line that names n
   assert.equal(addTo("# Fix\n\nadd to:  ACH-7.\n"), "ACH-7");
   assert.equal(addTo("# Fix\n\nAdd to: <id of a waiting ticket>\n"), undefined);
   assert.equal(addTo("# Fix\n\nNo such line here.\n"), undefined);
+});
+
+test("previewPath reads the Preview line, like Depends on, and ignores a ticket with none", () => {
+  assert.equal(previewPath("# Fix\n\nPreview: /talk\n"), "/talk");
+  assert.equal(previewPath("# Fix\n\npreview:  #/overview.\n"), "#/overview");
+  assert.equal(previewPath("# Fix\n\nNo such line here.\n"), undefined);
 });
 
 test("joinReason says why a ticket cannot be joined, and nothing when it can", () => {

@@ -147,10 +147,6 @@ Set it up once per project in `~/.achentic/<app>/preview.json`:
 
 Output goes to `~/.achentic/<app>/preview.log`, shown on the page while the preview starts.
 
-## The retry endpoint
-
-`POST /api/apps/<app>/tickets/<ID>/retry` still does what `orchestrator.mjs retry` does, refused while the orchestrator is working on that project. The page uses "Send back" instead.
-
 ## Reaching it from anywhere, safely
 
 Whoever can open this page can read your tickets and agent reports, and can queue work that spends your quota and becomes an agent's task. So:

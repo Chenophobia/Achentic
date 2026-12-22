@@ -181,6 +181,10 @@ test("a ticket waiting in its own pull request needs no decision, can still be r
   rmSync(join(dir, "decisions"), { recursive: true });
 });
 
+test("the retry endpoint is gone; the page uses the decision endpoint instead", async () => {
+  assert.equal((await post("held", "/tickets/NOT-5/retry", {})).status, 404);
+});
+
 test("a decision is still carried out when the calling process has its own ACHENTIC_BASE and ACHENTIC_GATES set for a different project", async () => {
   process.env.ACHENTIC_BASE = "master";
   process.env.ACHENTIC_GATES = "exit 1";

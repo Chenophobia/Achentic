@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -69,14 +69,6 @@ function childEnv(config) {
   return env;
 }
 
-function retry(config, app, id) {
-  return new Promise((resolve) => {
-    execFile(process.execPath, orchestrator(config, app, "retry", id), { env: childEnv(config) }, (error, stdout, stderr) => {
-      resolve(error ? { ok: false, message: (stderr || error.message).trim() } : { ok: true, message: stdout.trim() });
-    });
-  });
-}
-
 function orchestrator(config, app, ...args) {
   return [join(here, "../orchestrator/orchestrator.mjs"), ...args, "--repo", app.repo];
 }
@@ -113,11 +105,6 @@ async function post(config, req, res, app, parts) {
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "decision") return decide(config, res, app, parts[1], input);
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "preview") return preview(res, app, parts[1]);
   if (parts.length === 2 && parts[0] === "preview" && parts[1] === "stop") return send(res, 200, { stopped: stopPreview(app) });
-  if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "retry") {
-    if (existsSync(join(app.dir, "lock"))) return send(res, 409, { error: "The orchestrator is working on this project. Try again when it has finished." });
-    const result = await retry(config, app, parts[1]);
-    return send(res, result.ok ? 200 : 400, result.ok ? { message: result.message } : { error: result.message });
-  }
   return send(res, 404, { error: "No such action." });
 }
 
