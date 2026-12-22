@@ -511,6 +511,9 @@ const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-di
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '');
 const when = (iso) => (iso ? `${day(iso)} ${clock(iso)}` : '');
 const waitPhrase = (run) => (run.reason === 'daily cap' ? `Daily cap reached, goes on at ${clock(run.until)}` : `Paused until ${clock(run.until)}, ${run.reason}`);
+const pausedText = (t) => (t.heldUntil ? `Held until ${clock(t.heldUntil)}, tries again ${clock(t.resumesAt)}` : `Continues ${clock(t.resumesAt)}`);
+const lowerFirst = (text) => text.charAt(0).toLowerCase() + text.slice(1);
+const queuedText = (t) => (t.reason ? 'Continues its earlier work' : 'Waiting for a free place');
 function totsHtml(wf) {
   const waiting = shownApps().filter((app) => app.run?.state === 'waiting');
   if (waiting.length) {
@@ -765,8 +768,8 @@ function crewMarks(t) {
 }
 function metaOf(t) {
   if (t.status === 'waiting') return t.waitsFor?.length ? `Waiting for ${t.waitsFor.join(', ')}` : 'Idea, not yet a ticket';
-  if (t.status === 'queued') return t.waitsFor?.length ? `Waiting for ${t.waitsFor.join(', ')}` : 'Queued';
-  if (t.status === 'paused') return `Continues ${clock(t.resumesAt)}`;
+  if (t.status === 'queued') return t.waitsFor?.length ? `Waiting for ${t.waitsFor.join(', ')}` : queuedText(t);
+  if (t.status === 'paused') return pausedText(t);
   const cost = t.cost > 0 ? usd(t.cost) : '';
   const started = t.status === 'building' ? nowOf(t)?.since : undefined;
   const time = started ? fmtT((Date.now() - Date.parse(started)) / 1000) : t.updatedAt ? since(t.updatedAt) : '';
@@ -1011,7 +1014,7 @@ function renderBooks() {
   const list = [...visible()].sort((a, b) => ORDER[a.status] - ORDER[b.status] || String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
   const rows = list.map((t) => {
     const all = t.status === 'merged' || t.status === 'done', roles = working(t);
-    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt">${esc(t.title)}</td><td>${esc(titleFor(t.app))}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.status === 'merging' && t.pr ? ` <span class="sub">#<a href="${esc(t.pr.url)}" target="_blank" rel="noopener noreferrer">${esc(t.pr.number)}</a></span>` : ''}${t.status === 'paused' ? ` <span class="sub">continues ${esc(clock(t.resumesAt))}</span>` : ''}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
+    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt">${esc(t.title)}</td><td>${esc(titleFor(t.app))}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.status === 'merging' && t.pr ? ` <span class="sub">#<a href="${esc(t.pr.url)}" target="_blank" rel="noopener noreferrer">${esc(t.pr.number)}</a></span>` : ''}${t.status === 'paused' ? ` <span class="sub">${esc(lowerFirst(pausedText(t)))}</span>` : ''}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
   }).join('');
   setH($('#books'), `<h3>All tickets <span class="lab" style="margin-left:8px">${list.length}${S.app ? ` in ${esc(titleFor(S.app))}` : ' in all projects'} · needs-you first, then in progress, queued, merged, done, rejected</span></h3>${list.length ? `<table><tr><th>Ticket</th><th>Title</th><th>Project</th><th>Phase</th><th>Status</th><th class="n">Tries</th><th class="n">Updated</th><th class="n">Cost</th><th>Crew now</th></tr>${rows}</table>` : '<p style="color:var(--mute)">No tickets yet.</p>'}`);
 }
@@ -1087,7 +1090,7 @@ function renderDetail() {
   panel.classList.toggle('calls', call);
   setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(titleFor(d.app))}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
   const verdictText = t.phases.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
-  setH($('#dverd'), merging ? `<div class="verdict">${prLine(t.pr)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, continues ${esc(clock(t.resumesAt))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : '') : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}</div>`);
+  setH($('#dverd'), merging ? `<div class="verdict">${prLine(t.pr)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : t.status === 'queued' ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}</div>`);
   const shipTip = 'title="GitHub merges it when its checks pass"';
   setH($('#dacts'), `<button class="btn gold" data-act="merge" ${call ? '' : merging ? `disabled ${shipTip}` : 'disabled title="Only a ticket that is ready to merge or blocked waits for your decision"'}>${blocked ? 'Merge anyway' : 'Merge'}</button><button class="btn" data-act="retry" ${call ? '' : merging ? `disabled ${shipTip}` : 'disabled'}>Send back</button><button class="btn" data-act="reject" ${call || merging ? '' : 'disabled'}>Reject</button><button class="btn" data-act="preview" ${call && preview?.configured ? '' : `disabled title="${call ? 'No live preview is set up for this project' : 'A preview can be started when the ticket waits for your decision'}"`}>${preview?.showing === t.id ? 'Restart preview' : 'Preview'}</button>`);
   setH($('#dchosen'), t.decision ? `You chose <b>${esc((CHOSEN[t.decision.action] ?? t.decision.action).toLowerCase())}</b> at ${esc(clock(t.decision.at))}.${t.decision.note ? ` Note: ${esc(t.decision.note)}` : ''} The orchestrator carries it out when it is not busy. You can change your mind until then.` : '');
@@ -1326,7 +1329,7 @@ function ticketTip(t) {
   for (const role of working(t)) counts[role] = (counts[role] ?? 0) + 1;
   const head = `<b>${esc(label(t))}</b> ${esc(t.title)}`;
   if (t.status === 'merged') return `${head}<div class="tr">Merged${t.updatedAt ? ` · ${esc(when(t.updatedAt))}` : ''}${t.cost > 0 ? ` · ${usd(t.cost)}` : ''}${many() ? ` · ${esc(titleFor(t.app))}` : ''}</div>`;
-  return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? titleFor(t.app) : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${t.status === 'paused' ? `<div class="tr">Continues ${esc(clock(t.resumesAt))}${t.reason ? ` · ${esc(t.reason)}` : ''}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
+  return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? titleFor(t.app) : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${t.status === 'paused' ? `<div class="tr">${esc(pausedText(t))}${t.reason ? ` · ${esc(t.reason)}` : ''}</div>` : ''}${t.status === 'queued' && !t.waitsFor?.length ? `<div class="tr">${esc(queuedText(t))}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
 }
 
 function needsAnchor() {
