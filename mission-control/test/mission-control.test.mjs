@@ -302,6 +302,14 @@ test("on a phone, Overview and All tickets open below the top bar and tabs, not 
   assert.match(rule, /top:calc\(var\(--top\)\s*\+\s*var\(--tabsh\)\)/, "must start below the top bar and the tab row's own heights");
 });
 
+test("the phone's row of roles shows on a phone only, and a phone view ends where the bottom bar begins", async () => {
+  const page = await (await fetch(`${base}/`)).text();
+  const [wide, phone] = page.split("@media (max-width:600px),(max-height:500px){");
+  assert.match(wide, /#census-m\{display:none\}/, "hidden at every size the phone rule does not cover, so a tablet shows the roles once");
+  assert.match(phone, /#census-m\{display:flex/, "shown by the phone rule");
+  assert.match(phone, /:root\{--pbarh:45px\}/, "the bar is 44px of button and 1px of border, so a view that ends 45px up leaves no strip of the wall");
+});
+
 test("the page carries the Safari details a phone needs, at every size", async () => {
   const page = await (await fetch(`${base}/`)).text();
   assert.match(page, /<meta name="viewport" content="[^"]*viewport-fit=cover[^"]*">/, "viewport-fit=cover");
