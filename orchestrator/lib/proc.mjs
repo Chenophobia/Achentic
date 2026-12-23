@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { readFileSync, readdirSync, readlinkSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, readlinkSync, rmSync } from "node:fs";
 
 const DRAIN_MS = 2000;
 const REAP_GRACE_MS = 5000;
@@ -68,6 +68,24 @@ export function quietGit(repo, ...args) {
   } catch {
     return undefined;
   }
+}
+
+export function readText(file) {
+  return existsSync(file) ? readFileSync(file, "utf8") : undefined;
+}
+
+export function readJson(file) {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
+export function dropCheckout(repo, path) {
+  if (quietGit(repo, "worktree", "remove", "--force", path) !== undefined) return;
+  rmSync(path, { recursive: true, force: true });
+  git(repo, "worktree", "prune");
 }
 
 export function repoTitle(repo, fallback) {

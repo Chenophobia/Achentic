@@ -2,9 +2,9 @@ import { LOG, VERDICT_FILE, parseLog } from "../../sensors/lib/log.mjs";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { defaultBranchOf, gh, ghFileAt } from "./gh.mjs";
-import { quietGit, repoTitle, run } from "./proc.mjs";
-import { ticketNumber } from "../../sensors/lib/tickets.mjs";
+import { TICKETS_END, TICKETS_START, defaultBranchOf, gh, ghFileAt } from "./gh.mjs";
+import { quietGit, readJson, readText, repoTitle, run } from "./proc.mjs";
+import { firstSentence, lineValue, oneSentence, ticketNumber, titleOf } from "../../sensors/lib/tickets.mjs";
 import {
   biggestLevel,
   bumpSemver,
@@ -33,14 +33,6 @@ const ZWSP = String.fromCharCode(0x200b);
 
 function sha1(text) {
   return createHash("sha1").update(String(text)).digest("hex");
-}
-
-function readJson(file) {
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return undefined;
-  }
 }
 
 function loadSeen(file) {
@@ -81,28 +73,6 @@ function repoKey(repo) {
     .toLowerCase();
 }
 
-function readText(file) {
-  try {
-    return readFileSync(file, "utf8");
-  } catch {
-    return undefined;
-  }
-}
-
-function headingOf(text) {
-  return text.split("\n").find((line) => line.startsWith("# "))?.slice(2).trim();
-}
-
-function lineValue(text, label) {
-  if (!text) return undefined;
-  const prefix = `${label}:`;
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (line.startsWith(prefix)) return line.slice(prefix.length).trim();
-  }
-  return undefined;
-}
-
 function clip(text, limit) {
   const flat = String(text ?? "");
   return flat.length > limit ? `${flat.slice(0, limit - 1)}…` : flat;
@@ -119,29 +89,7 @@ function cutWords(text) {
 function shortNameOf(text, fallback) {
   const line = lineValue(text, "Short name");
   if (line) return clip(line, TITLE_LIMIT);
-  const heading = text ? headingOf(text) : undefined;
-  return heading ? cutWords(heading) : fallback;
-}
-
-function goalSection(text) {
-  const match = String(text ?? "").match(/^##\s+Goal\s*\n([\s\S]*?)(?=\n##\s|$)/m);
-  return match ? match[1].trim() : "";
-}
-
-function firstSentence(text) {
-  const flat = String(text ?? "").replace(/\s+/g, " ").trim();
-  const match = flat.match(/^(.*?[.!?])(\s|$)/);
-  return (match ? match[1] : flat).trim();
-}
-
-function stripAttribution(text) {
-  return String(text ?? "").replace(/^\s*[A-Z][A-Za-z]+(?:\s+on\s+\d{4}-\d{2}-\d{2})?:\s*/, "");
-}
-
-function mergedSentence(text) {
-  const line = lineValue(text, "In one sentence");
-  if (line) return clip(line, SENTENCE_LIMIT);
-  return clip(firstSentence(stripAttribution(goalSection(text))), SENTENCE_LIMIT);
+  return cutWords(titleOf(text ?? "", fallback));
 }
 
 function blockSentence(reason) {
@@ -364,7 +312,7 @@ function checkBlocked(apps, seen, now, baseline, config, send) {
 
 function ticketIds(pull) {
   if (pull.headRefName === "agent/decision-log") return [];
-  const block = String(pull.body ?? "").split("<!-- achentic:tickets -->")[1]?.split("<!-- /achentic:tickets -->")[0] ?? "";
+  const block = String(pull.body ?? "").split(TICKETS_START)[1]?.split(TICKETS_END)[0] ?? "";
   const listed = [...block.matchAll(/^- ([A-Z][A-Z0-9]*-\d+): /gm)].map((match) => match[1]);
   const head = String(pull.headRefName ?? "").match(/^agent\/([A-Z][A-Z0-9]*-\d+)$/);
   if (head) return [head[1]];
@@ -380,7 +328,7 @@ async function ticketTextAt(config, repo, pull, id) {
 }
 
 function ticketInfoFrom(text, pull, id) {
-  if (text) return { id, shortName: shortNameOf(text, id), sentence: mergedSentence(text) || shortNameOf(text, id) };
+  if (text) return { id, shortName: shortNameOf(text, id), sentence: clip(oneSentence(text), SENTENCE_LIMIT) || shortNameOf(text, id) };
   const fromTitle = String(pull.title ?? "").match(new RegExp(`${id}:\\s*(.+)`));
   const name = fromTitle ? fromTitle[1].trim() : id;
   return { id, shortName: cutWords(name), sentence: name };
@@ -395,7 +343,7 @@ async function loggedInfo(config, repo, pull, id) {
   } catch {
     return undefined;
   }
-  return entry && { id, shortName: cutWords(entry.title), sentence: clip(entry.sentence, SENTENCE_LIMIT), level: entry.version ?? "fix" };
+  return entry && { id, shortName: entry.shortName ? clip(entry.shortName, TITLE_LIMIT) : cutWords(entry.title), sentence: clip(entry.sentence, SENTENCE_LIMIT), level: entry.version ?? "fix" };
 }
 
 async function mergedTicketInfo(config, repo, pull, id) {

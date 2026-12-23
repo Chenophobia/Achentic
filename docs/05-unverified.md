@@ -1085,3 +1085,8 @@ list in `scripts/docs-standard.json`. The note above did not say so. The reviewe
 over on a copy of the other project once the line was there. Not proved: no project was run with the
 line added by the owner, and a preview that starts between its checkout and recording itself could
 still lose the checkout to the tidy step.
+
+After the second review: the log entry now keeps the ticket's `Short name:`, which the "Merged" alert
+had lost. `master`'s alert watcher and this branch's, fed the same 50 merged tickets through the
+made-up GitHub, posted identical titles and sentences. 574 tests green, 53 flows passed. Not proved:
+no card reached Discord.

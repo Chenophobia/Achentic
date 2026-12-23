@@ -9,7 +9,7 @@ import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
 import { git, quietGit as quiet, tail } from "./proc.mjs";
 import { appendNote, writeShared } from "./shareable.mjs";
-import { closeMerging, shipTicket } from "./ship.mjs";
+import { closeMerging, findOwnPull, shipTicket } from "./ship.mjs";
 
 export const ACTIONS = ["merge", "retry", "reject"];
 const NOTE_LIMIT = 4000;
@@ -228,7 +228,7 @@ async function openBringOver(config, state) {
   git(config.repo, "push", "-q", "--force", "origin", `${BRING_OVER}:${BRING_OVER}`);
   const base = defaultBranchOf(config) ?? config.base;
   const body = "The work files of tickets already merged leave the main branch; docs/ADR.md keeps what each one did.";
-  const [open] = JSON.parse(await gh(config, ["pr", "list", "--head", BRING_OVER, "--state", "open", "--json", "number,url"]));
+  const open = await findOwnPull(config, BRING_OVER);
   const url = open?.url ?? (await gh(config, ["pr", "create", "--head", BRING_OVER, "--base", base, "--title", BRING_TITLE, "--body", body])).trim();
   const number = open?.number ?? Number(url.match(/(\d+)\s*$/)?.[1]);
   await gh(config, ["pr", "merge", String(number), "--auto", "--squash"]);

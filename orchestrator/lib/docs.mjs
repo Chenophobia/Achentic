@@ -1,9 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WRITER_TOOLS, ask, measured } from "./agents.mjs";
 import { readLens } from "./lenses.mjs";
-import { git, portEnv, run, tail } from "./proc.mjs";
+import { git, portEnv, readJson, run, tail } from "./proc.mjs";
 import { LOG } from "../../sensors/lib/log.mjs";
 import { workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -19,13 +19,8 @@ export function documented(config) {
 }
 
 export function rejectsLog(repo) {
-  let standard;
-  try {
-    standard = JSON.parse(readFileSync(join(repo, STANDARD), "utf8"));
-  } catch {
-    return false;
-  }
-  if (!Array.isArray(standard.pages)) return false;
+  const standard = readJson(join(repo, STANDARD));
+  if (!Array.isArray(standard?.pages)) return false;
   const ignored = (standard.ignore ?? []).some((entry) => entry === LOG || (entry.endsWith("/") && LOG.startsWith(entry)));
   return !ignored && !standard.pages.some((page) => page.match === LOG);
 }

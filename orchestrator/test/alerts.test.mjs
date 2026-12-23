@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runOnce } from "../lib/alerts.mjs";
+import { composeEntry } from "../lib/closing.mjs";
+import { withEntries } from "../../sensors/lib/log.mjs";
 import { compareSemver, parseSemver, repoWebUrl } from "../lib/versions.mjs";
 import { notify } from "../lib/notify.mjs";
 import { collect } from "../../sensors/lib/errors.mjs";
@@ -909,6 +911,22 @@ test("a project without live.json versions nothing and keeps its Merged card", a
   const merged = versionCards("Merged");
   assert.equal(merged.length, 1, "the Merged card still posts");
   assert.equal(fieldsOf(merged[0]).Project, "App");
+});
+
+test("a Merged card keeps the ticket's short name and sentence once only its decision log entry is left", async () => {
+  const w = liveWorld("v-shortname-", { live: null });
+  const c = clock("2026-12-21T09:00:00.000Z");
+  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
+  const ticket = "# Ticket work never fills the machine's disk\n\nShort name: Disk stays free\n\n## Goal\nTest runs clean up\nafter themselves. More.\n";
+  const oid = addPlainCommit(w.repo, "merge AP-1");
+  setContents(w.gh, [{ ref: oid, path: "docs/ADR.md", body: withEntries(undefined, [composeEntry({ id: "AP-1", ticket, date: "2026-12-21" })]) }]);
+  setPrs(w.gh, [mergedPr(2, "AP-1", oid, "AP-1: thing")]);
+
+  await runOnce(config);
+
+  const [merged] = versionCards("Merged");
+  assert.equal(embedOf(merged).title, "Merged: Disk stays free");
+  assert.ok(wideFieldsOf(merged).includes("Test runs clean up after themselves."));
 });
 
 test("an invalid live.json is treated as missing, logged once, and the Merged card still posts", async () => {

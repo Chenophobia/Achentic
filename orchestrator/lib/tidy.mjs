@@ -3,20 +3,13 @@ import { join } from "node:path";
 import { logAt, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { kept } from "./closing.mjs";
 import { modelsOf, outputFile } from "./models.mjs";
-import { git, quietGit, run, tail } from "./proc.mjs";
+import { dropCheckout, git, quietGit, readJson, run, tail } from "./proc.mjs";
 import { alive } from "./state.mjs";
 
 const DAY = 86_400_000;
 const DOCKER_TIMEOUT_MS = 10 * 60_000;
 export const PREVIEW_HOME = "achentic-preview-";
 
-const readJson = (file) => {
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return undefined;
-  }
-};
 const lines = (text) => String(text ?? "").split("\n").filter(Boolean);
 const real = (path) => (existsSync(path) ? realpathSync(path) : path);
 
@@ -72,8 +65,7 @@ function checkoutItems(config, state, merged) {
       bytes: measure(path).bytes,
       tree: real(path),
       remove() {
-        if (quietGit(config.repo, "worktree", "remove", "--force", path) === undefined) rmSync(path, { recursive: true, force: true });
-        git(config.repo, "worktree", "prune");
+        dropCheckout(config.repo, path);
       },
     }];
   });
@@ -149,8 +141,7 @@ function previewItems(config, state) {
       bytes: measure(tree).bytes,
       remove() {
         if (previewing()) return false;
-        if (quietGit(config.repo, "worktree", "remove", "--force", tree) === undefined) rmSync(tree, { recursive: true, force: true });
-        git(config.repo, "worktree", "prune");
+        dropCheckout(config.repo, tree);
       },
     });
   }

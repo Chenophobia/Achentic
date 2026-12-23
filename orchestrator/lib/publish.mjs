@@ -1,12 +1,9 @@
 import { queue } from "./pipeline.mjs";
 import { carried, mergeKeepingLog } from "./closing.mjs";
-import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
+import { TICKETS_END, TICKETS_START, defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { git, quietGit as quiet, tail } from "./proc.mjs";
 import { judgedRef, logAt } from "../../sensors/lib/log.mjs";
 import { titleOf, workDir } from "../../sensors/lib/tickets.mjs";
-
-const START = "<!-- achentic:tickets -->";
-const END = "<!-- /achentic:tickets -->";
 
 async function findPull(config, branch, state) {
   const list = JSON.parse(await gh(config, ["pr", "list", "--head", branch, "--state", state, "--json", "number,state,isDraft,title,body,url,headRefOid"]));
@@ -37,14 +34,14 @@ function blockFor(tickets, waiting, htmlUrl) {
   for (const ticket of tickets) {
     lines.push(`- ${ticket.id}: ${ticket.title} — ${ticket.verdict} ([verdict](${htmlUrl}/blob/${ticket.judged}/${workDir(ticket.id)}/4-test/verdict.md))`);
   }
-  return [START, ...lines, END].join("\n");
+  return [TICKETS_START, ...lines, TICKETS_END].join("\n");
 }
 
 function withBlock(body, block) {
-  const start = body.indexOf(START);
-  const end = body.indexOf(END);
+  const start = body.indexOf(TICKETS_START);
+  const end = body.indexOf(TICKETS_END);
   if (start === -1 || end === -1) return body ? `${body.trimEnd()}\n\n${block}` : block;
-  return `${body.slice(0, start)}${block}${body.slice(end + END.length)}`;
+  return `${body.slice(0, start)}${block}${body.slice(end + TICKETS_END.length)}`;
 }
 
 async function doPublish(config, state) {

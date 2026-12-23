@@ -52,6 +52,21 @@ export function titleOf(text, fallback) {
   return text.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? fallback;
 }
 
+export function lineValue(text, label) {
+  const line = String(text ?? "").split("\n").map((raw) => raw.trim()).find((one) => one.startsWith(`${label}:`));
+  return line?.slice(label.length + 1).trim();
+}
+
+export function firstSentence(text) {
+  const flat = String(text ?? "").replace(/\s+/g, " ").trim();
+  return flat.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? flat;
+}
+
+export function oneSentence(text) {
+  const goal = String(text ?? "").split(/^##[ \t]+Goal[ \t]*$/m)[1]?.split(/^## /m)[0].trim();
+  return lineValue(text, "In one sentence") || firstSentence(goal?.replace(/^[A-Z][A-Za-z]+(?:\s+on\s+\d{4}-\d{2}-\d{2})?:\s*/, ""));
+}
+
 export function dependsOn(text) {
   const line = text.match(/^Depends on:[ \t]*(.+)$/im)?.[1] ?? "";
   return line.split(/[\s,]+/).map((id) => id.replace(/[.;]$/, "")).filter((id) => ticketNumber(id) !== undefined);

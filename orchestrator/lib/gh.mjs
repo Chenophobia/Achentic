@@ -4,6 +4,9 @@ import { shareable } from "./shareable.mjs";
 
 const GH_TIMEOUT_MS = 60_000;
 
+export const TICKETS_START = "<!-- achentic:tickets -->";
+export const TICKETS_END = "<!-- /achentic:tickets -->";
+
 export async function gh(config, args) {
   const outcome = await run(config.ghBin ?? "gh", args.map((arg) => shareable(config, arg)), { cwd: config.repo, timeoutMs: GH_TIMEOUT_MS });
   if (outcome.code === 0 && !outcome.timedOut) return outcome.stdout;

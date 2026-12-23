@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { LOG, VERDICT_FILE, judgedRef, logAt, parseLog, show, unionLog, verdictPaths, withEntries, withoutEntry, workDir } from "../../sensors/lib/log.mjs";
-import { previewPath, ticketNumber, titleOf, today } from "../../sensors/lib/tickets.mjs";
+import { LOG, VERDICT_FILE, judgedRef, logAt, readLog, show, ticketPaths, unionLog, verdictPaths, withEntries, withoutEntry, workDir } from "../../sensors/lib/log.mjs";
+import { lineValue, oneSentence, previewPath, ticketNumber, titleOf, today } from "../../sensors/lib/tickets.mjs";
 import { rejectsLog } from "./docs.mjs";
-import { git } from "./proc.mjs";
+import { git, readText } from "./proc.mjs";
 import { writeShared } from "./shareable.mjs";
 import { versionLevelOf } from "./versions.mjs";
 
@@ -13,14 +13,7 @@ const REVIEWED = {
   OVERRIDE: "It was merged by hand, without a passing review.",
 };
 
-const read = (file) => (existsSync(file) ? readFileSync(file, "utf8") : undefined);
 const workPaths = (id) => [workDir(id), `tickets/ready/${id}.md`, `docs/verdicts/verdict-${id}.md`];
-const loggedIn = (repo) => parseLog(read(join(repo, LOG))).entries;
-
-function firstSentence(text) {
-  const flat = String(text ?? "").replace(/\s+/g, " ").trim();
-  return flat.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? flat;
-}
 
 function versionOf(text) {
   return /^Version:/m.test(text) ? versionLevelOf(text) : undefined;
@@ -28,12 +21,12 @@ function versionOf(text) {
 
 export function composeEntry({ id, ticket = "", verdict = "", date, pr }) {
   const title = titleOf(ticket, id);
-  const goal = ticket.split(/^## Goal[ \t]*$/m)[1]?.split(/^## /m)[0];
-  const sentence = ticket.match(/^In one sentence:[ \t]*(.+)$/m)?.[1].trim() || firstSentence(goal) || title;
+  const sentence = oneSentence(ticket) || title;
+  const shortName = lineValue(ticket, "Short name") || undefined;
   const decided = [...verdict.matchAll(/^DECIDED:[ \t]*(.+?)\s*$/gm)].map((match) => match[1]).slice(-3);
   const word = [...verdict.matchAll(/^VERDICT: (\S+)\s*$/gm)].at(-1)?.[1];
   if (decided.length === 0 && REVIEWED[word]) decided.push(REVIEWED[word]);
-  return { id, title, date, version: versionOf(ticket), pr, sentence, decided };
+  return { id, title, date, ...(shortName ? { shortName } : {}), version: versionOf(ticket), pr, sentence, decided };
 }
 
 export function kept(ticket, at = new Date()) {
@@ -45,8 +38,8 @@ export function kept(ticket, at = new Date()) {
 }
 
 function onDisk(repo, id) {
-  const first = (paths) => paths.map((path) => read(join(repo, path))).find((text) => text !== undefined);
-  return { ticket: first([`tickets/ready/${id}.md`, `${workDir(id)}/1-plan/ticket.md`]), verdict: first(verdictPaths(id)) };
+  const first = (paths) => paths.map((path) => readText(join(repo, path))).find((text) => text !== undefined);
+  return { ticket: first(ticketPaths(id)), verdict: first(verdictPaths(id)) };
 }
 
 function commitStaged(repo, message) {
@@ -60,28 +53,28 @@ function removeWork(repo, ids) {
 }
 
 function writeLog(config, entries) {
-  writeShared(config, LOG, withEntries(read(join(config.repo, LOG)), entries));
+  writeShared(config, LOG, withEntries(readText(join(config.repo, LOG)), entries));
   git(config.repo, "add", LOG);
 }
 
 export function closeOut(config, id, { date, pr } = {}) {
   const { repo } = config;
   if (rejectsLog(repo)) return;
-  const logged = loggedIn(repo).find((entry) => entry.id === id);
+  const logged = readLog(repo).find((entry) => entry.id === id);
   const { ticket, verdict } = onDisk(repo, id);
   const entry = verdict === undefined && logged !== undefined ? logged : composeEntry({ id, ticket, verdict, date: today() });
   writeLog(config, [{ ...entry, date: date ?? logged?.date ?? today(), pr: pr ?? logged?.pr }]);
-  removeWork(repo, loggedIn(repo).map((one) => one.id));
+  removeWork(repo, readLog(repo).map((one) => one.id));
   commitStaged(repo, `${id}: decision log entry, the work files leave the branch`);
 }
 
 export function reopen(config, id) {
   const { repo } = config;
-  if (onDisk(repo, id).verdict !== undefined || !loggedIn(repo).some((entry) => entry.id === id)) return;
+  if (onDisk(repo, id).verdict !== undefined || !readLog(repo).some((entry) => entry.id === id)) return;
   const ref = judgedRef(repo, "HEAD", id);
   const paths = workPaths(id).filter((path) => git(repo, "ls-tree", "--name-only", ref, "--", path) !== "");
   if (paths.length > 0) git(repo, "checkout", ref, "--", ...paths);
-  const left = withoutEntry(read(join(repo, LOG)), id);
+  const left = withoutEntry(readText(join(repo, LOG)), id);
   if (left === undefined) git(repo, "rm", "-q", LOG);
   else {
     writeFileSync(join(repo, LOG), left);
@@ -126,7 +119,7 @@ function namesUnder(repo, dir) {
 
 export function unbrought(repo, tickets) {
   const verdicts = namesUnder(repo, "docs/verdicts").map((name) => name.match(/^verdict-(.+)\.md$/)?.[1]);
-  const logged = new Set(loggedIn(repo).map((entry) => entry.id));
+  const logged = new Set(readLog(repo).map((entry) => entry.id));
   return [...new Set([...namesUnder(repo, "docs/work"), ...verdicts, ...logged])].filter((id) => {
     if (!id || !["merged", "review", undefined].includes(tickets[id]?.status)) return false;
     if (!workPaths(id).some((path) => existsSync(join(repo, path)))) return false;
@@ -144,7 +137,7 @@ function landed(repo, id) {
 
 export function bringOver(config, ids, tickets = {}) {
   const { repo } = config;
-  const logged = new Set(loggedIn(repo).map((entry) => entry.id));
+  const logged = new Set(readLog(repo).map((entry) => entry.id));
   const found = ids.map((id) => {
     const [at, subject] = landed(repo, id);
     const pr = tickets[id]?.pr?.number ?? (Number(subject.match(/\(#(\d+)\)$/)?.[1]) || undefined);

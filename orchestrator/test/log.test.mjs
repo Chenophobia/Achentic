@@ -42,7 +42,7 @@ function project(files = {}) {
   return { root, repo, state, config: { repo, base: "main", gates: "sh scripts/gates.sh", gatesTimeoutMs: 20_000, dailyCap: 3 } };
 }
 
-const ENTRY = /^## [^\s:]+: .+\n\nMerged: \d{4}-\d{2}-\d{2}( · Version: (major|minor|fix))?( · Pull request: #\d+)?\n\n.+(\n\n(- .+\n?){1,3})?$/;
+const ENTRY = /^## [^\s:]+: .+\n\nMerged: \d{4}-\d{2}-\d{2}( · Short name: [^·\n]+)?( · Version: (major|minor|fix))?( · Pull request: #\d+)?\n\n.+(\n\n(- .+\n?){1,3})?$/;
 
 function assertLog(text) {
   const blocks = text.split(/^(?=## )/m).slice(1).map((block) => block.trimEnd());
@@ -228,8 +228,11 @@ test("a dry run lists what would go and removes nothing", async () => {
 test("only a merged ticket's things go, each branch and stash into the restore list first", async () => {
   const { config, repo, state } = mixed();
   const tip = git(repo, "rev-parse", "agent/T-1");
+  const trees = ["T-1", "T-2"].map((id) => join(state.dir, "worktrees", id));
+  for (const tree of trees) git(repo, "worktree", "add", "-q", tree, `agent/${tree.slice(-3)}`);
   await tidy(config, state);
-  assert.deepEqual(names(repo).sort(), ["agent/T-2", "agent/T-3", "main", "mine", "stale/T-1-mine", "stale/T-4-5"]);
+  assert.deepEqual(trees.map((tree) => existsSync(tree)), [false, true]);
+  assert.deepEqual(names(repo).sort(),["agent/T-2", "agent/T-3", "main", "mine", "stale/T-1-mine", "stale/T-4-5"]);
   assert.deepEqual(git(repo, "stash", "list", "--format=%gs").split("\n"), ["On main: my own work", "On main: orchestrator T-2"]);
   assert.equal(existsSync(join(state.dir, "logs/T-1-builder-1.json")), false);
   assert.ok(existsSync(join(state.dir, "logs/T-2-builder-1.json")) && existsSync(join(state.dir, "logs/T-10-builder-1.json")));
@@ -241,7 +244,7 @@ test("only a merged ticket's things go, each branch and stash into the restore l
   const run = JSON.parse(readFileSync(join(state.dir, "runs.jsonl"), "utf8").trim());
   assert.deepEqual([run.models, run.session], [["claude-sonnet-5-6"], "s1"]);
   const report = tidyReport(config, state).join("\n");
-  assert.match(report, /^tidied: \d{4}-.*\nlast removal .*: 6 \(/);
+  assert.match(report, /^tidied: \d{4}-.*\nlast removal .*: 7 \(checkout /);
   assert.match(report, /held, not merged: branch mine, 0 days old/);
   assert.match(report, /held, not merged: stash "On main: my own work"/);
   assert.doesNotMatch(report, /held, not merged: (branch (agent|kept)\/T-1,|.*orchestrator T-1)/);
@@ -280,6 +283,24 @@ test("a merge time the record holds is not cut down to the day in the log", asyn
   const at = state.tickets["T-1"].updatedAt;
   await tidy(config, state);
   assert.equal(state.tickets["T-1"].mergedAt, at);
+});
+
+test("orchestrator.mjs tidy lists with sizes on a dry run, and removes without it", () => {
+  const { root, repo } = project();
+  branch(repo, "agent/T-1");
+  const home = join(root, "home");
+  const state = openState(join(home, "app"));
+  state.setTicket("T-1", { status: "merged", branch: "agent/T-1", mergedAt: new Date(0).toISOString() });
+  output(state, "T-1-builder-1.json");
+  const env = { ...process.env, ACHENTIC_HOME: home, ACHENTIC_TIDY_DOCKER: "off", TMPDIR: root };
+  const cli = (...args) => execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "tidy", ...args, "--repo", repo], { env, encoding: "utf8" });
+  const listed = cli("--dry-run");
+  assert.match(listed, /^branch\t-\tagent\/T-1$/m);
+  assert.match(listed, /^saved output\t\d+ KB\tT-1-builder-1\.json$/m);
+  assert.match(listed, /^would remove: 2, \d+ KB of files$/m);
+  assert.ok(names(repo).includes("agent/T-1"));
+  assert.match(cli(), /^removed: 2, \d+ KB of files$/m);
+  assert.deepEqual(names(repo), ["main"]);
 });
 
 test("saved outputs stay for the days the setting names", async () => {

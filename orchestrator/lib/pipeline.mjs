@@ -12,7 +12,7 @@ import { ALLOW_LOG, document, documented, rejectsLog } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
-import { finding, git, pidsSnapshot, quietGit, reapByCwd, tail } from "./proc.mjs";
+import { dropCheckout, finding, git, pidsSnapshot, quietGit, reapByCwd, tail } from "./proc.mjs";
 import { sweepScratch } from "./scratch.mjs";
 import { writeShared } from "./shareable.mjs";
 import { merging, pollDelay, syncMerging } from "./ship.mjs";
@@ -544,12 +544,7 @@ async function dropTree(config, state, local, id) {
   try {
     stashLeftover(local.tree, id);
   } catch {}
-  try {
-    git(config.repo, "worktree", "remove", "--force", local.tree);
-  } catch {
-    rmSync(local.tree, { recursive: true, force: true });
-    git(config.repo, "worktree", "prune");
-  }
+  dropCheckout(config.repo, local.tree);
 }
 
 async function prepare(local) {

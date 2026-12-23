@@ -1,16 +1,19 @@
-import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { quietGit } from "../../orchestrator/lib/proc.mjs";
+import { quietGit, readText } from "../../orchestrator/lib/proc.mjs";
 
 export const LOG = "docs/ADR.md";
 const PREAMBLE = "# Decision log\n\nWhat each merged ticket did, newest first.";
 const HEADING = /^## (?=[^\s:]+: .+\n\nMerged: \d{4}-\d{2}-\d{2})/m;
-const META = /^Merged: (\d{4}-\d{2}-\d{2})(?: · Version: (major|minor|fix))?(?: · Pull request: #(\d+))?$/;
+const META = /^Merged: (\d{4}-\d{2}-\d{2})(?: · Short name: (.+?))?(?: · Version: (major|minor|fix))?(?: · Pull request: #(\d+))?$/;
 
 export const VERDICT_FILE = /^docs\/work\/([^/]+)\/4-test\/verdict\.md$/;
 
 export function workDir(id) {
   return `docs/work/${id}`;
+}
+
+export function ticketPaths(id) {
+  return [`tickets/ready/${id}.md`, `${workDir(id)}/1-plan/ticket.md`];
 }
 
 export function verdictPaths(id) {
@@ -20,7 +23,7 @@ export function verdictPaths(id) {
 function parseEntry(block) {
   const [heading, , meta, , sentence, ...rest] = block.split("\n");
   const at = heading.indexOf(": ");
-  const [, date, version, pr] = meta.match(META) ?? [];
+  const [, date, shortName, version, pr] = meta.match(META) ?? [];
   const start = rest[0] === "" ? 1 : 0;
   const stop = rest.findIndex((line, index) => index >= start && !line.startsWith("- "));
   const end = stop === -1 ? rest.length : stop;
@@ -29,6 +32,7 @@ function parseEntry(block) {
     id: heading.slice(0, at),
     title: heading.slice(at + 2),
     date,
+    ...(shortName ? { shortName } : {}),
     version,
     pr: pr === undefined ? undefined : Number(pr),
     sentence,
@@ -42,8 +46,8 @@ export function parseLog(text = "") {
   return { preamble: preamble.trimEnd() || PREAMBLE, entries: blocks.map(parseEntry) };
 }
 
-function formatEntry({ id, title, date, version, pr, sentence, decided, more }) {
-  const meta = [`Merged: ${date}`, version && `Version: ${version}`, pr && `Pull request: #${pr}`].filter(Boolean).join(" · ");
+function formatEntry({ id, title, date, shortName, version, pr, sentence, decided, more }) {
+  const meta = [`Merged: ${date}`, shortName && `Short name: ${shortName}`, version && `Version: ${version}`, pr && `Pull request: #${pr}`].filter(Boolean).join(" · ");
   const lines = [`## ${id}: ${title}`, "", meta, "", sentence];
   if (decided.length > 0) lines.push("", ...decided.map((line) => `- ${line}`));
   if (more) lines.push("", more);
@@ -72,8 +76,7 @@ export function unionLog(newer, older) {
 }
 
 export function readLog(repo) {
-  const file = join(repo, LOG);
-  return existsSync(file) ? parseLog(readFileSync(file, "utf8")).entries : [];
+  return parseLog(readText(join(repo, LOG))).entries;
 }
 
 export function show(repo, ref, path) {
@@ -95,5 +98,5 @@ export function judgedRef(repo, ref, id) {
 
 export function ticketTextAt(repo, ref, id) {
   const judged = judgedRef(repo, ref, id);
-  return show(repo, judged, `tickets/ready/${id}.md`) ?? show(repo, judged, `${workDir(id)}/1-plan/ticket.md`);
+  return ticketPaths(id).map((path) => show(repo, judged, path)).find((text) => text !== undefined);
 }

@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-51: Ticket work never fills the machine's disk
 
-Merged: 2026-12-23 · Version: fix · Pull request: #69
+Merged: 2026-12-23 · Short name: Disk stays free · Version: fix · Pull request: #69
 
 Test runs and checks remove what they put into the temporary folders, and a run stops taking tickets and says so before the disk is full, so the machine no longer runs out of room because of ticket work.
 
@@ -12,7 +12,7 @@ Test runs and checks remove what they put into the temporary folders, and a run 
 
 ## ACH-50: A ticket that was paused or sent back continues with the work its builder had done
 
-Merged: 2026-12-23 · Version: fix · Pull request: #68
+Merged: 2026-12-23 · Short name: Paused work is kept · Version: fix · Pull request: #68
 
 When a builder is cut off by the account's usage limit, its ticket picks up where it was once the limit resets, and no longer starts again from an empty checkout.
 
@@ -20,7 +20,7 @@ When a builder is cut off by the account's usage limit, its ticket picks up wher
 
 ## ACH-29: Mission control with a finger and on an iPad: nothing needs a mouse, and the wall fills the screen at every size
 
-Merged: 2026-12-23 · Version: minor · Pull request: #67
+Merged: 2026-12-23 · Short name: Touch and iPad · Version: minor · Pull request: #67
 
 Mission control now fills an iPad's screen, and everything on it works with a finger.
 
@@ -28,7 +28,7 @@ Mission control now fills an iPad's screen, and everything on it works with a fi
 
 ## ACH-48: The wall names the exact model every role ran on
 
-Merged: 2026-12-23 · Version: minor · Pull request: #66
+Merged: 2026-12-23 · Short name: Exact models · Version: minor · Pull request: #66
 
 Every role on a ticket shows the exact model it ran on, such as Sonnet 5.6, so the owner can see that the builds use the newest models.
 
@@ -36,7 +36,7 @@ Every role on a ticket shows the exact model it ran on, such as Sonnet 5.6, so t
 
 ## ACH-47: Achentic holds only guides that are true today and files that are used
 
-Merged: 2026-12-23 · Version: fix · Pull request: #65
+Merged: 2026-12-23 · Short name: Achentic tidy-up · Version: fix · Pull request: #65
 
 Achentic's guides describe how it works today, and the leftover files and unused code are gone.
 
@@ -44,7 +44,7 @@ Achentic's guides describe how it works today, and the leftover files and unused
 
 ## ACH-46: The wall shows a ticket as being worked on only while a run works on it
 
-Merged: 2026-12-23 · Version: fix · Pull request: #64
+Merged: 2026-12-23 · Short name: Wall tells the truth · Version: fix · Pull request: #64
 
 A finished ticket no longer jumps back into Deploy for a few seconds every time the hourly check of the live app runs.
 
@@ -52,7 +52,7 @@ A finished ticket no longer jumps back into Deploy for a few seconds every time 
 
 ## ACH-45: The public repository names no machine and no account of the owner's
 
-Merged: 2026-12-23 · Version: fix · Pull request: #63
+Merged: 2026-12-23 · Short name: No private names · Version: fix · Pull request: #63
 
 The repository on GitHub no longer shows the Mac mini's own address or the account's home folder, and a test keeps it that way.
 
@@ -60,7 +60,7 @@ The repository on GitHub no longer shows the Mac mini's own address or the accou
 
 ## ACH-44: In a ticket's pop-up the Preview button looks like a button and shows the finished state, and the review checklist fits
 
-Merged: 2026-12-23 · Version: fix · Pull request: #62
+Merged: 2026-12-23 · Short name: Pop-up finish · Version: fix · Pull request: #62
 
 In a ticket's pop-up the Preview button now looks like a button and always shows the finished state, and the review checklist fits the pop-up.
 
@@ -68,7 +68,7 @@ In a ticket's pop-up the Preview button now looks like a button and always shows
 
 ## ACH-28: A ticket opens in a large pop-up with one Preview button that works once it is finished; Merge, Send back and Reject go; Needs you opens the right thing
 
-Merged: 2026-12-23 · Version: major · Pull request: #59
+Merged: 2026-12-23 · Short name: Ticket pop-up · Version: major · Pull request: #59
 
 A ticket now opens in a large pop-up with one Preview button once it is finished, and Merge, Send back and Reject are gone.
 
@@ -76,7 +76,7 @@ A ticket now opens in a large pop-up with one Preview button once it is finished
 
 ## ACH-43: A builder that is sent back is told again how to have the check run, and checks its fix before it commits
 
-Merged: 2026-12-22 · Version: fix · Pull request: #58
+Merged: 2026-12-22 · Short name: Check before recommit · Version: fix · Pull request: #58
 
 A builder that is sent back after a failed check now has the check run on its fix before it commits again, instead of arguing from the code.
 
@@ -84,7 +84,7 @@ A builder that is sent back after a failed check now has the check run on its fi
 
 ## ACH-42: A browser check cannot pass by comparing against a measurement that never arrived
 
-Merged: 2026-12-22 · Version: fix · Pull request: #57
+Merged: 2026-12-22 · Short name: No empty measurements · Version: fix · Pull request: #57
 
 A browser test can no longer pass without having measured anything, because the helper now refuses a page object instead of handing back an empty one.
 
@@ -92,7 +92,7 @@ A browser test can no longer pass without having measured anything, because the 
 
 ## ACH-41: Version numbers and the New version card work against the real GitHub, and a ticket that is only filed never counts as done
 
-Merged: 2026-12-22 · Version: fix · Pull request: #56
+Merged: 2026-12-22 · Short name: Versions switched on · Version: fix · Pull request: #56
 
 Learn Japanese and Achentic now get their version numbers, and a ticket that was only written down is no longer announced as finished.
 
@@ -100,7 +100,7 @@ Learn Japanese and Achentic now get their version numbers, and a ticket that was
 
 ## ACH-40: A builder's try is never lost to a helper that was still working when the builder stopped
 
-Merged: 2026-12-22 · Version: fix · Pull request: #55
+Merged: 2026-12-22 · Short name: No lost tries · Version: fix · Pull request: #55
 
 A try is no longer thrown away when the builder hands the work to a helper and ends its turn before the helper has finished.
 
@@ -108,7 +108,7 @@ A try is no longer thrown away when the builder hands the work to a helper and e
 
 ## ACH-39: The wall says truthfully why a ticket is not building
 
-Merged: 2026-12-22 · Version: fix · Pull request: #54
+Merged: 2026-12-22 · Short name: True waiting state · Version: fix · Pull request: #54
 
 A ticket that is only waiting for its turn shows as queued, and a ticket held by a usage limit says until when, so nothing looks stopped when it is not.
 
@@ -116,7 +116,7 @@ A ticket that is only waiting for its turn shows as queued, and a ticket held by
 
 ## ACH-38: A builder sees what the check says: every failure first, and the check on request while it builds
 
-Merged: 2026-12-22 · Version: minor · Pull request: #53
+Merged: 2026-12-22 · Short name: Builders see the check · Version: minor · Pull request: #53
 
 A builder who is sent back is told every failing line first, and a builder can have the project's check run while it builds, so a page ticket no longer burns a whole try for every look at the page.
 
@@ -124,7 +124,7 @@ A builder who is sent back is told every failing line first, and a builder can h
 
 ## ACH-35: Every app has a version number, and Discord says when a new version is up
 
-Merged: 2026-12-22 · Version: minor · Pull request: #52
+Merged: 2026-12-22 · Short name: App versions · Version: minor · Pull request: #52
 
 Every finished ticket now gives its app a new version number, and Discord tells you when that version is up and what is new in it.
 
@@ -132,7 +132,7 @@ Every finished ticket now gives its app a new version number, and Discord tells 
 
 ## ACH-36: Achentic runs the same from a fresh clone on another machine: the scripts that start and keep runs going ship with the repository, and every new project gets the standing rules
 
-Merged: 2026-12-22 · Version: minor · Pull request: #50
+Merged: 2026-12-22 · Short name: Runs from any machine · Version: minor · Pull request: #50
 
 A fresh clone of Achentic on another machine now starts runs and keeps them going the way the Mac mini does, and every new project gets your standing rules.
 
@@ -140,7 +140,7 @@ A fresh clone of Achentic on another machine now starts runs and keeps them goin
 
 ## ACH-34: A run starts the next ready ticket the moment a place is free, and opens a pull request the moment a ticket passes
 
-Merged: 2026-12-22 · Version: minor · Pull request: #48
+Merged: 2026-12-22 · Short name: No waiting for the round · Version: minor · Pull request: #48
 
 A ready ticket now starts as soon as a builder's place is free, instead of waiting until every ticket of the round has finished.
 
@@ -148,7 +148,7 @@ A ready ticket now starts as soon as a builder's place is free, instead of waiti
 
 ## ACH-27: Mission control on an iPhone: the wall becomes one column and the four places move to a bar at the bottom
 
-Merged: 2026-12-22 · Version: minor · Pull request: #47
+Merged: 2026-12-22 · Short name: Phone layout · Version: minor · Pull request: #47
 
 Mission control now fits an iPhone: the wall is one column and the four places are a bar at the bottom.
 
@@ -156,7 +156,7 @@ Mission control now fits an iPhone: the wall is one column and the four places a
 
 ## ACH-32: Fewer, bigger tickets: one ticket per goal, and a follow-up joins a waiting ticket instead of getting a new number
 
-Merged: 2026-12-22 · Version: minor · Pull request: #39
+Merged: 2026-12-22 · Short name: Bigger tickets · Version: minor · Pull request: #39
 
 Tickets are now grouped by goal, and a follow-up can join a waiting ticket instead of becoming a new one.
 
@@ -164,7 +164,7 @@ Tickets are now grouped by goal, and a follow-up can join a waiting ticket inste
 
 ## ACH-37: The clone and GitHub stay level by themselves: a merge never stops the run, and a ticket that has not reached GitHub is never thrown away
 
-Merged: 2026-12-22 · Version: fix · Pull request: #44
+Merged: 2026-12-22 · Short name: Level after a merge · Version: fix · Pull request: #44
 
 A run no longer stops after a merge just because ticket files had been edited more than once on the machine, and it never throws away a ticket that has not reached GitHub yet.
 
@@ -172,7 +172,7 @@ A run no longer stops after a merge just because ticket files had been edited mo
 
 ## ACH-33: Discord alerts look like a card, link to their own project, and show the right time all year
 
-Merged: 2026-12-22 · Version: minor · Pull request: #40
+Merged: 2026-12-22 · Short name: Discord cards · Version: minor · Pull request: #40
 
 Discord alerts are now cards with the facts in columns, and their links and times are right.
 
@@ -180,7 +180,7 @@ Discord alerts are now cards with the facts in columns, and their links and time
 
 ## ACH-30: The run watches its waiting pull requests all the time, and says what failed
 
-Merged: 2026-12-21 · Version: fix · Pull request: #38
+Merged: 2026-12-21 · Short name: Pull request watch · Version: fix · Pull request: #38
 
 A run now notices a failed or merged pull request while another ticket is still being built, and says which test failed.
 

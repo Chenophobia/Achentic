@@ -56,7 +56,7 @@ async function bringUpToDate(config, state, id, entry) {
   return true;
 }
 
-async function findOwnPull(config, branch) {
+export async function findOwnPull(config, branch) {
   const list = JSON.parse(await gh(config, ["pr", "list", "--head", branch, "--state", "open", "--json", "number,url"]));
   return list[0];
 }

@@ -23,7 +23,7 @@ docs/work/TN-6/
   4-test/verdict.md
 ```
 
-They do not reach `main`. Once the review has passed, the branch gets one entry in the decision log, `docs/ADR.md`, and these files and the ticket file leave it. A finished ticket's story is that entry and its pull request, whose commits still hold the files. A ticket counts as done when its entry is on `main`.
+They do not reach `main`. Once the review has passed, the branch gets one entry in the decision log, `docs/ADR.md`, and these files and the ticket file leave it. A finished ticket's story is that entry and its pull request, whose commits still hold the files. A ticket counts as done when its entry is on `main`. A project with the documentation standard has to allow the log first, or the files reach `main` as before: see [the orchestrator guide](../orchestrator/README.md#the-decision-log).
 
 ## Where pstack sits in each phase
 
