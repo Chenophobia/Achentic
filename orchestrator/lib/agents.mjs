@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { checklistItems, verifierAsk } from "./checklist.mjs";
 import { portEnv, run } from "./proc.mjs";
@@ -64,7 +64,7 @@ export const READ_ONLY_TOOLS = [
 ];
 
 const SECRET_DIRS = ["~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gh", "~/Library/Keychains"];
-const SECRET_FILES = ["~/.netrc", "~/.claude/.credentials.json"];
+const SECRET_FILES = ["~/.netrc", "~/.claude/.credentials.json", "~/.achentic/helpers.env"];
 
 const RUN_ENDS_NOTE = [
   "Your run ends with your last message. A helper, a monitor or a command you left running in the background is stopped the moment your run ends, whether or not it was done.",
@@ -101,20 +101,21 @@ function sharedNote(config) {
   ].join(" ")}`;
 }
 
-function sandboxSettings(writable = []) {
+function sandboxSettings(config) {
+  const secretFiles = [...SECRET_FILES, join(dirname(config.home), "helpers.env")];
   return {
     sandbox: {
       enabled: true,
       failIfUnavailable: true,
       autoAllowBashIfSandboxed: true,
       allowUnsandboxedCommands: false,
-      filesystem: { denyRead: [...SECRET_DIRS, ...SECRET_FILES], allowWrite: [...userTempDir(), ...writable] },
+      filesystem: { denyRead: [...SECRET_DIRS, ...secretFiles], allowWrite: [...userTempDir(), ...(config.writable ?? [])] },
       network: { allowedDomains: ["registry.npmjs.org"], allowLocalBinding: true },
     },
     permissions: {
       deny: [
         ...SECRET_DIRS.map((path) => `Read(${path}/**)`),
-        ...SECRET_FILES.map((path) => `Read(${path})`),
+        ...secretFiles.map((path) => `Read(${path.replace(/^\//, "//")})`),
         "Edit(~/.claude/**)",
       ],
     },
@@ -124,7 +125,7 @@ function sandboxSettings(writable = []) {
 function settingsArgs(config) {
   if (!config.sandbox) return [];
   const file = join(config.home, "agent-settings.json");
-  writeFileSync(file, `${JSON.stringify(sandboxSettings(config.writable), null, 2)}\n`);
+  writeFileSync(file, `${JSON.stringify(sandboxSettings(config), null, 2)}\n`);
   return ["--settings", file];
 }
 

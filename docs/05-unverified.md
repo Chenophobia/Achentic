@@ -1000,3 +1000,14 @@ Run: `sh scripts/gates.sh` (480 pass); the project's check through check-request
 Not proved: that every sentence in the guides is true. A second agent checked them against the code once and found 20
 false claims, which were corrected without a second check. Commands that need Claude, GitHub, Docker or `sudo` were only
 read. The click paths in the Uptime Kuma, GlitchTip, GitHub and Discord pages were not followed.
+
+## ACH-49: helpers paid from API credit (2026-12-23)
+
+Run: `sh scripts/gates.sh` (507 pass); the project's check through check-request (50 flows pass); the tests for the key, the
+money limits, waking once, alerts beside a hanging helper and the scrubbing, each failing with its line disabled;
+`node orchestrator/helpers.mjs list` against the eleven real files.
+
+Not proved: anything on Anthropic's side. `ant` was not on the machine, so it never read the agent or environment files;
+statuses, stop reasons, costs and the lock file are as the ticket and the documentation describe them, met by a stand-in.
+`gh repo view --json visibility,url` met a stand-in too. `setup/doctor.sh` was not run with the helpers' section, the
+watcher was not run under launchd, and the scrubbing is by patterns, so an unusual spelling would pass.

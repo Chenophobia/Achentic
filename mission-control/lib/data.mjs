@@ -40,7 +40,7 @@ function publishBranch(config) {
   return raw === undefined || raw === "off" ? undefined : raw;
 }
 
-function jsonLines(file) {
+export function jsonLines(file) {
   return read(file).split("\n").filter(Boolean).flatMap((line) => {
     try {
       return [JSON.parse(line)];
@@ -57,7 +57,7 @@ export function logLines(dir) {
   });
 }
 
-function git(repo, ...args) {
+export function git(repo, ...args) {
   try {
     return execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
@@ -65,7 +65,7 @@ function git(repo, ...args) {
   }
 }
 
-function ticketFiles(repo) {
+export function ticketFiles(repo) {
   const found = {};
   const walk = (dir, place) => {
     if (!existsSync(dir)) return;
@@ -121,7 +121,7 @@ function additionsByTarget(app, ticketsState) {
   return additions;
 }
 
-function mentions(lines, id) {
+export function mentions(lines, id) {
   return lines.filter((line) => line.text.startsWith(`${id} `) || line.text.includes(` ${id}:`) || line.text.includes(` ${id} `) || line.text.startsWith(`${id}:`));
 }
 

@@ -39,7 +39,7 @@ Chrome cannot start inside it. The only setting that lets it also opens every lo
 
 ### Also in the settings file
 
-- The Read tool is denied `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gh`, the keychain folder, `~/.netrc` and the Claude credentials file.
+- The Read tool is denied `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gh`, the keychain folder, `~/.netrc`, the Claude credentials file and the helpers' key file `~/.achentic/helpers.env`.
 - The Edit tool is denied `~/.claude`, so an agent cannot rewrite the pstack playbooks that later runs will read.
 - `allowUnsandboxedCommands` is off: a blocked command cannot be retried outside the sandbox.
 - `failIfUnavailable` is on: if the sandbox cannot start, the run fails instead of running open.

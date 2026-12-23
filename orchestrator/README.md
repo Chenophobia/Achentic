@@ -287,6 +287,17 @@ Run it with `node orchestrator/alerts.mjs` (long-running; stop it with Ctrl-C) o
 
 The webhook URL is a secret: anyone who has it can post to the channel. Create it once in your Discord server's channel settings → Integrations → Webhooks, and paste it into `~/.achentic/env` as `ACHENTIC_DISCORD_WEBHOOK_URL=…`. Messages are sent with mentions and link previews switched off.
 
+The same watcher wakes the [helpers](../helpers/README.md) that speak by themselves: after a merge, when a ticket is still blocked after the grace time, and when a ticket is filed. They run beside it and post nothing.
+
+## Helpers
+
+`node orchestrator/helpers.mjs list`, `ask <name> "<question>" [--ticket <app>:<id>]` and `sync`. How they work, what they cost and what is sent: [helpers/README.md](../helpers/README.md).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ACHENTIC_HELPERS_DAILY_USD` | `3` | Most the helpers may cost in a day, together; `0` stops them |
+| `ACHENTIC_ANT_BIN` | `ant` | Used by the tests to substitute a fake |
+
 ## State
 
 In `$ACHENTIC_HOME/<app>/`:

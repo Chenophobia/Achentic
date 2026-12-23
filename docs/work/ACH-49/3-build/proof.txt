@@ -1,0 +1,59 @@
+== Step 8a, the key put into this process's own environment: exit 1
+✖ another process mission control starts does not have the key (103.264167ms)
+✖ a ticket build, its gates and its check do not have the key, and the builder's sandbox cannot read its file (862.040625ms)
+ℹ pass 0
+ℹ fail 2
+✖ 
+AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+== Step 8b, nothing hidden in what is saved and printed: exit 1
+✖ the key reaches the ant process, which gets nothing else, and is never printed or saved (412.389666ms)
+ℹ pass 0
+ℹ fail 1
+✖ 
+AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+== Step 11a, no daily limit: exit 1
+✖ the budget of a run is the smaller of a dollar and what is left of the day, and under ten cents nothing starts until tomorrow (541.449916ms)
+ℹ pass 0
+ℹ fail 1
+✖ 
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+
+== Step 11b, no waiting for the helper before: exit 1
+✖ one helper runs at a time (319.009541ms)
+ℹ pass 0
+ℹ fail 1
+✖ 
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+
+== Step 11c, an unfinished run counts as free: exit 1
+✖ a run that is not finished in time fails and counts as its whole budget, which is set aside from the start (1701.044916ms)
+ℹ pass 0
+ℹ fail 1
+✖ 
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+
+== Step 12, nothing remembered: exit 1
+✖ a new watcher wakes nobody on its first pass, then once for each event, with the merges of one pass together (767.710458ms)
+✖ a watcher that ran before there were helpers, and whose posts fail wakes nobody on its first pass, then once for each event, with the merges of one pass together (572.922375ms)
+ℹ pass 0
+ℹ fail 2
+✖ 
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+
+== Step 13, the watcher waits for the helper (up to 7 seconds): exit 1
+✖ alerts go out while a helper hangs, and helpers post nothing themselves (7120.328833ms)
+ℹ pass 0
+ℹ fail 1
+✖ 
+AssertionError [ERR_ASSERTION]: the pass does not wait for the helper
+
+== Step 16, nothing scrubbed: exit 1
+✖ nothing private in a ticket's finding gets into what is sent (539.858209ms)
+ℹ pass 0
+ℹ fail 1
+✖ 
+AssertionError [ERR_ASSERTION]: a home folder on a Mac is replaced

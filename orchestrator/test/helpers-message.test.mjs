@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { homedir, hostname } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { compose, findTicket } from "../lib/helper-message.mjs";
+import { wake } from "../lib/helpers.mjs";
+import { KEY, addApp, git, helperWorld, put } from "./helpers-harness.mjs";
+
+const PUBLIC = "https://github.com/someone/notes";
+const HOOK_TOKEN = "aBcDeF-0123456789";
+
+function path(...parts) {
+  return ["", ...parts].join("/");
+}
+
+const PRIVATE = {
+  "a home folder on a Mac": path("Users", "somebody", "work", "plan.txt"),
+  "a home folder on Linux": path("home", "somebody", "notes"),
+  "this home folder": join(homedir(), "diary.txt"),
+  "a short home path": "~/.achentic/secrets.txt",
+  "a home folder in Claude's spelling": ["", "Users", "somebody", "work"].join("-"),
+  "this machine": hostname(),
+  "this machine's short name": hostname().split(".")[0],
+  "a machine on the home network": "study-imac.local",
+  "a machine's web address": "http://printer.lan:631/queue",
+  "a tailnet name": ["box", "tail12ab", "ts", "net"].join("."),
+  "a tailnet web address": `https://${["box", "tail12ab", "ts", "net"].join(".")}:8443/overview`,
+  "a home network address": "192.168.178.21",
+  "a home network address with a port": "10.0.0.7:3000",
+  "another private address": "172.20.1.9",
+  "a tailnet address": "100.101.102.103",
+  "a tailnet address, version 6": "fd7a:115c:a1e0::ab12:4843",
+  "a link address": "fe80::1c2d:3e4f",
+  "a web address on the home network": "http://192.168.178.22:4400/#/notes",
+  "an e-mail address": "some.body+news@mail.example.org",
+  "a webhook": `https://discord.com/api/webhooks/123456/${HOOK_TOKEN}`,
+  "another webhook": "https://hooks.slack.example/services/T0/B0",
+  "the key": KEY,
+  "a value from the settings": "open sesame, please",
+  "an unquoted setting": "word#with-a-hash",
+  "a service from a project's settings": "https://status.shop.example",
+  "that service without its scheme": "status.shop.example",
+  "a token from a project's settings": "tok_77",
+};
+
+function blockedWorld(finding, extra = {}) {
+  const world = helperWorld();
+  put(join(world.home, "env"), `# settings\nACHENTIC_MC_TOKEN="open sesame, please"\nexport OTHER=word#with-a-hash # why\nACHENTIC_PARALLEL=2\n`);
+  const app = addApp(world, "notes", {
+    origin: `${PUBLIC}.git`,
+    files: { "tickets/ready/N-1.md": "# Bigger buttons\n\nThumbs are wide.\n", "tickets/ready/N-2.md": "# Later\n\nDepends on: N-1\n" },
+    state: { "N-1": { status: "blocked", reason: finding } },
+    settings: { "monitoring.json": { uptime: { url: "https://status.shop.example", statusPage: "notes" }, errors: { token: "tok_77" } } },
+    log: "2026-12-22T10:00:00.000Z N-1 Bigger buttons: started\n2026-12-22T10:30:00.000Z N-1 Bigger buttons: blocked: the gates are red\n",
+    ...extra,
+  });
+  put(join(world.root, "bin/repos.json"), JSON.stringify({ notes: { visibility: "PUBLIC", url: PUBLIC }, hidden: { visibility: "PRIVATE", url: "https://github.com/someone/hidden" } }));
+  return { world, app };
+}
+
+test("nothing private in a ticket's finding gets into what is sent", async () => {
+  const lines = Object.entries(PRIVATE).map(([kind, value], index) => `${index}. ${kind}: ${value} and (${value}), "${value}".`);
+  const { world, app } = blockedWorld([...lines, `See ${PUBLIC}/issues/4 and react@18.2.0`].join("\n"));
+  put(join(app.dir, "state.json"), JSON.stringify({ tickets: { "N-1": { status: "blocked", reason: `${[...lines, `See ${PUBLIC}/issues/4 and react@18.2.0`].join("\n")}\nfailed in ${app.repo}/src/button.mjs:12` } }, days: {} }));
+  await wake(world.config, [{ woke: "blocked", app: "notes", id: "N-1" }]);
+  const sent = JSON.stringify(world.calls("create")[0].input).replaceAll('\\"', '"');
+  for (const [kind, value] of Object.entries(PRIVATE)) {
+    assert.ok(sent.includes(`${kind}: [removed]`), `${kind} is replaced`);
+    assert.ok(!sent.includes(value), `${kind} is not sent`);
+  }
+  for (const part of ["somebody", "tail12ab", HOOK_TOKEN, "sesame", "with-a-hash"]) assert.ok(!sent.includes(part), part);
+  assert.ok(sent.includes(`See ${PUBLIC}/issues/4 and react@18.2.0`), "a public repository's address stays");
+  assert.ok(sent.includes("failed in src/button.mjs:12"), "a path inside a project's checkout stays readable");
+});
+
+test("the message holds the shared text, who asks, and the facts in order", async () => {
+  const { world } = blockedWorld("the button is missing");
+  const hidden = addApp(world, "hidden", {
+    origin: "https://github.com/someone/hidden.git",
+    files: { "tickets/ready/H-1.md": "# Secret garden\n\nIn one sentence: You can water the garden.\n", "docs/work/H-1/4-test/verdict.md": "VERDICT: PASS\n" },
+  });
+  git(hidden.repo, "commit", "-q", "--allow-empty", "-m", "later");
+  put(join(world.home, "notes/runs.jsonl"), `${JSON.stringify({ ticket: "N-1", role: "builder", attempt: 3, costUsd: 4.5 })}\n`);
+  const message = await compose(world.config, { asker: "The owner asks you.", question: "Why is it stuck?", about: findTicket(world.home, "notes:N-1") });
+  const parts = [
+    "You are a helper of Achentic",
+    "## Who is asking",
+    "The owner asks you.",
+    "Why is it stuck?",
+    "## What is known",
+    "Thumbs are wide.",
+    "the button is missing",
+    "2026-12-22T10:30:00.000Z N-1 Bigger buttons: blocked: the gates are red",
+    "### The ten finished last",
+    "hidden H-1: You can water the garden.",
+    `- notes: ${PUBLIC}`,
+    "- notes N-2: Later. Status queued, tries 0, cost $0.00, waits for N-1",
+    "- notes N-1: Bigger buttons. Status blocked, tries 3, cost $4.50",
+    "- hidden H-1: Secret garden. Status merged",
+  ];
+  assert.deepEqual(parts.filter((part) => !message.includes(part)), []);
+  const places = parts.map((part) => message.lastIndexOf(part));
+  assert.deepEqual(places, places.toSorted((a, b) => a - b));
+  assert.ok(!message.includes("someone/hidden"), "a private repository is not named by its address");
+});
+
+test("a message that would be too long is cut at 60,000 characters and says how much is missing", async () => {
+  const { world } = blockedWorld("long story. ".repeat(8000));
+  const message = await compose(world.config, { asker: "The owner asks you.", question: "Why?", about: findTicket(world.home, "notes:N-1") });
+  assert.ok(message.length <= 60_000 && message.length > 59_000);
+  const missing = Number(message.match(/the last (\d+) characters of what is known were left out here\.\)$/)[1]);
+  assert.ok(missing > 36_000 && missing < 40_000, String(missing));
+});

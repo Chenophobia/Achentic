@@ -11,14 +11,15 @@ function killGroup(pid, signal) {
   } catch {}
 }
 
-export function run(command, args, { cwd, timeoutMs, env = process.env, signal }) {
+export function run(command, args, { cwd, timeoutMs, env = process.env, signal, input }) {
   return new Promise((resolve) => {
     const child = spawn(command, args, {
       cwd,
       env,
       detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
     });
+    child.stdin?.on("error", () => {}).end(input);
     let stdout = "";
     let stderr = "";
     let timedOut = false;

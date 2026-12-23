@@ -1,0 +1,59 @@
+# Helpers
+
+A helper is a personality you can ask about your tickets. Each one is a text file in [agents/](agents). Anthropic runs it, paid from API credit and not from the Max plan. A helper reads and answers; it cannot change, merge or post anything, and nothing here writes to Discord.
+
+"Helper" is the word for these everywhere, because "agent" already means a builder or a verifier.
+
+## Ask one
+
+```sh
+node orchestrator/helpers.mjs list                                      # who there is, when each speaks, when it last answered
+node orchestrator/helpers.mjs ask teacher "What does the arena do?"
+node orchestrator/helpers.mjs ask troubleshooter "Why?" --ticket Achentic:ACH-49
+node orchestrator/helpers.mjs sync                                      # send every changed file now instead of at the next question
+```
+
+`--ticket <app>:<id>` adds that ticket's text, latest finding and history. Setting it up, once: [setup/SETUP.md](../setup/SETUP.md#helpers).
+
+Three speak by themselves: the Reporter after merges, the Troubleshooter when a ticket stays stuck, the Owner's Eye when a ticket is filed. The Discord watcher (`orchestrator/alerts.mjs`) notices these events and starts the helpers beside itself, so a slow helper never delays an alert. Its first pass only remembers what is there.
+
+## Add or change a personality
+
+Copy a file in `agents/`, change it, done. The next question sends it to your account. The file name is the name you ask by.
+
+| Line in the file | Meaning |
+|---|---|
+| `name`, `description`, `model` | Needed. Without one of them the file is refused, and `list` says so |
+| `metadata: {wakes: ask}` | When it speaks: `ask`, `merged`, `blocked` or `filed`. Without the line, only when asked |
+| `web_search`, `web_fetch` | `enabled: true` on either gives it the open network ([web.yaml](environments/web.yaml)). Otherwise it reaches only GitHub ([closed.yaml](environments/closed.yaml)) |
+| Everything below the second `---` | Its personality and its task |
+
+[briefing.md](briefing.md) opens every message to every helper. It asks for the last line, `HEADLINE:`, which is saved apart from the text.
+
+## Read the answers elsewhere
+
+Mission control answers these, under the same access word as its other addresses:
+
+| Address | Gives |
+|---|---|
+| `GET /api/recent` | The ten tickets finished last: `project`, `id`, `title`, `sentence`, `at`, and `version` and `url` when there are any. Needs no key |
+| `GET /api/helpers` | Every helper: `name`, `title`, `description`, `wakes`, and its latest `headline`, `answer`, `answeredAt`, `costUsd`, and `failed` with the reason when it failed |
+| `GET /api/helpers/<name>` | The same for one, and `answers`: its last twenty, newest first |
+| `POST /api/helpers/<name>/ask` | Send `{"question": "...", "ticket": "<app>:<id>"}` as JSON; `ticket` can be left out. Answers `202` at once; the answer appears at the address above. `409` says why nothing can start now |
+
+## What is sent, and what is kept
+
+Sent to Anthropic: the helper's file, and one message with the briefing, the question, and the facts of every ticket in every project (title, status, tries, cost), the ten finished last, the addresses of public repositories, and for one ticket its text, finding and history. At most 60,000 characters.
+
+Taken out first and replaced by `[removed]`: home folder paths, machine names, home network and tailnet addresses, e-mail addresses, webhooks, and the values in `~/.achentic/env`, `helpers.env` and each project's settings. This works by patterns, so something private in an unusual spelling, or a person's name in a ticket, would pass. A model name that stands in `~/.achentic/env` is taken out too.
+
+Kept by Anthropic: each question and answer, in your account until you delete it there. Opus 5.6 needs 30 days of data retention.
+
+Kept here, in `~/.achentic/helpers/`: `answers/<name>.jsonl`, `spend.json` (cents per day), `helpers.log`, and `ant`'s lock file under `apply/`.
+
+## Limits
+
+- One answer costs at most about $1; the request that crosses the budget still completes. One day costs at most $3, or `ACHENTIC_HELPERS_DAILY_USD`. With less than $0.10 left nothing starts until the next day.
+- One helper runs at a time; the next one waits. After ten minutes a run counts as failed and as its full budget. A failed run is never repeated by itself.
+- The key is only in `~/.achentic/helpers.env` and is given only to `ant`. Never put it in `~/.achentic/env` and never run `ant auth login` on the machine that builds: both could move ticket builds from the Max plan to paid API use.
+- Without the key file, `ask` says so, and events are skipped and not made up for.
