@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createMissionControl } from "../server.mjs";
@@ -52,4 +52,17 @@ test("a build file lets a test change the reported build without restarting the 
   writeFileSync(buildFile, "fake-build-two");
   const after2 = await (await fetch(`${base}/api/workforce`)).json();
   assert.equal(after2.build.hash, "fake-build-two");
+});
+
+test("the workforce route asks the owner to allow the decision log where a project's standard rejects it", async () => {
+  const home = tempDir("mc-ask-");
+  const repo = tempDir("mc-ask-repo-");
+  mkdirSync(join(home, "app"));
+  mkdirSync(join(repo, "scripts"));
+  writeFileSync(join(home, "app", "repo"), repo);
+  writeFileSync(join(repo, "scripts/docs-standard.json"), JSON.stringify({ pages: [], ignore: [] }));
+  const base = await serve({ home });
+  assert.match((await (await fetch(`${base}/api/workforce`)).json()).ask, /^app: .*add "docs\/ADR\.md" to its "ignore" list$/);
+  writeFileSync(join(repo, "scripts/docs-standard.json"), JSON.stringify({ pages: [], ignore: ["docs/ADR.md"] }));
+  assert.equal((await (await fetch(`${base}/api/workforce`)).json()).ask, undefined);
 });

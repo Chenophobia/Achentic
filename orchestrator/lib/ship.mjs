@@ -1,8 +1,10 @@
 import { checkLine, runLine } from "./check.mjs";
-import { defaultBranchOf, gh, levelBase, quietGit } from "./gh.mjs";
-import { finding, git, tail } from "./proc.mjs";
-import { appendNote } from "./shareable.mjs";
-import { titleOf, workDir } from "../../sensors/lib/tickets.mjs";
+import { closeOut, kept, mergeKeepingLog } from "./closing.mjs";
+import { prepare } from "./decisions.mjs";
+import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
+import { finding, git, quietGit, tail } from "./proc.mjs";
+import { judgedRef, ticketTextAt } from "../../sensors/lib/log.mjs";
+import { titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
 function hasBranch(repo, branch) {
   return Boolean(branch) && git(repo, "branch", "--list", branch) !== "";
@@ -38,7 +40,7 @@ async function bringUpToDate(config, state, id, entry) {
   const { repo, base } = config;
   git(repo, "switch", entry.branch);
   try {
-    git(repo, "merge", "-q", "--no-edit", base);
+    mergeKeepingLog(repo, ["-q", "--no-edit", base], "ours");
   } catch {
     quietGit(repo, "merge", "--abort");
     git(repo, "switch", base);
@@ -54,29 +56,44 @@ async function bringUpToDate(config, state, id, entry) {
   return true;
 }
 
-async function findOwnPull(config, branch) {
+export async function findOwnPull(config, branch) {
   const list = JSON.parse(await gh(config, ["pr", "list", "--head", branch, "--state", "open", "--json", "number,url"]));
   return list[0];
 }
 
 function bodyFor(config, id, branch, htmlUrl) {
-  const verdict = quietGit(config.repo, "show", `${branch}:${workDir(id)}/4-test/verdict.md`) ?? "(no verdict file)";
-  return [`Verdict and the verifier's notes:`, "", verdict.trimEnd(), "", `Ticket files: ${htmlUrl}/tree/${branch}/${workDir(id)}`].join("\n");
+  const judged = quietGit(config.repo, "rev-parse", judgedRef(config.repo, branch, id)) ?? branch;
+  const verdict = quietGit(config.repo, "show", `${judged}:${workDir(id)}/4-test/verdict.md`) ?? "(no verdict file)";
+  return [`Verdict and the verifier's notes:`, "", verdict.trimEnd(), "", `Ticket files: ${htmlUrl}/tree/${judged}/${workDir(id)}`].join("\n");
+}
+
+function push(repo, branch) {
+  try {
+    git(repo, "push", "origin", `${branch}:${branch}`);
+  } catch {
+    git(repo, "push", "--force-with-lease", "origin", `${branch}:${branch}`);
+  }
+}
+
+function numberEntry(config, id, branch, number) {
+  git(config.repo, "switch", branch);
+  try {
+    closeOut(config, id, { pr: number });
+  } finally {
+    git(config.repo, "switch", config.base);
+  }
+  push(config.repo, branch);
 }
 
 async function openPr(config, state, id, entry) {
   const { repo } = config;
   const branch = entry.branch;
   try {
-    git(repo, "push", "origin", `${branch}:${branch}`);
-  } catch {
-    try {
-      git(repo, "push", "--force-with-lease", "origin", `${branch}:${branch}`);
-    } catch (error) {
-      return blocked(state, id, entry, `Could not push ${branch} to origin: ${tail(String(error.message ?? error), 3)}`);
-    }
+    push(repo, branch);
+  } catch (error) {
+    return blocked(state, id, entry, `Could not push ${branch} to origin: ${tail(String(error.message ?? error), 3)}`);
   }
-  const title = `${id}: ${titleOf(quietGit(repo, "show", `${branch}:${workDir(id)}/1-plan/ticket.md`) ?? "", id)}`;
+  const title = `${id}: ${titleOf(ticketTextAt(repo, branch, id) ?? "", id)}`;
   let htmlUrl;
   let existing;
   try {
@@ -98,6 +115,7 @@ async function openPr(config, state, id, entry) {
       url = existing.url;
       await gh(config, ["pr", "edit", number, "--title", title, "--body", body]);
     }
+    numberEntry(config, id, branch, Number(number));
     await gh(config, ["pr", "merge", number, "--auto", "--squash"]);
   } catch (error) {
     return blocked(state, id, entry, `gh could not open or auto-merge the pull request for ${branch}: ${tail(String(error.message ?? error), 3)}`);
@@ -111,10 +129,10 @@ export async function shipTicket(config, state, id, decision = {}) {
   const entry = state.tickets[id];
   if (entry === undefined) return { ok: false, text: `no record of ticket ${id}` };
   if (!hasBranch(repo, entry.branch)) return blocked(state, id, entry, `Branch ${entry.branch} no longer exists, so there is nothing to ship.`);
-  if (decision.note) {
-    git(repo, "switch", entry.branch);
-    appendNote(config, `${workDir(id)}/4-test/verdict.md`, `Merged by ${decision.by ?? "you, in mission control"}`, decision.note, `${id}: record the review note`);
-    git(repo, "switch", config.base);
+  try {
+    prepare(config, id, entry, decision);
+  } catch (error) {
+    return blocked(state, id, entry, `Could not get ${entry.branch} ready to merge: ${tail(String(error.message ?? error), 3)}`);
   }
   const caughtUp = await bringUpToDate(config, state, id, entry);
   if (!caughtUp) return { ok: true, text: "sent back to the builder, the base moved while its pull request waited" };
@@ -163,9 +181,11 @@ async function settleMerged(config, state, id, entry, pull) {
     state.log(`ship: bringing ${config.base} in line with ${defaultBranch} after ${id} merged would conflict; left ${config.base} as it was, the run stops${conflicts?.length ? ` (${conflicts.join(", ")})` : ""}`);
     return false;
   }
-  quietGit(config.repo, "push", "origin", "--delete", entry.branch);
   const mergedBy = pull.mergedBy?.login ?? pull.mergedBy ?? "GitHub";
-  state.setTicket(id, { ...entry, status: "merged", mergedBy });
+  const ticket = ticketTextAt(config.repo, entry.branch, id);
+  const at = pull.mergedAt ?? new Date().toISOString();
+  closeOut(config, id, { date: today(at), pr: entry.pr?.number });
+  state.setTicket(id, { ...entry, status: "merged", mergedBy, ...kept(ticket, at) });
   state.log(`ship: ${id}: merged by ${mergedBy} via pull request #${entry.pr.number}`);
   return true;
 }
@@ -175,7 +195,7 @@ async function reconcile(config, state, id, safe) {
   const number = entry.pr?.number;
   let pull;
   try {
-    pull = JSON.parse(await gh(config, ["pr", "view", String(number), "--json", "number,state,url,mergeable,mergeStateStatus,statusCheckRollup,mergedBy"]));
+    pull = JSON.parse(await gh(config, ["pr", "view", String(number), "--json", "number,state,url,mergeable,mergeStateStatus,statusCheckRollup,mergedBy,mergedAt"]));
   } catch (error) {
     state.log(`ship: could not look at pull request #${number} for ${id}: ${tail(String(error.message ?? error), 3)}`);
     return { down: true, stop: false };

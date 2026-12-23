@@ -62,7 +62,7 @@ function setup(t) {
 test("what a ticket saves in the repository names no folder of the machine, and the log beside it keeps the full path", async (t) => {
   const { root, repo, config, state } = setup(t);
   assert.equal(await runOnce(config, state), "review");
-  const saved = (name) => git(repo, "show", `agent/${ID}:docs/work/${ID}/4-test/${name}`);
+  const saved = (name) => git(repo, "show", `agent/${ID}~1:docs/work/${ID}/4-test/${name}`);
   for (const name of ["gates.txt", "check.txt"]) {
     assert.match(saved(name), /^at feature\.txt\nat ~\/\.cache\/thing$/m, name);
   }

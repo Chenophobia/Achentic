@@ -22,6 +22,7 @@ node orchestrator/orchestrator.mjs status --repo <app-repo>
 node orchestrator/orchestrator.mjs retry <ticket-id> --repo <app-repo>
 node orchestrator/orchestrator.mjs decide --repo <app-repo>
 node orchestrator/orchestrator.mjs review --repo <app-repo>
+node orchestrator/orchestrator.mjs tidy --dry-run --repo <app-repo>  # what would go; without --dry-run it goes
 ```
 
 The app repo is a clone that belongs to the orchestrator. It must be on the base branch with a clean tree and have gates (`sh scripts/gates.sh` unless set otherwise). A project made from `template/` also has both plugins installed.
@@ -67,11 +68,21 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 5. Checks the branch: there is a commit, the tree is clean, no protected file changed, and the builder's design note and build report exist.
 6. Runs the gates, then the project's check if the app declares one (`ACHENTIC_CHECK`, else `scripts/check.sh`, else `tools/verify/drive.mjs all`), then the documentation writer if the app has the documentation standard (see "The documentation writer").
 7. Runs the verifier in a new process with a different model. It cannot edit; if the repository changed while it ran, the verdict is void.
-8. On PASS or PASS+NOTES: saves the ticket, the gate output, the check output and the verdict under `docs/work/<ID>/`, commits them on the branch, marks the ticket `review`. Once the branch is merged, the verdict file on the base branch is what keeps the ticket out of the queue. In these files, and in what is sent to a pull request, paths inside the checkout are cut to relative ones and the home folder is written as `~`; the files under `~/.achentic/` keep the full paths.
+8. On PASS or PASS+NOTES: saves the ticket, the gate output, the check output and the verdict under `docs/work/<ID>/`, commits them on the branch, marks the ticket `review`. A second commit then writes the ticket's entry into the decision log, `docs/ADR.md`, and takes `docs/work/<ID>/` and the ticket file out of the branch (see "The decision log", also for the one case where it cannot). Once the branch is merged, the entry on the base branch is what keeps the ticket out of the queue. In these files, and in what is sent to a pull request, paths inside the checkout are cut to relative ones and the home folder is written as `~`; the files under `~/.achentic/` keep the full paths.
 9. On a failed check, gate, verify or verdict: resumes the builder's session with the finding and tries again, three attempts in total.
 10. Returns to the base branch and logs what happened. What the builder of a paused or blocked ticket had not committed is kept as a commit on the ticket's branch; anything else left behind is stashed. Nothing here posts anywhere; see "Alerts to Discord" for what does.
 
 It never deploys, and never pushes to the default branch. It merges when `ACHENTIC_AUTO_MERGE=1` and the verdict is a plain PASS, when `ACHENTIC_AUTO_MERGE=notes` and the verdict is PASS or PASS+NOTES, or on a merge decision. Without one of those, a passing ticket waits as `review`. A ticket never reaches the base branch without the verifier's verdict unless a person merges it. With `ACHENTIC_MERGE=pr` the merge is a pull request; see "Shipping each ticket through its own pull request".
+
+## The decision log
+
+`docs/ADR.md` on the base branch holds one entry per merged ticket, newest first: id and title, the day it merged, the ticket's short name when it has one, the version step and pull request number when there are any, the ticket's "In one sentence" line, and at most three sentences on what was decided. Those come from `DECIDED:` lines in the reviewer's verdict; without any, the entry says how the review went.
+
+The work files stay in the branch until the review has passed. They remain readable afterwards in the branch's commits and in the pull request. A ticket that is sent back gets them back before its builder continues. Two open ticket branches both add to the log: the orchestrator's own merges put the two entries in order, a merge by hand reports a conflict in `docs/ADR.md`, resolved by keeping both.
+
+A project with the documentation standard must list `docs/ADR.md` under `ignore` in `scripts/docs-standard.json`; until it does, its ticket files stay where they are. `status` (and `sh setup/status.sh`) and a line across the top of mission control say so until the line is there. That file is one of the project's gates, so the orchestrator never adds the line itself. A project made from `template/` needs it too.
+
+Tickets merged before the log existed are brought over by themselves, before the project's next ticket starts, as one change on the same road as a ticket's (a local merge, or a pull request from `agent/decision-log`).
 
 ## The review checklist, and posting it on the pull request
 
@@ -210,6 +221,9 @@ This holds even when `ACHENTIC_PARALLEL` is 1: every ticket now gets a port bloc
 
 - Every Claude program, gate run and check gets a temporary folder of its own, `/tmp/ach-…`, as `TMPDIR`; a Claude program also as `CLAUDE_CODE_TMPDIR`. It is removed when that try ends, whatever the outcome. Folders left by a run that was killed are removed when the project's next run starts, unless a process that owns one is still alive.
 - Before a ticket is started or continued, the free space on the disks of the home folder and of the temporary folder is read. Under `ACHENTIC_MIN_FREE_GB` nothing starts: waiting tickets stay as they are, tickets being built finish, and one alert is posted (`alerts/disk-space.txt`). It clears itself at the next run that finds room.
+- At the start and end of every run the tidy step removes what merged tickets left: their checkout, their branches (`agent/<ID>`, `stale/<ID>-…`, `kept/<ID>`), the stashes the orchestrator made for them, the pull request's branch on GitHub, and, `ACHENTIC_KEEP_OUTPUTS_DAYS` days after the merge, their saved outputs under `logs/`. Each removed branch and stash is first written with its commit to `~/.achentic/<app>/restore.tsv`; `git branch <name> <commit>` or `git stash apply <commit>` brings it back for as long as git holds the commit.
+- It also removes preview home folders that no running preview uses and, when Docker answers and `ACHENTIC_TIDY_DOCKER` is not `off`, Docker's build cache older than a day. No image, container or volume is touched.
+- Nothing of a ticket that is not recorded as merged is touched, nor any branch or stash the orchestrator did not make, nor the base branch. `status` (and `sh setup/status.sh`) says when the step last ran, what it last removed, and what is held that is not merged, with its age. Mission control's bottom strip shows the free space at all times.
 
 ## Settings
 
@@ -225,6 +239,8 @@ Environment variables, all optional.
 | `ACHENTIC_CHECK` | unset | Command run after the gates to check the running app; remembered like the base and gates. Unset falls back to `scripts/check.sh`, then `tools/verify/drive.mjs all`, then no check. `off` turns it off |
 | `ACHENTIC_DAILY_CAP` | `3` | Tickets started per day; continuing a ticket paused at the account's usage limit does not count. The launcher in `setup/bin/` raises it to 8, the keeper to 80 |
 | `ACHENTIC_MIN_FREE_GB` | `10` | Free space in GB under which no ticket is started or continued. See "Room on the disk" |
+| `ACHENTIC_KEEP_OUTPUTS_DAYS` | `7` | Days after the merge for which a ticket's saved outputs are kept. See "Room on the disk" |
+| `ACHENTIC_TIDY_DOCKER` | unset | `off` keeps the tidy step away from Docker's build cache |
 | `ACHENTIC_PARALLEL` | `1` | Tickets built at the same time. See "Several tickets at once" |
 | `ACHENTIC_PORT_BASE` | `4510` | First port handed to a ticket's own block of ten, whether it builds alone or alongside others |
 | `ACHENTIC_TREE_SETUP` | `npm ci` when there is a lockfile | Command that prepares a ticket's checkout when building several at once |
@@ -275,10 +291,10 @@ Nothing above posts anywhere; it only logs. One long-running watcher, `orchestra
 - **Down** — title `Down: <monitor's or alert file's subject>`; fields Project, Since; sentence is what is wrong; link opens the status page, when there is one.
 - **Back up** — title `Back up: <subject>`; fields Project, Down for, Since (when it went down); sentence is always "Answering again."; link opens the status page, when there is one.
 
-A ticket's `Short name:` and `In one sentence:` lines, when present, are read for the short name and the Merged sentence; otherwise they fall back to the ticket's heading and the first sentence of its `## Goal`, read from GitHub at the pull request's merge commit (never from a local checkout, which can lag). Every time shown in a field is a Discord timestamp (`<t:unix:t>`, or `<t:unix:f>` once it is not today); the embed's own `timestamp` carries the moment of the event, rendered in the reader's own zone. Every field value is capped at 300 characters, except the New version card's ticket sentences, capped at 1000 and never cut mid-sentence.
+A ticket's `Short name:` and `In one sentence:` lines, when present, are read for the short name and the Merged sentence; otherwise they fall back to the ticket's heading and the first sentence of its `## Goal`, read from GitHub at the pull request's merge commit (never from a local checkout, which can lag): from the ticket's entry in the decision log, or from the ticket file where there is no entry. Every time shown in a field is a Discord timestamp (`<t:unix:t>`, or `<t:unix:f>` once it is not today); the embed's own `timestamp` carries the moment of the event, rendered in the reader's own zone. Every field value is capped at 300 characters, except the New version card's ticket sentences, capped at 1000 and never cut mid-sentence.
 
 - **Blocked**: a ticket whose status has stayed `blocked` with the same reason for ten minutes (`ACHENTIC_ALERT_BLOCK_GRACE`, seconds). A block that clears within that time, or repeats with the exact reason already posted, is never posted again; the same ticket blocked again later for a different reason posts again.
-- **Merged**: a pull request merged into a watched repository's default branch on GitHub, when its head branch is `agent/<ID>` or it brings one or more tickets' verdict (`docs/work/<ID>/4-test/verdict.md`) among its changed files. A pull request that only names a ticket in its title or branch, with neither, carries nothing. Checked every five minutes.
+- **Merged**: a pull request merged into a watched repository's default branch on GitHub, when its head branch is `agent/<ID>` or the orchestrator's ticket list in its description names them, or it brings their verdict (`docs/work/<ID>/4-test/verdict.md`) among its changed files. A pull request that only names a ticket in its title or branch, with none of these, carries nothing. Checked every five minutes.
 - **Down and Back up**: a project's Uptime Kuma status page (`uptime.url`/`uptime.statusPage` in `~/.achentic/<app>/monitoring.json`), checked every minute, two failed heartbeats in a row (heartbeat times with no zone are read as UTC); and the shared alert files the two sensors below write and clear (`~/.achentic/alerts/<key>.txt`), present for two checks in a row. An alert file's key is `<project>-<what>`: the project shows once, in the Project field; a key that names no project shows `Mac mini` there instead.
 - **New version and Not up yet**: only for a project with `live.json` in its folder under the Achentic home (`<home>/<app>/live.json`), a JSON object of `name` (what the owner calls the app), `commit` (a command as a list of words that prints the commit the running app was built from), `url` (where the app opens) and, optionally, `liveWithinMinutes`. A file that cannot be read, or that lacks `name`, `commit` or `url`, is logged once a pass and otherwise treated as absent. Each merged pull request that carries tickets gets the next version by its biggest ticket's `Version:` line, as a GitHub release tagged `v1.3.0` on that pull request's merge commit, worked out from GitHub alone so a lost memory file or a stopped watcher never makes two. The release is announced with a New version card once the running commit reaches it (asked once a minute), and, with `liveWithinMinutes`, a Not up yet card if it has not reached it in time. A repository with no release yet gets `1.0.0` on the commit running now, with no card.
 

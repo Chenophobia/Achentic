@@ -11,7 +11,7 @@ Every ticket moves through the same six phases. Each phase has an owner, a file 
 | 5 | **Deploy** | The ticket is merged, usually as its own pull request that GitHub squash-merges once its checks pass. Putting it live is the project's own step | Orchestrator, GitHub | The merge commit |
 | 6 | **Maintain** | The uptime check, the live check and the error tracker watch the running app. A failure becomes a new ticket in Plan | Sensors | A new ticket |
 
-All of a ticket's files sit together in the project, committed on the ticket's branch:
+While a ticket is open, all of its files sit together in the project, committed on the ticket's branch:
 
 ```
 docs/work/TN-6/
@@ -23,7 +23,7 @@ docs/work/TN-6/
   4-test/verdict.md
 ```
 
-They arrive on `main` with the merge, so the history of a feature travels with its code. A ticket counts as done when `4-test/verdict.md` is on `main`.
+They do not reach `main`. Once the review has passed, the branch gets one entry in the decision log, `docs/ADR.md`, and these files and the ticket file leave it. A finished ticket's story is that entry and its pull request, whose commits still hold the files. A ticket counts as done when its entry is on `main`. A project with the documentation standard has to allow the log first, or the files reach `main` as before: see [the orchestrator guide](../orchestrator/README.md#the-decision-log).
 
 ## Where pstack sits in each phase
 

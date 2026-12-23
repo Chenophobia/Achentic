@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runOnce } from "../lib/alerts.mjs";
+import { composeEntry } from "../lib/closing.mjs";
+import { withEntries } from "../../sensors/lib/log.mjs";
 import { compareSemver, parseSemver, repoWebUrl } from "../lib/versions.mjs";
 import { notify } from "../lib/notify.mjs";
 import { collect } from "../../sensors/lib/errors.mjs";
@@ -911,6 +913,22 @@ test("a project without live.json versions nothing and keeps its Merged card", a
   assert.equal(fieldsOf(merged[0]).Project, "App");
 });
 
+test("a Merged card keeps the ticket's short name and sentence once only its decision log entry is left", async () => {
+  const w = liveWorld("v-shortname-", { live: null });
+  const c = clock("2026-12-21T09:00:00.000Z");
+  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
+  const ticket = "# Ticket work never fills the machine's disk\n\nShort name: Disk stays free\n\n## Goal\nTest runs clean up\nafter themselves. More.\n";
+  const oid = addPlainCommit(w.repo, "merge AP-1");
+  setContents(w.gh, [{ ref: oid, path: "docs/ADR.md", body: withEntries(undefined, [composeEntry({ id: "AP-1", ticket, date: "2026-12-21" })]) }]);
+  setPrs(w.gh, [mergedPr(2, "AP-1", oid, "AP-1: thing")]);
+
+  await runOnce(config);
+
+  const [merged] = versionCards("Merged");
+  assert.equal(embedOf(merged).title, "Merged: Disk stays free");
+  assert.ok(wideFieldsOf(merged).includes("Test runs clean up after themselves."));
+});
+
 test("an invalid live.json is treated as missing, logged once, and the Merged card still posts", async () => {
   const w = liveWorld("v-badlive-", { live: { name: "App" } });
   const c = clock("2026-12-21T09:00:00.000Z");
@@ -1021,6 +1039,29 @@ test("the ticket text comes from GitHub at the merge commit, even when the check
   await runOnce(config);
 
   assert.deepEqual(readReleases(w.gh).map((r) => r.tagName), ["v1.0.0", "v1.1.0"], "a minor version was made from GitHub's copy of the ticket, not a guess");
+});
+
+test("a merged ticket's version comes from its decision log entry once its files are gone, and the bring-over pull request makes none", async () => {
+  const w = liveWorld("v-log-");
+  const c = clock("2026-12-21T09:00:00.000Z");
+  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
+  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: w.running.sha }]);
+  const oid1 = addPlainCommit(w.repo, "merge AP-1");
+  const oid2 = addPlainCommit(w.repo, "bring over AP-0");
+  const oid3 = addPlainCommit(w.repo, "publish AP-2");
+  const entry = (id, version) => `## ${id}: A thing\n\nMerged: 2026-12-21 · Version: ${version}\n\nIt does a thing.\n`;
+  const log = `# Decision log\n\n${entry("AP-2", "major")}\n${entry("AP-1", "minor")}\n${entry("AP-0", "major")}`;
+  setContents(w.gh, [oid1, oid2, oid3].map((ref) => ({ ref, path: "docs/ADR.md", body: log })));
+  const listed = "<!-- achentic:tickets -->\n- AP-2: A thing — PASS\n<!-- /achentic:tickets -->";
+  setPrs(w.gh, [
+    mergedPr(2, "AP-1", oid1, "AP-1: thing", "2026-12-21T09:01:00.000Z"),
+    { ...mergedPr(3, "decision-log", oid2, "Decision log", "2026-12-21T09:02:00.000Z", verdictFiles(["AP-0"])) },
+    { ...mergedPr(4, "x", oid3, "publish", "2026-12-21T09:03:00.000Z"), headRefName: "tickets", body: listed },
+  ]);
+
+  await runOnce(config);
+
+  assert.deepEqual(readReleases(w.gh).map((release) => release.tagName), ["v1.0.0", "v1.1.0", "v2.0.0"]);
 });
 
 test("when GitHub cannot give the ticket text, no version is made that pass and a later pull request gets no number ahead of it", async () => {
