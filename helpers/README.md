@@ -62,7 +62,7 @@ Kept here, in `~/.achentic/helpers/`: `answers/<name>.jsonl`, `spend.json` (cent
 
 ## Limits
 
-- One answer costs at most about $1; the request that crosses the budget still completes. One day costs at most $3, or `ACHENTIC_HELPERS_DAILY_USD`, set in `~/.achentic/env` or in the terminal, which wins. With less than $0.10 left nothing starts until the next day.
+- One answer costs at most about $1; the request that crosses the budget still completes. One day costs at most about $3, or `ACHENTIC_HELPERS_DAILY_USD`, set in `~/.achentic/env` or in the terminal, which wins. With less than $0.10 left nothing starts until the next day.
 - One helper runs at a time; the next one waits. After ten minutes a run counts as failed and as its full budget. A failed run is never repeated by itself.
 - The key is only in `~/.achentic/helpers.env` and is given only to `ant`. Never put it in `~/.achentic/env` and never run `ant auth login` on the machine that builds: both could move ticket builds from the Max plan to paid API use.
 - Without the key file, `ask` says so, and events are skipped and not made up for.

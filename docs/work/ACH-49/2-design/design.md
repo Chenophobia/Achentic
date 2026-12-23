@@ -2,7 +2,7 @@
 
 ## Found
 - Merges reach the watcher through `checkMerged` and `createVersions`, stuck tickets through `checkBlocked` (orchestrator/lib/alerts.mjs).
-- The first try's "helpers queue on one lock" did not hold. `lock()` made the folder first and wrote the process number second, so a second process took it for abandoned. Removing a dead holder's lock and `unlock()` had the same gap.
+- The first try's "helpers queue on one lock" did not hold. `lock()` made the folder first and wrote the process number second, so a second process took it for abandoned. Removing a dead holder's lock and `unlock()` had the same gap. The run, the publisher and mission control's errands take this lock too.
 - "No new spawn, lock, log" was untrue: the watcher and mission control each start a detached `helpers.mjs`, and there is a new `helpers.log` and a `helpers/lock`.
 
 ## Shapes considered for the lock
@@ -19,7 +19,7 @@
 
 ## Files
 orchestrator/helpers.mjs, orchestrator/lib/{helpers,helper-message,state,alerts,proc,agents}.mjs,
-mission-control/{server.mjs,lib/recent.mjs}, tests, helpers/, setup/{SETUP.md,doctor.sh}, READMEs, docs/05-unverified.md.
+mission-control/{server.mjs,lib/{recent,data}.mjs}, tests, helpers/, setup/{SETUP.md,doctor.sh}, READMEs, docs/05-unverified.md.
 
 ## Removed or simplified
 - The two copies of `gh pr list --state merged` in alerts.mjs are one `mergedPulls`.
@@ -28,5 +28,6 @@ mission-control/{server.mjs,lib/recent.mjs}, tests, helpers/, setup/{SETUP.md,do
 
 ## Risks
 - A process still running the old lock code during an update could have its half-made lock taken.
+- From reading the code, not seen: two processes clearing a lone `errand` note at once can strip the note from the winner's new lock. Mission control would show a run until that errand ends. Nobody gets the lock twice.
 - A project added later never wakes the Owner's Eye for tickets it already had when first seen, even new ones.
 - Anthropic's side is untried. The scrubber works by patterns; a name it has never seen in any form passes.

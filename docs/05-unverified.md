@@ -1065,4 +1065,12 @@ write are made up in the tests.
 
 ## ACH-49: helpers paid from API credit (2026-12-23)
 
-Not proved: anything on Anthropic's side.
+Run, all against a stand-in for `ant`: `sh scripts/gates.sh` (580 tests pass). 160 `ask` commands in
+separate processes, started two, three and six at a time: none overlapped, none failed, and
+`spend.json` matched the saved answers. With $0.60 left and runs of $0.30, ten asks at once stopped at
+$3.00, five times from terminals and three times through mission control. Each check in
+`docs/work/ACH-49/3-build/proof.txt` fails without its change. `setup/doctor.sh` named the missing
+`ant` and key file.
+
+Not proved: anything on Anthropic's side. `ant` is not installed here, so it never read these files.
+No real `gh repo view` ran, and no watcher ran under launchd.
