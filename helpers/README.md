@@ -15,7 +15,7 @@ node orchestrator/helpers.mjs sync                                      # send e
 
 `--ticket <app>:<id>` adds that ticket's text, latest finding and history. Setting it up, once: [setup/SETUP.md](../setup/SETUP.md#helpers).
 
-Three speak by themselves: the Reporter after merges, the Troubleshooter when a ticket stays stuck, the Owner's Eye when a ticket is filed. The Discord watcher (`orchestrator/alerts.mjs`) notices these events and starts the helpers beside itself, so a slow helper never delays an alert. Its first pass only remembers what is there.
+Three speak by themselves: the Reporter after merges, the Troubleshooter when a ticket stays stuck, the Owner's Eye when a ticket is filed. The Discord watcher (`orchestrator/alerts.mjs`) notices these events and starts the helpers beside itself, so a slow helper never delays an alert. Its first pass only remembers what is there, and so does its first look at a project added later: tickets that project already holds then wake nobody.
 
 ## Add or change a personality
 
@@ -45,7 +45,16 @@ Mission control answers these, under the same access word as its other addresses
 
 Sent to Anthropic: the helper's file, and one message with the briefing, the question, and the facts of every ticket in every project (title, status, tries, cost), the ten finished last, the addresses of public repositories, and for one ticket its text, finding and history. At most 60,000 characters.
 
-Taken out first and replaced by `[removed]`: home folder paths, machine names, home network and tailnet addresses, e-mail addresses, webhooks, and the values in `~/.achentic/env`, `helpers.env` and each project's settings. This works by patterns, so something private in an unusual spelling, or a person's name in a ticket, would pass. A model name that stands in `~/.achentic/env` is taken out too.
+Taken out first and replaced by `[removed]`, also when written percent-encoded (`%2F`):
+
+- home folder paths, e-mail addresses and webhooks
+- addresses and names in the home network or the tailnet, and the usual router names such as `fritz.box`
+- this machine's name, and the bare name of any machine that also appears somewhere with `.local` or `.ts.net`, if it has four characters or more
+- every name you list in `~/.achentic/env`, as `ACHENTIC_PRIVATE_NAMES="studio,nas"`
+- the values in `~/.achentic/env` and `helpers.env` of six characters or more that are not only digits, and the addresses and secrets in each project's settings
+- shorter or numeric values from three characters up, as whole words, when the setting's name says token, secret, password, key, dsn or hook
+
+**What passes:** another settings value that is shorter than six characters or only digits (such as `ACHENTIC_PARALLEL=2`), a machine name that is not listed and never appears with such an ending, a person's name in a ticket, and anything private in a spelling no pattern knows. A model name that stands in `~/.achentic/env` is taken out too.
 
 Kept by Anthropic: each question and answer, in your account until you delete it there. Opus 5.6 needs 30 days of data retention.
 
@@ -53,7 +62,7 @@ Kept here, in `~/.achentic/helpers/`: `answers/<name>.jsonl`, `spend.json` (cent
 
 ## Limits
 
-- One answer costs at most about $1; the request that crosses the budget still completes. One day costs at most $3, or `ACHENTIC_HELPERS_DAILY_USD`. With less than $0.10 left nothing starts until the next day.
+- One answer costs at most about $1; the request that crosses the budget still completes. One day costs at most $3, or `ACHENTIC_HELPERS_DAILY_USD`, set in `~/.achentic/env` or in the terminal, which wins. With less than $0.10 left nothing starts until the next day.
 - One helper runs at a time; the next one waits. After ten minutes a run counts as failed and as its full budget. A failed run is never repeated by itself.
 - The key is only in `~/.achentic/helpers.env` and is given only to `ant`. Never put it in `~/.achentic/env` and never run `ant auth login` on the machine that builds: both could move ticket builds from the Max plan to paid API use.
 - Without the key file, `ask` says so, and events are skipped and not made up for.

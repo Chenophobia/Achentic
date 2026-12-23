@@ -41,12 +41,13 @@ function centsPerDay(text) {
 
 export function helpersConfig(given = {}) {
   const env = process.env;
+  const home = given.home ?? env.ACHENTIC_HOME ?? join(homedir(), ".achentic");
   return {
-    home: env.ACHENTIC_HOME ?? join(homedir(), ".achentic"),
+    home,
     helpersDir: fileURLToPath(new URL("../../helpers", import.meta.url)),
     antBin: env.ACHENTIC_ANT_BIN ?? "ant",
     ghBin: env.ACHENTIC_GH_BIN ?? "gh",
-    dailyCents: centsPerDay(env.ACHENTIC_HELPERS_DAILY_USD),
+    dailyCents: centsPerDay(env.ACHENTIC_HELPERS_DAILY_USD || settingsIn(join(home, "env")).ACHENTIC_HELPERS_DAILY_USD),
     pollMs: 3000,
     limitMs: 10 * 60_000,
     now: () => new Date(),

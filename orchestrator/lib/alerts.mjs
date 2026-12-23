@@ -782,6 +782,7 @@ function newEvents(seen, now) {
     first,
     since: seen.wokeSince,
     found,
+    knows: (key) => seen.woke[key] === true,
     add(key, event) {
       if (event !== undefined && !first && !seen.woke[key]) found.push(event);
       seen.woke[key] = true;
@@ -792,14 +793,16 @@ function newEvents(seen, now) {
 function checkFiled(apps, events, log) {
   for (const app of apps) {
     try {
+      if (!existsSync(app.repo)) continue;
       const folder = join(app.repo, "tickets", "ready");
-      if (!existsSync(folder)) continue;
       const states = readJson(join(app.dir, "state.json"))?.tickets ?? {};
-      for (const name of readdirSync(folder).filter((file) => ticketNumber(file) !== undefined)) {
+      const known = events.knows(`project:${app.name}`);
+      for (const name of existsSync(folder) ? readdirSync(folder).filter((file) => ticketNumber(file) !== undefined) : []) {
         const id = basename(name, ".md");
         const waiting = !BUILT.includes(states[id]?.status) && !isJudged(app.repo, id);
-        events.add(`filed:${app.name}:${id}`, waiting ? { woke: "filed", app: app.name, id } : undefined);
+        events.add(`filed:${app.name}:${id}`, known && waiting ? { woke: "filed", app: app.name, id } : undefined);
       }
+      events.add(`project:${app.name}`);
     } catch (error) {
       log(`helpers: the tickets of ${app.name} were not read: ${error.message}`);
     }

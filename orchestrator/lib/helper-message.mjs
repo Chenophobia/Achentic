@@ -20,8 +20,11 @@ const EVERYDAY_HOST = /^(?:github\.com|localhost|127\.0\.0\.1)(?::\d+)?$/;
 const REST = "[^\\s\"'`<>()\\[\\],;]*";
 const IPV4 = "(?<![\\d.])(?:10(?:\\.\\d{1,3}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}|192\\.168(?:\\.\\d{1,3}){2}|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])(?:\\.\\d{1,3}){2}|169\\.254(?:\\.\\d{1,3}){2})(?!\\d|\\.\\d)";
 const IPV6 = "(?<![\\w:])\\[?(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f])(?::[0-9a-f]{0,4}){2,7}(?:%\\w+)?\\]?";
-const NAMED_HOST = "(?<![\\w-])[\\w-]+(?:\\.[\\w-]+)*\\.(?:ts\\.net|local|lan|home\\.arpa)(?![\\w-]|\\.\\w)";
-const HOST = `(?:${IPV4}|${IPV6}|${NAMED_HOST})(?::\\d+)?`;
+const NAMED_HOST = "(?<![\\w-])[\\w-]+(?:\\.[\\w-]+)*\\.(?:ts\\.net|local|lan|home\\.arpa|localdomain)(?![\\w-]|\\.\\w)";
+const ROUTER = "(?<![\\w-])(?:[\\w-]+\\.)*(?:fritz\\.box|speedport\\.ip|easy\\.box|o2\\.box|mshome\\.net)(?![\\w-]|\\.\\w)";
+const HOST = `(?:${IPV4}|${IPV6}|${NAMED_HOST}|${ROUTER})(?::\\d+)?`;
+const MACHINE_HOST = /(?<![\w.-])([\w-]{4,})(?:\.[\w-]+)*\.(?:ts\.net|local)(?![\w-]|\.\w)/gi;
+const TOKEN = /[^\s"'`<>]+/g;
 const PRIVATE = [
   new RegExp(`\\bhttps?://${REST}hook${REST}`, "gi"),
   new RegExp(`[\\w.-]+/api/webhooks/${REST}`, "gi"),
@@ -58,29 +61,43 @@ function hostsOf(value) {
   return host === undefined || EVERYDAY_HOST.test(host) ? [] : [host, host.replace(/:\d+$/, "")];
 }
 
-export function secretsIn(home) {
-  const settings = ["env", "helpers.env"].flatMap((file) => Object.values(settingsIn(join(home, file))));
-  const lists = settings.flatMap((value) => value.split(/[,:;\s]+(?=\/)/));
+function secretsIn(home) {
+  const settings = ["env", "helpers.env"].flatMap((file) => Object.entries(settingsIn(join(home, file))));
+  const lists = settings.flatMap(([, value]) => value.split(/[,:;\s]+(?=\/)/));
   const perApp = listApps(home).flatMap((app) => APP_SETTINGS.flatMap((file) => privateStrings(json(join(app.dir, file), {}))));
-  const values = [...settings, ...lists, ...perApp];
-  return [...new Set([...values, ...values.flatMap(hostsOf)])]
+  const values = [...settings.map(([, value]) => value), ...lists, ...perApp];
+  const anywhere = [...new Set([...values, ...values.flatMap(hostsOf)])]
     .filter((value) => value.length >= 6 && !/^\d+$/.test(value))
     .sort((a, b) => b.length - a.length);
+  const short = [...settings.filter(([name]) => SECRET_NAME.test(name)).map(([, value]) => value), ...perApp].filter((value) => value.length >= 3);
+  const env = Object.fromEntries(settings);
+  const listed = (env.ACHENTIC_PRIVATE_NAMES ?? "").split(/[,\s]+/);
+  return { anywhere, asWords: [...short, ...listed] };
 }
 
 export function hideSecrets(secrets, text) {
   return secrets.reduce((out, secret) => out.replaceAll(secret, REMOVED), text);
 }
 
-function machineNames() {
-  const names = [...new Set([hostname(), hostname().split(".")[0]])].filter((name) => name.length > 1 && name !== "localhost");
-  return names.map((name) => new RegExp(`(?<![\\w-])${escaped(name)}(?![\\w-])`, "gi"));
+function wholeWord(word) {
+  return new RegExp(`(?<![\\w-])${escaped(word)}(?![\\w-])`, "gi");
+}
+
+function percentDecoded(text) {
+  return text.replace(/%([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
 }
 
 function scrub(home, apps, text) {
   const relative = apps.reduce((out, app) => shareable({ home: app.dir, repo: app.repo }, out), text);
-  const patterns = [new RegExp(`${escaped(homedir())}(?![\\w-])${REST}`, "g"), ...PRIVATE, ...machineNames()];
-  return patterns.reduce((out, pattern) => out.replace(pattern, REMOVED), hideSecrets(secretsIn(home), relative));
+  const { anywhere, asWords } = secretsIn(home);
+  const hosts = [...[relative, ...anywhere].join(" ").matchAll(MACHINE_HOST)].map((match) => match[1]);
+  const words = [...new Set([hostname(), hostname().split(".")[0], ...hosts, ...asWords])].filter((word) => word.length > 1 && word !== "localhost");
+  const patterns = [new RegExp(`${escaped(homedir())}(?![\\w-])${REST}`, "g"), ...PRIVATE, ...words.map(wholeWord)];
+  const clean = (part) => patterns.reduce((out, pattern) => out.replace(pattern, REMOVED), hideSecrets(anywhere, part));
+  return clean(relative.replace(TOKEN, (token) => {
+    const plain = percentDecoded(token);
+    return plain === token || clean(plain) === plain ? token : REMOVED;
+  }));
 }
 
 function around(keep, change) {

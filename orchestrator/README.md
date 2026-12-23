@@ -302,7 +302,7 @@ The same watcher wakes the [helpers](../helpers/README.md) that speak by themsel
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ACHENTIC_HELPERS_DAILY_USD` | `3` | Most the helpers may cost in a day, together; `0` stops them |
+| `ACHENTIC_HELPERS_DAILY_USD` | `3` | Most the helpers may cost in a day, together; `0` stops them. Read from the terminal's environment, else from `~/.achentic/env` |
 | `ACHENTIC_ANT_BIN` | `ant` | Used by the tests to substitute a fake |
 
 ## State

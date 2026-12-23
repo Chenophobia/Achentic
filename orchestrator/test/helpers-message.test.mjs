@@ -81,7 +81,7 @@ test("nothing private in a ticket's finding gets into what is sent", async () =>
   for (const part of ["somebody", "tail12ab", HOOK_TOKEN, "sesame", "with-a-hash"]) assert.ok(!sent.includes(part), part);
   assert.ok(sent.includes(`See ${PUBLIC}/issues/4 and react@18.2.0`), "a public repository's address stays");
   assert.ok(sent.includes("failed in src/button.mjs:12"), "a path inside a project's checkout stays readable");
-  assert.ok(sent.includes("2. a home folder on Linux"), "a short setting that is no secret does not blank every 2");
+  assert.ok(sent.includes("2. this home folder"), "a short setting that is no secret does not blank every 2");
 });
 
 test("the message holds the shared text, who asks, and the facts in order", async () => {

@@ -137,7 +137,7 @@ function helperCard(settings, helper) {
 
 async function askHelper(config, settings, helper, req, res) {
   if (!sameOrigin(req) || !String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 403, { error: "This request did not come from the page." });
-  const { question, ticket: about } = await readBody(req);
+  const { question, ticket: about } = (await readBody(req)) ?? {};
   if (typeof question !== "string" || question.trim() === "") return send(res, 400, { error: "Ask a question." });
   if (about !== undefined && !findTicket(config.home, about)) return send(res, 400, { error: "No such ticket. Name it as <app>:<id>." });
   const problem = whyNotNow(settings);
