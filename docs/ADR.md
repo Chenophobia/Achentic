@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-53: Tickets built side by side both merge by themselves, and a pull request that cannot merge is never left waiting silently
 
-Merged: 2026-12-23 · Short name: No stuck merges · Version: fix
+Merged: 2026-12-23 · Short name: No stuck merges · Version: fix · Pull request: #76
 
 Two tickets built at the same time no longer block each other on the decision log or the changelog, and a pull request that cannot merge is brought up to date by the run or shown in mission control instead of waiting without a word.
 
