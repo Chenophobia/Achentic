@@ -15,7 +15,7 @@ node orchestrator/helpers.mjs sync                                      # send e
 
 `--ticket <app>:<id>` adds that ticket's text, latest finding and history. Setting it up, once: [setup/SETUP.md](../setup/SETUP.md#helpers).
 
-Three speak by themselves: the Reporter after merges, the Troubleshooter when a ticket stays stuck, the Owner's Eye when a ticket is filed. The Discord watcher (`orchestrator/alerts.mjs`) notices these events and starts the helpers beside itself, so a slow helper never delays an alert. Its first pass only remembers what is there, and so does its first look at a project added later: tickets that project already holds then wake nobody.
+Three speak by themselves: the Reporter after merges, the Troubleshooter when a ticket stays stuck, the Owner's Eye when a ticket is filed. The Discord watcher (`orchestrator/alerts.mjs`) notices these events and starts the helpers beside itself, so a slow helper never delays an alert. Its first pass only remembers what is there, and tickets that a project added later already holds do not wake the Owner's Eye. One of them that is stuck, or a merge of that project since the watcher started, still wakes.
 
 ## Add or change a personality
 
@@ -49,10 +49,10 @@ Taken out first and replaced by `[removed]`, also when written percent-encoded (
 
 - home folder paths, e-mail addresses and webhooks
 - addresses and names in the home network or the tailnet, and the usual router names such as `fritz.box`
-- this machine's name, and the bare name of any machine that also appears somewhere with `.local` or `.ts.net`, if it has four characters or more
+- this machine's name, and the bare name of another machine that also appears somewhere as `<machine>.<tailnet>.ts.net`, or as `<machine>.local` with a hyphen or a digit in it; both from four characters up
 - every name you list in `~/.achentic/env`, as `ACHENTIC_PRIVATE_NAMES="studio,nas"`
 - the values in `~/.achentic/env` and `helpers.env` of six characters or more that are not only digits, and the addresses and secrets in each project's settings
-- shorter or numeric values from three characters up, as whole words, when the setting's name says token, secret, password, key, dsn or hook
+- shorter or numeric values from three characters up, as whole words, when the setting's name ends in token, secret, password, key, dsn or hook
 
 **What passes:** another settings value that is shorter than six characters or only digits (such as `ACHENTIC_PARALLEL=2`), a machine name that is not listed and never appears with such an ending, a person's name in a ticket, and anything private in a spelling no pattern knows. A model name that stands in `~/.achentic/env` is taken out too.
 

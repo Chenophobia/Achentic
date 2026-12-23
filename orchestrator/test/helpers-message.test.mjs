@@ -84,6 +84,15 @@ test("nothing private in a ticket's finding gets into what is sent", async () =>
   assert.ok(sent.includes("2. this home folder"), "a short setting that is no secret does not blank every 2");
 });
 
+test("a machine's bare name is removed on both sides of a public address, and ordinary words and counts stay", async () => {
+  const ordinary = "chrome.storage.local and config.local were read, chrome and config stay, after 100 tries";
+  const { world } = blockedWorld(`ssh Kitchen-iMac failed. See ${PUBLIC}/issues/4 first. kitchen-imac.local slept.\n${ordinary}`);
+  put(join(world.home, "env"), "ACHENTIC_MAX_TOKENS=100\n");
+  const message = await compose(world.config, { asker: "The owner asks you.", question: "Why?", about: findTicket(world.home, "notes:N-1") });
+  assert.ok(!/kitchen-imac/i.test(message), "the bare name is not sent");
+  assert.ok(message.includes("chrome and config stay, after 100 tries"), "words that only look like a machine stay");
+});
+
 test("the message holds the shared text, who asks, and the facts in order", async () => {
   const { world } = blockedWorld("the button is missing");
   const hidden = addApp(world, "hidden", {

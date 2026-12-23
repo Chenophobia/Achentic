@@ -23,7 +23,8 @@ const IPV6 = "(?<![\\w:])\\[?(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f])(?::[0-9a-f]{0
 const NAMED_HOST = "(?<![\\w-])[\\w-]+(?:\\.[\\w-]+)*\\.(?:ts\\.net|local|lan|home\\.arpa|localdomain)(?![\\w-]|\\.\\w)";
 const ROUTER = "(?<![\\w-])(?:[\\w-]+\\.)*(?:fritz\\.box|speedport\\.ip|easy\\.box|o2\\.box|mshome\\.net)(?![\\w-]|\\.\\w)";
 const HOST = `(?:${IPV4}|${IPV6}|${NAMED_HOST}|${ROUTER})(?::\\d+)?`;
-const MACHINE_HOST = /(?<![\w.-])([\w-]{4,})(?:\.[\w-]+)*\.(?:ts\.net|local)(?![\w-]|\.\w)/gi;
+const MACHINE_HOST = /(?<![\w.-])(?:([\w-]{4,})\.[\w-]+\.ts\.net|((?=[\w-]*[-\d])[\w-]{4,})\.local)(?![\w-]|\.\w)/gi;
+const ENDS_SECRET = /(?:token|secret|password|key|dsn|hook)$/i;
 const TOKEN = /[^\s"'`<>]+/g;
 const PRIVATE = [
   new RegExp(`\\bhttps?://${REST}hook${REST}`, "gi"),
@@ -69,7 +70,7 @@ function secretsIn(home) {
   const anywhere = [...new Set([...values, ...values.flatMap(hostsOf)])]
     .filter((value) => value.length >= 6 && !/^\d+$/.test(value))
     .sort((a, b) => b.length - a.length);
-  const short = [...settings.filter(([name]) => SECRET_NAME.test(name)).map(([, value]) => value), ...perApp].filter((value) => value.length >= 3);
+  const short = [...settings.filter(([name]) => ENDS_SECRET.test(name)).map(([, value]) => value), ...perApp].filter((value) => value.length >= 3);
   const env = Object.fromEntries(settings);
   const listed = (env.ACHENTIC_PRIVATE_NAMES ?? "").split(/[,\s]+/);
   return { anywhere, asWords: [...short, ...listed] };
@@ -87,17 +88,19 @@ function percentDecoded(text) {
   return text.replace(/%([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
 }
 
-function scrub(home, apps, text) {
-  const relative = apps.reduce((out, app) => shareable({ home: app.dir, repo: app.repo }, out), text);
+function scrubber(home, apps, message) {
   const { anywhere, asWords } = secretsIn(home);
-  const hosts = [...[relative, ...anywhere].join(" ").matchAll(MACHINE_HOST)].map((match) => match[1]);
+  const hosts = [...[message, ...anywhere].join(" ").matchAll(MACHINE_HOST)].map((match) => match[1] ?? match[2]);
   const words = [...new Set([hostname(), hostname().split(".")[0], ...hosts, ...asWords])].filter((word) => word.length > 1 && word !== "localhost");
   const patterns = [new RegExp(`${escaped(homedir())}(?![\\w-])${REST}`, "g"), ...PRIVATE, ...words.map(wholeWord)];
   const clean = (part) => patterns.reduce((out, pattern) => out.replace(pattern, REMOVED), hideSecrets(anywhere, part));
-  return clean(relative.replace(TOKEN, (token) => {
-    const plain = percentDecoded(token);
-    return plain === token || clean(plain) === plain ? token : REMOVED;
-  }));
+  return (text) => {
+    const relative = apps.reduce((out, app) => shareable({ home: app.dir, repo: app.repo }, out), text);
+    return clean(relative.replace(TOKEN, (token) => {
+      const plain = percentDecoded(token);
+      return plain === token || clean(plain) === plain ? token : REMOVED;
+    }));
+  };
 }
 
 function around(keep, change) {
@@ -174,5 +177,5 @@ export async function compose(config, { asker, question, about }) {
     "### Every ticket, the newest first",
     everyTicket.map(ticketLine).join("\n") || "None yet.",
   ].join("\n\n");
-  return fit(around(repos.map((repo) => repo.url), (text) => scrub(config.home, apps, text))(message));
+  return fit(around(repos.map((repo) => repo.url), scrubber(config.home, apps, message))(message));
 }

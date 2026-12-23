@@ -13,9 +13,9 @@
 ## Chosen data
 - A helper is its file: slug, name, description, model, wakes; `web` only when a web tool is on in the file.
 - Under <home>/helpers/: apply/, synced.json, answers/<slug>.jsonl, spend.json (reserved before a run, corrected after), helpers.log.
-- Watcher: `seen.woke` {eventKey: true}. A project's first pass records `project:<app>` and wakes nobody for its tickets.
+- Watcher: `seen.woke` {eventKey: true}. A project's first pass records `project:<app>`; the tickets it holds then are not reported as filed.
 - Daily limit: the environment, else `~/.achentic/env`.
-- Scrubbing adds: router names, percent-encoded text (decoded, then judged by the same rules), bare names of `.local` and tailnet hosts seen anywhere, `ACHENTIC_PRIVATE_NAMES`, and short or numeric values of secret-named settings as whole words.
+- Scrubbing adds: router names, percent-encoded text (decoded, then judged by the same rules), bare names of tailnet hosts and hyphenated or numbered `.local` hosts seen anywhere, `ACHENTIC_PRIVATE_NAMES`, and short or numeric values of secret-named settings as whole words.
 
 ## Files
 orchestrator/helpers.mjs, orchestrator/lib/{helpers,helper-message,state,alerts,proc,agents}.mjs,

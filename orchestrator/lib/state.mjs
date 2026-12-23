@@ -23,15 +23,6 @@ const lockOf = (dir) => join(dir, "lock");
 const pidOf = (dir) => join(lockOf(dir), "pid");
 const errandOf = (dir) => join(lockOf(dir), "errand");
 
-function holds(dir) {
-  const pid = existsSync(pidOf(dir)) ? Number(readFileSync(pidOf(dir), "utf8")) : 0;
-  return pid > 0 && alive(pid);
-}
-
-export function runHolds(dir) {
-  return holds(dir) && !existsSync(errandOf(dir));
-}
-
 const CLAIM = /^claim-(\d+)$/;
 
 function listed(folder) {
@@ -53,6 +44,11 @@ function numberIn(file) {
 }
 
 const living = (pid) => pid > 0 && alive(pid);
+
+export function runHolds(dir) {
+  const pid = numberIn(pidOf(dir));
+  return living(pid) && !existsSync(errandOf(dir)) && numberIn(pidOf(dir)) === pid;
+}
 
 function takeFree(lock, run) {
   const staged = `${lock}.${process.pid}`;
@@ -79,7 +75,7 @@ function discard(lock) {
     if (error.code === "ENOENT") return;
     throw error;
   }
-  rmSync(gone, { recursive: true, force: true });
+  rmSync(gone, { recursive: true, force: true, maxRetries: 5 });
 }
 
 function move(from, to) {
@@ -94,7 +90,8 @@ function move(from, to) {
 
 function removeDead(lock) {
   const names = listed(lock);
-  if (names.some((name) => living(numberIn(join(lock, name))) || living(Number(CLAIM.exec(name)?.[1])))) return false;
+  const numbers = names.map((name) => numberIn(join(lock, name)));
+  if (numbers.includes(undefined) || numbers.some(living) || names.some((name) => living(Number(CLAIM.exec(name)?.[1])))) return false;
   const found = names.find((name) => name === "pid") ?? names.find((name) => CLAIM.test(name)) ?? names.find((name) => name === "errand");
   const claim = join(lock, `claim-${process.pid}`);
   if (found === undefined || !move(join(lock, found), claim)) return false;
