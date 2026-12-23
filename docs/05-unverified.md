@@ -1117,3 +1117,9 @@ connection the server had closed while a test held the loop); with the server ke
 48 runs each, failed 11 times on master and 10 here.
 
 Not proved: which test failed on GitHub. It is not the one fixed here, and nothing was run on Linux.
+
+After the eighth review, `/api/recent` listed old tickets as finished last. Two tests with 20 tickets through the real `tidy` failed first;
+626 tests pass. Run read-only on this machine's projects, `GET /api/recent` on port 7160 gave the same ten as the wall, in order. 19 older
+Achentic tickets still show the time of a later commit, up to some hours after the merge, until `tidy` has run there.
+
+Not proved: the real `tidy` on the Achentic project, and the project check, which was not requested again.
