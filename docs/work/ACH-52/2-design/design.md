@@ -25,6 +25,8 @@
 - The two ways of recording a note or an override at merge time (local and PR) become one preparation step.
 - `decisions.mjs`'s own copy of `quietGit` goes.
 - The pop-up's phase story, work files and checklist are no longer built for merged tickets.
+- `settleMerged` no longer deletes the GitHub branch itself; tidy is the one place that does, and records it.
+- A branch-name rule in `tidy.mjs` that no caller could reach is gone.
 
 ## Files
 `sensors/lib/{log,tickets}.mjs`; `orchestrator/lib/{closing,tidy,decisions,ship,publish,review,pipeline,alerts,agents,gh,docs,disk}.mjs`; `orchestrator.mjs`; `mission-control/{lib/data.mjs,server.mjs,public/index.html}`; demo home, flows, tests; guides; `docs/ADR.md`.

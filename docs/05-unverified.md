@@ -1062,3 +1062,18 @@ Not proved: no real sandboxed Claude program was started with its own `CLAUDE_CO
 `--settings`; what it does was read from the 2.1.212 binary. No disk alert reached Discord. No real
 Chrome was killed by the time limit. The disk was never actually filled: free space and the failed
 write are made up in the tests.
+
+## ACH-52: a merged ticket leaves one decision log entry (2026-12-23)
+
+Run: `sh scripts/gates.sh`: 565 tests green. `node tools/verify/drive.mjs all` through check-request:
+53 flows passed. `orchestrator.mjs tidy` on a copy of this project's clone and home: as it stood,
+nothing to remove (the clone had already been cleared and no merge was a week old); with 0.0001 days
+of keeping and `agent/<id>` re-created for the 50 merged tickets, 100 branches and 330 saved outputs
+(9.2 MB) went, 100 lines reached the restore list, and a second dry run listed nothing. Tracked files:
+634 on `master`, 294 here.
+
+Not proved: nothing ran against real GitHub (`gh` is made up in the tests), so neither the bring-over
+pull request nor the second push that adds the pull request's number was seen to auto-merge. Docker
+was made up too. The other project was not tried, not even a copy. No real reviewer wrote a
+`DECIDED:` line. This ticket is merged by the orchestrator that does not have it, so its own work
+files leave the main branch at a later run.
