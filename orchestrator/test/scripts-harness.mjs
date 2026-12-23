@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const repoRoot = join(here, "../..");
-export const setupBin = join(repoRoot, "setup/bin");
-export const fakeNode = join(here, "fake-node.mjs");
+const setupBin = join(repoRoot, "setup/bin");
+const fakeNode = join(here, "fake-node.mjs");
 
 export function script(name) {
   return join(setupBin, name);

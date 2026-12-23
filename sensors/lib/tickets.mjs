@@ -28,7 +28,7 @@ function ticketNumbers(dir) {
   });
 }
 
-export function projectKey(repo) {
+function projectKey(repo) {
   const words = basename(repo).split(/[^a-zA-Z0-9]+/).filter(Boolean);
   const letters = words.length > 1 ? words.map((word) => word[0]).join("") : (words[0] ?? "T").slice(0, 3);
   return letters.toUpperCase().replace(/^[^A-Z]+/, "") || "T";

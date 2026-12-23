@@ -1,4 +1,4 @@
-export const ROLES = [
+const ROLES = [
   { id: "dev", name: "Development" },
   { id: "research", name: "Research" },
   { id: "design", name: "Design" },
