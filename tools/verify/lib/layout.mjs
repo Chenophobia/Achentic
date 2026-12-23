@@ -83,7 +83,7 @@ const PAGE_SCRIPT = `(() => {
   const smallFields = fields.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 15.5).map((el) => el.id);
 
   const wordBreakBad = [];
-  for (const el of document.querySelectorAll('.tl .ti, .ny .t, #tabsin .tab')) {
+  for (const el of document.querySelectorAll('.tl .ti, .ny .t, #tabsin .tab, .dnm')) {
     if (!visible(el)) continue;
     const style = getComputedStyle(el);
     if (style.overflowWrap === 'anywhere' || style.wordBreak === 'break-all') wordBreakBad.push(el.className || el.tagName);
@@ -215,5 +215,63 @@ export async function censusReachable(cdp, view) {
   const hidden = await cdp.evalExpr(CENSUS_SCRIPT);
   const failures = [];
   fail(failures, view, "every census cell within the viewport to be the top element at its own centre", hidden.length === 0, JSON.stringify(hidden));
+  return failures;
+}
+
+// The legend (#legendp) is a floating panel, not a full-screen view, so it is
+// held to a different rule than reachesBottomBar: it must stay wholly inside
+// the band between the tabs and the bottom bar, scrolling inside itself
+// (rather than growing past either edge) once its own content is taller than
+// that band allows.
+export async function legendWithinBand(cdp, view) {
+  const info = await cdp.evalExpr(`(() => {
+    const panel = document.getElementById('legendp');
+    const tabsBottom = document.getElementById('tabs').getBoundingClientRect().bottom;
+    const barTop = document.getElementById('pbar').getBoundingClientRect().top;
+    const rect = panel.getBoundingClientRect();
+    panel.scrollTop = panel.scrollHeight;
+    const rows = [...panel.querySelectorAll('.lg span, p')];
+    const last = rows[rows.length - 1];
+    const lastRect = last ? last.getBoundingClientRect() : null;
+    panel.scrollTop = 0;
+    return {
+      top: Math.round(rect.top),
+      bottom: Math.round(rect.bottom),
+      tabsBottom: Math.round(tabsBottom),
+      barTop: Math.round(barTop),
+      scrollable: panel.scrollHeight > panel.clientHeight + 1,
+      overflowY: getComputedStyle(panel).overflowY,
+      lastReachable: !lastRect || (lastRect.top >= rect.top - 1 && lastRect.bottom <= rect.bottom + 1),
+    };
+  })()`);
+  const failures = [];
+  fail(failures, view, "the open legend to begin at or below the tabs", info.top >= info.tabsBottom - 1, `top ${info.top} vs tabs bottom ${info.tabsBottom}`);
+  fail(failures, view, "the open legend to end at or above the bottom bar", info.bottom <= info.barTop + 1, `bottom ${info.bottom} vs bar top ${info.barTop}`);
+  fail(
+    failures,
+    view,
+    "the legend to scroll inside itself rather than grow past its own band",
+    !info.scrollable || info.overflowY === "auto" || info.overflowY === "scroll",
+    `overflow-y ${info.overflowY}, scrollable ${info.scrollable}`,
+  );
+  fail(failures, view, "the legend's last row to be reachable by scrolling it into view", info.lastReachable, JSON.stringify(info));
+  return failures;
+}
+
+// The arrival notice (#nynotice) floats above whichever chrome is live right
+// now: the bottom bar's own tabs/buttons with no ticket open, or the ticket
+// pop-up's pinned action row with one open. Either way it must clear all of
+// them, not just the one showNeedsNotice() happened to anchor against.
+export async function noticeClearOfChrome(cdp, view) {
+  const info = await cdp.evalExpr(`(() => {
+    const r = document.getElementById('nynotice').getBoundingClientRect();
+    const boxes = [...document.querySelectorAll('#dacts .btn, #tabsin .tab, #pbar .pb')]
+      .map((el) => el.getBoundingClientRect())
+      .filter((b) => b.width > 0 && b.height > 0);
+    const overlaps = boxes.filter((b) => r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1);
+    return { rect: { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right) }, overlapCount: overlaps.length };
+  })()`);
+  const failures = [];
+  fail(failures, view, "the arrival notice to meet no button, no tab and not the bottom bar", info.overlapCount === 0, JSON.stringify(info));
   return failures;
 }
