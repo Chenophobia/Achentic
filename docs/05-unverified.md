@@ -1025,8 +1025,11 @@ pause tests failed on the old code with the continued checkout holding the base 
 printed "No conversation found with session ID" and exited 1 without JSON.
 
 Not proved: a real pause at the account's limit followed by a real resumed conversation; what a signed-in
-`claude` prints for a session it cannot resume; and a run killed between taking the work back and the next
-stop.
+`claude` prints for a session it cannot resume; and a real process kill (the tests put the paused entry back
+after a continue, which is the state a kill leaves).
+
+After the second FAIL: seven tests for a `kept/<id>` branch left behind, old work replayed over a killed run's
+commits, and an empty stash all failed before the fix.
 
 After the verifier's FAIL: the new tests for a refused merge (local conflict, pull request behind the base,
 push that fails) and for an empty repository inside the checkout all failed before the fix. Not proved: a real

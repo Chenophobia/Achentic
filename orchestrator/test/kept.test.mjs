@@ -217,6 +217,21 @@ for (const [name, route, moved, status] of REFUSALS) {
     config.merge = undefined;
     assert.equal(await runOnce(config, state), "review");
     assert.deepEqual(snapshot().files, held);
+    assert.equal(git(config.repo, "branch", "--list", "kept/*"), "");
+    assert.equal(git(config.repo, "stash", "list"), "");
+  });
+}
+
+for (const [mode, extra] of MODES) {
+  test(`${mode}: a run killed after the continued builder committed does not put the old work over the new`, async () => {
+    const committed = { write: { "one.txt": "finished\n" }, commit: true, ...LIMIT };
+    const { config, state, snapshot } = setup([CUT, committed, FINISH, PASS], extra);
+    await runOnce(config, state);
+    const beforeTheKill = state.tickets[ID];
+    await runOnce(config, state);
+    state.setTicket(ID, beforeTheKill);
+    assert.equal(await runOnce(config, state), "review");
+    assert.deepEqual(snapshot().files, { ...held, "one.txt": "finished\n" });
   });
 }
 
@@ -243,6 +258,7 @@ for (const [mode, extra] of MODES) {
     await runOnce(config, state);
     assert.equal(state.tickets[ID].status, "resume");
     assert.ok(state.tickets[ID].kept);
+    assert.equal(git(repo, "stash", "list"), "");
     rmSync(join(repo, "nested"), { recursive: true, force: true });
     await runOnce(config, state);
     assert.deepEqual(snapshot().files, held);

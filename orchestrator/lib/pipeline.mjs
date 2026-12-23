@@ -350,19 +350,22 @@ function replay(repo, commit, merge) {
   }
 }
 
-function takeBack(repo, kept) {
+function takeBack(repo, id, kept) {
   if (kept === undefined) return;
+  const movedOff = quietGit(repo, "rev-parse", "--verify", "-q", `refs/heads/kept/${id}`) === kept;
   if (quietGit(repo, "merge-base", "--is-ancestor", "HEAD", kept) !== undefined) git(repo, "merge", "-q", "--ff-only", kept);
   const [, , secondParent] = git(repo, "rev-list", "--parents", "-n", "1", kept).split(" ");
   if (git(repo, "rev-parse", "HEAD") === kept) {
     if (secondParent === undefined) git(repo, "reset", "-q", "HEAD~1");
-  } else if (quietGit(repo, "merge-base", "--is-ancestor", kept, "HEAD") === undefined) {
+  } else if (movedOff) {
     replay(repo, kept, secondParent !== undefined);
   }
+  if (movedOff) git(repo, "branch", "-q", "-D", `kept/${id}`);
 }
 
 function stashLeftover(repo, id) {
-  if (git(repo, "status", "--porcelain") !== "") git(repo, "stash", "push", "--include-untracked", "-m", `orchestrator ${id}`);
+  const changed = git(repo, "status", "--porcelain", "--untracked-files=all").split("\n");
+  if (changed.some((line) => line !== "" && !line.endsWith("/"))) git(repo, "stash", "push", "--include-untracked", "-m", `orchestrator ${id}`);
 }
 
 function leaveBranch(config, id) {
@@ -465,7 +468,7 @@ async function handle(config, state, id) {
     git(config.repo, "switch", "-c", job.branch, config.base);
   } else {
     git(config.repo, "switch", job.branch);
-    takeBack(config.repo, before.kept);
+    takeBack(config.repo, id, before.kept);
   }
   await notify(config, state, `${job.label}: ${before === undefined ? "started" : "continued"}`, `Project ${basename(config.repo)}, branch ${job.branch}`);
   try {
@@ -510,7 +513,7 @@ function treeFor(config, state, job, slot) {
   if (before === undefined) git(config.repo, "worktree", "add", "-q", "-b", job.branch, tree, config.base);
   else {
     git(config.repo, "worktree", "add", "-q", tree, job.branch);
-    takeBack(tree, before.kept);
+    takeBack(tree, job.id, before.kept);
   }
   const shared = git(config.repo, "rev-parse", "--path-format=absolute", "--git-common-dir");
   return { ...attemptConfig(config, state, job, slot), repo: tree, tree, writable: [shared] };

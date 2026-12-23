@@ -22,6 +22,9 @@
 - Merging a stopped ticket by hand first moves the branch off the kept commit: merges committed work only, as today.
   The merge can still be refused later (conflict, push, checks), so the commit goes to `kept/<id>` first and the
   continue brings it back itself, rather than each refusing path having to restore the branch.
+- `kept/<id>` pointing at the kept commit is the only sign that a merge moved the branch off it. Only then is the
+  work replayed onto a branch that has moved on, and the continue deletes the ref. Any other branch that has moved
+  on holds the continued builder's own commits (a killed run), and is left alone.
 - A resumed run that never opened a conversation is run once more as a new one.
 
 ## Removed or simplified
@@ -33,5 +36,7 @@
 `orchestrator/README.md`, `docs/05-unverified.md`.
 
 ## Risks
-- A kill between the reset and the next stop loses the restored work, as any killed build does today.
+- After a kill: one at a time the dirty checkout waits for a person. Side by side the kept work is restored from
+  the recorded commit unless the builder had committed; after a refused merge `kept/<id>` is already gone and the
+  builder only has the commit named in its task.
 - A second conversation after a failed resume does not repeat the arena note.
