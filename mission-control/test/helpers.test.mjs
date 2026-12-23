@@ -173,7 +173,11 @@ test("the tidy-up saving old tickets again does not make them the ones finished 
     state: Object.fromEntries(ids.map((id) => [id, { status: "merged", updatedAt: day(id) }])),
   });
   await tidy({ repo: app.repo, base: "main" }, openState(app.dir, { now: () => new Date("2026-12-23T19:00:00.000Z") }));
-  assert.deepEqual(finished(own.home).map((item) => [item.id, item.at]), ids.slice(10).reverse().map((id) => [id, day(id)]));
+  const newest = () => finished(own.home).map((item) => [item.id, item.at]);
+  const expected = ids.slice(10).reverse().map((id) => [id, day(id)]);
+  assert.deepEqual(newest(), expected);
+  land(app.repo, "T-1", "2026-12-22T10:00:00+00:00", "T-1: its verdict reaches the branch weeks after the merge");
+  assert.deepEqual(newest(), expected);
 });
 
 test("another process mission control starts does not have the key", async () => {
