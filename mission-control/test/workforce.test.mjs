@@ -119,6 +119,13 @@ test("the server answers the headcount of a running project, with machines by ha
   assert.equal((await (await fetch(`${quick}/api/workforce`)).json()).history.length, 2);
 });
 
+test("the page is told about the disk only while it is under the limit", async () => {
+  const home = tempDir("mc-disk-");
+  const ask = async (free) => (await fetch(`${await serve({ home, claudeHome: "", minFreeGb: 10, freeGb: () => free })}/api/workforce`)).json();
+  assert.match((await ask(4.26)).disk, /Only 4\.2 GB is free on the disk of the home folder, under the limit of 10 GB/);
+  assert.equal("disk" in (await ask(10)), false);
+});
+
 test("the headcount is behind the access word like the rest, and an empty home counts nobody", async () => {
   const locked = await serve({ home: tempDir("mc-empty-"), claudeHome: "", token: "open-sesame" });
   assert.equal((await fetch(`${locked}/api/workforce`)).status, 401);

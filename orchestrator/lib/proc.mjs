@@ -11,7 +11,7 @@ function killGroup(pid, signal) {
   } catch {}
 }
 
-export function run(command, args, { cwd, timeoutMs, env = process.env, signal }) {
+export function run(command, args, { cwd, timeoutMs, env = process.env, signal, onSpawn = () => {} }) {
   return new Promise((resolve) => {
     const child = spawn(command, args, {
       cwd,
@@ -54,6 +54,7 @@ export function run(command, args, { cwd, timeoutMs, env = process.env, signal }
       setTimeout(() => settle(code ?? 1), DRAIN_MS).unref();
     });
     child.on("close", (code) => settle(code ?? 1));
+    if (child.pid !== undefined) onSpawn(child.pid);
   });
 }
 

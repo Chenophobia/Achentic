@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -81,7 +81,7 @@ async function cycle(steps, arenaAuto = true) {
   };
   const state = openState(join(root, "state"));
   assert.equal(await runOnce(config, state), "review");
-  return { runs: jsonLines(join(state.dir, "runs.jsonl")), calls: jsonLines(`${planFile}.calls`) };
+  return { runs: jsonLines(join(state.dir, "runs.jsonl")), calls: jsonLines(`${planFile}.calls`), folders: readFileSync(`${planFile}.folders`, "utf8").trim().split("\n") };
 }
 
 function assertBilled(runs) {
@@ -92,9 +92,11 @@ function assertBilled(runs) {
 }
 
 test("the record of every role keeps the exact models of its run, largest cost first, beside the name asked for", async () => {
-  const { runs } = await cycle(WHOLE_CYCLE);
+  const { runs, folders } = await cycle(WHOLE_CYCLE);
   assert.deepEqual(runs.map((run) => run.role).sort(), ["builder", "docs-writer", "judge", "judge", "researcher", "researcher", "verifier"]);
   assertBilled(runs);
+  assert.equal(new Set(folders).size, runs.length);
+  assert.ok(folders.every((folder) => !existsSync(folder)), "every role's temporary folder is gone");
 });
 
 test("the record of a continued builder keeps the exact models of its run too", async () => {
@@ -177,6 +179,10 @@ test("the machine's status says once which Claude program the builds start and w
   assert.match(plain, /sonnet: claude-sonnet-5-6 \(from the repository\)/);
   assert.match(plain, /opus: claude-opus-5-6 \(from the repository\)/);
   assert.match(plain, /last builder run: Sonnet 5\.6 \(A-1\)/);
+  const roomy = machineStatus(home, path, { ACHENTIC_MIN_FREE_GB: "0.000001" });
+  assert.match(roomy, /^ {2}home folder: [\d.]+ GB free\n {2}temporary folder: [\d.]+ GB free$/m);
+  const short = machineStatus(home, path, { ACHENTIC_HOME: join(home, "not-made-yet"), ACHENTIC_MIN_FREE_GB: "100000" });
+  assert.equal(short.match(/ GB free {3}UNDER THE LIMIT of 100000 GB$/gm).length, 2);
   assert.match(machineStatus(home, path, { ACHENTIC_CLAUDE_BIN: join(home, "no-such-program") }), /Claude program: not found/);
 
   writeFileSync(join(home, ".achentic/env"), `ACHENTIC_CLAUDE_BIN="${claudeBin}"\nANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-9\nCLAUDE_CODE_OAUTH_TOKEN=made-up-token\nmade-up-token\n`);

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { resume } from "../lib/decisions.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
@@ -50,7 +52,8 @@ function setup(plan) {
   };
   const calls = () =>
     readFileSync(`${planFile}.calls`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-  return { repo, config, state: openState(join(root, "state")), calls };
+  const folders = () => readFileSync(`${planFile}.folders`, "utf8").trim().split("\n");
+  return { repo, config, state: openState(join(root, "state")), calls, folders };
 }
 
 function assertHome(repo) {
@@ -88,13 +91,14 @@ test("two open tickets merge without conflict and stay done without the state fi
   assert.equal(await runOnce(config, fresh), "idle");
 });
 
-test("sandbox mode passes a settings file that confines commands and tells the agents", async () => {
-  const { config, state, calls } = setup([GOOD, PASS]);
+test("sandbox mode passes settings that confine commands and tells the agents", async () => {
+  const { config, state, calls, folders } = setup([GOOD, PASS]);
   assert.equal(await runOnce({ ...config, sandbox: true, home: state.dir }, state), "review");
-  for (const call of calls()) {
-    const settings = JSON.parse(readFileSync(call[call.indexOf("--settings") + 1], "utf8"));
+  for (const [n, call] of calls().entries()) {
+    const settings = JSON.parse(call[call.indexOf("--settings") + 1]);
     assert.equal(settings.sandbox.enabled, true);
     assert.equal(settings.sandbox.allowUnsandboxedCommands, false);
+    assert.ok(settings.sandbox.filesystem.allowWrite.includes(folders()[n]));
     assert.deepEqual(settings.sandbox.network.allowedDomains, ["registry.npmjs.org"]);
     assert.ok(settings.permissions.deny.includes("Read(~/.ssh/**)"));
     assert.ok(settings.permissions.deny.includes("Edit(~/.claude/**)"));
@@ -123,6 +127,88 @@ test("every agent process keeps the orchestrator's own CLAUDE_CONFIG_DIR and get
     assert.equal(call.mcPort, String(Number(call.port) + 1));
     assert.match(call.achenticHome, /attempt-homes/);
   }
+});
+
+const LIMIT = { result: "You've hit your session limit · resets 1am (Europe/Lisbon)", error: true };
+const CRASH = { crash: true };
+const ENDINGS = {
+  "a pass": { plan: [GOOD, PASS], outcome: "review", runs: 2 },
+  "a verdict of fail": { plan: [GOOD, FAIL], outcome: "blocked", runs: 2 },
+  "a builder that is blocked": { plan: [{ result: "broken", error: true }], outcome: "blocked", runs: 1 },
+  "a builder paused at the usage limit": { plan: [LIMIT], outcome: "paused", runs: 1 },
+  "a reviewer paused at the usage limit": { plan: [GOOD, LIMIT], outcome: "paused", runs: 2 },
+  "a crash of the builder": { plan: [CRASH], outcome: "blocked", runs: 1 },
+  "a crash of the reviewer": { plan: [GOOD, CRASH], outcome: "blocked", runs: 2 },
+};
+
+for (const [name, { plan, outcome, runs }] of Object.entries(ENDINGS)) {
+  test(`every Claude program has a temporary folder of its own, gone after ${name}`, async () => {
+    const { config, state, folders } = setup(plan);
+    const tryRoot = tempDir("tries-");
+    assert.equal(await runOnce({ ...config, tryRoot, maxAttempts: 1 }, state), outcome);
+    assert.equal(new Set(folders()).size, runs);
+    assert.ok(folders().every((folder) => dirname(folder) === tryRoot));
+    assert.deepEqual(readdirSync(tryRoot), []);
+  });
+}
+
+function diskAlert(state) {
+  return join(dirname(state.dir), "alerts/disk-space.txt");
+}
+
+test("a run that finds the disk nearly full leaves the ticket as it is and says so once, and the next run with room takes it", async () => {
+  const { config, state } = setup([GOOD, PASS]);
+  const said = [];
+  const heard = { ...state, log: (line) => said.push(line) };
+  assert.equal(await runOnce({ ...config, minFreeGb: 10, freeGb: () => 9.96 }, heard), "skipped");
+  assert.deepEqual(state.tickets, {});
+  assert.equal(state.startedToday(), 0);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /Only 9\.9 GB is free on the disk of the home folder, under the limit of 10 GB/);
+  assert.match(readFileSync(diskAlert(state), "utf8"), /^Only 9\.9 GB is free/);
+
+  assert.equal(await runOnce({ ...config, minFreeGb: 10, freeGb: () => 10 }, state), "review");
+  assert.equal(existsSync(diskAlert(state)), false);
+});
+
+test("the disk of the temporary folder counts too, and a sent-back ticket is left as it was", async () => {
+  const { config, state } = setup([GOOD, FAIL]);
+  assert.equal(await runOnce({ ...config, maxAttempts: 1 }, state), "blocked");
+  resume(config, state, "001-thing", "look again");
+  const before = structuredClone(state.tickets);
+  const freeGb = (path) => (path === process.env.TMPDIR ? 3 : 500);
+  assert.equal(await runOnce({ ...config, minFreeGb: 10, freeGb }, state), "skipped");
+  assert.deepEqual(state.tickets, before);
+  assert.match(readFileSync(diskAlert(state), "utf8"), /Only 3 GB is free on the disk of the temporary folder/);
+});
+
+test("a full disk with no ticket waiting is nobody's alert", async () => {
+  const { config, state } = setup([GOOD, PASS]);
+  assert.equal(await runOnce(config, state), "review");
+  assert.equal(await runOnce({ ...config, minFreeGb: 10, freeGb: () => 1 }, state), "idle");
+  assert.equal(existsSync(diskAlert(state)), false);
+});
+
+test("ticket records that cannot be written keep the earlier ones whole, and the run fails by the real name", async () => {
+  const { config, state } = setup([GOOD, PASS]);
+  state.setTicket("000-earlier", { status: "merged" });
+  const file = join(state.dir, "state.json");
+  const before = readFileSync(file, "utf8");
+  const write = fs.writeFileSync;
+  mock.method(fs, "writeFileSync", (path, text, ...rest) => {
+    if (!String(path).startsWith(file)) return write(path, text, ...rest);
+    write(path, text.slice(0, text.length / 2));
+    throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+  });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(runOnce(config, state), { code: "ENOSPC", message: /no space left on device/ });
+  } finally {
+    mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+  assert.equal(readFileSync(file, "utf8"), before);
+  assert.deepEqual(readdirSync(state.dir).filter((name) => name.startsWith("state.json")), ["state.json"]);
 });
 
 test("each agent run carries its own spending cap, and going over it blocks the ticket", async () => {

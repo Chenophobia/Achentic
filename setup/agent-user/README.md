@@ -11,7 +11,7 @@ Two layers. Each covers what the other cannot.
 
 ## Layer 1: the sandbox
 
-Set `ACHENTIC_SANDBOX=1` for the orchestrator (the launchers do). It then writes a settings file to `$ACHENTIC_HOME/<app>/agent-settings.json` and passes it to every agent run with `--settings`. It uses Claude Code's built-in sandbox (Seatbelt on macOS).
+Set `ACHENTIC_SANDBOX=1` for the orchestrator (the launchers do). It then passes sandbox settings to every agent run with `--settings`. It uses Claude Code's built-in sandbox (Seatbelt on macOS).
 
 Measured on 2026-11-23, Claude Code 2.1.212, by running a probe script inside a sandboxed agent run:
 

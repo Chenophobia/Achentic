@@ -1031,3 +1031,15 @@ through a real update or a refused request. "Hide log" and "Show less" are not m
 "Paused" tip is tapped with a scripted click and a made-up wait, not a real one. The strip tips
 (day costs, uptime checks, phase counts, activity line) are opened by a scripted click too; nobody
 has scrolled the 60-line uptime tip with a finger.
+
+## ACH-51: ticket work never fills the disk (2026-12-23)
+
+Run: `sh scripts/gates.sh` with an empty folder as TMPDIR: 523 tests green, the folder empty after
+(before the change: 499 tests, 402 entries left, 73 s against 50 s now). `node tools/verify/drive.mjs
+all` through check-request: 52 flows passed. With real Chrome, one `tabs` run (three browsers) left
+the counts of app copies, socket folders and updater folders as they were.
+
+Not proved: no real sandboxed Claude program was started with its own `CLAUDE_CODE_TMPDIR` and inline
+`--settings`; what it does was read from the 2.1.212 binary. No disk alert reached Discord. No real
+Chrome was killed by the time limit. The disk was never actually filled: free space and the failed
+write are made up in the tests.

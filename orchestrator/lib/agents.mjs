@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { checklistItems, verifierAsk } from "./checklist.mjs";
 import { modelEnv, modelsOf } from "./models.mjs";
 import { portEnv, run } from "./proc.mjs";
+import { inScratch } from "./scratch.mjs";
 
 const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstack");
 
@@ -88,7 +89,7 @@ const SANDBOX_NOTE = [
 function userTempDir() {
   if (process.platform !== "darwin") return [];
   const dir = execFileSync("getconf", ["DARWIN_USER_TEMP_DIR"], { encoding: "utf8" }).trim().replace(/\/$/, "");
-  return [dir, dir.startsWith("/private") ? dir : `/private${dir}`];
+  return [dir, realpathSync(dir)];
 }
 
 function sharedNote(config) {
@@ -102,7 +103,7 @@ function sharedNote(config) {
   ].join(" ")}`;
 }
 
-function sandboxSettings(writable = []) {
+function sandboxSettings(writable) {
   return {
     sandbox: {
       enabled: true,
@@ -122,11 +123,9 @@ function sandboxSettings(writable = []) {
   };
 }
 
-function settingsArgs(config) {
+function settingsArgs(config, dir) {
   if (!config.sandbox) return [];
-  const file = join(config.home, "agent-settings.json");
-  writeFileSync(file, `${JSON.stringify(sandboxSettings(config.writable), null, 2)}\n`);
-  return ["--settings", file];
+  return ["--settings", JSON.stringify(sandboxSettings([dir, realpathSync(dir), ...(config.writable ?? [])]))];
 }
 
 const VERDICT_LINE = /^VERDICT: (PASS\+NOTES|PASS|FAIL)\s*$/gm;
@@ -247,11 +246,12 @@ async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, m
   const args = ["-p", text, "--model", model, "--permission-mode", mode];
   if (resume !== undefined) args.push("--resume", resume);
   args.push("--allowedTools", ...tools);
-  args.push(...settingsArgs(config), "--max-budget-usd", String(maxUsd));
+  args.push("--max-budget-usd", String(maxUsd));
   args.push("--add-dir", PSTACK_CACHE, "--output-format", "json");
   const started = Date.now();
   const env = portEnv(config);
-  const outcome = await run(config.claudeBin, args, { cwd: config.repo, timeoutMs, env: { ...env, ...modelEnv(env) } });
+  const outcome = await inScratch(config, (dir, onSpawn) =>
+    run(config.claudeBin, [...args, ...settingsArgs(config, dir)], { cwd: config.repo, timeoutMs, env: { ...env, ...modelEnv(env), TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn }));
   return { ...parse(outcome), wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
 }
 

@@ -3,12 +3,13 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 
-function alive(pid) {
+export function alive(pid) {
   try {
     process.kill(pid, 0);
     return true;
@@ -39,7 +40,16 @@ export function openState(dir, { now = () => new Date() } = {}) {
   const data = existsSync(file)
     ? JSON.parse(readFileSync(file, "utf8"))
     : { tickets: {}, days: {} };
-  const save = () => writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
+  const save = () => {
+    const next = `${file}.tmp`;
+    try {
+      writeFileSync(next, `${JSON.stringify(data, null, 2)}\n`);
+      renameSync(next, file);
+    } catch (error) {
+      rmSync(next, { force: true });
+      throw error;
+    }
+  };
 
   const takeLock = (run) => {
     mkdirSync(lock);

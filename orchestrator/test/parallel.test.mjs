@@ -111,8 +111,10 @@ test("two tickets are built at the same moment, each in its own checkout with it
     assert.equal(call.mcPort, String(Number(call.port) + 1));
     assert.match(call.achenticHome, /attempt-homes/);
   }
-  const settings = JSON.parse(readFileSync(join(config.home, "agent-settings.json"), "utf8"));
-  assert.ok(settings.sandbox.filesystem.allowWrite.includes(join(repo, ".git")));
+  for (const { args } of calls()) {
+    const { allowWrite } = JSON.parse(args[args.indexOf("--settings") + 1]).sandbox.filesystem;
+    assert.ok(allowWrite.includes(join(repo, ".git")));
+  }
   const runs = readFileSync(join(state.dir, "runs.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
   assert.ok(runs.every((run) => run.cwd.includes("worktrees")));
   assert.equal(state.startedToday(), 2);
@@ -285,6 +287,21 @@ test("a pause for the account's limit starts nothing new for the rest of this ru
   assert.equal(await runOnce(config, state), "1 review, 1 paused");
   assert.equal(state.tickets["T-3"], undefined);
   assert.ok(!calls().some((call) => call.branch === C), "the third ticket must not have started");
+});
+
+test("when the disk runs short after the first ticket, nothing more starts, one alert is written and the first one finishes", async () => {
+  const plan = {
+    [A]: [{ write: { "one.txt": "1" }, commit: true }, PASS],
+    [B]: [{ write: { "two.txt": "2" }, commit: true }, PASS],
+  };
+  const { config, state } = setup(plan, undefined, { minFreeGb: 10 });
+  const freeGb = () => (state.tickets["T-1"] === undefined && state.startedToday() === 0 ? 50 : 4);
+  const heard = said(state);
+  assert.equal(await runOnce({ ...config, freeGb }, heard.state), "review");
+  assert.equal(state.tickets["T-1"].status, "review");
+  assert.equal(state.tickets["T-2"], undefined);
+  assert.equal(state.startedToday(), 1);
+  assert.equal(heard.lines.filter((line) => line.includes("Only 4 GB is free")).length, 1);
 });
 
 test("every builder that started is landed and its checkout cleaned up, even when they finish in the opposite order they started", async () => {

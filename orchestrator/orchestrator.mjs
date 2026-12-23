@@ -7,6 +7,7 @@ import { beat } from "./lib/heartbeat.mjs";
 import { billedOn, outputFile } from "./lib/models.mjs";
 import { held, inboxAdditions, inboxIdeas, queue, runAll, runOnce } from "./lib/pipeline.mjs";
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
+import { minFreeGb } from "./lib/disk.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
 import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
@@ -42,6 +43,8 @@ function configFor(repo) {
   return {
     repo,
     home,
+    tryRoot: env.CLAUDE_CODE_TMPDIR || "/tmp",
+    minFreeGb: minFreeGb(),
     base: env.ACHENTIC_BASE ?? last.base ?? "main",
     gates: env.ACHENTIC_GATES ?? last.gates ?? "sh scripts/gates.sh",
     publishRaw,

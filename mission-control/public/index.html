@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0a0806">
 <title>Mission control</title>
 <style>
-:root{--bg:#0a0806;--panel:#100d0a;--panel2:#18140f;--line:rgba(217,177,95,.16);--line2:rgba(217,177,95,.4);--gold:#d9b15f;--gold2:#f0d391;--txt:#f1ebde;--mute:#a89f8c;--dim:#7d7566;--amber:#ffb020;--red:#ff5a44;--fw:min(1480px,100vw);--fl:calc((100vw - var(--fw))/2);--top:72px;--bot:34px;--cx:15px;--tabsh:0px;--barh:0px}
+:root{--bg:#0a0806;--panel:#100d0a;--panel2:#18140f;--line:rgba(217,177,95,.16);--line2:rgba(217,177,95,.4);--gold:#d9b15f;--gold2:#f0d391;--txt:#f1ebde;--mute:#a89f8c;--dim:#7d7566;--amber:#ffb020;--red:#ff5a44;--fw:min(1480px,100vw);--fl:calc((100vw - var(--fw))/2);--top:72px;--bot:34px;--cx:15px;--tabsh:0px;--barh:0px;--bannerh:0px}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font:13px/1.4 "Avenir Next","Segoe UI","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -71,7 +71,7 @@ a{color:var(--gold2)}
 .tab .num.need{background:var(--amber);color:#201400;border-radius:9px;padding:0 5px;font-size:10px}
 .tab.cur .num.need{background:#201400;color:var(--amber)}
 
-#frame{position:fixed;left:var(--fl);width:var(--fw);top:calc(var(--top) + var(--tabsh));bottom:var(--bot);display:flex;z-index:20}
+#frame{position:fixed;left:var(--fl);width:var(--fw);top:calc(var(--top) + var(--tabsh) + var(--bannerh));bottom:var(--bot);display:flex;z-index:20}
 #nyl{display:flex;flex-direction:column;gap:10px}
 .ny{flex:none;background:var(--panel2);border-left:3px solid var(--amber);border-radius:6px;padding:12px 12px 10px 13px;cursor:pointer}
 .ny.blk{border-left-color:var(--red)}
@@ -1269,8 +1269,12 @@ function renderTabs() {
   setH($('#tabsin'), html);
 }
 function renderAll() {
-  renderTabs(); renderCensus(); renderRail(); renderChambers(); renderStatus(); renderBooks(); renderOverview();
-  const banner = $('#banner'); banner.textContent = S.error; banner.classList.toggle('on', Boolean(S.error));
+  renderTabs(); renderCensus(); renderRail(); renderChambers(); renderStatus(); renderBooks(); renderOverview(); renderBanner();
+}
+function renderBanner() {
+  const banner = $('#banner'), text = S.error || S.wf?.disk || '';
+  if (banner.textContent !== text) banner.textContent = text;
+  banner.classList.toggle('on', Boolean(text));
 }
 const RELOAD_KEY = 'mcReloadAt';
 const RELOAD_GAP_MS = 60000;
@@ -1322,7 +1326,7 @@ async function refresh() {
     });
   } catch (error) {
     S.error = error.message === 'Sign in first.' ? '' : `Mission control is not answering: ${error.message}. Trying again every five seconds.`;
-    const banner = $('#banner'); banner.textContent = S.error; banner.classList.toggle('on', Boolean(S.error));
+    renderBanner();
   } finally {
     refreshing = false;
   }
@@ -1597,16 +1601,18 @@ function boot() {
   syncPlaces();
   new ResizeObserver(measure).observe(stage);
   measure();
-  const topEl = $('#top'), tabsEl = $('#tabs'), barEl = $('#updatebar');
+  const topEl = $('#top'), tabsEl = $('#tabs'), barEl = $('#updatebar'), bannerEl = $('#banner');
   const syncChrome = () => {
     document.documentElement.style.setProperty('--top', `${Math.round(topEl.getBoundingClientRect().height)}px`);
     document.documentElement.style.setProperty('--tabsh', `${Math.round(tabsEl.getBoundingClientRect().height)}px`);
     document.documentElement.style.setProperty('--barh', `${Math.round(barEl.getBoundingClientRect().height)}px`);
+    document.documentElement.style.setProperty('--bannerh', `${Math.round(bannerEl.getBoundingClientRect().height)}px`);
   };
   const chromeObserver = new ResizeObserver(syncChrome);
   chromeObserver.observe(topEl);
   chromeObserver.observe(tabsEl);
   chromeObserver.observe(barEl);
+  chromeObserver.observe(bannerEl);
   syncChrome();
   applyRoute();
   refresh();

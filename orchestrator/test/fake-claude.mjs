@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 const planFile = process.env.FAKE_PLAN;
 const whole = JSON.parse(readFileSync(planFile, "utf8"));
@@ -33,6 +33,9 @@ appendFileSync(
         },
   )}\n`,
 );
+
+writeFileSync(join(process.env.CLAUDE_CODE_TMPDIR, "left-behind"), "x");
+appendFileSync(`${planFile}.folders`, `${process.env.CLAUDE_CODE_TMPDIR}\n`);
 
 const step = matched ?? inOrder[index] ?? { result: "no step planned", error: true };
 if (step.meet) {
@@ -69,6 +72,7 @@ if (step.commit && !step.noNotes) {
     writeFileSync(`docs/work/${id}/${note}`, `# ${note}\n`);
   }
 }
+if (step.crash) process.kill(process.pid, "SIGKILL");
 if (step.commit) {
   execFileSync("git", ["add", "-A"]);
   execFileSync("git", ["commit", "-q", "-m", `step ${index}`]);
