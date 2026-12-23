@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LOG, judgedRef, logAt, parseLog, show, unionLog, verdictPaths, withEntries, withoutEntry, workDir } from "../../sensors/lib/log.mjs";
 import { previewPath, ticketNumber, titleOf } from "../../sensors/lib/tickets.mjs";
+import { rejectsLog } from "./docs.mjs";
 import { git } from "./proc.mjs";
 import { writeShared } from "./shareable.mjs";
 import { versionLevelOf } from "./versions.mjs";
@@ -66,6 +67,7 @@ function writeLog(config, entries) {
 
 export function closeOut(config, id, { date, pr } = {}) {
   const { repo } = config;
+  if (rejectsLog(repo)) return;
   const logged = loggedIn(repo).find((entry) => entry.id === id);
   const { ticket, verdict } = onDisk(repo, id);
   const entry = verdict === undefined && logged !== undefined ? logged : composeEntry({ id, ticket, verdict, date: dayOf() });

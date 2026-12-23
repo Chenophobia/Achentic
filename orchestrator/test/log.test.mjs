@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseLog, withEntries } from "../../sensors/lib/log.mjs";
 import { nextId } from "../../sensors/lib/tickets.mjs";
-import { composeEntry } from "../lib/closing.mjs";
+import { closeOut, composeEntry } from "../lib/closing.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { tidy, tidyReport } from "../lib/tidy.mjs";
@@ -95,6 +95,18 @@ test("the tickets merged before are brought over once, before the next ticket st
   const count = git(repo, "rev-list", "--count", "main");
   await runOnce(config, state);
   assert.equal(git(repo, "rev-list", "--count", "main"), count);
+});
+
+test("a project whose documentation standard would reject the log keeps its files until the standard allows it", () => {
+  const standard = (ignore) => JSON.stringify({ pages: [{ match: "README.md" }], ignore });
+  const { repo, config } = project({ ...LEFTOVERS, "scripts/docs-standard.json": standard([]) });
+  closeOut(config, "T-1");
+  assert.ok(existsSync(join(repo, "docs/work/T-1/4-test/verdict.md")));
+  assert.equal(existsSync(join(repo, "docs/ADR.md")), false);
+  put(repo, "scripts/docs-standard.json", standard(["docs/ADR.md"]));
+  closeOut(config, "T-1");
+  assert.equal(existsSync(join(repo, "docs/work/T-1")), false);
+  assert.ok(existsSync(join(repo, "docs/ADR.md")));
 });
 
 function branch(repo, name) {

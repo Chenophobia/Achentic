@@ -76,9 +76,9 @@ test("a repository with the standard gets a documentation writer between the che
   assert.equal(writer.includes("Bash(git commit *)"), true);
   assert.match(promptOf(verifier), /independent verifier[\s\S]*CHECK <key>[\s\S]*docs \(README\.md, CHANGELOG\.md/);
   assert.deepEqual(runs().map((run) => [run.role, run.attempt, run.ok]), [["builder", 1, true], ["docs-writer", 1, true], ["verifier", 1, true]]);
-  const files = git(repo, "ls-tree", "-r", "--name-only", "agent/001-thing~1");
+  const files = git(repo, "ls-tree", "-r", "--name-only", "agent/001-thing");
   for (const file of [NOTE, "docs/work/001-thing/4-test/docs.txt", "docs/work/001-thing/4-test/verdict.md"]) assert.ok(files.includes(file), file);
-  assert.match(git(repo, "show", "agent/001-thing~1:docs/work/001-thing/4-test/docs.txt"), /^\$ node scripts\/check-docs\.mjs\ndocs: ok[\s\S]*exit 0/);
+  assert.match(git(repo, "show", "agent/001-thing:docs/work/001-thing/4-test/docs.txt"), /^\$ node scripts\/check-docs\.mjs\ndocs: ok[\s\S]*exit 0/);
   assert.match(git(repo, "show", "agent/001-thing:CHANGELOG.md"), /The greeting is louder/);
 });
 

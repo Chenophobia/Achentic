@@ -80,6 +80,8 @@ It never deploys, and never pushes to the default branch. It merges when `ACHENT
 
 The work files stay in the branch until the review has passed. They remain readable afterwards in the branch's commits and in the pull request. A ticket that is sent back gets them back before its builder continues. Two open ticket branches both add to the log: the orchestrator's own merges put the two entries in order, a merge by hand reports a conflict in `docs/ADR.md`, resolved by keeping both.
 
+A project with the documentation standard must list `docs/ADR.md` under `ignore` in `scripts/docs-standard.json`; until it does, its ticket files stay where they are and each run says so in the log.
+
 Tickets merged before the log existed are brought over by themselves, before the project's next ticket starts, as one change on the same road as a ticket's (a local merge, or a pull request from `agent/decision-log`).
 
 ## The review checklist, and posting it on the pull request

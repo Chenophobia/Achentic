@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { judgedRef, show, ticketTextAt, verdictPaths } from "../../sensors/lib/log.mjs";
 import { workDir } from "../../sensors/lib/tickets.mjs";
 import { checkLine, runLine } from "./check.mjs";
+import { ALLOW_LOG, rejectsLog } from "./docs.mjs";
 import { bringOver, closeOut, kept, mergeKeepingLog, reopen, unbrought } from "./closing.mjs";
 import { defaultBranchOf, gh, levelBase, quietGit as quiet } from "./gh.mjs";
 import { notify } from "./notify.mjs";
@@ -241,6 +242,7 @@ async function mergeBringOver(config) {
 export async function bringOverFirst(config, state) {
   const ids = unbrought(config.repo, state.tickets);
   if (ids.length === 0 || state.getBringOver() !== undefined) return;
+  if (rejectsLog(config.repo)) return state.log(`decision log: ${ALLOW_LOG}`);
   try {
     const done = writeBringOver(config, state, ids);
     if (config.merge === "pr") await openBringOver(config, state);
