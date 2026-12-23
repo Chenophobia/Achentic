@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -12,6 +11,7 @@ import { notify } from "../lib/notify.mjs";
 import { collect } from "../../sensors/lib/errors.mjs";
 import { intake } from "../../intake/lib/issues.mjs";
 import { openState } from "../lib/state.mjs";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FAKE_GH = join(here, "fake-gh.mjs");
@@ -69,7 +69,7 @@ function git(repo, ...args) {
 }
 
 function root(prefix) {
-  return mkdtempSync(join(tmpdir(), prefix));
+  return tempDir(prefix);
 }
 
 function plainApp(home, name, { tickets = {}, monitoring, ticketFiles = {} } = {}) {

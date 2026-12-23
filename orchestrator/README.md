@@ -61,7 +61,7 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 ## What one run does
 
 1. Takes a lock. A lock whose process is dead is cleared. A program that takes the lock without being a run leaves `lock/errand` in it, so mission control does not show it as a run at work.
-2. Skips if the tree is dirty, the repo is off the base branch, or the daily cap is reached.
+2. Skips if the disk is nearly full (see "Room on the disk"), the tree is dirty, the repo is off the base branch, or the daily cap is reached.
 3. Creates `agent/<ticket-id>` from the base branch.
 4. Runs the builder: `claude -p "/pstack:poteto-mode …"` on the ticket.
 5. Checks the branch: there is a commit, the tree is clean, no protected file changed, and the builder's design note and build report exist.
@@ -69,7 +69,7 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 7. Runs the verifier in a new process with a different model. It cannot edit; if the repository changed while it ran, the verdict is void.
 8. On PASS or PASS+NOTES: saves the ticket, the gate output, the check output and the verdict under `docs/work/<ID>/`, commits them on the branch, marks the ticket `review`. Once the branch is merged, the verdict file on the base branch is what keeps the ticket out of the queue. In these files, and in what is sent to a pull request, paths inside the checkout are cut to relative ones and the home folder is written as `~`; the files under `~/.achentic/` keep the full paths.
 9. On a failed check, gate, verify or verdict: resumes the builder's session with the finding and tries again, three attempts in total.
-10. Returns to the base branch, stashing anything left behind, and logs what happened. Nothing here posts anywhere; see "Alerts to Discord" for what does.
+10. Returns to the base branch and logs what happened. What the builder of a paused or blocked ticket had not committed is kept as a commit on the ticket's branch; anything else left behind is stashed. Nothing here posts anywhere; see "Alerts to Discord" for what does.
 
 It never deploys, and never pushes to the default branch. It merges when `ACHENTIC_AUTO_MERGE=1` and the verdict is a plain PASS, when `ACHENTIC_AUTO_MERGE=notes` and the verdict is PASS or PASS+NOTES, or on a merge decision. Without one of those, a passing ticket waits as `review`. A ticket never reaches the base branch without the verifier's verdict unless a person merges it. With `ACHENTIC_MERGE=pr` the merge is a pull request; see "Shipping each ticket through its own pull request".
 
@@ -122,7 +122,7 @@ With more than one:
 4. Builder, checks, gates, the project's check and verifier run per ticket exactly as above, all tickets side by side.
 5. Each ticket lands the moment its own verdict is in — pushed, merged, or marked `review` — without waiting for the others; a slower sibling keeps building regardless.
 6. With `ACHENTIC_AUTO_MERGE=1` and a PASS: if the base branch moved because an earlier ticket of the same run was merged, the base is merged into the ticket's branch first. A clean merge reruns the gates and the project's check there. A conflict, or a clean merge that fails those checks, goes back to the same builder session as a finding, and the whole loop including the verifier runs again. Then the branch is merged into the base, where the gates and the check run once more.
-7. Each checkout is removed as soon as that ticket lands, not held until every ticket started alongside it is done. Anything uncommitted in one is stashed first.
+7. Each checkout is removed as soon as that ticket lands, not held until every ticket started alongside it is done. Anything uncommitted in one is first kept or stashed, as in step 10 above.
 8. A free place never waits: the moment one opens — a sibling landed, the account's limit paused a ticket, a decision set one aside — the next ready ticket starts there at once, with a port range none of the others holds. The inbox and any pending decisions are taken in whenever a place frees, and at least once a minute while anything builds, exactly as at the start of a round. A ticket held on `Depends on:` joins in the moment that dependency merges, even mid-build. The account's limit still pauses only the ticket that hit it; the others keep building, but no new ticket starts until that pause is due.
 
 The daily cap still counts every ticket started, so a run never starts more than the cap has left, even when a place frees mid-run. All tickets share one Claude account: three at once use the weekly limit three times as fast, and may hit rate limits a single run would not.
@@ -206,6 +206,11 @@ What a run changes in the environment of every process it starts for a ticket �
 
 This holds even when `ACHENTIC_PARALLEL` is 1: every ticket now gets a port block from `ACHENTIC_PORT_BASE`, not only tickets built together. When a ticket's attempt ends, the orchestrator ends every process left running whose working directory is inside the repository, that was not there when the attempt started, and whose parent is process 1 — SIGTERM, then SIGKILL five seconds later if it is still there, one log line per process ended, so nothing the build left behind outlives it without also ending an unrelated shell or another session's work in the same clone. In the worktree path, used when `ACHENTIC_PARALLEL` lets more than one ticket build at once, that same cleanup instead ends everything still inside the worktree, right before it is removed, since nothing there belongs to anyone else. See [mission-control/README.md](../mission-control/README.md#nothing-a-ticket-can-shadow-the-live-page) for the other half.
 
+## Room on the disk
+
+- Every Claude program, gate run and check gets a temporary folder of its own, `/tmp/ach-…`, as `TMPDIR`; a Claude program also as `CLAUDE_CODE_TMPDIR`. It is removed when that try ends, whatever the outcome. Folders left by a run that was killed are removed when the project's next run starts, unless a process that owns one is still alive.
+- Before a ticket is started or continued, the free space on the disks of the home folder and of the temporary folder is read. Under `ACHENTIC_MIN_FREE_GB` nothing starts: waiting tickets stay as they are, tickets being built finish, and one alert is posted (`alerts/disk-space.txt`). It clears itself at the next run that finds room.
+
 ## Settings
 
 Environment variables, all optional.
@@ -219,6 +224,7 @@ Environment variables, all optional.
 | `ACHENTIC_MERGE` | `local` | `pr` ships every would-be merge as the ticket's own pull request with GitHub auto-merge instead of merging on the machine; remembered like the base and the gates. See "Shipping each ticket through its own pull request" |
 | `ACHENTIC_CHECK` | unset | Command run after the gates to check the running app; remembered like the base and gates. Unset falls back to `scripts/check.sh`, then `tools/verify/drive.mjs all`, then no check. `off` turns it off |
 | `ACHENTIC_DAILY_CAP` | `3` | Tickets started per day; continuing a ticket paused at the account's usage limit does not count. The launcher in `setup/bin/` raises it to 8, the keeper to 80 |
+| `ACHENTIC_MIN_FREE_GB` | `10` | Free space in GB under which no ticket is started or continued. See "Room on the disk" |
 | `ACHENTIC_PARALLEL` | `1` | Tickets built at the same time. See "Several tickets at once" |
 | `ACHENTIC_PORT_BASE` | `4510` | First port handed to a ticket's own block of ten, whether it builds alone or alongside others |
 | `ACHENTIC_TREE_SETUP` | `npm ci` when there is a lockfile | Command that prepares a ticket's checkout when building several at once |
@@ -230,6 +236,7 @@ Environment variables, all optional.
 | `ACHENTIC_DOCS_MODEL` | the builder's model | Model for the documentation writer, unless its role file names one |
 | `ACHENTIC_BUILDER_MODEL` | `sonnet` | Model for the builder |
 | `ACHENTIC_VERIFIER_MODEL` | `opus` | Model for the verifier |
+| `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL` | set by the repository in `lib/models.mjs` | The models `sonnet` and `opus` mean for every agent and helper. See [setup/SETUP.md](../setup/SETUP.md#which-models-the-builds-use) |
 | `ACHENTIC_PR_REVIEW` | unset | `1` ends every run with `review`, which covers only pull requests still open then |
 | `ACHENTIC_BUILD_MINUTES` | `60` | Builder timeout |
 | `ACHENTIC_VERDICT_MINUTES` | `30` | Verifier timeout, and the arena judge's |
@@ -303,7 +310,7 @@ The same watcher wakes the [helpers](../helpers/README.md) that speak by themsel
 In `$ACHENTIC_HOME/<app>/`:
 
 - `state.json` — ticket status (`review`, `blocked`, `resume`, `merging`, `merged` or `rejected`) and tickets started per day.
-- `runs.jsonl` — one line per agent run: role, model, turns, duration, cost. This is the quota record.
+- `runs.jsonl` — one line per agent run: role, the model asked for, the exact models billed (`models`, costliest first), turns, duration, cost. This is the quota record.
 - `orchestrator.log` — what happened, one line per step.
 - `logs/` — raw output of every agent run.
 
@@ -338,4 +345,6 @@ When a ticket is blocked and its branch holds work worth keeping, send it back w
 node orchestrator/orchestrator.mjs retry MA-4 --keep --note "The flow's test recording is not real audio, so the browser never plays it." --repo ~/work/my-app
 ```
 
-The same builder session continues on the same branch with the last finding and your note, and the gates, the project's check and the verifier run again. Without `--keep`, `retry` sets the branch aside and starts from the base as before.
+The same builder session continues on the same branch with the last finding and your note, and the gates, the project's check and the verifier run again. If the session cannot be resumed, a new one starts on the same branch. Without `--keep`, `retry` sets the branch aside and starts from the base as before.
+
+A ticket that continues, after a pause or through `retry --keep`, has its builder's unfinished work back. When the ticket stopped, whatever the builder had not committed was committed as "unfinished work, kept when the ticket stopped"; the continue undoes that commit, so the changes are uncommitted in the checkout again and the builder is told they are unchecked. A commit made in the middle of a merge stays on the branch. Merging a stopped ticket by hand leaves that work out and keeps it on the branch `kept/<id>`; if the merge does not go through, the continue still brings it back, as conflicts where it clashes with what the base has brought in since, and deletes that branch. After a merge that did go through, or a `retry` without `--keep`, the branch stays until you delete it. What an arena, verifier or documentation writer left behind is not kept this way.

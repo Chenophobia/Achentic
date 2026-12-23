@@ -1001,13 +1001,68 @@ Not proved: that every sentence in the guides is true. A second agent checked th
 false claims, which were corrected without a second check. Commands that need Claude, GitHub, Docker or `sudo` were only
 read. The click paths in the Uptime Kuma, GlitchTip, GitHub and Discord pages were not followed.
 
+## ACH-48: every run names the model it was billed on (2026-12-23)
+
+Run: `sh scripts/gates.sh`, green. `billed-models.test.mjs` takes a ticket through every role with
+`fake-claude.mjs`, whose output holds two models, and runs `setup/status.sh` on a made-up home. The new
+tests failed before the change and pass after it. `node tools/verify/drive.mjs all`, run outside the
+sandbox: 50 flows passed, with both model names read on screenshots at 1440x900 and 390x844.
+
+Not proved: a real billed run started with the repository's two default models; and what an installed Claude
+program does with a model name it is too old to know.
+
+After the reviewer's FAIL: the costliest model was named as the run's own, but helpers often cost more. The
+run's own model is now the one of the asked name. Run read-only over the 58 builder records with two models
+in two real projects, compared with each lead session's transcript: before 12 right and 46 wrong, after 58
+right. Not proved: an asked name that matches no billed model (a machine that points `sonnet` at another
+family) still falls back to cost order.
+
+## ACH-29: touch and iPad (2026-12-23)
+
+Run: `sh scripts/gates.sh` (ok, 499 tests, with `master` merged in) and `node tools/verify/drive.mjs
+all` via check-request (51 flows passed, about 7 minutes). The `phone` flow against the page of
+2026-12-22 (`6db3424`) failed its new legend and notice assertions.
+
+Not proved: **nobody has checked this on a real iPad or iPhone.** Sizes and touch are headless
+Chrome emulation. Safari's pressed state, tap flash, double-tap zoom and focus zoom are reasoned
+from computed styles only; the flow asks for a pressed-state CSS rule and `touch-action`, it does
+not press anything. The update bar and the login box are switched on by the flow, not reached
+through a real update or a refused request. "Hide log" and "Show less" are not measured. The
+"Paused" tip is tapped with a scripted click and a made-up wait, not a real one. The strip tips
+(day costs, uptime checks, phase counts, activity line) are opened by a scripted click too; nobody
+has scrolled the 60-line uptime tip with a finger.
+
+## ACH-50: a ticket that continues has its unfinished work (2026-12-23)
+
+Run: `orchestrator/test/kept.test.mjs` with `fake-claude.mjs`, one ticket at a time and side by side; the two
+pause tests failed on the old code with the continued checkout holding the base files and no new file.
+`sh scripts/gates.sh`, green. `claude -p --resume <unknown id>`, signed out in the sandbox, printed
+"No conversation found with session ID" and exited 1 without JSON.
+
+After the verifier's FAIL: the new tests for a refused merge (local conflict, pull request behind the base,
+push that fails) and for an empty repository inside the checkout all failed before the fix. After the second
+FAIL: seven tests for a `kept/<id>` branch left behind, old work replayed over a killed run's commits, and an
+empty stash all failed before the fix.
+
+Not proved: a real pause at the account's limit followed by a real resumed conversation; what a signed-in
+`claude` prints for a session it cannot resume; a real process kill (the tests put the paused entry back after
+a continue, which is the state a kill leaves); and a real GitHub pull request. Seen and left as it was, both
+older than this ticket: merging an unjudged ticket with a review note on the pull request route crashes on the
+missing verdict file, and one ticket at a time an empty repository left in the clone holds the run at "working
+tree is not clean".
+
+## ACH-51: ticket work never fills the disk (2026-12-23)
+
+Run: `sh scripts/gates.sh` with an empty folder as TMPDIR: 523 tests green, the folder empty after
+(before the change: 499 tests, 402 entries left, 73 s against 50 s now). `node tools/verify/drive.mjs
+all` through check-request: 52 flows passed. With real Chrome, one `tabs` run (three browsers) left
+the counts of app copies, socket folders and updater folders as they were.
+
+Not proved: no real sandboxed Claude program was started with its own `CLAUDE_CODE_TMPDIR` and inline
+`--settings`; what it does was read from the 2.1.212 binary. No disk alert reached Discord. No real
+Chrome was killed by the time limit. The disk was never actually filled: free space and the failed
+write are made up in the tests.
+
 ## ACH-49: helpers paid from API credit (2026-12-23)
 
-Run: `sh scripts/gates.sh` (507 pass); the project's check through check-request (50 flows pass); the tests for the key, the
-money limits, waking once, alerts beside a hanging helper and the scrubbing, each failing with its line disabled;
-`node orchestrator/helpers.mjs list` against the eleven real files.
-
-Not proved: anything on Anthropic's side. `ant` was not on the machine, so it never read the agent or environment files;
-statuses, stop reasons, costs and the lock file are as the ticket and the documentation describe them, met by a stand-in.
-`gh repo view --json visibility,url` met a stand-in too. `setup/doctor.sh` was not run with the helpers' section, the
-watcher was not run under launchd, and the scrubbing is by patterns, so an unusual spelling would pass.
+Not proved: anything on Anthropic's side.

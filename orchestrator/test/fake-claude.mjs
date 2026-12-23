@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 const planFile = process.env.FAKE_PLAN;
 const whole = JSON.parse(readFileSync(planFile, "utf8"));
@@ -27,10 +27,15 @@ appendFileSync(
           achenticHome: process.env.ACHENTIC_HOME,
           mcPort: process.env.ACHENTIC_MC_PORT,
           mcHost: process.env.ACHENTIC_MC_HOST,
+          sonnet: process.env.ANTHROPIC_DEFAULT_SONNET_MODEL,
+          opus: process.env.ANTHROPIC_DEFAULT_OPUS_MODEL,
           args,
         },
   )}\n`,
 );
+
+writeFileSync(join(process.env.CLAUDE_CODE_TMPDIR, "left-behind"), "x");
+appendFileSync(`${planFile}.folders`, `${process.env.CLAUDE_CODE_TMPDIR}\n`);
 
 const step = matched ?? inOrder[index] ?? { result: "no step planned", error: true };
 if (step.meet) {
@@ -50,6 +55,13 @@ for (const [path, content] of Object.entries(step.write ?? {})) {
   writeFileSync(path, content);
 }
 for (const path of step.remove ?? []) rmSync(path);
+if (step.nest) execFileSync("git", ["init", "-q", step.nest]);
+if (step.snapshot) {
+  const held = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null);
+  const files = Object.fromEntries(["one.txt", "two.txt", "new/file.txt"].map((path) => [path, held(path)]));
+  const commits = execFileSync("git", ["rev-list", "--count", "main..HEAD"], { encoding: "utf8" }).trim();
+  writeFileSync(`${planFile}.snapshot`, JSON.stringify({ files, commits }));
+}
 if (step.requests) {
   mkdirSync(".verify-evidence", { recursive: true });
   step.requests.forEach((content, i) => {
@@ -67,18 +79,24 @@ if (step.commit && !step.noNotes) {
     writeFileSync(`docs/work/${id}/${note}`, `# ${note}\n`);
   }
 }
+if (step.crash) process.kill(process.pid, "SIGKILL");
 if (step.commit) {
   execFileSync("git", ["add", "-A"]);
   execFileSync("git", ["commit", "-q", "-m", `step ${index}`]);
+}
+for (const [path, content] of Object.entries(step.then?.write ?? {})) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
 }
 console.log(
   JSON.stringify({
     result: step.result === undefined ? "done" : step.result,
     subtype: step.subtype,
     is_error: step.error === true,
-    session_id: step.session ?? "session-1",
+    session_id: step.session === null ? undefined : (step.session ?? "session-1"),
     num_turns: 1,
     duration_ms: 1,
     total_cost_usd: 0,
+    modelUsage: step.modelUsage,
   }),
 );

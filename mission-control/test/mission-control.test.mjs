@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { createMissionControl } from "../server.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 let root;
 let base;
@@ -21,7 +21,7 @@ function line(type, content, extra = {}) {
 }
 
 function fixture() {
-  root = mkdtempSync(join(tmpdir(), "mc-"));
+  root = tempDir("mc-");
   const repo = join(root, "work/notes");
   const dir = join(root, "home/notes");
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
@@ -204,7 +204,7 @@ test("the log endpoint shapes a ticket's steps, 404s an unknown ticket, and hono
   assert.deepEqual(since, steps);
 
   const run = await get("/api/apps/notes/tickets/001-count/log?run=builder:1");
-  assert.ok(run.some((step) => step.who === "builder" && /index\.html/.test(step.text)));
+  assert.ok(run.some((step) => step.who === "builder" && step.text === "Bash npm run gates"));
   assert.ok(run.some((step) => step.who === "Explore the page" && /Grep/.test(step.text)));
   assert.ok(run.some((step) => step.who === "orchestrator"));
 });
@@ -294,10 +294,18 @@ test("the page is one file that asks only this server for data and holds no made
 
 test("on a phone, Overview and All tickets open below the top bar and tabs, not over them", async () => {
   const page = await (await fetch(`${base}/`)).text();
-  const narrow = page.match(/@media \(max-width:820px\)\{([\s\S]*?)\}\n/)[1];
-  const rule = narrow.match(/#books,#overview\{([^}]*)\}/)[1];
+  const [, phone] = page.split("@media (max-width:600px),(max-height:500px){");
+  const rule = phone.match(/#books,#overview\{([^}]*)\}/)[1];
   assert.doesNotMatch(rule, /top:0\b/, "must not start at the viewport top, covering the sticky top bar and tabs");
   assert.match(rule, /top:calc\(var\(--top\)\s*\+\s*var\(--tabsh\)\)/, "must start below the top bar and the tab row's own heights");
+});
+
+test("between a phone and a wide screen, Overview and All tickets fill the wall's own box, below the tabs", async () => {
+  const page = await (await fetch(`${base}/`)).text();
+  const [wide] = page.split("@media (max-width:600px),(max-height:500px){");
+  const rules = [...wide.matchAll(/#books,#overview\{([^}]*)\}/g)].map((found) => found[1]);
+  for (const rule of rules) assert.doesNotMatch(rule, /position:fixed/, "no rule short of the phone's puts #books/#overview back over the top bar");
+  assert.match(rules[0], /position:absolute;inset:0/, "the base rule fills #stage's own box, which already sits below the top bar and tabs");
 });
 
 test("the phone's row of roles shows on a phone only, and a phone view ends where the bottom bar begins", async () => {

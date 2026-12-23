@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { applyDecisions, pending, request } from "../lib/decisions.mjs";
 import { queue, runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PASS = { result: "looked fine\n\nVERDICT: PASS" };
@@ -21,7 +21,7 @@ function git(repo, ...args) {
 }
 
 function setup(plan, extra = {}) {
-  const root = mkdtempSync(join(tmpdir(), "decisions-"));
+  const root = tempDir("decisions-");
   const repo = join(root, "app");
   mkdirSync(join(repo, "scripts"), { recursive: true });
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
@@ -198,11 +198,12 @@ test("a decision from mission control is applied by `decide` with the base branc
   execFileSync("mv", [state.dir, linked]);
   writeFileSync(join(linked, "orchestrator.json"), JSON.stringify({ base: "trunk", gates: "sh scripts/gates.sh" }));
   request(linked, ID, "merge");
-  const env = { ...process.env, ACHENTIC_HOME: home };
+  const env = { ...process.env, ACHENTIC_HOME: home, CLAUDE_CODE_TMPDIR: tempDir("tries-") };
   delete env.ACHENTIC_BASE;
   delete env.ACHENTIC_GATES;
   const said = execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "decide", "--repo", repo], { env, encoding: "utf8" });
   assert.match(said, /decisions applied: 1/);
   assert.equal(git(repo, "show", "trunk:feature.txt"), "x");
   assert.equal(git(repo, "branch", "--show-current"), "trunk");
+  assert.deepEqual(readdirSync(env.CLAUDE_CODE_TMPDIR), []);
 });

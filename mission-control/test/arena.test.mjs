@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { ticket } from "../lib/data.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 test("a ticket that went through the arena shows the winner, the decision, its record, each proposal and what the arena cost", async () => {
-  const root = mkdtempSync(join(tmpdir(), "mc-arena-"));
+  const root = tempDir("mc-arena-");
   const app = { name: "app", dir: join(root, "home"), repo: join(root, "app") };
   const put = (path, text) => {
     mkdirSync(dirname(path), { recursive: true });

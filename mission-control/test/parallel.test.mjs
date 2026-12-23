@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { listApps, overview, ticket, tickets } from "../lib/data.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 function git(repo, ...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
@@ -15,7 +15,7 @@ function line(tool, input) {
 }
 
 test("tickets built at the same time all show as in progress, each with its own live action", async () => {
-  const root = mkdtempSync(join(tmpdir(), "mc-parallel-"));
+  const root = tempDir("mc-parallel-");
   const repo = join(root, "work/notes");
   const dir = join(root, "home/notes");
   const claudeHome = join(root, "claude");
@@ -57,7 +57,7 @@ test("tickets built at the same time all show as in progress, each with its own 
 });
 
 test("a ticket's column follows the step really running: back with the builder when sent back, off the floor once it has passed", () => {
-  const root = mkdtempSync(join(tmpdir(), "mc-stage-"));
+  const root = tempDir("mc-stage-");
   const repo = join(root, "work/notes");
   const dir = join(root, "home/notes");
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
@@ -89,7 +89,7 @@ test("a ticket's column follows the step really running: back with the builder w
 });
 
 test("a ticket's publish field is the remembered branch, or undefined when it is off or unset", async () => {
-  const root = mkdtempSync(join(tmpdir(), "mc-publish-"));
+  const root = tempDir("mc-publish-");
   const make = (name, config) => {
     const repo = join(root, "work", name);
     const dir = join(root, "home", name);

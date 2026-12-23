@@ -260,7 +260,8 @@ test("a ticket build, its gates and its check do not have the key, and the build
   const seen = [join(world.root, "gates.env"), join(world.root, "check.env"), nodeEnv].map((file) => readFileSync(file, "utf8"));
   assert.ok(seen[2].includes("fake-claude.mjs"));
   for (const text of seen) assert.ok(!text.includes(KEY));
-  const { sandbox, permissions } = JSON.parse(readFileSync(join(dir, "agent-settings.json"), "utf8"));
+  const [argv] = seen[2].split("\n").filter((line) => line.includes("--settings")).map((line) => JSON.parse(line)[0]);
+  const { sandbox, permissions } = JSON.parse(argv[argv.indexOf("--settings") + 1]);
   const file = join(world.home, "helpers.env");
   assert.ok(["~/.achentic/helpers.env", file].every((path) => sandbox.filesystem.denyRead.includes(path)));
   assert.ok(["Read(~/.achentic/helpers.env)", `Read(/${file})`].every((rule) => permissions.deny.includes(rule)));

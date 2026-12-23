@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { helpersConfig } from "../lib/helpers.mjs";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const HELPERS_DIR = join(here, "../../helpers");
@@ -27,7 +27,7 @@ export function put(file, text) {
 }
 
 export function helperWorld({ plan = {}, key = KEY, ...given } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "helpers-"));
+  const root = tempDir("helpers-");
   const home = join(root, "home");
   const antBin = join(root, "bin/ant.mjs");
   const ghBin = join(root, "bin/gh.mjs");

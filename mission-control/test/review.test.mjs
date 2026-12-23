@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { createMissionControl } from "../server.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 let root;
 let repo;
@@ -37,7 +37,7 @@ async function until(check, ms = 8000) {
 }
 
 before(async () => {
-  root = mkdtempSync(join(tmpdir(), "mc-review-"));
+  root = tempDir("mc-review-");
   repo = join(root, "work/notes");
   dir = join(root, "home/notes");
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });

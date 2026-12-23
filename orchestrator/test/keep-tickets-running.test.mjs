@@ -84,6 +84,16 @@ test("ends when five runs in a row end at once", () => {
   assert.equal(runs(home).length, 5);
 });
 
+test("keeps trying while the disk is nearly full, so the tickets go on once there is room", () => {
+  const { home, path, repo, appHome } = prepare("keep-full");
+  mkdirSync(join(home, ".achentic", "alerts"), { recursive: true });
+  writeFileSync(join(home, ".achentic", "alerts", "disk-space.txt"), "full\n");
+  state(home, { statusScript: Array(7).fill("ready: APP-1"), statusDefault: "ready: none", runSleepMs: 5 });
+  run({ HOME: home, PATH: path, QUICK_SECONDS: "90" }, repo);
+  assert.equal(runs(home).length, 7);
+  assert.equal(readFileSync(join(appHome, "night-done"), "utf8").trim(), "nothing is left to build");
+});
+
 test("runs AFTER once at the end", () => {
   const { home, path, repo, appHome } = prepare("keep-after");
   state(home, { statusScript: ["ready: none"], runSleepMs: 5 });

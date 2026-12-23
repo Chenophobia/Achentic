@@ -48,10 +48,12 @@ To run everything as a separate macOS user instead, with more walls around the a
 | `ACHENTIC_PARALLEL` | `2` unless set | `~/.achentic/env` |
 | `ACHENTIC_DAILY_CAP` | `8` unless set (the keeper sets 80) | The shell that starts the run, or `~/.achentic/env` |
 | `ACHENTIC_MERGE` | Not set, so it merges on this machine. Set `pr` for a pull request per ticket | `~/.achentic/env`; also remembered per project in `~/.achentic/<app>/orchestrator.json` |
+| `ACHENTIC_MIN_FREE_GB` | `10` unless set: with less free space no ticket starts | `~/.achentic/env` |
 | `ACHENTIC_AUTO_MERGE` | `notes`, always | Set by the launcher itself |
 | `ACHENTIC_SANDBOX` | `1`, always | Set by the launcher itself |
+| `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL` | The repository's names, unless set | `~/.achentic/env`, only to differ; see "Which models the builds use" |
 
-Every other setting is in [orchestrator/README.md](../orchestrator/README.md#settings). The model names (`ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`) also go in `~/.achentic/env`.
+Every other setting is in [orchestrator/README.md](../orchestrator/README.md#settings).
 
 What no repository holds, and has to be set up again on a new machine: the Claude sign-in, the GitHub sign-in, the tokens and the alert address in `~/.achentic/env`, the helpers' key in `~/.achentic/helpers.env`, GitHub's branch settings, and the monitoring containers with their own accounts (Uptime Kuma, GlitchTip).
 
@@ -63,6 +65,30 @@ What no repository holds, and has to be set up again on a new machine: the Claud
 2. Create an API key in the Claude Console and put it into `~/.achentic/helpers.env` yourself, as one line, `ANTHROPIC_API_KEY=...`. Then `chmod 600 ~/.achentic/helpers.env`.
 
 The key has its own file because `~/.achentic/env` is loaded into every ticket build, and a key there would move the builds from the Max plan to paid API use. For the same reason never run `ant auth login` on this machine.
+
+### Which models the builds use
+
+Every role asks for a model by a short name, `sonnet` or `opus`. `ANTHROPIC_DEFAULT_SONNET_MODEL` and `ANTHROPIC_DEFAULT_OPUS_MODEL` decide which models those two names mean, for every role and for every helper a role starts.
+
+- **The repository sets both**, in `orchestrator/lib/models.mjs`, and that is the only place in the code. When new models come out, change the two names there by a ticket.
+- **A machine needs the two settings only to differ from the repository.** Put one or both in `~/.achentic/env`; the machine's value wins for that one, and the other keeps the repository's.
+- **A run reads its settings once, when it starts.** A change counts from the next run.
+- **Why they are set at all:** a Claude program installed with Homebrew does not update itself. Without the two settings its short names keep meaning the models of the day it was installed.
+
+`sh setup/status.sh` prints the version of the Claude program, what each short name means and whether that comes from the repository or from the machine, and the model of each project's last builder and reviewer run.
+
+To give one role another model, set its own variable in `~/.achentic/env` to a short name or an exact model name:
+
+| Setting | Role | Without it |
+|---|---|---|
+| `ACHENTIC_BUILDER_MODEL` | Builder, also when it is continued | `sonnet` |
+| `ACHENTIC_VERIFIER_MODEL` | Reviewer | `opus` |
+| `ACHENTIC_DOCS_MODEL` | Documentation writer | The builder's model |
+| `ACHENTIC_ARENA_MODEL` | Researchers | The builder's model |
+| `ACHENTIC_JUDGE_MODEL` | Arena judge | The reviewer's model |
+| `ACHENTIC_ROUTER_MODEL` | The call that decides whether a ticket needs an arena | `ACHENTIC_ARENA_MODEL`, then the builder's model |
+
+A `model:` line in the documentation writer's role file or in a researcher's lens file wins over `ACHENTIC_DOCS_MODEL` and `ACHENTIC_ARENA_MODEL`.
 
 ## Hosting
 

@@ -81,7 +81,7 @@ The orchestrator builds the command; you never type it.
 claude -p "/pstack:poteto-mode Implement the ticket in tickets/ready/MA-1.md. …" \
   --model sonnet --permission-mode acceptEdits \
   --allowedTools "Bash(node *)" "Bash(npm *)" "Bash(git *)" … \
-  --settings ~/.achentic/<app>/agent-settings.json \
+  --settings '{"sandbox":{"enabled":true, …}}' \
   --max-budget-usd 25 \
   --add-dir ~/.claude/plugins/cache/cursor-plugins/pstack \
   --output-format json
@@ -90,7 +90,7 @@ claude -p "/pstack:poteto-mode Implement the ticket in tickets/ready/MA-1.md. �
 | Piece | Why |
 |---|---|
 | `-p "…"` | Headless. `/pstack:poteto-mode` loads pstack and picks the playbook |
-| `--model` | `sonnet` builds, `opus` judges. Which models the short names mean is set by `ANTHROPIC_DEFAULT_SONNET_MODEL` and `ANTHROPIC_DEFAULT_OPUS_MODEL` in the machine's settings; change them when newer models come out |
+| `--model` | `sonnet` builds, `opus` judges. Which models the short names mean is set by the repository; a machine differs only with `ANTHROPIC_DEFAULT_SONNET_MODEL` or `ANTHROPIC_DEFAULT_OPUS_MODEL` in its settings. See [setup/SETUP.md](../setup/SETUP.md#which-models-the-builds-use) |
 | `--permission-mode`, `--allowedTools` | Nobody is there to answer a prompt |
 | `--settings` | The sandbox rules (only in sandbox mode) |
 | `--max-budget-usd` | Stops a runaway run |

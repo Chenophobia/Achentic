@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { openState } from "../../orchestrator/lib/state.mjs";
 import { intake } from "../lib/issues.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 let server;
 let api;
@@ -36,7 +36,7 @@ function git(repo, ...args) {
 }
 
 function setup() {
-  const root = mkdtempSync(join(tmpdir(), "intake-"));
+  const root = tempDir("intake-");
   const repo = join(root, "app");
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
   writeFileSync(join(repo, "tickets/ready/002-earlier.md"), "# Earlier\n");

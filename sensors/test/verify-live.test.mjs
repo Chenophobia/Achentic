@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { openState } from "../../orchestrator/lib/state.mjs";
 import { check } from "../lib/verify-live.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 let server;
@@ -30,7 +30,7 @@ function git(repo, ...args) {
 }
 
 function setup() {
-  const root = mkdtempSync(join(tmpdir(), "sensor-"));
+  const root = tempDir("sensor-");
   const repo = join(root, "app");
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
   writeFileSync(join(repo, "tickets/ready/004-earlier.md"), "# Earlier\n");

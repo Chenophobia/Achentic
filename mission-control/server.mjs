@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
+import { minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
 import { findTicket } from "../orchestrator/lib/helper-message.mjs";
 import { answersOf, findHelper, helpersConfig, loadHelpers, whyNotNow } from "../orchestrator/lib/helpers.mjs";
 import { runHolds } from "../orchestrator/lib/state.mjs";
@@ -167,7 +168,7 @@ function workforce(config, machines, history, startedAt) {
   const apps = listApps(config.home).map((app) => ({ name: app.name, tickets: tickets(app, config.claudeHome), running: runHolds(app.dir), sensors: sensorKinds(settings(app)) }));
   const count = headcount(apps, machines.list());
   history.record(count);
-  return { ...count, history: history.list(), build: buildInfo(config, startedAt) };
+  return { ...count, history: history.list(), build: buildInfo(config, startedAt), disk: shortage(config.home, config) };
 }
 
 function withRunCommand(config, apps) {
@@ -296,6 +297,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     glitchtipToken: env.ACHENTIC_GLITCHTIP_TOKEN ?? "",
     runCommand: env.ACHENTIC_MC_RUN_COMMAND ?? RUN_COMMAND_DEFAULT,
     buildFile: env.ACHENTIC_MC_BUILD_FILE || undefined,
+    minFreeGb: minFreeGb(),
   };
   const host = env.ACHENTIC_MC_HOST ?? "127.0.0.1";
   const port = Number(env.ACHENTIC_MC_PORT ?? 4400);

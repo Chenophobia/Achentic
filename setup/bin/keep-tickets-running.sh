@@ -66,7 +66,7 @@ while :; do
   ACHENTIC_DAILY_CAP="$cap" "$here/setup/bin/run-tickets.sh" "$repo" >> "$home/run-$(date +%F).log" 2>&1
   took=$(( $(date +%s) - began ))
   say "the run ended after ${took}s: $(grep ' run: ' "$home/orchestrator.log" | tail -1 | cut -c1-200)"
-  if [ "$took" -lt "${QUICK_SECONDS:-90}" ]; then quick=$((quick + 1)); else quick=0; fi
+  if [ "$took" -lt "${QUICK_SECONDS:-90}" ] && [ ! -f "$HOME/.achentic/alerts/disk-space.txt" ]; then quick=$((quick + 1)); else quick=0; fi
   if [ "$quick" -ge 5 ]; then why="five runs in a row ended at once"; break; fi
   sleep "${POLL_SECONDS:-60}"
 done

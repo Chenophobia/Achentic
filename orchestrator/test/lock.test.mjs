@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { after, before, test } from "node:test";
+import { tempDir } from "./temp.mjs";
 
 const PROCESSES = 4;
 const ROUNDS = 40;
@@ -37,7 +37,7 @@ for await (const line of createInterface({ input: process.stdin })) {
 }
 `;
 
-const root = mkdtempSync(join(tmpdir(), "lock-"));
+const root = tempDir("lock-");
 let workers;
 
 before(() => {
@@ -52,7 +52,6 @@ before(() => {
 
 after(() => {
   for (const { child } of workers) child.kill("SIGKILL");
-  rmSync(root, { recursive: true, force: true });
 });
 
 function everyone(order) {

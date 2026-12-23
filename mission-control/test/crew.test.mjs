@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { crewOf, helperRole, leadRole, stageOf } from "../lib/crew.mjs";
 import { activity } from "../lib/transcript.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 const said = (...texts) => texts.map((text, index) => ({ at: `2026-12-16T10:0${index}:00.000Z`, text }));
 const NOW = Date.parse("2026-12-16T10:30:00.000Z");
@@ -99,7 +99,7 @@ test("a builder session resumed over two attempts is one person, and a finished 
 });
 
 test("a transcript says which helpers have reported back and what each did last", () => {
-  const home = mkdtempSync(join(tmpdir(), "crew-"));
+  const home = tempDir("crew-");
   const project = join(home, "projects/-work-app");
   const row = (type, content) => JSON.stringify({ type, timestamp: "2026-12-16T10:00:00.000Z", message: { role: type, content } });
   mkdirSync(join(project, "s1/subagents"), { recursive: true });
@@ -117,6 +117,29 @@ test("a transcript says which helpers have reported back and what each did last"
   assert.equal(activity(home, "s1", "/work/app"), first);
   writeFileSync(join(project, "s1/subagents/agent-b.jsonl"), [row("assistant", [{ type: "tool_use", name: "Write", input: { file_path: "/work/app/src/client/Page.tsx" } }]), row("assistant", [{ type: "tool_use", name: "Bash", input: { command: "npm test" } }])].join("\n"));
   assert.equal(activity(home, "s1", "/work/app").subagents[1].last.tool, "Bash");
+});
+
+test("a working role and its helpers show the exact model of their own session, in words", () => {
+  const log = said("A-1 T: started: x", "A-1 T: attempt 1 · building");
+  const subagents = [
+    { kind: "Explore", description: "Look", done: false, models: ["claude-opus-5-6[1m]"] },
+    { kind: "Plan", description: "Think", done: false, models: [], askedModel: "haiku" },
+  ];
+  const arrived = crewOf({ running: true, live: { session: "s1", activity: { files: [], models: ["claude-sonnet-5-6"], subagents } }, said: log, now: NOW });
+  assert.deepEqual(arrived.map((member) => [member.name, member.state, member.model]), [["Builder", "working", "Sonnet 5.6"], ["Look", "working", "Opus 5.6"], ["Think", "working", "haiku"]]);
+  const runs = [{ role: "builder", attempt: 1, model: "sonnet", session: "s1", activity: { files: [], subagents: [] } }];
+  const resumed = crewOf({ running: true, runs, live: { session: "s1", activity: { files: [], models: ["claude-sonnet-5", "claude-sonnet-5-6"], subagents: [] } }, said: log, now: NOW });
+  assert.deepEqual(resumed.map((member) => [member.name, member.state, member.model]), [["Builder", "working", "Sonnet 5.6"]]);
+});
+
+test("a message the Claude program wrote itself does not hide the model of a working role", () => {
+  const home = tempDir("crew-synthetic-");
+  const project = join(home, "projects/-work-app");
+  const row = (model) => JSON.stringify({ type: "assistant", timestamp: "2026-12-16T10:00:00.000Z", message: { role: "assistant", model, content: [] } });
+  mkdirSync(project, { recursive: true });
+  writeFileSync(join(project, "s1.jsonl"), `${row("claude-sonnet-5-6")}\n${row("<synthetic>")}\n`);
+  const crew = crewOf({ running: true, live: { session: "s1", activity: activity(home, "s1", "/work/app") }, said: said("A-1 T: started: x"), now: NOW });
+  assert.equal(crew[0].model, "Sonnet 5.6");
 });
 
 test("during an arena round the named researchers are working, then the judge, and earlier ones have left", () => {

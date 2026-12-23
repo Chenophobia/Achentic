@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { applyDecisions, request, sendBack } from "../lib/decisions.mjs";
@@ -10,6 +9,7 @@ import { runAll, runOnce } from "../lib/pipeline.mjs";
 import { review } from "../lib/review.mjs";
 import { logLeftover, pollDelay, syncMerging } from "../lib/ship.mjs";
 import { openState } from "../lib/state.mjs";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const GOOD = { write: { "feature.txt": "x" }, commit: true };
@@ -23,7 +23,7 @@ function git(repo, ...args) {
 }
 
 function setup(plan, extra = {}) {
-  const root = mkdtempSync(join(tmpdir(), "ship-"));
+  const root = tempDir("ship-");
   const origin = join(root, "origin.git");
   const repo = join(root, "app");
   git(root, "init", "-q", "--bare", "-b", "main", origin);

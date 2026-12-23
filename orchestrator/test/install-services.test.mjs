@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
@@ -20,7 +20,7 @@ const hasPlutil = (() => {
 })();
 
 function setup() {
-  const root = mkdtempSync(join(tmpdir(), "services-"));
+  const root = tempDir("services-");
   const home = join(root, "home");
   const dest = join(root, "agents");
   const fakeBin = join(root, "bin");

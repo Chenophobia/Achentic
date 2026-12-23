@@ -1,10 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { checklistItems, verifierAsk } from "./checklist.mjs";
+import { modelEnv, modelsOf } from "./models.mjs";
 import { portEnv, run } from "./proc.mjs";
+import { inScratch } from "./scratch.mjs";
 
 const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstack");
 
@@ -77,6 +79,16 @@ export const NO_COMMIT_MESSAGE = [
   "Do what is left yourself, in the foreground, and commit.",
 ].join(" ");
 
+const STOPPED_NOTE = "You were stopped before you finished. Go on with the ticket from where you left off.";
+
+function keptNote(kept) {
+  return [
+    "Work from before this ticket stopped is in this checkout, unfinished and unchecked. Do not start again: read it, keep what works, and finish it.",
+    `git status shows what was not committed, and git show ${kept} shows it as it was when the ticket stopped.`,
+    "If git log lists that commit, it was made in the middle of a merge and may hold conflict markers.",
+  ].join(" ");
+}
+
 const SANDBOX_NOTE = [
   "You are running inside an operating-system sandbox: commands can write only inside this repository and the temp folder,",
   "and can reach only localhost and the npm registry. Headless Chrome cannot start inside it, so do not run a check that opens a browser or a window;",
@@ -87,7 +99,7 @@ const SANDBOX_NOTE = [
 function userTempDir() {
   if (process.platform !== "darwin") return [];
   const dir = execFileSync("getconf", ["DARWIN_USER_TEMP_DIR"], { encoding: "utf8" }).trim().replace(/\/$/, "");
-  return [dir, dir.startsWith("/private") ? dir : `/private${dir}`];
+  return [dir, realpathSync(dir)];
 }
 
 function sharedNote(config) {
@@ -101,15 +113,15 @@ function sharedNote(config) {
   ].join(" ")}`;
 }
 
-function sandboxSettings(config) {
-  const secretFiles = [...SECRET_FILES, join(dirname(config.home), "helpers.env")];
+function sandboxSettings(home, writable) {
+  const secretFiles = [...SECRET_FILES, join(dirname(home), "helpers.env")];
   return {
     sandbox: {
       enabled: true,
       failIfUnavailable: true,
       autoAllowBashIfSandboxed: true,
       allowUnsandboxedCommands: false,
-      filesystem: { denyRead: [...SECRET_DIRS, ...secretFiles], allowWrite: [...userTempDir(), ...(config.writable ?? [])] },
+      filesystem: { denyRead: [...SECRET_DIRS, ...secretFiles], allowWrite: [...userTempDir(), ...writable] },
       network: { allowedDomains: ["registry.npmjs.org"], allowLocalBinding: true },
     },
     permissions: {
@@ -122,11 +134,9 @@ function sandboxSettings(config) {
   };
 }
 
-function settingsArgs(config) {
+function settingsArgs(config, dir) {
   if (!config.sandbox) return [];
-  const file = join(config.home, "agent-settings.json");
-  writeFileSync(file, `${JSON.stringify(sandboxSettings(config), null, 2)}\n`);
-  return ["--settings", file];
+  return ["--settings", JSON.stringify(sandboxSettings(config.home, [dir, realpathSync(dir), ...(config.writable ?? [])]))];
 }
 
 const VERDICT_LINE = /^VERDICT: (PASS\+NOTES|PASS|FAIL)\s*$/gm;
@@ -193,8 +203,8 @@ function retryPrompt(feedback, check) {
   ].join("\n");
 }
 
-function continuedPrompt(check) {
-  return [NO_COMMIT_MESSAGE, ...(check !== undefined ? [checkRequestNote(check).join(" ")] : [])].join("\n\n");
+function nudgePrompt(message, check) {
+  return [message, ...(check !== undefined ? [checkRequestNote(check).join(" ")] : [])].join("\n\n");
 }
 
 export function verdictPrompt(ticket, branch, base, check) {
@@ -225,6 +235,7 @@ function parse(outcome) {
   if (outcome.timedOut) return { ok: false, error: "timed out", text: "" };
   try {
     const body = JSON.parse(outcome.stdout);
+    const models = modelsOf(body.modelUsage);
     return {
       ok: outcome.code === 0 && body.is_error !== true,
       error: body.is_error === true ? String(body.result ?? body.subtype) : "",
@@ -233,6 +244,7 @@ function parse(outcome) {
       turns: body.num_turns,
       durationMs: body.duration_ms,
       costUsd: body.total_cost_usd,
+      models: models.length > 0 ? models : undefined,
     };
   } catch {
     const detail = outcome.stderr.trim() || outcome.stdout.trim().slice(0, 500);
@@ -245,11 +257,17 @@ async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, m
   const args = ["-p", text, "--model", model, "--permission-mode", mode];
   if (resume !== undefined) args.push("--resume", resume);
   args.push("--allowedTools", ...tools);
-  args.push(...settingsArgs(config), "--max-budget-usd", String(maxUsd));
+  args.push("--max-budget-usd", String(maxUsd));
   args.push("--add-dir", PSTACK_CACHE, "--output-format", "json");
   const started = Date.now();
-  const outcome = await run(config.claudeBin, args, { cwd: config.repo, timeoutMs, env: portEnv(config) });
+  const env = portEnv(config);
+  const outcome = await inScratch(config, (dir, onSpawn) =>
+    run(config.claudeBin, [...args, ...settingsArgs(config, dir)], { cwd: config.repo, timeoutMs, env: { ...env, ...modelEnv(env), TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn }));
   return { ...parse(outcome), wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
+}
+
+export function measured({ ok, session, turns, durationMs, wallMs, costUsd, models }) {
+  return { ok, session, turns, durationMs, wallMs, costUsd, models };
 }
 
 const ENGINES = { claude };
@@ -260,35 +278,46 @@ export function ask(config, { engine = "claude", ...request }) {
   return send(config, request);
 }
 
-function continuePrompt(prompt, feedback) {
+function continuePrompt(prompt, feedback, kept) {
   if (feedback === undefined) return prompt;
   return [
     prompt,
     "",
-    "An earlier attempt at this ticket is already committed on this branch. Do not start again: read it, keep what works, and finish it.",
+    ...(kept === undefined ? ["An earlier attempt at this ticket is already committed on this branch. Do not start again: read it, keep what works, and finish it."] : []),
     "This is where it stood when it stopped:",
     "",
     feedback,
   ].join("\n");
 }
 
-export function build(config, { ticket, branch, design, report, arena, feedback, session, continuing }) {
-  const first = session === undefined;
+function builderPrompt(config, { ticket, branch, design, report, arena, feedback, session, continuing, kept }) {
   const check = checkLine(config);
-  const prompt = continuing
-    ? continuedPrompt(check)
-    : first
-      ? continuePrompt(buildPrompt({ ticket, branch, design, report, arena, check }), feedback)
-      : retryPrompt(feedback, check);
+  if (continuing) return nudgePrompt(NO_COMMIT_MESSAGE, check);
+  if (session === undefined) return continuePrompt(buildPrompt({ ticket, branch, design, report, arena, check }), feedback, kept);
+  return feedback === undefined ? nudgePrompt(STOPPED_NOTE, check) : retryPrompt(feedback, check);
+}
+
+function runBuilder(config, job) {
+  const prompt = builderPrompt(config, job);
   return claude(config, {
-    prompt,
+    prompt: job.kept === undefined ? prompt : `${prompt}\n\n${keptNote(job.kept)}`,
     model: config.builderModel,
     mode: "acceptEdits",
     tools: BUILDER_TOOLS,
-    resume: session,
+    resume: job.session,
     timeoutMs: config.buildTimeoutMs,
     maxUsd: config.buildMaxUsd,
   });
+}
+
+function neverOpened({ ok, session, error }) {
+  return !ok && session === undefined && error !== "timed out";
+}
+
+export async function build(config, job) {
+  const result = await runBuilder(config, job);
+  if (job.session === undefined || !neverOpened(result)) return result;
+  return runBuilder(config, { ...job, session: undefined, continuing: false });
 }
 
 export async function judge(config, { ticket, branch }) {

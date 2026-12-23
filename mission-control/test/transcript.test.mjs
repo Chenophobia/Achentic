@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { sessionSteps, short } from "../lib/transcript.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 function row(type, at, content, extra = {}) {
   return JSON.stringify({ type, timestamp: at, message: { role: type, content, ...extra } });
 }
 
 function build() {
-  const claudeHome = mkdtempSync(join(tmpdir(), "mc-steps-"));
+  const claudeHome = tempDir("mc-steps-");
   const cwd = "/work/thing";
   const project = join(claudeHome, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"));
   const session = "sess-1";

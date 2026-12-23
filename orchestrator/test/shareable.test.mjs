@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { gh } from "../lib/gh.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ID = "001-thing";
@@ -18,7 +19,7 @@ function git(repo, ...args) {
 }
 
 function setup(t) {
-  const root = mkdtempSync(join(tmpdir(), "shareable-"));
+  const root = tempDir("shareable-");
   const home = join(root, "person");
   const repo = join(home, "work/app");
   const before = process.env.HOME;
