@@ -30,6 +30,25 @@ The owner asked on 2026-12-23 that tickets are built with the newest models, and
 - The defaults are in `orchestrator/orchestrator.mjs`: the builder asks for `sonnet`, the reviewer for `opus`, and the other roles fall back to one of the two. They stay short names. On the owner's machine both short names were set to the 5.6 models on 2026-12-23 through the two settings of item 6, and a test call for a builder, a reviewer and a helper each ran on 5.6.
 - ACH-29 and ACH-44 change the same pop-up. Where lines clash, their layout wins and this ticket only adds the model's name to it. If the ticket that rewrites the guides has merged, item 6 goes into its version of the setup guide.
 
+
+## Added 2026-12-23: The newest models are the default wherever Achentic runs
+
+### Goal
+Added on 2026-12-23, an hour after this ticket was filed. The owner's machine now has the two settings that make "sonnet" and "opus" mean the 5.6 models, but they live only in that machine's settings file. The owner wants Achentic to know its rules wherever it runs. It is the same result as this ticket: tickets are built with the newest models, and the wall shows it.
+
+### Done-check (must be able to pass or fail)
+A. With no model setting on the machine, every Claude program the orchestrator starts gets `ANTHROPIC_DEFAULT_SONNET_MODEL=claude-sonnet-5-6` and `ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-6` in its environment: builder, continued builder, reviewer, documentation writer, researcher, judge and router. So the short names, and every helper a role starts, run on the 5.6 models whatever the installed Claude program's own short names mean. The two model names stand in one place in the code. A test fails before the change and passes after.
+B. A machine that sets one of the two variables itself keeps its own value for that one. A test covers it.
+C. The roles' own defaults stay the short names `sonnet` and `opus`, and the per-role settings still win over them.
+D. The setup guide says where the two names stand in the code, that a new release of models means changing them there by a ticket, and that a machine needs the two settings only to differ from the repository.
+E. The status output of item 5 says for each short name which model it is set to and whether that comes from the repository or from the machine.
+
+### Known
+- Tested on 2026-12-23 with the Claude program version 2.1.212, which is older than both models: with the two variables set, `--model sonnet` ran on `claude-sonnet-5-6` and used a tool, `--model opus` ran on `claude-opus-5-6`, and a helper started with the model `opus` ran on `claude-opus-5-6[1m]`. Without them the same program runs `sonnet` on `claude-sonnet-5` and `opus` on `claude-opus-4-8`.
+- The environment of a started Claude program is built by `portEnv` in `orchestrator/lib/proc.mjs` and handed over by `claude` in `orchestrator/lib/agents.mjs`.
+- The owner's machine keeps its two lines; they say the same as the repository will.
+- The standing rule itself ("ticket builds use the newest models") goes into `CLAUDE.md` by its own pull request, since a ticket may not touch that file.
+
 ## Constraints
 - Do not edit gate or CI configuration.
 - Commit locally on the branch `agent/ACH-48`. Do not push.
