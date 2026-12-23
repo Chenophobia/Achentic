@@ -7,7 +7,8 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
-import { minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
+import { freeOf, minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
+import { ALLOW_LOG, rejectsLog } from "../orchestrator/lib/docs.mjs";
 import { findTicket } from "../orchestrator/lib/helper-message.mjs";
 import { answersOf, findHelper, helpersConfig, loadHelpers, whyNotNow } from "../orchestrator/lib/helpers.mjs";
 import { runHolds } from "../orchestrator/lib/state.mjs";
@@ -168,11 +169,16 @@ async function machineReport(machines, req, res, name) {
   return send(res, 202, { ok: true });
 }
 
+function asks(home) {
+  const said = listApps(home).filter((app) => rejectsLog(app.repo)).map((app) => `${app.name}: ${ALLOW_LOG}`);
+  return said.length > 0 ? said.join(" · ") : undefined;
+}
+
 function workforce(config, machines, history, startedAt) {
   const apps = listApps(config.home).map((app) => ({ name: app.name, tickets: tickets(app, config.claudeHome), running: runHolds(app.dir), sensors: sensorKinds(settings(app)) }));
   const count = headcount(apps, machines.list());
   history.record(count);
-  return { ...count, history: history.list(), build: buildInfo(config, startedAt), disk: shortage(config.home, config) };
+  return { ...count, history: history.list(), build: buildInfo(config, startedAt), disk: shortage(config.home, config), free: freeOf(config.home, config), ask: asks(config.home) };
 }
 
 function withRunCommand(config, apps) {

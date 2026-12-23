@@ -5,7 +5,7 @@ import { basename, dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { json, jsonLines } from "../../mission-control/lib/data.mjs";
-import { firstSentence } from "./alerts.mjs";
+import { firstSentence } from "../../sensors/lib/tickets.mjs";
 import { compose, findTicket, hideSecrets, settingsIn } from "./helper-message.mjs";
 import { run, tail } from "./proc.mjs";
 import { openState } from "./state.mjs";

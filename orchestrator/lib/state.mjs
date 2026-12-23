@@ -175,6 +175,13 @@ export function openState(dir, { now = () => new Date() } = {}) {
       data.publish = info;
       save();
     },
+    getBringOver() {
+      return data.bringOver;
+    },
+    setBringOver(info) {
+      data.bringOver = info;
+      save();
+    },
     writeWaiting(info) {
       writeFileSync(waitingFile, `${JSON.stringify(info, null, 2)}\n`);
     },

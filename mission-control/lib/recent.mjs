@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { mergedSentence } from "../../orchestrator/lib/alerts.mjs";
-import { VERDICT_FILE } from "../../orchestrator/lib/gh.mjs";
 import { parseSemver, repoWebUrl } from "../../orchestrator/lib/versions.mjs";
-import { titleOf } from "../../sensors/lib/tickets.mjs";
+import { VERDICT_FILE } from "../../sensors/lib/log.mjs";
+import { oneSentence, titleOf } from "../../sensors/lib/tickets.mjs";
 import { git, json, listApps, ticketFiles } from "./data.mjs";
 
 const OLD_VERDICT = /^docs\/verdicts\/verdict-(.+)\.md$/;
@@ -52,6 +51,6 @@ export function finished(home, limit = 10) {
     const file = ticketFiles(item.app.repo)[item.id]?.file;
     const text = file ? readFileSync(file, "utf8") : "";
     const title = titleOf(text, item.id);
-    return { project: item.app.title, id: item.id, title, sentence: mergedSentence(text) || title, at: new Date(item.at).toISOString(), version: versionOf(home, item), url: addressOf(item) };
+    return { project: item.app.title, id: item.id, title, sentence: oneSentence(text) || title, at: new Date(item.at).toISOString(), version: versionOf(home, item), url: addressOf(item) };
   });
 }

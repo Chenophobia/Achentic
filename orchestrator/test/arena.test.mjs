@@ -63,7 +63,7 @@ function setup(line, plan, { settings = {}, files = {} } = {}) {
   const calls = () => readFileSync(`${planFile}.calls`, "utf8").trim().split("\n").map((entry) => JSON.parse(entry));
   const state = openState(join(root, "state"));
   const runs = () => readFileSync(join(state.dir, "runs.jsonl"), "utf8").trim().split("\n").map((entry) => JSON.parse(entry));
-  const saved = (name) => git(repo, "show", `agent/001-thing:${DIR}/${name}`);
+  const saved = (name) => git(repo, "show", `agent/001-thing~1:${DIR}/${name}`);
   return { root, repo, config, state, calls, runs, saved };
 }
 

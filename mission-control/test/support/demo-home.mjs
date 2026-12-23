@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSy
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withEntries } from "../../../sensors/lib/log.mjs";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -64,6 +65,19 @@ function branchWith(repo, id, files) {
   git(repo, "switch", "-q", "main");
 }
 
+function decisionLog(merged) {
+  const days = { "LJA-1": 6, "LJA-3": 5, "LJA-4": 3, "LJA-6": 2, "LJA-15": 1, "LJA-16": 8 };
+  return withEntries(undefined, Object.entries(merged).map(([id, title]) => ({
+    id,
+    title,
+    date: ago(days[id] * DAY).slice(0, 10),
+    version: id === "LJA-1" ? "minor" : "fix",
+    pr: id === "LJA-1" ? 12 : undefined,
+    sentence: `${title} now works in the app, for the person using it.`,
+    decided: id === "LJA-1" ? ["A round runs against the clock.", "Every missed character is named at the end.", "Closing the app keeps the round."] : ["It passed its review."],
+  })));
+}
+
 function learnJapanese(root, home, claudeHome) {
   const repo = join(root, "work/learn-japanese");
   const dir = join(home, "learn-japanese");
@@ -77,22 +91,27 @@ function learnJapanese(root, home, claudeHome) {
     "LJA-10": "Dark mode",
     "LJA-14": "Search across decks",
   };
-  for (const [id, title] of Object.entries({ ...merged, ...ready })) put(join(repo, "tickets/ready", `${id}.md`), ticketText(title));
+  put(join(repo, "docs/ADR.md"), decisionLog(merged));
+  put(join(repo, "scripts/docs-standard.json"), JSON.stringify({ pages: [], ignore: ["docs/ADR.md"] }));
+  for (const [id, title] of Object.entries(ready)) put(join(repo, "tickets/ready", `${id}.md`), ticketText(title));
   put(join(repo, "tickets/ready/LJA-11.md"), ticketText("Audio for vocabulary cards", "\nDepends on: LJA-7\n"));
   put(join(repo, "tickets/rejected/LJA-12.md"), ticketText("Leaderboard"));
   put(join(repo, "tickets/LJA-13.md"), ticketText("First prototype"));
-  for (const id of Object.keys(merged)) if (id !== "LJA-1") put(join(repo, "docs/work", id, "4-test/verdict.md"), "Checked on the running app.\n\nVERDICT: PASS\n");
-  put(
-    join(repo, "docs/work/LJA-1/4-test/gates.txt"),
-    "$ sh scripts/gates.sh\ngate: typecheck (strict)\ngate: lint and format\ngate: no comments\ngate: unused files, exports and dependencies\ngate: duplication\ngate: tests\n342 tests passed\ngates: ok\n\nexit 0\n",
-  );
-  put(
-    join(repo, "docs/work/LJA-1/4-test/check.txt"),
-    "$ node tools/verify/drive.mjs all\n[loading-1440] PASS\n[arrival-1440] PASS\n[tabs-1440] PASS\n[done-1440] PASS\n[overview-1440] PASS\n[ticket-1440] PASS\n[idea-1440] PASS\n[run-state-1440] PASS\n[live-log-1440] PASS\n[merging-1440] PASS\ndrive: 10 flow(s) passed\n\nexit 0\n",
-  );
-  put(
-    join(repo, "docs/work/LJA-1/4-test/verdict.md"),
-    [
+  initRepo(repo);
+  branchWith(repo, "LJA-2", {
+    "2-design/design.md": "Chose ts-fsrs behind a thin scheduler module; card state stays in the existing schema.\n",
+    "3-build/report.md": "Added the scheduler and wired the review queue to it. 14 files touched.\n",
+    "4-test/gates.txt": "$ sh scripts/gates.sh\ngate: typecheck (strict)\ngate: lint and format\ngate: no comments\ngate: unused files, exports and dependencies\ngate: duplication\ngate: tests\n212 tests passed\ngates: ok\n\nexit 0\n",
+    "4-test/check.txt": "$ node tools/verify/drive.mjs all\n[auth] PASS\n[review] PASS\ndrive: 2 flow(s) passed\n\nexit 0\n",
+    "4-test/verdict.md": "Due cards come back on schedule. Two minor notes: the empty state is plain, and the due count lags one refresh.\n\nCHECK done-check 1: PASS - a card rated Good came back on its due day\nCHECK done-check 2: N/A - the empty queue could not be reached with a fresh user\nCHECK typing: PASS - no assertion or any added\nCHECK comments: PASS - none added\nCHECK subtract: PASS - the hand-rolled interval table was deleted\nCHECK lean: PASS - nothing repeats the old scheduler\nCHECK notes: PASS - the report matches the diff\nVERDICT: PASS+NOTES\n",
+  });
+  branchWith(repo, "LJA-5", {
+    "2-design/design.md":
+      "Streak is derived from the review log, no new table.\n\nFound: the review log already carries one row per session, with its date and whether the day's goal was met; a streak is just the longest run of met days ending today or yesterday.\n\nShapes considered: a stored counter updated on each review (fast to read, drifts if a day is edited or backfilled later); a derived value recomputed from the log each time it is shown (always correct, cheap enough at this log size, no migration).\n\nChosen: derived, for the reason above.\n\nFiles expected to touch: src/shared/streak.ts, src/pages/Stats.tsx.\n\nRisks: a user who reviews past midnight in their own timezone could see a day's streak drop a day early; out of scope for this ticket.\n\nNothing else changes.\n",
+    "3-build/report.md": "Stats page shows the streak.\n",
+    "4-test/gates.txt": "$ sh scripts/gates.sh\ngate: typecheck (strict)\ngate: lint and format\ngate: no comments\ngate: unused files, exports and dependencies\ngate: duplication\ngate: tests\nknip: unused export streakFor in src/shared/streak.ts\n\nexit 1\n",
+    "4-test/check.txt": "$ node tools/verify/drive.mjs all\n[loading-1440] PASS\n[arrival-1440] PASS\n[tabs-1440] PASS\n[done-1440] PASS\n[overview-1440] PASS\n[ticket-1440] PASS\n[idea-1440] PASS\n[run-state-1440] PASS\n[live-log-1440] PASS\n[merging-1440] PASS\ndrive: 10 flow(s) passed\n\nexit 0\n",
+    "4-test/verdict.md": [
       "Everything in the ticket's own list was checked against the running app, card by card.",
       "",
       "CHECK done-check 1: PASS - kana drill opens from the practice menu and starts a timed round",
@@ -111,23 +130,9 @@ function learnJapanese(root, home, claudeHome) {
       "CHECK lean: PASS - no duplicate state between the drill and the score screen",
       "CHECK notes: PASS - the report matches the diff",
       "CHECK docs: N/A - no public API changed",
-      "VERDICT: PASS",
+      "VERDICT: FAIL",
       "",
     ].join("\n"),
-  );
-  initRepo(repo);
-  branchWith(repo, "LJA-2", {
-    "2-design/design.md": "Chose ts-fsrs behind a thin scheduler module; card state stays in the existing schema.\n",
-    "3-build/report.md": "Added the scheduler and wired the review queue to it. 14 files touched.\n",
-    "4-test/gates.txt": "$ sh scripts/gates.sh\ngate: typecheck (strict)\ngate: lint and format\ngate: no comments\ngate: unused files, exports and dependencies\ngate: duplication\ngate: tests\n212 tests passed\ngates: ok\n\nexit 0\n",
-    "4-test/check.txt": "$ node tools/verify/drive.mjs all\n[auth] PASS\n[review] PASS\ndrive: 2 flow(s) passed\n\nexit 0\n",
-    "4-test/verdict.md": "Due cards come back on schedule. Two minor notes: the empty state is plain, and the due count lags one refresh.\n\nCHECK done-check 1: PASS - a card rated Good came back on its due day\nCHECK done-check 2: N/A - the empty queue could not be reached with a fresh user\nCHECK typing: PASS - no assertion or any added\nCHECK comments: PASS - none added\nCHECK subtract: PASS - the hand-rolled interval table was deleted\nCHECK lean: PASS - nothing repeats the old scheduler\nCHECK notes: PASS - the report matches the diff\nVERDICT: PASS+NOTES\n",
-  });
-  branchWith(repo, "LJA-5", {
-    "2-design/design.md":
-      "Streak is derived from the review log, no new table.\n\nFound: the review log already carries one row per session, with its date and whether the day's goal was met; a streak is just the longest run of met days ending today or yesterday.\n\nShapes considered: a stored counter updated on each review (fast to read, drifts if a day is edited or backfilled later); a derived value recomputed from the log each time it is shown (always correct, cheap enough at this log size, no migration).\n\nChosen: derived, for the reason above.\n\nFiles expected to touch: src/shared/streak.ts, src/pages/Stats.tsx.\n\nRisks: a user who reviews past midnight in their own timezone could see a day's streak drop a day early; out of scope for this ticket.\n\nNothing else changes.\n",
-    "3-build/report.md": "Stats page shows the streak.\n",
-    "4-test/gates.txt": "knip: unused export streakFor in src/shared/streak.ts\n",
   });
   branchWith(repo, "LJA-9", { "2-design/design.md": "One setting, read by the card face; no schema change.\n" });
   git(repo, "remote", "add", "origin", "git@github.com:demo/Learn-Japanese-Anki.git");
@@ -137,6 +142,7 @@ function learnJapanese(root, home, claudeHome) {
   put(join(dir, "orchestrator.json"), JSON.stringify({ base: "main", gates: "npm run gates" }));
   put(join(dir, "state.json"), JSON.stringify({
     tickets: {
+      "LJA-1": { status: "merged", pr: { number: 12, url: "https://github.com/demo/Learn-Japanese-Anki/pull/12" } },
       "LJA-2": { status: "review", branch: "agent/LJA-2", verdict: "PASS+NOTES", attempts: 1 },
       "LJA-5": { status: "blocked", branch: "agent/LJA-5", attempts: 3, reason: "Gates failed three times: knip found an unused export\nknip: unused export streakFor in src/shared/streak.ts" },
       "LJA-12": { status: "rejected" },
@@ -197,10 +203,13 @@ function learnJapanese(root, home, claudeHome) {
   put(join(dir, "orchestrator.log"), `${log.join("\n")}\n`);
 
   put(join(dir, "logs/LJA-1-builder-1.json"), JSON.stringify({ modelUsage: { "claude-opus-5-6[1m]": { costUSD: 2.4 }, "claude-sonnet-5-6": { costUSD: 0.7 } } }));
+  put(join(dir, "logs/LJA-1-verifier-1.json"), JSON.stringify({ modelUsage: { "claude-opus-5-6": { costUSD: 1.2 } } }));
   put(join(dir, "logs/LJA-2-builder-1.json"), JSON.stringify({ result: "Added the scheduler and wired the review queue to it.", session_id: "lja2-build" }));
   put(join(dir, "logs/LJA-2-verifier-1.json"), JSON.stringify({ result: "Due cards come back on schedule.\n\nVERDICT: PASS+NOTES", session_id: "lja2-verify" }));
   put(join(dir, "logs/LJA-8-builder-1.json"), JSON.stringify({ result: "Stroke order view built.", session_id: "lja8-build" }));
   put(join(dir, "logs/LJA-14-builder-1.json"), JSON.stringify({ result: "Search built.", session_id: "lja14-build" }));
+  const twoModels = JSON.stringify({ modelUsage: { "claude-opus-5-6[1m]": { costUSD: 2.4 }, "claude-sonnet-5-6": { costUSD: 0.7 } } });
+  for (const attempt of [1, 2, 3]) put(join(dir, `logs/LJA-5-builder-${attempt}.json`), twoModels);
   put(join(dir, "logs/LJA-5-gates.txt"), "knip: unused export streakFor in src/shared/streak.ts\n");
 
   const then = ago(100 * MIN);

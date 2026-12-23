@@ -70,7 +70,7 @@ The six phases a ticket goes through: [08-phases.md](08-phases.md).
 A finding goes back up to the builder, three attempts in all. Rules that hold it together:
 
 - The orchestrator talks to agents only by starting `claude -p` and reading what it prints. Agents never talk to each other.
-- State lives in files: tickets and each ticket's notes and verdict (`docs/work/<ID>/`) in the project's repository, everything else in `~/.achentic/<app>/`.
+- State lives in files: open tickets, their notes and verdict (`docs/work/<ID>/`) and, once merged, one entry each in the decision log (`docs/ADR.md`) in the project's repository, everything else in `~/.achentic/<app>/`.
 - A ticket reaches the base branch only with a verifier's passing verdict, unless a person merges it. Nothing here pushes to the default branch or deploys an app.
 
 ## 5. How an agent is called

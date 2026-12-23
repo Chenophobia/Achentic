@@ -3,19 +3,29 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WRITER_TOOLS, ask, measured } from "./agents.mjs";
 import { readLens } from "./lenses.mjs";
-import { git, portEnv, run, tail } from "./proc.mjs";
+import { git, portEnv, readJson, run, tail } from "./proc.mjs";
+import { LOG } from "../../sensors/lib/log.mjs";
 import { workDir } from "../../sensors/lib/tickets.mjs";
 
 const BUILT_IN = join(dirname(fileURLToPath(import.meta.url)), "../roles/docs-writer.md");
 const OWN = "tickets/roles/docs-writer.md";
 const STANDARD = "scripts/docs-standard.json";
 const CHECK = ["scripts/check-docs.mjs"];
-const OFF_LIMITS = ["CLAUDE.md", "tickets/", ".claude/", ".github/"];
+const OFF_LIMITS = ["CLAUDE.md", "docs/ADR.md", "tickets/", ".claude/", ".github/"];
 const ROUNDS = 2;
 
 export function documented(config) {
   return existsSync(join(config.repo, STANDARD)) && existsSync(join(config.repo, CHECK[0]));
 }
+
+export function rejectsLog(repo) {
+  const standard = readJson(join(repo, STANDARD));
+  if (!Array.isArray(standard?.pages)) return false;
+  const ignored = (standard.ignore ?? []).some((entry) => entry === LOG || (entry.endsWith("/") && LOG.startsWith(entry)));
+  return !ignored && !standard.pages.some((page) => page.match === LOG);
+}
+
+export const ALLOW_LOG = `this project's ${STANDARD} rejects ${LOG}, so ticket files stay where they are; add "${LOG}" to its "ignore" list`;
 
 function roleFor(config) {
   const own = join(config.repo, OWN);

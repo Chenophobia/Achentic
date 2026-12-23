@@ -4,14 +4,15 @@ import { NO_COMMIT_MESSAGE, build, judge, measured } from "./agents.mjs";
 import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { arena } from "./arena.mjs";
 import { CHECK_FAILURE_LABEL, checkLine, runLine } from "./check.mjs";
-import { applyDecisions, autoMerges, shipOrMerge } from "./decisions.mjs";
+import { closeOut, reopen } from "./closing.mjs";
+import { applyDecisions, autoMerges, bringOverFirst, settleBringOver, shipOrMerge } from "./decisions.mjs";
 import { shortage } from "./disk.mjs";
-import { document, documented } from "./docs.mjs";
-import { quietGit } from "./gh.mjs";
+import { tidy } from "./tidy.mjs";
+import { ALLOW_LOG, document, documented, rejectsLog } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
-import { finding, git, pidsSnapshot, reapByCwd, tail } from "./proc.mjs";
+import { dropCheckout, finding, git, pidsSnapshot, quietGit, reapByCwd, tail } from "./proc.mjs";
 import { sweepScratch } from "./scratch.mjs";
 import { writeShared } from "./shareable.mjs";
 import { merging, pollDelay, syncMerging } from "./ship.mjs";
@@ -325,6 +326,7 @@ function close(config, state, job, result) {
   writeShared(config, `${dir}/4-test/verdict.md`, result.text);
   git(repo, "add", dir);
   git(repo, "commit", "-m", `${job.id}: record plan, test output and verdict ${result.verdict}`);
+  closeOut(config, job.id);
 }
 
 function keepWork(config, state, job) {
@@ -446,7 +448,7 @@ async function settle(config, state, job, result) {
   if (result.kind === "pass") {
     close(config, state, job, result);
     state.setTicket(job.id, { status: "review", branch: job.branch, verdict: result.verdict, attempts: result.attempts });
-    await notify(config, state, `${job.label}: ready to merge (${result.verdict})`, `Branch ${job.branch}, ${result.attempts} attempt(s). Files in ${workDir(job.id)}/`);
+    await notify(config, state, `${job.label}: ready to merge (${result.verdict})`, `Branch ${job.branch}, ${result.attempts} attempt(s). ${rejectsLog(config.repo) ? `Its files stay in ${workDir(job.id)}/: ${ALLOW_LOG}.` : "Its entry is in docs/ADR.md on that branch."}`);
     return "review";
   }
   const kept = result.others ? undefined : keepWork(config, state, job);
@@ -473,6 +475,7 @@ async function handle(config, state, id) {
     git(config.repo, "switch", "-c", job.branch, config.base);
   } else {
     git(config.repo, "switch", job.branch);
+    reopen(config, id);
     takeBack(config.repo, id, before.kept);
   }
   await notify(config, state, `${job.label}: ${before === undefined ? "started" : "continued"}`, `Project ${basename(config.repo)}, branch ${job.branch}`);
@@ -518,6 +521,7 @@ function treeFor(config, state, job, slot) {
   if (before === undefined) git(config.repo, "worktree", "add", "-q", "-b", job.branch, tree, config.base);
   else {
     git(config.repo, "worktree", "add", "-q", tree, job.branch);
+    reopen({ ...config, repo: tree }, job.id);
     takeBack(tree, job.id, before.kept);
   }
   const shared = git(config.repo, "rev-parse", "--path-format=absolute", "--git-common-dir");
@@ -540,12 +544,7 @@ async function dropTree(config, state, local, id) {
   try {
     stashLeftover(local.tree, id);
   } catch {}
-  try {
-    git(config.repo, "worktree", "remove", "--force", local.tree);
-  } catch {
-    rmSync(local.tree, { recursive: true, force: true });
-    git(config.repo, "worktree", "prune");
-  }
+  dropCheckout(config.repo, local.tree);
 }
 
 async function prepare(local) {
@@ -821,6 +820,14 @@ async function drainInbox(config, state) {
   }
 }
 
+export async function tidyUp(config, state) {
+  try {
+    await tidy(config, state);
+  } catch (error) {
+    state.log(`tidy: ${tail(String(error.message ?? error), 3)}`);
+  }
+}
+
 export async function runOnce(config, state) {
   if (!state.lock({ run: true })) {
     state.log("another run holds the lock");
@@ -828,10 +835,12 @@ export async function runOnce(config, state) {
   }
   try {
     sweepScratch(config, (line) => state.log(line));
+    await settleBringOver(config, state);
     const synced = await syncMerging(config, state);
     if (synced.stop) return "stopped";
     await drainInbox(config, state);
     await applyDecisions(config, state);
+    await tidyUp(config, state);
     const ready = queue(config, state);
     const short = lacksRoom(config, state, ready.length > 0);
     if (ready.length === 0) return "idle";
@@ -841,6 +850,7 @@ export async function runOnce(config, state) {
       state.log(`skipped: ${problem}`);
       return "skipped";
     }
+    await bringOverFirst(config, state);
     const room = Math.min(config.parallel ?? 1, config.dailyCap - state.startedToday());
     if (room <= 1) {
       const result = await buildRound(config, state, () => handle(config, state, ready[0]));
@@ -848,6 +858,7 @@ export async function runOnce(config, state) {
     }
     return await fleetBuild(config, state);
   } finally {
+    await tidyUp(config, state);
     state.unlock();
   }
 }

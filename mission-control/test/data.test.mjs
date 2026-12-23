@@ -209,8 +209,8 @@ test("every run of a ticket names the models it was billed on, from its record, 
 
 test("a builder whose helper cost more than it did is still named on its own model, in its run row and in the crew", async () => {
   const { app, claudeHome } = demo();
-  const { phases, crew } = await ticket(app, claudeHome, "LJA-1");
-  assert.equal(phases.Build.runs[0].model, "Sonnet 5.6, helpers on Opus 5.6");
+  const { runs, crew } = await ticket(app, claudeHome, "LJA-1");
+  assert.equal(runs[0].model, "Sonnet 5.6, helpers on Opus 5.6");
   assert.equal(crew.find((member) => member.name === "Builder").model, "Sonnet 5.6, helpers on Opus 5.6");
 });
 
@@ -238,4 +238,20 @@ test("the after cursor returns only strictly newer steps, and the log is capped 
   assert.ok(after.every((step) => String(step.at) > cut));
   assert.ok(after.length < 200);
   assert.ok(after.every((step) => !log.slice(0, 101).some((seen) => seen.at === step.at && seen.text === step.text)));
+});
+
+test("a merged ticket is shown from its decision log entry, its runs and its pull request, with no phase story", async () => {
+  const { app, claudeHome } = demo();
+  const listed = tickets(app, claudeHome).find((item) => item.id === "LJA-1");
+  assert.equal(listed.status, "merged");
+  assert.equal(listed.title, "Kana drill");
+  assert.equal(listed.log.decided.length, 3);
+  assert.equal(listed.version, "minor");
+  assert.equal(listed.pr.url, "https://github.com/demo/Learn-Japanese-Anki/pull/12");
+  assert.ok(listed.models.length > 0 && listed.cost > 0 && listed.attempts === 1);
+  const full = await ticket(app, claudeHome, "LJA-1");
+  assert.equal(full.phases, undefined);
+  assert.equal(full.runs.length, 2);
+  const linked = tickets(app, claudeHome).find((item) => item.id === "LJA-3");
+  assert.equal(linked.pr, undefined);
 });

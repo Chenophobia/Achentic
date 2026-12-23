@@ -3,9 +3,10 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { VERDICT_FILE, defaultBranchOf, gh, ghFileAt, quietGit } from "./gh.mjs";
-import { repoTitle, run } from "./proc.mjs";
-import { isJudged, ticketNumber } from "../../sensors/lib/tickets.mjs";
+import { LOG, VERDICT_FILE, parseLog } from "../../sensors/lib/log.mjs";
+import { TICKETS_END, TICKETS_START, defaultBranchOf, gh, ghFileAt } from "./gh.mjs";
+import { quietGit, readJson, readText, repoTitle, run } from "./proc.mjs";
+import { firstSentence, isJudged, lineValue, oneSentence, ticketNumber, titleOf } from "../../sensors/lib/tickets.mjs";
 import {
   biggestLevel,
   bumpSemver,
@@ -36,14 +37,6 @@ const ZWSP = String.fromCharCode(0x200b);
 
 function sha1(text) {
   return createHash("sha1").update(String(text)).digest("hex");
-}
-
-function readJson(file) {
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return undefined;
-  }
 }
 
 function loadSeen(file) {
@@ -84,28 +77,6 @@ function repoKey(repo) {
     .toLowerCase();
 }
 
-function readText(file) {
-  try {
-    return readFileSync(file, "utf8");
-  } catch {
-    return undefined;
-  }
-}
-
-function headingOf(text) {
-  return text.split("\n").find((line) => line.startsWith("# "))?.slice(2).trim();
-}
-
-function lineValue(text, label) {
-  if (!text) return undefined;
-  const prefix = `${label}:`;
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (line.startsWith(prefix)) return line.slice(prefix.length).trim();
-  }
-  return undefined;
-}
-
 function clip(text, limit) {
   const flat = String(text ?? "");
   return flat.length > limit ? `${flat.slice(0, limit - 1)}…` : flat;
@@ -122,29 +93,7 @@ function cutWords(text) {
 function shortNameOf(text, fallback) {
   const line = lineValue(text, "Short name");
   if (line) return clip(line, TITLE_LIMIT);
-  const heading = text ? headingOf(text) : undefined;
-  return heading ? cutWords(heading) : fallback;
-}
-
-function goalSection(text) {
-  const match = String(text ?? "").match(/^##\s+Goal\s*\n([\s\S]*?)(?=\n##\s|$)/m);
-  return match ? match[1].trim() : "";
-}
-
-export function firstSentence(text) {
-  const flat = String(text ?? "").replace(/\s+/g, " ").trim();
-  const match = flat.match(/^(.*?[.!?])(\s|$)/);
-  return (match ? match[1] : flat).trim();
-}
-
-function stripAttribution(text) {
-  return String(text ?? "").replace(/^\s*[A-Z][A-Za-z]+(?:\s+on\s+\d{4}-\d{2}-\d{2})?:\s*/, "");
-}
-
-export function mergedSentence(text) {
-  const line = lineValue(text, "In one sentence");
-  if (line) return clip(line, SENTENCE_LIMIT);
-  return clip(firstSentence(stripAttribution(goalSection(text))), SENTENCE_LIMIT);
+  return cutWords(titleOf(text ?? "", fallback));
 }
 
 function blockSentence(reason) {
@@ -369,8 +318,12 @@ function checkBlocked(apps, seen, now, baseline, config, send, events) {
 }
 
 function ticketIds(pull) {
+  if (pull.headRefName === "agent/decision-log") return [];
+  const block = String(pull.body ?? "").split(TICKETS_START)[1]?.split(TICKETS_END)[0] ?? "";
+  const listed = [...block.matchAll(/^- ([A-Z][A-Z0-9]*-\d+): /gm)].map((match) => match[1]);
   const head = String(pull.headRefName ?? "").match(/^agent\/([A-Z][A-Z0-9]*-\d+)$/);
   if (head) return [head[1]];
+  if (listed.length > 0) return listed;
   const ids = [...new Set((pull.files ?? []).flatMap((file) => String(file.path ?? "").match(VERDICT_FILE)?.[1] ?? []))];
   return ids.sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
 }
@@ -382,13 +335,27 @@ async function ticketTextAt(config, repo, pull, id) {
 }
 
 function ticketInfoFrom(text, pull, id) {
-  if (text) return { id, shortName: shortNameOf(text, id), sentence: mergedSentence(text) || shortNameOf(text, id) };
+  if (text) return { id, shortName: shortNameOf(text, id), sentence: clip(oneSentence(text), SENTENCE_LIMIT) || shortNameOf(text, id) };
   const fromTitle = String(pull.title ?? "").match(new RegExp(`${id}:\\s*(.+)`));
   const name = fromTitle ? fromTitle[1].trim() : id;
   return { id, shortName: cutWords(name), sentence: name };
 }
 
+async function loggedInfo(config, repo, pull, id) {
+  const oid = pull.mergeCommit?.oid;
+  if (!oid) return undefined;
+  let entry;
+  try {
+    entry = parseLog(await ghFileAt({ ghBin: config.ghBin, repo }, LOG, oid)).entries.find((one) => one.id === id);
+  } catch {
+    return undefined;
+  }
+  return entry && { id, shortName: entry.shortName ? clip(entry.shortName, TITLE_LIMIT) : cutWords(entry.title), sentence: clip(entry.sentence, SENTENCE_LIMIT), level: entry.version ?? "fix" };
+}
+
 async function mergedTicketInfo(config, repo, pull, id) {
+  const logged = await loggedInfo(config, repo, pull, id);
+  if (logged) return logged;
   let text;
   try {
     text = await ticketTextAt(config, repo, pull, id);
@@ -399,12 +366,14 @@ async function mergedTicketInfo(config, repo, pull, id) {
 }
 
 async function versionTicketInfo(config, repo, pull, id) {
+  const logged = await loggedInfo(config, repo, pull, id);
+  if (logged) return logged;
   const text = await ticketTextAt(config, repo, pull, id);
   return { id, sentence: ticketInfoFrom(text, pull, id).sentence, level: versionLevelOf(text) };
 }
 
 async function mergedPulls(config, repo, project, branch, events) {
-  const out = await gh({ ghBin: config.ghBin, repo }, ["pr", "list", "--state", "merged", "--base", branch, "--json", "number,title,headRefName,baseRefName,url,mergedAt,mergeCommit,files", "--limit", "30"]);
+  const out = await gh({ ghBin: config.ghBin, repo }, ["pr", "list", "--state", "merged", "--base", branch, "--json", "number,title,body,headRefName,baseRefName,url,mergedAt,mergeCommit,files", "--limit", "30"]);
   const pulls = JSON.parse(out);
   for (const pull of pulls) {
     const tickets = ticketIds(pull).map((id) => ({ project, id, title: ticketInfoFrom(undefined, pull, id).sentence }));

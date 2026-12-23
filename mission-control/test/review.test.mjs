@@ -13,6 +13,8 @@ let dir;
 let port;
 const servers = {};
 
+process.env.ACHENTIC_TIDY_DOCKER = "off";
+
 function git(...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
 }
@@ -146,14 +148,16 @@ test("approving a ticket has the orchestrator merge it locally, with no agent an
   assert.ok(done, "the orchestrator reports the merge");
   assert.equal((await get("/tickets")).find((item) => item.id === "NOT-1").status, "merged");
   assert.equal(git("show", "main:feature.txt"), "x");
-  assert.match(git("show", "main:docs/work/NOT-1/4-test/verdict.md"), /Ship it\./);
+  assert.match(git("show", "main^2~1:docs/work/NOT-1/4-test/verdict.md"), /Ship it\./);
   assert.equal(existsSync(join(dir, "decisions/NOT-1.json")), false);
   assert.equal(git("remote"), "");
+  assert.match(git("show", "main:docs/ADR.md"), /^## NOT-1: /m);
+  assert.ok(await until(() => git("branch", "--list", "agent/NOT-1") === ""), "the merged branch is tidied away");
 });
 
 test("a merged ticket previews the merge commit, not its raw branch", async () => {
   const mergeSha = git("log", "-1", "--merges", "--format=%h", "--grep=agent/NOT-1");
-  const branchSha = git("rev-parse", "--short", "agent/NOT-1");
+  const branchSha = git("rev-parse", "--short", `${mergeSha}^2`);
   assert.notEqual(mergeSha, branchSha, "the merge commit differs from the branch tip");
   const started = await post("live", "/tickets/NOT-1/preview", {});
   assert.equal(started.status, 202);
