@@ -129,7 +129,11 @@ export async function shipTicket(config, state, id, decision = {}) {
   const entry = state.tickets[id];
   if (entry === undefined) return { ok: false, text: `no record of ticket ${id}` };
   if (!hasBranch(repo, entry.branch)) return blocked(state, id, entry, `Branch ${entry.branch} no longer exists, so there is nothing to ship.`);
-  prepare(config, id, entry, decision);
+  try {
+    prepare(config, id, entry, decision);
+  } catch (error) {
+    return blocked(state, id, entry, `Could not get ${entry.branch} ready to merge: ${tail(String(error.message ?? error), 3)}`);
+  }
   const caughtUp = await bringUpToDate(config, state, id, entry);
   if (!caughtUp) return { ok: true, text: "sent back to the builder, the base moved while its pull request waited" };
   return openPr(config, state, id, state.tickets[id]);

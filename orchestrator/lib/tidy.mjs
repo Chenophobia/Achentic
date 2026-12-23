@@ -88,8 +88,17 @@ function branchItems(config, merged, going) {
 function stashItems(config, merged) {
   return stashes(config)
     .filter((stash) => merged.has(stash.ticket))
-    .reverse()
-    .map(({ ref, sha, name }) => ({ kind: "stash", name, sha, remove: () => git(config.repo, "stash", "drop", "-q", ref) }));
+    .map(({ sha, name }) => ({
+      kind: "stash",
+      name,
+      sha,
+      remove() {
+        const now = stashes(config).find((stash) => stash.sha === sha);
+        if (now === undefined) return false;
+        git(config.repo, "stash", "drop", "-q", now.ref);
+        return true;
+      },
+    }));
 }
 
 function remoteItems(config, merged) {

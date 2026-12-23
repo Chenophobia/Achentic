@@ -89,6 +89,7 @@ export function prepare(config, id, entry, decision = {}) {
   const { repo } = config;
   const at = judgedRef(repo, entry.branch, id);
   const judged = entry.verdict !== undefined && verdictPaths(id).some((path) => show(repo, at, path) !== undefined);
+  if (git(repo, "diff", "--cached", "--name-only") !== "") throw new Error(`${repo} has staged changes`);
   git(repo, "switch", entry.branch);
   try {
     if (!judged || decision.note) {
@@ -115,13 +116,13 @@ async function merge(config, state, id, decision = {}) {
   const entry = state.tickets[id];
   if (entry === undefined) return { ok: false, text: `no record of ticket ${id}` };
   if (!hasBranch(repo, entry.branch)) return stop(state, id, entry, `Branch ${entry.branch} no longer exists, so there is nothing to merge.`);
-  const before = git(repo, "rev-parse", "HEAD");
   const who = decision.by ?? "you, in mission control";
   try {
     prepare(config, id, entry, decision);
   } catch (error) {
     return stop(state, id, entry, `Could not get ${entry.branch} ready to merge: ${tail(String(error.message ?? error), 3)}`);
   }
+  const before = git(repo, "rev-parse", "HEAD");
   try {
     mergeKeepingLog(repo, ["--no-ff", "-m", `Merge ${entry.branch}: approved by ${who}`, entry.branch]);
   } catch {

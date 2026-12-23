@@ -249,6 +249,37 @@ test("a second ticket whose log entry collides with one GitHub merged first is b
   assert.equal(git(repo, "status", "--porcelain"), "");
 });
 
+test("a note added to a ticket on this machine only does not stop the base being levelled after its merge", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
+  const { repo, config, state } = setupResult;
+  writeFileSync(join(repo, `tickets/ready/${ID}.md`), "# Thing\n\nOne more thing.\n");
+  git(repo, "commit", "-q", "-am", `${ID}: an addition`);
+  await runOnce(config, state);
+  squashMergeOnGitHub(setupResult, `agent/${ID}`);
+  assert.notEqual(await runOnce(config, state), "stopped");
+  assert.equal(state.tickets[ID].status, "merged");
+  assert.doesNotMatch(git(repo, "ls-tree", "-r", "--name-only", "main"), /docs\/work\/|tickets\/ready\//);
+});
+
+test("a ticket file that never reached GitHub does not come back through the next ticket's pull request", async () => {
+  const plan = [GOOD, PASS, { write: { "other.txt": "o" }, commit: true }, PASS, { write: { "third.txt": "t" }, commit: true }, PASS];
+  const setupResult = setup(plan, { config: { merge: "pr" } });
+  const { repo, origin, config, state, setPr } = setupResult;
+  writeFileSync(join(repo, "tickets/ready/002-other.md"), "# Other\n");
+  writeFileSync(join(repo, "tickets/ready/003-third.md"), "# Third\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "filed on this machine");
+  await runOnce(config, state);
+  await runOnce(config, state);
+  await runOnce(config, state);
+  squashMergeOnGitHub(setupResult, "agent/002-other");
+  setPr(state.tickets["003-third"].pr.number, { mergeStateStatus: "DIRTY", mergeable: "CONFLICTING" });
+  await runOnce(config, state);
+  assert.equal(state.tickets["002-other"].status, "merged");
+  assert.doesNotMatch(git(repo, "ls-tree", "-r", "--name-only", "main"), /tickets\/ready\/002-other|docs\/work\/002-other/);
+  assert.doesNotMatch(git(origin, "ls-tree", "-r", "--name-only", "agent/003-third"), /tickets\/ready\/002-other|docs\/work\/002-other/);
+});
+
 test("settling a merge does not stop just because the base had edited the same file more than once before the ticket's branch was cut", async () => {
   const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
   const { repo, config, state } = setupResult;

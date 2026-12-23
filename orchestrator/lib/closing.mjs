@@ -72,7 +72,7 @@ export function closeOut(config, id, { date, pr } = {}) {
   const { ticket, verdict } = onDisk(repo, id);
   const entry = verdict === undefined && logged !== undefined ? logged : composeEntry({ id, ticket, verdict, date: dayOf() });
   writeLog(config, [{ ...entry, date: date ?? logged?.date ?? dayOf(), pr: pr ?? logged?.pr }]);
-  removeWork(repo, [id]);
+  removeWork(repo, loggedIn(repo).map((one) => one.id));
   commitStaged(repo, `${id}: decision log entry, the work files leave the branch`);
 }
 
@@ -95,11 +95,17 @@ export function mergeKeepingLog(repo, args, newer = "theirs") {
   try {
     git(repo, "merge", ...args);
   } catch (error) {
-    if (git(repo, "diff", "--name-only", "--diff-filter=U") !== LOG) throw error;
-    const sides = [git(repo, "show", `:2:${LOG}`), git(repo, "show", `:3:${LOG}`)];
-    const [first, second] = newer === "ours" ? sides : sides.reverse();
-    writeFileSync(join(repo, LOG), unionLog(first, second));
-    git(repo, "add", LOG);
+    const conflicts = git(repo, "diff", "--name-only", "--diff-filter=U").split("\n").filter(Boolean);
+    const sides = conflicts.includes(LOG) ? [git(repo, "show", `:2:${LOG}`), git(repo, "show", `:3:${LOG}`)] : [];
+    const merged = [...logAt(repo, "HEAD"), ...logAt(repo, "MERGE_HEAD")].flatMap((entry) => workPaths(entry.id));
+    const gone = conflicts.filter((path) => merged.some((own) => path === own || path.startsWith(`${own}/`)));
+    if (conflicts.length === 0 || gone.length + sides.length / 2 !== conflicts.length) throw error;
+    if (sides.length > 0) {
+      const [first, second] = newer === "ours" ? sides : sides.reverse();
+      writeFileSync(join(repo, LOG), unionLog(first, second));
+      git(repo, "add", LOG);
+    }
+    if (gone.length > 0) git(repo, "rm", "-q", "--", ...gone);
     git(repo, "commit", "-q", "--no-edit");
   }
 }

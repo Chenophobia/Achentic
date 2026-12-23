@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseLog, withEntries } from "../../sensors/lib/log.mjs";
 import { nextId } from "../../sensors/lib/tickets.mjs";
 import { closeOut, composeEntry } from "../lib/closing.mjs";
-import { applyDecisions, request } from "../lib/decisions.mjs";
+import { applyDecisions, request, shipOrMerge } from "../lib/decisions.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { tidy, tidyReport } from "../lib/tidy.mjs";
@@ -130,6 +130,38 @@ test("a merge of a branch that is checked out elsewhere stops the ticket, not th
   assert.equal(state.tickets["T-1"].status, "blocked");
 });
 
+test("a merge asked for while the clone is on another branch never moves the base to it", async () => {
+  const { repo, config, state } = project({ "tickets/ready/T-1.md": "# One\n" });
+  branch(repo, "agent/T-1");
+  git(repo, "switch", "-q", "-c", "my-idea");
+  commit(repo, { "idea.txt": "x" }, "idea");
+  const base = git(repo, "rev-parse", "main");
+  state.setTicket("T-1", { status: "review", branch: "agent/T-1", verdict: "PASS" });
+  await shipOrMerge({ ...config, gates: "test ! -e agent-T-1.txt" }, state, "T-1");
+  assert.equal(state.tickets["T-1"].status, "blocked");
+  assert.equal(git(repo, "rev-parse", "main"), base);
+});
+
+test("a person's staged file is never committed into a ticket's branch", async () => {
+  const { repo, config, state } = project({ "tickets/ready/T-1.md": "# One\n" });
+  branch(repo, "agent/T-1");
+  put(repo, "private.txt", "mine");
+  git(repo, "add", "private.txt");
+  state.setTicket("T-1", { status: "review", branch: "agent/T-1", verdict: "PASS" });
+  await shipOrMerge(config, state, "T-1");
+  assert.equal(state.tickets["T-1"].status, "blocked");
+  assert.equal(git(repo, "log", "--all", "--format=%h", "--", "private.txt"), "");
+});
+
+test("a branch checked out elsewhere blocks a pull request merge without ending the run", async () => {
+  const { root, repo, config, state } = project({ "tickets/ready/T-1.md": "# One\n" });
+  git(repo, "worktree", "add", "-q", "-b", "agent/T-1", join(root, "mine"));
+  state.setTicket("T-1", { status: "review", branch: "agent/T-1", verdict: "PASS" });
+  request(state.dir, "T-1", "merge");
+  await applyDecisions({ ...config, merge: "pr" }, state);
+  assert.equal(state.tickets["T-1"].status, "blocked");
+});
+
 function branch(repo, name) {
   git(repo, "switch", "-q", "-c", name, "main");
   commit(repo, { [`${name.replaceAll("/", "-")}.txt`]: name }, name);
@@ -198,6 +230,15 @@ test("only a merged ticket's things go, each branch and stash into the restore l
   assert.match(report, /held, not merged: branch mine, 0 days old/);
   assert.match(report, /held, not merged: stash "On main: my own work"/);
   assert.doesNotMatch(report, /held, not merged: (branch (agent|kept)\/T-1,|.*orchestrator T-1)/);
+});
+
+test("a stash a person makes while the tidy step runs is not the one it drops", async () => {
+  const { config, repo, state, root } = mixed();
+  const dockerBin = join(root, "docker");
+  writeFileSync(dockerBin, `#!/bin/sh\necho late > late.txt\ngit stash push -q -u -m "made meanwhile"\n`);
+  chmodSync(dockerBin, 0o755);
+  await tidy({ ...config, tidyDocker: true, dockerBin }, state);
+  assert.deepEqual(git(repo, "stash", "list", "--format=%gs").split("\n"), ["On main: made meanwhile", "On main: my own work", "On main: orchestrator T-2"]);
 });
 
 test("saved outputs stay for the days the setting names", async () => {
