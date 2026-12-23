@@ -4,8 +4,10 @@ import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { json, listApps, logLines, mentions, ticketFiles, tickets } from "../../mission-control/lib/data.mjs";
 import { finished } from "../../mission-control/lib/recent.mjs";
+import { show, ticketPaths } from "../../sensors/lib/log.mjs";
 import { fenced } from "../../sensors/lib/tickets.mjs";
 import { gh } from "./gh.mjs";
+import { quietGit } from "./proc.mjs";
 import { escaped, shareable } from "./shareable.mjs";
 
 const LIMIT = 60_000;
@@ -177,9 +179,14 @@ async function publicRepos(config, apps) {
   return found.flat();
 }
 
+function removedText(repo, id) {
+  const found = ticketPaths(id).map((path) => ({ path, removed: quietGit(repo, "log", "-1", "--full-history", "--diff-filter=D", "--format=%H", "--", path) }));
+  return found.filter((one) => one.removed).map((one) => show(repo, `${one.removed}^`, one.path))[0];
+}
+
 function aboutTicket({ app, ticket }) {
   const file = ticketFiles(app.repo)[ticket.id]?.file;
-  const text = ticket.text ?? (file ? readFileSync(file, "utf8") : "Its text was not found.");
+  const text = ticket.text ?? (file ? readFileSync(file, "utf8") : (removedText(app.repo, ticket.id) ?? "Its text was not found."));
   const entry = json(join(app.dir, "state.json"), {}).tickets?.[ticket.id];
   const latest = (entry?.status === "blocked" ? entry.reason : (entry?.finding ?? entry?.reason)) ?? "None.";
   const history = mentions(logLines(app.dir), ticket.id).slice(-HISTORY_LINES).map((line) => `- ${line.at} ${line.text}`);
