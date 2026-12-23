@@ -6,8 +6,8 @@
 # The node found on PATH at install time is carried on each plist's PATH. No address is written into
 # a plist: the alerts watcher reads ACHENTIC_MC_PUBLIC_URL from ~/.achentic/env through with-env.sh.
 # An existing plist whose content would change is left alone unless --replace is given, which keeps
-# the old one as a dated copy first. Nothing here is loaded; it only prints the launchctl commands,
-# as orchestrator/install-launchd.sh does. Set DEST to write somewhere other than ~/Library/LaunchAgents.
+# the old one as a dated copy first. Nothing here is loaded; it only prints the launchctl commands.
+# Set DEST to write somewhere other than ~/Library/LaunchAgents.
 set -eu
 
 here=$(cd "$(dirname "$0")/../.." && pwd)

@@ -1,23 +1,16 @@
 # Open questions and test log
 
-First a table of what the research could not confirm, then a dated log of every test run since. In the log, `sandbox/tiny-notes` is the local working copy with full branch history; its final state is published as [examples/tiny-notes](../examples/tiny-notes), with the two verdict files under `docs/verdicts/`.
+First what is still open, then a dated log of every test run. In the log, `sandbox/tiny-notes` is the local working copy with full branch history; its final state is published as [examples/tiny-notes](../examples/tiny-notes), with the two verdict files under `docs/verdicts/`.
 
-Research read sources; it ran nothing. Each row is a place to test first.
+Rows keep their numbers, because the log refers to them. A row that is not here is closed.
 
-| # | Claim or assumption | Status | How to settle |
+| # | Open question | Where it stands | How to settle |
 |---|---|---|---|
-| 1 | pstack "as described" | Exists, read from source at `cursor/plugins/pstack` v0.15.46. Not under Lauren Tan's own account. No personal blog series found | — |
-| 2 | pstack runs well in Claude Code | Harness doc read, never executed. Doc says `Skill` tool refuses most pstack skills. Cross-vendor review panels lost. `/pstack:poteto-mode` inside `claude -p` untested | Stage 1: run it by hand. Stage 3: one headless run |
-| 3 | `/deslop` on Claude Code | Ships in `cursor-team-kit`; no Claude Code build confirmed | Use `/simplify` or the guide's fallback wording |
-| 4 | Lauren Tan's X articles and talk | Read only via mirrors and summaries; quotes from them are secondhand | Read originals if you care |
-| 5 | Her PR-count figures, current employer | Inconsistent across sources; left out of reasoning | Ignore |
-| 6 | Pocock install commands | Quoted from repo, not run. Many old skill names are gone (`to-prd` → `to-spec`, `to-issues` → `to-tickets`) | Run install; check `/help` |
-| 7 | Max plan throughput | No published limits; no measurement of quota per issue-to-PR run | Measure in stage 1 with `/usage` |
-| 8 | Subscription-funded headless runs | Permitted now; metering change paused "for now". `--bare` slated to become `-p` default | Keep auth a one-line switch; recheck monthly |
-| 9 | Bundled $100 API credits | Two official pages disagree on whether `claude -p` is covered | Claim, run one `--bare` job, check Console balance |
-| 10 | Headless auth on macOS | July 2026 OAuth-refresh failure report seen only via mirror. `srt` under launchd for a non-GUI user unverified | Stage 3 test; monthly health check |
-| 11 | GitHub controls | Branch protection on free private repos, fine-grained token scopes, required checks not checked against GitHub docs | Read GitHub docs when doing stage 2 |
-| 12 | Infra specifics | Per-PR previews via wildcard tunnel + compose, Access on wildcards, SSL depth, knip/jscpd/Biome/lefthook capabilities rest on snippets or inference. Backups and secrets not researched | Prototype in stage 2 |
+| 7 | How much of the weekly limit a ticket takes | Anthropic publishes no limits. Cost per run is recorded at list prices; the share of the limit is not measured | Compare `/usage` before and after a run |
+| 8 | Subscription-funded headless runs | Permitted now; a change to meter them separately was paused "for now". `--bare` was slated to become the `-p` default | Keep the way of signing in easy to switch; check now and then |
+| 10 | The separate agent user | Never set up. Unknown: whether headless sign-in and headless Chrome work for a user with no login session | Run the steps in [setup/agent-user](../setup/agent-user/README.md) |
+| 11 | GitHub controls on a free private repository | Required checks and auto-merge are in use on this public repository. Their limits on a private one, and fine-grained token scopes, are not checked against GitHub's documentation | Read GitHub's documentation before relying on them |
+| 12 | Backups and secrets | Not researched | Decide what of `~/.achentic/` and the apps' data needs a backup |
 
 ## Install test — 2026-11-21
 
@@ -414,7 +407,7 @@ Not proven: that this was also the cause of the two earlier CI failures (their l
 
 Not checked: how it looks in PowerPoint itself; LibreOffice is not installed, so the PDF comes from Keynote. Triage and the architecture report are shown as typed by you, following `08-phases.md`; `06-which-tool-when.md` still says the orchestrator starts them, and no code does.
 
-Also untested: the GitHub-issues poller sketch and gate script in [03-setup-runbook.md](03-setup-runbook.md). The CLI flags in them (`--permission-mode auto`, `--permission-prompts none`, `--max-turns`, `--bare`, `--max-budget-usd`) come from the docs as reported by researchers; confirm against `claude --help` on your install.
+Also untested: the GitHub-issues poller sketch and gate script in 03-setup-runbook.md. The CLI flags in them (`--permission-mode auto`, `--permission-prompts none`, `--max-turns`, `--bare`, `--max-budget-usd`) come from the docs as reported by researchers; confirm against `claude --help` on your install.
 
 The reconciliation of pstack with Pocock's skills is this project's own judgment. Neither author mentions the other.
 
@@ -997,3 +990,13 @@ run on the old source: 17 of its 18 tests failed, with the merged ticket shown a
 Not proved: the real hourly check against a running mission control; a running copy updated while a run
 holds the lock (only the pid-only lock that run leaves is tested); and a page poll landing exactly as a
 program unlocks.
+
+## ACH-47: guides that are true today (2026-12-23)
+
+Run: `sh scripts/gates.sh` (480 pass); the project's check through check-request before and after (the same 50 flows pass);
+`orchestrator/test/guides.test.mjs` with a wrong link and a made-up setting added to a guide (fails, naming both lines);
+`knip` and `tsc --noUnusedLocals` on a copy of the code.
+
+Not proved: that every sentence in the guides is true. A second agent checked them against the code once and found 20
+false claims, which were corrected without a second check. Commands that need Claude, GitHub, Docker or `sudo` were only
+read. The click paths in the Uptime Kuma, GlitchTip, GitHub and Discord pages were not followed.

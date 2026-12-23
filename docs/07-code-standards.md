@@ -32,22 +32,24 @@ Every rule has one enforcer. If a rule has none, it is a wish.
 | No unused files, exports, dependencies | knip | Gates, CI | Yes |
 | No copy-pasted blocks | jscpd | Gates, CI | Yes |
 | Tests pass | `node --test` | Gates, CI | Yes |
+| Docs keep the standard's pages, sections and length | `template/scripts/check-docs.mjs` | CI; the orchestrator's documentation writer | Yes, in the tests |
+| This repository: no comments, every test, no dead link or unread setting in a guide | `scripts/gates.sh` | Gates, CI | Yes |
 | Feature works for a user | `verify-<app>` drive script | CI (example app); orchestrator | Yes, on the example app |
-| Change judged by a non-author | Orchestrator runs a fresh Opus process | `orchestrator/` | Yes, with a fake agent; one real verdict |
+| Change judged by a non-author | Orchestrator runs a fresh Opus process | `orchestrator/` | Yes, with a fake agent and in real runs |
 | Agent cannot weaken a gate, locally | Orchestrator blocks any change to gate files, `.github/`, `.claude/`, `CLAUDE.md` or `package.json` scripts | `orchestrator/` | Yes, with a fake agent |
-| Agent cannot weaken a gate, on GitHub | Branch protection + required check; agent token without workflow permission; PRs touching gate files go to a human | GitHub settings (yours to set) | Not yet |
+| Nothing merges on GitHub before the checks pass | Branch protection + required checks | GitHub settings (yours to set) | Not by a seeded bad change |
 | pstack for code, Pocock for five named uses | Orchestrator prompts; `CLAUDE.md` | See [06-which-tool-when.md](06-which-tool-when.md) | Held in one build with both plugins enabled |
 
 ## CI
 
 GitHub Actions, GitHub-hosted runners. Deterministic gates only: no AI in CI, so it costs no quota and cannot be argued with.
 
-- This repo: `.github/workflows/ci.yml` runs the template's gates and the example app's gates plus its browser verification on every push and pull request.
-- Each app repo: `template/.github/workflows/ci.yml`, one job, `npm run gates`. Add the verify step once the app has its skill.
+- This repo: `.github/workflows/ci.yml` runs `scripts/gates.sh`, the template's gates and each example app's gates and browser verification, once on each pull request.
+- Each app repo: `template/.github/workflows/ci.yml`, one job, `npm run gates` and `npm run docs`, on each pull request. Add the verify step once the app has its skill.
 
-The AI steps (build, verdict) stay on the Mac mini under the orchestrator, on the subscription.
+The AI steps (build, verdict) stay on your own Mac under the orchestrator, on the subscription.
 
-Still yours to do in GitHub settings for each app repo: protect the default branch, require the `gates` check, disallow direct pushes.
+Yours to do in GitHub settings for each app repo: protect the default branch, require the `gates` check, disallow direct pushes.
 
 ## Adding a rule
 
@@ -58,8 +60,8 @@ Still yours to do in GitHub settings for each app repo: protect the default bran
 
 ## Known gaps
 
-- `examples/tiny-notes` is plain JavaScript, written before the template existed, with its own simpler gates. `examples/tiny-notes-ts` is the same app rebuilt on the template by one headless pstack run (2026-11-23): all six gates green, verdict PASS. One small app is the whole evidence so far.
+- `examples/tiny-notes` is plain JavaScript, written before the template existed, with its own simpler gates. `examples/tiny-notes-ts` is the same app rebuilt on the template by one headless pstack run (2026-11-23): all six gates green, verdict PASS.
 - `examples/tiny-notes-ts` still carries the older gate files, so its three `as` assertions and the old comment exceptions remain there.
 - pstack rules with no enforcer: brand semantic primitives, name guards `isX`, object arguments, no `console.log` in shipped code, and that a type guard really checks what it claims. A value typed `any` that is passed straight into a typed parameter is not caught either; the `unknown` gate covers only the two usual sources.
-- Plain JavaScript under `tools/` is linted but not type-checked.
+- Plain JavaScript under `tools/` is neither linted nor type-checked.
 - A raw line budget was gamed once by deleting blank lines; the template uses a formatter instead, which removes that trick.

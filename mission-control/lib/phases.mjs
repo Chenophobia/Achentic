@@ -13,7 +13,7 @@ function bare(skill) {
   return skill.replace(/^playbook: /, "").replace(/^[\w-]+:/, "");
 }
 
-export function phaseOfSkill(skill) {
+function phaseOfSkill(skill) {
   const name = bare(skill);
   return PHASES.find((phase) => SKILLS[phase].includes(name)) ?? "Build";
 }
@@ -22,8 +22,4 @@ export function skillsByPhase(skills) {
   const grouped = Object.fromEntries(PHASES.map((phase) => [phase, []]));
   for (const skill of new Set(skills)) grouped[phaseOfSkill(skill)].push(skill);
   return grouped;
-}
-
-export function pstackFor(phase) {
-  return SKILLS[phase];
 }

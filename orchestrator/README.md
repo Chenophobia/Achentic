@@ -1,34 +1,38 @@
 # Orchestrator
 
-A plain script, not an AI. Each run takes one ticket from the queue and walks it through the loop. It spends AI quota only on the two steps that need judgment: building and judging.
+A plain script, not an AI. It takes tickets from the queue and walks each through the loop. It spends AI quota only where judgment is needed: building and judging, and, when a ticket or project asks, the arena and the documentation writer.
 
 ```
-tickets/ready/NNN-slug.md
+tickets/ready/<ID>.md
         │
         ▼
   builder (Sonnet, pstack) ──► checks ──► gates ──► check ──► verifier (Opus, fresh process)
         ▲                        │          │             │                     │
         └──── same session, finding as a bug report ◄─────┴──── FAIL ◄──────────┤
                                                                                 ▼
-                                                          PASS: ticket closed on the branch, you merge
+                                                          PASS: ticket closed on the branch, then merged
 ```
 
 ## Use
 
 ```sh
-node orchestrator/orchestrator.mjs run --repo <app-repo>
+node orchestrator/orchestrator.mjs run --repo <app-repo>        # one ticket, or ACHENTIC_PARALLEL at once
+node orchestrator/orchestrator.mjs run --all --repo <app-repo>  # until the queue is empty
 node orchestrator/orchestrator.mjs status --repo <app-repo>
 node orchestrator/orchestrator.mjs retry <ticket-id> --repo <app-repo>
 node orchestrator/orchestrator.mjs decide --repo <app-repo>
+node orchestrator/orchestrator.mjs review --repo <app-repo>
 ```
 
-The app repo is a clone that belongs to the orchestrator. It must be on the base branch with a clean tree, built from `template/`, with both plugins installed in it.
+The app repo is a clone that belongs to the orchestrator. It must be on the base branch with a clean tree and have gates (`sh scripts/gates.sh` unless set otherwise). A project made from `template/` also has both plugins installed.
+
+The everyday way to run it, sandboxed and unattended, is the launcher in [setup/SETUP.md](../setup/SETUP.md), "Keeping a project running".
 
 To queue work, commit a ticket to `tickets/ready/` on the base branch. The lowest number goes first.
 
 ## Ticket names and files
 
-A ticket is `tickets/ready/<ID>.md`, where the id is the project's initials and a number (`TN-6`). The orchestrator numbers tickets that come from mission control; name one you write by hand the same way, with the next free number. Its title is the first heading in the file. Everything the ticket produces is saved by phase under `docs/work/<ID>/` on its branch. See [docs/08-phases.md](../docs/08-phases.md).
+A ticket is `tickets/ready/<ID>.md`, where the id is the project's initials (the first three letters of a one-word name) and a number (`TN-6`). The orchestrator numbers tickets that come from the inbox; name one you write by hand the same way, with the next free number. Its title is the first heading in the file. Everything the ticket produces is saved by phase under `docs/work/<ID>/` on its branch. See [docs/08-phases.md](../docs/08-phases.md).
 
 A ticket may carry a `Version:` line, one of three words, which sizes the version its merge gives the app (see "Alerts to Discord"):
 
@@ -38,7 +42,7 @@ A ticket may carry a `Version:` line, one of three words, which sizes the versio
 
 ## The inbox
 
-A file dropped into `~/.achentic/<app>/inbox/`, by hand or by mission control, is not yet a ticket: it has no number and nothing is built from it. At the start of every run, before taking a ticket, each inbox file in file name order either joins a ticket already waiting or becomes a new one. A file whose text holds a line `Add to: <id>` (read like `Depends on:`) joins `tickets/ready/<id>.md` instead, as long as that ticket is still in `tickets/ready`, has not started and is not judged: its text, minus its title and the `Add to:` line, is added to the target as a section `## Added <date>: <its title>` before that ticket's `## Constraints`, committed as `<id>: added: <its title>`, and the inbox file is gone — it never gets a number and never shows as a new idea. `status` and mission control show it, before that, as `<id>: addition: <its title>`. When the ticket it names has started, is merged, is rejected or does not exist, the file becomes a new ticket as usual, with the line kept as `Follows: <id>` and the run record saying why it could not join.
+A file dropped into `~/.achentic/<app>/inbox/` is not yet a ticket: it has no number and nothing is built from it. At the start of every run, before taking a ticket, each inbox file in file name order either joins a ticket already waiting or becomes a new one. A file whose text holds a line `Add to: <id>` (read like `Depends on:`) joins `tickets/ready/<id>.md` instead, as long as that ticket is still in `tickets/ready`, has not started and is not judged: its text, minus its title and the `Add to:` line, is added to the target as a section `## Added <date>: <its title>` before that ticket's `## Constraints`, committed as `<id>: added: <its title>`, and the inbox file is gone — it never gets a number and never shows as a new idea. `status` and mission control show it, before that, as `<id>: addition: <its title>`. When the ticket it names has started, is merged, is rejected or does not exist, the file becomes a new ticket as usual, with the line kept as `Follows: <id>` and the run record saying why it could not join.
 
 ### How big a ticket is
 
@@ -67,7 +71,7 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 9. On a failed check, gate, verify or verdict: resumes the builder's session with the finding and tries again, three attempts in total.
 10. Returns to the base branch, stashing anything left behind, and logs what happened. Nothing here posts anywhere; see "Alerts to Discord" for what does.
 
-It never pushes or deploys. It merges only when you decide so in mission control, or when `ACHENTIC_AUTO_MERGE=1` and the verdict is a plain PASS, or when `ACHENTIC_AUTO_MERGE=notes` and the verdict is PASS or PASS+NOTES. A ticket never reaches the base branch without the verifier's verdict unless you merge it yourself. With `ACHENTIC_MERGE=pr` that merge is a pull request instead; see "Shipping each ticket through its own pull request".
+It never deploys, and never pushes to the default branch. It merges when `ACHENTIC_AUTO_MERGE=1` and the verdict is a plain PASS, when `ACHENTIC_AUTO_MERGE=notes` and the verdict is PASS or PASS+NOTES, or on a merge decision. Without one of those, a passing ticket waits as `review`. A ticket never reaches the base branch without the verifier's verdict unless a person merges it. With `ACHENTIC_MERGE=pr` the merge is a pull request; see "Shipping each ticket through its own pull request".
 
 ## The review checklist, and posting it on the pull request
 
@@ -81,19 +85,19 @@ node orchestrator/orchestrator.mjs review --repo <app-repo>
 
 `review` finds the open pull request whose head is the published branch (`ACHENTIC_PUBLISH`), or the base branch (`ACHENTIC_BASE`) when nothing is published, takes every ticket whose verdict that pull request adds, and posts one comment per ticket with its checklist and the verifier's report folded underneath. It uses the `gh` login already on the machine. Running it again edits a comment only if its checklist changed, so it is safe to run after every push. With `ACHENTIC_PR_REVIEW=1` every `run` ends with it. It only describes commits that have been pushed, never pushes itself, and a failure is logged and does not fail the run.
 
-At the start of every run, before taking a ticket, it applies the decisions you made in mission control (`~/.achentic/<app>/decisions/`): merge, send back or reject. `decide` does only that and is what mission control starts when the orchestrator is idle. See [mission-control/README.md](../mission-control/README.md#your-call-merge-send-back-or-reject). A merge runs `npm ci` if the lock file changed, the gates and the project's check on the base branch, and is undone if any fails. Each `run` saves its base branch and gate command in `~/.achentic/<app>/orchestrator.json`, which `decide` uses when the variables are not set.
+At the start of every run, before taking a ticket, it applies the decisions waiting in `~/.achentic/<app>/decisions/`: merge, retry or reject. `decide` does only that and is what mission control starts when the orchestrator is idle. See [mission-control/README.md](../mission-control/README.md#try-again). A merge runs `npm ci` if the lock file changed, the gates and the project's check on the base branch, and is undone if any fails. Each `run` saves its base branch and gate command in `~/.achentic/<app>/orchestrator.json`, which `decide` uses when the variables are not set.
 
 ## Publishing to GitHub by itself
 
 `ACHENTIC_PUBLISH=achentic-tickets` names the branch on `origin` that the base branch is pushed to; it is remembered the same way as the base and the gates, and `ACHENTIC_PUBLISH=off` turns it off and is remembered too. Unset or `off`, a run pushes, fetches and asks `gh` about nothing, exactly as without this setting.
 
-With it on, every `run` and `run --all` starts by bringing the base up to date: it fetches `origin`, and if the published branch's pull request has been merged, rebases whatever the base holds since the last push onto the fresh default branch (so a squash merge is picked up cleanly and a ticket merged locally in the meantime rides along), or if the pull request is still open and the default branch moved, merges it in, undoing the merge and logging it if that would conflict. At the end of the run, if the base now holds files the default branch lacks, it is pushed to the published branch (never forced), and a pull request into the default branch is opened or, if one is already open, has its tracked block (`<!-- achentic:tickets -->`) rewritten with one line per ticket it carries and a link to each verdict, leaving the rest of the body as it is. The pull request stays a draft, naming what it is waiting for, until no ticket is left that a next run could start, then it is marked ready. `review` finds this pull request by the published branch instead of the base, so the two can differ. Nothing here merges a pull request on GitHub or pushes to the default branch; that is still `.github/workflows/auto-merge.yml` and you.
+With it on, every `run` and `run --all` starts by bringing the base up to date: it fetches `origin`, and if the published branch's pull request has been merged, rebases whatever the base holds since the last push onto the fresh default branch (so a squash merge is picked up cleanly and a ticket merged locally in the meantime rides along), or if the pull request is still open and the default branch moved, merges it in, undoing the merge and logging it if that would conflict. At the end of the run, if the base now holds files the default branch lacks, it is pushed to the published branch (never forced), and a pull request into the default branch is opened or, if one is already open, has its tracked block (`<!-- achentic:tickets -->`) rewritten with one line per ticket it carries and a link to each verdict, leaving the rest of the body as it is. The pull request stays a draft, naming what it is waiting for, until no ticket is left that a next run could start, then it is marked ready. `review` finds this pull request by the published branch instead of the base, so the two can differ. Nothing here merges that pull request or pushes to the default branch.
 
 ## Shipping each ticket through its own pull request
 
 `ACHENTIC_MERGE=pr` changes what a would-be merge does: remembered the same way as the base and the gates, and `local` (or unset) turns it off and is remembered too. Unset or `local`, every merge still happens with `git merge --no-ff` on the machine, exactly as above.
 
-With `pr` on, a ticket that would be merged today — a plain PASS with auto-merge on, a PASS+NOTES with `ACHENTIC_AUTO_MERGE=notes`, or your own Merge decision in mission control — is not merged on the machine. Its branch is first brought up to date with the base if the base moved, with the gates and the project's check run again; a conflict or a regression there sends it back to the builder on the same branch. The branch is then pushed to `origin` as `agent/<ID>` and a pull request into the default branch is opened, ready and titled `<ID>: <ticket title>`, with the verdict and the verifier's notes in its body, or the existing one for that branch is reused. GitHub is asked for auto-merge with a squash (`gh pr merge <number> --auto --squash`), the ticket's status becomes `merging`, and the log line and the notice read "`<ID>: pull request #<n> opened, auto-merge requested`"; "merged" appears only once GitHub has actually merged it. `status` prints which pull request. A run does not end while a ticket is `merging` — other, independent tickets build meanwhile, and the open pull request is looked at every 30 seconds (five minutes after `gh` fails), while that other build runs and not only between rounds: a closed pull request blocks it, and a failed check sends it back to the builder at once, with the failing test's own lines pulled out of `gh run view --log-failed` (each TAP `not ok` and the indented block under it, each other line holding "error" or "FAIL" with five lines either side, 120 lines in all, falling back to the old blind tail of 60 when none of that is found) rather than waiting for the next round and a summary that may not even name the failure. A merge is settled the same way, but only when the checkout the orchestrator itself would have to touch to level the base is free: with `ACHENTIC_PARALLEL` unset or `1`, that is the whole build, so a merge lands once the round ends, as before; with several tickets building at once in their own worktrees, the main checkout sits idle on the base throughout, so a merge there settles while the others keep building. A ticket freed up this way (an earlier dependency now merged) starts in the next free place at once, alongside whatever else is already building, instead of waiting for a new round. Rejecting a `merging` ticket closes its pull request with a comment and deletes the branch instead of only setting the local branch aside. `ACHENTIC_PR_REVIEW` posts the checklist on each ticket's own pull request instead of one aggregate pull request. `ACHENTIC_PUBLISH` still carries over to GitHub whatever the base holds that no ticket's own pull request does — a ticket filed or rejected while another's pull request was open; without it, one log line names those commits once nothing is left to build. The orchestrator never merges a pull request itself and never pushes or force-pushes the base or the default branch; the repository needs "Allow auto-merge" on, and a ruleset or branch protection with required checks, since without required checks GitHub merges a pull request at once. Waiting on a `merging` ticket between rounds does not spend `ACHENTIC_MAX_PAUSES`; it has its own budget, `ACHENTIC_PR_WAIT_MINUTES`, counted from the last time any waiting pull request changed, not from the first wait.
+With `pr` on, a ticket that would be merged today — a plain PASS with auto-merge on, a PASS+NOTES with `ACHENTIC_AUTO_MERGE=notes`, or a merge decision — is not merged on the machine. Its branch is first brought up to date with the base if the base moved, with the gates and the project's check run again; a conflict or a regression there sends it back to the builder on the same branch. The branch is then pushed to `origin` as `agent/<ID>` and a pull request into the default branch is opened, ready and titled `<ID>: <ticket title>`, with the verdict and the verifier's notes in its body, or the existing one for that branch is reused. GitHub is asked for auto-merge with a squash (`gh pr merge <number> --auto --squash`), the ticket's status becomes `merging`, and the log line and the notice read "`<ID>: pull request #<n> opened, auto-merge requested`"; "merged" appears only once GitHub has actually merged it. `status` prints which pull request. `run --all` does not end while a ticket is `merging` (up to `ACHENTIC_PR_WAIT_MINUTES` without a change) — other, independent tickets build meanwhile, and the open pull request is looked at every 30 seconds (five minutes after `gh` fails), while that other build runs and not only between rounds: a closed pull request blocks it, and a failed check sends it back to the builder at once, with the failing test's own lines pulled out of `gh run view --log-failed` (each line that names a failure with what follows it, 120 lines at most, and the last 15; the last 60 when no failing line is recognised) rather than waiting for the next round and a summary that may not even name the failure. A merge is settled the same way, but only when the checkout the orchestrator itself would have to touch to level the base is free: with `ACHENTIC_PARALLEL` unset or `1`, that is the whole build, so a merge lands once the round ends, as before; with several tickets building at once in their own worktrees, the main checkout sits idle on the base throughout, so a merge there settles while the others keep building. A ticket freed up this way (an earlier dependency now merged) starts in the next free place at once, alongside whatever else is already building, instead of waiting for a new round. Rejecting a `merging` ticket closes its pull request with a comment and deletes the branch instead of only setting the local branch aside. `ACHENTIC_PR_REVIEW` posts the checklist on each ticket's own pull request instead of one aggregate pull request. `ACHENTIC_PUBLISH` still carries over to GitHub whatever the base holds that no ticket's own pull request does — a ticket filed or rejected while another's pull request was open; without it, one log line names those commits once nothing is left to build. The orchestrator never merges a pull request itself and never pushes or force-pushes the base or the default branch; the repository needs "Allow auto-merge" on, and a ruleset or branch protection with required checks, since without required checks GitHub merges a pull request at once. Waiting on a `merging` ticket between rounds does not spend `ACHENTIC_MAX_PAUSES`; it has its own budget, `ACHENTIC_PR_WAIT_MINUTES`, counted from the last time any waiting pull request changed, not from the first wait.
 
 ## The documentation writer
 
@@ -182,14 +186,14 @@ Every ticket, with or without an arena: the builder is told to look first for wh
 
 ## Blocked at once, no retry
 
-- A change to `scripts/gates.sh`, `scripts/no-comments.sh`, `biome.json`, `tsconfig.json`, `knip.json`, `CLAUDE.md`, `.github/` or `.claude/`.
+- A change to `scripts/gates.sh`, `scripts/no-comments.sh`, `scripts/check-docs.mjs`, `scripts/docs-standard.json`, `biome.json`, `tsconfig.json`, `knip.json`, `CLAUDE.md`, `.github/` or `.claude/`.
 - A change to the `scripts` in `package.json`.
-- A builder or verifier run that errors, times out or goes over its spending cap (expired login, quota, runaway run).
+- A builder or verifier run that errors, times out or goes over its spending cap (expired login, runaway run). The account's usage limit pauses the ticket instead.
 - A verifier that changed the repository or gave no verdict line.
 - An arena researcher, judge or routing call that changed the repository.
 - A branch for the ticket that already exists.
 
-A blocked ticket stays out of the queue until `retry` (or Send back in mission control), which keeps the old branch as `stale/<ticket-id>-<time>`. A rejected ticket moves to `tickets/rejected/` and never runs again.
+A blocked ticket stays out of the queue until `retry` (or Try again in mission control), which keeps the old branch as `stale/<ticket-id>-<time>`. A rejected ticket moves to `tickets/rejected/` and never runs again.
 
 ## Nothing a ticket's build can touch the live mission control
 
@@ -197,7 +201,7 @@ What a run changes in the environment of every process it starts for a ticket �
 
 - `ACHENTIC_MC_PORT` (inside the ticket's own port block) and `ACHENTIC_MC_HOST=127.0.0.1`. A stray `node mission-control/server.mjs` run by hand inside a build then never takes port 4400, the live page's own.
 - `ACHENTIC_HOME`, a throwaway folder made for that attempt under `$ACHENTIC_HOME/<app>/attempt-homes/<ticket-id>/`. So a process started for the build never reads or writes the real `~/.achentic`.
-- `PORT`/`ACHENTIC_PORT`, the start of the ticket's own port block. So a server the agent starts by hand stays inside the ports the prompt tells it to use.
+- `PORT`, the start of the ticket's own port block. So a server the agent starts by hand stays inside the ports the prompt tells it to use.
 - Everything else, `CLAUDE_CONFIG_DIR` included, is inherited unchanged from the orchestrator's own environment. The builder and verifier are real `claude` processes; an empty or different one logs them out ("Not logged in") and drops the session mission control's Live view reads, so the orchestrator never substitutes its own.
 
 This holds even when `ACHENTIC_PARALLEL` is 1: every ticket now gets a port block from `ACHENTIC_PORT_BASE`, not only tickets built together. When a ticket's attempt ends, the orchestrator ends every process left running whose working directory is inside the repository, that was not there when the attempt started, and whose parent is process 1 — SIGTERM, then SIGKILL five seconds later if it is still there, one log line per process ended, so nothing the build left behind outlives it without also ending an unrelated shell or another session's work in the same clone. In the worktree path, used when `ACHENTIC_PARALLEL` lets more than one ticket build at once, that same cleanup instead ends everything still inside the worktree, right before it is removed, since nothing there belongs to anyone else. See [mission-control/README.md](../mission-control/README.md#nothing-a-ticket-can-shadow-the-live-page) for the other half.
@@ -214,7 +218,7 @@ Environment variables, all optional.
 | `ACHENTIC_PUBLISH` | unset | Branch on `origin` the base is pushed to and a pull request kept up on; `off` turns it off. See "Publishing to GitHub by itself" |
 | `ACHENTIC_MERGE` | `local` | `pr` ships every would-be merge as the ticket's own pull request with GitHub auto-merge instead of merging on the machine; remembered like the base and the gates. See "Shipping each ticket through its own pull request" |
 | `ACHENTIC_CHECK` | unset | Command run after the gates to check the running app; remembered like the base and gates. Unset falls back to `scripts/check.sh`, then `tools/verify/drive.mjs all`, then no check. `off` turns it off |
-| `ACHENTIC_DAILY_CAP` | `3` | Tickets started per day; continuing a ticket paused at the account's usage limit does not count |
+| `ACHENTIC_DAILY_CAP` | `3` | Tickets started per day; continuing a ticket paused at the account's usage limit does not count. The launcher in `setup/bin/` raises it to 8, the keeper to 80 |
 | `ACHENTIC_PARALLEL` | `1` | Tickets built at the same time. See "Several tickets at once" |
 | `ACHENTIC_PORT_BASE` | `4510` | First port handed to a ticket's own block of ten, whether it builds alone or alongside others |
 | `ACHENTIC_TREE_SETUP` | `npm ci` when there is a lockfile | Command that prepares a ticket's checkout when building several at once |
@@ -224,8 +228,9 @@ Environment variables, all optional.
 | `ACHENTIC_DOCS_MAX_USD` | `5` | Same for one documentation writer run |
 | `ACHENTIC_DOCS_MINUTES` | `20` | Timeout for one documentation writer run |
 | `ACHENTIC_DOCS_MODEL` | the builder's model | Model for the documentation writer, unless its role file names one |
-| `ACHENTIC_BUILDER_MODEL` | `sonnet` | |
-| `ACHENTIC_VERIFIER_MODEL` | `opus` | |
+| `ACHENTIC_BUILDER_MODEL` | `sonnet` | Model for the builder |
+| `ACHENTIC_VERIFIER_MODEL` | `opus` | Model for the verifier |
+| `ACHENTIC_PR_REVIEW` | unset | `1` ends every run with `review`, which covers only pull requests still open then |
 | `ACHENTIC_BUILD_MINUTES` | `60` | Builder timeout |
 | `ACHENTIC_VERDICT_MINUTES` | `30` | Verifier timeout, and the arena judge's |
 | `ACHENTIC_ARENA_AUTO` | off | `1` sends every ticket without an `Arena:` line through the routing call |
@@ -242,6 +247,7 @@ Environment variables, all optional.
 | `ACHENTIC_MAX_PAUSES` | 12 | How many account-limit waits, and how many day-rollovers past the daily cap, `run --all` sits through before it gives up. Waiting on a `merging` ticket does not count against this; see `ACHENTIC_PR_WAIT_MINUTES` |
 | `ACHENTIC_PR_WAIT_MINUTES` | 60 | How long `run --all` keeps polling a ticket's own pull request with no change in any of them before it ends the run and names the pull requests it leaves waiting; the next run picks them up at its start |
 | `ACHENTIC_SANDBOX` | unset | `1` runs both agents inside Claude Code's sandbox. See [setup/agent-user](../setup/agent-user/README.md) |
+| `ACHENTIC_GH_BIN` | `gh` | Used by the tests to substitute a fake |
 | `ACHENTIC_HEARTBEAT_URL` | unset | Pinged with the result after every run. See [sensors/uptime-kuma](../sensors/uptime-kuma/README.md) |
 | `ACHENTIC_CLAUDE_BIN` | `claude` | Used by the tests to substitute a fake |
 
@@ -273,51 +279,43 @@ Run it with `node orchestrator/alerts.mjs` (long-running; stop it with Ctrl-C) o
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ACHENTIC_DISCORD_WEBHOOK_URL` | unset | Where the three kinds of message are posted. Unset means every message that would post is written to the log instead |
+| `ACHENTIC_DISCORD_WEBHOOK_URL` | unset | Where the cards are posted. Unset means every message that would post is written to the log instead |
 | `ACHENTIC_MC_PUBLIC_URL` | unset | Mission control's public address, used for the masked links. Unset drops that link rather than breaking it |
 | `ACHENTIC_NOTIFY_REPOS` | unset | Extra repository paths to watch for merges, colon-separated, besides every `~/.achentic/<app>/repo`. Two clones of the same GitHub repository are asked about merges once |
 | `ACHENTIC_ALERT_BLOCK_GRACE` | `600` | Seconds a ticket must stay blocked with the same reason before it is posted |
 | `ACHENTIC_NOTIFY_SEEN` | `~/.achentic/alerts.seen.json` | What has already been posted, so a restart posts nothing twice. On its very first run, with no such file, the watcher takes the current state of everything as the starting point and posts nothing |
 
-The webhook URL is a secret: anyone who has it can post to the channel. Create it once in your Discord server's channel settings → Integrations → Webhooks, and paste it into the agent's `~/.achentic/env` as `ACHENTIC_DISCORD_WEBHOOK_URL=…`. Messages are sent with mentions and link previews switched off.
+The webhook URL is a secret: anyone who has it can post to the channel. Create it once in your Discord server's channel settings → Integrations → Webhooks, and paste it into `~/.achentic/env` as `ACHENTIC_DISCORD_WEBHOOK_URL=…`. Messages are sent with mentions and link previews switched off.
 
 ## State
 
 In `$ACHENTIC_HOME/<app>/`:
 
-- `state.json` — ticket status (`review` or `blocked`) and tickets started per day.
+- `state.json` — ticket status (`review`, `blocked`, `resume`, `merging`, `merged` or `rejected`) and tickets started per day.
 - `runs.jsonl` — one line per agent run: role, model, turns, duration, cost. This is the quota record.
 - `orchestrator.log` — what happened, one line per step.
 - `logs/` — raw output of every agent run.
 
-## Schedule it on the Mac mini
-
-The owner's own routine — a detached run kept going overnight, plus the services that should always be running — is [setup/SETUP.md](../setup/SETUP.md), "Keeping a project running".
-
-Without that routine, `sh orchestrator/install-launchd.sh <app-repo>` writes a single LaunchAgent that runs every 30 minutes and prints the command to start it. A LaunchAgent runs inside the logged-in session, which the Claude login needs, so the machine must log that user in automatically. Before starting it: `claude auth status` shows the personal Max account, and `node orchestrator/orchestrator.mjs run --repo <app-repo>` has completed one ticket by hand.
-
 ## Tests
 
 ```sh
-node --test orchestrator/test/orchestrator.test.mjs
+sh scripts/gates.sh
 ```
 
-Ten tests drive the whole pipeline against a throwaway git repository with a fake agent: pass, gate failure and retry, three failed verdicts, protected file, edited scripts, dirty tree, meddling verifier, agent error, daily cap, held and stale lock, and two open tickets merged without conflict.
+The tests drive the pipeline against throwaway git repositories with a fake agent and a fake GitHub.
 
-## Not done
+## Limits
 
-- Building several tickets at once has only run against the fake agent in the tests, never with real Claude runs on the Mac mini. Unproven there: that the plugins load in a worktree, how the sandbox treats one, and the rate limits.
 - A ticket brought up to date by a clean merge is not judged again by the verifier; only the gates and the project's check are rerun.
-- Sandbox mode covers the agents' commands, not the gates and the check the orchestrator runs itself. The separate user that covers those is scripted but not yet set up.
-- Tickets come from files, not GitHub issues. It opens no pull request.
-- No sensors yet: nothing turns a production error into a ticket.
-- One app repo per LaunchAgent; runs for different apps are not coordinated against the weekly limit.
+- Sandbox mode covers the agents' commands, not the gates and the check the orchestrator runs itself. The separate user that covers those is scripted but was never set up.
+- Tickets come from files. GitHub issues reach it only through the [intake](../intake/README.md).
+- Runs for different projects are not coordinated against the account's weekly limit.
 
 ## Running unattended
 
-A run left alone overnight must not stop on anything a person has to answer. Three things make that so:
+A run left alone overnight must not stop on anything a person has to answer. These make that so:
 
-- `run --all` keeps going: after a ticket merges it takes the next one, including tickets that were waiting on it with `Depends on:`. It stops at the first ticket that does not merge, or when the queue is empty.
+- `run --all` keeps going: after a ticket merges it takes the next one, including tickets that were waiting on it with `Depends on:`. It ends when the queue is empty or a round merges nothing.
 - `ACHENTIC_AUTO_MERGE=notes` lets the orchestrator merge PASS and PASS+NOTES itself. No session and no person merges by hand.
 - A builder that hits the account's usage limit does not block the ticket and does not use up an attempt. The ticket is paused, and it continues on the same branch one minute past the time the limit message names (or after `ACHENTIC_PAUSE_MINUTES`, when no time can be read from it or it is more than six hours off). `run --all` waits for it; continuing it does not count against `ACHENTIC_DAILY_CAP`.
 - `run --all` that finds the daily cap reached while a ticket is still ready waits until the next day begins by the machine's clock, then goes on, instead of ending. `run` without `--all` still ends as before.
