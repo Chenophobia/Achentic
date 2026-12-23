@@ -3,6 +3,7 @@
 Short name: Clean stop
 In one sentence: When a run is stopped, the agents it started stop with it instead of working and spending on, and the next run continues each ticket from the work it had.
 Version: fix
+Depends on: ACH-53
 
 ## Goal
 Today a run that is stopped, by hand or by a stop signal, just ends. The agents it started do not: a builder or reviewer keeps working, keeps spending and can still commit, with nothing watching it. The next run then finds the ticket's branch without a record of the try and blocks the ticket with "Branch already exists". Whoever stopped the run has to find and end the agents by hand and clear up after them.
