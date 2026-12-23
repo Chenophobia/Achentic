@@ -266,3 +266,13 @@ export async function noticeClearOfChrome(cdp, view) {
   fail(failures, view, "the arrival notice to meet no button, no tab and not the bottom bar", info.overlapCount === 0, JSON.stringify(info));
   return failures;
 }
+
+export async function touchSized(cdp, view) {
+  const small = await cdp.evalExpr(`[...document.querySelectorAll('button, a[href], summary, input, textarea, [role="button"], tr.r, .ny, #status')]
+    .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+    .filter(({ el, rect }) => rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== 'hidden' && (rect.width < 43.5 || rect.height < 43.5))
+    .map(({ el, rect }) => [el.tagName, el.id, el.getAttribute('class'), Math.round(rect.width) + 'x' + Math.round(rect.height)].filter(Boolean).join(' '))`);
+  const failures = [];
+  fail(failures, view, "everything that can be tapped to be at least 44 by 44 CSS pixels", small.length === 0, JSON.stringify([...new Set(small)]));
+  return failures;
+}

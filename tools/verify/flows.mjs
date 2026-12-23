@@ -46,7 +46,7 @@
 
 import { sleep, waitFor } from "./lib/cdp.mjs";
 import { FlowFailure, expect, expectThat } from "./lib/expect.mjs";
-import { layoutSound, censusReachable, reachesBottomBar, legendWithinBand, noticeClearOfChrome } from "./lib/layout.mjs";
+import { layoutSound, censusReachable, reachesBottomBar, legendWithinBand, noticeClearOfChrome, touchSized } from "./lib/layout.mjs";
 
 async function waitLoaded(cdp) {
   await waitFor(() => cdp.evalExpr("S.loaded === true"), { timeoutMs: 15000, label: "mission control loading its data" });
@@ -1110,19 +1110,16 @@ const PHONE_ONLY_MARKERS = [
   "expected every text field with a font size of at least 16px",
   "expected no visible element reaching past the left or right edge",
 ];
-// Two more findings showed up with the dialog open at every size and state
+// One more finding showed up with the dialog open at every size and state
 // alike: ["num: 0"], the top bar's working-count digit (a getBoundingClientRect
-// rounding artifact on a lone zero, present with no ticket open too), and the
-// wall's own ticket-card titles (.tl .ti, base CSS's overflow-wrap:anywhere,
-// only relaxed inside the phone query) always naming themselves "ti" and
-// nothing from the pop-up. Neither names anything inside #detail.
+// rounding artifact on a lone zero, present with no ticket open too). It names
+// nothing inside #detail.
 function isWallNoise(line) {
   if (line.includes("expected no text cut off")) {
     const found = line.match(/found (\[.*\])$/)?.[1];
     const items = found ? JSON.parse(found) : [];
     if (items.length > 0 && items.every((item) => /^(num: \d+|TIME: \d{1,2}:\d{2} [AP]M)$/.test(item))) return true;
   }
-  if (line.includes("wrapping at spaces and hyphens only") && /found \["ti"(,"ti")*\]$/.test(line)) return true;
   return false;
 }
 function scopedLayout(findings, isPhone) {
@@ -1575,6 +1572,8 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
       await soft(label, () => screenshot(`${tag}-${name}`));
       const found = await soft(label, () => layoutSound(cdp, label));
       if (found) failures.push(...found);
+      const small = await soft(label, () => touchSized(cdp, label));
+      if (small) failures.push(...small);
     };
     const click = (label, selector) => soft(label, () => cdp.evalExpr(`document.querySelector(${JSON.stringify(selector)}).click()`));
     const reaches = async (name, selector) => {
@@ -1598,6 +1597,10 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
         failures.push(
           `${tag} wall-all: expected the top bar, the tabs and the bottom bar together to take at most ${Math.round(budget * 100)}% of the screen's height, found pinned chrome ${pinned}px of ${height}px (${Math.round((pinned / height) * 100)}%)`,
         );
+      }
+      const names = await cdp.evalExpr("[...document.querySelectorAll('#census-m .cell .nm')].map((el) => el.getBoundingClientRect().width > 0)");
+      if (names.length === 0 || names.includes(false)) {
+        failures.push(`${tag} wall-all: expected every mark in the phone's row of roles to carry its name, found ${names.filter(Boolean).length} of ${names.length}`);
       }
       const hiddenCensus = await soft(`${tag} wall-all`, () => censusReachable(cdp, `${tag} wall-all`));
       if (hiddenCensus) failures.push(...hiddenCensus);
@@ -1812,7 +1815,7 @@ async function tapsExplain(cdp) {
   expectThat("a tap on a title inside the pop-up to show it in front of the pop-up", inside.inFront && inside.shown && inside.text === "Probe title", JSON.stringify(inside));
 }
 
-async function tablet({ cdp, sizes, screenshot }) {
+async function tablet({ cdp, sizes, setupPreview, screenshot }) {
   const failures = [];
   const soft = async (label, fn) => {
     try {
@@ -1827,6 +1830,11 @@ async function tablet({ cdp, sizes, screenshot }) {
   await waitFor(() => cdp.evalExpr("ticketsLoaded === true && watchLoaded === true"), {
     timeoutMs: 15000,
     label: "mission control's first complete load",
+  });
+  await setupPreview();
+  await waitFor(() => cdp.evalExpr("Boolean(document.querySelector('.tl.card .prev'))"), {
+    timeoutMs: 20000,
+    label: "a card gaining its Preview link",
   });
 
   for (const [width, height] of sizes) {
@@ -1845,6 +1853,8 @@ async function tablet({ cdp, sizes, screenshot }) {
       await soft(label, () => screenshot(`${tag}-${name}`));
       const found = await soft(label, () => layoutSound(cdp, label));
       if (found) failures.push(...scopedTabletLayout(found));
+      const small = await soft(label, () => touchSized(cdp, label));
+      if (small) failures.push(...small);
     };
     const click = (label, selector) => soft(label, () => cdp.evalExpr(`document.querySelector(${JSON.stringify(selector)}).click()`));
 
@@ -1874,9 +1884,10 @@ async function tablet({ cdp, sizes, screenshot }) {
     await soft(`${tag} back to All`, () => waitFor(() => cdp.evalExpr("S.app === ''"), { timeoutMs: 6000, label: "All chosen again" }));
 
     await view("ticket-open", async () => {
-      await cdp.evalExpr('document.querySelector(\'.tl.card[data-key]\').click()');
+      await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\').click()');
       await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "a ticket's pop-up opening" });
       await waitFor(() => cdp.evalExpr("S.detail && S.detail.key === S.sel"), { timeoutMs: 8000, label: "the pop-up finishing its load" });
+      expectThat("the opened ticket to have files to tap open", await cdp.evalExpr("document.querySelectorAll('#detail summary').length > 0"), "no summary line");
     });
     await click(`${tag} ticket-open close`, "#dx");
     await soft(`${tag} ticket-open close`, () => waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 6000, label: "the pop-up closing" }));
@@ -1981,12 +1992,14 @@ async function tablet({ cdp, sizes, screenshot }) {
     await wallTextWhole(cdp, "1440x900 touch wall", failures);
     const wall = await layoutSound(cdp, "1440x900 touch wall");
     failures.push(...scopedTabletLayout(wall));
+    failures.push(...(await touchSized(cdp, "1440x900 touch wall")));
     await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\').click()');
     await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "a ticket's pop-up opening at 1440x900 touch" });
     await waitFor(() => cdp.evalExpr("S.detail && S.detail.key === S.sel"), { timeoutMs: 8000, label: "the pop-up finishing its load at 1440x900 touch" });
     await screenshot("wide-touch-ticket");
     const ticketOpen = await layoutSound(cdp, "1440x900 touch ticket-open");
     failures.push(...scopedTabletLayout(ticketOpen));
+    failures.push(...(await touchSized(cdp, "1440x900 touch ticket-open")));
     await cdp.evalExpr("closeDetailUI()");
     await waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 8000, label: "the pop-up closing" });
     await cdp.evalExpr("document.getElementById('bbooks').click()");
@@ -1994,6 +2007,7 @@ async function tablet({ cdp, sizes, screenshot }) {
     await screenshot("wide-touch-books");
     const books = await layoutSound(cdp, "1440x900 touch books");
     failures.push(...scopedTabletLayout(books));
+    failures.push(...(await touchSized(cdp, "1440x900 touch books")));
     await cdp.evalExpr("document.getElementById('bbooks').click()");
   });
 
