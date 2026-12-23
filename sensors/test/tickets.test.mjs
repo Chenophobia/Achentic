@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { addTo, forecastIds, joinReason, nextId, previewPath } from "../lib/tickets.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 function put(repo, path, text) {
   mkdirSync(join(repo, dirname(path)), { recursive: true });
@@ -11,7 +11,7 @@ function put(repo, path, text) {
 }
 
 function achRepo() {
-  const repo = join(mkdtempSync(join(tmpdir(), "tickets-")), "ACH");
+  const repo = join(tempDir("tickets-"), "ACH");
   for (let n = 1; n <= 9; n += 1) put(repo, `tickets/ready/ACH-${n}.md`, `# Ticket ${n}\n`);
   return repo;
 }

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { createMissionControl } from "../server.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 let root;
 let base;
@@ -21,7 +21,7 @@ function line(type, content, extra = {}) {
 }
 
 function fixture() {
-  root = mkdtempSync(join(tmpdir(), "mc-"));
+  root = tempDir("mc-");
   const repo = join(root, "work/notes");
   const dir = join(root, "home/notes");
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });

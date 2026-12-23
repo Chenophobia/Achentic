@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "./temp.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const LEFT_OUT = /(^|\/)(docs\/work|tickets)\//;
@@ -63,7 +63,7 @@ test("every guide links to files that exist and names settings the code reads", 
 });
 
 test("a wrong link and a made-up setting are named with their file and line, outside the log, the work notes and the tickets", () => {
-  const root = mkdtempSync(join(tmpdir(), "guides-"));
+  const root = tempDir("guides-");
   const put = (file, ...lines) => {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), `${lines.join("\n")}\n`);

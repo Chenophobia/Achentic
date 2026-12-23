@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { writeFileSync } from "node:fs";
 import { after, test } from "node:test";
 import { createHistory, headcount, sensorKinds } from "../lib/workforce.mjs";
 import { createMissionControl } from "../server.mjs";
 import { buildDemoHome, demoMachineReport } from "./support/demo-home.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 const servers = [];
 
@@ -98,7 +97,7 @@ test("the history takes one sample per interval and keeps only the newest", () =
 });
 
 test("the server answers the headcount of a running project, with machines by hand and a history that grows slowly", async () => {
-  const made = buildDemoHome(mkdtempSync(join(tmpdir(), "mc-workforce-")));
+  const made = buildDemoHome(tempDir("mc-workforce-"));
   writeFileSync(made.monitoringFile, JSON.stringify({ uptime: { url: "http://127.0.0.1:1", statusPage: "learn" } }));
   const base = await serve({ home: made.home, claudeHome: made.claudeHome, token: "" });
   await fetch(`${base}/api/machines/desk`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(demoMachineReport()) });
@@ -121,7 +120,7 @@ test("the server answers the headcount of a running project, with machines by ha
 });
 
 test("the headcount is behind the access word like the rest, and an empty home counts nobody", async () => {
-  const locked = await serve({ home: mkdtempSync(join(tmpdir(), "mc-empty-")), claudeHome: "", token: "open-sesame" });
+  const locked = await serve({ home: tempDir("mc-empty-"), claudeHome: "", token: "open-sesame" });
   assert.equal((await fetch(`${locked}/api/workforce`)).status, 401);
   const answer = await fetch(`${locked}/api/workforce`, { headers: { authorization: "Bearer open-sesame" } });
   assert.equal(answer.status, 200);

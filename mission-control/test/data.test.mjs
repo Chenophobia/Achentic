@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { costPerDay, listApps, repoTitle, ticket, ticketLog, tickets } from "../lib/data.mjs";
 import { buildDemoHome } from "./support/demo-home.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 function git(repo, ...args) {
   execFileSync("git", args, { cwd: repo, encoding: "utf8" });
 }
 
 function bareApp(prefix, build) {
-  const root = mkdtempSync(join(tmpdir(), prefix));
+  const root = tempDir(prefix);
   const repo = join(root, "work/app");
   const dir = join(root, "home/app");
   const claudeHome = join(root, "claude");
@@ -32,14 +32,14 @@ function bareApp(prefix, build) {
 }
 
 function demo() {
-  const root = mkdtempSync(join(tmpdir(), "mc-log-demo-"));
+  const root = tempDir("mc-log-demo-");
   const { home, claudeHome } = buildDemoHome(root);
   const app = listApps(home).find((one) => one.name === "learn-japanese");
   return { app, claudeHome };
 }
 
 function repoWithOrigin(url) {
-  const repo = mkdtempSync(join(tmpdir(), "mc-title-"));
+  const repo = tempDir("mc-title-");
   git(repo, "init", "-q", "-b", "main");
   if (url) git(repo, "remote", "add", "origin", url);
   return repo;
@@ -61,7 +61,7 @@ test("repoTitle falls back to the folder's name when the repository has no origi
 });
 
 test("repoTitle falls back to the folder's name when the repository is missing", () => {
-  assert.equal(repoTitle(join(mkdtempSync(join(tmpdir(), "mc-title-")), "nope"), "some-name"), "some-name");
+  assert.equal(repoTitle(join(tempDir("mc-title-"), "nope"), "some-name"), "some-name");
 });
 
 const now = new Date(2026, 0, 15, 12, 0, 0).getTime();

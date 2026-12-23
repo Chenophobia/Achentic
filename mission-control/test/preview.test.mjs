@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { previewFor } from "../lib/preview.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 function git(repo, ...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
 }
 
 function setup() {
-  const root = mkdtempSync(join(tmpdir(), "mc-preview-"));
+  const root = tempDir("mc-preview-");
   const repo = join(root, "repo");
   const dir = join(root, "home");
   mkdirSync(repo, { recursive: true });

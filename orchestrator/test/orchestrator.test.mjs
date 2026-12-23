@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PASS = { result: "looked fine\n\nVERDICT: PASS" };
@@ -18,7 +18,7 @@ function git(repo, ...args) {
 }
 
 function setup(plan) {
-  const root = mkdtempSync(join(tmpdir(), "orchestrator-"));
+  const root = tempDir("orchestrator-");
   const repo = join(root, "app");
   mkdirSync(join(repo, "scripts"), { recursive: true });
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
@@ -331,7 +331,7 @@ test("builder error, missing verdict line, daily cap and lock", async () => {
 });
 
 test("the orchestrator refuses to work on the checkout it runs from", () => {
-  const home = join(mkdtempSync(join(tmpdir(), "orchestrator-")), "home");
+  const home = join(tempDir("orchestrator-"), "home");
   const script = join(here, "../orchestrator.mjs");
   for (const action of ["run", "status", "decide"]) {
     assert.throws(
