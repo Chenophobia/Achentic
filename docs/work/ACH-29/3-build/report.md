@@ -26,7 +26,7 @@
 | update-bar, login (switched on by the flow) | Reload, access word field, Sign in |
 Each state also checks that every `title` in it is written out or in a strip.
 ## Proof
-- `drive.mjs all`: 51 flows passed, about 7 minutes. `sh scripts/gates.sh`: ok, 481 tests.
+- With `master` (ACH-48) merged: `drive.mjs all` 51 flows passed, about 7 minutes; gates ok, 499.
 - Unfixed: strips 14-38px and opening nothing; tips to 1916px on an 844px screen; live log 6px in
   view at 667x375; session and agent lines cut.
 - One earlier gates run had 1 failure, name lost, then five green.

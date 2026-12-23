@@ -1019,7 +1019,7 @@ family) still falls back to cost order.
 
 ## ACH-29: touch and iPad (2026-12-23)
 
-Run: `sh scripts/gates.sh` (ok, 481 tests, with `master` merged in) and `node tools/verify/drive.mjs
+Run: `sh scripts/gates.sh` (ok, 499 tests, with `master` merged in) and `node tools/verify/drive.mjs
 all` via check-request (51 flows passed, about 7 minutes). The `phone` flow against the page of
 2026-12-22 (`6db3424`) failed its new legend and notice assertions.
 
