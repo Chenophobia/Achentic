@@ -48,6 +48,7 @@ node mission-control/server.mjs # the same and more in a browser: http://localho
 | [tickets/TEMPLATE.md](tickets/TEMPLATE.md) | What a ticket holds and how big it should be |
 | [orchestrator/README.md](orchestrator/README.md) | Every command and setting, what blocks a ticket, the Discord alerts |
 | [mission-control/README.md](mission-control/README.md) | The web page: what it shows, previews, reaching it safely |
+| [helpers/README.md](helpers/README.md) | Helpers with a personality that answer questions about your tickets |
 | [sensors/README.md](sensors/README.md) | The live check, [uptime](sensors/uptime-kuma/README.md) and [error collection](sensors/glitchtip/README.md) |
 | [intake/README.md](intake/README.md) | GitHub issues in |
 | [setup/agent-user/README.md](setup/agent-user/README.md) | The sandbox, and the separate macOS user |

@@ -1,10 +1,12 @@
-import { LOG, VERDICT_FILE, parseLog } from "../../sensors/lib/log.mjs";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { LOG, VERDICT_FILE, parseLog } from "../../sensors/lib/log.mjs";
 import { TICKETS_END, TICKETS_START, defaultBranchOf, gh, ghFileAt } from "./gh.mjs";
 import { quietGit, readJson, readText, repoTitle, run } from "./proc.mjs";
-import { firstSentence, lineValue, oneSentence, ticketNumber, titleOf } from "../../sensors/lib/tickets.mjs";
+import { firstSentence, isJudged, lineValue, oneSentence, ticketNumber, titleOf } from "../../sensors/lib/tickets.mjs";
 import {
   biggestLevel,
   bumpSemver,
@@ -29,6 +31,8 @@ const SENTENCE_LIMIT = 200;
 const RED = 15026253;
 const GREEN = 3187820;
 const BLUE = 37119;
+const HELPERS = fileURLToPath(new URL("../helpers.mjs", import.meta.url));
+const BUILT = ["review", "merging", "merged", "rejected", "blocked"];
 const ZWSP = String.fromCharCode(0x200b);
 
 function sha1(text) {
@@ -258,7 +262,7 @@ function ticketText(repo, id) {
   return readText(join(repo, "tickets", "ready", `${id}.md`));
 }
 
-function checkBlocked(apps, seen, now, baseline, config, send) {
+function checkBlocked(apps, seen, now, baseline, config, send, events) {
   const active = new Set();
   const work = [];
   for (const app of apps) {
@@ -271,6 +275,8 @@ function checkBlocked(apps, seen, now, baseline, config, send) {
       active.add(key);
       const reasonHash = sha1(entry.reason ?? "");
       const postedKey = `${key}:${reasonHash}`;
+      const event = { woke: "blocked", app: app.name, id };
+      if (events.first) events.add(`blocked:${postedKey}`, event);
       if (baseline) {
         seen.blockedPosted[postedKey] = true;
         continue;
@@ -279,8 +285,9 @@ function checkBlocked(apps, seen, now, baseline, config, send) {
       if (pending === undefined || pending.reason !== reasonHash) {
         seen.blockedPending[key] = { reason: reasonHash, since: now().toISOString() };
       }
-      if (seen.blockedPosted[postedKey]) continue;
       if (now().getTime() - Date.parse(seen.blockedPending[key].since) < config.blockGraceMs) continue;
+      events.add(`blocked:${postedKey}`, event);
+      if (seen.blockedPosted[postedKey]) continue;
       work.push({
         postedKey,
         embed: blockedEmbed(
@@ -365,7 +372,17 @@ async function versionTicketInfo(config, repo, pull, id) {
   return { id, sentence: ticketInfoFrom(text, pull, id).sentence, level: versionLevelOf(text) };
 }
 
-async function checkMerged(apps, seen, liveByApp, baseline, config, send, log) {
+async function mergedPulls(config, repo, project, branch, events) {
+  const out = await gh({ ghBin: config.ghBin, repo }, ["pr", "list", "--state", "merged", "--base", branch, "--json", "number,title,body,headRefName,baseRefName,url,mergedAt,mergeCommit,files", "--limit", "30"]);
+  const pulls = JSON.parse(out);
+  for (const pull of pulls) {
+    const tickets = ticketIds(pull).map((id) => ({ project, id, title: ticketInfoFrom(undefined, pull, id).sentence }));
+    if (tickets.length > 0 && Date.parse(pull.mergedAt) > Date.parse(events.since)) events.add(`merged:${repoKey(repo)}:${pull.number}`, { woke: "merged", tickets });
+  }
+  return pulls;
+}
+
+async function checkMerged(apps, seen, liveByApp, baseline, config, send, log, events) {
   const byKey = new Map();
   const entries = [
     ...apps.filter((app) => !liveByApp.get(app.name)).map((app) => ({ repo: app.repo, project: repoTitle(app.repo, app.name) })),
@@ -387,11 +404,7 @@ async function checkMerged(apps, seen, liveByApp, baseline, config, send, log) {
     }
     let pulls;
     try {
-      const out = await gh(
-        { ghBin: config.ghBin, repo: entry.repo },
-        ["pr", "list", "--state", "merged", "--base", branch, "--json", "number,title,body,headRefName,baseRefName,url,mergedAt,mergeCommit,files", "--limit", "30"],
-      );
-      pulls = JSON.parse(out);
+      pulls = await mergedPulls(config, entry.repo, entry.project, branch, events);
     } catch (error) {
       log(`merged: gh failed for ${key}: ${error.message}`);
       continue;
@@ -447,7 +460,7 @@ function buildNotes(tickets, pull, baseTag, tag, originUrl) {
   return `${lines.join("\n")}\n\n[All changes since the version before](${repoWebUrl(originUrl)}/compare/${baseTag}...${tag})`;
 }
 
-async function createVersions(state, live, latest, config, app, log) {
+async function createVersions(state, live, latest, config, app, log, events) {
   const branch = defaultBranchOf({ repo: app.repo });
   if (!branch) {
     log(`versions: no default branch for ${app.name}`);
@@ -455,11 +468,7 @@ async function createVersions(state, live, latest, config, app, log) {
   }
   let pulls;
   try {
-    const out = await gh(
-      { ghBin: config.ghBin, repo: app.repo },
-      ["pr", "list", "--state", "merged", "--base", branch, "--json", "number,title,body,headRefName,mergedAt,mergeCommit,files", "--limit", "30"],
-    );
-    pulls = JSON.parse(out);
+    pulls = await mergedPulls(config, app.repo, repoTitle(app.repo, app.name), branch, events);
   } catch (error) {
     log(`versions: ${app.name} pr list failed: ${error.message}`);
     return;
@@ -521,7 +530,7 @@ async function createVersions(state, live, latest, config, app, log) {
   }
 }
 
-async function checkVersions(apps, seen, liveByApp, baseline, config, log) {
+async function checkVersions(apps, seen, liveByApp, baseline, config, log, events) {
   const runCmd = config.runCommit ?? run;
   for (const app of apps) {
     const live = liveByApp.get(app.name);
@@ -548,7 +557,7 @@ async function checkVersions(apps, seen, liveByApp, baseline, config, log) {
       continue;
     }
     if (baseline) await seedVersions(state, live, releases, config, app, runCmd, log);
-    else await createVersions(state, live, latest, config, app, log);
+    else await createVersions(state, live, latest, config, app, log, events);
   }
 }
 
@@ -733,6 +742,59 @@ async function checkAlertFiles(apps, seen, now, baseline, config, send) {
   }
 }
 
+function newEvents(seen, now) {
+  const first = seen.woke === undefined;
+  seen.woke ??= {};
+  seen.wokeSince ??= now().toISOString();
+  const found = [];
+  return {
+    first,
+    since: seen.wokeSince,
+    found,
+    knows: (key) => seen.woke[key] === true,
+    add(key, event) {
+      if (event !== undefined && !first && !seen.woke[key]) found.push(event);
+      seen.woke[key] = true;
+    },
+  };
+}
+
+function checkFiled(apps, events, log) {
+  for (const app of apps) {
+    try {
+      if (!existsSync(app.repo)) continue;
+      const folder = join(app.repo, "tickets", "ready");
+      const states = readJson(join(app.dir, "state.json"))?.tickets ?? {};
+      const known = events.knows(`project:${app.name}`);
+      for (const name of existsSync(folder) ? readdirSync(folder).filter((file) => ticketNumber(file) !== undefined) : []) {
+        const id = basename(name, ".md");
+        const waiting = !BUILT.includes(states[id]?.status) && !isJudged(app.repo, id);
+        events.add(`filed:${app.name}:${id}`, known && waiting ? { woke: "filed", app: app.name, id } : undefined);
+      }
+      events.add(`project:${app.name}`);
+    } catch (error) {
+      log(`helpers: the tickets of ${app.name} were not read: ${error.message}`);
+    }
+  }
+}
+
+function startHelpers(config, events) {
+  const child = spawn(process.execPath, [HELPERS, "wake", JSON.stringify(events)], { env: { ...process.env, ACHENTIC_HOME: config.home }, detached: true, stdio: "ignore" });
+  child.on("error", () => {});
+  child.unref();
+}
+
+function wakeHelpers(config, found, log) {
+  const tickets = found.filter((event) => event.woke === "merged").flatMap((event) => event.tickets);
+  const events = [...(tickets.length > 0 ? [{ woke: "merged", tickets }] : []), ...found.filter((event) => event.woke !== "merged")];
+  if (events.length === 0) return;
+  try {
+    (config.wake ?? startHelpers)(config, events);
+  } catch (error) {
+    log(`helpers: not woken: ${error.message}`);
+  }
+}
+
 export async function runOnce(config) {
   const now = config.now ?? (() => new Date());
   const log = config.log ?? ((line) => console.log(line));
@@ -740,6 +802,7 @@ export async function runOnce(config) {
   const baseline = seen.initialized !== true;
   const apps = listApps(config.home);
   const liveByApp = new Map(apps.map((app) => [app.name, loadLiveConfig(app.dir, log)]));
+  const events = newEvents(seen, now);
   let posted = 0;
   const send = async (embed) => {
     const ok = await post(config, embed, log);
@@ -747,20 +810,22 @@ export async function runOnce(config) {
     return ok;
   };
 
-  await checkBlocked(apps, seen, now, baseline, config, send);
+  await checkBlocked(apps, seen, now, baseline, config, send, events);
 
   const at = now();
   if (seen.ghCheckedAt === undefined || at.getTime() - Date.parse(seen.ghCheckedAt) >= GH_INTERVAL_MS) {
-    await checkMerged(apps, seen, liveByApp, baseline, config, send, log);
-    await checkVersions(apps, seen, liveByApp, baseline, config, log);
+    await checkMerged(apps, seen, liveByApp, baseline, config, send, log, events);
+    await checkVersions(apps, seen, liveByApp, baseline, config, log, events);
     seen.ghCheckedAt = at.toISOString();
   }
 
   await checkVersionsUp(apps, seen, liveByApp, now, config, send, log);
   await checkUptime(apps, seen, now, baseline, config, send, log);
   await checkAlertFiles(apps, seen, now, baseline, config, send);
+  checkFiled(apps, events, log);
 
   if (baseline) seen.initialized = true;
   saveSeen(config.seenFile, seen);
+  wakeHelpers(config, events.found, log);
   return `posted ${posted}, checked ${apps.length} apps`;
 }
