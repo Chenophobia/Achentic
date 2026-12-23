@@ -280,6 +280,27 @@ test("a ticket file that never reached GitHub does not come back through the nex
   assert.doesNotMatch(git(origin, "ls-tree", "-r", "--name-only", "agent/003-third"), /tickets\/ready\/002-other|docs\/work\/002-other/);
 });
 
+test("the entry and the record carry the day GitHub merged, and the next ticket still ships", async () => {
+  const plan = [GOOD, PASS, { write: { "next.txt": "z" }, commit: true }, PASS];
+  const setupResult = setup(plan, { config: { merge: "pr" } });
+  const { repo, origin, config, state, setPr } = setupResult;
+  await runOnce(config, state);
+  squashMergeOnGitHub(setupResult, `agent/${ID}`);
+  setPr(state.tickets[ID].pr.number, { mergedAt: "2030-01-05T12:00:00.000Z" });
+  await runOnce(config, state);
+  assert.match(git(repo, "show", "main:docs/ADR.md"), /^Merged: 2030-01-05 · Pull request: #\d+$/m);
+  assert.equal(state.tickets[ID].mergedAt, "2030-01-05T12:00:00.000Z");
+  mkdirSync(join(repo, "tickets/ready"), { recursive: true });
+  writeFileSync(join(repo, "tickets/ready/002-next.md"), "# Next\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "002-next: filed");
+  await runOnce(config, state);
+  squashMergeOnGitHub(setupResult, "agent/002-next");
+  assert.notEqual(await runOnce(config, state), "stopped");
+  assert.equal(state.tickets["002-next"].status, "merged");
+  assert.match(git(origin, "show", "main:docs/ADR.md"), /^Merged: 2030-01-05/m);
+});
+
 test("settling a merge does not stop just because the base had edited the same file more than once before the ticket's branch was cut", async () => {
   const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
   const { repo, config, state } = setupResult;

@@ -92,6 +92,7 @@ function learnJapanese(root, home, claudeHome) {
     "LJA-14": "Search across decks",
   };
   put(join(repo, "docs/ADR.md"), decisionLog(merged));
+  put(join(repo, "scripts/docs-standard.json"), JSON.stringify({ pages: [], ignore: ["docs/ADR.md"] }));
   for (const [id, title] of Object.entries(ready)) put(join(repo, "tickets/ready", `${id}.md`), ticketText(title));
   put(join(repo, "tickets/ready/LJA-11.md"), ticketText("Audio for vocabulary cards", "\nDepends on: LJA-7\n"));
   put(join(repo, "tickets/rejected/LJA-12.md"), ticketText("Leaderboard"));

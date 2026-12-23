@@ -8,12 +8,11 @@ import { closeOut, reopen } from "./closing.mjs";
 import { applyDecisions, autoMerges, bringOverFirst, settleBringOver, shipOrMerge } from "./decisions.mjs";
 import { shortage } from "./disk.mjs";
 import { tidy } from "./tidy.mjs";
-import { document, documented } from "./docs.mjs";
-import { quietGit } from "./gh.mjs";
+import { ALLOW_LOG, document, documented, rejectsLog } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
-import { finding, git, pidsSnapshot, reapByCwd, tail } from "./proc.mjs";
+import { finding, git, pidsSnapshot, quietGit, reapByCwd, tail } from "./proc.mjs";
 import { sweepScratch } from "./scratch.mjs";
 import { writeShared } from "./shareable.mjs";
 import { merging, pollDelay, syncMerging } from "./ship.mjs";
@@ -449,7 +448,7 @@ async function settle(config, state, job, result) {
   if (result.kind === "pass") {
     close(config, state, job, result);
     state.setTicket(job.id, { status: "review", branch: job.branch, verdict: result.verdict, attempts: result.attempts });
-    await notify(config, state, `${job.label}: ready to merge (${result.verdict})`, `Branch ${job.branch}, ${result.attempts} attempt(s). Its entry is in docs/ADR.md on that branch.`);
+    await notify(config, state, `${job.label}: ready to merge (${result.verdict})`, `Branch ${job.branch}, ${result.attempts} attempt(s). ${rejectsLog(config.repo) ? `Its files stay in ${workDir(job.id)}/: ${ALLOW_LOG}.` : "Its entry is in docs/ADR.md on that branch."}`);
     return "review";
   }
   const kept = result.others ? undefined : keepWork(config, state, job);

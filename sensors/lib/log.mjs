@@ -1,11 +1,13 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { quietGit } from "../../orchestrator/lib/proc.mjs";
 
 export const LOG = "docs/ADR.md";
 const PREAMBLE = "# Decision log\n\nWhat each merged ticket did, newest first.";
 const HEADING = /^## (?=[^\s:]+: .+\n\nMerged: \d{4}-\d{2}-\d{2})/m;
 const META = /^Merged: (\d{4}-\d{2}-\d{2})(?: · Version: (major|minor|fix))?(?: · Pull request: #(\d+))?$/;
+
+export const VERDICT_FILE = /^docs\/work\/([^/]+)\/4-test\/verdict\.md$/;
 
 export function workDir(id) {
   return `docs/work/${id}`;
@@ -19,6 +21,10 @@ function parseEntry(block) {
   const [heading, , meta, , sentence, ...rest] = block.split("\n");
   const at = heading.indexOf(": ");
   const [, date, version, pr] = meta.match(META) ?? [];
+  const start = rest[0] === "" ? 1 : 0;
+  const stop = rest.findIndex((line, index) => index >= start && !line.startsWith("- "));
+  const end = stop === -1 ? rest.length : stop;
+  const more = rest.slice(end).join("\n").trim();
   return {
     id: heading.slice(0, at),
     title: heading.slice(at + 2),
@@ -26,7 +32,8 @@ function parseEntry(block) {
     version,
     pr: pr === undefined ? undefined : Number(pr),
     sentence,
-    decided: rest.filter((line) => line.startsWith("- ")).map((line) => line.slice(2)),
+    decided: rest.slice(start, end).map((line) => line.slice(2)),
+    ...(more ? { more } : {}),
   };
 }
 
@@ -35,10 +42,11 @@ export function parseLog(text = "") {
   return { preamble: preamble.trimEnd() || PREAMBLE, entries: blocks.map(parseEntry) };
 }
 
-function formatEntry({ id, title, date, version, pr, sentence, decided }) {
+function formatEntry({ id, title, date, version, pr, sentence, decided, more }) {
   const meta = [`Merged: ${date}`, version && `Version: ${version}`, pr && `Pull request: #${pr}`].filter(Boolean).join(" · ");
   const lines = [`## ${id}: ${title}`, "", meta, "", sentence];
   if (decided.length > 0) lines.push("", ...decided.map((line) => `- ${line}`));
+  if (more) lines.push("", more);
   return lines.join("\n");
 }
 
@@ -68,16 +76,8 @@ export function readLog(repo) {
   return existsSync(file) ? parseLog(readFileSync(file, "utf8")).entries : [];
 }
 
-export function quiet(repo, ...args) {
-  try {
-    return execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-  } catch {
-    return undefined;
-  }
-}
-
 export function show(repo, ref, path) {
-  return quiet(repo, "show", `${ref}:${path}`);
+  return quietGit(repo, "show", `${ref}:${path}`);
 }
 
 export function logAt(repo, ref) {
@@ -87,7 +87,7 @@ export function logAt(repo, ref) {
 export function judgedRef(repo, ref, id) {
   if (verdictPaths(id).some((path) => show(repo, ref, path) !== undefined)) return ref;
   for (const path of verdictPaths(id)) {
-    const removed = quiet(repo, "log", "-1", "--full-history", "--diff-filter=D", "--format=%H", ref, "--", path);
+    const removed = quietGit(repo, "log", "-1", "--full-history", "--diff-filter=D", "--format=%H", ref, "--", path);
     if (removed) return `${removed}^`;
   }
   return ref;

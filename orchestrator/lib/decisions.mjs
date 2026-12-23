@@ -1,13 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { judgedRef, show, ticketTextAt, verdictPaths } from "../../sensors/lib/log.mjs";
-import { workDir } from "../../sensors/lib/tickets.mjs";
+import { today, workDir } from "../../sensors/lib/tickets.mjs";
 import { checkLine, runLine } from "./check.mjs";
 import { ALLOW_LOG, rejectsLog } from "./docs.mjs";
 import { bringOver, closeOut, kept, mergeKeepingLog, reopen, unbrought } from "./closing.mjs";
-import { defaultBranchOf, gh, levelBase, quietGit as quiet } from "./gh.mjs";
+import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
-import { git, tail } from "./proc.mjs";
+import { git, quietGit as quiet, tail } from "./proc.mjs";
 import { appendNote, writeShared } from "./shareable.mjs";
 import { closeMerging, shipTicket } from "./ship.mjs";
 
@@ -105,7 +105,7 @@ export function prepare(config, id, entry, decision = {}) {
         git(repo, "commit", "-q", "--allow-empty", "-m", `${id}: record the decision to merge without a passing verdict`);
       }
     }
-    closeOut(config, id, { date: new Date().toLocaleDateString("sv-SE"), pr: entry.pr?.number });
+    closeOut(config, id, { date: today(), pr: entry.pr?.number });
   } finally {
     git(repo, "switch", config.base);
   }

@@ -1,7 +1,7 @@
 import { queue } from "./pipeline.mjs";
 import { carried, mergeKeepingLog } from "./closing.mjs";
-import { defaultBranchOf, gh, levelBase, quietGit as quiet } from "./gh.mjs";
-import { git, tail } from "./proc.mjs";
+import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
+import { git, quietGit as quiet, tail } from "./proc.mjs";
 import { judgedRef, logAt } from "../../sensors/lib/log.mjs";
 import { titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 

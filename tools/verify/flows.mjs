@@ -2474,7 +2474,7 @@ disk.sizes = [
 
 disk.minFreeGb = 100000;
 
-async function merged({ cdp, sizes, screenshot }) {
+async function merged({ cdp, sizes, screenshot, mutateHome }) {
   await waitLoaded(cdp);
   const key = "learn-japanese/LJA-1";
   const row = `#books tr.r[data-key="${key}"]`;
@@ -2491,6 +2491,7 @@ async function merged({ cdp, sizes, screenshot }) {
     expect(`links in the row under 44px at ${size}`, 0, touch ? await small(`${row} a`) : 0);
     await cdp.evalExpr(`document.querySelector('${row}').scrollIntoView({ block: 'center' })`);
     expect(`title cells squeezed to a sliver at ${size}`, 0, await cdp.evalExpr(`[...document.querySelectorAll('#books tr.r td.tt')].filter((cell) => cell.querySelector('.sub') && cell.firstElementChild.getBoundingClientRect().width < 200).length`));
+    expect(`the tries of the merged ticket shown at ${size}`, true, await cdp.evalExpr(`[...document.querySelectorAll('${row} td:nth-child(6), ${row} .tries')].some((el) => el.getClientRects().length > 0 && el.innerText.includes('1'))`));
     await screenshot(`books-${size}`);
     await cdp.evalExpr(`document.querySelector('${row} td.tt').click()`);
     await waitFor(() => cdp.evalExpr("Boolean(document.querySelector('#dverd .entry'))"), { timeoutMs: 6000, label: `the finished ticket opening at ${size}` });
@@ -2516,9 +2517,19 @@ async function merged({ cdp, sizes, screenshot }) {
       const tip = await textOf("#tip");
       for (const part of ["now works in the app", "A round runs against the clock.", "Version step: minor", "Opus 5.6", "Pull request #12", "$4.30", "attempt 1"]) expectThat(`the wall's card to show ${part}`, tip.includes(part), tip);
       await screenshot(`wall-card-${size}`);
+      await cdp.evalExpr("document.getElementById('cols').dispatchEvent(new MouseEvent('mouseleave'))");
     }
     if (width <= 600) await cdp.evalExpr("document.getElementById('pwall').click()");
   }
+  const standard = (ignore) => mutateHome((file) => Object.assign(file, { ignore }), "../work/learn-japanese", "scripts/docs-standard.json");
+  await standard([]);
+  for (const [width, height, touch] of sizes) {
+    await cdp.setViewport(width, height, { touch });
+    await waitFor(async () => (await textOf("#banner")).includes('add "docs/ADR.md" to its "ignore" list'), { timeoutMs: 15000, label: `the request to allow the decision log at ${width}` });
+    await screenshot(`request-${width}x${height}`);
+  }
+  await standard(["docs/ADR.md"]);
+  await waitFor(async () => (await textOf("#banner")) === "", { timeoutMs: 15000, label: "the request gone once the log is allowed" });
 }
 
 merged.sizes = [

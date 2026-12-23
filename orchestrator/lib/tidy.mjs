@@ -1,10 +1,9 @@
 import { appendFileSync, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { logAt, quiet, ticketTextAt } from "../../sensors/lib/log.mjs";
+import { logAt, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { kept } from "./closing.mjs";
-import { quietGit } from "./gh.mjs";
 import { modelsOf, outputFile } from "./models.mjs";
-import { git, run, tail } from "./proc.mjs";
+import { git, quietGit, run, tail } from "./proc.mjs";
 import { alive } from "./state.mjs";
 
 const DAY = 86_400_000;
@@ -42,7 +41,8 @@ function mergedTickets(config, state) {
 }
 
 function mergedAt({ record, entry }) {
-  return Date.parse(record?.mergedAt ?? entry?.date ?? record?.updatedAt);
+  const recorded = record?.status === "merged" ? record.updatedAt : undefined;
+  return Date.parse(record?.mergedAt ?? recorded ?? entry?.date ?? record?.updatedAt);
 }
 
 function owner(name) {
@@ -59,7 +59,7 @@ function branches(config) {
 function stashes(config) {
   return lines(git(config.repo, "stash", "list", "--format=%gd%x09%H%x09%ct%x09%gs"))
     .map((line) => line.split("\t"))
-    .map(([ref, sha, at, subject]) => ({ ref, sha, at: Number(at) * 1000, name: subject, ticket: subject.match(/: orchestrator (\S+)$/)?.[1] }));
+    .map(([ref, sha, at, subject]) => ({ ref, sha, at: Number(at) * 1000, name: subject, ticket: subject.match(/^On [^:]+: orchestrator (\S+)$/)?.[1] }));
 }
 
 function checkoutItems(config, state, merged) {
@@ -102,7 +102,7 @@ function stashItems(config, merged) {
 }
 
 function remoteItems(config, merged) {
-  const heads = quiet(config.repo, "ls-remote", "--heads", "origin");
+  const heads = quietGit(config.repo, "ls-remote", "--heads", "origin");
   return lines(heads).flatMap((line) => {
     const [sha, ref] = line.split("\t");
     const name = ref.replace("refs/heads/", "");
@@ -138,13 +138,17 @@ function previewItems(config, state) {
     } catch {}
   }
   const tree = join(state.dir, "preview-tree");
-  const running = readJson(join(state.dir, "preview-running.json"));
-  if (existsSync(tree) && !(running && alive(running.pid))) {
+  const previewing = () => {
+    const running = readJson(join(state.dir, "preview-running.json"));
+    return Boolean(running) && alive(running.pid);
+  };
+  if (existsSync(tree) && !previewing()) {
     items.push({
       kind: "preview checkout",
       name: tree,
       bytes: measure(tree).bytes,
       remove() {
+        if (previewing()) return false;
         if (quietGit(config.repo, "worktree", "remove", "--force", tree) === undefined) rmSync(tree, { recursive: true, force: true });
         git(config.repo, "worktree", "prune");
       },

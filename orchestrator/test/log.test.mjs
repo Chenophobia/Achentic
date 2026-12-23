@@ -162,6 +162,21 @@ test("a branch checked out elsewhere blocks a pull request merge without ending 
   assert.equal(state.tickets["T-1"].status, "blocked");
 });
 
+test("what the owner writes under an entry survives the next ticket's close-out", () => {
+  const first = withEntries(undefined, [composeEntry({ id: "A-1", date: "2026-01-01" })]);
+  const next = withEntries(`${first}\nThe owner's own paragraph.\n`, [composeEntry({ id: "A-2", date: "2026-01-02" })]);
+  assert.match(next, /## A-1: A-1[\s\S]*\nThe owner's own paragraph\.\n/);
+  assert.equal(withEntries(next, []), next);
+  assert.match(withEntries(first.replace("\n\nA-1\n", "\n\nA-1\nTyped right under it.\n"), []), /\nTyped right under it\.\n/);
+});
+
+test("a project whose standard rejects the log is told so by status, with what to change", () => {
+  const { root, repo } = project({ "scripts/docs-standard.json": JSON.stringify({ pages: [{ match: "README.md" }], ignore: [] }) });
+  const env = { ...process.env, ACHENTIC_HOME: join(root, "home"), ACHENTIC_TIDY_DOCKER: "off" };
+  const said = execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "status", "--repo", repo], { env, encoding: "utf8" });
+  assert.match(said, /^needs you: .*add "docs\/ADR\.md" to its "ignore" list$/m);
+});
+
 function branch(repo, name) {
   git(repo, "switch", "-q", "-c", name, "main");
   commit(repo, { [`${name.replaceAll("/", "-")}.txt`]: name }, name);
@@ -239,6 +254,32 @@ test("a stash a person makes while the tidy step runs is not the one it drops", 
   chmodSync(dockerBin, 0o755);
   await tidy({ ...config, tidyDocker: true, dockerBin }, state);
   assert.deepEqual(git(repo, "stash", "list", "--format=%gs").split("\n"), ["On main: made meanwhile", "On main: my own work", "On main: orchestrator T-2"]);
+});
+
+test("a person's stash that only ends like the orchestrator's is kept", async () => {
+  const { config, repo, state } = mixed();
+  stash(repo, "wip: orchestrator T-1");
+  await tidy(config, state);
+  assert.ok(git(repo, "stash", "list", "--format=%gs").split("\n").includes("On main: wip: orchestrator T-1"));
+});
+
+test("a preview that starts while the tidy step runs keeps its checkout", async () => {
+  const { config, repo, state, root } = mixed();
+  const tree = join(state.dir, "preview-tree");
+  git(repo, "worktree", "add", "-q", "--detach", tree, "main");
+  const dockerBin = join(root, "docker");
+  writeFileSync(dockerBin, `#!/bin/sh\necho '{"pid": ${process.pid}}' > "${join(state.dir, "preview-running.json")}"\n`);
+  chmodSync(dockerBin, 0o755);
+  await tidy({ ...config, tidyDocker: true, dockerBin }, state);
+  assert.ok(existsSync(tree));
+});
+
+test("a merge time the record holds is not cut down to the day in the log", async () => {
+  const { config, state } = project({ "docs/ADR.md": withEntries(undefined, [composeEntry({ id: "T-1", date: "2026-01-02" })]) });
+  state.setTicket("T-1", { status: "merged" });
+  const at = state.tickets["T-1"].updatedAt;
+  await tidy(config, state);
+  assert.equal(state.tickets["T-1"].mergedAt, at);
 });
 
 test("saved outputs stay for the days the setting names", async () => {

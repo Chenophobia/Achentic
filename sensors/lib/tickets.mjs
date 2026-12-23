@@ -5,8 +5,8 @@ import { readLog, verdictPaths, workDir } from "./log.mjs";
 
 export { verdictPaths, workDir };
 
-export function today() {
-  return new Date().toLocaleDateString("sv-SE");
+export function today(at = Date.now()) {
+  return new Date(at).toLocaleDateString("sv-SE");
 }
 
 export function openMemory(dir, name, initial) {

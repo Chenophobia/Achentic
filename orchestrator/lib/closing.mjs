@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { LOG, judgedRef, logAt, parseLog, show, unionLog, verdictPaths, withEntries, withoutEntry, workDir } from "../../sensors/lib/log.mjs";
-import { previewPath, ticketNumber, titleOf } from "../../sensors/lib/tickets.mjs";
+import { LOG, VERDICT_FILE, judgedRef, logAt, parseLog, show, unionLog, verdictPaths, withEntries, withoutEntry, workDir } from "../../sensors/lib/log.mjs";
+import { previewPath, ticketNumber, titleOf, today } from "../../sensors/lib/tickets.mjs";
 import { rejectsLog } from "./docs.mjs";
 import { git } from "./proc.mjs";
 import { writeShared } from "./shareable.mjs";
@@ -14,7 +14,6 @@ const REVIEWED = {
 };
 
 const read = (file) => (existsSync(file) ? readFileSync(file, "utf8") : undefined);
-const dayOf = (at = new Date()) => new Date(at).toLocaleDateString("sv-SE");
 const workPaths = (id) => [workDir(id), `tickets/ready/${id}.md`, `docs/verdicts/verdict-${id}.md`];
 const loggedIn = (repo) => parseLog(read(join(repo, LOG))).entries;
 
@@ -70,8 +69,8 @@ export function closeOut(config, id, { date, pr } = {}) {
   if (rejectsLog(repo)) return;
   const logged = loggedIn(repo).find((entry) => entry.id === id);
   const { ticket, verdict } = onDisk(repo, id);
-  const entry = verdict === undefined && logged !== undefined ? logged : composeEntry({ id, ticket, verdict, date: dayOf() });
-  writeLog(config, [{ ...entry, date: date ?? logged?.date ?? dayOf(), pr: pr ?? logged?.pr }]);
+  const entry = verdict === undefined && logged !== undefined ? logged : composeEntry({ id, ticket, verdict, date: today() });
+  writeLog(config, [{ ...entry, date: date ?? logged?.date ?? today(), pr: pr ?? logged?.pr }]);
   removeWork(repo, loggedIn(repo).map((one) => one.id));
   commitStaged(repo, `${id}: decision log entry, the work files leave the branch`);
 }
@@ -117,7 +116,7 @@ export function carried(repo, from, sha) {
     .filter((id) => !before.has(id) && verdictPaths(id).every((path) => show(repo, from, path) === undefined));
   const judged = git(repo, "diff", "--name-only", "--diff-filter=A", `${from}...${sha}`, "--", "docs/work")
     .split("\n")
-    .flatMap((path) => path.match(/^docs\/work\/([^/]+)\/4-test\/verdict\.md$/)?.[1] ?? []);
+    .flatMap((path) => path.match(VERDICT_FILE)?.[1] ?? []);
   return [...new Set([...logged, ...judged])].sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
 }
 
@@ -154,7 +153,7 @@ export function bringOver(config, ids, tickets = {}) {
   const entries = found
     .filter((one) => !logged.has(one.id))
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || (ticketNumber(b.id) ?? 0) - (ticketNumber(a.id) ?? 0))
-    .map((one) => composeEntry({ ...one, date: dayOf(one.at) }));
+    .map((one) => composeEntry({ ...one, date: today(one.at) }));
   if (entries.length > 0) writeLog(config, entries);
   removeWork(repo, ids);
   commitStaged(repo, "Decision log: merged tickets get their entry and their work files leave the main branch");

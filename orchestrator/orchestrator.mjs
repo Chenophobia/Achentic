@@ -8,6 +8,7 @@ import { billedOn, outputFile } from "./lib/models.mjs";
 import { held, inboxAdditions, inboxIdeas, queue, runAll, runOnce, tidyUp } from "./lib/pipeline.mjs";
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
 import { minFreeGb } from "./lib/disk.mjs";
+import { ALLOW_LOG, rejectsLog } from "./lib/docs.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
 import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
@@ -105,6 +106,7 @@ function status(config, state) {
   console.log(`started today: ${state.startedToday()} of ${config.dailyCap}`);
   console.log(`ready: ${queue(config, state).join(", ") || "none"}`);
   console.log(`at a time: ${config.parallel}`);
+  if (rejectsLog(config.repo)) console.log(`needs you: ${ALLOW_LOG}`);
   for (const line of lastRuns(state.dir)) console.log(line);
   for (const line of tidyReport(config, state)) console.log(line);
   for (const idea of inboxIdeas(config, state)) console.log(`${idea.id}: idea — ${idea.title}`);

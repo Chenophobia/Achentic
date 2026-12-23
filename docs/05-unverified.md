@@ -1070,10 +1070,18 @@ Run: `sh scripts/gates.sh`: 565 tests green. `node tools/verify/drive.mjs all` t
 nothing to remove (the clone had already been cleared and no merge was a week old); with 0.0001 days
 of keeping and `agent/<id>` re-created for the 50 merged tickets, 100 branches and 330 saved outputs
 (9.2 MB) went, 100 lines reached the restore list, and a second dry run listed nothing. Tracked files:
-634 on `master`, 294 here.
+634 on `master`, 295 here.
 
 Not proved: nothing ran against real GitHub (`gh` is made up in the tests), so neither the bring-over
 pull request nor the second push that adds the pull request's number was seen to auto-merge. Docker
 was made up too. The other project was not tried, not even a copy. No real reviewer wrote a
 `DECIDED:` line. This ticket is merged by the orchestrator that does not have it, so its own work
 files leave the main branch at a later run.
+
+After the first review: `sh scripts/gates.sh`: 572 tests green; all 53 flows passed. A project whose
+documentation standard rejects `docs/ADR.md` (`learn-japanese-anki`, and every project from
+`template/`) keeps its ticket files and gets no log until the owner adds the file to the `ignore`
+list in `scripts/docs-standard.json`. The note above did not say so. The reviewer saw 28 tickets come
+over on a copy of the other project once the line was there. Not proved: no project was run with the
+line added by the owner, and a preview that starts between its checkout and recording itself could
+still lose the checkout to the tidy step.

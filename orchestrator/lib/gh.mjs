@@ -1,18 +1,8 @@
 import { mergeKeepingLog } from "./closing.mjs";
-import { git, run, tail } from "./proc.mjs";
+import { git, quietGit, run, tail } from "./proc.mjs";
 import { shareable } from "./shareable.mjs";
 
 const GH_TIMEOUT_MS = 60_000;
-
-export const VERDICT_FILE = /^docs\/work\/([^/]+)\/4-test\/verdict\.md$/;
-
-export function quietGit(repo, ...args) {
-  try {
-    return git(repo, ...args);
-  } catch {
-    return undefined;
-  }
-}
 
 export async function gh(config, args) {
   const outcome = await run(config.ghBin ?? "gh", args.map((arg) => shareable(config, arg)), { cwd: config.repo, timeoutMs: GH_TIMEOUT_MS });

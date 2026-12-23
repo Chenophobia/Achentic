@@ -1,10 +1,10 @@
 import { checkLine, runLine } from "./check.mjs";
 import { closeOut, kept, mergeKeepingLog } from "./closing.mjs";
 import { prepare } from "./decisions.mjs";
-import { defaultBranchOf, gh, levelBase, quietGit } from "./gh.mjs";
-import { finding, git, tail } from "./proc.mjs";
+import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
+import { finding, git, quietGit, tail } from "./proc.mjs";
 import { judgedRef, ticketTextAt } from "../../sensors/lib/log.mjs";
-import { titleOf, workDir } from "../../sensors/lib/tickets.mjs";
+import { titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
 function hasBranch(repo, branch) {
   return Boolean(branch) && git(repo, "branch", "--list", branch) !== "";
@@ -183,8 +183,9 @@ async function settleMerged(config, state, id, entry, pull) {
   }
   const mergedBy = pull.mergedBy?.login ?? pull.mergedBy ?? "GitHub";
   const ticket = ticketTextAt(config.repo, entry.branch, id);
-  closeOut(config, id, { pr: entry.pr?.number });
-  state.setTicket(id, { ...entry, status: "merged", mergedBy, ...kept(ticket) });
+  const at = pull.mergedAt ?? new Date().toISOString();
+  closeOut(config, id, { date: today(at), pr: entry.pr?.number });
+  state.setTicket(id, { ...entry, status: "merged", mergedBy, ...kept(ticket, at) });
   state.log(`ship: ${id}: merged by ${mergedBy} via pull request #${entry.pr.number}`);
   return true;
 }
@@ -194,7 +195,7 @@ async function reconcile(config, state, id, safe) {
   const number = entry.pr?.number;
   let pull;
   try {
-    pull = JSON.parse(await gh(config, ["pr", "view", String(number), "--json", "number,state,url,mergeable,mergeStateStatus,statusCheckRollup,mergedBy"]));
+    pull = JSON.parse(await gh(config, ["pr", "view", String(number), "--json", "number,state,url,mergeable,mergeStateStatus,statusCheckRollup,mergedBy,mergedAt"]));
   } catch (error) {
     state.log(`ship: could not look at pull request #${number} for ${id}: ${tail(String(error.message ?? error), 3)}`);
     return { down: true, stop: false };

@@ -170,6 +170,7 @@ if (args[0] === "api") {
       mergeStateStatus: pull.mergeStateStatus ?? "CLEAN",
       statusCheckRollup: pull.statusCheckRollup ?? [],
       mergedBy: pull.mergedBy,
+      mergedAt: pull.mergedAt,
     }));
   } else if (args[0] === "pr" && args[1] === "merge") {
     const number = Number(args[2]);

@@ -31,6 +31,8 @@
 ## Files
 `sensors/lib/{log,tickets}.mjs`; `orchestrator/lib/{closing,tidy,decisions,ship,publish,review,pipeline,alerts,agents,gh,docs,disk}.mjs`; `orchestrator.mjs`; `mission-control/{lib/data.mjs,server.mjs,public/index.html}`; demo home, flows, tests; guides; `docs/ADR.md`.
 
+## After the first review
+- A standard that rejects the log: ask the owner (status, banner). Not chosen: editing that gate, or a second log path.
 ## Risks
 - A PR-mode ticket pushes twice (the PR number is known only after opening), so its checks start twice.
 - Deleting refs is the dangerous part: only exact orchestrator names of merged ids, each written to `restore.tsv` first.

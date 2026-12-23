@@ -1,9 +1,9 @@
-import { LOG, parseLog } from "../../sensors/lib/log.mjs";
+import { LOG, VERDICT_FILE, parseLog } from "../../sensors/lib/log.mjs";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { VERDICT_FILE, defaultBranchOf, gh, ghFileAt, quietGit } from "./gh.mjs";
-import { repoTitle, run } from "./proc.mjs";
+import { defaultBranchOf, gh, ghFileAt } from "./gh.mjs";
+import { quietGit, repoTitle, run } from "./proc.mjs";
 import { ticketNumber } from "../../sensors/lib/tickets.mjs";
 import {
   biggestLevel,
