@@ -143,11 +143,11 @@ export function bringOver(config, ids, tickets = {}) {
     const pr = tickets[id]?.pr?.number ?? (Number(subject.match(/\(#(\d+)\)$/)?.[1]) || undefined);
     return { id, at, pr, ...onDisk(repo, id) };
   });
-  const entries = found
+  const added = found
     .filter((one) => !logged.has(one.id))
-    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || (ticketNumber(b.id) ?? 0) - (ticketNumber(a.id) ?? 0))
-    .map((one) => composeEntry({ ...one, date: today(one.at) }));
-  if (entries.length > 0) writeLog(config, entries);
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || (ticketNumber(b.id) ?? 0) - (ticketNumber(a.id) ?? 0));
+  const later = readLog(repo).filter((entry) => Date.parse(tickets[entry.id]?.mergedAt) > Date.parse(added[0]?.at));
+  if (added.length > 0) writeLog(config, [...later, ...added.map((one) => composeEntry({ ...one, date: today(one.at) }))]);
   removeWork(repo, ids);
   commitStaged(repo, "Decision log: merged tickets get their entry and their work files leave the main branch");
   return found.map((one) => ({ id: one.id, pr: one.pr, ...kept(one.ticket, one.at) }));

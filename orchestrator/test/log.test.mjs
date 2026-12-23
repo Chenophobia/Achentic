@@ -4,9 +4,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSy
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parseLog, withEntries } from "../../sensors/lib/log.mjs";
-import { nextId } from "../../sensors/lib/tickets.mjs";
-import { closeOut, composeEntry } from "../lib/closing.mjs";
+import { parseLog, unionLog, withEntries } from "../../sensors/lib/log.mjs";
+import { nextId, today } from "../../sensors/lib/tickets.mjs";
+import { bringOver, closeOut, composeEntry } from "../lib/closing.mjs";
 import { applyDecisions, request, shipOrMerge } from "../lib/decisions.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
@@ -108,6 +108,31 @@ test("a project whose documentation standard would reject the log keeps its file
   closeOut(config, "T-1");
   assert.equal(existsSync(join(repo, "docs/work/T-1")), false);
   assert.ok(existsSync(join(repo, "docs/ADR.md")));
+});
+
+const ids = (text) => parseLog(text).entries.map((entry) => entry.id);
+const logOf = (...entries) => withEntries(undefined, entries.map(([id, date = "2026-03-03"]) => composeEntry({ id, date })));
+
+test("joining two logs puts only the newer side's own entries on top, and a shared entry keeps its newer day", () => {
+  const joined = unionLog(logOf(["A-3"], ["A-0", "2026-03-04"]), logOf(["A-2"], ["A-1"], ["A-0"]));
+  assert.deepEqual(ids(joined), ["A-0", "A-3", "A-2", "A-1"]);
+  assert.deepEqual(ids(unionLog(logOf(["A-3"], ["A-0"]), logOf(["A-2"], ["A-0"]))), ["A-3", "A-2", "A-0"]);
+});
+
+test("tickets brought over go below a logged ticket that merged after them", () => {
+  const { repo, config } = project({ ...LEFTOVERS, "docs/ADR.md": logOf(["T-9", today()]) });
+  bringOver(config, ["T-1"], { "T-9": { status: "merged", mergedAt: new Date(Date.now() + 60_000).toISOString() } });
+  assert.deepEqual(ids(readFileSync(join(repo, "docs/ADR.md"), "utf8")), ["T-9", "T-1"]);
+});
+
+test("tickets open side by side and merged on this machine land newest first", async () => {
+  const { repo, config, state } = project({ "docs/ADR.md": logOf(["A-0", today()]) });
+  for (const id of ["A-1", "A-2", "A-3"]) {
+    branch(repo, `agent/${id}`);
+    state.setTicket(id, { status: "review", branch: `agent/${id}`, verdict: "PASS" });
+  }
+  for (const id of ["A-1", "A-3", "A-2"]) await shipOrMerge(config, state, id);
+  assert.deepEqual(ids(readFileSync(join(repo, "docs/ADR.md"), "utf8")), ["A-2", "A-3", "A-1", "A-0"]);
 });
 
 test("merging a ticket that failed after an earlier pass is logged as merged by hand", async () => {

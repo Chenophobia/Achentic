@@ -14,12 +14,13 @@
 
 ## Chosen
 - `sensors/lib/log.mjs`: the entry's data shape (id, title, date, short name, version, pr, sentence, decided), parse, format, order, and "where were the work files" (`judgedRef`, from git history, no new state).
-- `orchestrator/lib/closing.mjs`: `closeOut` (write entry, remove work files; idempotent), `reopen` (undo it for a builder), a merge that resolves a conflict in the log alone, the tickets a range carries, and the one-time bring-over (idempotent: it acts only while merged tickets still have work files).
+- `orchestrator/lib/closing.mjs`: `closeOut` (write entry, remove work files; idempotent), `reopen` (undo it for a builder), a merge that resolves conflicts in the log and in merged tickets' removed work files, the tickets a range carries, and the one-time bring-over (idempotent: it acts only while merged tickets still have work files).
 - `orchestrator/lib/tidy.mjs`: one list of what may go, built from tickets recorded as merged; dry run prints it, a real run writes the restore list first.
 - "What was decided": the reviewer adds up to three `DECIDED:` lines to its verdict; without them the entry says how the review went.
 - Record keeps preview path, version and merge day. Run records get `models` filled in before outputs are removed.
 - Mission control: merged tickets come from the log; the pop-up shows entry, runs and PR instead of the phase story.
 - A documentation standard that rejects the log: ask the owner (status, banner). Not chosen: editing that gate, or a second log path.
+- Order within a day: joining two logs adds only the newer side's own entries on top; a shared entry stays where it is.
 - Short name for the alerts: in the log entry, which travels with the merge commit. Not the ticket record: the watcher reads GitHub and can run before the record is written.
 
 ## Removed or simplified
@@ -30,7 +31,7 @@
 - `settleMerged` no longer deletes the GitHub branch itself; tidy is the one place that does, and records it.
 
 ## Files
-`sensors/lib/{log,tickets}.mjs`; `orchestrator/lib/{closing,tidy,decisions,ship,publish,review,pipeline,alerts,agents,gh,docs,disk,proc}.mjs`; `orchestrator.mjs`; `mission-control/{lib/data.mjs,server.mjs,public/index.html}`; demo home, flows, tests; guides; `docs/ADR.md`.
+`sensors/lib/{log,tickets}.mjs`; `orchestrator/lib/{closing,tidy,decisions,ship,publish,review,pipeline,alerts,agents,gh,docs,disk,proc,state}.mjs`; `orchestrator.mjs`; `mission-control/{lib/data.mjs,server.mjs,public/index.html}`; `scripts/preview.mjs`; demo home, flows, tests; guides; `docs/ADR.md`.
 
 ## Risks
 - A PR-mode ticket pushes twice (the PR number is known only after opening), so its checks start twice.

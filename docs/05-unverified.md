@@ -1090,3 +1090,9 @@ After the second review: the log entry now keeps the ticket's `Short name:`, whi
 had lost. `master`'s alert watcher and this branch's, fed the same 50 merged tickets through the
 made-up GitHub, posted identical titles and sentences. 574 tests green, 53 flows passed. Not proved:
 no card reached Discord.
+
+After the fourth review: the log was not newest first with tickets open side by side, because joining
+two logs lifted the shared entries too. Three tests (pull requests, local merges, the join) and one for
+the bring-over failed first and pass now. 578 tests green, 53 flows passed. Not proved: two tickets
+that merge on a later day than their pull requests were prepared are dated and placed right on the
+machine at once, but on GitHub only with the next ticket's pull request.

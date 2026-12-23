@@ -72,7 +72,11 @@ export function withoutEntry(text, id) {
 }
 
 export function unionLog(newer, older) {
-  return withEntries(older, parseLog(newer).entries);
+  const { preamble, entries } = parseLog(older);
+  const incoming = parseLog(newer).entries;
+  const updated = new Map(incoming.map((entry) => [entry.id, entry]));
+  const known = new Set(entries.map((entry) => entry.id));
+  return formatLog(preamble, [...incoming.filter((entry) => !known.has(entry.id)), ...entries.map((entry) => updated.get(entry.id) ?? entry)]);
 }
 
 export function readLog(repo) {

@@ -7,6 +7,9 @@ import { fileURLToPath } from "node:url";
 import { applyDecisions, request, sendBack } from "../lib/decisions.mjs";
 import { runAll, runOnce } from "../lib/pipeline.mjs";
 import { review } from "../lib/review.mjs";
+import { composeEntry } from "../lib/closing.mjs";
+import { parseLog, withEntries } from "../../sensors/lib/log.mjs";
+import { today } from "../../sensors/lib/tickets.mjs";
 import { logLeftover, pollDelay, syncMerging } from "../lib/ship.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
@@ -247,6 +250,30 @@ test("a second ticket whose log entry collides with one GitHub merged first is b
   assert.match(log, new RegExp(`^## ${ID}: Thing$`, "m"));
   assert.doesNotMatch(log, /^(<<<<<<<|>>>>>>>)/m);
   assert.equal(git(repo, "status", "--porcelain"), "");
+});
+
+test("tickets with pull requests open side by side land newest first, in the order GitHub merged them", async () => {
+  const plan = ["a", "b", "c"].flatMap((name) => [{ write: { [`${name}.txt`]: name }, commit: true }, PASS]);
+  const setupResult = setup(plan, { tickets: { "002-other": "# Other\n", "003-third": "# Third\n" }, config: { merge: "pr" } });
+  const { repo, origin, config, state, setPr } = setupResult;
+  mkdirSync(join(repo, "docs"));
+  writeFileSync(join(repo, "docs/ADR.md"), withEntries(undefined, [composeEntry({ id: "000-old", date: today() })]));
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "a ticket already in the log");
+  git(repo, "push", "-q", "origin", "main");
+  for (let round = 0; round < 3; round += 1) await runOnce(config, state);
+  const merge = async (id, stillOpen) => {
+    squashMergeOnGitHub(setupResult, `agent/${id}`);
+    for (const other of stillOpen) setPr(state.tickets[other].pr.number, { mergeStateStatus: "DIRTY", mergeable: "CONFLICTING" });
+    await runOnce(config, state);
+    await runOnce(config, state);
+  };
+  await merge(ID, ["002-other", "003-third"]);
+  await merge("003-third", ["002-other"]);
+  await merge("002-other", []);
+  const order = (where) => parseLog(git(where, "show", "main:docs/ADR.md")).entries.map((entry) => entry.id);
+  assert.deepEqual(order(origin), ["002-other", "003-third", ID, "000-old"]);
+  assert.deepEqual(order(repo), ["002-other", "003-third", ID, "000-old"]);
 });
 
 test("a note added to a ticket on this machine only does not stop the base being levelled after its merge", async () => {
