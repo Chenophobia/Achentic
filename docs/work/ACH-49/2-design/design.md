@@ -17,16 +17,23 @@
 - Daily limit: the environment, else `~/.achentic/env`.
 - Scrubbing adds: router names, percent-encoded text (decoded, then judged by the same rules), bare names of tailnet hosts and hyphenated or numbered `.local` hosts seen anywhere, `ACHENTIC_PRIVATE_NAMES`, and short or numeric values of secret-named settings as whole words.
 
+## Found by the verifier, and the shape chosen
+- Rules ran one after another, so blanking `discord.com` from the settings left a second webhook on that host unrecognised.
+- Patterns first, values second: rejected, it mirrors the leak (a password holding an e-mail keeps its end).
+- Chosen: every rule marks spans on the same text and the union is cut once; a second pass catches what the cut exposes (a home path behind a host). Spans inside a public repository's address are kept.
+
 ## Files
-orchestrator/helpers.mjs, orchestrator/lib/{helpers,helper-message,state,alerts,proc,agents}.mjs,
+orchestrator/helpers.mjs, orchestrator/lib/{helpers,helper-message,shareable,state,alerts,proc,agents}.mjs,
 mission-control/{server.mjs,lib/{recent,data}.mjs}, tests, helpers/, setup/{SETUP.md,doctor.sh}, READMEs, docs/05-unverified.md.
 
 ## Removed or simplified
 - The two copies of `gh pr list --state merged` in alerts.mjs are one `mergedPulls`.
 - `hold()` loses its catch for half-made locks, and the lock test loses a job nothing sends.
 - `run()`, `openState()`, `tickets()` and the alerts' plain sentence are reused.
+- `around()`, the second `escaped()` and the never-set `helpersDir` option in mission control are gone.
 
 ## Risks
+- A private name listed as `home` stops the path rule from matching behind another machine's name.
 - A process still running the old lock code during an update could have its half-made lock taken.
 - From reading the code, not seen: two processes clearing a lone `errand` note at once can strip the note from the winner's new lock. Mission control would show a run until that errand ends. Nobody gets the lock twice.
 - A project added later never wakes the Owner's Eye for tickets it already had when first seen, even new ones.

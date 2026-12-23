@@ -4,11 +4,13 @@
 - `orchestrator/helpers.mjs` (list, ask, sync, wake), `lib/helpers.mjs` (files, key, money, session), `lib/helper-message.mjs` (facts, scrubbing). `lib/alerts.mjs` starts the helpers as a detached process, so alerts never wait.
 - Mission control: `/api/recent`, `/api/helpers`, `/api/helpers/<name>`, POST ask; the page is unchanged. The key file is on the builder's list of secrets.
 - After the first review: the lock is taken in one step that carries the process number (`lib/state.mjs`, `errand` kept), tested with separate processes. The daily limit is read from `~/.achentic/env`, a new project's old tickets wake nobody, more private strings are removed (exceptions named in `helpers/README.md`), and a `null` body gets a plain answer.
+- After the verifier: a webhook's token was sent when the settings held a webhook on the same host, because rules ran one after another. Each rule now reads the same text and the union is cut, then once more. A Slack address without `https://` is now removed, a capitalised file name can be asked by, and a model line without an id is refused.
 - Saved answers hide only the key; what is sent also hides settings values, so a model name set in `~/.achentic/env` is sent as `[removed]`.
 ## Removed or simplified
-The two `gh pr list --state merged` calls are one `mergedPulls`. `hold()` lost its catch for half-made locks. `run()`, `openState()` and `tickets()` are reused.
-## How it was proved (last try, stand-in for `ant`)
-- `sh scripts/gates.sh`: 580 pass, `gates: ok`. Requested project check: `drive: 52 flow(s) passed`.
+Two `gh pr list` calls are one `mergedPulls`; `around()`, a second `escaped()`, an unused `helpersDir` option and `hold()`'s catch for half-made locks are gone.
+## How it was proved (stand-in for `ant`)
+- `sh scripts/gates.sh`: 582 pass, `gates: ok`. Project check, requested after the fix: `drive: 52 flow(s) passed`.
+- The leak, reproduced with the real `ask`: before, `https://[removed]/api/webhooks/5/ZZZZtoken`; after, `[removed]`. The new tests failed before the fix.
 - 160 `ask` processes, two, three and six at once: 0 overlaps, 0 failures, `spend.json` equal to the answers. $0.60 left, $0.30 a run, ten at once: the day ended at $3.00 in 5 terminal rounds and 3 POST rounds.
 - Real commands: limit `0` only in the env file refused `ask` with no `ant` call; a `null` body answered `400 Ask a question.`
 - Steps 8, 11, 12, 13, 16 fail with their line disabled, and the lock tests fail 6 of 6 on the old lock: [proof.txt](proof.txt).

@@ -47,7 +47,8 @@ Sent to Anthropic: the helper's file, and one message with the briefing, the que
 
 Taken out first and replaced by `[removed]`, also when written percent-encoded (`%2F`):
 
-- home folder paths, e-mail addresses and webhooks
+- home folder paths and e-mail addresses
+- webhooks: any `http` address with `hook` in it, and without the `http` a `…/api/webhooks/…` or `hooks.<domain>/…` address
 - addresses and names in the home network or the tailnet, and the usual router names such as `fritz.box`
 - this machine's name, and the bare name of another machine that also appears somewhere as `<machine>.<tailnet>.ts.net`, or as `<machine>.local` with a hyphen or a digit in it; both from four characters up
 - every name you list in `~/.achentic/env`, as `ACHENTIC_PRIVATE_NAMES="studio,nas"`
