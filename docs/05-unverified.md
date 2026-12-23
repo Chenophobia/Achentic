@@ -1065,7 +1065,7 @@ write are made up in the tests.
 
 ## ACH-49: helpers paid from API credit (2026-12-23)
 
-Run, all against a stand-in for `ant`: `sh scripts/gates.sh` (584 tests pass). With webhooks on the
+Run, all against a stand-in for `ant`: `sh scripts/gates.sh` (585 tests pass). With webhooks on the
 same hosts in the settings file, a real `ask` sent none of the tokens put into a ticket's finding. 160 `ask` commands in
 separate processes, started two, three and six at a time: none overlapped, none failed, and
 `spend.json` matched the saved answers. With $0.60 left and runs of $0.30, ten asks at once stopped at

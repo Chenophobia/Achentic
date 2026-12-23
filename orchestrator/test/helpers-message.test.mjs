@@ -129,6 +129,7 @@ test("an address, a home path and a name stay out however a program prints them"
     ["kimcorp", "connect to host gitlab.kimcorp.example port 22"],
     ["kimorg", "\x27kimorg/ledger-private\x27 not found"],
     ["ledger-private", "\x27kimorg/ledger-private\x27 not found"],
+    ["gonetoken99", "token GONEtoken99 of a project whose checkout is gone"],
   ];
   const { world } = blockedWorld(lines.map(([, line], index) => `${index} ${line}`).join("\n"), {
     settings: {
@@ -136,6 +137,7 @@ test("an address, a home path and a name stay out however a program prints them"
       "monitoring.json": { errors: { org: "acme" } },
     },
   });
+  put(join(world.home, "gone/live.json"), JSON.stringify({ url: "https://gone.shop.example/hit/GONEtoken99" }));
   put(join(world.home, "env"), `ACHENTIC_MC_PUBLIC_URL=https://studio.${"tail1a2b3"}.ts.net:8443\nACHENTIC_NOTIFY_SEEN=/Volumes/Big\\ Disk/achentic/seen.json\n`);
   const message = await compose(world.config, { asker: "The owner asks you.", question: "Why?", about: findTicket(world.home, "notes:N-1") });
   const sent = message.split("### Its latest finding")[1].split("### Its history")[0].split("\n").filter((line) => /^\d+ /.test(line));
