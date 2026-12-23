@@ -9,7 +9,7 @@ import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
 import { git, quietGit as quiet, tail } from "./proc.mjs";
 import { appendNote, writeShared } from "./shareable.mjs";
-import { closeMerging, findOwnPull, shipTicket } from "./ship.mjs";
+import { closeMerging, findOwnPull, hasBranch, isFree, logOnce, shipTicket, updating } from "./ship.mjs";
 
 export const ACTIONS = ["merge", "retry", "reject"];
 const NOTE_LIMIT = 4000;
@@ -36,10 +36,6 @@ export function pending(dir) {
       return [];
     }
   });
-}
-
-function hasBranch(repo, branch) {
-  return Boolean(branch) && git(repo, "branch", "--list", branch) !== "";
 }
 
 function setAside(config, id, branch) {
@@ -184,6 +180,7 @@ export async function applyDecisions(config, state) {
     return 0;
   }
   for (const decision of list) {
+    if (updating.has(decision.id)) continue;
     rmSync(join(folder(state.dir), `${decision.id}.json`), { force: true });
     const known = state.tickets[decision.id] !== undefined || existsSync(join(config.repo, "tickets/ready", `${decision.id}.md`));
     const result = known ? await APPLY[decision.action](config, state, decision.id, decision) : { ok: false, text: "no such ticket" };
@@ -263,7 +260,6 @@ export async function bringOverFirst(config, state) {
 export async function settleBringOver(config, state) {
   const open = state.getBringOver();
   if (open === undefined) return;
-  if (git(config.repo, "status", "--porcelain") !== "" || git(config.repo, "branch", "--show-current") !== config.base) return;
   try {
     const pull = JSON.parse(await gh(config, ["pr", "view", String(open.number), "--json", "state,mergeable,statusCheckRollup"]));
     const defaultBranch = defaultBranchOf(config);
@@ -273,8 +269,9 @@ export async function settleBringOver(config, state) {
       return state.setBringOver(undefined);
     }
     const stuck = pull.state === "CLOSED" ? "was closed without merging" : (pull.statusCheckRollup ?? []).some((check) => check.conclusion === "FAILURE") ? "fails its checks" : undefined;
-    if (stuck) state.log(`decision log: pull request #${open.number} ${stuck}, so merged tickets still have their files on ${config.base}`);
-    if (pull.state !== "MERGED" || defaultBranch === undefined) return;
+    if (stuck && stuck !== open.stuck) state.log(`decision log: pull request #${open.number} ${stuck}, so merged tickets still have their files on ${config.base}`);
+    if (stuck !== open.stuck) state.setBringOver({ ...open, stuck });
+    if (pull.state !== "MERGED" || defaultBranch === undefined || !isFree(config)) return;
     const since = quiet(config.repo, "merge-base", `origin/${defaultBranch}`, config.base);
     git(config.repo, "fetch", "-q", "origin", defaultBranch);
     if (levelBase(config, defaultBranch, since).sha === undefined) return;
@@ -282,6 +279,6 @@ export async function settleBringOver(config, state) {
     dropBranch(config.repo);
     state.setBringOver(undefined);
   } catch (error) {
-    state.log(`decision log: could not look at pull request #${open.number}: ${tail(String(error.message ?? error), 3)}`);
+    logOnce(state, `decision log: could not look at pull request #${open.number}: ${tail(String(error.message ?? error), 3)}`);
   }
 }

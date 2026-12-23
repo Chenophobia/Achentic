@@ -115,6 +115,7 @@ a{color:var(--gold2)}
 .tl .ti{margin-top:5px;height:34px;font-size:13px;line-height:17px;color:#ddd5c5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tl .pj{font-size:11px;color:var(--dim);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tl .m{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:5px;height:16px}
+.tl .m:has(.stuck){height:auto}.tl .tm.stuck{white-space:normal}
 .tl .tm{font-size:11px;color:var(--mute);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .crew{display:inline-flex;align-items:center;gap:2px;flex:none}
 .crew i{font-style:normal;font-size:11px;color:var(--mute);margin-left:2px}
@@ -799,14 +800,15 @@ function metaOf(t) {
   if (G.narrow && cost) return cost;
   return [time, cost].filter(Boolean).join(' · ');
 }
-const prLine = (pr) => (pr ? `Pull request <a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">#${esc(pr.number)}</a> · waiting for GitHub's checks` : "Waiting for GitHub's checks");
+const waitsOn = (stuck) => (stuck ? `${esc(stuck.text)} · since ${esc(clock(stuck.since))}` : "waiting for GitHub's checks");
+const prLine = (pr, stuck) => (pr ? `Pull request <a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">#${esc(pr.number)}</a> · ${waitsOn(stuck)}` : "Waiting for GitHub's checks");
 function cardItem(t, dimKeys) {
   const k = kind(t), key = keyOf(t), merging = t.status === 'merging';
   const tag = k === 'ready' ? '<span class="tg need">Needs you</span>' : k === 'blocked' ? '<span class="tg blk">Blocked</span>' : merging ? '<span class="tg wait">In pull request</span>' : '';
   let cls = `tl card k-${k}`;
   if (S.sel === key || S.hover === key) cls += ' sel';
   if (dimKeys && !dimKeys.has(key)) cls += ' dim';
-  const metaHtml = merging ? `<span class="tm">${prLine(t.pr)}</span>` : `<span class="tm num"></span>${crewMarks(t)}`;
+  const metaHtml = merging ? `<span class="tm${t.stuck ? ' stuck' : ''}">${prLine(t.pr, t.stuck)}</span>` : `<span class="tm num"></span>${crewMarks(t)}`;
   const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow && !merging ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}<div class="m">${merging ? metaHtml : G.narrow && tag ? tag : metaHtml}</div>${t.previewable ? previewLink(t.app, t.id, 'prev', 'Preview') : ''}`;
   return { k: key, cls, html, attrs: { role: 'button', tabindex: '0', 'data-key': key }, after: merging ? undefined : (node) => { const tm = node.querySelector('.tm'); if (tm) { const meta = metaOf(t); if (tm.textContent !== meta) tm.textContent = meta; } } };
 }
@@ -1097,7 +1099,7 @@ function story(t) {
   if (p.Design) out.push(section(1, '', arenaStory(p.Design.arena) + (p.Design.note ? longBlock('design', 'design.md', p.Design.note) : q(t.phase > 1 ? 'No design note was saved for this ticket (it was built before notes were required).' : 'The builder writes its design note here before it changes any code.'))));
   if (p.Build) out.push(section(2, runTotals(p.Build.runs), p.Build.runs.map(agentCard).join('') + longBlock('report', 'report.md', p.Build.note) + (p.Build.changed.length ? file('changed', `Files changed (${Math.max(0, p.Build.changed.length - 1)})`, p.Build.changed.join('\n'), false) : '') + (p.Build.runs.length === 0 && !p.Build.note ? q('Nothing built yet.') : '')));
   if (p.Test) out.push(section(3, runTotals(p.Test.runs), checks(p.Test.checklist) + file('gates', 'gates.txt', p.Test.gates, false) + file('check', 'check.txt', p.Test.check, false) + p.Test.runs.map(agentCard).join('') + longBlock('verdict', 'verdict.md', p.Test.verdict) + (!p.Test.gates && !p.Test.verdict && p.Test.runs.length === 0 ? q("Gates, the project's check and the second agent's verdict land here.") : '')));
-  if (p.Deploy) out.push(section(4, '', (p.Deploy.merged ? `<p>Merged ${esc(when(p.Deploy.merged.at))} as <span class="tag">${esc(p.Deploy.merged.commit)}</span> ${esc(p.Deploy.merged.subject)}</p>` : t.status === 'merging' ? `<p>${prLine(t.pr)}</p>` : p.Deploy.ready ? `<p>Waiting for your decision.</p>` : q('Not reached yet.')) + (p.Deploy.mergedBy ? q(`Merged by ${p.Deploy.mergedBy}.`) : '') + (t.prMerge ? q('This ticket gets its own pull request. GitHub merges it when its checks pass.') : t.publish ? q(`The orchestrator merges on this machine only. The end of a run pushes ${t.base ?? 'the base branch'} to ${t.publish} and opens the pull request. Pulling the running copy and restarting the app are still done by a person.`) : q('The orchestrator merges on this machine only. Pushing and restarting the app are done by you. GitHub Actions reruns the gates after the push.'))));
+  if (p.Deploy) out.push(section(4, '', (p.Deploy.merged ? `<p>Merged ${esc(when(p.Deploy.merged.at))} as <span class="tag">${esc(p.Deploy.merged.commit)}</span> ${esc(p.Deploy.merged.subject)}</p>` : t.status === 'merging' ? `<p>${prLine(t.pr, t.stuck)}</p>` : p.Deploy.ready ? `<p>Waiting for your decision.</p>` : q('Not reached yet.')) + (p.Deploy.mergedBy ? q(`Merged by ${p.Deploy.mergedBy}.`) : '') + (t.prMerge ? q('This ticket gets its own pull request. GitHub merges it when its checks pass.') : t.publish ? q(`The orchestrator merges on this machine only. The end of a run pushes ${t.base ?? 'the base branch'} to ${t.publish} and opens the pull request. Pulling the running copy and restarting the app are still done by a person.`) : q('The orchestrator merges on this machine only. Pushing and restarting the app are done by you. GitHub Actions reruns the gates after the push.'))));
   if (p.Maintain) out.push(section(5, '', p.Maintain.sensors.length ? `<ol class="tline">${p.Maintain.sensors.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : q(t.status === 'merged' ? 'No sensor has reported on this project since the merge.' : 'After the merge, the live check, the error tracker and the uptime check watch the running app.')));
   return out.join('');
 }
@@ -1122,7 +1124,7 @@ function renderDetail() {
   const t = d.ticket, call = Boolean(t.needsDecision), blocked = t.status === 'blocked', finished = t.status === 'merged' || t.status === 'done', merging = t.status === 'merging', preview = t.preview;
   setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(titleFor(d.app))}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
   const verdictText = t.phases?.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
-  setH($('#dverd'), t.log ? entryBlock(t) : merging ? `<div class="verdict">${prLine(t.pr)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : t.status === 'queued' ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`);
+  setH($('#dverd'), t.log ? entryBlock(t) : merging ? `<div class="verdict">${prLine(t.pr, t.stuck)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : t.status === 'queued' ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`);
   let action = '';
   if (blocked) action = `<button class="btn gold" data-act="retry">Try again</button>`;
   else if (finished && preview?.configured) action = previewLink(d.app, t.id, 'btn gold', preview.path ? 'Preview' : 'Preview (home page)');

@@ -301,6 +301,7 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
       heldUntil: status === "paused" ? heldUntilOf(entry, nowMs) : undefined,
       branch: entry?.branch,
       pr: entry?.pr,
+      stuck: status === "merging" ? entry.stuck : undefined,
       attempts: Math.max(0, ...mine.map((run) => run.attempt ?? 0)),
       cost: mine.reduce((total, run) => total + (run.costUsd ?? 0), 0),
       updatedAt: status === "merged" ? (entry?.mergedAt ?? said.at(-1)?.at ?? entry?.updatedAt ?? logged.get(id)?.date) : (said.at(-1)?.at ?? entry?.updatedAt),

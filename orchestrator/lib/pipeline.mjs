@@ -3,8 +3,8 @@ import { basename, join } from "node:path";
 import { NO_COMMIT_MESSAGE, build, judge, measured } from "./agents.mjs";
 import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { arena } from "./arena.mjs";
-import { CHECK_FAILURE_LABEL, checkLine, runLine } from "./check.mjs";
-import { closeOut, reopen } from "./closing.mjs";
+import { CHECK_FAILURE_LABEL, checkLine, runLine, setupLine } from "./check.mjs";
+import { changesResult, closeOut, mergeKeepingLog, reopen } from "./closing.mjs";
 import { applyDecisions, autoMerges, bringOverFirst, settleBringOver, shipOrMerge } from "./decisions.mjs";
 import { shortage } from "./disk.mjs";
 import { tidy } from "./tidy.mjs";
@@ -12,7 +12,7 @@ import { ALLOW_LOG, document, documented, rejectsLog } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
-import { dropCheckout, finding, git, pidsSnapshot, quietGit, reapByCwd, tail } from "./proc.mjs";
+import { changedFiles, contains, dropCheckout, finding, git, pidsSnapshot, quietGit, reapByCwd, tail } from "./proc.mjs";
 import { sweepScratch } from "./scratch.mjs";
 import { writeShared } from "./shareable.mjs";
 import { merging, pollDelay, syncMerging } from "./ship.mjs";
@@ -548,7 +548,7 @@ async function dropTree(config, state, local, id) {
 }
 
 async function prepare(local) {
-  const line = local.treeSetup ?? (existsSync(join(local.tree, "package-lock.json")) ? "npm ci" : "");
+  const line = setupLine(local);
   if (line === "") return ok();
   const outcome = await runLine(local, line);
   if (outcome.code === 0 && !outcome.timedOut) return ok();
@@ -565,27 +565,22 @@ async function buildInTree(local, state, job) {
   }
 }
 
-function behind(local) {
-  try {
-    git(local.tree, "merge-base", "--is-ancestor", local.base, "HEAD");
-    return false;
-  } catch {
-    return true;
-  }
-}
-
 async function catchUp(local, state, job, result) {
-  if (!behind(local)) return result;
+  if (contains(local.tree, local.base, "HEAD")) return result;
   const again = (finding) => work(local, state, job, { feedback: finding, session: result.session, attempts: result.attempts });
   const moved = `While you worked, other tickets were merged into ${local.base}.`;
+  const recheck = changesResult(local.tree, "HEAD", local.base);
   try {
-    git(local.tree, "merge", "-q", "--no-edit", local.base);
+    mergeKeepingLog(local.tree, ["-q", "--no-edit", local.base], "ours");
   } catch {
-    try {
-      git(local.tree, "merge", "--abort");
-    } catch {}
+    const files = changedFiles(local.tree, "--diff-filter=U");
+    quietGit(local.tree, "merge", "--abort");
     await notify(local, state, `${job.label}: conflicts with ${local.base}, sent back to the builder`);
-    return again(`${moved} Your branch now conflicts with it. Run git merge ${local.base} on this branch, resolve every conflict so that both your change and theirs keep working, and commit the merge. Do not rebase and do not discard their work.`);
+    return again(`${moved} Your branch now conflicts with it. Run git merge ${local.base} on this branch, resolve every conflict so that both your change and theirs keep working, and commit the merge. Do not rebase and do not discard their work. The files in conflict: ${files.join(", ")}.`);
+  }
+  if (!recheck) {
+    await notify(local, state, `${job.label}: brought up to date with ${local.base}, gates and check skipped, it brought only decision log, changelog, ticket or work files`);
+    return result;
   }
   await notify(local, state, `${job.label}: brought up to date with ${local.base}, checking again`);
   for (const recheck of [() => command(local, state, job, "Gates", local.gates), () => check(local, state, job)]) {
@@ -631,11 +626,16 @@ function ticker(nextDelayMs, task) {
   };
 }
 
+async function look(config, state) {
+  await settleBringOver(config, state);
+  return syncMerging(config, state);
+}
+
 function watchMerging(config, state, fillOnce) {
   return ticker(
     () => pollDelay(config, state),
     async () => {
-      await syncMerging(config, state);
+      await look(config, state);
       if (fillOnce) await fillOnce();
     },
   );
@@ -835,8 +835,7 @@ export async function runOnce(config, state) {
   }
   try {
     sweepScratch(config, (line) => state.log(line));
-    await settleBringOver(config, state);
-    const synced = await syncMerging(config, state);
+    const synced = await look(config, state);
     if (synced.stop) return "stopped";
     await drainInbox(config, state);
     await applyDecisions(config, state);

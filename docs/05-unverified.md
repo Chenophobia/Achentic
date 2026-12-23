@@ -1123,3 +1123,12 @@ After the eighth review, `/api/recent` listed old tickets as finished last. Two 
 Achentic tickets still show the time of a later commit, up to some hours after the merge, until `tidy` has run there.
 
 Not proved: the real `tidy` on the Achentic project, and the project check, which was not requested again.
+
+ACH-53, tickets built side by side. New pipeline tests in `ship.test.mjs` (two with a local changelog clash in `parallel.test.mjs`
+and `ship.test.mjs`) use the stand-in for GitHub and real git repositories. With each behaviour switched off in a copy (log join,
+changelog join, levelling the base, settling the log's pull request during a round, the gate skip in both directions, the
+no-check watch) its test failed. Mission control's `merging` flow passed at 1440, 1100 and 390 with a stuck pull request.
+
+Not proved: anything on GitHub itself: how late `mergeable` is recomputed after a push, that auto-merge survives the run's push,
+and that a real `gh pr view` lists no check for a pull request whose workflows did not start. Nothing ran on Linux, with a real
+builder, or on a project whose check needs files that exist only in the main checkout.

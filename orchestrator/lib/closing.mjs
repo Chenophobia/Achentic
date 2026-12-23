@@ -3,9 +3,101 @@ import { join } from "node:path";
 import { LOG, VERDICT_FILE, judgedRef, logAt, readLog, show, ticketPaths, unionLog, verdictPaths, withEntries, withoutEntry, workDir } from "../../sensors/lib/log.mjs";
 import { lineValue, oneSentence, previewPath, ticketNumber, titleOf, today } from "../../sensors/lib/tickets.mjs";
 import { rejectsLog } from "./docs.mjs";
-import { git, readText } from "./proc.mjs";
+import { changedFiles, git, quietGit, readText } from "./proc.mjs";
 import { writeShared } from "./shareable.mjs";
 import { versionLevelOf } from "./versions.mjs";
+
+const CHANGELOG = "CHANGELOG.md";
+const RECORDS = [/^docs\/ADR\.md$/, /^CHANGELOG\.md$/, /^tickets\/(ready|rejected)\/[^/]+\.md$/, /^docs\/work\//, /^docs\/verdicts\/verdict-[^/]+\.md$/];
+
+export function onlyRecords(paths) {
+  return paths.every((path) => RECORDS.some((record) => record.test(path)));
+}
+
+export function changesResult(repo, branch, ref) {
+  return !onlyRecords(changedFiles(repo, `${branch}...${ref}`));
+}
+
+function sectionsOf(text) {
+  const found = [{ key: "", parent: "", lines: [] }];
+  let parent = "";
+  for (const line of text.split("\n")) {
+    const level = line.match(/^(##+) /)?.[1].length;
+    if (level === 2) parent = line;
+    if (level) found.push({ key: level === 2 ? line : `${parent}\n${line}`, parent, lines: [line] });
+    else found.at(-1).lines.push(line);
+  }
+  return found;
+}
+
+function entriesOf(lines) {
+  return lines.filter(Boolean).reduce((entries, line) => {
+    if (/^\s/.test(line) && entries.length > 0) entries[entries.length - 1] += `\n${line}`;
+    else entries.push(line);
+    return entries;
+  }, []);
+}
+
+function addedTo(base, side) {
+  const added = new Map(sectionsOf(side).map((section) => [section.key, section]));
+  for (const { key, lines } of sectionsOf(base)) {
+    const section = added.get(key);
+    if (section === undefined) return undefined;
+    const left = entriesOf(section.lines);
+    for (const entry of entriesOf(lines)) {
+      const at = left.indexOf(entry);
+      if (at === -1) return undefined;
+      left.splice(at, 1);
+    }
+    added.set(key, { ...section, lines: left });
+  }
+  return [...added.values()].map((section) => ({ ...section, lines: entriesOf(section.lines) })).filter((section) => section.lines.length > 0);
+}
+
+function placed(sections, { key, parent, lines }) {
+  const heading = key.split("\n").at(-1);
+  const body = lines.filter((line) => line !== heading);
+  const found = sections.find((section) => section.key === key);
+  if (found) {
+    const have = entriesOf(found.lines);
+    const end = found.lines.findLastIndex((line) => line !== "" && !/^\[[^\]]+\]:/.test(line));
+    found.lines.splice(end + 1, 0, ...body.filter((entry) => !have.includes(entry)));
+    return;
+  }
+  if (parent !== heading && !sections.some((section) => section.key === parent)) placed(sections, { key: parent, parent, lines: [parent] });
+  const last = sections.findLastIndex((section) => section.parent === parent);
+  const next = last === -1 ? sections.findIndex((section) => section.parent !== "") : last + 1;
+  const added = { key, parent, lines: [heading, "", ...body, ...(body.length > 0 ? [""] : [])] };
+  sections.splice(next === -1 ? sections.length : next, 0, added);
+}
+
+export function joinChangelog(base, ours, theirs) {
+  const added = addedTo(base, ours);
+  if (added === undefined || addedTo(base, theirs) === undefined) return undefined;
+  const joined = sectionsOf(theirs);
+  for (const section of added) placed(joined, section);
+  return `${joined.flatMap((section) => section.lines).join("\n").trimEnd()}\n`;
+}
+
+function stage(repo, number, path) {
+  const text = quietGit(repo, "show", `:${number}:${path}`);
+  return text === undefined ? undefined : `${text}\n`;
+}
+
+function joinedRecords(repo, conflicts, newer) {
+  const joined = new Map();
+  if (conflicts.includes(LOG)) {
+    const sides = [stage(repo, 2, LOG), stage(repo, 3, LOG)];
+    const [first, second] = newer === "ours" ? sides : sides.reverse();
+    joined.set(LOG, unionLog(first, second));
+  }
+  if (conflicts.includes(CHANGELOG)) {
+    const [base, ours, theirs] = [1, 2, 3].map((number) => stage(repo, number, CHANGELOG));
+    const text = base && ours && theirs ? joinChangelog(base, ours, theirs) : undefined;
+    if (text !== undefined) joined.set(CHANGELOG, text);
+  }
+  return joined;
+}
 
 const REVIEWED = {
   PASS: "It passed its review.",
@@ -87,15 +179,14 @@ export function mergeKeepingLog(repo, args, newer = "theirs") {
   try {
     git(repo, "merge", ...args);
   } catch (error) {
-    const conflicts = git(repo, "diff", "--name-only", "--diff-filter=U").split("\n").filter(Boolean);
-    const sides = conflicts.includes(LOG) ? [git(repo, "show", `:2:${LOG}`), git(repo, "show", `:3:${LOG}`)] : [];
+    const conflicts = changedFiles(repo, "--diff-filter=U");
+    const joined = joinedRecords(repo, conflicts, newer);
     const merged = [...logAt(repo, "HEAD"), ...logAt(repo, "MERGE_HEAD")].flatMap((entry) => workPaths(entry.id));
     const gone = conflicts.filter((path) => merged.some((own) => path === own || path.startsWith(`${own}/`)));
-    if (conflicts.length === 0 || gone.length + sides.length / 2 !== conflicts.length) throw error;
-    if (sides.length > 0) {
-      const [first, second] = newer === "ours" ? sides : sides.reverse();
-      writeFileSync(join(repo, LOG), unionLog(first, second));
-      git(repo, "add", LOG);
+    if (conflicts.length === 0 || gone.length + joined.size !== conflicts.length) throw error;
+    for (const [path, text] of joined) {
+      writeFileSync(join(repo, path), text);
+      git(repo, "add", path);
     }
     if (gone.length > 0) git(repo, "rm", "-q", "--", ...gone);
     git(repo, "commit", "-q", "--no-edit");

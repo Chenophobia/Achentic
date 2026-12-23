@@ -77,6 +77,7 @@ function configFor(repo) {
     pauseMs: number("ACHENTIC_PAUSE_MINUTES", 30) * MINUTE,
     maxPauses: number("ACHENTIC_MAX_PAUSES", 12),
     prWaitMs: number("ACHENTIC_PR_WAIT_MINUTES", 60) * MINUTE,
+    prStuckMs: number("ACHENTIC_PR_STUCK_MINUTES", 10) * MINUTE,
     prReview: env.ACHENTIC_PR_REVIEW === "1",
     ghBin: env.ACHENTIC_GH_BIN ?? "gh",
     parallel: Math.floor(number("ACHENTIC_PARALLEL", 1)),
@@ -114,7 +115,8 @@ function status(config, state) {
   for (const entry of held(config, state)) console.log(`${entry.id}: waiting for ${entry.on.join(", ")} to be merged`);
   for (const [id, entry] of Object.entries(state.tickets)) {
     if (entry.status === "merging") {
-      console.log(`${id}: merging in pull request #${entry.pr?.number}`);
+      const stuck = entry.stuck ? `. ${entry.stuck.text}, since ${new Date(entry.stuck.since).toLocaleString("sv-SE").slice(0, 16)}` : "";
+      console.log(`${id}: merging in pull request #${entry.pr?.number}${stuck}`);
       continue;
     }
     const detail = entry.reason ? entry.reason.split("\n")[0] : (entry.verdict ?? "");
