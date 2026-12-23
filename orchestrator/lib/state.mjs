@@ -92,9 +92,13 @@ function removeDead(lock) {
   const names = listed(lock);
   const numbers = names.map((name) => numberIn(join(lock, name)));
   if (numbers.includes(undefined) || numbers.some(living) || names.some((name) => living(Number(CLAIM.exec(name)?.[1])))) return false;
-  const found = names.find((name) => name === "pid") ?? names.find((name) => CLAIM.test(name)) ?? names.find((name) => name === "errand");
+  const found = names.find((name) => name === "pid") ?? names.find((name) => CLAIM.test(name));
+  if (found === undefined) {
+    rmSync(join(lock, "errand"), { force: true });
+    return true;
+  }
   const claim = join(lock, `claim-${process.pid}`);
-  if (found === undefined || !move(join(lock, found), claim)) return false;
+  if (!move(join(lock, found), claim)) return false;
   const holder = numberIn(claim);
   if (holder === undefined) return false;
   if (living(holder)) {

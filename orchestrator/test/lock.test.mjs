@@ -90,6 +90,13 @@ test("a lock whose remover died halfway is taken by exactly one", async () => {
   });
 });
 
+test("an errand note left on its own does not keep the lock taken", async () => {
+  await contest("noted", (dir) => {
+    mkdirSync(join(dir, "lock"));
+    writeFileSync(join(dir, "lock/errand"), "");
+  });
+});
+
 test("a lock stays taken while the one looking at it lives, or the holder it was taken from does", async () => {
   for (const [name, claim, holder] of [["looked-at", process.pid, DEAD], ["handed-back", DEAD, process.pid]]) {
     const dir = join(root, name);
