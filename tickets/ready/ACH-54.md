@@ -34,3 +34,18 @@ The owner picked a logo on 2026-12-23, a gold check mark that turns into an A, a
 ## Constraints
 - Do not edit gate or CI configuration.
 - Commit locally on the branch `agent/ACH-54`. Do not push.
+
+## Notes from your review (2026-12-23 21:24)
+The gates failed three times on one older test: "the page is one file that asks only this server for data and holds no made-up tickets" in `mission-control/test/mission-control.test.mjs`. That test refuses any `<link` in the page, and done-check 6 of this ticket needs three icon links in the page's head. The ticket changes that rule on purpose, so changing the test here is not "a test edited to get the gates green". Do this:
+
+1. Narrow the rule in that test so that it allows exactly the icon links to this server's own three icon files (`rel="icon"` and `rel="apple-touch-icon"`, with an `href` that begins with `/icon`) and nothing more. It must still refuse a stylesheet link, any other `<link`, an icon link to another site, and everything else it refuses today.
+2. Prove in the same test file that the narrowed rule still refuses those: a page text with a stylesheet link and one with an icon link to another site must both fail the rule.
+3. Say in the build report that this test was narrowed, and why.
+
+The earlier attempt's work is not lost. Its commits are in the newest local branch named `stale/ACH-54-…` (`git branch --list 'stale/ACH-54-*'`). You may take that work over with `git merge <that branch>` instead of building it again. Know this before you do:
+
+- The main branch has moved since that attempt: a set of helper agents was taken out again, which changed `mission-control/server.mjs`, `mission-control/README.md` and `docs/05-unverified.md` among others. Never copy single files over from the old branch, because that would undo the main branch's changes. A merge keeps both.
+- The merge will stop in `docs/05-unverified.md` and may stop in `tickets/ready/ACH-54.md`. Keep this branch's version of both (the main branch's text), then add to `docs/05-unverified.md` only what is still unverified for this ticket. The old line there that says the gates are red no longer applies once step 1 is done.
+- If the merge stops anywhere else and the right result is not plain, build the ticket again instead. Nothing depends on reusing the old work.
+
+Run the gates and the project check before you finish, whichever way you took.
