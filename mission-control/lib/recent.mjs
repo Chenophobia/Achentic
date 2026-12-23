@@ -39,7 +39,7 @@ function finishedIn(app, limit) {
   const known = new Set(found.map((item) => item.id));
   const onlyInState = Object.entries(states)
     .filter(([id, entry]) => entry.status === "merged" && entry.updatedAt && !known.has(id))
-    .map(([id, entry]) => ({ app, id, at: entry.updatedAt, entry }));
+    .map(([id, entry]) => ({ app, id, at: entry.mergedAt ?? entry.updatedAt, entry }));
   return [...found, ...onlyInState];
 }
 
