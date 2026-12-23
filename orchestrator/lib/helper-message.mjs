@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { json, listApps, logLines, mentions, ticketFiles, tickets } from "../../mission-control/lib/data.mjs";
@@ -14,14 +14,14 @@ const REMOVED = "[removed]";
 const NEVER_BUILT = ["waiting", "queued"];
 const APP_SETTINGS = ["monitoring.json", "live.json", "orchestrator.json", "preview.json"];
 const SHORT_TOO = /(?:token|secret|password|key|dsn|hook|org|project|statusPage)$/i;
-const ADDRESS = /(?:[a-z][a-z0-9+.-]*:\/\/(?:([^\s/?#]*)@)?|^([^\s/?#@:]+(?::[^\s/?#@]*)?)@|^(?=[\w-]+(?:\.[\w-]+)+(?::\d+)?\/))([^\s/?#]*)([^\s?#]*)(?:\?([^\s#]*))?(?:#(\S*))?/i;
+const ADDRESS = /(?:[a-z][a-z0-9+.-]*:\/\/(?:([^\s/?#]*)@)?|^([^\s/?#@:]+(?::[^\s/?#@]*)?)@|^(?=[\w-]+(?:\.[\w-]+)+(?:\/|:\d)))([^\s/?#]*)([^\s?#]*)(?:\?([^\s#]*))?(?:#(\S*))?/i;
 
 const REST = "[^\\s\"'`<>()\\[\\],;]*";
-const SPACED = `${REST}(?:(?: [\\w.&'-]+){1,3}/${REST})*`;
+const SPACED = `${REST}(?:(?:(?: +|')[^\\s"'\`<>()\\[\\],;/]+){1,6}/${REST})*`;
 const IPV4 = "(?<![\\d.])(?:10(?:\\.\\d{1,3}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}|192\\.168(?:\\.\\d{1,3}){2}|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])(?:\\.\\d{1,3}){2}|169\\.254(?:\\.\\d{1,3}){2})(?!\\d|\\.\\d)";
 const IPV6 = "(?<![\\w:])\\[?(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f])(?::[0-9a-f]{0,4}){2,7}(?:%\\w+)?\\]?";
-const NAMED_HOST = "(?<![\\w-])[\\w-]+(?:\\.[\\w-]+)*\\.(?:ts\\.net|local|lan|home\\.arpa|localdomain)(?![\\w-]|\\.\\w)";
-const ROUTER = "(?<![\\w-])(?:[\\w-]+\\.)*(?:fritz\\.box|speedport\\.ip|easy\\.box|o2\\.box|mshome\\.net)(?![\\w-]|\\.\\w)";
+const NAMED_HOST = "(?<![\\w-]|[\\w-]\\.)[\\w-]+(?:\\.[\\w-]+)*\\.(?:ts\\.net|local|lan|internal|home\\.arpa|localdomain)(?![\\w-]|\\.\\w)";
+const ROUTER = "(?<![\\w-]|[\\w-]\\.)(?:[\\w-]+\\.)*(?:fritz\\.box|speedport\\.ip|easy\\.box|o2\\.box|mshome\\.net)(?![\\w-]|\\.\\w)";
 const HOST = `(?:${IPV4}|${IPV6}|${NAMED_HOST}|${ROUTER})(?::\\d+)?`;
 const MACHINE_HOST = /(?<![\w.-])(?:([\w-]{4,})\.[\w-]+\.ts\.net|((?=[\w-]*[-\d])[\w-]{4,})\.local)(?![\w-]|\.\w)/gi;
 const TOKEN = /[^\s"'`<>]+/g;
@@ -38,17 +38,22 @@ const PRIVATE = [
   /(?<!\w)-(?:Users|home)-[\w-]+/g,
 ];
 
-export function settingsIn(file) {
-  if (!existsSync(file)) return {};
+function settingLines(file) {
+  if (!existsSync(file)) return [];
   const lines = [...readFileSync(file, "utf8").matchAll(/^[ \t]*(?:export[ \t]+)?(\w+)=(.*)$/gm)];
-  return Object.fromEntries(lines.map(([, name, raw]) => {
+  return lines.map(([, name, raw]) => {
     const text = raw.trim();
-    return [name, text.match(/^(["'])(.*?)\1/)?.[2] ?? text.split(/\s+#/)[0]];
-  }));
+    const [, double, single] = text.match(/^(?:"((?:\\.|[^"\\])*)"|'([^']*)')/) ?? [];
+    return [name, double?.replace(/\\([\\"$\x60])/g, "$1") ?? single ?? text.split(/\s+#/)[0]];
+  });
+}
+
+export function settingsIn(file) {
+  return Object.fromEntries(settingLines(file));
 }
 
 function namedStrings(value, name = "") {
-  if (typeof value === "string") return [[name, value]];
+  if (typeof value === "string" || typeof value === "number") return [[name, String(value)]];
   if (value === null || typeof value !== "object") return [];
   return Object.entries(value).flatMap(([key, inner]) => namedStrings(inner, Array.isArray(value) ? name : key));
 }
@@ -58,26 +63,26 @@ function addressPieces(word) {
   if (!found) return [];
   const [address, userinfo, mailUser, host, path, query = "", fragment = ""] = found;
   const [user, ...password] = (userinfo ?? mailUser ?? "").split(":");
-  const values = query.split("&").map((pair) => pair.slice(pair.indexOf("=") + 1));
-  return [address, user, password.join(":"), host, host.replace(/:\d+$/, ""), path, ...path.split("/"), ...values, fragment];
+  const values = [query, fragment].join("&").split(/[&;]/).map((pair) => pair.slice(pair.indexOf("=") + 1));
+  return [address, user, password.join(":"), host, host.replace(/:\d*$/, ""), path, ...path.split(/[/:;=]/), ...values, fragment];
 }
 
 function piecesOf(value) {
-  const entries = value.split(/,|[:;\s]+(?=\/)/).map((entry) => entry.trim());
-  const addresses = value.split(/[\s"',]+/).flatMap(addressPieces);
-  return [value, ...entries, ...addresses].flatMap((piece) => [piece, percentDecoded(piece)]);
+  const entries = value.split(/[,;]|[:\s]+(?=\/)/).map((entry) => entry.trim());
+  const words = [...value.split(/\s+/), ...value.split(/[\s"',]+/)];
+  return [value, ...entries, ...words.flatMap(addressPieces)].flatMap((piece) => [piece, percentDecoded(piece)]);
 }
 
 function secretsIn(home) {
-  const apps = listApps(home);
+  const projects = new Set(listApps(home).flatMap((app) => [app.name, app.title]).map((name) => name.toLowerCase()));
+  const folders = readdirSync(home, { withFileTypes: true }).filter((entry) => entry.isDirectory());
   const settings = [
-    ...["env", "helpers.env"].flatMap((file) => Object.entries(settingsIn(join(home, file)))),
-    ...apps.flatMap((app) => APP_SETTINGS.flatMap((file) => namedStrings(json(join(app.dir, file), {})))),
+    ...["env", "helpers.env"].flatMap((file) => settingLines(join(home, file))),
+    ...folders.flatMap((folder) => APP_SETTINGS.flatMap((file) => namedStrings(json(join(home, folder.name, file), {})))),
   ];
-  const projects = new Set(apps.flatMap((app) => [app.name, app.title]).map((name) => name.toLowerCase()));
-  const long = (value) => value.length >= 6 && !/^\d+$/.test(value) && !projects.has(value.toLowerCase());
-  const anywhere = [...new Set(settings.flatMap(([, value]) => piecesOf(value)))].filter(long);
-  const short = settings.filter(([name, value]) => SHORT_TOO.test(name) && value.length >= 3 && !projects.has(value.toLowerCase())).map(([, value]) => value);
+  const own = (value) => !projects.has(value.toLowerCase());
+  const anywhere = [...new Set(settings.flatMap(([, value]) => piecesOf(value)))].filter((value) => value.length >= 6 && !/^\d+$/.test(value) && own(value));
+  const short = settings.filter(([name, value]) => SHORT_TOO.test(name) && value.length >= 3 && own(value)).map(([, value]) => value);
   const env = Object.fromEntries(settings);
   const listed = (env.ACHENTIC_PRIVATE_NAMES ?? "").split(/[,\s]+/);
   return { anywhere, short, listed };
@@ -96,7 +101,7 @@ function wholeWord(word) {
 }
 
 function percentDecoded(text) {
-  return text.replace(/%([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
+  return text.replace(/(?:%[0-9a-f]{2})+/gi, (run) => Buffer.from(run.replaceAll("%", ""), "hex").toString());
 }
 
 function spansOf(text, patterns) {

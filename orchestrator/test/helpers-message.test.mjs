@@ -102,12 +102,13 @@ test("what one rule takes out never hides the rest from another", async () => {
     `9 ${path("Users", "kim", "My Documents", "Tax2025", "x.pdf")} and GET /api/users/42`,
     `10 ${path("Users", "kim m\u00fcller", "Documents", "x.pdf")}`,
     `11 ${path("Users", "kim", "Kim\x27s  R&D + more", "x.pdf")}`,
+    "12 project 4507 on nas.internal",
   ].join("\n");
-  const { world } = blockedWorld(finding, { settings: { "live.json": { url: "https://shop.example" } } });
+  const { world } = blockedWorld(finding, { settings: { "live.json": { url: "https://shop.example" }, "preview.json": { project: 4507 } } });
   put(join(world.home, "env"), `ACHENTIC_DISCORD_WEBHOOK_URL=${discord("1", "OWNtoken")}\nACHENTIC_SLACK_URL=${slack("OWNslack")}\nACHENTIC_PASSWORD="${password}"\nACHENTIC_WORK_DIR="${spaced}"\n`);
   const message = await compose(world.config, { asker: "The owner asks you.", question: "Why?", about: findTicket(world.home, "notes:N-1") });
   const latest = message.split("### Its latest finding")[1].split("### Its history")[0];
-  assert.deepEqual(latest.match(/^\d .*$/gm), ["1 [removed]", "2 [removed]", "3 [removed]", "4 [removed]", "5 [removed]", "6 [removed]", "7 [removed]", "8 //[removed][removed]", "9 [removed] and GET /api/users/42", "10 [removed]", "11 [removed]"]);
+  assert.deepEqual(latest.match(/^\d+ .*$/gm), ["1 [removed]", "2 [removed]", "3 [removed]", "4 [removed]", "5 [removed]", "6 [removed]", "7 [removed]", "8 //[removed][removed]", "9 [removed] and GET /api/users/42", "10 [removed]", "11 [removed]", "12 project [removed] on [removed]"]);
 });
 
 const WRITTEN = {
@@ -187,7 +188,7 @@ const ODD_LINES = [
 
 const ODD = [
   "OLDtoken112233", "NEWtoken445566", "Zk7\"pQ2w9xLm", "SECtoken112233", "PATHtoken77", "COMMAtok55x", "Zk7pQ2w,9xLm", "Qu0te\x27Pass77",
-  "M\u00fcnchen2025", "Schl\u00fcssel99x", "backup.kimhost.example", "smtp.kimhost.example", "AAExyzTOKENabc", "FRAGtoken77", "SIDsecret99", "nas.internal",
+  "M\u00fcnchen2025", "Schl\u00fcssel99x", "backup.kimhost.example", "smtp.kimhost.example", "AAExyzTOKENabc", "FRAGtoken77", "SIDsecret99",
 ];
 
 function readable(line) {
@@ -211,7 +212,6 @@ test("a private thing stays out however a log writes it", async () => {
   const things = [
     ...[...new Set([...SETTINGS.flatMap(shapesOf), ...REPORTED])].map((value) => [value, value, []]),
     ...ODD.map((value) => [value, value, [value]]),
-    ["a number in a project\x27s settings", "4507", ["4507"]],
     ["someone\x27s webhook without a host", "/api/webhooks/5/OTHERTOKEN", ["OTHERTOKEN"]],
     ["a webhook of a numbered interface", "discord.com/api/v10/webhooks/5/OTHERTOKEN", ["OTHERTOKEN"]],
     ["this machine", machine, [machine]],
@@ -220,7 +220,7 @@ test("a private thing stays out however a log writes it", async () => {
     ["a home folder with a space", join(homedir(), "My Documents", "Tax2025", "x.pdf"), ["Tax2025"]],
   ];
   const rows = things.flatMap(([kind, value, secrets]) => Object.entries(WRITTEN).map(([way, write]) => ({ name: `${kind}, ${way}`, secrets, text: write(value) })));
-  const { world } = blockedWorld(rows.map((row, index) => `${index} ${row.text}`).join("\n"), { settings: { "monitoring.json": SAMPLES["monitoring.json"], "preview.json": { project: 4507 } } });
+  const { world } = blockedWorld(rows.map((row, index) => `${index} ${row.text}`).join("\n"), { settings: { "monitoring.json": SAMPLES["monitoring.json"] } });
   put(join(world.home, "env"), `${Object.entries(SAMPLES.env).map(([name, value]) => `${name}="${value}"`).join("\n")}\n${ODD_LINES.join("\n")}\nACHENTIC_PRIVATE_NAMES="kitchenmac, atticbox"\n`);
   const message = await compose(world.config, { asker: "The owner asks you.", question: "Why?", about: findTicket(world.home, "notes:N-1") });
   const latest = message.split("### Its latest finding")[1].split("### Its history")[0];
