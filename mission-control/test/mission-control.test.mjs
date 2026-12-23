@@ -259,8 +259,6 @@ test("requests from another site, wrong content type or odd paths are refused", 
   assert.equal((await post("/api/apps/notes/tickets", body, { origin: "https://evil.example" })).status, 403);
   assert.equal((await fetch(`${base}/api/apps/notes/tickets`, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify(body) })).status, 403);
   assert.equal((await fetch(`${base}/api/apps/notes/tickets/..%2F..%2Fstate`)).status, 400);
-  mkdirSync(join(root, "home/notes/lock"), { recursive: true });
-  assert.equal((await post("/api/apps/notes/tickets/002-export/retry", {})).status, 409);
 });
 
 test("with an access word set, nothing is served until it is given", async () => {

@@ -26,6 +26,22 @@ test("a project missing from the real list falls back to All only once the list 
   assert.equal(S.app, "", "the list arrived and does not have it, so it falls back to All");
 });
 
+test("opening a ticket writes a single well-formed hash, so a reload recovers the same project", async () => {
+  const { sandbox, S, history } = loadPage({ hash: "#learn-japanese" });
+  S.apps = [{ name: "learn-japanese", now: [], total: { usd: 0 }, today: { usd: 0, runs: 0 }, week: { usd: 0, runs: 0 }, days: [] }];
+  S.tickets = [{ app: "learn-japanese", id: "LJA-2", number: 2 }];
+  sandbox.openDetail("learn-japanese/LJA-2");
+  assert.equal(history.currentHash, "learn-japanese/LJA-2", "no doubled # from wrapping hashFor's own leading #");
+  await settle();
+
+  const reloaded = loadPage({ hash: `#${history.currentHash}` });
+  reloaded.S.apps = [{ name: "learn-japanese", now: [], total: { usd: 0 }, today: { usd: 0, runs: 0 }, week: { usd: 0, runs: 0 }, days: [] }];
+  reloaded.S.loaded = true;
+  reloaded.sandbox.renderTabs();
+  assert.equal(reloaded.S.app, "learn-japanese", "a corrupted hash would have made renderTabs() fall back to All");
+  await settle();
+});
+
 test("an address naming no project stays on All throughout", async () => {
   const { sandbox, S } = loadPage({ hash: "" });
   assert.equal(S.app, "");

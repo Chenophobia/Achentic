@@ -90,7 +90,12 @@ function learnJapanese(root, home, claudeHome) {
     "4-test/check.txt": "$ node tools/verify/drive.mjs all\n[auth] PASS\n[review] PASS\ndrive: 2 flow(s) passed\n\nexit 0\n",
     "4-test/verdict.md": "Due cards come back on schedule. Two minor notes: the empty state is plain, and the due count lags one refresh.\n\nCHECK done-check 1: PASS - a card rated Good came back on its due day\nCHECK done-check 2: N/A - the empty queue could not be reached with a fresh user\nCHECK typing: PASS - no assertion or any added\nCHECK comments: PASS - none added\nCHECK subtract: PASS - the hand-rolled interval table was deleted\nCHECK lean: PASS - nothing repeats the old scheduler\nCHECK notes: PASS - the report matches the diff\nVERDICT: PASS+NOTES\n",
   });
-  branchWith(repo, "LJA-5", { "2-design/design.md": "Streak is derived from the review log, no new table.\n", "3-build/report.md": "Stats page shows the streak.\n", "4-test/gates.txt": "knip: unused export streakFor in src/shared/streak.ts\n" });
+  branchWith(repo, "LJA-5", {
+    "2-design/design.md":
+      "Streak is derived from the review log, no new table.\n\nFound: the review log already carries one row per session, with its date and whether the day's goal was met; a streak is just the longest run of met days ending today or yesterday.\n\nShapes considered: a stored counter updated on each review (fast to read, drifts if a day is edited or backfilled later); a derived value recomputed from the log each time it is shown (always correct, cheap enough at this log size, no migration).\n\nChosen: derived, for the reason above.\n\nFiles expected to touch: src/shared/streak.ts, src/pages/Stats.tsx.\n\nRisks: a user who reviews past midnight in their own timezone could see a day's streak drop a day early; out of scope for this ticket.\n\nNothing else changes.\n",
+    "3-build/report.md": "Stats page shows the streak.\n",
+    "4-test/gates.txt": "knip: unused export streakFor in src/shared/streak.ts\n",
+  });
   branchWith(repo, "LJA-9", { "2-design/design.md": "One setting, read by the card face; no schema change.\n" });
   git(repo, "remote", "add", "origin", "git@github.com:demo/Learn-Japanese-Anki.git");
 

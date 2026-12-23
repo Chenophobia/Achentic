@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0a0806">
 <title>Mission control</title>
 <style>
-:root{--bg:#0a0806;--panel:#100d0a;--panel2:#18140f;--line:rgba(217,177,95,.16);--line2:rgba(217,177,95,.4);--gold:#d9b15f;--gold2:#f0d391;--txt:#f1ebde;--mute:#a89f8c;--dim:#7d7566;--amber:#ffb020;--red:#ff5a44;--ok:#cfc5b0;--fw:min(1480px,100vw);--fl:calc((100vw - var(--fw))/2);--top:72px;--bot:34px;--det:396px;--cx:15px;--tabsh:0px;--barh:0px}
+:root{--bg:#0a0806;--panel:#100d0a;--panel2:#18140f;--line:rgba(217,177,95,.16);--line2:rgba(217,177,95,.4);--gold:#d9b15f;--gold2:#f0d391;--txt:#f1ebde;--mute:#a89f8c;--dim:#7d7566;--amber:#ffb020;--red:#ff5a44;--ok:#cfc5b0;--fw:min(1480px,100vw);--fl:calc((100vw - var(--fw))/2);--top:72px;--bot:34px;--cx:15px;--tabsh:0px;--barh:0px}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font:13px/1.4 "Avenir Next","Segoe UI","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -159,32 +159,39 @@ a{color:var(--gold2)}
 #tip .mono{color:var(--gold2);margin-top:4px}
 #tip .sp{display:block;margin-top:8px}
 
-#detail{flex:none;width:var(--det);background:var(--panel);border-left:1px solid var(--line2);display:none;overflow-y:auto;overflow-x:hidden}
-body.has-detail #detail{display:block}
-#dh{padding:20px 20px 16px;border-bottom:1px solid var(--line);position:relative}
+#detail{margin:auto;padding:0;border:1px solid var(--line2);border-radius:10px;background:var(--panel);color:inherit;max-width:none;max-height:none;width:min(calc(100vw - 48px),1120px);height:min(calc(100dvh - 48px),920px);overflow:hidden}
+#detail[open]{display:flex;flex-direction:column}
+#detail::backdrop{background:rgba(5,4,3,.72)}
+@media (prefers-reduced-motion:no-preference){#detail{animation:dpop .18s ease-out}}
+@keyframes dpop{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:scale(1)}}
+#dh{flex:none;padding:20px 20px 16px;border-bottom:1px solid var(--line);position:relative}
 #dx{position:absolute;right:10px;top:8px;width:30px;height:30px;font-size:20px;color:var(--mute);border-radius:6px}
 #dx:hover{background:#241e16;color:var(--txt)}
 #dh h2{font-size:16px;font-weight:600;line-height:1.3;margin:8px 30px 12px 0;overflow-wrap:anywhere}
 #dh .meta{display:flex;gap:8px;align-items:center;font-size:11px;color:var(--mute);margin-right:30px;flex-wrap:wrap}
 #dh .meta b{color:var(--gold2);font-size:13px}
-.verdict{font-size:13px;border-radius:6px;padding:10px 12px;margin-bottom:12px;background:var(--panel2);border-left:3px solid var(--line2);max-height:190px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.verdict{font-size:13px;border-radius:6px;padding:10px 12px;margin-bottom:12px;background:var(--panel2);border-left:3px solid var(--line2);white-space:pre-wrap;overflow-wrap:anywhere}
 .verdict.ready{border-color:var(--amber)}
 .verdict.blocked{border-color:var(--red)}
-.dacts{display:flex;gap:6px}
+.dacts{display:flex;gap:6px;margin-top:12px}
+.dacts:empty{display:none;margin:0}
 .dacts .btn{flex:1 1 auto;padding:0 6px;min-width:0;overflow:hidden;text-overflow:ellipsis}
-#dnote{display:none;width:100%;margin-top:10px;min-height:52px;resize:vertical;background:#0c0b09;border:1px solid #4a4132;border-radius:6px;color:var(--txt);font:inherit;padding:8px 10px}
-#dnote::placeholder{color:#6f6757}
-#detail.calls #dnote{display:block}
+#dagainnote{width:100%;margin-top:10px;min-height:52px;resize:vertical;background:#0c0b09;border:1px solid #4a4132;border-radius:6px;color:var(--txt);font:inherit;padding:8px 10px}
+#dagainnote::placeholder{color:#6f6757}
 #dchosen:not(:empty){margin-top:10px;font-size:13px;color:var(--gold2);background:var(--panel2);border-radius:6px;padding:8px 10px;overflow-wrap:anywhere}
-#dprev:not(:empty){margin-top:10px;font-size:11px;color:var(--mute);overflow-wrap:anywhere}
-#dprev a{font-size:13px;font-weight:600}
 #dsaid{font-size:11px;color:var(--mute);margin-top:8px}
 #dsaid.bad{color:#ffb3a8}
 #dsaid:empty{display:none}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .stats .num{display:block;font-size:16px;white-space:nowrap}
 .stats div:first-child .num{font-size:13px;line-height:22px}
-#db{padding:16px 20px 24px}
+#db{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:16px 20px 24px}
+#dbody{display:grid;grid-template-columns:1fr;grid-template-areas:"facts" "work";gap:20px}
+#dwork{grid-area:work;min-width:0}
+#dfacts{grid-area:facts;min-width:0}
+#dprev:not(:empty){margin-top:10px;font-size:11px;color:var(--mute);overflow-wrap:anywhere}
+#dprev a{font-size:13px;font-weight:600}
+@media (min-width:948px){#dbody{grid-template-columns:2fr 1fr;grid-template-areas:"work facts"}}
 .crewl{margin:6px 0 16px;display:grid;gap:5px}
 .crewl div{display:flex;gap:7px;align-items:baseline;font-size:13px;min-width:0}
 .crewl .gly{align-self:center}
@@ -214,6 +221,7 @@ body.has-detail #detail{display:block}
 details{margin-top:6px}
 summary{cursor:pointer;color:var(--gold2);font-size:11px}
 pre{font:11px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#0c0b09;border:1px solid #2a241b;border-radius:6px;padding:8px 10px;margin-top:5px;max-height:320px;overflow:auto;color:#d8d0c0}
+.longblock{max-height:none;overflow:visible}
 .agent{background:var(--panel2);border-radius:6px;padding:9px 11px;margin:6px 0}
 .agent .who{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;font-size:11px;color:var(--mute)}
 .agent .who b{font-size:13px;color:var(--txt)}
@@ -350,8 +358,8 @@ body.pwait #pwait{display:flex}
 .pw p{font-size:13px;color:var(--mute);margin:6px 0;overflow-wrap:anywhere}
 .pw pre{margin-top:12px}
 
-@media (max-width:1250px){:root{--det:368px}#top .in{padding:0 14px}#brand{width:106px}#brand b{font-size:11px;letter-spacing:.1em}#total{padding-right:14px;gap:8px}#totn{font-size:34px}#total span b{font-size:13px}#tots i+i{display:none}#tots i{max-width:130px}.cell{padding-left:6px}.cell .nm{font-size:10.5px;letter-spacing:-.02em}#acts{padding-left:8px;gap:6px}#acts .btn{padding:0 9px}#bleg{padding:0}#status .in>span{padding-right:18px}}
-@media (max-width:820px){html,body{overflow:auto;height:auto}#top{position:sticky;height:auto}#top .in{flex-wrap:wrap;padding:8px 12px;gap:6px 0}#census{flex-basis:100%;order:5;overflow-x:auto}#tots i{max-width:120px}.cell{min-width:64px;padding-bottom:6px}#acts{margin-left:auto}#tabs{position:sticky}#tabs .in{padding:6px 12px}#frame{position:static;width:auto;flex-direction:column}#stage{flex:none;height:620px;overflow-x:auto}#cols,#cav,#fx{width:900px}#cols{right:auto}#detail{position:fixed;inset:0;width:auto;z-index:35}#status{position:sticky}#status .in{overflow-x:auto}#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));z-index:16}#banner{position:sticky}#updatebar{position:sticky}}
+@media (max-width:1250px){#top .in{padding:0 14px}#brand{width:106px}#brand b{font-size:11px;letter-spacing:.1em}#total{padding-right:14px;gap:8px}#totn{font-size:34px}#total span b{font-size:13px}#tots i+i{display:none}#tots i{max-width:130px}.cell{padding-left:6px}.cell .nm{font-size:10.5px;letter-spacing:-.02em}#acts{padding-left:8px;gap:6px}#acts .btn{padding:0 9px}#bleg{padding:0}#status .in>span{padding-right:18px}}
+@media (max-width:820px){html,body{overflow:auto;height:auto}#top{position:sticky;height:auto}#top .in{flex-wrap:wrap;padding:8px 12px;gap:6px 0}#census{flex-basis:100%;order:5;overflow-x:auto}#tots i{max-width:120px}.cell{min-width:64px;padding-bottom:6px}#acts{margin-left:auto}#tabs{position:sticky}#tabs .in{padding:6px 12px}#frame{position:static;width:auto;flex-direction:column}#stage{flex:none;height:620px;overflow-x:auto}#cols,#cav,#fx{width:900px}#cols{right:auto}#status{position:sticky}#status .in{overflow-x:auto}#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));z-index:16}#banner{position:sticky}#updatebar{position:sticky}}
 @media (max-width:600px),(max-height:500px){
 :root{--pbarh:45px}
 html,body{overflow:auto;height:auto}
@@ -393,10 +401,10 @@ html,body{overflow:auto;height:auto}
 .tl.bar{height:44px}
 .morebars{min-height:44px;display:flex;align-items:center;margin-top:6px}
 #empty{position:fixed}
-#detail{position:fixed;inset:0;width:auto;z-index:35}
+#detail{position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;border-radius:0}
 #dpin{position:sticky;top:0;margin:-20px -20px 0;padding:calc(20px + env(safe-area-inset-top)) 20px 10px;background:var(--panel);z-index:2;border-bottom:1px solid var(--line)}
 #db{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
-.dacts:has(.btn:not(:disabled)){position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line2);padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:3;margin:0}
+.dacts:has(.btn){position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line2);padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:3;margin:0}
 .dacts .btn{height:44px;font-size:14px}
 #status{display:none}
 #ovstatus{display:flex}
@@ -428,7 +436,7 @@ ol.steps time,ol.tline time,pre{font-size:12px}
 #dx{width:44px;height:44px}
 #dh h2,#dh .meta{margin-right:58px}
 .cell{min-height:44px}
-#l-token,#dnote{font-size:16px}
+#l-token,#dagainnote{font-size:16px}
 .lab,.sub,.mono,#tip .tr,#dh .meta,.crewl span,.ph h4 small,.kv,.checks .why,summary,.agent .who,.agent ul,.chip,#total span,.cell .nm,.tab .num.need,.ny .k,.ny .r,.ny .pend,.vl,#dsaid,.dfig,.tl .pj,.tl .tm,.crew i,.tg,#status .in,#brand b,.feed .e,#legendp p,.modal label,.modal .bad,.morebars,.tl.bar b,.tag,.ny .b code,.ovnums,.pb .num,#dprev:not(:empty){font-size:12px}
 .ph p .tag,.verdict .tag{font-size:inherit}
 #pbar{display:flex}
@@ -457,22 +465,27 @@ ol.steps time,ol.tline time,pre{font-size:12px}
     <section id="books"></section>
     <section id="overview"><h3>Overview</h3><div id="ovstatus"></div><div id="ovcards"></div><div id="ovmachines"></div><div id="ovactivity"></div></section>
   </section>
-  <aside id="detail" aria-label="Ticket">
+  <dialog id="detail" aria-label="Ticket">
     <div id="dh">
       <div id="dpin">
         <button id="dx" title="Close" aria-label="Close">×</button>
         <div id="dhead"></div>
+        <div class="dacts" id="dacts"></div>
       </div>
-      <div id="dverd"></div>
-      <div class="dacts" id="dacts"></div>
-      <textarea id="dnote" aria-label="Note" placeholder="Optional note. Sent back: the builder reads it. Merged or rejected: kept with the ticket."></textarea>
-      <div id="dchosen"></div>
-      <div id="dprev"></div>
-      <p id="dsaid" role="status"></p>
-      <div class="stats" id="dstats"></div>
     </div>
-    <div id="db"></div>
-  </aside>
+    <div id="db"><div id="dbody">
+      <div id="dwork"></div>
+      <div id="dfacts">
+        <div id="dverd"></div>
+        <div class="stats" id="dstats"></div>
+        <div id="dagainwrap"></div>
+        <div id="dchosen"></div>
+        <div id="dprev"></div>
+        <p id="dsaid" role="status"></p>
+        <div id="dearlier"></div>
+      </div>
+    </div></div>
+  </dialog>
 </div>
 <footer id="status"><div class="in" id="sline"></div></footer>
 <nav id="pbar" aria-label="Places">
@@ -496,12 +509,12 @@ ol.steps time,ol.tline time,pre{font-size:12px}
 const $ = (selector) => document.querySelector(selector);
 const PH = ['Plan', 'Design', 'Build', 'Test', 'Deploy', 'Done'];
 const WORDS = { waiting: 'Idea', queued: 'Queued', paused: 'Paused', building: 'In progress', merging: 'In pull request', review: 'Ready to merge', blocked: 'Blocked', merged: 'Merged', done: 'Done earlier', rejected: 'Rejected' };
-const CHOSEN = { merge: 'Merge', retry: 'Send back', reject: 'Reject' };
+const CHOSEN = { merge: 'Merge', retry: 'Try again', reject: 'Reject' };
 const ORDER = { review: 0, blocked: 1, merging: 2, paused: 3, building: 4, queued: 5, waiting: 6, merged: 7, done: 8, rejected: 9 };
 const RC = { dev: '#5a90ff', research: '#3fd4ff', design: '#ff7ac8', frontend: '#54e38e', backend: '#a78bff', qa: '#c3ee3a', review: '#f1f4fb', docs: '#ffb454', gates: '#e25cff', logistics: '#93a4bd', sensors: '#1fd6b6' };
 const TAU = Math.PI * 2;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const S = { loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, confirming: false };
+const S = { loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null };
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -880,18 +893,18 @@ function renderRail(fromWatch) {
   const items = list.map((x) => {
     if (x.k === 'err') {
       const key = `err:${x.app}:${x.bug.id}`, open = S.more === key;
-      return { k: key, cls: 'ny', attrs: { 'data-err': '1' }, html: `<div class="k">New error<span class="num">${esc(x.bug.lastSeen ? since(x.bug.lastSeen) : '')}</span></div><div class="t">${esc(x.bug.title)}</div><div class="r">${Number.isFinite(x.bug.count) ? `${plural(x.bug.count, 'event')} on ` : ''}${esc(titleFor(x.app))} · no ticket yet</div><div class="b"><button class="btn sm gold" data-act="monitoring">Open monitoring</button>${x.bug.link ? `<button class="lnk" data-more="${esc(key)}">${open ? 'Less' : 'More'}</button>` : ''}</div>${open && x.bug.link ? `<div class="mm"><a class="lnk" href="${esc(x.bug.link)}" target="_blank" rel="noopener noreferrer">Open in GlitchTip</a></div>` : ''}` };
+      return { k: key, cls: 'ny', attrs: { 'data-err': '1', 'data-app-scope': x.app }, html: `<div class="k">New error<span class="num">${esc(x.bug.lastSeen ? since(x.bug.lastSeen) : '')}</span></div><div class="t">${esc(x.bug.title)}</div><div class="r">${Number.isFinite(x.bug.count) ? `${plural(x.bug.count, 'event')} on ` : ''}${esc(titleFor(x.app))} · no ticket yet</div><div class="b"><button class="btn sm gold" data-act="monitoring">Open monitoring</button>${x.bug.link ? `<button class="lnk" data-more="${esc(key)}">${open ? 'Less' : 'More'}</button>` : ''}</div>${open && x.bug.link ? `<div class="mm"><a class="lnk" href="${esc(x.bug.link)}" target="_blank" rel="noopener noreferrer">Open in GlitchTip</a></div>` : ''}` };
     }
     if (x.k === 'stopped') {
       const key = `stopped:${x.app}`;
-      return { k: key, cls: 'ny blk', attrs: { 'data-stopped': '1' }, html: `<div class="k">Run stopped<span class="num">${x.run.endedAt ? esc(since(x.run.endedAt)) : ''}</span></div><div class="t">${esc(titleFor(x.app))}</div><div class="r">${esc(x.run.endedReason ?? 'No reason recorded')} · ${plural(x.run.ready, 'ticket')} waiting</div><div class="b"><code>${esc(x.run.command ?? '')}</code></div>` };
+      return { k: key, cls: 'ny blk', attrs: { 'data-stopped': '1', 'data-app-scope': x.app }, html: `<div class="k">Run stopped<span class="num">${x.run.endedAt ? esc(since(x.run.endedAt)) : ''}</span></div><div class="t">${esc(titleFor(x.app))}</div><div class="r">${esc(x.run.endedReason ?? 'No reason recorded')} · ${plural(x.run.ready, 'ticket')} waiting</div><div class="b"><code>${esc(x.run.command ?? '')}</code></div>` };
     }
-    const t = x.t, key = keyOf(t), open = S.more === key, hl = S.hover === key || S.sel === key ? ' hl' : '';
+    const t = x.t, key = keyOf(t), hl = S.hover === key || S.sel === key ? ' hl' : '';
     const right = [many() ? titleFor(t.app) : '', t.updatedAt ? ago(t.updatedAt) : ''].filter(Boolean).join(' · ');
     const reason = x.k === 'ready' ? [t.verdict ? `Verdict ${t.verdict}` : 'Passed review', t.cost > 0 ? usd(t.cost) : ''].filter(Boolean).join(' · ') : [t.reason || 'No reason recorded', t.attempts ? `attempt ${t.attempts}` : ''].filter(Boolean).join(' · ');
     const buttons = t.decision
       ? `<div class="pend">${esc(CHOSEN[t.decision.action] ?? t.decision.action)} requested… the orchestrator carries it out when it is free.</div><div class="b">${lnk('open', 'Open')}</div>`
-      : `<div class="b"><button class="btn sm gold" data-act="${x.k === 'ready' ? 'merge' : 'retry'}">${x.k === 'ready' ? 'Merge' : 'Send back'}</button><button class="lnk" data-more="${esc(key)}">${open ? 'Less' : 'More'}</button></div>${open ? `<div class="mm">${x.k === 'ready' ? lnk('retry', 'Send back') : ''}${lnk('reject', 'Reject')}${t.previewable ? previewLink(t.app, t.id, 'lnk', 'Preview') : ''}${lnk('open', 'Open')}</div>` : ''}`;
+      : `<div class="b">${x.k === 'blk' ? '<button class="btn sm gold" data-act="retry">Try again</button>' : ''}${t.previewable ? previewLink(t.app, t.id, 'lnk', 'Preview') : ''}${lnk('open', 'Open')}</div>`;
     return { k: key, cls: `ny${x.k === 'blk' ? ' blk' : ''}${hl}`, attrs: { 'data-key': key }, html: `<div class="k">${x.k === 'ready' ? 'Ready to merge' : 'Blocked'}<span class="num">${esc(right)}</span></div><div class="t">${esc(label(t))} · ${esc(t.title)}</div><div class="r">${esc(reason)}</div>${buttons}` };
   });
   if (!items.length) items.push({ k: 'none', cls: 'nyempty', html: S.loaded ? 'Nothing needs you.' : '' });
@@ -1024,6 +1037,12 @@ function file(key, name, text, open) {
   const k = `${S.sel}|${key}`, isOpen = S.det[k] ?? open;
   return `<details data-d="${esc(k)}"${isOpen ? ' open' : ''}><summary>${esc(name)}</summary><pre>${esc(text)}</pre></details>`;
 }
+function longBlock(key, name, text) {
+  if (!text) return '';
+  const lines = text.split('\n'), k = `${S.sel}|long-${key}`, open = S.det[k] ?? false, fits = lines.length <= 12;
+  const shown = fits || open ? text : lines.slice(0, 12).join('\n');
+  return `<div class="lab">${esc(name)}</div><pre class="longblock">${esc(shown)}</pre>${fits ? '' : `<button class="lnk" data-long="${esc(k)}">${open ? 'Show less' : 'Show all'}</button>`}`;
+}
 function checks(list) {
   if (!list) return '';
   const mark = { pass: '✓ pass', fail: '✗ fail', na: '– n.a.', missing: '? not reported' };
@@ -1063,51 +1082,48 @@ function story(t, app) {
   };
   const q = (text) => `<p class="q">${esc(text)}</p>`;
   const out = [];
-  out.push(section(0, '', `<p class="q">Asked for by: ${esc(p.Plan?.origin ?? 'unknown')}.${t.status === 'waiting' ? ' The orchestrator gives it a number and starts at its next run.' : ''}</p>${file('ticket', 'ticket.md', p.Plan?.text, true)}`));
-  if (p.Design) out.push(section(1, '', arenaStory(p.Design.arena) + (p.Design.note ? file('design', 'design.md', p.Design.note, t.phase <= 2) : q(t.phase > 1 ? 'No design note was saved for this ticket (it was built before notes were required).' : 'The builder writes its design note here before it changes any code.'))));
-  if (p.Build) out.push(section(2, runTotals(p.Build.runs), p.Build.runs.map(agentCard).join('') + file('report', 'report.md', p.Build.note, false) + (p.Build.changed.length ? file('changed', `Files changed (${Math.max(0, p.Build.changed.length - 1)})`, p.Build.changed.join('\n'), false) : '') + (p.Build.runs.length === 0 && !p.Build.note ? q('Nothing built yet.') : '')));
-  if (p.Test) out.push(section(3, runTotals(p.Test.runs), checks(p.Test.checklist) + file('gates', 'gates.txt', p.Test.gates, false) + file('check', 'check.txt', p.Test.check, false) + p.Test.runs.map(agentCard).join('') + file('verdict', 'verdict.md', p.Test.verdict, t.phase === 4) + (!p.Test.gates && !p.Test.verdict && p.Test.runs.length === 0 ? q("Gates, the project's check and the second agent's verdict land here.") : '')));
-  if (p.Deploy) out.push(section(4, '', (p.Deploy.merged ? `<p>Merged ${esc(when(p.Deploy.merged.at))} as <span class="tag">${esc(p.Deploy.merged.commit)}</span> ${esc(p.Deploy.merged.subject)}</p>${t.preview?.configured ? `<p>${previewLink(app, t.id, 'lnk', 'Preview the state right after this change')}</p>` : ''}` : t.status === 'merging' ? `<p>${prLine(t.pr)}</p>` : p.Deploy.ready ? `<p>Waiting for you: merge <span class="tag">${esc(p.Deploy.branch)}</span>, send it back or reject it with the buttons at the top.</p>` : q('Not reached yet.')) + (p.Deploy.mergedBy ? q(`Merged by ${p.Deploy.mergedBy}.`) : '') + (t.prMerge ? q('This ticket gets its own pull request. GitHub merges it when its checks pass.') : t.publish ? q(`The orchestrator merges on this machine only. The end of a run pushes ${t.base ?? 'the base branch'} to ${t.publish} and opens the pull request. Pulling the running copy and restarting the app are still done by a person.`) : q('The orchestrator merges on this machine only. Pushing and restarting the app are done by you. GitHub Actions reruns the gates after the push.'))));
+  out.push(section(0, '', `<p class="q">Asked for by: ${esc(p.Plan?.origin ?? 'unknown')}.${t.status === 'waiting' ? ' The orchestrator gives it a number and starts at its next run.' : ''}</p>${longBlock('ticket', 'ticket.md', p.Plan?.text)}`));
+  if (p.Design) out.push(section(1, '', arenaStory(p.Design.arena) + (p.Design.note ? longBlock('design', 'design.md', p.Design.note) : q(t.phase > 1 ? 'No design note was saved for this ticket (it was built before notes were required).' : 'The builder writes its design note here before it changes any code.'))));
+  if (p.Build) out.push(section(2, runTotals(p.Build.runs), p.Build.runs.map(agentCard).join('') + longBlock('report', 'report.md', p.Build.note) + (p.Build.changed.length ? file('changed', `Files changed (${Math.max(0, p.Build.changed.length - 1)})`, p.Build.changed.join('\n'), false) : '') + (p.Build.runs.length === 0 && !p.Build.note ? q('Nothing built yet.') : '')));
+  if (p.Test) out.push(section(3, runTotals(p.Test.runs), checks(p.Test.checklist) + file('gates', 'gates.txt', p.Test.gates, false) + file('check', 'check.txt', p.Test.check, false) + p.Test.runs.map(agentCard).join('') + longBlock('verdict', 'verdict.md', p.Test.verdict) + (!p.Test.gates && !p.Test.verdict && p.Test.runs.length === 0 ? q("Gates, the project's check and the second agent's verdict land here.") : '')));
+  if (p.Deploy) out.push(section(4, '', (p.Deploy.merged ? `<p>Merged ${esc(when(p.Deploy.merged.at))} as <span class="tag">${esc(p.Deploy.merged.commit)}</span> ${esc(p.Deploy.merged.subject)}</p>` : t.status === 'merging' ? `<p>${prLine(t.pr)}</p>` : p.Deploy.ready ? `<p>Waiting for your decision.</p>` : q('Not reached yet.')) + (p.Deploy.mergedBy ? q(`Merged by ${p.Deploy.mergedBy}.`) : '') + (t.prMerge ? q('This ticket gets its own pull request. GitHub merges it when its checks pass.') : t.publish ? q(`The orchestrator merges on this machine only. The end of a run pushes ${t.base ?? 'the base branch'} to ${t.publish} and opens the pull request. Pulling the running copy and restarting the app are still done by a person.`) : q('The orchestrator merges on this machine only. Pushing and restarting the app are done by you. GitHub Actions reruns the gates after the push.'))));
   if (p.Maintain) out.push(section(5, '', p.Maintain.sensors.length ? `<ol class="tline">${p.Maintain.sensors.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : q(t.status === 'merged' ? 'No sensor has reported on this project since the merge.' : 'After the merge, the live check, the error tracker and the uptime check watch the running app.')));
   return out.join('');
 }
+const AUTO_MERGE_LINE = 'Automatic merging is off. Run <code>ACHENTIC_AUTO_MERGE=1 node orchestrator/orchestrator.mjs run --repo &lt;app-repo&gt;</code> to merge plain passes without asking.';
 function renderDetail() {
   const d = S.detail;
   if (!S.sel) return;
-  const panel = $('#detail');
   if (!d || d.key !== S.sel) {
     const known = find(S.sel);
     setH($('#dhead'), `<div class="meta"><b>${esc(known ? label(known) : S.sel.split('/').slice(1).join('/'))}</b><span>${esc(titleFor(S.sel.split('/')[0]))}</span></div><h2>${d === null ? 'Loading…' : ''}</h2>`);
-    for (const id of ['#dverd', '#dacts', '#dchosen', '#dprev', '#dstats', '#db']) setH($(id), '');
-    panel.classList.remove('calls');
+    for (const id of ['#dacts', '#dverd', '#dstats', '#dagainwrap', '#dchosen', '#dprev', '#dwork', '#dearlier']) setH($(id), '');
     return;
   }
-  if (d.error) {
-    setH($('#dhead'), `<div class="meta"><b>${esc(S.sel)}</b></div><h2>${esc(d.error)}</h2>`);
-    return;
-  }
-  const t = d.ticket, call = Boolean(t.needsDecision), blocked = t.status === 'blocked', merging = t.status === 'merging', preview = t.preview;
-  panel.classList.toggle('calls', call);
+  const t = d.ticket, call = Boolean(t.needsDecision), blocked = t.status === 'blocked', finished = t.status === 'merged' || t.status === 'done', merging = t.status === 'merging', preview = t.preview;
   setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(titleFor(d.app))}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
   const verdictText = t.phases.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
-  setH($('#dverd'), merging ? `<div class="verdict">${prLine(t.pr)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : t.status === 'queued' ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}</div>`);
-  const shipTip = 'title="GitHub merges it when its checks pass"';
-  setH($('#dacts'), `<button class="btn gold" data-act="merge" ${call ? '' : merging ? `disabled ${shipTip}` : 'disabled title="Only a ticket that is ready to merge or blocked waits for your decision"'}>${blocked ? 'Merge anyway' : 'Merge'}</button><button class="btn" data-act="retry" ${call ? '' : merging ? `disabled ${shipTip}` : 'disabled'}>Send back</button><button class="btn" data-act="reject" ${call || merging ? '' : 'disabled'}>Reject</button><button class="btn" data-act="preview" ${call && preview?.configured ? '' : `disabled title="${call ? 'No live preview is set up for this project' : 'A preview can be started when the ticket waits for your decision'}"`}>${preview?.showing === t.id ? 'Restart preview' : 'Preview'}</button>`);
+  setH($('#dverd'), merging ? `<div class="verdict">${prLine(t.pr)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : t.status === 'queued' ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`);
+  let action = '';
+  if (blocked) action = `<button class="btn gold" data-act="retry">Try again</button>`;
+  else if (finished && preview?.configured) action = previewLink(d.app, t.id, 'btn gold', preview.path ? 'Preview' : 'Preview (home page)');
+  setH($('#dacts'), action);
+  setH($('#dagainwrap'), blocked ? '<textarea id="dagainnote" aria-label="Note" placeholder="Optional note for the builder."></textarea>' : '');
   setH($('#dchosen'), t.decision ? `You chose <b>${esc((CHOSEN[t.decision.action] ?? t.decision.action).toLowerCase())}</b> at ${esc(clock(t.decision.at))}.${t.decision.note ? ` Note: ${esc(t.decision.note)}` : ''} The orchestrator carries it out when it is not busy. You can change your mind until then.` : '');
   let prev = '';
-  if (call && preview) {
-    const mine = preview.showing === t.id;
+  if (preview) {
     if (!preview.configured) prev = `No live preview is set up for this project. See "Previews" in mission-control/README.md, then add <span class="tag">${esc(preview.file)}</span>.`;
-    else prev = [mine && preview.answering ? `<a href="${esc(preview.url)}" target="_blank" rel="noopener noreferrer">Open the preview (${esc(preview.commit)})</a>` : '', mine && !preview.answering ? `Starting ${esc(preview.commit)}, building can take a few minutes…` : '', preview.showing && !mine ? `The preview is showing ${esc(preview.showing)} now. Starting this one replaces it.` : '', preview.log && !preview.answering ? file('prevlog', 'Preview log', preview.log, false) : ''].filter(Boolean).join(' ');
+    else if (preview.showing && preview.showing !== t.id) prev = `The preview is showing ${esc(preview.showing)} now. Starting this one replaces it.`;
     prev += `<div style="margin-top:6px">${t.prMerge ? 'This ticket gets its own pull request. GitHub merges it when its checks pass.' : `Merging happens on this machine only, into ${esc(t.base ?? 'the base branch')}. ${t.publish ? `The end of a run pushes it to ${esc(t.publish)} and opens the pull request.` : 'Nothing is pushed.'}`}</div>`;
   }
   setH($('#dprev'), prev);
   const now = t.status === 'building' ? nowOf({ app: d.app, id: t.id }) : undefined;
   setH($('#dstats'), `<div><span class="lab">Phase</span><span class="num">${t.status === 'rejected' ? 'Rejected' : `${PH[t.phase]} · ${t.phase + 1}/6`}</span></div><div><span class="lab">${now?.since ? 'Running' : 'Updated'}</span><span class="num">${esc(now?.since ? ago(now.since) : t.updatedAt ? ago(t.updatedAt) : '–')}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>`);
   const crew = t.crew ?? [], at = crew.filter((member) => member.state === 'working');
+  setH($('#dearlier'), crew.length > at.length ? `<span class="lab">Worked on it earlier</span><div class="crewl">${crew.filter((one) => one.state !== 'working').map(memberRow).join('')}</div>` : '');
   const live = t.status === 'building' ? `<span class="lab live"><span class="dot"></span>Live</span><div id="dlive" class="loglist">${stepList([])}</div><button id="djump" class="btn sm" hidden>Jump to newest ↓</button>` : '';
-  const body = `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(memberRow).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${live}${crew.length > at.length ? `<span class="lab">Worked on it earlier</span><div class="crewl">${crew.filter((one) => one.state !== 'working').map(memberRow).join('')}</div>` : ''}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t, d.app)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
-  setH($('#db'), body);
+  const work = `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(memberRow).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${live}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t, d.app)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
+  setH($('#dwork'), work);
   renderLive();
   if (S.scrollLive && t.status === 'building') { S.scrollLive = false; requestAnimationFrame(() => document.getElementById('dlive')?.scrollIntoView({ block: 'nearest' })); }
   else if (S.scrollLive && t.status !== 'building') S.scrollLive = false;
@@ -1169,38 +1185,51 @@ async function loadDetail() {
     const ticket = await call(api(app, `tickets/${encodeURIComponent(id)}`));
     if (S.sel !== key) return;
     S.detail = { key, app, ticket };
+    renderDetail();
+    if (S.sel === key && find(key)?.status === 'building') pollLive();
   } catch (error) {
     if (S.sel !== key) return;
-    if (!S.detail || S.detail.key !== key) S.detail = { key, app, error: error.message };
+    if (S.detail?.key === key) return renderDetail();
+    S.sel = null; S.detail = null;
+    closeDetailUI();
+    S.app = app;
+    toast(`${id}: ${error.message}`, true);
+    replaceRoute();
+    renderAll();
   }
-  renderDetail();
-  if (S.sel === key && find(key)?.status === 'building') pollLive();
 }
-function openDetail(key) {
+const dialogEl = $('#detail');
+let returnFocus = null;
+function openDetail(key, { push = true } = {}) {
   hideTip();
   setNeeds(false);
-  if (S.sel !== key) { $('#dnote').value = ''; said(''); $('#detail').scrollTop = 0; S.live = null; S.runLog = {}; if (S.detail?.key !== key) S.detail = null; }
+  if (push) { setOverviewUI(false); setBooksUI(false); }
+  if (S.sel !== key) { said(''); $('#db').scrollTop = 0; S.live = null; S.runLog = {}; if (S.detail?.key !== key) S.detail = null; }
   S.sel = key;
   S.selNumber = find(key)?.number ?? null;
-  document.body.classList.add('has-detail');
+  if (!dialogEl.open) { returnFocus = document.activeElement; dialogEl.showModal(); }
   renderDetail(); renderChambers(); renderRail();
   loadDetail();
+  if (push) history.pushState(null, '', hashFor(key.slice(0, key.indexOf('/')), key.slice(key.indexOf('/') + 1)));
+}
+function closeDetailUI() {
+  if (dialogEl.open) dialogEl.close();
+  S.sel = null; S.detail = null; S.live = null; S.runLog = {};
+  renderChambers(); renderRail();
+  if (returnFocus?.isConnected) returnFocus.focus();
+  returnFocus = null;
 }
 function closeDetail() {
-  S.sel = null; S.detail = null; S.live = null; S.runLog = {};
-  document.body.classList.remove('has-detail');
-  renderChambers(); renderRail();
+  if (S.sel) history.back();
 }
 function said(text, bad) { const node = $('#dsaid'); node.textContent = text; node.className = bad ? 'bad' : ''; }
 
-async function decide(key, action, note) {
+async function tryAgain(key, note) {
   const t = find(key);
   if (!t) return;
-  if (action === 'merge' && t.status === 'blocked' && !confirmGuarded('This ticket did not pass. Merge it anyway? The gates run again on the base branch first, and the merge is undone if they fail.')) return;
-  if (action === 'reject' && !confirmGuarded('Reject this ticket? It leaves the queue for good; its work is kept on a stale branch.')) return;
   try {
-    const answer = await call(api(t.app, `tickets/${encodeURIComponent(t.id)}/decision`), { action, note: note ?? '' });
-    toast(`${label(t)}: ${CHOSEN[action].toLowerCase()} requested. ${answer.message}`);
+    const answer = await call(api(t.app, `tickets/${encodeURIComponent(t.id)}/decision`), { action: 'retry', note: note ?? '' });
+    toast(`${label(t)}: try again requested. ${answer.message}`);
     if (S.sel === key) said(answer.message);
     S.more = null;
     await refresh();
@@ -1209,26 +1238,20 @@ async function decide(key, action, note) {
     if (S.sel === key) said(error.message, true);
   }
 }
-async function startPreview(key) {
-  const t = find(key);
-  if (!t) return;
-  try {
-    const answer = await call(api(t.app, `tickets/${encodeURIComponent(t.id)}/preview`), {});
-    toast(`Preview of ${label(t)} is starting${answer.commit ? ` (${answer.commit})` : ''}.`);
-  } catch (error) {
-    toast(error.message, true);
-  }
-  openDetail(key);
-}
 function act(action, key) {
   if (action === 'open') return openDetail(key);
-  if (action === 'preview') return startPreview(key);
-  return decide(key, action, S.sel === key ? $('#dnote').value : '');
+  return tryAgain(key, S.sel === key ? ($('#dagainnote')?.value ?? '') : '');
 }
 
-function writeHash() {
-  const hash = encodeURIComponent(S.app) + (document.body.classList.contains('overview') ? '/overview' : '');
-  history.replaceState(null, '', hash ? '#' + hash : location.pathname + location.search);
+function hashFor(app, seg) {
+  const hash = encodeURIComponent(app ?? '') + (seg ? `/${seg}` : '');
+  return hash ? `#${hash}` : location.pathname + location.search;
+}
+function currentSeg() {
+  return S.sel ? S.sel.slice(S.sel.indexOf('/') + 1) : document.body.classList.contains('overview') ? 'overview' : document.body.classList.contains('books') ? 'tickets' : '';
+}
+function replaceRoute() {
+  history.replaceState(null, '', hashFor(S.app, currentSeg()));
 }
 function renderTabs() {
   if (S.app && S.loaded && !S.apps.some((app) => app.name === S.app)) S.app = '';
@@ -1244,11 +1267,9 @@ function renderAll() {
   const banner = $('#banner'); banner.textContent = S.error; banner.classList.toggle('on', Boolean(S.error));
 }
 const RELOAD_KEY = 'mcReloadAt';
-const REOPEN_KEY = 'mcReopen';
 const RELOAD_GAP_MS = 60000;
-let reopenPending = null;
 function reloadGuarded() {
-  return ($('#dnote').value ?? '').trim() !== '' || S.confirming;
+  return ($('#dagainnote')?.value ?? '').trim() !== '';
 }
 function canReloadNow() {
   const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
@@ -1259,7 +1280,6 @@ function setUpdateBar(on) {
 }
 function reloadForUpdate() {
   sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
-  sessionStorage.setItem(REOPEN_KEY, JSON.stringify({ app: S.app, sel: S.sel }));
   location.reload();
 }
 function applyBuild(build) {
@@ -1269,13 +1289,6 @@ function applyBuild(build) {
   if (!S.staleBuild) return setUpdateBar(false);
   if (reloadGuarded() || !canReloadNow()) return setUpdateBar(true);
   reloadForUpdate();
-}
-function confirmGuarded(message) {
-  S.confirming = true;
-  const ok = window.confirm(message);
-  S.confirming = false;
-  if (S.staleBuild) applyBuild(S.staleBuild);
-  return ok;
 }
 let refreshing = false;
 async function refresh() {
@@ -1293,14 +1306,9 @@ async function refresh() {
       if (!find(S.sel) && S.selNumber != null) {
         const app = S.sel.slice(0, S.sel.indexOf('/'));
         const renumbered = S.tickets.find((t) => t.app === app && t.number === S.selNumber);
-        if (renumbered) S.sel = keyOf(renumbered);
+        if (renumbered) { S.sel = keyOf(renumbered); replaceRoute(); }
       }
-      if (find(S.sel) || S.detail?.key === S.sel) loadDetail(); else closeDetail();
-    }
-    if (reopenPending) {
-      const pending = reopenPending;
-      reopenPending = null;
-      if (pending.sel && !S.sel && find(pending.sel)) openDetail(pending.sel);
+      if (find(S.sel) || S.detail?.key === S.sel) loadDetail(); else { closeDetailUI(); replaceRoute(); }
     }
     Promise.all(apps.map(async (app) => { try { return [app.name, await call(api(app.name, 'monitoring'))]; } catch { return [app.name, S.watch[app.name]]; } })).then((found) => {
       S.watch = Object.fromEntries(found.filter(([, report]) => report));
@@ -1368,29 +1376,57 @@ function checkNeedsNotice(list, fromWatch) {
   seenNeeds = keys;
   if (fresh.length) showNeedsNotice(fresh);
 }
-function setOverview(on) {
+function setOverviewUI(on) {
   document.body.classList.toggle('overview', on);
   if (on) { document.body.classList.remove('books'); $('#bbooks').classList.remove('on'); }
   $('#bover').classList.toggle('on', on);
   renderOverview(); renderStatus();
 }
-function setBooks(on) {
+function setBooksUI(on) {
   document.body.classList.toggle('books', on);
   if (on) { document.body.classList.remove('overview'); $('#bover').classList.remove('on'); }
   $('#bbooks').classList.toggle('on', on);
   renderBooks(); renderChambers();
 }
+function openOverview(app) {
+  if (S.sel) closeDetailUI();
+  setBooksUI(false);
+  if (app !== undefined) S.app = app;
+  setOverviewUI(true);
+  renderAll();
+  history.pushState(null, '', hashFor(S.app, 'overview'));
+}
+function openBooks() {
+  if (S.sel) closeDetailUI();
+  setOverviewUI(false);
+  setBooksUI(true);
+  history.pushState(null, '', hashFor(S.app, 'tickets'));
+}
+function toggleOverview() {
+  if (document.body.classList.contains('overview')) history.back();
+  else openOverview();
+}
+function toggleBooks() {
+  if (document.body.classList.contains('books')) history.back();
+  else openBooks();
+}
+function switchApp(app) {
+  if (S.sel && app && !S.sel.startsWith(`${app}/`)) closeDetailUI();
+  S.app = app;
+  S.more = null;
+  replaceRoute();
+  renderAll();
+}
 const cols = $('#cols');
 cols.addEventListener('click', (event) => {
   const moreBtn = event.target.closest('.morebars');
   if (moreBtn) {
-    if (moreBtn.dataset.moreApp) { S.app = moreBtn.dataset.moreApp; S.more = null; writeHash(); renderTabs(); }
-    return setBooks(true);
+    if (moreBtn.dataset.moreApp) switchApp(moreBtn.dataset.moreApp);
+    return openBooks();
   }
   const card = event.target.closest('.tl');
   if (event.target.closest('a')) return;
   if (card) openDetail(card.dataset.key);
-  else if (S.sel) closeDetail();
 });
 cols.addEventListener('mouseover', (event) => {
   const card = event.target.closest('.tl'), key = card ? card.dataset.key : null;
@@ -1429,7 +1465,7 @@ $('#nyl').addEventListener('click', (event) => {
   if (!card || event.target.closest('a')) return;
   const more = event.target.closest('[data-more]'), button = event.target.closest('[data-act]');
   if (more) { S.more = S.more === more.dataset.more ? null : more.dataset.more; return renderRail(); }
-  if (button?.dataset.act === 'monitoring' || card.dataset.err) { setOverview(true); writeHash(); return; }
+  if (button?.dataset.act === 'monitoring' || card.dataset.err || card.dataset.stopped) { setNeeds(false); openOverview(card.dataset.appScope); return; }
   if (button) return act(button.dataset.act, card.dataset.key);
   openDetail(card.dataset.key);
 });
@@ -1440,8 +1476,10 @@ $('#detail').addEventListener('click', (event) => {
   if (event.target.id === 'djump') { const el = $('#dlive'); if (el && S.live) { S.live.stuck = true; el.scrollTop = el.scrollHeight; $('#djump').hidden = true; } return; }
   const showlog = event.target.closest('[data-showlog]');
   if (showlog) return showRunLog(showlog.dataset.showlog);
+  const long = event.target.closest('[data-long]');
+  if (long) { S.det[long.dataset.long] = !S.det[long.dataset.long]; return renderDetail(); }
   const button = event.target.closest('[data-act]');
-  if (button && !button.disabled && S.sel) act(button.dataset.act, S.sel);
+  if (button && S.sel) act(button.dataset.act, S.sel);
 });
 $('#detail').addEventListener('toggle', (event) => { const k = event.target.dataset?.d; if (k) S.det[k] = event.target.open; }, true);
 $('#detail').addEventListener('scroll', (event) => {
@@ -1451,32 +1489,30 @@ $('#detail').addEventListener('scroll', (event) => {
   const button = $('#djump');
   if (button) button.hidden = S.live.stuck || S.live.steps.length === 0;
 }, true);
-$('#dnote').addEventListener('input', () => { if (S.staleBuild) applyBuild(S.staleBuild); });
+$('#detail').addEventListener('input', (event) => { if (event.target.id === 'dagainnote' && S.staleBuild) applyBuild(S.staleBuild); });
 $('#ureload').addEventListener('click', () => { if (S.staleBuild) reloadForUpdate(); });
-$('#status').addEventListener('click', () => { setOverview(true); writeHash(); });
+$('#status').addEventListener('click', () => openOverview());
 $('#overview').addEventListener('click', (event) => {
   const name = event.target.closest('.ovname');
-  if (name) { S.app = name.dataset.app; S.more = null; if (S.sel && S.app && !S.sel.startsWith(`${S.app}/`)) closeDetail(); writeHash(); renderAll(); return; }
+  if (name) return switchApp(name.dataset.app);
   const err = event.target.closest('[data-ov-err]');
   if (err) { const a = err.dataset.ovErr; if (S.ovErr.has(a)) S.ovErr.delete(a); else S.ovErr.add(a); renderOverview(); return; }
   const open = event.target.closest('[data-open]');
-  if (open && find(open.dataset.open)) { setOverview(false); writeHash(); S.scrollLive = true; openDetail(open.dataset.open); }
+  if (open && find(open.dataset.open)) { S.scrollLive = true; openDetail(open.dataset.open); }
 });
-$('#bover').addEventListener('click', () => { setOverview(!document.body.classList.contains('overview')); writeHash(); });
-$('#bbooks').addEventListener('click', () => { setBooks(!document.body.classList.contains('books')); writeHash(); });
+$('#bover').addEventListener('click', toggleOverview);
+$('#bbooks').addEventListener('click', toggleBooks);
 $('#books').addEventListener('click', (event) => { const row = event.target.closest('tr.r'); if (row) openDetail(row.dataset.key); });
 $('#bneeds').addEventListener('click', (event) => { event.stopPropagation(); setNeeds(!S.needsOpen); });
 $('#bleg').addEventListener('click', (event) => { event.stopPropagation(); $('#bleg').classList.toggle('on', document.body.classList.toggle('legend')); });
 $('#pwall').addEventListener('click', () => {
   if (S.needsOpen) setNeeds(false);
-  if (S.sel) closeDetail();
-  if (document.body.classList.contains('overview')) setOverview(false);
-  if (document.body.classList.contains('books')) setBooks(false);
-  writeHash();
+  if (S.sel) return closeDetail();
+  if (document.body.classList.contains('overview') || document.body.classList.contains('books')) return history.back();
 });
 $('#pneeds').addEventListener('click', (event) => { event.stopPropagation(); setNeeds(!S.needsOpen); });
-$('#pover').addEventListener('click', () => { setOverview(!document.body.classList.contains('overview')); writeHash(); });
-$('#pbooks').addEventListener('click', () => { setBooks(!document.body.classList.contains('books')); writeHash(); });
+$('#pover').addEventListener('click', toggleOverview);
+$('#pbooks').addEventListener('click', toggleBooks);
 function syncPlaces() {
   const place = document.body.classList.contains('needs') ? 'needs' : document.body.classList.contains('overview') ? 'overview' : document.body.classList.contains('books') ? 'books' : 'wall';
   for (const button of $('#pbar').querySelectorAll('.pb')) button.classList.toggle('cur', button.dataset.place === place);
@@ -1487,9 +1523,7 @@ document.addEventListener('click', (event) => { if (S.needsOpen && !event.target
 $('#tabsin').addEventListener('click', (event) => {
   const tab = event.target.closest('.tab');
   if (!tab) return;
-  S.app = tab.dataset.app; S.more = null;
-  if (S.sel && S.app && !S.sel.startsWith(`${S.app}/`)) closeDetail();
-  writeHash(); renderAll();
+  switchApp(tab.dataset.app);
 });
 $('#login-form').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -1502,21 +1536,35 @@ $('#login-form').addEventListener('submit', async (event) => {
     $('#login-error').textContent = error.message;
   }
 });
+dialogEl.addEventListener('cancel', (event) => { event.preventDefault(); closeDetail(); });
+dialogEl.addEventListener('click', (event) => { if (event.target === dialogEl) closeDetail(); });
+dialogEl.addEventListener('keydown', (event) => {
+  if (event.key !== 'Tab') return;
+  const focusables = [...dialogEl.querySelectorAll('button, a[href], summary, [tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null);
+  if (!focusables.length) return;
+  const first = focusables[0], last = focusables[focusables.length - 1];
+  if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+});
 document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || $('#login').classList.contains('on')) return;
+  if (event.key !== 'Escape' || $('#login').classList.contains('on') || S.sel) return;
   if (document.body.classList.contains('legend')) $('#bleg').click();
   else if (S.needsOpen) setNeeds(false);
-  else if (S.sel) closeDetail();
-  else if (document.body.classList.contains('overview')) { setOverview(false); writeHash(); }
-  else if (document.body.classList.contains('books')) setBooks(false);
+  else if (document.body.classList.contains('overview')) history.back();
+  else if (document.body.classList.contains('books')) history.back();
 });
 
-window.addEventListener('hashchange', () => {
-  const parts = decodeURIComponent(location.hash.slice(1)).split('/');
-  S.app = parts[0] || '';
-  setOverview(parts[1] === 'overview');
+window.addEventListener('hashchange', applyRoute);
+window.addEventListener('popstate', applyRoute);
+function applyRoute() {
+  const [appSeg, seg] = decodeURIComponent(location.hash.slice(1)).split('/');
+  S.app = appSeg || '';
+  if (seg === 'overview') { if (S.sel) closeDetailUI(); setBooksUI(false); setOverviewUI(true); }
+  else if (seg === 'tickets') { if (S.sel) closeDetailUI(); setOverviewUI(false); setBooksUI(true); }
+  else if (seg) { setOverviewUI(false); setBooksUI(false); openDetail(`${S.app}/${seg}`, { push: false }); }
+  else { if (S.sel) closeDetailUI(); setOverviewUI(false); setBooksUI(false); }
   renderAll();
-});
+}
 function boot() {
   mkStatic();
   syncPlaces();
@@ -1533,15 +1581,7 @@ function boot() {
   chromeObserver.observe(tabsEl);
   chromeObserver.observe(barEl);
   syncChrome();
-  const parts = decodeURIComponent(location.hash.slice(1)).split('/');
-  S.app = parts[0] || '';
-  if (parts[1] === 'overview') document.body.classList.add('overview');
-  try {
-    const saved = sessionStorage.getItem(REOPEN_KEY);
-    if (saved) reopenPending = JSON.parse(saved);
-    sessionStorage.removeItem(REOPEN_KEY);
-  } catch {}
-  renderAll();
+  applyRoute();
   refresh();
   setInterval(refresh, 5000);
   setInterval(() => { if (!document.hidden && S.loaded) { renderChambers(); if (S.sel) renderDetail(); } }, 1000);

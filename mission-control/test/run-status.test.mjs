@@ -159,7 +159,7 @@ test("a merging ticket is never counted in needs you, even once it shows up in t
   assert.equal(sandbox.needsCountFor("demo"), 0);
 });
 
-test("a merging ticket's panel shows the pull request line and link, disables Merge and Send back with GitHub's reason, and leaves Reject enabled", () => {
+test("a merging ticket's panel shows the pull request line and link, and no button, since GitHub decides its fate", () => {
   const { sandbox, S } = loadPage();
   const nodes = {};
   sandbox.document.querySelector = (selector) => (nodes[selector] ??= sandbox.document.createElement());
@@ -168,10 +168,7 @@ test("a merging ticket's panel shows the pull request line and link, disables Me
   S.detail = { key: S.sel, ticket: t, app: "demo" };
   sandbox.renderDetail();
   assert.match(nodes["#dverd"].innerHTML, /Pull request <a href="https:\/\/github\.test\/me\/app\/pull\/7"[^>]*>#7<\/a> · waiting for GitHub's checks/);
-  const acts = nodes["#dacts"].innerHTML;
-  assert.match(acts, /data-act="merge"[^>]*disabled[^>]*title="GitHub merges it when its checks pass"/);
-  assert.match(acts, /data-act="retry"[^>]*disabled[^>]*title="GitHub merges it when its checks pass"/);
-  assert.doesNotMatch(acts, /data-act="reject"[^>]*disabled/);
+  assert.equal(nodes["#dacts"].innerHTML, "");
 });
 
 test("the Deploy phase story names GitHub's pull request merge for a project configured that way, not local-only merging", () => {

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { addTo, dependsOn, forecastIds, isJudged, joinReason, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
+import { addTo, dependsOn, forecastIds, isJudged, joinReason, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
 import { pending } from "../../orchestrator/lib/decisions.mjs";
 import { limitReset } from "../../orchestrator/lib/limits.mjs";
@@ -308,6 +308,12 @@ function merge(app, id, branch) {
   return { commit, at, subject, branch };
 }
 
+function withPath(preview, path) {
+  if (!path || !preview?.configured || !preview.url) return { ...preview, path };
+  const base = preview.url.endsWith("/") ? preview.url.slice(0, -1) : preview.url;
+  return { ...preview, path, url: `${base}${path}` };
+}
+
 export function previewRef(app, id) {
   const summary = tickets(app).find((item) => item.id === id);
   if (summary === undefined) return undefined;
@@ -346,7 +352,7 @@ export async function ticket(app, claudeHome, id) {
     publish: publishBranch(orchestratorConfig),
     prMerge: orchestratorConfig.merge === "pr",
     needsDecision: summary.status === "review" || summary.status === "blocked",
-    preview: summary.status === "review" || summary.status === "blocked" || merged !== undefined ? await previewFor(app, id) : undefined,
+    preview: summary.status === "review" || summary.status === "blocked" || merged !== undefined ? withPath(await previewFor(app, id), previewPath(text)) : undefined,
     timeline: mentions(lines, id).map((line) => ({ at: line.at, text: line.text.replace(/^.*?: /, "") })),
     skills: skillsByPhase(usedSkills(runs)),
     phases: {

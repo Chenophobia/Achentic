@@ -66,6 +66,10 @@ export function addTo(text) {
   return id !== undefined && ticketNumber(id) !== undefined ? id : undefined;
 }
 
+export function previewPath(text) {
+  return text.match(/^Preview:[ \t]*(\S+)/im)?.[1]?.replace(/[.,;]$/, "");
+}
+
 export function joinReason(repo, ticketsState, id) {
   if (isJudged(repo, id)) return "merged";
   if (ticketsState[id]?.status === "rejected" || existsSync(join(repo, "tickets/rejected", `${id}.md`))) return "rejected";

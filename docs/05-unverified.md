@@ -909,3 +909,52 @@ keep mission control's idle/working read of the builder's transcript from misrea
 no code in `mission-control/reporter.mjs` was touched or needed changing, since that reading already comes
 from the builder's own transcript activity, not from the orchestrator's log — this is inferred from reading
 `reporter.mjs`, not demonstrated against a running mission control instance.
+
+## ACH-28: the ticket pop-up
+
+The orchestrator's first real-browser run found every flow but `merging` still checking the
+removed `body.has-detail` class instead of the `<dialog>`'s own `.open` — fixed in the next try by
+switching every flow to `document.getElementById('detail').open`, along with the `preview` flow's
+stale `[data-more]` click (Preview is no longer hidden behind More on a Needs-you card) and
+`reloadGuard`'s use of a non-blocked ticket to test the note field (`#dnote` only renders for a
+blocked ticket now; switched to LJA-5). Not re-run in a real browser after that fix, since this
+sandbox still cannot start one — argued from the failing run's own evidence (`merging`, already on
+`.open`, passed) and from reading every other flow's call sites, not demonstrated. Still not run in
+any browser: the `<dialog>`'s focus trap and tab-cycle, the `::backdrop` click-to-close,
+`history.back()`/Escape/the close button each closing it and restoring scroll and focus, the
+two-column break at 948px of viewport width, the phone full-screen layout and its pinned action
+row, and the Needs-you "stopped run" fix actually opening Overview in a real page. The two flows
+this ticket's done-check names, `ticket-popup` and `needs-you-open`, were still not written. The
+"waiting for your decision, automatic merging is off" line a `review`-status ticket shows has no
+exercised producer: no CLI command creates a merge or reject decision once mission control's own
+buttons are gone, only `POST .../decision` does, which nothing in the new page calls with those
+actions any more; the line is reasoned from the orchestrator's own `ACHENTIC_AUTO_MERGE` README
+text, not verified against a fixture that reaches that exact state.
+
+A second real-browser run found the `reload` and `reload-guard` flows still failing after the above
+(21→6 of 43): `openDetail()`'s own `history.pushState` call doubled the `#` it passed (wrapping
+`hashFor()`'s already-`#`-prefixed return in another `` `#${...}` `` template), corrupting `S.app`
+into `"#learn-japanese"` once reloaded, which `renderTabs()`'s unknown-app guard then reset to
+`""`; and `reload-guard` set `#dnote`'s value before `loadDetail()`'s async fetch had drawn it.
+Both fixed and covered by a new unit test (`project-choice.test.mjs`) against a new
+`history`/mutable-hash mock added to `test/support/dom.mjs`, which had none before (so no unit test
+could have caught a hash-building bug, only a real browser could). Still not re-run in a real
+browser after this second fix, for the same sandbox reason as above.
+
+A third and fourth real-browser run, each read and acted on with check-request, found and fixed:
+`ticket-popup` and `needs-you-open` not registered at all; both written, registered, and iterated
+against check-request until `ticket-popup` passed clean, surfacing two real page bugs on the way
+(the dialog's own pop-in animation read mid-transition, and native `<dialog>` not actually wrapping
+Tab back to the first control on its own — fixed with the page's own `keydown` handler); `#dnote`
+still named in four places in `reload-guard`, missed by the original rename because this exact fix
+was added afterward, from memory; `needs-you-open`'s "new error" item unreachable in any flow
+because `monitoring.json` is only ever written by a tracker-starting helper no flow had called
+before; and the flow's own wrong assumption about which Needs-you item sorts first, fixed by
+removing whichever one the page actually reports rather than a hardcoded guess. All now confirmed:
+`node tools/verify/drive.mjs all` via check-request, `drive: 47 flow(s) passed`, exit 0, 5 minutes 28
+seconds. The dialog's focus trap, close mechanics, two-column break, phone layout, the Needs-you
+fixes and the two new flows are no longer reasoned-only — a real headless Chrome ran all of it and
+every flow passed, with screenshots read. Still not demonstrated in this sandbox, and still reasoned
+only: the "waiting for your decision, automatic merging is off" line (unchanged from the first
+entry above — no flow or fixture reaches that exact state, and no CLI command creates a merge or
+reject decision once mission control's own buttons are gone).
