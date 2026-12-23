@@ -63,7 +63,7 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 5. Checks the branch: there is a commit, the tree is clean, no protected file changed, and the builder's design note and build report exist.
 6. Runs the gates, then the project's check if the app declares one (`ACHENTIC_CHECK`, else `scripts/check.sh`, else `tools/verify/drive.mjs all`), then the documentation writer if the app has the documentation standard (see "The documentation writer").
 7. Runs the verifier in a new process with a different model. It cannot edit; if the repository changed while it ran, the verdict is void.
-8. On PASS or PASS+NOTES: saves the ticket, the gate output, the check output and the verdict under `docs/work/<ID>/`, commits them on the branch, marks the ticket `review`. Once the branch is merged, the verdict file on the base branch is what keeps the ticket out of the queue.
+8. On PASS or PASS+NOTES: saves the ticket, the gate output, the check output and the verdict under `docs/work/<ID>/`, commits them on the branch, marks the ticket `review`. Once the branch is merged, the verdict file on the base branch is what keeps the ticket out of the queue. In these files, and in what is sent to a pull request, paths inside the checkout are cut to relative ones and the home folder is written as `~`; the files under `~/.achentic/` keep the full paths.
 9. On a failed check, gate, verify or verdict: resumes the builder's session with the finding and tries again, three attempts in total.
 10. Returns to the base branch, stashing anything left behind, and logs what happened. Nothing here posts anywhere; see "Alerts to Discord" for what does.
 

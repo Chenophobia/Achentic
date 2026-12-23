@@ -25,7 +25,7 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 - <screenshot of X / output of Y from the verify skill>
 
 ## Known
-<facts, links, earlier decisions. No file paths, no code, no theory of the cause.>
+<facts, links, earlier decisions. No file paths, no code, no theory of the cause. No host name, address, login or folder of the owner's machines, and not the owner's name.>
 
 Depends on: <ids of tickets that must be merged first, or delete this line>
 

@@ -19,10 +19,11 @@ On the old source (`git archive 1c71173` plus the new test file), `tests 18, pas
 ```
 After: all 18 pass.
 
-`sh scripts/gates.sh`, last run:
+Merged `master` (ACH-45). The one conflict was in `docs/05-unverified.md`; both sections are kept.
+`sh scripts/gates.sh` on the merged tree:
 ```
 gate: tests
-ℹ tests 474  ℹ pass 474  ℹ fail 0
+ℹ tests 478  ℹ pass 478  ℹ fail 0
 gates: ok
 ```
 Orchestrator check through check-request: `drive: 50 flow(s) passed`, exit 0. No layout changed, so no screenshots were compared.

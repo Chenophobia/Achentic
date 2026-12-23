@@ -6,7 +6,7 @@ In one sentence: A ready ticket now starts as soon as a builder's place is free,
 Version: minor
 
 ## Goal
-Yao on 2026-12-21, about a ticket that depended on nothing: "it should have just ran right away". It could not. A run works in rounds: it starts as many tickets as may build at a time and looks at nothing else until all of them have ended. A ticket filed in the meantime waits, a place that became free stays empty, and a ticket that passed waits with its pull request for the slowest ticket of its round. After this ticket a run never lets a free place wait.
+The owner on 2026-12-21, about a ticket that depended on nothing: "it should have just ran right away". It could not. A run works in rounds: it starts as many tickets as may build at a time and looks at nothing else until all of them have ended. A ticket filed in the meantime waits, a place that became free stays empty, and a ticket that passed waits with its pull request for the slowest ticket of its round. After this ticket a run never lets a free place wait.
 
 ## Done-check (must be able to pass or fail)
 New tests go in the orchestrator's pipeline tests, with stand-in agents that can be made slow.
