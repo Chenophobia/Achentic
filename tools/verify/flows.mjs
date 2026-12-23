@@ -46,7 +46,8 @@
 
 import { sleep, waitFor } from "./lib/cdp.mjs";
 import { FlowFailure, expect, expectThat } from "./lib/expect.mjs";
-import { layoutSound, censusReachable, reachesBottomBar, legendWithinBand, noticeClearOfChrome, touchSound } from "./lib/layout.mjs";
+import { layoutSound, censusReachable, reachesBottomBar, legendWithinBand, noticeClearOfChrome, touchSound, stripsTell } from "./lib/layout.mjs";
+import { demoMachineReport } from "../../mission-control/test/support/demo-home.mjs";
 
 async function waitLoaded(cdp) {
   await waitFor(() => cdp.evalExpr("S.loaded === true"), { timeoutMs: 15000, label: "mission control loading its data" });
@@ -1275,6 +1276,8 @@ async function everyControl({ cdp, mutateHome, setRun, appendLiveStep, screensho
       await soft(label, draw);
       const found = await soft(label, () => touchSound(cdp, label, draws, first));
       if (found) failures.push(...found);
+      const unsaid = await soft(label, () => stripsTell(cdp, label));
+      if (unsaid) failures.push(...unsaid);
       await soft(label, () => screenshot(`${tag}-controls-${name}`));
       if (after) await soft(label, after);
     };
@@ -1316,13 +1319,22 @@ async function everyControl({ cdp, mutateHome, setRun, appendLiveStep, screensho
 
     await state(
       "overview",
-      [".ovname", ".err a", ".err button[data-open]", "button[data-ov-err]", ".ovact button[data-open]"],
+      [".ovname", ".err a", ".err button[data-open]", "button[data-ov-err]", ".ovact button[data-open]", ".days", ".checks", ".phbar"],
       async () => {
+        await run(`fetch('/api/machines/verify-pc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(demoMachineReport()))} }).then((answer) => answer.status)`);
         await click(place("#bover", "#pover"));
         await drawn(".err a");
+        await drawn(".mach .la");
         await run("[...document.querySelectorAll('[data-ov-err]')].filter((b) => b.textContent === 'All errors').forEach((b) => b.click())");
       },
-      { after: () => click(place("#bover", "#pover")) },
+      {
+        after: async () => {
+          await run("document.querySelector('.checks').scrollIntoView({ block: 'end' }), document.querySelector('.checks').click()");
+          await screenshot(`${tag}-strip-tip`);
+          await run("document.getElementById('brand').click()");
+          await click(place("#bover", "#pover"));
+        },
+      },
     );
 
     await state(
@@ -1368,6 +1380,40 @@ async function everyControl({ cdp, mutateHome, setRun, appendLiveStep, screensho
         await drawn("tr.r");
       },
       { after: () => click(place("#bbooks", "#pbooks")) },
+    );
+    await state(
+      "paused",
+      ["#total"],
+      async () => {
+        await setRun({ waiting: { reason: "account limit", since: new Date().toISOString(), until: new Date(Date.now() + 3600000).toISOString(), tickets: ["AT-2"] }, appName: "achentic-tools" });
+        await drawn("#total [title]");
+      },
+      {
+        after: async () => {
+          await setRun({ waiting: null, appName: "achentic-tools" });
+          await until("S.apps.some((a) => a.run?.state === 'stopped')", "the stopped run coming back");
+        },
+      },
+    );
+    await state(
+      "ticket-from-activity",
+      ["#dx"],
+      async () => {
+        await click(place("#bover", "#pover"));
+        await drawn('.ovact button[data-open="learn-japanese/LJA-7"]');
+        await click('.ovact button[data-open="learn-japanese/LJA-7"]');
+        await until("document.getElementById('detail').open && S.detail && S.detail.key === S.sel && Boolean(document.getElementById('dlive'))", "LJA-7 opening from Activity");
+        await sleep(400);
+        const seen = await run("(() => { const live = document.getElementById('dlive').getBoundingClientRect(), box = document.getElementById('db').getBoundingClientRect(); return { top: Math.round(live.top), bottom: Math.round(live.bottom), from: Math.round(box.top), to: Math.round(box.bottom) }; })()");
+        expectThat(`${tag}: opening from Activity to show the live log`, seen.top < seen.to - 20 && seen.bottom > seen.from + 20, JSON.stringify(seen));
+      },
+      {
+        after: async () => {
+          await click("#dx");
+          await until("!document.getElementById('detail').open", "the pop-up closing");
+          await run(`document.body.classList.contains('overview') && document.querySelector('${place("#bover", "#pover")}').click()`);
+        },
+      },
     );
     await state("update-bar", ["#ureload"], async () => {}, { first: "setUpdateBar(true)", after: () => run("setUpdateBar(false)") });
     await state("login", ["#l-token", "#login button"], async () => {}, {

@@ -154,7 +154,7 @@ a{color:var(--gold2)}
 #empty{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:4;max-width:420px;text-align:center;color:var(--mute);background:rgba(16,13,10,.92);border:1px solid var(--line2);border-radius:8px;padding:18px 22px;display:none}
 #empty b{display:block;color:var(--txt);font-size:16px;font-weight:600;margin-bottom:6px}
 
-#tip{position:fixed;z-index:40;pointer-events:none;display:none;background:#15110c;border:1px solid var(--line2);border-radius:6px;padding:9px 11px;max-width:280px;box-shadow:0 10px 26px rgba(0,0,0,.55);overflow-wrap:anywhere}
+#tip{position:fixed;z-index:40;pointer-events:none;display:none;background:#15110c;border:1px solid var(--line2);border-radius:6px;padding:9px 11px;max-width:280px;max-height:calc(100dvh - 16px);overflow-y:auto;box-shadow:0 10px 26px rgba(0,0,0,.55);overflow-wrap:anywhere}
 #tip .tr{font-size:11px;color:var(--mute);margin-top:4px}
 #tip .mono{color:var(--gold2);margin-top:4px}
 #tip .sp{display:block;margin-top:8px}
@@ -363,11 +363,11 @@ body.pwait #pwait{display:flex}
 @media (min-width:601px) and (min-height:501px) and (max-width:1023px){#books th:nth-child(9),#books td:nth-child(9){display:none}}
 @media (min-width:601px) and (min-height:501px) and (max-width:899px){#books th:nth-child(6),#books td:nth-child(6){display:none}}
 @media (min-width:601px) and (min-height:501px) and (max-width:799px){#books th:nth-child(4),#books td:nth-child(4){display:none}}
-@media (pointer:coarse),(max-width:600px),(max-height:500px){:root{--bot:44px}summary{line-height:44px}.tl .prev{line-height:42px}.btn,.lnk,#ureload{min-height:44px}.btn.sm{height:44px}.lnk{display:inline-flex;align-items:center;padding:0 10px;margin:3px 0}#dx{width:44px;height:44px}#bleg{width:44px}#dh h2,#dh .meta{margin-right:58px}.cell{min-height:44px;min-width:44px}.tab{height:44px;min-width:44px}.morebars{min-height:44px;display:flex;align-items:center}.tl.bar{height:44px}tr.r{min-height:44px}#books td{padding:13px 8px}.tm a,td a,#dverd a,.err a,.ph p a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 6px}td a{justify-content:flex-start}.ovname{min-height:44px;display:inline-flex;align-items:center}#l-token,#dagainnote{font-size:16px}#l-token{min-height:44px}button,a,summary,.tl,.tab,.cell,tr.r,.ny,#status,input,textarea{touch-action:manipulation}}
+@media (pointer:coarse),(max-width:600px),(max-height:500px){:root{--bot:44px}summary{line-height:44px}.tl .prev{line-height:42px}.btn,.lnk,#ureload{min-height:44px}.btn.sm{height:44px}.lnk{display:inline-flex;align-items:center;padding:0 10px;margin:3px 0}#dx{width:44px;height:44px}#bleg{width:44px}#dh h2,#dh .meta{margin-right:58px}.cell{min-height:44px;min-width:44px}.tab{height:44px;min-width:44px}.morebars{min-height:44px;display:flex;align-items:center}.tl.bar{height:44px}tr.r{min-height:44px}#books td{padding:13px 8px}.tm a,td a,#dverd a,.err a,.ph p a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 6px}td a{justify-content:flex-start}.ovname{min-height:44px;display:inline-flex;align-items:center}#l-token,#dagainnote{font-size:16px}#l-token{min-height:44px}button,a,summary,.tl,.tab,.cell,tr.r,.ny,#status,input,textarea,.days,.checks,.phbar,#total{touch-action:manipulation}.days{height:44px}.checks{min-height:44px;align-items:center}.phbar{height:44px;padding:15px 0;background-clip:content-box}.crewl em,.mach .la{white-space:normal;overflow-wrap:anywhere}#tip{pointer-events:auto}#total{min-height:44px}}
 @media (pointer:coarse) and (min-width:601px) and (min-height:501px){.tl .m:has(a){height:auto}.tl .tm:has(a){white-space:normal}}
 @media (min-width:601px) and (min-height:501px) and (max-width:1150px){#top{height:auto}#top .in{flex-wrap:wrap;gap:6px 0;padding:8px 14px 0}#acts{margin-left:auto}#census{order:1;flex:0 0 100%}.cell{padding:8px 0 8px 6px}}
 html{-webkit-tap-highlight-color:transparent}
-button:active,a:active,summary:active,.tl:active,.ny:active,#status:active{box-shadow:inset 0 0 0 100vmax rgba(255,226,160,.14)}
+button:active,a:active,summary:active,.tl:active,.ny:active,#status:active,.days:active,.checks:active,.phbar:active,#total:active{box-shadow:inset 0 0 0 100vmax rgba(255,226,160,.14)}
 tr.r:active td{background:rgba(255,226,160,.14)}
 @media (max-width:600px),(max-height:500px){
 :root{--pbarh:45px}
@@ -775,7 +775,7 @@ function mkStatic() {
 }
 function updateLegendHint() {
   const el = $('#leghint');
-  el.textContent = `Marks on a card are the agents working on it right now, read from Claude Code's own session records. Roles are inferred from what each agent touches. ${NOHOVER_MQ.matches ? 'Tap a card for its last action and the full story.' : 'Hover a card for its last action; click for the full story.'} The cart on the rail moves when a ticket changes phase.`;
+  el.textContent = `Marks on a card are the agents working on it right now, read from Claude Code's own session records. Roles are inferred from what each agent touches. ${NOHOVER_MQ.matches ? 'Tap a card for its last action and the full story.' : 'Hover a card for its last action; click for the full story.'} The cart on the rail moves when a ticket changes phase. About the money shown: ${TOTAL_TIP}`;
 }
 NOHOVER_MQ.addEventListener?.('change', updateLegendHint);
 
@@ -1131,7 +1131,7 @@ function renderDetail() {
   const work = `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(memberRow).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${live}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
   setH($('#dwork'), work);
   renderLive();
-  if (S.scrollLive && t.status === 'building') { S.scrollLive = false; requestAnimationFrame(() => document.getElementById('dlive')?.scrollIntoView({ block: 'nearest' })); }
+  if (S.scrollLive && t.status === 'building') { S.scrollLive = false; requestAnimationFrame(() => { document.getElementById('dlive')?.scrollIntoView({ block: 'nearest' }); S.dbScroll = $('#db').scrollTop; S.dbRestored = null; }); }
   else if (S.scrollLive && t.status !== 'building') S.scrollLive = false;
 }
 function renderLive() {
@@ -1332,10 +1332,10 @@ const TIP = $('#tip');
 function showTip(html, rect, below, host = document.body) {
   if (!html) return hideTip();
   if (TIP.parentNode !== host) host.append(TIP);
-  TIP.innerHTML = html; TIP.style.display = 'block';
-  const w = TIP.offsetWidth, h = TIP.offsetHeight;
+  TIP.innerHTML = html; TIP.style.display = 'block'; TIP.scrollTop = 0;
+  const w = TIP.offsetWidth, h = TIP.offsetHeight, under = rect.bottom + 6;
   const x = below ? clamp(rect.left, 8, innerWidth - w - 8) : rect.right + 8 + w > innerWidth - 8 ? rect.left - 8 - w : rect.right + 8;
-  const y = below ? rect.bottom + 6 : clamp(rect.top, 8, innerHeight - h - 8);
+  const y = clamp(!below ? rect.top : under + h > innerHeight - 8 ? rect.top - h - 6 : under, 8, innerHeight - h - 8);
   TIP.style.left = `${Math.round(Math.max(8, x))}px`; TIP.style.top = `${Math.round(y)}px`;
 }
 function hideTip() { TIP.style.display = 'none'; }
@@ -1471,8 +1471,12 @@ for (const census of [$('#census'), $('#census-m')]) {
   census.addEventListener('click', onCensusClick);
 }
 document.addEventListener('click', (event) => {
-  const el = event.target.closest('[title]');
-  if (el && el.tagName !== 'BUTTON' && el.tagName !== 'A') { showTip(esc(el.getAttribute('title')), el.getBoundingClientRect(), true, el.closest('dialog') ?? document.body); return; }
+  const el = event.target.closest('.days, .checks, .phbar, #total:has([title])') ?? event.target.closest('[title]');
+  if (el && el.tagName !== 'BUTTON' && el.tagName !== 'A') {
+    const said = [el, ...el.querySelectorAll('[title]')].map((one) => one.getAttribute('title')).filter(Boolean);
+    showTip(said.map(esc).join('<br>'), el.getBoundingClientRect(), true, el.closest('dialog') ?? document.body);
+    return;
+  }
   if (!event.target.closest('#tip, .cell')) hideTip();
 }, true);
 document.addEventListener('touchstart', () => {}, { passive: true });

@@ -17,9 +17,10 @@ rule, several facts were hover-only, and the ticket pop-up is modal, so anything
   44px targets do not fit beside the buttons.
 - Notice with a ticket open: move it into the pop-up, or do not show it. Chose not to show it: it
   was already hidden behind the pop-up, and the Needs you count still updates.
-
 - Proof of touch size: assert per control, or draw every state and let one selector walk measure
   all it sees, each state naming what it must find. Chose the second (`everyControl`).
+- Bars and marks a few px wide: a 44px target each (60 uptime marks cannot), the figures written
+  on the page, or one target per strip that lists them. Chose the last; cut text just wraps.
 
 ## Files
 `mission-control/public/index.html`, its test, `tools/verify/flows.mjs` (`tablet` flow, step 13

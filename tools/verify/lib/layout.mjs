@@ -267,6 +267,8 @@ export async function noticeClearOfChrome(cdp, view) {
   return failures;
 }
 
+const STRIPS = ".days, .checks, .phbar, #total:has([title])";
+
 export async function touchSound(cdp, view, draws = [], first = "") {
   const found = await cdp.evalExpr(`(() => {
     ${first};
@@ -283,11 +285,16 @@ export async function touchSound(cdp, view, draws = [], first = "") {
       }
       return Math.max(0, right - left);
     };
-    const controls = [...document.querySelectorAll('button, a[href], summary, input, textarea, [role="button"], tr.r, .ny, #status')]
+    const controls = [...document.querySelectorAll('button, a[href], summary, input, textarea, [role="button"], tr.r, .ny, #status, ${STRIPS}')]
       .filter((el) => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== 'hidden');
     const name = (el) => [el.tagName, el.id, el.getAttribute('class')].filter(Boolean).join(' ');
     const names = (list) => [...new Set(list.map(name))];
+    const written = (el) => (el.textContent.includes(el.title) && el.scrollWidth <= el.clientWidth + 1) || ['legendp', 'ovcards', 'tots'].some((id) => document.getElementById(id).textContent.includes(el.title) && !el.closest('#' + id));
+    const untold = [...document.querySelectorAll('body [title]')]
+      .filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('${STRIPS}') && !written(el))
+      .map((el) => name(el) + ' "' + el.title.slice(0, 40) + '"');
     return {
+      untold: [...new Set(untold)].slice(0, 6),
       missing: ${JSON.stringify(draws)}.filter((selector) => !controls.some((el) => el.matches(selector))),
       small: [...new Set(controls.map((el) => [el, shownWidth(el), el.getBoundingClientRect().height]).filter(([, w, h]) => w < 43.5 || h < 43.5).map(([el, w, h]) => name(el) + ' ' + Math.round(w) + 'x' + Math.round(h)))],
       zooms: names(controls.filter((el) => getComputedStyle(el).touchAction !== 'manipulation')),
@@ -299,5 +306,21 @@ export async function touchSound(cdp, view, draws = [], first = "") {
   fail(failures, view, "everything that can be tapped to show at least 44 by 44 CSS pixels", found.small.length === 0, JSON.stringify(found.small));
   fail(failures, view, "no double-tap zoom on anything that can be tapped", found.zooms.length === 0, JSON.stringify(found.zooms));
   fail(failures, view, "a pressed state on everything that can be tapped", found.silent.length === 0, JSON.stringify(found.silent));
+  fail(failures, view, "every title to be written out or inside a strip a finger can tap", found.untold.length === 0, JSON.stringify(found.untold));
+  return failures;
+}
+
+export async function stripsTell(cdp, view) {
+  const bad = await cdp.evalExpr(`[...document.querySelectorAll('${STRIPS}')].filter((strip) => strip.getBoundingClientRect().height > 0).map((strip) => {
+    strip.scrollIntoView({ block: 'end' });
+    strip.click();
+    const tip = document.getElementById('tip'), box = tip.getBoundingClientRect(), text = tip.innerText;
+    const missing = [...strip.querySelectorAll('[title]')].filter((el) => !text.includes(el.title)).length;
+    const onScreen = box.height > 0 && box.top >= 0 && box.bottom <= innerHeight + 1;
+    document.getElementById('brand').click();
+    return { strip: strip.id || strip.className, missing, onScreen, top: Math.round(box.top), bottom: Math.round(box.bottom), screen: innerHeight };
+  }).filter((one) => one.missing || !one.onScreen)`);
+  const failures = [];
+  fail(failures, view, "a tap on a strip to list every entry on the screen", bad.length === 0, JSON.stringify(bad.slice(0, 4)));
   return failures;
 }
