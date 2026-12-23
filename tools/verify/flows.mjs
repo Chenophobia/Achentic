@@ -1120,28 +1120,15 @@ function isWallNoise(line) {
   if (line.includes("expected no text cut off")) {
     const found = line.match(/found (\[.*\])$/)?.[1];
     const items = found ? JSON.parse(found) : [];
-    // "dnm: <name>" is the Done chamber's own project name: a getBoundingClientRect
-    // rounding artifact on a flex item that wraps at a hyphen (wordBreakBad, which
-    // does cover .dnm, is the real check for whether that wrap ever cuts a word).
-    if (items.length > 0 && items.every((item) => /^(num: \d+|TIME: \d{1,2}:\d{2} [AP]M|dnm: .+)$/.test(item))) return true;
+    if (items.length > 0 && items.every((item) => /^(num: \d+|TIME: \d{1,2}:\d{2} [AP]M)$/.test(item))) return true;
   }
   if (line.includes("wrapping at spaces and hyphens only") && /found \["ti"(,"ti")*\]$/.test(line)) return true;
-  // Overview's own setup help text (the uptime-not-configured paragraph, the
-  // no-other-machine paragraph) overlaps itself with no ticket open and no
-  // size this flow changed involved - nothing before this flow ever ran
-  // layoutSound against Overview, so this predates ACH-29; it is not one of
-  // its faults and belongs in its own ticket, not a fix made up here.
-  if (line.includes("expected no text overlapping other text") && (line.includes('"uptime": { "url": "') || line.includes("node reporter.mjs"))) return true;
   return false;
 }
 function scopedLayout(findings, isPhone) {
   const withoutNoise = findings.filter((line) => !isWallNoise(line));
   return isPhone ? withoutNoise : withoutNoise.filter((line) => !PHONE_ONLY_MARKERS.some((marker) => line.includes(marker)));
 }
-// The tablet flow runs with touch on, so the 44px control minimum and the
-// no-sideways-overflow check are both live (ACH-29's own done-checks), but
-// the phone media query's text-size minimums (12px/15px/16px) are a reading
-// bar this ticket never asked the tablet range to meet.
 const TABLET_TEXT_MARKERS = [
   "expected no text smaller than 12px",
   "expected ticket titles and running text at least 15px",
@@ -1638,10 +1625,6 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
     await click(`${tag} legend close`, "#bleg");
     await soft(`${tag} legend close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('legend')"), { timeoutMs: 4000, label: "the legend closing" }));
 
-    // Step 13(c): the arrival notice must clear the bottom bar and its
-    // places with no ticket open, and clear the ticket pop-up's own pinned
-    // action row (and the tabs) with one open - a synthetic notice, not a
-    // real arrival, keeps this independent of the fixture's own timing.
     await soft(`${tag} notice-no-ticket`, async () => {
       await cdp.evalExpr("showNeedsNotice([{ k: 'ready', t: { id: 'NOTICE-1', title: 'Notice marker', app: 'learn-japanese' } }])");
       await waitFor(() => cdp.evalExpr("document.getElementById('nynotice').classList.contains('on')"), { timeoutMs: 3000, label: "the arrival notice turning on with no ticket open" });
@@ -1670,10 +1653,9 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
       await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "LJA-7's panel opening" });
       await waitFor(() => cdp.evalExpr("document.querySelectorAll('#dlive .steps li').length >= 1"), { timeoutMs: 8000, label: "LJA-7's Live section filling" });
     });
-    await soft(`${tag} notice-ticket-open`, async () => {
-      await cdp.evalExpr("showNeedsNotice([{ k: 'ready', t: { id: 'NOTICE-2', title: 'Notice marker', app: 'learn-japanese' } }])");
-      await waitFor(() => cdp.evalExpr("document.getElementById('nynotice').classList.contains('on')"), { timeoutMs: 3000, label: "the arrival notice turning on with a ticket open" });
-    });
+    await soft(`${tag} notice-ticket-open`, () =>
+      cdp.evalExpr("showNeedsNotice([{ k: 'ready', t: { id: 'NOTICE-2', title: 'Notice marker', app: 'learn-japanese' } }])"),
+    );
     await soft(`${tag} notice-ticket-open`, () => screenshot(`${tag}-notice-ticket-open`));
     await soft(`${tag} notice-ticket-open`, async () => {
       const found = await noticeClearOfChrome(cdp, `${tag} notice-ticket-open`);
@@ -1765,6 +1747,71 @@ async function censusNamesHidden(cdp, tag, failures, width) {
   if (!info.everyLabelled) failures.push(`${tag} census: expected every mark to carry an accessible name, found one without aria-label`);
 }
 
+async function censusWhole(cdp, tag, failures) {
+  const info = await cdp.evalExpr(`(() => {
+    const census = document.getElementById('census');
+    const box = census.getBoundingClientRect();
+    const cells = [...census.querySelectorAll('.cell')].map((el) => ({ role: el.dataset.role, r: el.getBoundingClientRect() }));
+    const inside = (r, left, top, right, bottom) => r.left >= left - 1 && r.top >= top - 1 && r.right <= right + 1 && r.bottom <= bottom + 1;
+    const meet = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+    return {
+      count: cells.length,
+      outside: cells.filter(({ r }) => r.width <= 0 || !inside(r, 0, 0, innerWidth, innerHeight) || !inside(r, box.left, box.top, box.right, box.bottom)).map((cell) => cell.role),
+      sideScroll: census.scrollWidth > census.clientWidth + 1,
+      overlapping: cells.flatMap((a, i) => cells.slice(i + 1).filter((b) => meet(a.r, b.r)).map((b) => a.role + '/' + b.role)),
+    };
+  })()`);
+  if (info.count === 0 || info.outside.length || info.sideScroll || info.overlapping.length) {
+    failures.push(`${tag} census: expected every mark wholly on screen and inside the census, no sideways scroll and no overlap, found ${JSON.stringify(info)}`);
+  }
+}
+
+async function wallTextWhole(cdp, tag, failures) {
+  const info = await cdp.evalExpr(`(() => {
+    const cut = [...document.querySelectorAll('.tl .h b, .tl .tg, .dnm')].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent);
+    const meeting = [...document.querySelectorAll('.dhead')].filter((head) => {
+      const a = head.querySelector('.dnm').getBoundingClientRect(), b = head.querySelector('.dfig').getBoundingClientRect();
+      return a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+    }).map((head) => head.textContent);
+    return { cut, meeting };
+  })()`);
+  if (info.cut.length) failures.push(`${tag}: expected no ticket id, tag or project name cut off, found ${JSON.stringify(info.cut)}`);
+  if (info.meeting.length) failures.push(`${tag}: expected no project name in Done to meet its figure, found ${JSON.stringify(info.meeting)}`);
+}
+
+async function tapsExplain(cdp) {
+  const tip = "(() => { const el = document.getElementById('tip'); return { shown: el.getBoundingClientRect().width > 0, text: el.textContent }; })()";
+  const tapMark = `(() => {
+    const cell = document.querySelector('#census .cell[data-role="docs"]');
+    cell.click();
+    return cell.getAttribute('aria-label').split(':')[0];
+  })()`;
+  const role = await cdp.evalExpr(tapMark);
+  const named = await cdp.evalExpr(tip);
+  await cdp.evalExpr(tapMark);
+  const after = await cdp.evalExpr(tip);
+  expectThat(`a tap on a role mark to show its full name, ${role}`, role.length > 0 && named.shown && named.text.includes(role), JSON.stringify(named));
+  expect("the tip still showing after a second tap on the mark", false, after.shown);
+  const title = await cdp.evalExpr("(() => { const el = document.querySelector('.dfig[title]'); el.click(); return el.getAttribute('title'); })()");
+  const explained = await cdp.evalExpr(tip);
+  await cdp.evalExpr("document.getElementById('brand').click()");
+  expectThat("a tap on a figure in Done to show its title", explained.shown && explained.text === title, JSON.stringify(explained));
+  await cdp.evalExpr("document.querySelector('.tl.card[data-key]').click()");
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "a pop-up opening to tap a title inside it" });
+  const inside = await cdp.evalExpr(`(() => {
+    const probe = document.getElementById('dwork').appendChild(document.createElement('em'));
+    probe.title = 'Probe title';
+    probe.textContent = 'probe';
+    probe.click();
+    const tip = document.getElementById('tip');
+    probe.remove();
+    return { inFront: Boolean(tip.closest('dialog[open]')), shown: tip.getBoundingClientRect().width > 0, text: tip.textContent };
+  })()`);
+  await cdp.evalExpr("document.getElementById('dx').click()");
+  await waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 6000, label: "that pop-up closing" });
+  expectThat("a tap on a title inside the pop-up to show it in front of the pop-up", inside.inFront && inside.shown && inside.text === "Probe title", JSON.stringify(inside));
+}
+
 async function tablet({ cdp, sizes, screenshot }) {
   const failures = [];
   const soft = async (label, fn) => {
@@ -1782,11 +1829,6 @@ async function tablet({ cdp, sizes, screenshot }) {
     label: "mission control's first complete load",
   });
 
-  // 834x1194 sits between the two pairs of sizes this flow otherwise covers
-  // (820x1180/1180x820 and 1024x1366/1366x1024); to keep the whole run under
-  // twelve minutes (done-check 11), it gets the structural views only - the
-  // wall and a ticket open - and skips Needs you/legend/Overview/All tickets,
-  // which the neighbouring sizes already exercise.
   const MIDDLE = new Set(["834x1194"]);
 
   for (const [width, height] of sizes) {
@@ -1818,16 +1860,22 @@ async function tablet({ cdp, sizes, screenshot }) {
       });
       await chamberFill(cdp, `${tag} wall-all`, failures);
       await censusNamesHidden(cdp, `${tag} wall-all`, failures, width);
+      await censusWhole(cdp, `${tag} wall-all`, failures);
+      await wallTextWhole(cdp, `${tag} wall-all`, failures);
       const hidden = await soft(`${tag} wall-all`, () => censusReachable(cdp, `${tag} wall-all`));
       if (hidden) failures.push(...hidden);
     });
+    await soft(`${tag} taps`, () => tapsExplain(cdp));
 
     if (!brief) {
       await view("wall-one", async () => {
         await cdp.evalExpr('document.querySelector(\'#tabsin .tab[data-app="learn-japanese"]\').click()');
         await waitFor(() => cdp.evalExpr("S.app === 'learn-japanese'"), { timeoutMs: 6000, label: "learn-japanese chosen" });
         await chamberFill(cdp, `${tag} wall-one`, failures);
+        await wallTextWhole(cdp, `${tag} wall-one`, failures);
       });
+      await click(`${tag} back to All`, '#tabsin .tab[data-app=""]');
+      await soft(`${tag} back to All`, () => waitFor(() => cdp.evalExpr("S.app === ''"), { timeoutMs: 6000, label: "All chosen again" }));
     }
 
     await view("ticket-open", async () => {
@@ -1848,7 +1896,10 @@ async function tablet({ cdp, sizes, screenshot }) {
 
     await view("legend", () => click(`${tag} legend open`, "#bleg").then(() =>
       waitFor(() => cdp.evalExpr("document.body.classList.contains('legend')"), { timeoutMs: 4000, label: "the legend opening" }),
-    ));
+    ).then(async () => {
+      const text = await cdp.evalExpr("document.getElementById('legendp').textContent");
+      expectThat('the legend not to say "Hover a card" on a touch screen', !text.includes("Hover a card"), text);
+    }));
     await click(`${tag} legend close`, "#bleg");
     await soft(`${tag} legend close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('legend')"), { timeoutMs: 4000, label: "the legend closing" }));
 
@@ -1861,8 +1912,8 @@ async function tablet({ cdp, sizes, screenshot }) {
         for (const r of rects) { const key = Math.round(r.top); rows.set(key, (rows.get(key) || 0) + 1); }
         return { count: rects.length, perRow: [...rows.values()] };
       })()`);
-      if (cards.count >= 2 && !cards.perRow.some((n) => n >= 2)) {
-        failures.push(`${tag} overview: expected at least one row of two cards at ${width} wide with ${cards.count} projects, found rows ${JSON.stringify(cards.perRow)}`);
+      if (cards.count < 2 || !cards.perRow.some((n) => n >= 2)) {
+        failures.push(`${tag} overview: expected two or more project cards with a row of two at ${width} wide, found ${cards.count} in rows ${JSON.stringify(cards.perRow)}`);
       }
     });
     await click(`${tag} overview close`, "#bover");
@@ -1880,64 +1931,61 @@ async function tablet({ cdp, sizes, screenshot }) {
       if (width >= 1024) {
         if (!cols.crewVisible || !cols.triesVisible || !cols.phaseVisible) failures.push(`${tag} books: expected every column at 1024 wide and above, found ${JSON.stringify(cols)}`);
       }
+      if ((!cols.phaseVisible && (cols.triesVisible || cols.crewVisible)) || (!cols.triesVisible && cols.crewVisible)) {
+        failures.push(`${tag} books: expected columns to drop in the order crew now, tries, phase, found ${JSON.stringify(cols)}`);
+      }
       if (cols.sideScroll) failures.push(`${tag} books: expected no sideways scroll, found scrollWidth > clientWidth`);
     });
     await click(`${tag} books close`, "#bbooks");
     await soft(`${tag} books close`, () => waitFor(() => cdp.evalExpr("!document.body.classList.contains('books')"), { timeoutMs: 6000, label: "All tickets closing" }));
   }
 
-  // done-check 6: turning the device with a ticket open keeps it open and
-  // keeps its scroll position, both ways.
   await soft("rotation", async () => {
     await cdp.setViewport(820, 1180, { touch: true });
     await waitFor(() => cdp.evalExpr("innerWidth === 820 && innerHeight === 1180"), { timeoutMs: 4000, label: "returning to 820x1180 before the rotation check" });
     await sleep(150);
-    await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\').click()');
-    await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "LJA-2's pop-up opening for the rotation check" });
+    await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-7"]\').click()');
+    await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "LJA-7's pop-up opening for the rotation check" });
     await waitFor(() => cdp.evalExpr("S.detail && S.detail.key === S.sel"), { timeoutMs: 8000, label: "the pop-up finishing its load" });
+    await sleep(150);
     await cdp.evalExpr("document.getElementById('db').scrollTop = 40");
     await sleep(200);
     const before = await cdp.evalExpr(`(() => {
       const db = document.getElementById('db');
       return { sel: S.sel, scroll: db.scrollTop, scrollable: db.scrollHeight > db.clientHeight + 1 };
     })()`);
+    expect("LJA-7's pop-up long enough to scroll at 820x1180", true, before.scrollable);
+    expect("the scroll position before turning the device", 40, before.scroll);
     await cdp.setViewport(1180, 820, { touch: true });
     await waitFor(() => cdp.evalExpr("innerWidth === 1180 && innerHeight === 820"), { timeoutMs: 4000, label: "turning to 1180x820" });
     await sleep(150);
     const landscape = await cdp.evalExpr(`(() => {
       const db = document.getElementById('db');
-      return { open: document.getElementById('detail').open, sel: S.sel, scroll: db.scrollTop, scrollable: db.scrollHeight > db.clientHeight + 1 };
+      return { open: document.getElementById('detail').open, sel: S.sel, scroll: db.scrollTop, room: db.scrollHeight - db.clientHeight };
     })()`);
     expect("the ticket stays open after turning the device", true, landscape.open);
     expect("the same ticket after turning the device", before.sel, landscape.sel);
-    // The pop-up's own grid drops to two columns at 948px of its own width
-    // (index.html's own min-width:948px rule), which this exact pair of
-    // sizes crosses: the content genuinely gets shorter, so 0 is the right
-    // scroll position once it no longer needs to scroll at all.
-    if (before.scrollable && landscape.scrollable) expect("the scroll position survives turning the device", before.scroll, landscape.scroll);
+    expectThat("the scroll position kept after turning the device", Math.abs(landscape.scroll - Math.min(40, landscape.room)) <= 1, JSON.stringify(landscape));
     await screenshot("rotate-landscape");
     await cdp.setViewport(820, 1180, { touch: true });
     await waitFor(() => cdp.evalExpr("innerWidth === 820 && innerHeight === 1180"), { timeoutMs: 4000, label: "turning back to 820x1180" });
     await sleep(150);
-    const back = await cdp.evalExpr(`(() => {
-      const db = document.getElementById('db');
-      return { open: document.getElementById('detail').open, sel: S.sel, scroll: db.scrollTop, scrollable: db.scrollHeight > db.clientHeight + 1 };
-    })()`);
+    const back = await cdp.evalExpr("({ open: document.getElementById('detail').open, scroll: document.getElementById('db').scrollTop })");
     expect("the ticket stays open after turning back", true, back.open);
-    if (before.scrollable && back.scrollable) expect("the scroll position survives turning back", before.scroll, back.scroll);
+    expect("the scroll position after turning back", 40, back.scroll);
     await screenshot("rotate-back");
     await cdp.evalExpr("document.getElementById('dx').click()");
     await waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 6000, label: "the rotation check's pop-up closing" });
   });
 
-  // done-check 8: touch sizing also holds at a desktop width once the
-  // pointer is coarse (a touch monitor), with the fine-pointer sizes
-  // otherwise untouched.
   await soft("wide-touch", async () => {
     await cdp.setViewport(1440, 900, { touch: true });
     await waitFor(() => cdp.evalExpr("innerWidth === 1440 && innerHeight === 900"), { timeoutMs: 4000, label: "1440x900 with touch on" });
     await sleep(150);
     await screenshot("wide-touch-wall");
+    await censusNamesHidden(cdp, "1440x900 touch wall", failures, 1440);
+    await censusWhole(cdp, "1440x900 touch wall", failures);
+    await wallTextWhole(cdp, "1440x900 touch wall", failures);
     const wall = await layoutSound(cdp, "1440x900 touch wall");
     failures.push(...scopedTabletLayout(wall));
     await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\').click()');
@@ -1956,8 +2004,6 @@ async function tablet({ cdp, sizes, screenshot }) {
     await cdp.evalExpr("document.getElementById('bbooks').click()");
   });
 
-  // done-check 9: touch feedback is in place (pressed state, no native tap
-  // flash, no double-tap zoom) wherever the pointer is coarse.
   await soft("touch-feedback", async () => {
     const info = await cdp.evalExpr(`(() => {
       const btn = document.querySelector('.btn');

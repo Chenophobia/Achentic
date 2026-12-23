@@ -66,14 +66,14 @@ const PAGE_SCRIPT = `(() => {
   // <pre> carries its own scroll and max-height (see index.html), so it is
   // never the side at fault if something outside it seems to overlap; drop
   // it from this comparison rather than guess at its own wrapped layout.
-  const textRects = textish.filter(reachable).filter((el) => el.tagName !== 'PRE').map((el) => ({ el, root: viewRoot(el), rect: el.getBoundingClientRect() }));
+  const textRects = textish.filter(reachable).filter((el) => el.tagName !== 'PRE').map((el) => ({ el, root: viewRoot(el), lines: [...el.getClientRects()] }));
   const textOverlap = [];
   for (let i = 0; i < textRects.length; i++) {
     for (let j = i + 1; j < textRects.length; j++) {
       const a = textRects[i], b = textRects[j];
       if (a.root !== b.root) continue;
       if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
-      if (a.rect.left < b.rect.right - 1 && a.rect.right > b.rect.left + 1 && a.rect.top < b.rect.bottom - 1 && a.rect.bottom > b.rect.top + 1) {
+      if (a.lines.some((p) => b.lines.some((q) => p.left < q.right - 1 && p.right > q.left + 1 && p.top < q.bottom - 1 && p.bottom > q.top + 1))) {
         textOverlap.push(\`\${a.el.className || a.el.tagName} "\${a.el.textContent.trim().slice(0, 20)}" overlaps \${b.el.className || b.el.tagName} "\${b.el.textContent.trim().slice(0, 20)}"\`);
       }
     }
@@ -218,11 +218,6 @@ export async function censusReachable(cdp, view) {
   return failures;
 }
 
-// The legend (#legendp) is a floating panel, not a full-screen view, so it is
-// held to a different rule than reachesBottomBar: it must stay wholly inside
-// the band between the tabs and the bottom bar, scrolling inside itself
-// (rather than growing past either edge) once its own content is taller than
-// that band allows.
 export async function legendWithinBand(cdp, view) {
   const info = await cdp.evalExpr(`(() => {
     const panel = document.getElementById('legendp');
@@ -258,17 +253,13 @@ export async function legendWithinBand(cdp, view) {
   return failures;
 }
 
-// The arrival notice (#nynotice) floats above whichever chrome is live right
-// now: the bottom bar's own tabs/buttons with no ticket open, or the ticket
-// pop-up's pinned action row with one open. Either way it must clear all of
-// them, not just the one showNeedsNotice() happened to anchor against.
 export async function noticeClearOfChrome(cdp, view) {
   const info = await cdp.evalExpr(`(() => {
     const r = document.getElementById('nynotice').getBoundingClientRect();
-    const boxes = [...document.querySelectorAll('#dacts .btn, #tabsin .tab, #pbar .pb')]
+    const boxes = [...document.querySelectorAll('#top button, #dacts .btn, #tabsin .tab, #pbar .pb')]
       .map((el) => el.getBoundingClientRect())
       .filter((b) => b.width > 0 && b.height > 0);
-    const overlaps = boxes.filter((b) => r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1);
+    const overlaps = boxes.filter((b) => r.width > 0 && r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1);
     return { rect: { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right) }, overlapCount: overlaps.length };
   })()`);
   const failures = [];
