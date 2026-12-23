@@ -5,7 +5,7 @@ In one sentence: A fresh clone of Achentic on another machine now starts runs an
 Version: minor
 
 ## Goal
-Yao on 2026-12-21: "if I run this from a different place, I want Agentic to know all of these things." The rules for sessions went into this repository's `CLAUDE.md` that day (section "The owner's standing rules"). Two things still live on one machine only: the hand-written scripts under `~/.achentic/bin/` that every run is started and kept going with, and the rules a new project's own `CLAUDE.md` should hold. After this ticket a person who clones Achentic on another Mac and follows `setup/SETUP.md` gets the same behaviour without copying anything from the first machine.
+The owner on 2026-12-21: "if I run this from a different place, I want Agentic to know all of these things." The rules for sessions went into this repository's `CLAUDE.md` that day (section "The owner's standing rules"). Two things still live on one machine only: the hand-written scripts under `~/.achentic/bin/` that every run is started and kept going with, and the rules a new project's own `CLAUDE.md` should hold. After this ticket a person who clones Achentic on another Mac and follows `setup/SETUP.md` gets the same behaviour without copying anything from the first machine.
 
 ## Done-check (must be able to pass or fail)
 The scripts go in a new folder `setup/bin/`, as POSIX `sh`. Each finds the repository it lies in from its own path, so no path of one machine is written into it. New tests go in `orchestrator/test/`, because the gates run that folder. Every test gives the script a scratch `HOME` and stand-ins first on `PATH` for `node`, `docker`, `open`, `launchctl`, `nc` and `git` remotes as needed; no test touches the real `~/.achentic`, `~/Library` or a real service.
@@ -194,9 +194,9 @@ exec /opt/homebrew/bin/node mission-control/server.mjs
 # Run every 5 minutes by the LaunchAgent com.achentic.keep-running.
 # Docker Desktop does not bring containers back after it restarts, whatever their restart rule says
 # (seen 2026-12-18: the monitoring containers stayed down for 19 hours). This starts the listed ones again.
-# It posts nothing itself: a problem that needs Yao is written as an alert file in ~/.achentic/alerts/,
+# It posts nothing itself: a problem that needs the owner is written as an alert file in ~/.achentic/alerts/,
 # and the Discord watcher (orchestrator/alerts.mjs) posts Down, and Back up when the file is removed.
-# A container that is started again without trouble is only logged (Yao, 2026-12-21: blocks and merges only).
+# A container that is started again without trouble is only logged (the owner, 2026-12-21: blocks and merges only).
 alerts="$HOME/.achentic/alerts"
 log() { echo "$(date -u +%FT%TZ) $1"; }
 raise() { mkdir -p "$alerts"; [ -f "$alerts/$1.txt" ] || { printf '%s\n%s\n' "$2" "$3" > "$alerts/$1.txt"; log "alert $1: $2"; }; }

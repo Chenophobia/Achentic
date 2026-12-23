@@ -1,7 +1,7 @@
 # An open mission control tab picks up an update by itself
 
 ## Goal
-A tab that was opened before mission control was updated shows the new page without the person doing anything. On 2026-12-20 Yao saw "new" on two ideas and none of the day's changes, although the server had served the new page for hours: the open tab was still running the page it had loaded the night before. The page only fetches data, it never fetches itself again.
+A tab that was opened before mission control was updated shows the new page without the person doing anything. On 2026-12-20 the owner saw "new" on two ideas and none of the day's changes, although the server had served the new page for hours: the open tab was still running the page it had loaded the night before. The page only fetches data, it never fetches itself again.
 
 ## Done-check (must be able to pass or fail)
 1. The server knows its build: a short hash of the bytes of `mission-control/public/index.html` as it serves them, together with the time the server started. Every answer of the route the page already polls for its data carries it as `build`, and the page knows the build it was loaded with.

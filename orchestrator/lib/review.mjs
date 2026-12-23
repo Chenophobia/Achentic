@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { checklist, checklistItems, markdown, marker } from "./checklist.mjs";
 import { VERDICT_FILE, gh as ghCli } from "./gh.mjs";
 import { run, tail } from "./proc.mjs";
+import { shareable } from "./shareable.mjs";
 import { merging } from "./ship.mjs";
 import { ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -41,7 +42,7 @@ function bodyFor(config, state, pull, id) {
   const adrPath = `docs/adr/${id}.md`;
   const verdict = saved("4-test/verdict.md");
   const list = checklist(checklistItems(), { gates: saved("4-test/gates.txt"), check: saved("4-test/check.txt") || saved("4-test/browser.txt"), verdict, adr: at(adrPath), adrPath, runs: runsOf(state, id) });
-  return markdown({ id, title: titleOf(saved("1-plan/ticket.md"), ""), verdict, link: (path) => `${pull.base.repo.html_url}/blob/${pull.head.ref}/${path}` }, list);
+  return shareable(config, markdown({ id, title: titleOf(saved("1-plan/ticket.md"), ""), verdict, link: (path) => `${pull.base.repo.html_url}/blob/${pull.head.ref}/${path}` }, list));
 }
 
 async function existing(config, number) {
