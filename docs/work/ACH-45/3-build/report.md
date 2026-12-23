@@ -23,7 +23,6 @@ Repository test, before (1 pass, 1 fail):
 After: 2 pass, 0 fail.
 Path test (`shareable.test.mjs`): before 0 pass, 2 fail (`gates.txt` and the `gh` text held full paths); after 2 pass, 0 fail.
 After the "before" run one expected line of the `gh` text changed (a bare folder now becomes `.`).
-
 Matching lines, before and after: owner's name 42 to 0, live address 3 to 0, host name 4 to 0, home folder 3 to 0.
 The slides and the PDF were searched for the name, host name and home folder: none.
 
