@@ -25,8 +25,8 @@
 | Access word field, Sign in (box switched on by the flow) | login |
 The notice and the legend panel hold no control; the preview waiting page writes none.
 ## Proof
-- With `master` (ACH-46) merged: `sh scripts/gates.sh` ok, 479 tests; `drive.mjs all` 51 flows
-  passed, about 7 minutes.
+- `drive.mjs all`: 51 flows passed with ACH-46 merged, about 7 minutes. ACH-47 came after: gates
+  ok (481 tests), but it has not been run in a browser here.
 - One gates run had 1 failure, name lost, then five green. The first try rewrote one unit test.
 - Unfixed page: error link 89x15, Deploy link 22x18, login field 40px. Each state also fails if
   a control it names is not there to measure.

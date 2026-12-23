@@ -4,12 +4,12 @@ Lets you file work from anywhere, with no access to the Mac mini: open a GitHub 
 
 ```
 you, anywhere ── GitHub issue with the label "agent"
-                        │  read every 30 minutes, just before the orchestrator
+                        │  read by the intake
                         ▼
-                 tickets/ready/<ID>.md ──► orchestrator ──► branch for you to merge
+                 tickets/ready/<ID>.md ──► orchestrator
 ```
 
-Every step of every ticket is logged, not posted anywhere. [`orchestrator/alerts.mjs`](../orchestrator/README.md#alerts-to-discord) is the one thing that posts to Discord, and only when a ticket is blocked, a pull request it carries is merged on GitHub, or the app it watches goes down or back up — not for "queued" or "started" or any step in between. See that section for the webhook, its three message kinds and its settings.
+The intake runs when you run it, or as part of the [agent user's](../setup/agent-user/README.md) orchestrator job. The launchers in `setup/bin/` do not run it. It posts nothing; what reaches Discord is [the alerts watcher's](../orchestrator/README.md#alerts-to-discord) business.
 
 ## Issues in
 
@@ -38,14 +38,14 @@ On a public repository anyone can open an issue, and an issue form applies its l
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ACHENTIC_GITHUB_REPO` | unset | `owner/name`. When set in the agent's `~/.achentic/env`, the scheduled orchestrator job runs the intake first |
+| `ACHENTIC_GITHUB_REPO` | unset | `owner/name`. When set in the agent user's `~/.achentic/env`, its orchestrator job runs the intake first |
 | `ACHENTIC_ISSUE_AUTHORS` | the repository owner | Logins whose issues are accepted, comma-separated |
 | `ACHENTIC_ISSUE_LABEL` | `agent` | The label to look for |
 | `ACHENTIC_GITHUB_TOKEN` | unset | Needed only for a private repository: a fine-grained token with read access to issues. You create it and paste it into the env file |
 
 A public repository needs no token; GitHub allows 60 unauthenticated reads an hour and this uses two.
 
-The issue stays open. Close it yourself when you merge. Nothing writes back to GitHub.
+The intake leaves the issue open and writes nothing back to GitHub. Close the issue once the merged fix is checked.
 
 ## Tests
 

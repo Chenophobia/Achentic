@@ -46,7 +46,7 @@ function hasBranch(repo, branch) {
   return Boolean(branch) && git(repo, "branch", "--list", branch) !== "";
 }
 
-export function setAside(config, id, branch) {
+function setAside(config, id, branch) {
   if (!hasBranch(config.repo, branch)) return undefined;
   const stale = `stale/${id}-${Date.now()}`;
   git(config.repo, "branch", "-m", branch, stale);
@@ -90,7 +90,7 @@ async function checkBase(config, before) {
   return undefined;
 }
 
-export async function merge(config, state, id, decision = {}) {
+async function merge(config, state, id, decision = {}) {
   const { repo } = config;
   const entry = state.tickets[id];
   if (entry === undefined) return { ok: false, text: `no record of ticket ${id}` };
