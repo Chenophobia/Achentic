@@ -1,54 +1,34 @@
 # ACH-44 design
 
 ## Found
-- Preview/Try again button: `.dacts .btn{flex:1 1 auto;...}` (index.html:178) stretches the single
-  action button across `#dh`'s full width; `<a class="btn gold">` (previewLink, :608) has no
-  `text-decoration:none` so it renders underlined, top-left. The phone media query (:404-408)
-  already gives the right full-width 44px row, untouched by this ticket.
-- Checklist table: generator emits `<table class="checks">` (:1049). `.checks` is also the Overview
-  uptime strip's class (:309-312, `display:flex`), defined later in the stylesheet, so it wins and
-  turns the table into a flex row. Separately, the site-wide `td{white-space:nowrap}` (:286) leaks
-  into the checklist's label cell and blocks wrapping.
-- Phone double rule: `#dh{border-bottom:1px solid var(--line)}` (base, :167) is never cleared when
-  `#dpin` (:405) becomes the sticky header with its own border-bottom on phone; `#dh`'s leftover
-  16px bottom padding (never zeroed for phone) is the empty band between the two rules.
-- `#db{padding-bottom:calc(132px + ...)}` (:406) is a fixed leftover from the old three-button +
-  note-field action row ACH-28 removed; today's single-button row is ~64px (10+44+10).
-- Preview "shows the finished state": `previewFor()` (lib/preview.mjs:61) reports `showing`/`commit`
-  for a running preview but never compares it to the ticket's *current* expected ref. The client
-  (`previewWait`, index.html:1612) treats `showing === id` as sufficient regardless of commit.
-  `previewRef()` (lib/data.mjs:317) already computes the right ref (branch tip, or merge commit).
-- `needs-you-open` (tools/verify/flows.mjs:1419): mutates only one project's home (`achentic-tools`)
-  and waits on `Number(#nyc) >= 4`, a count the fixture already satisfies on load (5 needs), so the
-  wait never actually waits for the mutation, and the flow never proves a second project's item.
+- Button: `.dacts .btn{flex:1 1 auto}` stretched the one action across the header, and the `<a class="btn">`
+  kept a link's underline and top-left label.
+- Checklist: the table and the Overview uptime strip both used `.checks`, so the strip's `display:flex` hit
+  the table. The page-wide `td{white-space:nowrap}` also stopped its cells wrapping.
+- Phone: `#dh` kept its own rule and 16px padding under the sticky `#dpin`, and `#db` still left 132px for
+  the old three-button row. The action row is in the header, not inside `#db`.
+- Preview: a running preview of the same ticket counted as current, whatever its commit.
+- `needs-you-open` waited for a count that was already true on load.
 
 ## Shapes considered
-For the preview check: (a) have the client re-derive the expected ref itself, or (b) have the server
-include a precomputed match flag in the `preview` object. Chose (b): the server already has the git
-repo and `previewRef`; computing one `current` boolean next to `commit` keeps the client a dumb
-poller, matches how `answering` already works, and needs one new server-side unit test instead of
-duplicating ref/commit logic in the browser.
-
-For the checklist/strip collision: rename the checklist's class instead of scoping the strip's flex
-rule more narrowly, since the two widgets never overlap in markup and a plain rename removes the
-coincidence for good rather than adding a tie-breaker.
+- Stale preview: (a) the browser works out the expected ref, or (b) the server sends a `current` flag.
+  Chose (b): the server has the repository and already knows the ref.
+- Table and strip: scope the strip's rule more narrowly, or rename the table's class. Chose the rename.
+- Button styling: on `.btn` or on `.dacts .btn`. Chose `.dacts .btn`: `display` on every `.btn` would
+  override `hidden` on "Jump to newest".
 
 ## Files touched
-`mission-control/public/index.html` (CSS + the `checks()` table generator + `previewWait`),
-`mission-control/lib/preview.mjs`, `mission-control/lib/data.mjs`, `tools/verify/flows.mjs`,
-new `mission-control/test/preview.test.mjs`.
+`mission-control/public/index.html`, `lib/preview.mjs`, `lib/data.mjs`, `README.md`, its tests and demo home,
+`tools/verify/flows.mjs`, `tools/verify/drive.mjs` (merge a ticket, a preview server that names its commit).
 
 ## Removed or simplified
-- `.dacts .btn`'s `min-width:0`/`overflow:hidden`/`text-overflow:ellipsis` are dead weight from the
-  old multi-button row (Merge/Send back/Reject); with one button that no longer stretches, dropped.
-- Reused the already-computed `merged` value in `data.mjs`'s `ticket()` instead of adding a second
-  call into `previewRef` (which would redo the `merge()` git-log lookup) to get the expected ref.
-- No table-layout hack for the checklist: once the flex collision and the `white-space` leak are
-  fixed, plain table auto-layout already wraps the label and keeps the mark whole, so no column
-  widths need hardcoding.
+- `.dacts`' button gap and the button's `flex`, `min-width`, `overflow` and `text-overflow`, all left from
+  the three-button row.
+- `refExists` in `preview.mjs` is now `commitOf`, which serves both the existence check and the new compare.
+- `data.mjs` reuses the merge it already looked up instead of calling `previewRef` for it again.
+- No column widths for the checklist: plain table layout works once the two leaks are gone.
 
 ## Risks
-- `previewFor`'s new `ref` parameter changes its signature; only one caller (`data.mjs`) exists.
-- `#db`'s padding-bottom now depends on `:has(.dacts .btn)`; relies on existing `:has()` usage
-  elsewhere in this file, so no new browser-support risk.
-- Renaming `.checks` to `.checklist` must not touch the Overview strip's `.checks` rules or markup.
+- `previewFor` takes a new `ref` argument; `data.mjs` is its only caller.
+- A preview restarted on the same port relies on the old process letting go of it first.
+- ACH-29 changes the same page; on a conflict its touch-screen sizes win.

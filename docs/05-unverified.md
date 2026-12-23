@@ -958,3 +958,14 @@ every flow passed, with screenshots read. Still not demonstrated in this sandbox
 only: the "waiting for your decision, automatic merging is off" line (unchanged from the first
 entry above — no flow or fixture reaches that exact state, and no CLI command creates a merge or
 reject decision once mission control's own buttons are gone).
+
+## ACH-44: the ticket pop-up finished (2026-12-23)
+
+Run: `sh scripts/gates.sh` (456 tests, green) and, through check-request, `node tools/verify/drive.mjs all`
+(50 of 50 flows, 6 minutes 9 seconds). The new assertions were first run on the old page and failed for the
+button, the checklist, the stale preview and the phone layout.
+
+Not proved: anything on a real phone, with a finger or with a real safe-area inset; a real project's preview
+command being stopped and started again on its own port (the flow's preview is a few lines of Node that die
+at once); and a branch that moves while its preview is still building, where the waiting tab would keep
+waiting until its ten minutes are up.

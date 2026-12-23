@@ -1556,17 +1556,12 @@ async function needsYouOpen({ cdp, mutateHome, setRun, screenshot }) {
 
   await clickWhenPresent(cdp, "#bneeds", "the Needs you button");
   await waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 6000, label: "the needs panel opening" });
-  // The fixture already starts with needs of its own, so a count is true
-  // before this flow's mutation ever lands; wait for the second project's
-  // own blocked ticket to actually join the list instead.
   await waitFor(() => cdp.evalExpr('!!document.querySelector(\'#nyl .ny[data-key="achentic-tools/AT-2"]\')'), {
     timeoutMs: 15000,
     label: "the second project's blocked ticket (achentic-tools/AT-2) joining the list after the home changes",
   });
   await screenshot("four-items");
 
-  // A ticket's item opens the pop-up with that ticket's id, checked on the
-  // second project's own blocked ticket this flow just added.
   await clickWhenPresent(cdp, '#nyl .ny[data-key="achentic-tools/AT-2"]', "AT-2's Needs-you item");
   await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "AT-2's item opening the pop-up" });
   const opened = await cdp.evalExpr("S.sel");
