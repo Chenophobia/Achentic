@@ -1,23 +1,16 @@
 # Open questions and test log
 
-First a table of what the research could not confirm, then a dated log of every test run since. In the log, `sandbox/tiny-notes` is the local working copy with full branch history; its final state is published as [examples/tiny-notes](../examples/tiny-notes), with the two verdict files under `docs/verdicts/`.
+First what is still open, then a dated log of every test run. In the log, `sandbox/tiny-notes` is the local working copy with full branch history; its final state is published as [examples/tiny-notes](../examples/tiny-notes), with the two verdict files under `docs/verdicts/`.
 
-Research read sources; it ran nothing. Each row is a place to test first.
+Rows keep their numbers, because the log refers to them. A row that is not here is closed.
 
-| # | Claim or assumption | Status | How to settle |
+| # | Open question | Where it stands | How to settle |
 |---|---|---|---|
-| 1 | pstack "as described" | Exists, read from source at `cursor/plugins/pstack` v0.15.46. Not under Lauren Tan's own account. No personal blog series found | — |
-| 2 | pstack runs well in Claude Code | Harness doc read, never executed. Doc says `Skill` tool refuses most pstack skills. Cross-vendor review panels lost. `/pstack:poteto-mode` inside `claude -p` untested | Stage 1: run it by hand. Stage 3: one headless run |
-| 3 | `/deslop` on Claude Code | Ships in `cursor-team-kit`; no Claude Code build confirmed | Use `/simplify` or the guide's fallback wording |
-| 4 | Lauren Tan's X articles and talk | Read only via mirrors and summaries; quotes from them are secondhand | Read originals if you care |
-| 5 | Her PR-count figures, current employer | Inconsistent across sources; left out of reasoning | Ignore |
-| 6 | Pocock install commands | Quoted from repo, not run. Many old skill names are gone (`to-prd` → `to-spec`, `to-issues` → `to-tickets`) | Run install; check `/help` |
-| 7 | Max plan throughput | No published limits; no measurement of quota per issue-to-PR run | Measure in stage 1 with `/usage` |
-| 8 | Subscription-funded headless runs | Permitted now; metering change paused "for now". `--bare` slated to become `-p` default | Keep auth a one-line switch; recheck monthly |
-| 9 | Bundled $100 API credits | Two official pages disagree on whether `claude -p` is covered | Claim, run one `--bare` job, check Console balance |
-| 10 | Headless auth on macOS | July 2026 OAuth-refresh failure report seen only via mirror. `srt` under launchd for a non-GUI user unverified | Stage 3 test; monthly health check |
-| 11 | GitHub controls | Branch protection on free private repos, fine-grained token scopes, required checks not checked against GitHub docs | Read GitHub docs when doing stage 2 |
-| 12 | Infra specifics | Per-PR previews via wildcard tunnel + compose, Access on wildcards, SSL depth, knip/jscpd/Biome/lefthook capabilities rest on snippets or inference. Backups and secrets not researched | Prototype in stage 2 |
+| 7 | How much of the weekly limit a ticket takes | Anthropic publishes no limits. Cost per run is recorded at list prices; the share of the limit is not measured | Compare `/usage` before and after a run |
+| 8 | Subscription-funded headless runs | Permitted now; a change to meter them separately was paused "for now". `--bare` was slated to become the `-p` default | Keep the way of signing in easy to switch; check now and then |
+| 10 | The separate agent user | Never set up. Unknown: whether headless sign-in and headless Chrome work for a user with no login session | Run the steps in [setup/agent-user](../setup/agent-user/README.md) |
+| 11 | GitHub controls on a free private repository | Required checks and auto-merge are in use on this public repository. Their limits on a private one, and fine-grained token scopes, are not checked against GitHub's documentation | Read GitHub's documentation before relying on them |
+| 12 | Backups and secrets | Not researched | Decide what of `~/.achentic/` and the apps' data needs a backup |
 
 ## Install test — 2026-11-21
 
@@ -414,7 +407,7 @@ Not proven: that this was also the cause of the two earlier CI failures (their l
 
 Not checked: how it looks in PowerPoint itself; LibreOffice is not installed, so the PDF comes from Keynote. Triage and the architecture report are shown as typed by you, following `08-phases.md`; `06-which-tool-when.md` still says the orchestrator starts them, and no code does.
 
-Also untested: the GitHub-issues poller sketch and gate script in [03-setup-runbook.md](03-setup-runbook.md). The CLI flags in them (`--permission-mode auto`, `--permission-prompts none`, `--max-turns`, `--bare`, `--max-budget-usd`) come from the docs as reported by researchers; confirm against `claude --help` on your install.
+Also untested: the GitHub-issues poller sketch and gate script in 03-setup-runbook.md. The CLI flags in them (`--permission-mode auto`, `--permission-prompts none`, `--max-turns`, `--bare`, `--max-budget-usd`) come from the docs as reported by researchers; confirm against `claude --help` on your install.
 
 The reconciliation of pstack with Pocock's skills is this project's own judgment. Neither author mentions the other.
 
@@ -508,7 +501,7 @@ Replaces the crew above: the `crewNote` in the builder's prompt is gone and `Cre
 
 Not proven: no real Claude run was made, so nothing here shows that researchers stay inside their lens, that a resumed session works for the critique when several sessions share one checkout, that `WebSearch` and `WebFetch` are usable in a headless run with these flags or under the sandbox, that the judge writes a usable `## ADR` section with `Tags:` and `Related:` lines, that the routing call routes sensibly, or that "subtract first" changes what a builder does. Cost and time are estimates. The read-only rule rests on the tool list and on the check that the checkout is unchanged after each round; a researcher that wrote outside the repository would not be caught without the sandbox. The mission control page was not opened in a browser with an arena ticket; only the data behind it is tested. Not on the Mac mini.
 
-Later options Yao liked, not built: feed the cause of a failed build back to the researchers and into the lessons; a per-ticket cost ceiling that warns before it is passed; a plain-language summary at the end of each ticket.
+Later options the owner liked, not built: feed the cause of a failed build back to the researchers and into the lessons; a per-ticket cost ceiling that warns before it is passed; a plain-language summary at the end of each ticket.
 
 ## Gates tightened with pstack's TypeScript rules — 2026-12-18
 
@@ -958,3 +951,148 @@ every flow passed, with screenshots read. Still not demonstrated in this sandbox
 only: the "waiting for your decision, automatic merging is off" line (unchanged from the first
 entry above — no flow or fixture reaches that exact state, and no CLI command creates a merge or
 reject decision once mission control's own buttons are gone).
+
+## ACH-44: the ticket pop-up finished (2026-12-23)
+
+Run: `sh scripts/gates.sh` (456 tests, green) and, through check-request, `node tools/verify/drive.mjs all`
+(50 of 50 flows, 6 minutes 9 seconds). The new assertions were first run on the old page and failed for the
+button, the checklist, the stale preview and the phone layout.
+
+Not proved: anything on a real phone, with a finger or with a real safe-area inset; a real project's preview
+command being stopped and started again on its own port (the flow's preview is a few lines of Node that die
+at once); and a branch that moves while its preview is still building, where the waiting tab would keep
+waiting until its ten minutes are up.
+
+## The public repository names no machine and no account of the owner's (ACH-45, 2026-12-23)
+
+What changed: the real host name, the account's home folder, the live address and the owner's name are
+gone from the tracked files. `private-names.test.mjs` fails on the next host name or home folder, naming
+the file and the line only. `orchestrator/lib/shareable.mjs` cuts the paths in what the orchestrator saves
+under `docs/work/` and `docs/adr/`, in the notes it adds, and in what it sends to GitHub.
+
+What was run: `sh scripts/gates.sh`, green. `private-names.test.mjs` on the repository before the change
+named the four files that held the host name, and passes after it. `shareable.test.mjs` drives a whole
+ticket with `fake-claude.mjs`, with a gate and a check that print an absolute path of the checkout and one
+in the home folder, and sends a pull request text through a stand-in for `gh`; both tests failed before
+the change and pass after it.
+
+Not proved: the real orchestrator has not run with this yet, and no real pull request was made with it. The
+test does not look for the owner's name or the live address, because it would have to hold them; the ticket
+templates ask for it instead. What a builder writes into its own notes, and a ticket's text from mission
+control, is not cut. The git history still holds the old text; nothing was rewritten.
+
+## ACH-46: only a run shows as working (2026-12-23)
+
+Run: `sh scripts/gates.sh` (green, also after merging master with ACH-45) and, through check-request,
+`node tools/verify/drive.mjs all` (every flow passed). `mission-control/test/lock-holders.test.mjs` was also
+run on the old source: 17 of its 18 tests failed, with the merged ticket shown as `building` in Deploy.
+
+Not proved: the real hourly check against a running mission control; a running copy updated while a run
+holds the lock (only the pid-only lock that run leaves is tested); and a page poll landing exactly as a
+program unlocks.
+
+## ACH-47: guides that are true today (2026-12-23)
+
+Run: `sh scripts/gates.sh` (480 pass); the project's check through check-request before and after (the same 50 flows pass);
+`orchestrator/test/guides.test.mjs` with a wrong link and a made-up setting added to a guide (fails, naming both lines);
+`knip` and `tsc --noUnusedLocals` on a copy of the code.
+
+Not proved: that every sentence in the guides is true. A second agent checked them against the code once and found 20
+false claims, which were corrected without a second check. Commands that need Claude, GitHub, Docker or `sudo` were only
+read. The click paths in the Uptime Kuma, GlitchTip, GitHub and Discord pages were not followed.
+
+## ACH-48: every run names the model it was billed on (2026-12-23)
+
+Run: `sh scripts/gates.sh`, green. `billed-models.test.mjs` takes a ticket through every role with
+`fake-claude.mjs`, whose output holds two models, and runs `setup/status.sh` on a made-up home. The new
+tests failed before the change and pass after it. `node tools/verify/drive.mjs all`, run outside the
+sandbox: 50 flows passed, with both model names read on screenshots at 1440x900 and 390x844.
+
+Not proved: a real billed run started with the repository's two default models; and what an installed Claude
+program does with a model name it is too old to know.
+
+After the reviewer's FAIL: the costliest model was named as the run's own, but helpers often cost more. The
+run's own model is now the one of the asked name. Run read-only over the 58 builder records with two models
+in two real projects, compared with each lead session's transcript: before 12 right and 46 wrong, after 58
+right. Not proved: an asked name that matches no billed model (a machine that points `sonnet` at another
+family) still falls back to cost order.
+
+## ACH-29: touch and iPad (2026-12-23)
+
+Run: `sh scripts/gates.sh` (ok, 499 tests, with `master` merged in) and `node tools/verify/drive.mjs
+all` via check-request (51 flows passed, about 7 minutes). The `phone` flow against the page of
+2026-12-22 (`6db3424`) failed its new legend and notice assertions.
+
+Not proved: **nobody has checked this on a real iPad or iPhone.** Sizes and touch are headless
+Chrome emulation. Safari's pressed state, tap flash, double-tap zoom and focus zoom are reasoned
+from computed styles only; the flow asks for a pressed-state CSS rule and `touch-action`, it does
+not press anything. The update bar and the login box are switched on by the flow, not reached
+through a real update or a refused request. "Hide log" and "Show less" are not measured. The
+"Paused" tip is tapped with a scripted click and a made-up wait, not a real one. The strip tips
+(day costs, uptime checks, phase counts, activity line) are opened by a scripted click too; nobody
+has scrolled the 60-line uptime tip with a finger.
+
+## ACH-50: a ticket that continues has its unfinished work (2026-12-23)
+
+Run: `orchestrator/test/kept.test.mjs` with `fake-claude.mjs`, one ticket at a time and side by side; the two
+pause tests failed on the old code with the continued checkout holding the base files and no new file.
+`sh scripts/gates.sh`, green. `claude -p --resume <unknown id>`, signed out in the sandbox, printed
+"No conversation found with session ID" and exited 1 without JSON.
+
+After the verifier's FAIL: the new tests for a refused merge (local conflict, pull request behind the base,
+push that fails) and for an empty repository inside the checkout all failed before the fix. After the second
+FAIL: seven tests for a `kept/<id>` branch left behind, old work replayed over a killed run's commits, and an
+empty stash all failed before the fix.
+
+Not proved: a real pause at the account's limit followed by a real resumed conversation; what a signed-in
+`claude` prints for a session it cannot resume; a real process kill (the tests put the paused entry back after
+a continue, which is the state a kill leaves); and a real GitHub pull request. Seen and left as it was, both
+older than this ticket: merging an unjudged ticket with a review note on the pull request route crashes on the
+missing verdict file, and one ticket at a time an empty repository left in the clone holds the run at "working
+tree is not clean".
+
+## ACH-51: ticket work never fills the disk (2026-12-23)
+
+Run: `sh scripts/gates.sh` with an empty folder as TMPDIR: 523 tests green, the folder empty after
+(before the change: 499 tests, 402 entries left, 73 s against 50 s now). `node tools/verify/drive.mjs
+all` through check-request: 52 flows passed. With real Chrome, one `tabs` run (three browsers) left
+the counts of app copies, socket folders and updater folders as they were.
+
+Not proved: no real sandboxed Claude program was started with its own `CLAUDE_CODE_TMPDIR` and inline
+`--settings`; what it does was read from the 2.1.212 binary. No disk alert reached Discord. No real
+Chrome was killed by the time limit. The disk was never actually filled: free space and the failed
+write are made up in the tests.
+
+## ACH-52: a merged ticket leaves one decision log entry (2026-12-23)
+
+Run: `sh scripts/gates.sh`: 565 tests green. `node tools/verify/drive.mjs all` through check-request:
+53 flows passed. `orchestrator.mjs tidy` on a copy of this project's clone and home: as it stood,
+nothing to remove (the clone had already been cleared and no merge was a week old); with 0.0001 days
+of keeping and `agent/<id>` re-created for the 50 merged tickets, 100 branches and 330 saved outputs
+(9.2 MB) went, 100 lines reached the restore list, and a second dry run listed nothing. Tracked files:
+634 on `master`, 295 here.
+
+Not proved: nothing ran against real GitHub (`gh` is made up in the tests), so neither the bring-over
+pull request nor the second push that adds the pull request's number was seen to auto-merge. Docker
+was made up too. The other project was not tried, not even a copy. No real reviewer wrote a
+`DECIDED:` line. This ticket is merged by the orchestrator that does not have it, so its own work
+files leave the main branch at a later run.
+
+After the first review: `sh scripts/gates.sh`: 572 tests green; all 53 flows passed. A project whose
+documentation standard rejects `docs/ADR.md` (`learn-japanese-anki`, and every project from
+`template/`) keeps its ticket files and gets no log until the owner adds the file to the `ignore`
+list in `scripts/docs-standard.json`. The note above did not say so. The reviewer saw 28 tickets come
+over on a copy of the other project once the line was there. Not proved: no project was run with the
+line added by the owner, and a preview that starts between its checkout and recording itself could
+still lose the checkout to the tidy step.
+
+After the second review: the log entry now keeps the ticket's `Short name:`, which the "Merged" alert
+had lost. `master`'s alert watcher and this branch's, fed the same 50 merged tickets through the
+made-up GitHub, posted identical titles and sentences. 574 tests green, 53 flows passed. Not proved:
+no card reached Discord.
+
+After the fourth review: the log was not newest first with tickets open side by side, because joining
+two logs lifted the shared entries too. Three tests (pull requests, local merges, the join) and one for
+the bring-over failed first and pass now. 578 tests green, 53 flows passed. Not proved: two tickets
+that merge on a later day than their pull requests were prepared are dated and placed right on the
+machine at once, but on GitHub only with the next ticket's pull request.

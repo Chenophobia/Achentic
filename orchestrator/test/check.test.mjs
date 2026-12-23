@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkLine } from "../lib/check.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PASS = { result: "looked fine\n\nVERDICT: PASS" };
@@ -19,7 +19,7 @@ function git(repo, ...args) {
 }
 
 function tmpRepo() {
-  const root = mkdtempSync(join(tmpdir(), "check-"));
+  const root = tempDir("check-");
   const repo = join(root, "app");
   mkdirSync(join(repo, "scripts"), { recursive: true });
   mkdirSync(join(repo, "tools/verify"), { recursive: true });
@@ -92,9 +92,9 @@ test("a declared check that passes is run, logged, kept with the ticket and writ
   assert.ok(said.some((line) => line.includes("attempt 1 · check passed")), said.join("\n"));
   const evidence = readFileSync(join(repo, ".verify-evidence/orchestrator-check.txt"), "utf8");
   assert.match(evidence, /^\$ sh scripts\/check\.sh\n[\s\S]*all good[\s\S]*exit 0\n$/);
-  const files = git(repo, "ls-tree", "-r", "--name-only", `agent/${ID}`);
+  const files = git(repo, "ls-tree", "-r", "--name-only", `agent/${ID}~1`);
   assert.ok(files.includes(`docs/work/${ID}/4-test/check.txt`), files);
-  assert.match(git(repo, "show", `agent/${ID}:docs/work/${ID}/4-test/check.txt`), /^\$ sh scripts\/check\.sh[\s\S]*exit 0/);
+  assert.match(git(repo, "show", `agent/${ID}~1:docs/work/${ID}/4-test/check.txt`), /^\$ sh scripts\/check\.sh[\s\S]*exit 0/);
 });
 
 test("a failing check sends the builder back with the check's name and output, then passes once fixed", async () => {
@@ -178,6 +178,6 @@ test("ACHENTIC_CHECK=off skips the check even when scripts/check.sh is present a
   assert.equal(status, "review");
   assert.ok(said.every((line) => !line.includes("check passed")), said.join("\n"));
   assert.equal(existsSync(join(repo, ".verify-evidence/orchestrator-check.txt")), false);
-  const files = git(repo, "ls-tree", "-r", "--name-only", `agent/${ID}`);
+  const files = git(repo, "ls-tree", "-r", "--name-only", `agent/${ID}~1`);
   assert.ok(!files.includes(`docs/work/${ID}/4-test/check.txt`), files);
 });

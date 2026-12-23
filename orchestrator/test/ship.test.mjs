@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { applyDecisions, request, sendBack } from "../lib/decisions.mjs";
 import { runAll, runOnce } from "../lib/pipeline.mjs";
 import { review } from "../lib/review.mjs";
+import { composeEntry } from "../lib/closing.mjs";
+import { parseLog, withEntries } from "../../sensors/lib/log.mjs";
+import { today } from "../../sensors/lib/tickets.mjs";
 import { logLeftover, pollDelay, syncMerging } from "../lib/ship.mjs";
 import { openState } from "../lib/state.mjs";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const GOOD = { write: { "feature.txt": "x" }, commit: true };
@@ -23,7 +26,7 @@ function git(repo, ...args) {
 }
 
 function setup(plan, extra = {}) {
-  const root = mkdtempSync(join(tmpdir(), "ship-"));
+  const root = tempDir("ship-");
   const origin = join(root, "origin.git");
   const repo = join(root, "app");
   git(root, "init", "-q", "--bare", "-b", "main", origin);
@@ -121,7 +124,7 @@ test("status prints which pull request a merging ticket is waiting in", async ()
   const home = join(dirname(state.dir), "achentic-home");
   mkdirSync(home, { recursive: true });
   cpSync(state.dir, join(home, basename(repo)), { recursive: true });
-  const env = { ...process.env, ACHENTIC_HOME: home, ACHENTIC_BASE: config.base, ACHENTIC_GATES: config.gates, ACHENTIC_MERGE: "pr" };
+  const env = { ...process.env, ACHENTIC_HOME: home, ACHENTIC_BASE: config.base, ACHENTIC_GATES: config.gates, ACHENTIC_MERGE: "pr", ACHENTIC_TIDY_DOCKER: "off" };
   const said = execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "status", "--repo", repo], { env, encoding: "utf8" });
   assert.match(said, new RegExp(`${ID}: merging in pull request #${state.tickets[ID].pr.number}`));
 });
@@ -195,11 +198,134 @@ test("once GitHub merges the ticket's own pull request, the base catches up, the
   assert.equal(await runOnce(config, state), "merging");
   assert.equal(state.tickets[ID].status, "merged");
   assert.equal(state.tickets[ID].mergedBy, "octocat");
-  assert.ok(git(repo, "show", "main:docs/work/001-thing/1-plan/ticket.md").length > 0);
+  const main = git(repo, "ls-tree", "-r", "--name-only", "main");
+  assert.doesNotMatch(main, /docs\/work\/001-thing|tickets\/ready\/001-thing/);
+  assert.match(git(repo, "show", "main:docs/ADR.md"), /^## 001-thing: .*\n\nMerged: \d{4}-\d\d-\d\d · Pull request: #\d+$/m);
   assert.equal(git(repo, "status", "--porcelain"), "");
   assert.equal(git(repo, "branch", "--show-current"), "main");
   assert.ok(!git(origin, "branch", "-a").includes(`agent/${ID}`));
   assert.equal(state.tickets["002-next"].status, "merging");
+});
+
+test("tickets merged before the log are brought over through one pull request, once", async () => {
+  const tickets = { "000-old": "# Old\n", "002-next": "# Next\n" };
+  const plan = [GOOD, PASS, { write: { "next.txt": "z" }, commit: true }, PASS];
+  const setupResult = setup(plan, { tickets, config: { merge: "pr" } });
+  const { repo, origin, config, state, prs } = setupResult;
+  mkdirSync(join(repo, "docs/work/000-old/4-test"), { recursive: true });
+  writeFileSync(join(repo, "docs/work/000-old/4-test/verdict.md"), "VERDICT: PASS\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "000-old: merged before the log");
+  git(repo, "push", "-q", "origin", "main");
+  const opened = () => prs().filter((pull) => pull.headRefName === "agent/decision-log");
+  await runOnce(config, state);
+  assert.equal(opened().length, 1);
+  assert.equal(opened()[0].autoMergeRequested, true);
+  assert.equal(state.tickets["000-old"].status, "merged");
+  await runOnce(config, state);
+  assert.equal(opened().length, 1);
+  squashMergeOnGitHub(setupResult, "agent/decision-log");
+  await runOnce(config, state);
+  await runOnce(config, state);
+  assert.equal(opened().length, 1);
+  assert.equal(state.getBringOver(), undefined);
+  assert.doesNotMatch(git(repo, "ls-tree", "-r", "--name-only", "main"), /docs\/work\/000-old|tickets\/ready\/000-old/);
+  assert.match(git(repo, "show", "main:docs/ADR.md"), /^## 000-old: Old$/m);
+  assert.doesNotMatch(git(origin, "branch", "-a"), /agent\/decision-log/);
+});
+
+test("a second ticket whose log entry collides with one GitHub merged first is brought up to date and keeps both", async () => {
+  const tickets = { "002-other": "# Other\n" };
+  const plan = [GOOD, PASS, { write: { "other.txt": "o" }, commit: true }, PASS];
+  const setupResult = setup(plan, { tickets, config: { merge: "pr" } });
+  const { repo, origin, config, state, setPr } = setupResult;
+  await runOnce(config, state);
+  await runOnce(config, state);
+  squashMergeOnGitHub(setupResult, `agent/${ID}`);
+  setPr(state.tickets["002-other"].pr.number, { mergeStateStatus: "DIRTY", mergeable: "CONFLICTING" });
+  await runOnce(config, state);
+  assert.equal(state.tickets["002-other"].status, "merging");
+  const log = git(origin, "show", "agent/002-other:docs/ADR.md");
+  assert.match(log, /^## 002-other: Other$/m);
+  assert.match(log, new RegExp(`^## ${ID}: Thing$`, "m"));
+  assert.doesNotMatch(log, /^(<<<<<<<|>>>>>>>)/m);
+  assert.equal(git(repo, "status", "--porcelain"), "");
+});
+
+test("tickets with pull requests open side by side land newest first, in the order GitHub merged them", async () => {
+  const plan = ["a", "b", "c"].flatMap((name) => [{ write: { [`${name}.txt`]: name }, commit: true }, PASS]);
+  const setupResult = setup(plan, { tickets: { "002-other": "# Other\n", "003-third": "# Third\n" }, config: { merge: "pr" } });
+  const { repo, origin, config, state, setPr } = setupResult;
+  mkdirSync(join(repo, "docs"));
+  writeFileSync(join(repo, "docs/ADR.md"), withEntries(undefined, [composeEntry({ id: "000-old", date: today() })]));
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "a ticket already in the log");
+  git(repo, "push", "-q", "origin", "main");
+  for (let round = 0; round < 3; round += 1) await runOnce(config, state);
+  const merge = async (id, stillOpen) => {
+    squashMergeOnGitHub(setupResult, `agent/${id}`);
+    for (const other of stillOpen) setPr(state.tickets[other].pr.number, { mergeStateStatus: "DIRTY", mergeable: "CONFLICTING" });
+    await runOnce(config, state);
+    await runOnce(config, state);
+  };
+  await merge(ID, ["002-other", "003-third"]);
+  await merge("003-third", ["002-other"]);
+  await merge("002-other", []);
+  const order = (where) => parseLog(git(where, "show", "main:docs/ADR.md")).entries.map((entry) => entry.id);
+  assert.deepEqual(order(origin), ["002-other", "003-third", ID, "000-old"]);
+  assert.deepEqual(order(repo), ["002-other", "003-third", ID, "000-old"]);
+});
+
+test("a note added to a ticket on this machine only does not stop the base being levelled after its merge", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
+  const { repo, config, state } = setupResult;
+  writeFileSync(join(repo, `tickets/ready/${ID}.md`), "# Thing\n\nOne more thing.\n");
+  git(repo, "commit", "-q", "-am", `${ID}: an addition`);
+  await runOnce(config, state);
+  squashMergeOnGitHub(setupResult, `agent/${ID}`);
+  assert.notEqual(await runOnce(config, state), "stopped");
+  assert.equal(state.tickets[ID].status, "merged");
+  assert.doesNotMatch(git(repo, "ls-tree", "-r", "--name-only", "main"), /docs\/work\/|tickets\/ready\//);
+});
+
+test("a ticket file that never reached GitHub does not come back through the next ticket's pull request", async () => {
+  const plan = [GOOD, PASS, { write: { "other.txt": "o" }, commit: true }, PASS, { write: { "third.txt": "t" }, commit: true }, PASS];
+  const setupResult = setup(plan, { config: { merge: "pr" } });
+  const { repo, origin, config, state, setPr } = setupResult;
+  writeFileSync(join(repo, "tickets/ready/002-other.md"), "# Other\n");
+  writeFileSync(join(repo, "tickets/ready/003-third.md"), "# Third\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "filed on this machine");
+  await runOnce(config, state);
+  await runOnce(config, state);
+  await runOnce(config, state);
+  squashMergeOnGitHub(setupResult, "agent/002-other");
+  setPr(state.tickets["003-third"].pr.number, { mergeStateStatus: "DIRTY", mergeable: "CONFLICTING" });
+  await runOnce(config, state);
+  assert.equal(state.tickets["002-other"].status, "merged");
+  assert.doesNotMatch(git(repo, "ls-tree", "-r", "--name-only", "main"), /tickets\/ready\/002-other|docs\/work\/002-other/);
+  assert.doesNotMatch(git(origin, "ls-tree", "-r", "--name-only", "agent/003-third"), /tickets\/ready\/002-other|docs\/work\/002-other/);
+});
+
+test("the entry and the record carry the day GitHub merged, and the next ticket still ships", async () => {
+  const plan = [GOOD, PASS, { write: { "next.txt": "z" }, commit: true }, PASS];
+  const setupResult = setup(plan, { config: { merge: "pr" } });
+  const { repo, origin, config, state, setPr } = setupResult;
+  await runOnce(config, state);
+  squashMergeOnGitHub(setupResult, `agent/${ID}`);
+  setPr(state.tickets[ID].pr.number, { mergedAt: "2030-01-05T12:00:00.000Z" });
+  await runOnce(config, state);
+  assert.match(git(repo, "show", "main:docs/ADR.md"), /^Merged: 2030-01-05 · Pull request: #\d+$/m);
+  assert.equal(state.tickets[ID].mergedAt, "2030-01-05T12:00:00.000Z");
+  mkdirSync(join(repo, "tickets/ready"), { recursive: true });
+  writeFileSync(join(repo, "tickets/ready/002-next.md"), "# Next\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "002-next: filed");
+  await runOnce(config, state);
+  squashMergeOnGitHub(setupResult, "agent/002-next");
+  assert.notEqual(await runOnce(config, state), "stopped");
+  assert.equal(state.tickets["002-next"].status, "merged");
+  assert.match(git(origin, "show", "main:docs/ADR.md"), /^Merged: 2030-01-05/m);
 });
 
 test("settling a merge does not stop just because the base had edited the same file more than once before the ticket's branch was cut", async () => {

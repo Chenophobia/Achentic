@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createMissionControl } from "../server.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 const servers = [];
 
@@ -12,7 +12,7 @@ after(() => {
 });
 
 async function serve(config) {
-  const made = createMissionControl({ home: mkdtempSync(join(tmpdir(), "mc-build-")), claudeHome: "", token: "", ...config });
+  const made = createMissionControl({ home: tempDir("mc-build-"), claudeHome: "", token: "", ...config });
   await new Promise((resolve) => made.listen(0, "127.0.0.1", resolve));
   servers.push(made);
   return `http://127.0.0.1:${made.address().port}`;
@@ -38,7 +38,7 @@ test("two servers serving the same page bytes report the same hash", async () =>
 });
 
 test("a build file lets a test change the reported build without restarting the server", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "mc-build-file-"));
+  const dir = tempDir("mc-build-file-");
   const buildFile = join(dir, "build.txt");
   const base = await serve({ buildFile });
   const before = await (await fetch(`${base}/api/workforce`)).json();
@@ -52,4 +52,17 @@ test("a build file lets a test change the reported build without restarting the 
   writeFileSync(buildFile, "fake-build-two");
   const after2 = await (await fetch(`${base}/api/workforce`)).json();
   assert.equal(after2.build.hash, "fake-build-two");
+});
+
+test("the workforce route asks the owner to allow the decision log where a project's standard rejects it", async () => {
+  const home = tempDir("mc-ask-");
+  const repo = tempDir("mc-ask-repo-");
+  mkdirSync(join(home, "app"));
+  mkdirSync(join(repo, "scripts"));
+  writeFileSync(join(home, "app", "repo"), repo);
+  writeFileSync(join(repo, "scripts/docs-standard.json"), JSON.stringify({ pages: [], ignore: [] }));
+  const base = await serve({ home });
+  assert.match((await (await fetch(`${base}/api/workforce`)).json()).ask, /^app: .*add "docs\/ADR\.md" to its "ignore" list$/);
+  writeFileSync(join(repo, "scripts/docs-standard.json"), JSON.stringify({ pages: [], ignore: ["docs/ADR.md"] }));
+  assert.equal((await (await fetch(`${base}/api/workforce`)).json()).ask, undefined);
 });

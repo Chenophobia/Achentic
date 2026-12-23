@@ -1,19 +1,14 @@
-import { git, run, tail } from "./proc.mjs";
+import { mergeKeepingLog } from "./closing.mjs";
+import { git, quietGit, run, tail } from "./proc.mjs";
+import { shareable } from "./shareable.mjs";
 
 const GH_TIMEOUT_MS = 60_000;
 
-export const VERDICT_FILE = /^docs\/work\/([^/]+)\/4-test\/verdict\.md$/;
-
-export function quietGit(repo, ...args) {
-  try {
-    return git(repo, ...args);
-  } catch {
-    return undefined;
-  }
-}
+export const TICKETS_START = "<!-- achentic:tickets -->";
+export const TICKETS_END = "<!-- /achentic:tickets -->";
 
 export async function gh(config, args) {
-  const outcome = await run(config.ghBin ?? "gh", args, { cwd: config.repo, timeoutMs: GH_TIMEOUT_MS });
+  const outcome = await run(config.ghBin ?? "gh", args.map((arg) => shareable(config, arg)), { cwd: config.repo, timeoutMs: GH_TIMEOUT_MS });
   if (outcome.code === 0 && !outcome.timedOut) return outcome.stdout;
   throw new Error(`gh ${args.join(" ")} ${outcome.timedOut ? "timed out" : `exited ${outcome.code}`}: ${tail(outcome.stderr || outcome.stdout, 3)}`);
 }
@@ -44,7 +39,7 @@ export function levelBase(config, defaultBranch, since) {
     }
   }
   try {
-    git(config.repo, "merge", "-q", "--no-edit", target);
+    mergeKeepingLog(config.repo, ["-q", "--no-edit", target]);
     return { sha: git(config.repo, "rev-parse", config.base) };
   } catch {
     const conflicts = (quietGit(config.repo, "diff", "--name-only", "--diff-filter=U") ?? "").split("\n").filter(Boolean).slice(0, 10);

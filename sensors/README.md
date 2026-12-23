@@ -4,7 +4,7 @@ Scripts that watch a deployed app and turn a real failure into a ticket for the 
 
 | Sensor | Question | On failure |
 |---|---|---|
-| [Uptime check](uptime-kuma/README.md) (Uptime Kuma) | Is it up? Are the orchestrator and live check still running? | Alert only |
+| [Uptime check](uptime-kuma/README.md) (Uptime Kuma) | Is it up? Is the live check still running? | Alert only |
 | Scheduled live check (below) | Does it work for a user? | Ticket after two failures |
 | [Error collection](glitchtip/README.md) (GlitchTip) | Is it throwing errors? | Ticket per new error |
 
@@ -19,11 +19,11 @@ node sensors/verify-live.mjs --repo <app-repo> --url https://app.example.com
 What one run does:
 
 1. Takes the orchestrator's lock for that app. If the orchestrator is working, the check waits for the next hour.
-2. Asks the address for a response. No answer, or a gateway error (502, 503, 504, 52x), is an outage: one alert, no ticket. Outages are operations, not code.
+2. Asks the address for a response. No answer, or a gateway error (502, 503, 504, 52x), is an outage: logged once, no ticket. Outages are operations, not code.
 3. Runs the app's live check with `VERIFY_BASE_URL` set to the address.
-4. Pass: resets the count. If the app was failing or down before, sends "passing again".
+4. Pass: resets the count. If the app was failing or down before, logs "passing again".
 5. First failure: recorded as a suspect, nothing filed.
-6. Second failure in a row: writes a ticket titled "Live check failing: <flow>" to `tickets/ready/`, commits it on the base branch, alerts, and keeps the screenshots and logs under `$ACHENTIC_HOME/<app>/sensor-evidence/`.
+6. Second failure in a row: writes a ticket titled "Live check failing: <flow>" to `tickets/ready/`, commits it on the base branch, logs it, and keeps the screenshots and logs under `$ACHENTIC_HOME/<app>/sensor-evidence/`.
 7. The same failure again while its ticket is open: counted, nothing filed.
 
 ### What the app must provide
@@ -65,7 +65,7 @@ Writes an hourly LaunchAgent and prints the command to start it.
 node --test sensors/test/verify-live.test.mjs
 ```
 
-Seven tests with a fake check and a throwaway git repository: healthy, suspect then ticket then duplicate, reset on pass, daily cap, new ticket after the old one was judged, outage, busy repository and held lock.
+Tests with a fake check and a throwaway git repository: healthy, suspect then ticket then duplicate, reset on pass, daily cap, new ticket after the old one was judged, outage, busy repository and held lock.
 
 ### Know before relying on it
 

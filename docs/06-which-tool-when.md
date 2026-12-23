@@ -10,8 +10,8 @@ No judgment call per task. If a situation is not in the Pocock table below, it i
 |---|---|---|---|---|
 | 1 | Once per new repo | `/mattpocock-skills:setup-matt-pocock-skills` | Tracker config, `CLAUDE.md` block | You |
 | 2 | An idea is too vague to write as one ticket | `/mattpocock-skills:grill-with-docs` → `/mattpocock-skills:to-spec` → `/mattpocock-skills:to-tickets`, one session | Glossary, ADRs, spec, tickets with blockers | You (you answer the questions) |
-| 3 | A raw issue arrives (yours or from a sensor) | `/mattpocock-skills:triage` | Label: `ready-for-agent`, `ready-for-human`, `needs-info`, `wontfix` | Orchestrator |
-| 4 | Twice a week | `/mattpocock-skills:improve-codebase-architecture` | A report of refactor candidates. Never edits | Orchestrator |
+| 3 | A raw issue arrives (yours or from a sensor) | `/mattpocock-skills:triage` | Label: `ready-for-agent`, `ready-for-human`, `needs-info`, `wontfix` | You |
+| 4 | Now and then | `/mattpocock-skills:improve-codebase-architecture` | A report of refactor candidates. Never edits | You |
 | 5 | Once per machine | `git-guardrails-claude-code` hook | Blocks `git push`, `reset --hard`, `clean -f`, `branch -D` in interactive sessions | You |
 
 ## pstack: everything else
@@ -44,8 +44,8 @@ If you can state the goal and a pass/fail check in two sentences, skip Pocock en
 
 A rule in a document is the weakest kind; nothing fails when an agent ignores it. In order of strength:
 
-1. **Orchestrator prompts name the skill.** Every unattended build or verify run starts with `/pstack:poteto-mode`. The orchestrator never issues a Pocock build command. This is the real enforcement.
+1. **Orchestrator prompts name the skill.** Every build and verify run starts with `/pstack:poteto-mode`. The orchestrator never calls a Pocock skill. This is the real enforcement.
 2. **`CLAUDE.md` in each app repo** states the split (see `template/CLAUDE.md`).
 3. **Gates and the verdict do not care which skill wrote the code.** Whatever slips through still has to pass them.
 
-Known weak spot: several Pocock skills (`tdd`, `code-review`, `diagnosing-bugs`, `prototype`, `research`) are model-invoked, so an agent can pick one up on its own in an interactive session. Not observed in the eleven headless test runs, all of which started with `/pstack:poteto-mode`. If it shows up, the stronger fix is to enable the Pocock plugin only in the sessions that run uses 1–4; how to scope a plugin per run is not yet tested.
+Known weak spot: several Pocock skills (`tdd`, `code-review`, `diagnosing-bugs`, `prototype`, `research`) are model-invoked, so an agent can pick one up on its own in an interactive session. If it shows up, the stronger fix is to enable the Pocock plugin only in the sessions that run uses 1–4; how to scope a plugin per run is not yet tested.

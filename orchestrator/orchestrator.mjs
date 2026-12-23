@@ -1,29 +1,37 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beat } from "./lib/heartbeat.mjs";
-import { held, inboxAdditions, inboxIdeas, queue, runAll, runOnce } from "./lib/pipeline.mjs";
+import { billedOn, outputFile } from "./lib/models.mjs";
+import { held, inboxAdditions, inboxIdeas, queue, runAll, runOnce, tidyUp } from "./lib/pipeline.mjs";
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
+import { minFreeGb } from "./lib/disk.mjs";
+import { ALLOW_LOG, rejectsLog } from "./lib/docs.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
 import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
+import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
 
 const MINUTE = 60_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
-const USAGE = `usage: orchestrator.mjs <run [--all]|status|decide|review|retry <ticket-id> [--keep] [--note <text>]> --repo <path>`;
+const USAGE = `usage: orchestrator.mjs <run [--all]|status|decide|review|tidy [--dry-run]|retry <ticket-id> [--keep] [--note <text>]> --repo <path>`;
 
 function number(name, fallback) {
   const value = Number(process.env[name]);
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-function remembered(home) {
+function read(file) {
+  return existsSync(file) ? readFileSync(file, "utf8") : "";
+}
+
+function parsed(text) {
   try {
-    return JSON.parse(readFileSync(join(home, "orchestrator.json"), "utf8"));
+    return JSON.parse(text);
   } catch {
     return {};
   }
@@ -32,11 +40,17 @@ function remembered(home) {
 function configFor(repo) {
   const env = process.env;
   const home = join(env.ACHENTIC_HOME ?? join(homedir(), ".achentic"), basename(repo));
-  const last = remembered(home);
+  const last = parsed(read(join(home, "orchestrator.json")));
   const publishRaw = env.ACHENTIC_PUBLISH ?? last.publish;
   return {
     repo,
     home,
+    tryRoot: env.CLAUDE_CODE_TMPDIR || "/tmp",
+    minFreeGb: minFreeGb(),
+    keepOutputsDays: number("ACHENTIC_KEEP_OUTPUTS_DAYS", 7),
+    tidyDocker: env.ACHENTIC_TIDY_DOCKER !== "off",
+    dockerBin: env.ACHENTIC_DOCKER_BIN ?? "docker",
+    previewRoot: tmpdir(),
     base: env.ACHENTIC_BASE ?? last.base ?? "main",
     gates: env.ACHENTIC_GATES ?? last.gates ?? "sh scripts/gates.sh",
     publishRaw,
@@ -79,11 +93,22 @@ function configFor(repo) {
   };
 }
 
+function lastRuns(dir) {
+  const runs = read(join(dir, "runs.jsonl")).split("\n").map(parsed);
+  return [["builder", /^builder/], ["reviewer", /^verifier$/]].flatMap(([who, role]) => {
+    const run = runs.findLast((one) => role.test(one.role));
+    return run === undefined ? [] : [`last ${who} run: ${billedOn(run, parsed(read(outputFile(dir, run))))} (${run.ticket})`];
+  });
+}
+
 function status(config, state) {
   console.log(`repo: ${config.repo}`);
   console.log(`started today: ${state.startedToday()} of ${config.dailyCap}`);
   console.log(`ready: ${queue(config, state).join(", ") || "none"}`);
   console.log(`at a time: ${config.parallel}`);
+  if (rejectsLog(config.repo)) console.log(`needs you: ${ALLOW_LOG}`);
+  for (const line of lastRuns(state.dir)) console.log(line);
+  for (const line of tidyReport(config, state)) console.log(line);
   for (const idea of inboxIdeas(config, state)) console.log(`${idea.id}: idea — ${idea.title}`);
   for (const addition of inboxAdditions(config, state)) console.log(`${addition.id}: addition: ${addition.title}`);
   for (const entry of held(config, state)) console.log(`${entry.id}: waiting for ${entry.on.join(", ")} to be merged`);
@@ -113,8 +138,21 @@ async function decide(config, state) {
   if (!state.lock()) return console.log("the orchestrator is busy; decisions wait for its next run");
   try {
     console.log(`decisions applied: ${await applyDecisions(config, state)}`);
+    await tidyUp(config, state);
   } finally {
     state.unlock();
+  }
+}
+
+async function tidyByHand(config, state, dryRun) {
+  if (!dryRun && !state.lock()) return console.log("the orchestrator is busy; it tidies by itself");
+  try {
+    const items = await tidy(config, state, { dryRun });
+    for (const item of items) console.log(`${item.kind}\t${item.bytes === undefined ? "-" : sizeWords(item.bytes)}\t${item.name}`);
+    const bytes = items.reduce((total, item) => total + (item.bytes ?? 0), 0);
+    console.log(`${dryRun ? "would remove" : "removed"}: ${items.length}, ${sizeWords(bytes)} of files`);
+  } finally {
+    if (!dryRun) state.unlock();
   }
 }
 
@@ -142,6 +180,7 @@ async function main() {
   }
   if (action === "status") return status(config, state);
   if (action === "decide") return decide(config, state);
+  if (action === "tidy") return tidyByHand(config, state, rest.includes("--dry-run"));
   if (action === "review") return review(config, state);
   if (action === "retry" && rest[0] !== "--repo") return retry(config, state, rest[0], rest);
   throw new Error(USAGE);

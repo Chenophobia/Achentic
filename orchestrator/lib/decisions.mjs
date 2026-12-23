@@ -1,10 +1,15 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isJudged, workDir } from "../../sensors/lib/tickets.mjs";
-import { checkLine } from "./check.mjs";
+import { judgedRef, show, ticketTextAt, verdictPaths } from "../../sensors/lib/log.mjs";
+import { today, workDir } from "../../sensors/lib/tickets.mjs";
+import { checkLine, runLine } from "./check.mjs";
+import { ALLOW_LOG, rejectsLog } from "./docs.mjs";
+import { bringOver, closeOut, kept, mergeKeepingLog, reopen, unbrought } from "./closing.mjs";
+import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
-import { git, run, tail } from "./proc.mjs";
-import { closeMerging, shipTicket } from "./ship.mjs";
+import { git, quietGit as quiet, tail } from "./proc.mjs";
+import { appendNote, writeShared } from "./shareable.mjs";
+import { closeMerging, findOwnPull, shipTicket } from "./ship.mjs";
 
 export const ACTIONS = ["merge", "retry", "reject"];
 const NOTE_LIMIT = 4000;
@@ -33,19 +38,11 @@ export function pending(dir) {
   });
 }
 
-function quiet(repo, ...args) {
-  try {
-    return git(repo, ...args);
-  } catch {
-    return undefined;
-  }
-}
-
 function hasBranch(repo, branch) {
   return Boolean(branch) && git(repo, "branch", "--list", branch) !== "";
 }
 
-export function setAside(config, id, branch) {
+function setAside(config, id, branch) {
   if (!hasBranch(config.repo, branch)) return undefined;
   const stale = `stale/${id}-${Date.now()}`;
   git(config.repo, "branch", "-m", branch, stale);
@@ -62,12 +59,6 @@ export function sendBack(config, state, id) {
 
 function stamp(at) {
   return String(at ?? new Date().toISOString()).slice(0, 16).replace("T", " ");
-}
-
-function commitNote(config, path, heading, note, message) {
-  appendFileSync(join(config.repo, path), `\n## ${heading}\n${note}\n`);
-  git(config.repo, "add", path);
-  git(config.repo, "commit", "-q", "-m", message);
 }
 
 function stop(state, id, entry, reason) {
@@ -88,22 +79,52 @@ function checksAfterMerge(config, before) {
 
 async function checkBase(config, before) {
   for (const [label, line] of checksAfterMerge(config, before)) {
-    const [bin, ...args] = line.split(" ");
-    const outcome = await run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs });
+    const outcome = await runLine(config, line);
     if (outcome.code !== 0 || outcome.timedOut) return `${label} (${line}) failed:\n${tail(outcome.stdout + outcome.stderr, 40)}`;
   }
   return undefined;
 }
 
-export async function merge(config, state, id, decision = {}) {
+export function prepare(config, id, entry, decision = {}) {
+  const { repo } = config;
+  const at = judgedRef(repo, entry.branch, id);
+  const judged = entry.verdict !== undefined && verdictPaths(id).some((path) => show(repo, at, path) !== undefined);
+  if (git(repo, "diff", "--cached", "--name-only") !== "") throw new Error(`${repo} has staged changes`);
+  git(repo, "switch", entry.branch);
+  try {
+    if (!judged || decision.note) {
+      reopen(config, id);
+      const path = `${workDir(id)}/4-test/verdict.md`;
+      const who = decision.by ?? "you, in mission control";
+      if (judged) appendNote(config, path, `Merged by ${who} (${stamp(decision.at)})`, decision.note, `${id}: record the review note`);
+      else {
+        const why = decision.note ? `\nReason given:\n\n${decision.note}\n` : "";
+        const last = entry.reason ? `\nWhy it had stopped:\n\n${entry.reason}\n` : "";
+        writeShared(config, path, `# Merged without a passing verdict\n\nMerged by ${who} at ${stamp(decision.at)}.\n${why}${last}\nVERDICT: OVERRIDE`);
+        git(repo, "add", path);
+        git(repo, "commit", "-q", "--allow-empty", "-m", `${id}: record the decision to merge without a passing verdict`);
+      }
+    }
+    closeOut(config, id, { date: today(), pr: entry.pr?.number });
+  } finally {
+    git(repo, "switch", config.base);
+  }
+}
+
+async function merge(config, state, id, decision = {}) {
   const { repo } = config;
   const entry = state.tickets[id];
   if (entry === undefined) return { ok: false, text: `no record of ticket ${id}` };
   if (!hasBranch(repo, entry.branch)) return stop(state, id, entry, `Branch ${entry.branch} no longer exists, so there is nothing to merge.`);
-  const before = git(repo, "rev-parse", "HEAD");
   const who = decision.by ?? "you, in mission control";
   try {
-    git(repo, "merge", "--no-ff", "-m", `Merge ${entry.branch}: approved by ${who}`, entry.branch);
+    prepare(config, id, entry, decision);
+  } catch (error) {
+    return stop(state, id, entry, `Could not get ${entry.branch} ready to merge: ${tail(String(error.message ?? error), 3)}`);
+  }
+  const before = git(repo, "rev-parse", "HEAD");
+  try {
+    mergeKeepingLog(repo, ["--no-ff", "-m", `Merge ${entry.branch}: approved by ${who}`, entry.branch]);
   } catch {
     quiet(repo, "merge", "--abort");
     return stop(state, id, entry, `Merging ${entry.branch} into ${config.base} had conflicts, so nothing was merged. Send it back so the builder starts again from ${config.base}, or merge it by hand.`);
@@ -113,29 +134,25 @@ export async function merge(config, state, id, decision = {}) {
     git(repo, "reset", "--hard", before);
     return stop(state, id, entry, `Merged into ${config.base}, then undone because a check failed there. ${failed}`);
   }
-  if (!isJudged(repo, id)) {
-    const path = `${workDir(id)}/4-test/verdict.md`;
-    mkdirSync(join(repo, workDir(id), "4-test"), { recursive: true });
-    const why = decision.note ? `\nReason given:\n\n${decision.note}\n` : "";
-    const last = entry.reason ? `\nWhy it had stopped:\n\n${entry.reason}\n` : "";
-    writeFileSync(join(repo, path), `# Merged without a passing verdict\n\nMerged by ${who} at ${stamp(decision.at)}.\n${why}${last}\nVERDICT: OVERRIDE\n`);
-    git(repo, "add", path);
-    git(repo, "commit", "-q", "-m", `${id}: record the decision to merge without a passing verdict`);
-  } else if (decision.note) {
-    commitNote(config, `${workDir(id)}/4-test/verdict.md`, `Merged by ${who} (${stamp(decision.at)})`, decision.note, `${id}: record the review note`);
-  }
-  state.setTicket(id, { ...entry, status: "merged", mergedBy: who });
+  state.setTicket(id, { ...entry, status: "merged", mergedBy: who, ...kept(ticketTextAt(repo, entry.branch, id)) });
   return { ok: true, text: `merged into ${config.base}, gates green` };
 }
 
+function leaveOutKept(repo, id, entry) {
+  if (!entry?.kept || !hasBranch(repo, entry.branch) || git(repo, "rev-parse", entry.branch) !== entry.kept) return;
+  git(repo, "branch", "-f", `kept/${id}`, entry.kept);
+  git(repo, "branch", "-f", entry.branch, `${entry.kept}^`);
+}
+
 export function shipOrMerge(config, state, id, decision = {}) {
+  leaveOutKept(config.repo, id, state.tickets[id]);
   return config.merge === "pr" ? shipTicket(config, state, id, decision) : merge(config, state, id, decision);
 }
 
 function retry(config, state, id, decision) {
   const ticket = `tickets/ready/${id}.md`;
   if (decision.note && existsSync(join(config.repo, ticket))) {
-    commitNote(config, ticket, `Notes from your review (${stamp(decision.at)})`, decision.note, `${id}: notes from review, sent back`);
+    appendNote(config, ticket, `Notes from your review (${stamp(decision.at)})`, decision.note, `${id}: notes from review, sent back`);
   }
   const stale = sendBack(config, state, id);
   return { ok: true, text: `back in the queue${stale ? `, old attempt kept as ${stale}` : ""}` };
@@ -150,7 +167,7 @@ async function reject(config, state, id, decision) {
   if (existsSync(join(repo, from))) {
     mkdirSync(join(repo, "tickets/rejected"), { recursive: true });
     git(repo, "mv", from, to);
-    commitNote(config, to, `Rejected (${stamp(decision.at)})`, decision.note || "Rejected in mission control.", `${id}: rejected in mission control`);
+    appendNote(config, to, `Rejected (${stamp(decision.at)})`, decision.note || "Rejected in mission control.", `${id}: rejected in mission control`);
   }
   const stale = setAside(config, id, entry.branch);
   state.setTicket(id, { ...entry, status: "rejected", branch: stale ?? entry.branch, reason: decision.note || "Rejected in mission control" });
@@ -185,5 +202,86 @@ export function resume(config, state, id, note) {
   if (entry === undefined) throw new Error(`no record of ticket ${id}`);
   if (!hasBranch(config.repo, entry.branch)) throw new Error(`branch ${entry.branch} no longer exists; retry without --keep`);
   const finding = [entry.finding ?? entry.reason, note].filter(Boolean).join("\n\n");
-  state.setTicket(id, { status: "resume", branch: entry.branch, session: entry.session, attempts: entry.attempts, finding, reason: "Sent back to the builder on the same branch" });
+  state.setTicket(id, { status: "resume", branch: entry.branch, session: entry.session, attempts: entry.attempts, kept: entry.kept, finding, reason: "Sent back to the builder on the same branch" });
+}
+
+const BRING_OVER = "agent/decision-log";
+const BRING_TITLE = "Decision log: merged tickets get their entry";
+
+function dropBranch(repo) {
+  quiet(repo, "branch", "-q", "-D", BRING_OVER);
+}
+
+function writeBringOver(config, state, ids) {
+  const { repo } = config;
+  dropBranch(repo);
+  git(repo, "switch", "-q", "-c", BRING_OVER, config.base);
+  try {
+    return bringOver(config, ids, state.tickets);
+  } finally {
+    quiet(repo, "reset", "-q", "--hard");
+    git(repo, "switch", "-q", config.base);
+  }
+}
+
+async function openBringOver(config, state) {
+  git(config.repo, "push", "-q", "--force", "origin", `${BRING_OVER}:${BRING_OVER}`);
+  const base = defaultBranchOf(config) ?? config.base;
+  const body = "The work files of tickets already merged leave the main branch; docs/ADR.md keeps what each one did.";
+  const open = await findOwnPull(config, BRING_OVER);
+  const url = open?.url ?? (await gh(config, ["pr", "create", "--head", BRING_OVER, "--base", base, "--title", BRING_TITLE, "--body", body])).trim();
+  const number = open?.number ?? Number(url.match(/(\d+)\s*$/)?.[1]);
+  await gh(config, ["pr", "merge", String(number), "--auto", "--squash"]);
+  state.setBringOver({ number, url });
+}
+
+async function mergeBringOver(config) {
+  const { repo } = config;
+  const before = git(repo, "rev-parse", "HEAD");
+  mergeKeepingLog(repo, ["-q", "--no-ff", "-m", BRING_TITLE, BRING_OVER]);
+  const failed = await checkBase(config, before);
+  if (failed) git(repo, "reset", "-q", "--hard", before);
+  dropBranch(repo);
+  if (failed) throw new Error(failed);
+}
+
+export async function bringOverFirst(config, state) {
+  const ids = unbrought(config.repo, state.tickets);
+  if (ids.length === 0 || state.getBringOver() !== undefined) return;
+  if (rejectsLog(config.repo)) return state.log(`decision log: ${ALLOW_LOG}`);
+  try {
+    const done = writeBringOver(config, state, ids);
+    if (config.merge === "pr") await openBringOver(config, state);
+    else await mergeBringOver(config);
+    for (const { id, pr, ...keep } of done) state.setTicket(id, { status: "merged", ...keep, ...state.tickets[id], ...(state.tickets[id]?.pr || !pr ? {} : { pr: { number: pr } }) });
+    state.log(`decision log: ${ids.length} merged ticket(s) brought over${config.merge === "pr" ? `, pull request #${state.getBringOver().number}` : ""}`);
+  } catch (error) {
+    state.log(`decision log: could not bring the merged tickets over: ${tail(String(error.message ?? error), 5)}`);
+  }
+}
+
+export async function settleBringOver(config, state) {
+  const open = state.getBringOver();
+  if (open === undefined) return;
+  if (git(config.repo, "status", "--porcelain") !== "" || git(config.repo, "branch", "--show-current") !== config.base) return;
+  try {
+    const pull = JSON.parse(await gh(config, ["pr", "view", String(open.number), "--json", "state,mergeable,statusCheckRollup"]));
+    const defaultBranch = defaultBranchOf(config);
+    if (pull.state === "OPEN" && pull.mergeable === "CONFLICTING") {
+      await gh(config, ["pr", "close", String(open.number), "--comment", "The main branch moved; this is made again from where it is now."]);
+      quiet(config.repo, "push", "origin", "--delete", BRING_OVER);
+      return state.setBringOver(undefined);
+    }
+    const stuck = pull.state === "CLOSED" ? "was closed without merging" : (pull.statusCheckRollup ?? []).some((check) => check.conclusion === "FAILURE") ? "fails its checks" : undefined;
+    if (stuck) state.log(`decision log: pull request #${open.number} ${stuck}, so merged tickets still have their files on ${config.base}`);
+    if (pull.state !== "MERGED" || defaultBranch === undefined) return;
+    const since = quiet(config.repo, "merge-base", `origin/${defaultBranch}`, config.base);
+    git(config.repo, "fetch", "-q", "origin", defaultBranch);
+    if (levelBase(config, defaultBranch, since).sha === undefined) return;
+    quiet(config.repo, "push", "origin", "--delete", BRING_OVER);
+    dropBranch(config.repo);
+    state.setBringOver(undefined);
+  } catch (error) {
+    state.log(`decision log: could not look at pull request #${open.number}: ${tail(String(error.message ?? error), 3)}`);
+  }
 }

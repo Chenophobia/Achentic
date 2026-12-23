@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { applyDecisions, pending, request } from "../lib/decisions.mjs";
 import { queue, runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PASS = { result: "looked fine\n\nVERDICT: PASS" };
@@ -21,7 +21,7 @@ function git(repo, ...args) {
 }
 
 function setup(plan, extra = {}) {
-  const root = mkdtempSync(join(tmpdir(), "decisions-"));
+  const root = tempDir("decisions-");
   const repo = join(root, "app");
   mkdirSync(join(repo, "scripts"), { recursive: true });
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
@@ -73,7 +73,10 @@ test("approving a passed ticket merges it on the base branch, keeps the note and
   assert.equal(git(repo, "branch", "--show-current"), "main");
   assert.equal(onMain(repo, "feature.txt"), "x");
   assert.match(git(repo, "log", "-1", "--merges", "--format=%s"), /Merge agent\/001-thing: approved by you/);
-  const verdict = onMain(repo, `docs/work/${ID}/4-test/verdict.md`);
+  const verdict = git(repo, "show", `agent/${ID}~1:docs/work/${ID}/4-test/verdict.md`);
+  assert.equal(onMain(repo, `docs/work/${ID}/4-test/verdict.md`), undefined);
+  assert.equal(onMain(repo, `tickets/ready/${ID}.md`), undefined);
+  assert.match(onMain(repo, "docs/ADR.md"), /^## 001-thing: /m);
   assert.match(verdict, /VERDICT: PASS/);
   assert.match(verdict, /Tried it on my phone, fine\./);
   assert.equal(state.tickets[ID].status, "merged");
@@ -86,7 +89,8 @@ test("merging a blocked ticket records that it went in without a passing verdict
   assert.equal(await runOnce(config, state), "blocked");
   request(state.dir, ID, "merge", "The verifier's browser was the problem.");
   await applyDecisions(config, state);
-  const verdict = onMain(repo, `docs/work/${ID}/4-test/verdict.md`);
+  const verdict = git(repo, "show", `agent/${ID}~1:docs/work/${ID}/4-test/verdict.md`);
+  assert.match(onMain(repo, "docs/ADR.md"), /It was merged by hand, without a passing review\./);
   assert.match(verdict, /VERDICT: OVERRIDE/);
   assert.match(verdict, /The verifier's browser was the problem\./);
   assert.match(verdict, /crashes on empty input/);
@@ -198,11 +202,12 @@ test("a decision from mission control is applied by `decide` with the base branc
   execFileSync("mv", [state.dir, linked]);
   writeFileSync(join(linked, "orchestrator.json"), JSON.stringify({ base: "trunk", gates: "sh scripts/gates.sh" }));
   request(linked, ID, "merge");
-  const env = { ...process.env, ACHENTIC_HOME: home };
+  const env = { ...process.env, ACHENTIC_HOME: home, ACHENTIC_TIDY_DOCKER: "off", CLAUDE_CODE_TMPDIR: tempDir("tries-") };
   delete env.ACHENTIC_BASE;
   delete env.ACHENTIC_GATES;
   const said = execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "decide", "--repo", repo], { env, encoding: "utf8" });
   assert.match(said, /decisions applied: 1/);
   assert.equal(git(repo, "show", "trunk:feature.txt"), "x");
   assert.equal(git(repo, "branch", "--show-current"), "trunk");
+  assert.deepEqual(readdirSync(env.CLAUDE_CODE_TMPDIR), []);
 });

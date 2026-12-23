@@ -15,9 +15,11 @@ This is the same shape as the gates and the published branch: a setting, a fallb
 
 ## When it runs and what a failure does
 
-The check runs after the gates of every build and before every merge, from the root of the ticket's checkout. It runs outside the sandbox, because a command cannot open a browser or a window inside it. It runs with the same time limit as the gates, and with `PORT` and `ACHENTIC_PORT` set so tickets built side by side do not fight over a port.
+The check runs after the gates of every build, again before a merge when the base has moved, and after a merge on the machine, from the root of the ticket's checkout. It runs outside the sandbox, because a command cannot open a browser or a window inside it. It runs with the same time limit as the gates, and with `PORT` set so tickets built side by side do not fight over a port.
 
-A check that exits with something other than 0, or runs out of time, sends the ticket back to the builder with the last 60 lines of its output, exactly as a failed gate does. A check that fails after a merge undoes the merge.
+A check that exits with something other than 0, or runs out of time, sends the ticket back to the builder with the failing lines of its output, exactly as a failed gate does. A check that fails after a merge on the machine undoes the merge.
+
+In sandbox mode the builder cannot open a browser itself, so it can ask for this same check while it works, up to six times a try, by writing a file at `.verify-evidence/check-request`; the orchestrator's prompt tells it how.
 
 The output is kept with the ticket as `docs/work/<ID>/4-test/check.txt` and written to `.verify-evidence/orchestrator-check.txt` for the builder and the verifier to read.
 

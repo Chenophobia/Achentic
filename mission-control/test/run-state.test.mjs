@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { overview, tickets } from "../lib/data.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 function git(repo, ...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
 }
 
 function app(ready = {}) {
-  const root = mkdtempSync(join(tmpdir(), "mc-run-state-"));
+  const root = tempDir("mc-run-state-");
   const repo = join(root, "work/app");
   const dir = join(root, "home/app");
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });

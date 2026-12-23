@@ -3,12 +3,13 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 
-function alive(pid) {
+export function alive(pid) {
   try {
     process.kill(pid, 0);
     return true;
@@ -17,21 +18,43 @@ function alive(pid) {
   }
 }
 
+const lockOf = (dir) => join(dir, "lock");
+const pidOf = (dir) => join(lockOf(dir), "pid");
+const errandOf = (dir) => join(lockOf(dir), "errand");
+
+function holds(dir) {
+  const pid = existsSync(pidOf(dir)) ? Number(readFileSync(pidOf(dir), "utf8")) : 0;
+  return pid > 0 && alive(pid);
+}
+
+export function runHolds(dir) {
+  return holds(dir) && !existsSync(errandOf(dir));
+}
+
 export function openState(dir, { now = () => new Date() } = {}) {
   mkdirSync(join(dir, "logs"), { recursive: true });
   const file = join(dir, "state.json");
-  const lock = join(dir, "lock");
-  const pidFile = join(lock, "pid");
+  const lock = lockOf(dir);
   const waitingFile = join(dir, "waiting.json");
   const today = () => now().toLocaleDateString("sv-SE");
   const data = existsSync(file)
     ? JSON.parse(readFileSync(file, "utf8"))
     : { tickets: {}, days: {} };
-  const save = () => writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
+  const save = () => {
+    const next = `${file}.tmp`;
+    try {
+      writeFileSync(next, `${JSON.stringify(data, null, 2)}\n`);
+      renameSync(next, file);
+    } catch (error) {
+      rmSync(next, { force: true });
+      throw error;
+    }
+  };
 
-  const takeLock = () => {
+  const takeLock = (run) => {
     mkdirSync(lock);
-    writeFileSync(pidFile, String(process.pid));
+    if (!run) writeFileSync(errandOf(dir), "");
+    writeFileSync(pidOf(dir), String(process.pid));
     return true;
   };
 
@@ -39,14 +62,13 @@ export function openState(dir, { now = () => new Date() } = {}) {
     dir,
     tickets: data.tickets,
     now,
-    lock() {
+    lock({ run = false } = {}) {
       try {
-        return takeLock();
+        return takeLock(run);
       } catch {
-        const holder = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
-        if (holder > 0 && alive(holder)) return false;
+        if (holds(dir)) return false;
         rmSync(lock, { recursive: true, force: true });
-        return takeLock();
+        return takeLock(run);
       }
     },
     unlock() {
@@ -86,6 +108,13 @@ export function openState(dir, { now = () => new Date() } = {}) {
     },
     setPublished(info) {
       data.publish = info;
+      save();
+    },
+    getBringOver() {
+      return data.bringOver;
+    },
+    setBringOver(info) {
+      data.bringOver = info;
       save();
     },
     writeWaiting(info) {

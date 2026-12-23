@@ -1,9 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { git } from "../../orchestrator/lib/proc.mjs";
+import { readLog, verdictPaths, workDir } from "./log.mjs";
 
-export function today() {
-  return new Date().toLocaleDateString("sv-SE");
+export { verdictPaths, workDir };
+
+export function today(at = Date.now()) {
+  return new Date(at).toLocaleDateString("sv-SE");
 }
 
 export function openMemory(dir, name, initial) {
@@ -28,14 +31,15 @@ function ticketNumbers(dir) {
   });
 }
 
-export function projectKey(repo) {
+function projectKey(repo) {
   const words = basename(repo).split(/[^a-zA-Z0-9]+/).filter(Boolean);
   const letters = words.length > 1 ? words.map((word) => word[0]).join("") : (words[0] ?? "T").slice(0, 3);
   return letters.toUpperCase().replace(/^[^A-Z]+/, "") || "T";
 }
 
 export function forecastIds(repo, count) {
-  const start = Math.max(0, ...ticketNumbers(join(repo, "tickets"))) + 1;
+  const logged = readLog(repo).map((entry) => ticketNumber(entry.id) ?? 0);
+  const start = Math.max(0, ...ticketNumbers(join(repo, "tickets")), ...logged) + 1;
   const key = projectKey(repo);
   return Array.from({ length: count }, (_, index) => `${key}-${start + index}`);
 }
@@ -44,16 +48,23 @@ export function nextId(repo) {
   return forecastIds(repo, 1)[0];
 }
 
-export function workDir(id) {
-  return `docs/work/${id}`;
-}
-
-export function verdictPaths(id) {
-  return [`${workDir(id)}/4-test/verdict.md`, `docs/verdicts/verdict-${id}.md`];
-}
-
 export function titleOf(text, fallback) {
   return text.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? fallback;
+}
+
+export function lineValue(text, label) {
+  const line = String(text ?? "").split("\n").map((raw) => raw.trim()).find((one) => one.startsWith(`${label}:`));
+  return line?.slice(label.length + 1).trim();
+}
+
+export function firstSentence(text) {
+  const flat = String(text ?? "").replace(/\s+/g, " ").trim();
+  return flat.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? flat;
+}
+
+export function oneSentence(text) {
+  const goal = String(text ?? "").split(/^##[ \t]+Goal[ \t]*$/m)[1]?.split(/^## /m)[0].trim();
+  return lineValue(text, "In one sentence") || firstSentence(goal?.replace(/^[A-Z][A-Za-z]+(?:\s+on\s+\d{4}-\d{2}-\d{2})?:\s*/, ""));
 }
 
 export function dependsOn(text) {
@@ -101,7 +112,7 @@ export function isQueued(repo, id) {
 }
 
 export function isJudged(repo, id) {
-  return verdictPaths(id).some((path) => existsSync(join(repo, path)));
+  return verdictPaths(id).some((path) => existsSync(join(repo, path))) || readLog(repo).some((entry) => entry.id === id);
 }
 
 export function fenced(text) {

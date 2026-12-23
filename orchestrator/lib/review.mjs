@@ -2,10 +2,13 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checklist, checklistItems, markdown, marker } from "./checklist.mjs";
-import { VERDICT_FILE, gh as ghCli } from "./gh.mjs";
+import { carried } from "./closing.mjs";
+import { gh as ghCli } from "./gh.mjs";
 import { run, tail } from "./proc.mjs";
+import { shareable } from "./shareable.mjs";
 import { merging } from "./ship.mjs";
-import { ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
+import { judgedRef } from "../../sensors/lib/log.mjs";
+import { titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
 const GH_TIMEOUT_MS = 60_000;
 
@@ -36,12 +39,14 @@ function runsOf(state, id) {
 }
 
 function bodyFor(config, state, pull, id) {
-  const at = (path) => git(config.repo, "show", `${pull.head.sha}:${path}`);
+  const judged = judgedRef(config.repo, pull.head.sha, id);
+  const ref = judged === pull.head.sha ? pull.head.ref : git(config.repo, "rev-parse", judged);
+  const at = (path) => git(config.repo, "show", `${judged}:${path}`);
   const saved = (name) => at(`${workDir(id)}/${name}`);
   const adrPath = `docs/adr/${id}.md`;
   const verdict = saved("4-test/verdict.md");
   const list = checklist(checklistItems(), { gates: saved("4-test/gates.txt"), check: saved("4-test/check.txt") || saved("4-test/browser.txt"), verdict, adr: at(adrPath), adrPath, runs: runsOf(state, id) });
-  return markdown({ id, title: titleOf(saved("1-plan/ticket.md"), ""), verdict, link: (path) => `${pull.base.repo.html_url}/blob/${pull.head.ref}/${path}` }, list);
+  return shareable(config, markdown({ id, title: titleOf(saved("1-plan/ticket.md"), ""), verdict, link: (path) => `${pull.base.repo.html_url}/blob/${ref}/${path}` }, list));
 }
 
 async function existing(config, number) {
@@ -66,7 +71,7 @@ async function pullFor(config, number) {
   return { number: info.number, head: { sha: info.headRefOid, ref: info.headRefName }, base: { repo: { html_url: htmlUrl } } };
 }
 
-export async function postOwnPulls(config, state) {
+async function postOwnPulls(config, state) {
   const ids = merging(state);
   if (ids.length === 0) return "no ticket is merging";
   const said = [];
@@ -83,15 +88,12 @@ export async function postOwnPulls(config, state) {
   return said.join("; ");
 }
 
-export async function postChecklists(config, state) {
+async function postChecklists(config, state) {
   if (config.merge === "pr") return postOwnPulls(config, state);
   const [pull] = JSON.parse(await gh(config, `repos/{owner}/{repo}/pulls?state=open&head={owner}:${config.publish ?? config.base}`));
   if (pull === undefined) return `no open pull request for ${config.base}`;
   if (git(config.repo, "cat-file", "-t", pull.head.sha) !== "commit") return `pull request #${pull.number} is at a commit this machine does not have`;
-  const ids = git(config.repo, "diff", "--name-only", "--diff-filter=A", `origin/${pull.base.ref}...${pull.head.sha}`, "--", "docs/work")
-    .split("\n")
-    .flatMap((path) => path.match(VERDICT_FILE)?.[1] ?? [])
-    .sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
+  const ids = carried(config.repo, `origin/${pull.base.ref}`, pull.head.sha);
   if (ids.length === 0) return `pull request #${pull.number} carries no judged ticket`;
   const comments = await existing(config, pull.number);
   const done = {};

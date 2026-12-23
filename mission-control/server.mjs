@@ -7,7 +7,10 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
-import { listApps, orchestratorRunning, overview, previewRef, ticket, ticketLog, tickets } from "./lib/data.mjs";
+import { freeOf, minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
+import { ALLOW_LOG, rejectsLog } from "../orchestrator/lib/docs.mjs";
+import { runHolds } from "../orchestrator/lib/state.mjs";
+import { listApps, overview, previewRef, ticket, ticketLog, tickets } from "./lib/data.mjs";
 import { createMachines } from "./lib/machines.mjs";
 import { monitoring, settings } from "./lib/monitoring.mjs";
 import { startPreview, stopPreview } from "./lib/preview.mjs";
@@ -131,11 +134,16 @@ async function machineReport(machines, req, res, name) {
   return send(res, 202, { ok: true });
 }
 
+function asks(home) {
+  const said = listApps(home).filter((app) => rejectsLog(app.repo)).map((app) => `${app.name}: ${ALLOW_LOG}`);
+  return said.length > 0 ? said.join(" · ") : undefined;
+}
+
 function workforce(config, machines, history, startedAt) {
-  const apps = listApps(config.home).map((app) => ({ name: app.name, tickets: tickets(app, config.claudeHome), running: orchestratorRunning(app), sensors: sensorKinds(settings(app)) }));
+  const apps = listApps(config.home).map((app) => ({ name: app.name, tickets: tickets(app, config.claudeHome), running: runHolds(app.dir), sensors: sensorKinds(settings(app)) }));
   const count = headcount(apps, machines.list());
   history.record(count);
-  return { ...count, history: history.list(), build: buildInfo(config, startedAt) };
+  return { ...count, history: history.list(), build: buildInfo(config, startedAt), disk: shortage(config.home, config), free: freeOf(config.home, config), ask: asks(config.home) };
 }
 
 function withRunCommand(config, apps) {
@@ -262,6 +270,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     glitchtipToken: env.ACHENTIC_GLITCHTIP_TOKEN ?? "",
     runCommand: env.ACHENTIC_MC_RUN_COMMAND ?? RUN_COMMAND_DEFAULT,
     buildFile: env.ACHENTIC_MC_BUILD_FILE || undefined,
+    minFreeGb: minFreeGb(),
   };
   const host = env.ACHENTIC_MC_HOST ?? "127.0.0.1";
   const port = Number(env.ACHENTIC_MC_PORT ?? 4400);

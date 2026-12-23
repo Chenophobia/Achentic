@@ -1,19 +1,19 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const repoRoot = join(here, "../..");
-export const setupBin = join(repoRoot, "setup/bin");
-export const fakeNode = join(here, "fake-node.mjs");
+const setupBin = join(repoRoot, "setup/bin");
+const fakeNode = join(here, "fake-node.mjs");
 
 export function script(name) {
   return join(setupBin, name);
 }
 
 export function scratch(prefix) {
-  const home = mkdtempSync(join(tmpdir(), `${prefix}-`));
+  const home = tempDir(`${prefix}-`);
   const bin = join(home, "bin");
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(home, ".achentic"), { recursive: true });

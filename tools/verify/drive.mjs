@@ -17,6 +17,7 @@
 // 0 only when every result passed.
 
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, readFile, writeFile, appendFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,6 +43,12 @@ if (!arg || (arg !== "all" && !slugs.includes(arg))) {
   console.error(`usage: node tools/verify/drive.mjs <${slugs.join("|")}|all>`);
   process.exit(1);
 }
+
+const runDir = mkdtempSync(join(tmpdir(), "mcv-"));
+process.env.TMPDIR = runDir;
+process.env.MAC_CHROMIUM_TMPDIR = runDir;
+process.on("exit", () => rmSync(runDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
 
 const repoRoot = process.cwd();
 const evidenceDir = join(repoRoot, ".verify-evidence");
@@ -71,6 +78,7 @@ async function runOne(slug, name, width, height, touch) {
   // racing monitoring()'s own 30s cache of an earlier, tracker-less answer.
   let trackers = FLOWS[slug].needsTrackers ? await startDemoTrackers(monitoringFile) : undefined;
   await writeFile(join(lockDir, "pid"), "0");
+  if (FLOWS[slug].errorMemory) await writeFile(join(home, "learn-japanese", "sensor-errors.json"), JSON.stringify(FLOWS[slug].errorMemory));
 
   const appPort = await findFreePort();
   const cdpPort = await findFreePort();
@@ -83,7 +91,7 @@ async function runOne(slug, name, width, height, touch) {
   let tab;
   let cdp;
   try {
-    server = await startServer({ port: appPort, home, claudeHome, repoRoot, buildFile, glitchtipToken: FLOWS[slug].needsTrackers ? "verify-token" : undefined });
+    server = await startServer({ port: appPort, home, claudeHome, repoRoot, buildFile, glitchtipToken: FLOWS[slug].needsTrackers ? "verify-token" : undefined, minFreeGb: FLOWS[slug].minFreeGb ?? 0.001 });
     await log("server ready");
 
     chrome = await startChrome(cdpPort);
@@ -157,16 +165,29 @@ async function runOne(slug, name, width, height, touch) {
           `${body}\n\n## Constraints\n- Do not edit gate or CI configuration.\n- Commit locally on the branch \`agent/${realId}\`. Do not push.\n`,
         );
       },
-      setupPreview: async () => {
+      mergeTicket: async (id) => {
+        const cwd = join(root, "work/learn-japanese");
+        const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+        const reportDir = join(cwd, "docs/work", id, "4-test");
+        git("switch", "-q", `agent/${id}`);
+        await mkdir(reportDir, { recursive: true });
+        await writeFile(join(reportDir, "verdict.md"), "VERDICT: PASS\n");
+        git("add", "-A");
+        git("commit", "-q", "-m", `${id} verdict`);
+        git("switch", "-q", "main");
+        git("merge", "-q", "--no-ff", "-m", `Merge agent/${id}`, `agent/${id}`);
+        return git("rev-parse", "--short", "HEAD");
+      },
+      setupPreview: async ({ local = false } = {}) => {
         const previewPort = await findFreePort();
         const serveScript = join(root, "preview-serve.mjs");
         await writeFile(
           serveScript,
-          `import { createServer } from "node:http";\ncreateServer((_, res) => res.end(\`\${process.env.PREVIEW_TICKET} ok\`)).listen(Number(process.env.PORT), process.env.HOST);\n`,
+          `import { execFileSync } from "node:child_process";\nimport { createServer } from "node:http";\nconst commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();\ncreateServer((_, res) => res.end(\`\${process.env.PREVIEW_TICKET} \${commit} ok\`)).listen(Number(process.env.PORT), process.env.HOST);\n`,
         );
         await writeFile(
           join(home, "learn-japanese", "preview.json"),
-          JSON.stringify({ command: `node ${serveScript}`, port: previewPort, url: "https://preview.example" }),
+          JSON.stringify({ command: `node ${serveScript}`, port: previewPort, url: local ? undefined : "https://preview.example" }),
         );
         return { port: previewPort };
       },

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { findFreePort } from "../../tools/verify/lib/harness.mjs";
 import { parentOf, pidsSnapshot, portEnv, reapByCwd } from "../lib/proc.mjs";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "../..");
@@ -26,7 +26,7 @@ function waitForHttp(url, timeoutMs) {
 }
 
 test("portEnv gives a ticket its own mission-control port and throwaway home, never the real one", () => {
-  const attemptHome = mkdtempSync(join(tmpdir(), "proc-home-"));
+  const attemptHome = tempDir("proc-home-");
   const env = portEnv({ port: 4510, attemptHome });
   assert.equal(env.PORT, "4510");
   assert.equal(env.ACHENTIC_PORT, "4510");
@@ -34,12 +34,11 @@ test("portEnv gives a ticket its own mission-control port and throwaway home, ne
   assert.notEqual(Number(env.ACHENTIC_MC_PORT), 4400);
   assert.equal(env.ACHENTIC_MC_HOST, "127.0.0.1");
   assert.equal(env.ACHENTIC_HOME, attemptHome);
-  rmSync(attemptHome, { recursive: true, force: true });
 });
 
 test("portEnv never sets CLAUDE_CONFIG_DIR itself: the orchestrator's own value reaches the agent unchanged, and no value means none", () => {
-  const attemptHome = mkdtempSync(join(tmpdir(), "proc-home-"));
-  const stale = mkdtempSync(join(tmpdir(), "proc-stale-claude-"));
+  const attemptHome = tempDir("proc-home-");
+  const stale = tempDir("proc-stale-claude-");
   const saved = process.env.CLAUDE_CONFIG_DIR;
   try {
     process.env.CLAUDE_CONFIG_DIR = "/orchestrators/own/claude";
@@ -51,8 +50,6 @@ test("portEnv never sets CLAUDE_CONFIG_DIR itself: the orchestrator's own value 
   } finally {
     if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
     else process.env.CLAUDE_CONFIG_DIR = saved;
-    rmSync(attemptHome, { recursive: true, force: true });
-    rmSync(stale, { recursive: true, force: true });
   }
 });
 
@@ -61,11 +58,11 @@ test("portEnv with no port assigned changes nothing, so a process outside a tick
 });
 
 test("mission control started with a ticket's env does not take 4400 and sees no project of the real home", async () => {
-  const realHome = mkdtempSync(join(tmpdir(), "proc-real-home-"));
-  const realApp = mkdtempSync(join(tmpdir(), "proc-real-app-"));
+  const realHome = tempDir("proc-real-home-");
+  const realApp = tempDir("proc-real-app-");
   mkdirSync(join(realHome, "demo-app"), { recursive: true });
   writeFileSync(join(realHome, "demo-app", "repo"), realApp);
-  const attemptHome = mkdtempSync(join(tmpdir(), "proc-attempt-home-"));
+  const attemptHome = tempDir("proc-attempt-home-");
   const mcPort = await findFreePort();
   const savedHome = process.env.ACHENTIC_HOME;
   process.env.ACHENTIC_HOME = realHome;
@@ -86,9 +83,6 @@ test("mission control started with a ticket's env does not take 4400 and sees no
     assert.deepEqual(overview, []);
   } finally {
     child.kill();
-    rmSync(realHome, { recursive: true, force: true });
-    rmSync(realApp, { recursive: true, force: true });
-    rmSync(attemptHome, { recursive: true, force: true });
   }
 });
 
@@ -102,8 +96,8 @@ function alive(pid) {
 }
 
 test("reapByCwd ends a detached process whose cwd is under the directory, and leaves one outside it alone", async () => {
-  const inside = mkdtempSync(join(tmpdir(), "proc-reap-inside-"));
-  const outside = mkdtempSync(join(tmpdir(), "proc-reap-outside-"));
+  const inside = tempDir("proc-reap-inside-");
+  const outside = tempDir("proc-reap-outside-");
   const strayInside = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: inside, detached: true, stdio: "ignore" });
   strayInside.unref();
   const strayOutside = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: outside, detached: true, stdio: "ignore" });
@@ -125,8 +119,6 @@ test("reapByCwd ends a detached process whose cwd is under the directory, and le
     try {
       process.kill(strayOutside.pid, "SIGKILL");
     } catch {}
-    rmSync(inside, { recursive: true, force: true });
-    rmSync(outside, { recursive: true, force: true });
   }
 });
 
@@ -151,7 +143,7 @@ async function waitParentIs1(pid, timeoutMs) {
 }
 
 test("reapByCwd with before/orphansOnly spares a pre-existing process and one with a living parent, and ends only a newly detached one", async () => {
-  const inside = mkdtempSync(join(tmpdir(), "proc-reap-orphan-"));
+  const inside = tempDir("proc-reap-orphan-");
   const preExisting = await spawnOrphan(inside);
   await waitParentIs1(preExisting, 3000);
   const before = pidsSnapshot(inside);
@@ -176,6 +168,5 @@ test("reapByCwd with before/orphansOnly spares a pre-existing process and one wi
         process.kill(pid, "SIGKILL");
       } catch {}
     }
-    rmSync(inside, { recursive: true, force: true });
   }
 });

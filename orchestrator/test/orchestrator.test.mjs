@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import fs, { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { applyDecisions, request, resume } from "../lib/decisions.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PASS = { result: "looked fine\n\nVERDICT: PASS" };
@@ -18,7 +20,7 @@ function git(repo, ...args) {
 }
 
 function setup(plan) {
-  const root = mkdtempSync(join(tmpdir(), "orchestrator-"));
+  const root = tempDir("orchestrator-");
   const repo = join(root, "app");
   mkdirSync(join(repo, "scripts"), { recursive: true });
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
@@ -50,7 +52,8 @@ function setup(plan) {
   };
   const calls = () =>
     readFileSync(`${planFile}.calls`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-  return { repo, config, state: openState(join(root, "state")), calls };
+  const folders = () => readFileSync(`${planFile}.folders`, "utf8").trim().split("\n");
+  return { repo, config, state: openState(join(root, "state")), calls, folders };
 }
 
 function assertHome(repo) {
@@ -63,16 +66,19 @@ test("passing change ends in review with the verdict recorded on the branch", as
   assert.equal(await runOnce(config, state), "review");
   assertHome(repo);
   assert.equal(state.tickets["001-thing"].verdict, "PASS");
-  const files = git(repo, "ls-tree", "-r", "--name-only", "agent/001-thing");
+  const closed = git(repo, "ls-tree", "-r", "--name-only", "agent/001-thing");
+  assert.doesNotMatch(closed, /docs\/work\/|tickets\/ready\/001-thing/);
+  assert.match(git(repo, "show", "agent/001-thing:docs/ADR.md"), /^## 001-thing: Thing$/m);
+  const files = git(repo, "ls-tree", "-r", "--name-only", "agent/001-thing~1");
   assert.match(files, /tickets\/ready\/001-thing\.md/);
   for (const file of ["1-plan/ticket.md", "2-design/design.md", "3-build/report.md", "4-test/gates.txt", "4-test/verdict.md"]) {
     assert.ok(files.includes(`docs/work/001-thing/${file}`), file);
   }
-  assert.match(git(repo, "show", "agent/001-thing:docs/work/001-thing/4-test/gates.txt"), /^\$ sh scripts\/gates\.sh[\s\S]*exit 0/);
+  assert.match(git(repo, "show", "agent/001-thing~1:docs/work/001-thing/4-test/gates.txt"), /^\$ sh scripts\/gates\.sh[\s\S]*exit 0/);
   assert.equal(await runOnce(config, state), "idle");
 });
 
-test("two open tickets merge without conflict and stay done without the state file", async () => {
+test("two open tickets merge one after the other and stay done without the state file", async () => {
   const other = { write: { "other.txt": "y" }, commit: true };
   const { repo, config, state } = setup([GOOD, PASS, other, PASS]);
   assert.equal(await runOnce(config, state), "review");
@@ -80,21 +86,25 @@ test("two open tickets merge without conflict and stay done without the state fi
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "second ticket");
   assert.equal(await runOnce(config, state), "review");
-  git(repo, "merge", "-q", "--no-ff", "-m", "merge 1", "agent/001-thing");
-  git(repo, "merge", "-q", "--no-ff", "-m", "merge 2", "agent/002-other");
+  request(state.dir, "001-thing", "merge");
+  request(state.dir, "002-other", "merge");
+  assert.equal(await applyDecisions(config, state), 2);
+  assert.match(git(repo, "show", "main:docs/ADR.md"), /^## 002-other: Other[\s\S]*^## 001-thing: Thing/m);
+  assert.doesNotMatch(git(repo, "ls-tree", "-r", "--name-only", "main"), /docs\/work\/|tickets\/ready\//);
   assertHome(repo);
   assert.ok(existsSync(join(repo, "feature.txt")) && existsSync(join(repo, "other.txt")));
   const fresh = openState(join(dirname(repo), "fresh-state"));
   assert.equal(await runOnce(config, fresh), "idle");
 });
 
-test("sandbox mode passes a settings file that confines commands and tells the agents", async () => {
-  const { config, state, calls } = setup([GOOD, PASS]);
+test("sandbox mode passes settings that confine commands and tells the agents", async () => {
+  const { config, state, calls, folders } = setup([GOOD, PASS]);
   assert.equal(await runOnce({ ...config, sandbox: true, home: state.dir }, state), "review");
-  for (const call of calls()) {
-    const settings = JSON.parse(readFileSync(call[call.indexOf("--settings") + 1], "utf8"));
+  for (const [n, call] of calls().entries()) {
+    const settings = JSON.parse(call[call.indexOf("--settings") + 1]);
     assert.equal(settings.sandbox.enabled, true);
     assert.equal(settings.sandbox.allowUnsandboxedCommands, false);
+    assert.ok(settings.sandbox.filesystem.allowWrite.includes(folders()[n]));
     assert.deepEqual(settings.sandbox.network.allowedDomains, ["registry.npmjs.org"]);
     assert.ok(settings.permissions.deny.includes("Read(~/.ssh/**)"));
     assert.ok(settings.permissions.deny.includes("Edit(~/.claude/**)"));
@@ -123,6 +133,88 @@ test("every agent process keeps the orchestrator's own CLAUDE_CONFIG_DIR and get
     assert.equal(call.mcPort, String(Number(call.port) + 1));
     assert.match(call.achenticHome, /attempt-homes/);
   }
+});
+
+const LIMIT = { result: "You've hit your session limit · resets 1am (Europe/Lisbon)", error: true };
+const CRASH = { crash: true };
+const ENDINGS = {
+  "a pass": { plan: [GOOD, PASS], outcome: "review", runs: 2 },
+  "a verdict of fail": { plan: [GOOD, FAIL], outcome: "blocked", runs: 2 },
+  "a builder that is blocked": { plan: [{ result: "broken", error: true }], outcome: "blocked", runs: 1 },
+  "a builder paused at the usage limit": { plan: [LIMIT], outcome: "paused", runs: 1 },
+  "a reviewer paused at the usage limit": { plan: [GOOD, LIMIT], outcome: "paused", runs: 2 },
+  "a crash of the builder": { plan: [CRASH], outcome: "blocked", runs: 1 },
+  "a crash of the reviewer": { plan: [GOOD, CRASH], outcome: "blocked", runs: 2 },
+};
+
+for (const [name, { plan, outcome, runs }] of Object.entries(ENDINGS)) {
+  test(`every Claude program has a temporary folder of its own, gone after ${name}`, async () => {
+    const { config, state, folders } = setup(plan);
+    const tryRoot = tempDir("tries-");
+    assert.equal(await runOnce({ ...config, tryRoot, maxAttempts: 1 }, state), outcome);
+    assert.equal(new Set(folders()).size, runs);
+    assert.ok(folders().every((folder) => dirname(folder) === tryRoot));
+    assert.deepEqual(readdirSync(tryRoot), []);
+  });
+}
+
+function diskAlert(state) {
+  return join(dirname(state.dir), "alerts/disk-space.txt");
+}
+
+test("a run that finds the disk nearly full leaves the ticket as it is and says so once, and the next run with room takes it", async () => {
+  const { config, state } = setup([GOOD, PASS]);
+  const said = [];
+  const heard = { ...state, log: (line) => said.push(line) };
+  assert.equal(await runOnce({ ...config, minFreeGb: 10, freeGb: () => 9.96 }, heard), "skipped");
+  assert.deepEqual(state.tickets, {});
+  assert.equal(state.startedToday(), 0);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /Only 9\.9 GB is free on the disk of the home folder, under the limit of 10 GB/);
+  assert.match(readFileSync(diskAlert(state), "utf8"), /^Only 9\.9 GB is free/);
+
+  assert.equal(await runOnce({ ...config, minFreeGb: 10, freeGb: () => 10 }, state), "review");
+  assert.equal(existsSync(diskAlert(state)), false);
+});
+
+test("the disk of the temporary folder counts too, and a sent-back ticket is left as it was", async () => {
+  const { config, state } = setup([GOOD, FAIL]);
+  assert.equal(await runOnce({ ...config, maxAttempts: 1 }, state), "blocked");
+  resume(config, state, "001-thing", "look again");
+  const before = structuredClone(state.tickets);
+  const freeGb = (path) => (path === process.env.TMPDIR ? 3 : 500);
+  assert.equal(await runOnce({ ...config, minFreeGb: 10, freeGb }, state), "skipped");
+  assert.deepEqual(state.tickets, before);
+  assert.match(readFileSync(diskAlert(state), "utf8"), /Only 3 GB is free on the disk of the temporary folder/);
+});
+
+test("a full disk with no ticket waiting is nobody's alert", async () => {
+  const { config, state } = setup([GOOD, PASS]);
+  assert.equal(await runOnce(config, state), "review");
+  assert.equal(await runOnce({ ...config, minFreeGb: 10, freeGb: () => 1 }, state), "idle");
+  assert.equal(existsSync(diskAlert(state)), false);
+});
+
+test("ticket records that cannot be written keep the earlier ones whole, and the run fails by the real name", async () => {
+  const { config, state } = setup([GOOD, PASS]);
+  state.setTicket("000-earlier", { status: "merged" });
+  const file = join(state.dir, "state.json");
+  const before = readFileSync(file, "utf8");
+  const write = fs.writeFileSync;
+  mock.method(fs, "writeFileSync", (path, text, ...rest) => {
+    if (!String(path).startsWith(file)) return write(path, text, ...rest);
+    write(path, text.slice(0, text.length / 2));
+    throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+  });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(runOnce(config, state), { code: "ENOSPC", message: /no space left on device/ });
+  } finally {
+    mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+  assert.equal(readFileSync(file, "utf8"), before);
+  assert.deepEqual(readdirSync(state.dir).filter((name) => name.startsWith("state.json")), ["state.json"]);
 });
 
 test("each agent run carries its own spending cap, and going over it blocks the ticket", async () => {
@@ -180,7 +272,7 @@ test("orchestrator.mjs status lists an idea left in the inbox under the id it wi
   mkdirSync(join(home, "app", "inbox"), { recursive: true });
   writeFileSync(join(home, "app", "inbox/1700000000000-dark-mode.md"), "# Dark mode\n\n## Goal\nA dark page.\n");
   const out = execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "status", "--repo", repo], {
-    env: { ...process.env, ACHENTIC_HOME: home },
+    env: { ...process.env, ACHENTIC_HOME: home, ACHENTIC_TIDY_DOCKER: "off" },
     encoding: "utf8",
   });
   assert.match(out, /^APP-2: idea — Dark mode$/m);
@@ -224,7 +316,7 @@ test("orchestrator.mjs status shows an inbox file that will join a waiting ticke
   writeFileSync(join(home, "app", "inbox/1700000000000-addition.md"), "# Follow-up\n\nAdd to: 001-thing\n");
   writeFileSync(join(home, "app", "inbox/1700000000001-idea.md"), "# Second idea\n");
   const out = execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "status", "--repo", repo], {
-    env: { ...process.env, ACHENTIC_HOME: home },
+    env: { ...process.env, ACHENTIC_HOME: home, ACHENTIC_TIDY_DOCKER: "off" },
     encoding: "utf8",
   });
   assert.match(out, /^001-thing: addition: Follow-up$/m);
@@ -331,7 +423,7 @@ test("builder error, missing verdict line, daily cap and lock", async () => {
 });
 
 test("the orchestrator refuses to work on the checkout it runs from", () => {
-  const home = join(mkdtempSync(join(tmpdir(), "orchestrator-")), "home");
+  const home = join(tempDir("orchestrator-"), "home");
   const script = join(here, "../orchestrator.mjs");
   for (const action of ["run", "status", "decide"]) {
     assert.throws(

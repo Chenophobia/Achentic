@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { costPerDay, listApps, repoTitle, ticket, ticketLog, tickets } from "../lib/data.mjs";
 import { buildDemoHome } from "./support/demo-home.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 function git(repo, ...args) {
   execFileSync("git", args, { cwd: repo, encoding: "utf8" });
 }
 
 function bareApp(prefix, build) {
-  const root = mkdtempSync(join(tmpdir(), prefix));
+  const root = tempDir(prefix);
   const repo = join(root, "work/app");
   const dir = join(root, "home/app");
   const claudeHome = join(root, "claude");
@@ -32,14 +32,14 @@ function bareApp(prefix, build) {
 }
 
 function demo() {
-  const root = mkdtempSync(join(tmpdir(), "mc-log-demo-"));
+  const root = tempDir("mc-log-demo-");
   const { home, claudeHome } = buildDemoHome(root);
   const app = listApps(home).find((one) => one.name === "learn-japanese");
   return { app, claudeHome };
 }
 
 function repoWithOrigin(url) {
-  const repo = mkdtempSync(join(tmpdir(), "mc-title-"));
+  const repo = tempDir("mc-title-");
   git(repo, "init", "-q", "-b", "main");
   if (url) git(repo, "remote", "add", "origin", url);
   return repo;
@@ -61,7 +61,7 @@ test("repoTitle falls back to the folder's name when the repository has no origi
 });
 
 test("repoTitle falls back to the folder's name when the repository is missing", () => {
-  assert.equal(repoTitle(join(mkdtempSync(join(tmpdir(), "mc-title-")), "nope"), "some-name"), "some-name");
+  assert.equal(repoTitle(join(tempDir("mc-title-"), "nope"), "some-name"), "some-name");
 });
 
 const now = new Date(2026, 0, 15, 12, 0, 0).getTime();
@@ -188,6 +188,38 @@ test("without the pr setting, a ticket detail reads prMerge as false", async () 
   assert.equal(detail.prMerge, false);
 });
 
+test("every run of a ticket names the models it was billed on, from its record, else its saved output, else the name asked for", async () => {
+  const runs = [
+    { ticket: "A-1", role: "builder", attempt: 1, model: "sonnet", models: ["claude-sonnet-5-6", "claude-opus-5-6[1m]"] },
+    { ticket: "A-1", role: "builder", attempt: 2, model: "sonnet" },
+    { ticket: "A-1", role: "builder", attempt: 3, model: "sonnet" },
+    { ticket: "A-1", role: "verifier", attempt: 3, model: "opus", log: "kept-elsewhere.json" },
+  ];
+  const { app, claudeHome } = bareApp("mc-models-", ({ dir }) => {
+    mkdirSync(join(dir, "logs"));
+    writeFileSync(join(dir, "runs.jsonl"), runs.map((run) => `${JSON.stringify(run)}\n`).join(""));
+    writeFileSync(join(dir, "logs/A-1-builder-2.json"), JSON.stringify({ modelUsage: { "claude-opus-4-8[1m]": { costUSD: 0.5 }, "claude-sonnet-5": { costUSD: 3 } } }));
+    writeFileSync(join(dir, "logs/kept-elsewhere.json"), JSON.stringify({ modelUsage: { "claude-opus-4-8": { costUSD: 1 }, "claude-opus-4-8[1m]": { costUSD: 0.2 } } }));
+  });
+  const { phases, crew } = await ticket(app, claudeHome, "A-1");
+  assert.deepEqual(phases.Build.runs.map((run) => run.model), ["Sonnet 5.6, helpers on Opus 5.6", "Sonnet 5, helpers on Opus 4.8", "sonnet"]);
+  assert.deepEqual(phases.Test.runs.map((run) => run.model), ["Opus 4.8"]);
+  assert.deepEqual(crew.map((member) => member.model), ["Sonnet 5.6, helpers on Opus 5.6", "Sonnet 5, helpers on Opus 4.8", "sonnet", "Opus 4.8"]);
+});
+
+test("a builder whose helper cost more than it did is still named on its own model, in its run row and in the crew", async () => {
+  const { app, claudeHome } = demo();
+  const { runs, crew } = await ticket(app, claudeHome, "LJA-1");
+  assert.equal(runs[0].model, "Sonnet 5.6, helpers on Opus 5.6");
+  assert.equal(crew.find((member) => member.name === "Builder").model, "Sonnet 5.6, helpers on Opus 5.6");
+});
+
+test("a helper in a run's story is named with its own model in words", async () => {
+  const { app, claudeHome } = demo();
+  const { phases } = await ticket(app, claudeHome, "LJA-2");
+  assert.deepEqual(phases.Build.runs[0].activity.subagents.map((agent) => agent.model), ["Sonnet 5"]);
+});
+
 test("the after cursor returns only strictly newer steps, and the log is capped at the newest 200", () => {
   const { app, claudeHome } = bareApp("mc-log-cap-", ({ dir }) => {
     const lines = [];
@@ -206,4 +238,20 @@ test("the after cursor returns only strictly newer steps, and the log is capped 
   assert.ok(after.every((step) => String(step.at) > cut));
   assert.ok(after.length < 200);
   assert.ok(after.every((step) => !log.slice(0, 101).some((seen) => seen.at === step.at && seen.text === step.text)));
+});
+
+test("a merged ticket is shown from its decision log entry, its runs and its pull request, with no phase story", async () => {
+  const { app, claudeHome } = demo();
+  const listed = tickets(app, claudeHome).find((item) => item.id === "LJA-1");
+  assert.equal(listed.status, "merged");
+  assert.equal(listed.title, "Kana drill");
+  assert.equal(listed.log.decided.length, 3);
+  assert.equal(listed.version, "minor");
+  assert.equal(listed.pr.url, "https://github.com/demo/Learn-Japanese-Anki/pull/12");
+  assert.ok(listed.models.length > 0 && listed.cost > 0 && listed.attempts === 1);
+  const full = await ticket(app, claudeHome, "LJA-1");
+  assert.equal(full.phases, undefined);
+  assert.equal(full.runs.length, 2);
+  const linked = tickets(app, claudeHome).find((item) => item.id === "LJA-3");
+  assert.equal(linked.pr, undefined);
 });

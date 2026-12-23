@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "./temp.mjs";
 
 const template = join(dirname(fileURLToPath(import.meta.url)), "../../template");
 
@@ -13,7 +13,7 @@ function git(repo, ...args) {
 }
 
 function copy() {
-  const repo = mkdtempSync(join(tmpdir(), "check-docs-"));
+  const repo = tempDir("check-docs-");
   for (const name of ["README.md", "CHANGELOG.md", "CLAUDE.md", "docs", "scripts", "src", "package.json", "tickets", ".github", "biome.json", "tsconfig.json", "knip.json"]) {
     cpSync(join(template, name), join(repo, name), { recursive: true });
   }
@@ -95,7 +95,7 @@ test("the check and its standard pass Biome once a project lints its scripts fol
   config.files.includes.push("scripts/**");
   writeFileSync(join(repo, "biome.json"), JSON.stringify(config));
   const { devDependencies } = JSON.parse(readFileSync(join(template, "package.json"), "utf8"));
-  const cache = mkdtempSync(join(tmpdir(), "biome-cache-"));
+  const cache = tempDir("biome-cache-");
   const outcome = spawnSync("npx", ["--cache", cache, "--yes", `@biomejs/biome@${devDependencies["@biomejs/biome"]}`, "ci", "scripts/check-docs.mjs", "scripts/docs-standard.json"], { cwd: repo, encoding: "utf8", timeout: 120_000 });
   assert.equal(outcome.status, 0, outcome.stdout + outcome.stderr);
 });

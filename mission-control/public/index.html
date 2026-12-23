@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0a0806">
 <title>Mission control</title>
 <style>
-:root{--bg:#0a0806;--panel:#100d0a;--panel2:#18140f;--line:rgba(217,177,95,.16);--line2:rgba(217,177,95,.4);--gold:#d9b15f;--gold2:#f0d391;--txt:#f1ebde;--mute:#a89f8c;--dim:#7d7566;--amber:#ffb020;--red:#ff5a44;--ok:#cfc5b0;--fw:min(1480px,100vw);--fl:calc((100vw - var(--fw))/2);--top:72px;--bot:34px;--cx:15px;--tabsh:0px;--barh:0px}
+:root{--bg:#0a0806;--panel:#100d0a;--panel2:#18140f;--line:rgba(217,177,95,.16);--line2:rgba(217,177,95,.4);--gold:#d9b15f;--gold2:#f0d391;--txt:#f1ebde;--mute:#a89f8c;--dim:#7d7566;--amber:#ffb020;--red:#ff5a44;--fw:min(1480px,100vw);--fl:calc((100vw - var(--fw))/2);--top:72px;--bot:34px;--cx:15px;--tabsh:0px;--barh:0px;--bannerh:0px}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font:13px/1.4 "Avenir Next","Segoe UI","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -18,7 +18,7 @@ a{color:var(--gold2)}
 .mono{font:11px/1.4 ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 *{scrollbar-width:thin;scrollbar-color:#3a3327 transparent}
 
-#top{position:fixed;left:0;right:0;top:0;height:var(--top);background:var(--panel);border-bottom:1px solid var(--line2);z-index:30}
+#top{position:fixed;left:0;right:0;top:0;height:72px;background:var(--panel);border-bottom:1px solid var(--line2);z-index:30}
 #top .in{width:var(--fw);margin:0 auto;height:100%;display:flex;align-items:stretch;padding:0 20px}
 #brand{width:150px;flex:none;display:flex;flex-direction:column;justify-content:center;gap:2px}
 #brand b{font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gold2)}
@@ -29,7 +29,7 @@ a{color:var(--gold2)}
 #tots i{font-style:normal;display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #census{flex:1;display:flex;min-width:0;align-items:stretch}
 #census-m{display:none}
-.cell{flex:1;min-width:0;padding:11px 0 0 10px;text-align:left;position:relative;transition:opacity .2s,background .2s;display:flex;flex-direction:column;align-items:flex-start}
+.cell{flex:1 1 auto;min-width:0;padding:11px 0 0 10px;text-align:left;position:relative;transition:opacity .2s,background .2s;display:flex;flex-direction:column;align-items:flex-start}
 .cell:hover,.cell.pin{background:rgba(255,226,160,.05)}
 .cell.pin:after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--c)}
 .cell.off{opacity:.32}
@@ -71,7 +71,7 @@ a{color:var(--gold2)}
 .tab .num.need{background:var(--amber);color:#201400;border-radius:9px;padding:0 5px;font-size:10px}
 .tab.cur .num.need{background:#201400;color:var(--amber)}
 
-#frame{position:fixed;left:var(--fl);width:var(--fw);top:calc(var(--top) + var(--tabsh));bottom:var(--bot);display:flex;z-index:20}
+#frame{position:fixed;left:var(--fl);width:var(--fw);top:calc(var(--top) + var(--tabsh) + var(--bannerh));bottom:var(--bot);display:flex;z-index:20}
 #nyl{display:flex;flex-direction:column;gap:10px}
 .ny{flex:none;background:var(--panel2);border-left:3px solid var(--amber);border-radius:6px;padding:12px 12px 10px 13px;cursor:pointer}
 .ny.blk{border-left-color:var(--red)}
@@ -80,7 +80,7 @@ a{color:var(--gold2)}
 .ny.blk .k{color:var(--red)}
 .ny .k{white-space:nowrap}
 .ny .k span{color:var(--dim);font-weight:400;letter-spacing:0;text-transform:none;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.ny .t{font-size:13px;font-weight:600;line-height:1.35;margin:4px 0 2px;overflow-wrap:anywhere}
+.ny .t{font-size:13px;font-weight:600;line-height:1.35;margin:4px 0 2px}
 .ny .r{font-size:11px;color:var(--mute);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ny .b{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
 .ny .b code{font:11px ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--mute);word-break:break-all}
@@ -105,21 +105,21 @@ a{color:var(--gold2)}
 .dgroups{flex:none;display:flex;flex-direction:column;gap:16px}
 .dgroup{flex:none;display:flex;flex-direction:column;gap:6px}
 .dhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-width:0}
-.dnm{font-size:13px;font-weight:600;color:var(--mute);overflow-wrap:anywhere;min-width:0;flex:1}
+.dnm{font-size:13px;font-weight:600;color:var(--mute);flex:1 1 auto;max-width:100%;overflow-wrap:break-word}
 .dfig{flex:none;margin-left:auto;font-size:11px;color:var(--dim);white-space:nowrap}
 .dfig b{color:var(--mute);font-weight:600}
 .tl{flex:none;cursor:pointer;background:rgba(27,23,17,.92);border:1px solid transparent;border-radius:7px;padding:9px 10px 8px;font-size:13px;line-height:1.3;overflow:hidden;transition:opacity .3s,border-color .2s,background .2s;text-align:left}
-.tl .h{display:flex;align-items:center;gap:6px;height:22px}
+.tl .h{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-height:22px}
 .tl .h b{font-size:13px;font-weight:700;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .gem{flex:none;position:relative}
-.tl .ti{margin-top:5px;height:34px;font-size:13px;line-height:17px;color:#ddd5c5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tl .ti{margin-top:5px;height:34px;font-size:13px;line-height:17px;color:#ddd5c5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tl .pj{font-size:11px;color:var(--dim);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tl .m{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:5px;height:16px}
 .tl .tm{font-size:11px;color:var(--mute);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .crew{display:inline-flex;align-items:center;gap:2px;flex:none}
 .crew i{font-style:normal;font-size:11px;color:var(--mute);margin-left:2px}
 .gly{flex:none;vertical-align:-1px}
-.tg{margin-left:auto;font-size:11px;font-weight:700;line-height:17px;padding:0 6px;border-radius:9px;white-space:nowrap;flex:none}
+.tg{margin-left:auto;font-size:11px;font-weight:700;line-height:17px;padding:0 6px;border-radius:9px;flex:none;max-width:100%}
 .tg.need{background:var(--amber);color:#201400}
 .tg.blk{background:var(--red);color:#fff}
 .tg.wait{background:var(--gold);color:#201400}
@@ -154,7 +154,7 @@ a{color:var(--gold2)}
 #empty{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:4;max-width:420px;text-align:center;color:var(--mute);background:rgba(16,13,10,.92);border:1px solid var(--line2);border-radius:8px;padding:18px 22px;display:none}
 #empty b{display:block;color:var(--txt);font-size:16px;font-weight:600;margin-bottom:6px}
 
-#tip{position:fixed;z-index:40;pointer-events:none;display:none;background:#15110c;border:1px solid var(--line2);border-radius:6px;padding:9px 11px;max-width:280px;box-shadow:0 10px 26px rgba(0,0,0,.55);overflow-wrap:anywhere}
+#tip{position:fixed;z-index:40;pointer-events:none;display:none;background:#15110c;border:1px solid var(--line2);border-radius:6px;padding:9px 11px;max-width:280px;max-height:calc(100dvh - 16px);overflow-y:auto;box-shadow:0 10px 26px rgba(0,0,0,.55);overflow-wrap:anywhere}
 #tip .tr{font-size:11px;color:var(--mute);margin-top:4px}
 #tip .mono{color:var(--gold2);margin-top:4px}
 #tip .sp{display:block;margin-top:8px}
@@ -173,9 +173,9 @@ a{color:var(--gold2)}
 .verdict{font-size:13px;border-radius:6px;padding:10px 12px;margin-bottom:12px;background:var(--panel2);border-left:3px solid var(--line2);white-space:pre-wrap;overflow-wrap:anywhere}
 .verdict.ready{border-color:var(--amber)}
 .verdict.blocked{border-color:var(--red)}
-.dacts{display:flex;gap:6px;margin-top:12px}
+.dacts{display:flex;margin-top:12px}
 .dacts:empty{display:none;margin:0}
-.dacts .btn{flex:1 1 auto;padding:0 6px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dacts .btn{max-width:280px;display:flex;align-items:center;justify-content:center;text-decoration:none}
 #dagainnote{width:100%;margin-top:10px;min-height:52px;resize:vertical;background:#0c0b09;border:1px solid #4a4132;border-radius:6px;color:var(--txt);font:inherit;padding:8px 10px}
 #dagainnote::placeholder{color:#6f6757}
 #dchosen:not(:empty){margin-top:10px;font-size:13px;color:var(--gold2);background:var(--panel2);border-radius:6px;padding:8px 10px;overflow-wrap:anywhere}
@@ -195,7 +195,7 @@ a{color:var(--gold2)}
 .crewl{margin:6px 0 16px;display:grid;gap:5px}
 .crewl div{display:flex;gap:7px;align-items:baseline;font-size:13px;min-width:0}
 .crewl .gly{align-self:center}
-.crewl span{color:var(--mute);font-size:11px;white-space:nowrap}
+.crewl span{color:var(--mute);font-size:11px;flex:none;max-width:55%}
 .crewl em{font-style:normal;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crewl .left{opacity:.62}
 .ph{position:relative;padding:0 0 14px 20px;border-left:1px solid #3a3327;margin-left:6px}
@@ -211,13 +211,13 @@ a{color:var(--gold2)}
 .kv{font-size:11px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin:4px 0}
 .tag{font:11px ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:#1b1610;border:1px solid #332c21;border-radius:4px;padding:1px 6px;color:#e3dac8;overflow-wrap:anywhere}
 .tag.no{border-color:var(--red);color:#ffb3a8}
-.checks{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}
-.checks td{padding:4px 0;vertical-align:top;border-top:1px solid var(--line);overflow-wrap:anywhere}
-.checks .why{color:var(--mute);font-size:11px}
-.checks .mark{white-space:nowrap;font-weight:600;text-align:right;padding-left:10px}
-.checks .pass .mark{color:#54e38e}
-.checks .fail .mark{color:var(--red)}
-.checks .na .mark,.checks .missing .mark{color:var(--mute)}
+.checklist{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}
+.checklist td{padding:4px 0;vertical-align:top;border-top:1px solid var(--line);overflow-wrap:anywhere;white-space:normal}
+.checklist .why{color:var(--mute);font-size:11px}
+.checklist .mark{white-space:nowrap;font-weight:600;text-align:right;padding-left:10px}
+.checklist .pass .mark{color:#54e38e}
+.checklist .fail .mark{color:var(--red)}
+.checklist .na .mark,.checklist .missing .mark{color:var(--mute)}
 details{margin-top:6px}
 summary{cursor:pointer;color:var(--gold2);font-size:11px}
 pre{font:11px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#0c0b09;border:1px solid #2a241b;border-radius:6px;padding:8px 10px;margin-top:5px;max-height:320px;overflow:auto;color:#d8d0c0}
@@ -295,7 +295,8 @@ td.n,th.n{text-align:right}
 
 #status{position:fixed;left:0;right:0;bottom:0;height:var(--bot);background:var(--panel);border-top:1px solid var(--line2);z-index:31;cursor:pointer}
 #status .in{width:var(--fw);margin:0 auto;height:100%;display:flex;align-items:center;padding:0 20px;font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden}
-#status .in>span{padding:0 28px 0 0;flex:none}
+#status .in>span{padding:0 28px 0 0;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#status .in>span:first-child{flex:none}
 #status b{color:var(--txt);font-weight:600}
 #status .warn,#status .warn b,#ovstatus .warn,#ovstatus .warn b{color:var(--amber)}
 #status .bad,#status .bad b,#ovstatus .bad,#ovstatus .bad b{color:#ffb3a8}
@@ -328,7 +329,7 @@ td.n,th.n{text-align:right}
 body.legend #legendp{display:block}
 #nypanel{position:fixed;z-index:45;width:360px;max-width:calc(100vw - 16px);max-height:70vh;max-height:70dvh;overflow:auto;background:#15110c;border:1px solid var(--line2);border-radius:8px;padding:14px 14px 10px;box-shadow:0 16px 40px rgba(0,0,0,.6);display:none}
 body.needs #nypanel{display:block}
-#nynotice{position:fixed;z-index:46;max-width:280px;background:var(--amber);color:#201400;font-size:12px;font-weight:600;padding:8px 12px;border-radius:6px;box-shadow:0 10px 26px rgba(0,0,0,.5);display:none}
+#nynotice{position:fixed;z-index:44;max-width:280px;background:var(--amber);color:#201400;font-size:12px;font-weight:600;padding:8px 12px;border-radius:6px;box-shadow:0 10px 26px rgba(0,0,0,.5);display:none}
 #nynotice.on{display:block}
 #legendp h4{font-size:13px;font-weight:600;margin-bottom:8px}
 #legendp h4:not(:first-child){margin-top:14px}
@@ -358,8 +359,18 @@ body.pwait #pwait{display:flex}
 .pw p{font-size:13px;color:var(--mute);margin:6px 0;overflow-wrap:anywhere}
 .pw pre{margin-top:12px}
 
-@media (max-width:1250px){#top .in{padding:0 14px}#brand{width:106px}#brand b{font-size:11px;letter-spacing:.1em}#total{padding-right:14px;gap:8px}#totn{font-size:34px}#total span b{font-size:13px}#tots i+i{display:none}#tots i{max-width:130px}.cell{padding-left:6px}.cell .nm{font-size:10.5px;letter-spacing:-.02em}#acts{padding-left:8px;gap:6px}#acts .btn{padding:0 9px}#bleg{padding:0}#status .in>span{padding-right:18px}}
-@media (max-width:820px){html,body{overflow:auto;height:auto}#top{position:sticky;height:auto}#top .in{flex-wrap:wrap;padding:8px 12px;gap:6px 0}#census{flex-basis:100%;order:5;overflow-x:auto}#tots i{max-width:120px}.cell{min-width:64px;padding-bottom:6px}#acts{margin-left:auto}#tabs{position:sticky}#tabs .in{padding:6px 12px}#frame{position:static;width:auto;flex-direction:column}#stage{flex:none;height:620px;overflow-x:auto}#cols,#cav,#fx{width:900px}#cols{right:auto}#status{position:sticky}#status .in{overflow-x:auto}#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));z-index:16}#banner{position:sticky}#updatebar{position:sticky}}
+@media (max-width:1250px){#top .in{padding:0 14px}#brand{width:106px}#brand b{font-size:11px;letter-spacing:.1em}#total{padding-right:14px;gap:8px}#totn{font-size:34px}#total span b{font-size:13px}#tots i+i{display:none}#tots i{max-width:130px}.cell{padding-left:6px}#acts{padding-left:8px;gap:6px}#acts .btn{padding:0 9px}#bleg{padding:0}#status .in>span{padding-right:18px}#books td{white-space:normal}#books td:first-child{white-space:nowrap}}
+@media (max-width:1400px){#census .cell .nm{display:none}}
+@media (min-width:601px) and (min-height:501px) and (max-width:1023px){#books th:nth-child(9),#books td:nth-child(9){display:none}}
+#books .tries{display:none}
+@media (min-width:601px) and (min-height:501px) and (max-width:899px){#books th:nth-child(6),#books td:nth-child(6){display:none}#books .tries{display:inline}}
+@media (min-width:601px) and (min-height:501px) and (max-width:799px){#books th:nth-child(4),#books td:nth-child(4){display:none}}
+@media (pointer:coarse),(max-width:600px),(max-height:500px){:root{--bot:44px}summary{line-height:44px}.tl .prev{line-height:42px}.btn,.lnk,#ureload{min-height:44px}.btn.sm{height:44px}.lnk{display:inline-flex;align-items:center;padding:0 10px;margin:3px 0}#dx{width:44px;height:44px}#bleg{width:44px}#dh h2,#dh .meta{margin-right:58px}.cell{min-height:44px;min-width:44px}.tab{height:44px;min-width:44px}.morebars{min-height:44px;display:flex;align-items:center}.tl.bar{height:44px}tr.r{min-height:44px}#books td{padding:13px 8px}.tm a,td a,#dverd a,.err a,.ph p a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 6px}td a{justify-content:flex-start}.ovname{min-height:44px;display:inline-flex;align-items:center}#l-token,#dagainnote{font-size:16px}#l-token{min-height:44px}button,a,summary,.tl,.tab,.cell,tr.r,.ny,#status,input,textarea,.days,.checks,.phbar,#total{touch-action:manipulation}.days{height:44px}.checks{min-height:44px;align-items:center}.phbar{height:44px;padding:15px 0;background-clip:content-box}.crewl em,.mach .la{white-space:normal;overflow-wrap:anywhere}#tip{pointer-events:auto}#total{min-height:44px}}
+@media (pointer:coarse) and (min-width:601px) and (min-height:501px){.tl .m:has(a){height:auto}.tl .tm:has(a){white-space:normal}}
+@media (min-width:601px) and (min-height:501px) and (max-width:1150px){#top{height:auto}#top .in{flex-wrap:wrap;gap:6px 0;padding:8px 14px 0}#acts{margin-left:auto}#census{order:1;flex:0 0 100%}.cell{padding:8px 0 8px 6px}}
+html{-webkit-tap-highlight-color:transparent}
+button:active,a:active,summary:active,.tl:active,.ny:active,#status:active,.days:active,.checks:active,.phbar:active,#total:active{box-shadow:inset 0 0 0 100vmax rgba(255,226,160,.14)}
+tr.r:active td{background:rgba(255,226,160,.14)}
 @media (max-width:600px),(max-height:500px){
 :root{--pbarh:45px}
 html,body{overflow:auto;height:auto}
@@ -372,12 +383,10 @@ html,body{overflow:auto;height:auto}
 #census{display:none}
 #acts{margin-left:auto;padding-left:0;gap:8px}
 #bneeds,#bover,#bbooks{display:none}
-#bleg{width:44px;height:44px}
 #census-m{display:flex;overflow-x:auto;align-items:stretch;gap:2px;padding:4px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
 #census-m .cell{min-width:60px;min-height:44px;flex:none;padding:6px 8px 4px}
 #tabs{position:sticky;top:var(--top)}
 #tabs .in{padding:0 12px}
-.tab{height:44px;min-width:44px}
 #banner{position:sticky;top:calc(var(--top) + var(--tabsh))}
 #updatebar{position:sticky;top:calc(var(--top) + var(--tabsh))}
 #frame{position:static;width:auto;flex-direction:column;padding-bottom:calc(var(--pbarh) + env(safe-area-inset-bottom));padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
@@ -394,18 +403,19 @@ html,body{overflow:auto;height:auto}
 .col:has(.phd.z) .chb{display:none}
 .chb{position:static;display:flex;flex-direction:column;gap:10px;padding:0 12px 12px;overflow:visible}
 .tl{width:100%}
-.tl .h{height:auto;min-height:26px}
+.tl .h{min-height:26px}
 .tl .ti{height:auto;-webkit-line-clamp:3;font-size:15px;line-height:1.35}
 .tl .m{height:auto;min-height:24px}
 .barsg{grid-template-columns:repeat(3,1fr)}
-.tl.bar{height:44px}
-.morebars{min-height:44px;display:flex;align-items:center;margin-top:6px}
+.morebars{margin-top:6px}
 #empty{position:fixed}
 #detail{position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;border-radius:0}
+#dh{padding-bottom:0;border-bottom:0}
 #dpin{position:sticky;top:0;margin:-20px -20px 0;padding:calc(20px + env(safe-area-inset-top)) 20px 10px;background:var(--panel);z-index:2;border-bottom:1px solid var(--line)}
-#db{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
+#db{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+#detail:has(.dacts .btn) #db{padding-bottom:calc(65px + env(safe-area-inset-bottom))}
 .dacts:has(.btn){position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line2);padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:3;margin:0}
-.dacts .btn{height:44px;font-size:14px}
+.dacts .btn{height:44px;font-size:14px;flex:1 1 auto;max-width:none}
 #status{display:none}
 #ovstatus{display:flex}
 #books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));bottom:calc(var(--pbarh) + env(safe-area-inset-bottom));z-index:16;overflow:auto;padding-bottom:16px}
@@ -416,6 +426,8 @@ tr.r{display:flex;flex-wrap:wrap;gap:4px 12px;background:var(--panel2);border:1p
 tr.r td{border-bottom:0;padding:2px 0;display:flex;align-items:center}
 tr.r td:nth-child(1){order:1}
 tr.r td:nth-child(2){order:2;flex:1 1 100%;font-size:15px}
+tr.r td.tt>div{flex:1;min-width:0}
+tr.r td.tt .sub,tr.r td.tt .sub a{font-size:15px}
 tr.r td:nth-child(3){order:3}
 tr.r td:nth-child(5){order:4}
 tr.r td:nth-child(4){order:5}
@@ -424,20 +436,11 @@ tr.r td:nth-child(8){order:7}
 tr.r td:nth-child(7){order:8}
 tr.r td:nth-child(9){display:none}
 #nypanel{position:fixed!important;left:0!important;right:0!important;top:calc(var(--top) + var(--tabsh))!important;bottom:calc(var(--pbarh) + env(safe-area-inset-bottom))!important;z-index:16!important;width:auto;max-width:none;max-height:none;border:0;border-radius:0;padding:12px 12px 16px;box-shadow:none;overflow-y:auto}
+#legendp{max-height:calc(100dvh - var(--top) - var(--tabsh) - var(--pbarh) - env(safe-area-inset-bottom) - 16px);overflow-y:auto}
 ol.steps li{grid-template-columns:72px 1fr}
 ol.steps .sb,ol.tline li,.ph p,.ph p.q,#overview p,#overview code,.verdict,#books td.tt,.ny .t{font-size:15px}
 ol.steps time,ol.tline time,pre{font-size:12px}
-.tl .ti,.ny .t{overflow-wrap:normal;word-break:normal}
-.btn,.lnk,#ureload{min-height:44px}
-.tm a,td a,#dverd a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 6px}
-.ovname{min-height:44px;display:inline-flex;align-items:center}
-.btn.sm{height:44px}
-.lnk{display:inline-flex;align-items:center;padding:0 10px;margin:3px 0}
-#dx{width:44px;height:44px}
-#dh h2,#dh .meta{margin-right:58px}
-.cell{min-height:44px}
-#l-token,#dagainnote{font-size:16px}
-.lab,.sub,.mono,#tip .tr,#dh .meta,.crewl span,.ph h4 small,.kv,.checks .why,summary,.agent .who,.agent ul,.chip,#total span,.cell .nm,.tab .num.need,.ny .k,.ny .r,.ny .pend,.vl,#dsaid,.dfig,.tl .pj,.tl .tm,.crew i,.tg,#status .in,#brand b,.feed .e,#legendp p,.modal label,.modal .bad,.morebars,.tl.bar b,.tag,.ny .b code,.ovnums,.pb .num,#dprev:not(:empty){font-size:12px}
+.lab,.sub,.mono,#tip .tr,#dh .meta,.crewl span,.ph h4 small,.kv,.checklist .why,summary,.agent .who,.agent ul,.chip,#total span,.cell .nm,.tab .num.need,.ny .k,.ny .r,.ny .pend,.vl,#dsaid,.dfig,.tl .pj,.tl .tm,.crew i,.tg,#status .in,#brand b,.feed .e,#legendp p,.modal label,.modal .bad,.morebars,.tl.bar b,.tag,.ny .b code,.ovnums,.pb .num,#dprev:not(:empty){font-size:12px}
 .ph p .tag,.verdict .tag{font-size:inherit}
 #pbar{display:flex}
 }
@@ -468,7 +471,7 @@ ol.steps time,ol.tline time,pre{font-size:12px}
   <dialog id="detail" aria-label="Ticket">
     <div id="dh">
       <div id="dpin">
-        <button id="dx" title="Close" aria-label="Close">×</button>
+        <button id="dx" aria-label="Close">×</button>
         <div id="dhead"></div>
         <div class="dacts" id="dacts"></div>
       </div>
@@ -514,7 +517,7 @@ const ORDER = { review: 0, blocked: 1, merging: 2, paused: 3, building: 4, queue
 const RC = { dev: '#5a90ff', research: '#3fd4ff', design: '#ff7ac8', frontend: '#54e38e', backend: '#a78bff', qa: '#c3ee3a', review: '#f1f4fb', docs: '#ffb454', gates: '#e25cff', logistics: '#93a4bd', sensors: '#1fd6b6' };
 const TAU = Math.PI * 2;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const S = { loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null };
+const S = { loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, dbScroll: 0, dbHeight: 0, dbRestored: null };
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -663,6 +666,7 @@ function roleKeys(role) {
 const G = { w: 0, h: 0, cw: 150, top: 58, floor: 0, track: 0, gx: 7, cardX: 15, cardW: 120, compact: false, narrow: false, micro: false, phone: false };
 const stage = $('#stage'), cv = $('#cav'), fxc = $('#fx'), bgx = cv.getContext('2d'), ctx = fxc.getContext('2d');
 const PHONE_MQ = matchMedia('(max-width:600px),(max-height:500px)');
+const NOHOVER_MQ = matchMedia('(hover:none)');
 let rs = 1;
 const rides = [], rings = [], parts = [];
 let animating = false, lastFrame = 0;
@@ -770,8 +774,14 @@ function mkStatic() {
   $('#legendp').innerHTML = `<h4>How to read the mine</h4>
   <div class="lg"><span>${gem('raw', 16)}<b>Queued</b> waiting for a slot, or an idea not yet numbered</span><span>${gem('work', 16)}<b>In progress</b> agents are on it</span><span>${gem('ready', 16)}<b>Needs you</b> ready to merge</span><span>${gem('blocked', 16)}<b>Blocked</b> stopped, waiting for you</span><span><i class="lbar"></i><b>Merged</b> a gold bar in Done</span></div>
   <h4>Agent roles</h4><div class="lg two" id="legroles"></div>
-  <p>Marks on a card are the agents working on it right now, read from Claude Code's own session records. Roles are inferred from what each agent touches. Hover a card for its last action; click for the full story. The cart on the rail moves when a ticket changes phase.</p>`;
+  <p id="leghint"></p>`;
+  updateLegendHint();
 }
+function updateLegendHint() {
+  const el = $('#leghint');
+  el.textContent = `Marks on a card are the agents working on it right now, read from Claude Code's own session records. Roles are inferred from what each agent touches. ${NOHOVER_MQ.matches ? 'Tap a card for its last action and the full story.' : 'Hover a card for its last action; click for the full story.'} The cart on the rail moves when a ticket changes phase. About the money shown: ${TOTAL_TIP}`;
+}
+NOHOVER_MQ.addEventListener?.('change', updateLegendHint);
 
 function crewMarks(t) {
   const roles = working(t);
@@ -866,7 +876,7 @@ function roleTip(id) {
   const minutes = history.length > 1 ? Math.max(1, Math.round((Date.parse(history.at(-1).at) - Date.parse(history[0].at)) / 60000)) : 0;
   const on = role.tickets.map((t) => (S.apps.length > 1 ? `${titleFor(t.app)} ${label(t)}` : label(t)));
   const what = id === 'sensors' ? 'Sensor kinds set up in monitoring.json, across projects.' : id === 'logistics' ? 'One per project whose orchestrator is running.' : id === 'gates' ? 'Automatic checks running now: gates and the check.' : '';
-  return `<b>${esc(role.name)}</b><div class="tr">${role.working} working${on.length ? ` · on ${esc(on.join(', '))}` : ''}</div>${what ? `<div class="tr">${what}</div>` : ''}${values.length > 1 ? `${sparkline(values)}<div class="tr">Working, last ${minutes} min, sampled every 30 s while this page is open.</div>` : '<div class="tr">No history yet. It is sampled every 30 s while a page is open.</div>'}<div class="tr">Click to keep its tickets highlighted.</div>`;
+  return `<b>${esc(role.name)}</b><div class="tr">${role.working} working${on.length ? ` · on ${esc(on.join(', '))}` : ''}</div>${what ? `<div class="tr">${what}</div>` : ''}${values.length > 1 ? `${sparkline(values)}<div class="tr">Working, last ${minutes} min, sampled every 30 s while this page is open.</div>` : '<div class="tr">No history yet. It is sampled every 30 s while a page is open.</div>'}<div class="tr">${NOHOVER_MQ.matches ? 'Tap' : 'Click'} to keep its tickets highlighted.</div>`;
 }
 function renderCensus() {
   const wf = S.wf;
@@ -929,6 +939,7 @@ function renderStatus() {
   const apps = shownApps(), sum = (pick) => apps.reduce((total, app) => total + pick(app), 0);
   const parts = [];
   if (S.loaded) {
+    if (S.wf?.free !== undefined) parts.push(`<span class="${S.wf.disk ? 'bad' : ''}">Disk <b class="num">${esc(S.wf.free)} GB</b> free</span>`);
     parts.push(`<span>Today <b class="num">${usd(sum((a) => a.today.usd))}</b> · <span class="num">${plural(sum((a) => a.today.runs), 'run')}</span></span>`);
     parts.push(`<span>7 days <b class="num">${usd(sum((a) => a.week.usd))}</b> · <span class="num">${plural(sum((a) => a.week.runs), 'run')}</span></span>`);
     const reports = apps.map((app) => S.watch[app.name]).filter(Boolean);
@@ -974,7 +985,7 @@ function bugRows(bugs, app) {
     const fresh = bug.source === 'errors' && bug.status === 'unresolved' && bug.tickets.length === 0;
     const seen = bug.lastSeen ? `last seen ${when(bug.lastSeen)}` : bug.firstSeen ? `first seen ${when(bug.firstSeen)}` : '';
     const facts = [bug.source === 'live' ? 'live check' : 'error tracker', bug.shortId, bug.status, bug.open ? '' : 'closed', seen].filter(Boolean).join(' · ');
-    return `<div class="err${fresh ? ' new' : ''}${bug.open ? '' : ' closed'}"><span class="c num">${Number.isFinite(bug.count) ? `${bug.count}×` : '–'}</span><div>${esc(bug.title)}${bug.where ? `<br><span class="sub">${esc(bug.where)}</span>` : ''}<br><span class="sub">${esc(facts)}</span>${bug.link ? `<br><a class="sub" href="${esc(bug.link)}" target="_blank" rel="noopener noreferrer">Open in GlitchTip</a>` : ''}</div><div class="tk">${bug.tickets.length ? bug.tickets.map((item) => `<button class="btn sm" data-open="${esc(`${app}/${item.id}`)}" title="${esc(WORDS[item.status] ?? item.status)}">${esc(item.id)} · ${esc(WORDS[item.status] ?? item.status)}</button>`).join('') : '<span class="sub">No ticket</span>'}</div></div>`;
+    return `<div class="err${fresh ? ' new' : ''}${bug.open ? '' : ' closed'}"><span class="c num">${Number.isFinite(bug.count) ? `${bug.count}×` : '–'}</span><div>${esc(bug.title)}${bug.where ? `<br><span class="sub">${esc(bug.where)}</span>` : ''}<br><span class="sub">${esc(facts)}</span>${bug.link ? `<br><a class="sub" href="${esc(bug.link)}" target="_blank" rel="noopener noreferrer">Open in GlitchTip</a>` : ''}</div><div class="tk">${bug.tickets.length ? bug.tickets.map((item) => `<button class="btn sm" data-open="${esc(`${app}/${item.id}`)}">${esc(item.id)} · ${esc(WORDS[item.status] ?? item.status)}</button>`).join('') : '<span class="sub">No ticket</span>'}</div></div>`;
   }).join('');
 }
 function sessionRow(one) {
@@ -1027,7 +1038,7 @@ function renderBooks() {
   const list = [...visible()].sort((a, b) => ORDER[a.status] - ORDER[b.status] || String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
   const rows = list.map((t) => {
     const all = t.status === 'merged' || t.status === 'done', roles = working(t);
-    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt">${esc(t.title)}</td><td>${esc(titleFor(t.app))}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.status === 'merging' && t.pr ? ` <span class="sub">#<a href="${esc(t.pr.url)}" target="_blank" rel="noopener noreferrer">${esc(t.pr.number)}</a></span>` : ''}${t.status === 'paused' ? ` <span class="sub">${esc(lowerFirst(pausedText(t)))}</span>` : ''}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
+    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt"><div>${esc(t.title)}${t.log ? `<div class="sub">${entryText(t.log)}</div><div class="sub">${factLine(t)}<span class="tries"> · Tries: ${t.attempts || '–'}</span>${t.pr ? ` · ${prRef(t.pr)}` : ''}</div>` : ''}</div></td><td>${esc(titleFor(t.app))}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.status === 'merging' && t.pr ? ` <span class="sub" style="white-space:nowrap">#<a href="${esc(t.pr.url)}" target="_blank" rel="noopener noreferrer">${esc(t.pr.number)}</a></span>` : ''}${t.status === 'paused' ? ` <span class="sub">${esc(lowerFirst(pausedText(t)))}</span>` : ''}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
   }).join('');
   setH($('#books'), `<h3>All tickets <span class="lab" style="margin-left:8px">${list.length}${S.app ? ` in ${esc(titleFor(S.app))}` : ' in all projects'} · needs-you first, then in progress, queued, merged, done, rejected</span></h3>${list.length ? `<table><tr><th>Ticket</th><th>Title</th><th>Project</th><th>Phase</th><th>Status</th><th class="n">Tries</th><th class="n">Updated</th><th class="n">Cost</th><th>Crew now</th></tr>${rows}</table>` : '<p style="color:var(--mute)">No tickets yet.</p>'}`);
 }
@@ -1046,7 +1057,7 @@ function longBlock(key, name, text) {
 function checks(list) {
   if (!list) return '';
   const mark = { pass: '✓ pass', fail: '✗ fail', na: '– n.a.', missing: '? not reported' };
-  return `<div class="kv">Review checklist${list.verdict ? ` <span class="tag">${esc(list.verdict)}</span>` : ''}</div><table class="checks">${list.rows.map((row) => `<tr class="${esc(row.state)}"><td>${esc(row.label)}<div class="why">${esc(row.reason)}</div></td><td class="mark">${mark[row.state] ?? esc(row.state)}</td></tr>`).join('')}</table><div class="kv">${esc(list.spent)}</div>`;
+  return `<div class="kv">Review checklist${list.verdict ? ` <span class="tag">${esc(list.verdict)}</span>` : ''}</div><table class="checklist">${list.rows.map((row) => `<tr class="${esc(row.state)}"><td>${esc(row.label)}<div class="why">${esc(row.reason)}</div></td><td class="mark">${mark[row.state] ?? esc(row.state)}</td></tr>`).join('')}</table><div class="kv">${esc(list.spent)}</div>`;
 }
 function runName(run) {
   if (run.role === 'researcher') return `${String(run.lens ?? '').replace(/-/g, ' ').replace(/^./, (letter) => letter.toUpperCase())} researcher`;
@@ -1062,17 +1073,17 @@ function agentCard(run, index) {
   const act = run.activity, id = `${run.role}-${run.attempt}-${index}`;
   const kv = (name, html) => (html ? `<div class="kv">${name} ${html}</div>` : '');
   const tags = (list) => list.map((one) => `<span class="tag">${esc(one)}</span>`).join('');
-  const helpers = act?.subagents?.length ? `<div class="kv">Helper agents it started: ${act.subagents.length}</div><ul>${act.subagents.map((agent) => `<li><b>${esc(agent.description || agent.kind)}</b> · ${esc(agent.models?.join(', ') || agent.askedModel || 'same model')}${agent.endedAt ? ` · ${esc(span(agent.startedAt, agent.endedAt))}` : ''}${Object.keys(agent.tools ?? {}).length ? `<br>${esc(Object.entries(agent.tools).map(([tool, n]) => `${tool} ${n}`).join(' · '))}${agent.files?.length ? ` · wrote ${agent.files.length} file(s)` : ''}` : ''}</li>`).join('')}</ul>` : '';
+  const helpers = act?.subagents?.length ? `<div class="kv">Helper agents it started: ${act.subagents.length}</div><ul>${act.subagents.map((agent) => `<li><b>${esc(agent.description || agent.kind)}</b> · ${esc(agent.model ?? 'same model')}${agent.endedAt ? ` · ${esc(span(agent.startedAt, agent.endedAt))}` : ''}${Object.keys(agent.tools ?? {}).length ? `<br>${esc(Object.entries(agent.tools).map(([tool, n]) => `${tool} ${n}`).join(' · '))}${agent.files?.length ? ` · wrote ${agent.files.length} file(s)` : ''}` : ''}</li>`).join('')}</ul>` : '';
   const logKey = `${run.role}:${run.attempt}`, shown = S.runLog[`${S.sel}|${logKey}`];
   const log = `<div class="kv"><button class="lnk" data-showlog="${esc(logKey)}">${shown ? 'Hide log' : 'Show log'}</button></div>${shown ? `<div class="loglist run">${stepList(shown)}</div>` : ''}`;
-  return `<div class="agent"><div class="who"><b>${esc(runName(run))}</b><span>${esc(run.round ?? `attempt ${run.attempt}`)}</span><span>${esc([run.model, run.wallMs ? `${Math.round(run.wallMs / 60000) || 1} min` : '', usd(run.costUsd), when(run.at)].filter(Boolean).join(' · '))}</span>${run.verdict ? `<span class="tag">${esc(run.verdict)}</span>` : ''}${run.ok === false ? '<span class="tag no">failed</span>' : ''}</div>${act ? kv('skills', tags(act.skills ?? [])) + kv('models', esc((act.models ?? []).join(', '))) + kv('tools', esc(Object.entries(act.tools ?? {}).map(([tool, n]) => `${tool} ${n}`).join(' · '))) + kv('files', tags(act.files ?? [])) : '<div class="kv">No detailed record of this run was found on this machine.</div>'}${helpers}${act?.commands?.length ? file(`cmd-${id}`, `Commands it ran (${act.commands.length})`, act.commands.map((command) => `${clock(command.at)}  ${command.text}`).join('\n'), false) : ''}${run.report ? file(`rep-${id}`, run.role === 'builder' ? 'Its report' : 'Its verdict, in full', run.report, false) : ''}${log}</div>`;
+  return `<div class="agent"><div class="who"><b>${esc(runName(run))}</b><span>${esc(run.round ?? `attempt ${run.attempt}`)}</span><span>${esc([run.model, run.wallMs ? `${Math.round(run.wallMs / 60000) || 1} min` : '', usd(run.costUsd), when(run.at)].filter(Boolean).join(' · '))}</span>${run.verdict ? `<span class="tag">${esc(run.verdict)}</span>` : ''}${run.ok === false ? '<span class="tag no">failed</span>' : ''}</div>${act ? kv('skills', tags(act.skills ?? [])) + kv('tools', esc(Object.entries(act.tools ?? {}).map(([tool, n]) => `${tool} ${n}`).join(' · '))) + kv('files', tags(act.files ?? [])) : '<div class="kv">No detailed record of this run was found on this machine.</div>'}${helpers}${act?.commands?.length ? file(`cmd-${id}`, `Commands it ran (${act.commands.length})`, act.commands.map((command) => `${clock(command.at)}  ${command.text}`).join('\n'), false) : ''}${run.report ? file(`rep-${id}`, run.role === 'builder' ? 'Its report' : 'Its verdict, in full', run.report, false) : ''}${log}</div>`;
 }
 function runTotals(runs) {
   if (!runs?.length) return '';
   const ms = runs.reduce((total, run) => total + (run.wallMs ?? 0), 0), cost = runs.reduce((total, run) => total + (run.costUsd ?? 0), 0);
   return [ms ? `${Math.round(ms / 60000) || 1} min` : '', cost ? usd(cost) : ''].filter(Boolean).join(' · ');
 }
-function story(t, app) {
+function story(t) {
   const p = t.phases, over = t.status === 'merged' || t.status === 'done';
   const state = (i) => (over || i < t.phase ? 'done' : i === t.phase ? (t.status === 'blocked' ? 'bad' : t.status === 'building' || t.status === 'merging' ? 'live' : 'next') : 'todo');
   const word = { done: 'done', live: 'in progress', bad: 'stopped here', next: 'next', todo: '' };
@@ -1090,6 +1101,14 @@ function story(t, app) {
   if (p.Maintain) out.push(section(5, '', p.Maintain.sensors.length ? `<ol class="tline">${p.Maintain.sensors.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : q(t.status === 'merged' ? 'No sensor has reported on this project since the merge.' : 'After the merge, the live check, the error tracker and the uptime check watch the running app.')));
   return out.join('');
 }
+const prRef = (pr) => (pr ? (pr.url ? `<a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">Pull request #${esc(pr.number)}</a>` : `Pull request #${esc(pr.number)}`) : '');
+const factLine = (t) => [t.version ? `Version step: ${t.version}` : '', t.models?.length ? t.models.join('; ') : ''].filter(Boolean).map(esc).join(' · ');
+const entryText = (log) => [log.sentence, ...log.decided.map((line) => `• ${line}`)].map(esc).join('<br>');
+const entryBlock = (t) => `<div class="verdict entry"><b>Decision log</b>\n${entryText(t.log)}${t.pr ? `<br>${prRef(t.pr)}` : ''}</div>`;
+function mergedWork(t) {
+  const rows = t.runs.map((run) => `<li><b>${esc(runName(run))}</b> · ${esc([run.round ?? `attempt ${run.attempt}`, run.model, run.wallMs ? `${Math.round(run.wallMs / 60000) || 1} min` : '', usd(run.costUsd)].filter(Boolean).join(' · '))}</li>`).join('');
+  return `<span class="lab">Models and runs</span>${t.models.length ? `<div class="kv">${esc(t.models.join('; '))}</div><ul class="runs">${rows}</ul>` : '<div class="kv">No run of this ticket was recorded on this machine.</div>'}`;
+}
 const AUTO_MERGE_LINE = 'Automatic merging is off. Run <code>ACHENTIC_AUTO_MERGE=1 node orchestrator/orchestrator.mjs run --repo &lt;app-repo&gt;</code> to merge plain passes without asking.';
 function renderDetail() {
   const d = S.detail;
@@ -1102,8 +1121,8 @@ function renderDetail() {
   }
   const t = d.ticket, call = Boolean(t.needsDecision), blocked = t.status === 'blocked', finished = t.status === 'merged' || t.status === 'done', merging = t.status === 'merging', preview = t.preview;
   setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(titleFor(d.app))}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
-  const verdictText = t.phases.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
-  setH($('#dverd'), merging ? `<div class="verdict">${prLine(t.pr)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : t.status === 'queued' ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`);
+  const verdictText = t.phases?.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
+  setH($('#dverd'), t.log ? entryBlock(t) : merging ? `<div class="verdict">${prLine(t.pr)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : t.status === 'queued' ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`);
   let action = '';
   if (blocked) action = `<button class="btn gold" data-act="retry">Try again</button>`;
   else if (finished && preview?.configured) action = previewLink(d.app, t.id, 'btn gold', preview.path ? 'Preview' : 'Preview (home page)');
@@ -1114,18 +1133,18 @@ function renderDetail() {
   if (preview) {
     if (!preview.configured) prev = `No live preview is set up for this project. See "Previews" in mission-control/README.md, then add <span class="tag">${esc(preview.file)}</span>.`;
     else if (preview.showing && preview.showing !== t.id) prev = `The preview is showing ${esc(preview.showing)} now. Starting this one replaces it.`;
-    prev += `<div style="margin-top:6px">${t.prMerge ? 'This ticket gets its own pull request. GitHub merges it when its checks pass.' : `Merging happens on this machine only, into ${esc(t.base ?? 'the base branch')}. ${t.publish ? `The end of a run pushes it to ${esc(t.publish)} and opens the pull request.` : 'Nothing is pushed.'}`}</div>`;
+    if (!t.log) prev += `<div style="margin-top:6px">${t.prMerge ? 'This ticket gets its own pull request. GitHub merges it when its checks pass.' : `Merging happens on this machine only, into ${esc(t.base ?? 'the base branch')}. ${t.publish ? `The end of a run pushes it to ${esc(t.publish)} and opens the pull request.` : 'Nothing is pushed.'}`}</div>`;
   }
   setH($('#dprev'), prev);
   const now = t.status === 'building' ? nowOf({ app: d.app, id: t.id }) : undefined;
-  setH($('#dstats'), `<div><span class="lab">Phase</span><span class="num">${t.status === 'rejected' ? 'Rejected' : `${PH[t.phase]} · ${t.phase + 1}/6`}</span></div><div><span class="lab">${now?.since ? 'Running' : 'Updated'}</span><span class="num">${esc(now?.since ? ago(now.since) : t.updatedAt ? ago(t.updatedAt) : '–')}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>`);
+  setH($('#dstats'), t.log ? `<div><span class="lab">Version</span><span class="num">${esc(t.version ?? '–')}</span></div><div><span class="lab">Merged</span><span class="num">${esc(t.log.date)}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>` : `<div><span class="lab">Phase</span><span class="num">${t.status === 'rejected' ? 'Rejected' : `${PH[t.phase]} · ${t.phase + 1}/6`}</span></div><div><span class="lab">${now?.since ? 'Running' : 'Updated'}</span><span class="num">${esc(now?.since ? ago(now.since) : t.updatedAt ? ago(t.updatedAt) : '–')}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>`);
   const crew = t.crew ?? [], at = crew.filter((member) => member.state === 'working');
-  setH($('#dearlier'), crew.length > at.length ? `<span class="lab">Worked on it earlier</span><div class="crewl">${crew.filter((one) => one.state !== 'working').map(memberRow).join('')}</div>` : '');
+  setH($('#dearlier'), !t.log && crew.length > at.length ? `<span class="lab">Worked on it earlier</span><div class="crewl">${crew.filter((one) => one.state !== 'working').map(memberRow).join('')}</div>` : '');
   const live = t.status === 'building' ? `<span class="lab live"><span class="dot"></span>Live</span><div id="dlive" class="loglist">${stepList([])}</div><button id="djump" class="btn sm" hidden>Jump to newest ↓</button>` : '';
-  const work = `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(memberRow).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${live}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t, d.app)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
-  setH($('#dwork'), work);
+  const work = t.log ? '' : `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(memberRow).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${live}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
+  setH($('#dwork'), t.log ? mergedWork(t) : work);
   renderLive();
-  if (S.scrollLive && t.status === 'building') { S.scrollLive = false; requestAnimationFrame(() => document.getElementById('dlive')?.scrollIntoView({ block: 'nearest' })); }
+  if (S.scrollLive && t.status === 'building') { S.scrollLive = false; requestAnimationFrame(() => { document.getElementById('dlive')?.scrollIntoView({ block: 'nearest' }); S.dbScroll = $('#db').scrollTop; S.dbRestored = null; }); }
   else if (S.scrollLive && t.status !== 'building') S.scrollLive = false;
 }
 function renderLive() {
@@ -1204,7 +1223,7 @@ function openDetail(key, { push = true } = {}) {
   hideTip();
   setNeeds(false);
   if (push) { setOverviewUI(false); setBooksUI(false); }
-  if (S.sel !== key) { said(''); $('#db').scrollTop = 0; S.live = null; S.runLog = {}; if (S.detail?.key !== key) S.detail = null; }
+  if (S.sel !== key) { said(''); $('#db').scrollTop = 0; S.dbScroll = 0; S.live = null; S.runLog = {}; if (S.detail?.key !== key) S.detail = null; }
   S.sel = key;
   S.selNumber = find(key)?.number ?? null;
   if (!dialogEl.open) { returnFocus = document.activeElement; dialogEl.showModal(); }
@@ -1263,8 +1282,12 @@ function renderTabs() {
   setH($('#tabsin'), html);
 }
 function renderAll() {
-  renderTabs(); renderCensus(); renderRail(); renderChambers(); renderStatus(); renderBooks(); renderOverview();
-  const banner = $('#banner'); banner.textContent = S.error; banner.classList.toggle('on', Boolean(S.error));
+  renderTabs(); renderCensus(); renderRail(); renderChambers(); renderStatus(); renderBooks(); renderOverview(); renderBanner();
+}
+function renderBanner() {
+  const banner = $('#banner'), text = S.error || S.wf?.disk || S.wf?.ask || '';
+  if (banner.textContent !== text) banner.textContent = text;
+  banner.classList.toggle('on', Boolean(text));
 }
 const RELOAD_KEY = 'mcReloadAt';
 const RELOAD_GAP_MS = 60000;
@@ -1316,19 +1339,20 @@ async function refresh() {
     });
   } catch (error) {
     S.error = error.message === 'Sign in first.' ? '' : `Mission control is not answering: ${error.message}. Trying again every five seconds.`;
-    const banner = $('#banner'); banner.textContent = S.error; banner.classList.toggle('on', Boolean(S.error));
+    renderBanner();
   } finally {
     refreshing = false;
   }
 }
 
 const TIP = $('#tip');
-function showTip(html, rect, below) {
+function showTip(html, rect, below, host = document.body) {
   if (!html) return hideTip();
-  TIP.innerHTML = html; TIP.style.display = 'block';
-  const w = TIP.offsetWidth, h = TIP.offsetHeight;
+  if (TIP.parentNode !== host) host.append(TIP);
+  TIP.innerHTML = html; TIP.style.display = 'block'; TIP.scrollTop = 0;
+  const w = TIP.offsetWidth, h = TIP.offsetHeight, under = rect.bottom + 6;
   const x = below ? clamp(rect.left, 8, innerWidth - w - 8) : rect.right + 8 + w > innerWidth - 8 ? rect.left - 8 - w : rect.right + 8;
-  const y = below ? rect.bottom + 6 : clamp(rect.top, 8, innerHeight - h - 8);
+  const y = clamp(!below ? rect.top : under + h > innerHeight - 8 ? rect.top - h - 6 : under, 8, innerHeight - h - 8);
   TIP.style.left = `${Math.round(Math.max(8, x))}px`; TIP.style.top = `${Math.round(y)}px`;
 }
 function hideTip() { TIP.style.display = 'none'; }
@@ -1336,7 +1360,7 @@ function ticketTip(t) {
   const now = nowOf(t), counts = {};
   for (const role of working(t)) counts[role] = (counts[role] ?? 0) + 1;
   const head = `<b>${esc(label(t))}</b> ${esc(t.title)}`;
-  if (t.status === 'merged') return `${head}<div class="tr">Merged${t.updatedAt ? ` · ${esc(when(t.updatedAt))}` : ''}${t.cost > 0 ? ` · ${usd(t.cost)}` : ''}${many() ? ` · ${esc(titleFor(t.app))}` : ''}</div>`;
+  if (t.status === 'merged') return `${head}<div class="tr">Merged${t.updatedAt ? ` · ${esc(when(t.updatedAt))}` : ''}${t.cost > 0 ? ` · ${usd(t.cost)}` : ''}${t.attempts ? ` · attempt ${t.attempts}` : ''}${many() ? ` · ${esc(titleFor(t.app))}` : ''}</div>${t.log ? `<div class="tr">${entryText(t.log)}</div><div class="tr">${factLine(t)}${t.pr ? ` · Pull request #${esc(t.pr.number)}` : ''}</div>` : ''}`;
   return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? titleFor(t.app) : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${t.status === 'paused' ? `<div class="tr">${esc(pausedText(t))}${t.reason ? ` · ${esc(t.reason)}` : ''}</div>` : ''}${t.status === 'queued' && !t.waitsFor?.length ? `<div class="tr">${esc(queuedText(t))}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
 }
 
@@ -1356,12 +1380,14 @@ function setNeeds(on) {
   if (on) positionNeeds();
 }
 function showNeedsNotice(fresh) {
+  if ($('#detail').open) return;
   const node = $('#nynotice');
   node.textContent = fresh.map((x) => (x.k === 'err' ? `${x.bug.title} (new error)` : x.k === 'stopped' ? `${titleFor(x.app)} run stopped` : x.k === 'ready' ? `${label(x.t)} ready to merge` : `${label(x.t)} blocked`)).join(' · ');
   node.classList.add('on');
   const anchor = needsAnchor(), rect = anchor.getBoundingClientRect(), below = anchor.id === 'bneeds';
+  const edge = $('#census').getBoundingClientRect().top >= rect.bottom ? $('#frame').getBoundingClientRect().top : rect.bottom;
   node.style.left = `${Math.round(clamp(rect.left, 8, innerWidth - node.offsetWidth - 8))}px`;
-  node.style.top = below ? `${Math.round(rect.bottom + 6)}px` : `${Math.round(rect.top - node.offsetHeight - 6)}px`;
+  node.style.top = below ? `${Math.round(edge + 6)}px` : `${Math.round(rect.top - node.offsetHeight - 6)}px`;
   clearTimeout(node._t);
   node._t = setTimeout(() => node.classList.remove('on'), 6000);
 }
@@ -1454,12 +1480,23 @@ function onCensusClick(event) {
   if (!cell) return;
   S.pin = S.pin === cell.dataset.role ? null : cell.dataset.role;
   renderCensus(); renderChambers();
+  if (S.pin) showTip(roleTip(S.pin), cell.getBoundingClientRect(), true); else hideTip();
 }
 for (const census of [$('#census'), $('#census-m')]) {
   census.addEventListener('mouseover', onCensusHover);
   census.addEventListener('mouseleave', onCensusLeave);
   census.addEventListener('click', onCensusClick);
 }
+document.addEventListener('click', (event) => {
+  const el = event.target.closest('.days, .checks, .phbar, #total:has([title])') ?? event.target.closest('[title]');
+  if (el && el.tagName !== 'BUTTON' && el.tagName !== 'A') {
+    const said = [el, ...el.querySelectorAll('[title]')].map((one) => one.getAttribute('title')).filter(Boolean);
+    showTip(said.map(esc).join('<br>'), el.getBoundingClientRect(), true, el.closest('dialog') ?? document.body);
+    return;
+  }
+  if (!event.target.closest('#tip, .cell')) hideTip();
+}, true);
+document.addEventListener('touchstart', () => {}, { passive: true });
 $('#nyl').addEventListener('click', (event) => {
   const card = event.target.closest('.ny');
   if (!card || event.target.closest('a')) return;
@@ -1483,12 +1520,19 @@ $('#detail').addEventListener('click', (event) => {
 });
 $('#detail').addEventListener('toggle', (event) => { const k = event.target.dataset?.d; if (k) S.det[k] = event.target.open; }, true);
 $('#detail').addEventListener('scroll', (event) => {
+  if (event.target.id === 'db' && event.target.clientHeight === S.dbHeight && Math.round(event.target.scrollTop) !== S.dbRestored) { S.dbScroll = event.target.scrollTop; S.dbRestored = null; }
   if (event.target.id !== 'dlive' || !S.live || S.live.key !== S.sel) return;
   const el = event.target;
   S.live.stuck = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
   const button = $('#djump');
   if (button) button.hidden = S.live.stuck || S.live.steps.length === 0;
 }, true);
+new ResizeObserver(() => {
+  const db = $('#db');
+  S.dbHeight = db.clientHeight;
+  db.scrollTop = S.dbScroll;
+  S.dbRestored = Math.round(db.scrollTop);
+}).observe($('#db'));
 $('#detail').addEventListener('input', (event) => { if (event.target.id === 'dagainnote' && S.staleBuild) applyBuild(S.staleBuild); });
 $('#ureload').addEventListener('click', () => { if (S.staleBuild) reloadForUpdate(); });
 $('#status').addEventListener('click', () => openOverview());
@@ -1502,7 +1546,7 @@ $('#overview').addEventListener('click', (event) => {
 });
 $('#bover').addEventListener('click', toggleOverview);
 $('#bbooks').addEventListener('click', toggleBooks);
-$('#books').addEventListener('click', (event) => { const row = event.target.closest('tr.r'); if (row) openDetail(row.dataset.key); });
+$('#books').addEventListener('click', (event) => { if (event.target.closest('a')) return; const row = event.target.closest('tr.r'); if (row) openDetail(row.dataset.key); });
 $('#bneeds').addEventListener('click', (event) => { event.stopPropagation(); setNeeds(!S.needsOpen); });
 $('#bleg').addEventListener('click', (event) => { event.stopPropagation(); $('#bleg').classList.toggle('on', document.body.classList.toggle('legend')); });
 $('#pwall').addEventListener('click', () => {
@@ -1570,16 +1614,18 @@ function boot() {
   syncPlaces();
   new ResizeObserver(measure).observe(stage);
   measure();
-  const topEl = $('#top'), tabsEl = $('#tabs'), barEl = $('#updatebar');
+  const topEl = $('#top'), tabsEl = $('#tabs'), barEl = $('#updatebar'), bannerEl = $('#banner');
   const syncChrome = () => {
     document.documentElement.style.setProperty('--top', `${Math.round(topEl.getBoundingClientRect().height)}px`);
     document.documentElement.style.setProperty('--tabsh', `${Math.round(tabsEl.getBoundingClientRect().height)}px`);
     document.documentElement.style.setProperty('--barh', `${Math.round(barEl.getBoundingClientRect().height)}px`);
+    document.documentElement.style.setProperty('--bannerh', `${Math.round(bannerEl.getBoundingClientRect().height)}px`);
   };
   const chromeObserver = new ResizeObserver(syncChrome);
   chromeObserver.observe(topEl);
   chromeObserver.observe(tabsEl);
   chromeObserver.observe(barEl);
+  chromeObserver.observe(bannerEl);
   syncChrome();
   applyRoute();
   refresh();
@@ -1609,9 +1655,9 @@ function previewWait(param) {
       if (done) return;
       const pv = data.preview;
       if (!pv) { stop(); render(`Preview of ${id}`, 'This ticket has no preview.', ''); return; }
-      if (pv.showing === id && pv.answering) { stop(); location.replace(pv.url); return; }
+      if (pv.showing === id && pv.current && pv.answering) { stop(); location.replace(pv.url); return; }
       if (!posted) {
-        if (pv.showing !== id) {
+        if (pv.showing !== id || !pv.current) {
           try { await call(api(app, `tickets/${encodeURIComponent(id)}/preview`), {}); }
           catch (error) { stop(); render(`Preview of ${id}`, `The preview did not start: ${error.message}`, ''); return; }
         }

@@ -2,13 +2,17 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { addTo, dependsOn, forecastIds, isJudged, joinReason, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
+import { LOG, judgedRef, logAt, readLog, show, ticketTextAt } from "../../sensors/lib/log.mjs";
+import { repoWebUrl } from "../../orchestrator/lib/versions.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
 import { pending } from "../../orchestrator/lib/decisions.mjs";
 import { limitReset } from "../../orchestrator/lib/limits.mjs";
+import { billedOn, outputFile } from "../../orchestrator/lib/models.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
+import { runHolds } from "../../orchestrator/lib/state.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
 import { previewFor, previewSettings } from "./preview.mjs";
-import { crewOf, liveRole, stageOf } from "./crew.mjs";
+import { crewOf, helperModel, liveRole, stageOf } from "./crew.mjs";
 import { activity, liveAction, liveSession, sessionSteps, short } from "./transcript.mjs";
 import { repoTitle } from "../../orchestrator/lib/proc.mjs";
 
@@ -62,24 +66,6 @@ function git(repo, ...args) {
   } catch {
     return "";
   }
-}
-
-function alive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function lockHolder(dir) {
-  const pid = Number(read(join(dir, "lock/pid"), "0"));
-  return pid > 0 && alive(pid) ? pid : undefined;
-}
-
-export function orchestratorRunning(app) {
-  return lockHolder(app.dir) !== undefined;
 }
 
 function ticketFiles(repo) {
@@ -142,9 +128,13 @@ function mentions(lines, id) {
   return lines.filter((line) => line.text.startsWith(`${id} `) || line.text.includes(` ${id}:`) || line.text.includes(` ${id} `) || line.text.startsWith(`${id}:`));
 }
 
+function fromBranch(app, id, path) {
+  return git(app.repo, "show", `agent/${id}:${path}`) || (show(app.repo, judgedRef(app.repo, `agent/${id}`, id), path) ?? "");
+}
+
 function saved(app, id, rel) {
   const path = `${workDir(id)}/${rel}`;
-  return read(join(app.repo, path)) || git(app.repo, "show", `agent/${id}:${path}`);
+  return read(join(app.repo, path)) || fromBranch(app, id, path);
 }
 
 function phaseOf(app, id, status, said) {
@@ -197,15 +187,22 @@ function aheadOfHead(repo, branch) {
   return base === "" || base !== tip;
 }
 
+function onBase(app, id) {
+  const base = json(join(app.dir, "orchestrator.json"), {}).base ?? "main";
+  return verdictPaths(id).some((path) => git(app.repo, "cat-file", "-t", `${base}:${path}`) === "blob") || logAt(app.repo, base).some((entry) => entry.id === id);
+}
+
 function runningTickets(app, lines) {
-  if (lockHolder(app.dir) === undefined) return [];
+  if (!runHolds(app.dir)) return [];
+  const records = json(join(app.dir, "state.json"), {}).tickets ?? {};
   const trees = join(app.dir, "worktrees");
   const together = existsSync(trees) ? readdirSync(trees).sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0)) : [];
-  if (together.length > 0) return together;
-  const branch = git(app.repo, "branch", "--show-current");
-  if (branch.startsWith("agent/")) return [branch.slice("agent/".length)];
+  const branch = together.length > 0 ? "" : git(app.repo, "branch", "--show-current");
+  const own = branch.startsWith("agent/") ? branch.slice("agent/".length) : undefined;
   const last = lines.findLast((line) => /: started/.test(line.text))?.text.match(/^([\w-]+) .*: started/)?.[1];
-  return last === undefined ? [] : [last];
+  const found = together.length > 0 ? together : [own ?? last].filter(Boolean);
+  const finished = (id) => ["merged", "rejected"].includes(records[id]?.status) || (id === own ? onBase(app, id) : isJudged(app.repo, id));
+  return found.filter((id) => !finished(id));
 }
 
 export function listApps(home) {
@@ -220,8 +217,16 @@ export function listApps(home) {
 }
 
 function runDetail(app, claudeHome, run) {
-  const raw = json(join(app.dir, "logs", run.log ?? `${run.ticket}-${run.role}-${run.attempt}.json`), {});
-  return { ...run, session: raw.session_id, report: typeof raw.result === "string" ? raw.result : undefined, activity: activity(claudeHome, raw.session_id, run.cwd ?? app.repo) };
+  const raw = json(outputFile(app.dir, run), {});
+  const session = raw.session_id ?? run.session;
+  const did = activity(claudeHome, session, run.cwd ?? app.repo);
+  return {
+    ...run,
+    session,
+    model: billedOn(run, raw),
+    report: typeof raw.result === "string" ? raw.result : undefined,
+    activity: did && { ...did, subagents: did.subagents.map((agent) => ({ ...agent, model: helperModel(agent) })) },
+  };
 }
 
 function arenaOf(app, id, runs) {
@@ -244,6 +249,23 @@ function reviewOf(id, source) {
   return { ...list, spent: spentLine(list) };
 }
 
+function prOf(app, record, logged) {
+  if (record?.pr?.url) return record.pr;
+  const number = record?.pr?.number ?? logged.pr;
+  if (number === undefined) return undefined;
+  const origin = git(app.repo, "config", "--get", "remote.origin.url");
+  return { number, url: origin ? `${repoWebUrl(origin)}/pull/${number}` : undefined };
+}
+
+function mergedFacts(app, record, logged, runs) {
+  return {
+    log: logged,
+    version: logged.version ?? record?.version,
+    models: [...new Set(runs.map((run) => billedOn(run, json(outputFile(app.dir, run), {}))).filter(Boolean))],
+    pr: prOf(app, record, logged),
+  };
+}
+
 function crewFor(app, claudeHome, id, runs, said, running) {
   const tree = treeOf(app, id);
   return crewOf({ runs, said, running, live: running ? liveSession(claudeHome, existsSync(tree) ? tree : app.repo) : undefined });
@@ -256,7 +278,8 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
   const files = ticketFiles(app.repo);
   const running = runningTickets(app, lines);
   const decided = Object.fromEntries(pending(app.dir).map((decision) => [decision.id, decision]));
-  const ids = [...new Set([...Object.keys(files), ...Object.keys(state.tickets)])].sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
+  const logged = new Map(readLog(app.repo).map((entry) => [entry.id, entry]));
+  const ids = [...new Set([...Object.keys(files), ...Object.keys(state.tickets), ...logged.keys()])].sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
   const configured = previewSettings(app) !== undefined;
   const additions = additionsByTarget(app, state.tickets);
   const list = ids.map((id) => {
@@ -267,7 +290,7 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
     return {
       id,
       number: ticketNumber(id),
-      title: files[id] ? titleOf(read(files[id].file), id) : id,
+      title: files[id] ? titleOf(read(files[id].file), id) : (logged.get(id)?.title ?? id),
       status,
       previewable: configured && (status === "review" || (status === "blocked" && aheadOfHead(app.repo, entry?.branch))),
       phase: phaseOf(app, id, status, said),
@@ -279,11 +302,12 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
       pr: entry?.pr,
       attempts: Math.max(0, ...mine.map((run) => run.attempt ?? 0)),
       cost: mine.reduce((total, run) => total + (run.costUsd ?? 0), 0),
-      updatedAt: said.at(-1)?.at ?? entry?.updatedAt,
+      updatedAt: status === "merged" ? (entry?.mergedAt ?? said.at(-1)?.at ?? entry?.updatedAt ?? logged.get(id)?.date) : (said.at(-1)?.at ?? entry?.updatedAt),
       decision: decided[id],
       crew: claudeHome === undefined ? undefined : crewFor(app, claudeHome, id, mine.map((run) => runDetail(app, claudeHome, run)), said, status === "building"),
       waitsFor: status === "queued" ? dependsOn(read(files[id].file)).filter((other) => other !== id && !isJudged(app.repo, other)) : [],
       additions: additions[id],
+      ...(status === "merged" && logged.has(id) ? mergedFacts(app, entry, logged.get(id), mine) : {}),
     };
   });
   return [...inbox(app, state.tickets), ...list];
@@ -302,7 +326,9 @@ function merge(app, id, branch) {
     const [commit, at, subject] = found.split("|");
     return { commit, at, subject };
   }
-  const landed = verdictPaths(id).map((path) => git(app.repo, "log", "-1", "--format=%h|%cI|%s", "--", path)).find(Boolean);
+  const landed =
+    verdictPaths(id).map((path) => git(app.repo, "log", "-1", "--diff-filter=AM", "--format=%h|%cI|%s", "--", path)).find(Boolean) ||
+    git(app.repo, "log", "-1", "--format=%h|%cI|%s", `-S## ${id}: `, "--", LOG);
   if (!landed) return undefined;
   const [commit, at, subject] = landed.split("|");
   return { commit, at, subject, branch };
@@ -333,12 +359,18 @@ export async function ticket(app, claudeHome, id) {
   if (summary === undefined) return undefined;
   const lines = logLines(app.dir);
   const file = ticketFiles(app.repo)[id]?.file;
-  const text = file ? read(file) : saved(app, id, "1-plan/ticket.md");
+  const text = file ? read(file) : saved(app, id, "1-plan/ticket.md") || (ticketTextAt(app.repo, "HEAD", id) ?? "");
   const runs = jsonLines(join(app.dir, "runs.jsonl")).filter((run) => run.ticket === id).map((run) => runDetail(app, claudeHome, run));
   const builders = runs.filter((run) => run.role === "builder");
   const full = json(join(app.dir, "state.json"), { tickets: {} }).tickets[id];
-  const verdictText = verdictPaths(id).map((path) => read(join(app.repo, path)) || git(app.repo, "show", `agent/${id}:${path}`)).find(Boolean) ?? "";
   const merged = summary.status === "merged" ? merge(app, id, summary.branch) : undefined;
+  const preview =
+    summary.status === "review" || summary.status === "blocked" || merged !== undefined
+      ? withPath(await previewFor(app, id, merged ? merged.commit : summary.branch), full?.preview ?? previewPath(text))
+      : undefined;
+  const crew = crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building");
+  if (summary.log) return { ...summary, crew, preview, runs: runs.map(({ role, attempt, round, lens, model, wallMs, costUsd }) => ({ role, attempt, round, lens, model, wallMs, costUsd })) };
+  const verdictText = verdictPaths(id).map((path) => read(join(app.repo, path)) || fromBranch(app, id, path)).find(Boolean) ?? "";
   const base = summary.branch ? git(app.repo, "merge-base", "HEAD", summary.branch) : "";
   const gates = saved(app, id, "4-test/gates.txt") || read(join(app.dir, "logs", `${id}-gates.txt`));
   const check = saved(app, id, "4-test/check.txt") || saved(app, id, "4-test/browser.txt") || read(join(app.dir, "logs", `${id}-check.txt`)) || read(join(app.dir, "logs", `${id}-browser.txt`));
@@ -346,13 +378,13 @@ export async function ticket(app, claudeHome, id) {
   const orchestratorConfig = json(join(app.dir, "orchestrator.json"), {});
   return {
     ...summary,
-    crew: crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building"),
+    crew,
     reason: full?.reason,
     base: orchestratorConfig.base,
     publish: publishBranch(orchestratorConfig),
     prMerge: orchestratorConfig.merge === "pr",
     needsDecision: summary.status === "review" || summary.status === "blocked",
-    preview: summary.status === "review" || summary.status === "blocked" || merged !== undefined ? withPath(await previewFor(app, id), previewPath(text)) : undefined,
+    preview,
     timeline: mentions(lines, id).map((line) => ({ at: line.at, text: line.text.replace(/^.*?: /, "") })),
     skills: skillsByPhase(usedSkills(runs)),
     phases: {
@@ -427,7 +459,7 @@ export function ticketLog(app, claudeHome, id, run, after) {
   if (run) {
     const [role, attempt] = String(run).split(":");
     const found = jsonLines(join(app.dir, "runs.jsonl")).filter((item) => item.ticket === id).find((item) => item.role === role && String(item.attempt) === String(attempt));
-    const sessionId = found ? json(join(app.dir, "logs", found.log ?? `${id}-${found.role}-${found.attempt}.json`), {}).session_id : undefined;
+    const sessionId = found ? json(outputFile(app.dir, found), {}).session_id : undefined;
     const runSteps = sessionId ? sessionSteps(claudeHome, sessionId, ROLE_WHO[found.role] ?? found.role) : undefined;
     steps = runSteps ? [...base, ...runSteps] : withNotFound(base);
   } else if (tickets(app, claudeHome).find((item) => item.id === id)?.status === "building") {
@@ -463,7 +495,7 @@ function workLeft(app) {
 }
 
 function runState(app, lines) {
-  if (orchestratorRunning(app)) return { state: "building" };
+  if (runHolds(app.dir)) return { state: "building" };
   const waiting = json(join(app.dir, "waiting.json"), undefined);
   if (waiting) return { state: "waiting", reason: waiting.reason, since: waiting.since, until: waiting.until, tickets: waiting.tickets };
   const ready = workLeft(app);

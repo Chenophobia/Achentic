@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { listApps, overview } from "../lib/data.mjs";
 import { loadPage } from "./support/dom.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 function git(repo, ...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
@@ -16,7 +16,7 @@ function usd(value) {
 }
 
 test("a project's all-time total counts every run of every ticket and role, and a project with none gives zero", () => {
-  const root = mkdtempSync(join(tmpdir(), "mc-done-"));
+  const root = tempDir("mc-done-");
   const busy = join(root, "work/busy");
   const quiet = join(root, "work/quiet");
   for (const repo of [busy, quiet]) {
