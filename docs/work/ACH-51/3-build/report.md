@@ -16,11 +16,12 @@
 - Entries left in an empty TMPDIR: 402 before (73 s, 499 tests), 0 after (50 s).
 - `node tools/verify/drive.mjs all` outside the sandbox: 52 flows passed; notice read on screenshots at 1440, 820 and 390.
 - Real Chrome, app copies in `X/com.google.Chrome.code_sign_clone`: `disk` flow 7036 before and after; `tabs` flow (three browsers) 7086 before and after, socket folders 7323 before and after, updater folders 3161 before and after.
-- Over whole runs the counts still rose (other tickets' checks ran old code beside this one). In the last one 1 of 20 new copies and 0 of 21 socket folders were born during one of this run's browser starts.
+- Earlier whole runs saw the counts rise; 1 of 20 new copies in one of them was born during this run's browser starts.
+- After merging master (ACH-50): 544 tests green, 0 entries left, 52 flows passed. App copies (7137), socket folders (7375) and updater folders (3183) read the same after that whole run as before it.
 
 ## Gate failures
 - 19 tests failed after the codemod: it put an import inside a child script's template string. Moved to the top.
-
+- Merging master: both tickets had appended to `docs/05-unverified.md`; both sections kept. ACH-50's new `kept.test.mjs` made its own folders, which failed the guard test and left 21 behind; it now uses the helper.
 - The orchestrator's gate run then failed on 2 tests, both mine. New made-up `/home/...` paths broke the private-names test, which reads tracked files only, so a run before the commit missed them. The helper's extra folder level pushed a fixture path past the 90 characters the ticket log keeps (macOS temp folder only). Fixed in the two tests; gates rerun after the commit, with a short and a long temp path.
 
 ## Not verified
