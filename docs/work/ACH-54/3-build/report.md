@@ -12,6 +12,12 @@ Proposed change, for the owner to allow (send back with a note): in that test's 
 narrowed one does not. It still refuses stylesheets, scripts and anything from elsewhere. The "is red" paragraph in
 `docs/05-unverified.md` then needs updating.
 
+## Second try, after the rejection: no code changed, still red
+Reproduced: 635 tests, 634 pass, 1 fail, the same test. The rejection quotes the gate output and allows no test change.
+The two assertions behind the failing one, never reached by the test, were run against the page by hand and hold, so the
+narrowed line is the only change needed (not run as a whole suite). All 54 flows passed again on the committed code.
+**Note to send back with:** "You may narrow `<link\b` in `mission-control.test.mjs` to allow the three icon links."
+
 ## Changed
 - Top strip: the delivered logo, inline, where "Motherlode" stood. 118px, 96px at 1250 and below, 104px on a phone.
   Added `role="img"` and `aria-label`; dropped `xmlns`, which inline SVG does not need. Shapes and colours are unchanged.
