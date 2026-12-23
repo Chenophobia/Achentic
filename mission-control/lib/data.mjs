@@ -5,11 +5,12 @@ import { addTo, dependsOn, forecastIds, isJudged, joinReason, previewPath, ticke
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
 import { pending } from "../../orchestrator/lib/decisions.mjs";
 import { limitReset } from "../../orchestrator/lib/limits.mjs";
+import { billedOn, outputFile } from "../../orchestrator/lib/models.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
 import { runHolds } from "../../orchestrator/lib/state.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
 import { previewFor, previewSettings } from "./preview.mjs";
-import { crewOf, liveRole, stageOf } from "./crew.mjs";
+import { crewOf, helperModel, liveRole, stageOf } from "./crew.mjs";
 import { activity, liveAction, liveSession, sessionSteps, short } from "./transcript.mjs";
 import { repoTitle } from "../../orchestrator/lib/proc.mjs";
 
@@ -210,8 +211,15 @@ export function listApps(home) {
 }
 
 function runDetail(app, claudeHome, run) {
-  const raw = json(join(app.dir, "logs", run.log ?? `${run.ticket}-${run.role}-${run.attempt}.json`), {});
-  return { ...run, session: raw.session_id, report: typeof raw.result === "string" ? raw.result : undefined, activity: activity(claudeHome, raw.session_id, run.cwd ?? app.repo) };
+  const raw = json(outputFile(app.dir, run), {});
+  const did = activity(claudeHome, raw.session_id, run.cwd ?? app.repo);
+  return {
+    ...run,
+    session: raw.session_id,
+    model: billedOn(run, raw),
+    report: typeof raw.result === "string" ? raw.result : undefined,
+    activity: did && { ...did, subagents: did.subagents.map((agent) => ({ ...agent, model: helperModel(agent) })) },
+  };
 }
 
 function arenaOf(app, id, runs) {
@@ -420,7 +428,7 @@ export function ticketLog(app, claudeHome, id, run, after) {
   if (run) {
     const [role, attempt] = String(run).split(":");
     const found = jsonLines(join(app.dir, "runs.jsonl")).filter((item) => item.ticket === id).find((item) => item.role === role && String(item.attempt) === String(attempt));
-    const sessionId = found ? json(join(app.dir, "logs", found.log ?? `${id}-${found.role}-${found.attempt}.json`), {}).session_id : undefined;
+    const sessionId = found ? json(outputFile(app.dir, found), {}).session_id : undefined;
     const runSteps = sessionId ? sessionSteps(claudeHome, sessionId, ROLE_WHO[found.role] ?? found.role) : undefined;
     steps = runSteps ? [...base, ...runSteps] : withNotFound(base);
   } else if (tickets(app, claudeHome).find((item) => item.id === id)?.status === "building") {

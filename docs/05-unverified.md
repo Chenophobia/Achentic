@@ -997,3 +997,13 @@ run on the old source: 17 of its 18 tests failed, with the merged ticket shown a
 Not proved: the real hourly check against a running mission control; a running copy updated while a run
 holds the lock (only the pid-only lock that run leaves is tested); and a page poll landing exactly as a
 program unlocks.
+
+## ACH-48: every run names the model it was billed on (2026-12-23)
+
+Run: `sh scripts/gates.sh`, green. `billed-models.test.mjs` takes a ticket through every role with
+`fake-claude.mjs`, whose output holds two models, and runs `setup/status.sh` on a made-up home. The new
+tests failed before the change and pass after it. The browser check is run separately, outside the sandbox.
+
+Not proved: a real billed run started with the repository's two default models; and what an installed Claude
+program does with a model name it is too old to know. Names are sorted by cost, so a run whose helpers cost
+more than the run itself names the helpers' model first.

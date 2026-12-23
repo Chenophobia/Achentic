@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beat } from "./lib/heartbeat.mjs";
+import { billedOn, outputFile } from "./lib/models.mjs";
 import { held, inboxAdditions, inboxIdeas, queue, runAll, runOnce } from "./lib/pipeline.mjs";
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
@@ -21,9 +22,13 @@ function number(name, fallback) {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-function remembered(home) {
+function read(file) {
+  return existsSync(file) ? readFileSync(file, "utf8") : "";
+}
+
+function parsed(text) {
   try {
-    return JSON.parse(readFileSync(join(home, "orchestrator.json"), "utf8"));
+    return JSON.parse(text);
   } catch {
     return {};
   }
@@ -32,7 +37,7 @@ function remembered(home) {
 function configFor(repo) {
   const env = process.env;
   const home = join(env.ACHENTIC_HOME ?? join(homedir(), ".achentic"), basename(repo));
-  const last = remembered(home);
+  const last = parsed(read(join(home, "orchestrator.json")));
   const publishRaw = env.ACHENTIC_PUBLISH ?? last.publish;
   return {
     repo,
@@ -79,11 +84,20 @@ function configFor(repo) {
   };
 }
 
+function lastRuns(dir) {
+  const runs = read(join(dir, "runs.jsonl")).split("\n").map(parsed);
+  return [["builder", /^builder/], ["reviewer", /^verifier$/]].flatMap(([who, role]) => {
+    const run = runs.findLast((one) => role.test(one.role));
+    return run === undefined ? [] : [`last ${who} run: ${billedOn(run, parsed(read(outputFile(dir, run))))} (${run.ticket})`];
+  });
+}
+
 function status(config, state) {
   console.log(`repo: ${config.repo}`);
   console.log(`started today: ${state.startedToday()} of ${config.dailyCap}`);
   console.log(`ready: ${queue(config, state).join(", ") || "none"}`);
   console.log(`at a time: ${config.parallel}`);
+  for (const line of lastRuns(state.dir)) console.log(line);
   for (const idea of inboxIdeas(config, state)) console.log(`${idea.id}: idea — ${idea.title}`);
   for (const addition of inboxAdditions(config, state)) console.log(`${addition.id}: addition: ${addition.title}`);
   for (const entry of held(config, state)) console.log(`${entry.id}: waiting for ${entry.on.join(", ")} to be merged`);
