@@ -35,3 +35,6 @@ Achentic no longer holds the eleven helper agents with a personality that ACH-49
 ## Constraints
 - Do not edit gate or CI configuration.
 - Commit locally on the branch `agent/ACH-55`. Do not push.
+
+## Rejected (2026-12-23 21:03)
+Withdrawn before it was built: the owner chose to undo the helper agents by reverting their merge (a direct pull request) instead of a removal ticket.
