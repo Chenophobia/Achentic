@@ -16,15 +16,24 @@ export function modelsOf(modelUsage) {
   return Object.keys(modelUsage ?? {}).sort((a, b) => cost(b) - cost(a));
 }
 
+const unmarked = (name) => name.replace(/\[1m\]$/, "");
+
+function isAsked(name, asked) {
+  const wanted = unmarked(asked);
+  return unmarked(name) === wanted || unmarked(name).match(KNOWN_NAME)?.[1] === wanted;
+}
+
 function wordsFor(name) {
-  const plain = name.replace(/\[1m\]$/, "");
+  const plain = unmarked(name);
   const [, family, major, minor] = plain.match(KNOWN_NAME) ?? [];
   if (family === undefined) return plain;
   return `${family[0].toUpperCase()}${family.slice(1)} ${[major, minor].filter(Boolean).join(".")}`;
 }
 
-export function modelWords(names = []) {
-  const [first, ...helpers] = new Set(names.filter(isModel).map(wordsFor));
+export function modelWords(names = [], asked = "") {
+  const billed = names.filter(isModel);
+  const own = billed.find((name) => isAsked(name, asked));
+  const [first, ...helpers] = new Set((own === undefined ? billed : [own, ...billed]).map(wordsFor));
   return helpers.length > 0 ? `${first}, helpers on ${helpers.join(", ")}` : first;
 }
 
@@ -33,12 +42,13 @@ export function outputFile(dir, run) {
 }
 
 export function billedOn(run, output) {
-  return modelWords(run.models ?? modelsOf(output.modelUsage)) ?? run.model;
+  return modelWords(run.models ?? modelsOf(output.modelUsage), run.model) ?? run.model;
+}
+
+export function modelEnv(env) {
+  return Object.fromEntries(Object.entries(MODEL_DEFAULTS).map(([name, model]) => [name, env[name] || model]));
 }
 
 export function shortNames(env) {
-  return Object.entries(MODEL_DEFAULTS).map(([name, model]) => {
-    const short = name.split("_")[2].toLowerCase();
-    return env[name] === undefined ? `${short}: ${model} (from the repository)` : `${short}: ${env[name]} (from this machine)`;
-  });
+  return Object.entries(modelEnv(env)).map(([name, model]) => `${name.split("_")[2].toLowerCase()}: ${model} (from ${env[name] ? "this machine" : "the repository"})`);
 }

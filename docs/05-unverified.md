@@ -1006,5 +1006,10 @@ tests failed before the change and pass after it. `node tools/verify/drive.mjs a
 sandbox: 50 flows passed, with both model names read on screenshots at 1440x900 and 390x844.
 
 Not proved: a real billed run started with the repository's two default models; and what an installed Claude
-program does with a model name it is too old to know. Names are sorted by cost, so a run whose helpers cost
-more than the run itself names the helpers' model first.
+program does with a model name it is too old to know.
+
+After the reviewer's FAIL: the costliest model was named as the run's own, but helpers often cost more. The
+run's own model is now the one of the asked name. Run read-only over the 58 builder records with two models
+in two real projects, compared with each lead session's transcript: before 12 right and 46 wrong, after 58
+right. Not proved: an asked name that matches no billed model (a machine that points `sonnet` at another
+family) still falls back to cost order.

@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { checklistItems, verifierAsk } from "./checklist.mjs";
-import { MODEL_DEFAULTS, modelsOf } from "./models.mjs";
+import { modelEnv, modelsOf } from "./models.mjs";
 import { portEnv, run } from "./proc.mjs";
 
 const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstack");
@@ -250,7 +250,8 @@ async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, m
   args.push(...settingsArgs(config), "--max-budget-usd", String(maxUsd));
   args.push("--add-dir", PSTACK_CACHE, "--output-format", "json");
   const started = Date.now();
-  const outcome = await run(config.claudeBin, args, { cwd: config.repo, timeoutMs, env: { ...MODEL_DEFAULTS, ...portEnv(config) } });
+  const env = portEnv(config);
+  const outcome = await run(config.claudeBin, args, { cwd: config.repo, timeoutMs, env: { ...env, ...modelEnv(env) } });
   return { ...parse(outcome), wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
 }
 

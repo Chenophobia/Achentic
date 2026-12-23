@@ -29,7 +29,7 @@
 `docs/05-unverified.md`.
 
 ## Risks
-- "Helpers" means every model after the costliest. A helper that cost more than its builder would be
-  named first. The ticket asks for cost order.
+- Changed after review: the run's own model is the costliest one of the asked name, not the costliest
+  overall (helpers often cost more: 46 of 58 real builder records). The record stays in cost order.
 - An old record reads the output file by role and attempt; a later retry may have overwritten it.
 - A longer model text may not fit the crew row on a phone; the browser check decides.
