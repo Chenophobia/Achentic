@@ -27,6 +27,8 @@ appendFileSync(
           achenticHome: process.env.ACHENTIC_HOME,
           mcPort: process.env.ACHENTIC_MC_PORT,
           mcHost: process.env.ACHENTIC_MC_HOST,
+          sonnet: process.env.ANTHROPIC_DEFAULT_SONNET_MODEL,
+          opus: process.env.ANTHROPIC_DEFAULT_OPUS_MODEL,
           args,
         },
   )}\n`,
@@ -80,5 +82,6 @@ console.log(
     num_turns: 1,
     duration_ms: 1,
     total_cost_usd: 0,
+    modelUsage: step.modelUsage,
   }),
 );
