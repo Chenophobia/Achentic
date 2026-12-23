@@ -25,6 +25,14 @@ function refExists(repo, ref) {
   }
 }
 
+function shortRev(repo, ref) {
+  try {
+    return git(repo, "rev-parse", "--short", ref);
+  } catch {
+    return undefined;
+  }
+}
+
 function alive(pid) {
   try {
     process.kill(pid, 0);
@@ -58,18 +66,20 @@ function logTail(file) {
   return readFileSync(file, "utf8").trimEnd().split("\n").slice(-TAIL_LINES).join("\n");
 }
 
-export async function previewFor(app, id) {
+export async function previewFor(app, id, ref) {
   const settings = previewSettings(app);
   if (settings === undefined) return { configured: false, file: paths(app).settings };
   const now = read(paths(app).running);
   const running = now !== undefined && alive(now.pid);
   const mine = running && now.ticket === id;
+  const expected = ref ? shortRev(app.repo, ref) : undefined;
   return {
     configured: true,
     url: settings.url,
     showing: running ? now.ticket : undefined,
     startedAt: mine ? now.startedAt : undefined,
     commit: mine ? now.commit : undefined,
+    current: mine && expected !== undefined && now.commit === expected,
     answering: mine ? await answering(settings.port) : false,
     log: mine || now?.ticket === id ? logTail(paths(app).log) : "",
   };

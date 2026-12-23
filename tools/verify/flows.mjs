@@ -1095,6 +1095,28 @@ async function popupGeometry(cdp) {
   })()`);
 }
 
+async function checklistGeometry(cdp) {
+  return cdp.evalExpr(`(() => {
+    const db = document.getElementById('db');
+    const dbr = db.getBoundingClientRect();
+    const table = db.querySelector('table.checklist');
+    if (!table) return null;
+    const rows = table.querySelectorAll('tr').length;
+    const marks = [...table.querySelectorAll('.mark')];
+    const marksWhole = marks.every((mark) => { const r = mark.getBoundingClientRect(); return r.left >= dbr.left - 0.5 && r.right <= dbr.right + 0.5; });
+    const overflowing = [...db.querySelectorAll('*')].filter((el) => el.getBoundingClientRect().right > dbr.right + 1).length;
+    const whys = [...table.querySelectorAll('.why')];
+    const longest = whys.reduce((a, b) => (b.textContent.length > a.textContent.length ? b : a), whys[0]);
+    let longestLines = 0;
+    if (longest) {
+      const range = document.createRange();
+      range.selectNodeContents(longest);
+      longestLines = range.getClientRects().length;
+    }
+    return { rows, marksWhole, overflowing, longestLines, scrollsSideways: db.scrollWidth > db.clientWidth + 1 };
+  })()`);
+}
+
 // layoutSound's 44px/12px/15px/16px minimums are the ones the phone media
 // query in index.html bumps up (its own giant selector list at the end of
 // that query); nothing in the base, non-phone stylesheet has ever met them,
@@ -1218,6 +1240,16 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
       if (tag === "1440x900" && state === "building") {
         const live = await soft(label, () => cdp.evalExpr("(() => { const r = document.getElementById('dlive')?.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom, innerHeight } : null; })()"));
         if (live) expectThat(`${label}: the live list is in view without scrolling`, live.top >= 0 && live.bottom <= live.innerHeight, JSON.stringify(live));
+      }
+      if (state === "finished") {
+        const cl = await soft(label, () => checklistGeometry(cdp));
+        if (cl) {
+          expectThat(`${label}: the review checklist has at least 30 rows`, cl.rows >= 30, `found ${cl.rows}`);
+          expectThat(`${label}: every row's mark lies whole inside the body`, cl.marksWhole, JSON.stringify(cl));
+          expectThat(`${label}: no element inside the scrolling body reaches past its right edge`, cl.overflowing === 0, `found ${cl.overflowing} element(s) past the edge`);
+          expectThat(`${label}: the body's scroll width equals its client width`, !cl.scrollsSideways, JSON.stringify(cl));
+          expectThat(`${label}: the long reason takes more than one line`, cl.longestLines > 1, `found ${cl.longestLines} line(s)`);
+        }
       }
       await soft(label, () => screenshot(`${tag}-${state}`));
       const found = await soft(label, () => layoutSound(cdp, label));
@@ -1423,21 +1455,25 @@ async function needsYouOpen({ cdp, mutateHome, setRun, screenshot }) {
   }, "achentic-tools");
   await setRun({ lock: 0, appendLog: `${new Date().toISOString()} run: 1 blocked, the run stopped on its own`, appName: "achentic-tools" });
 
-  await waitFor(() => cdp.evalExpr("Number(document.getElementById('nyc').textContent) >= 4"), {
-    timeoutMs: 15000,
-    label: "all four needs (two blocked tickets, a stopped run, a new error) rendering",
-  });
   await clickWhenPresent(cdp, "#bneeds", "the Needs you button");
   await waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 6000, label: "the needs panel opening" });
+  // The fixture already starts with needs of its own, so a count is true
+  // before this flow's mutation ever lands; wait for the second project's
+  // own blocked ticket to actually join the list instead.
+  await waitFor(() => cdp.evalExpr('!!document.querySelector(\'#nyl .ny[data-key="achentic-tools/AT-2"]\')'), {
+    timeoutMs: 15000,
+    label: "the second project's blocked ticket (achentic-tools/AT-2) joining the list after the home changes",
+  });
   await screenshot("four-items");
 
-  // A ticket's item opens the pop-up with that ticket's id.
-  await clickWhenPresent(cdp, '#nyl .ny[data-key="learn-japanese/LJA-5"]', "LJA-5's Needs-you item");
-  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "LJA-5's item opening the pop-up" });
+  // A ticket's item opens the pop-up with that ticket's id, checked on the
+  // second project's own blocked ticket this flow just added.
+  await clickWhenPresent(cdp, '#nyl .ny[data-key="achentic-tools/AT-2"]', "AT-2's Needs-you item");
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "AT-2's item opening the pop-up" });
   const opened = await cdp.evalExpr("S.sel");
-  expect("a ticket's Needs-you item opens that ticket", "learn-japanese/LJA-5", opened);
+  expect("a ticket's Needs-you item opens that ticket", "achentic-tools/AT-2", opened);
   await clickWhenPresent(cdp, "#dx", "the close button");
-  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open === false"), { timeoutMs: 6000, label: "closing LJA-5 before the next check" });
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open === false"), { timeoutMs: 6000, label: "closing AT-2 before the next check" });
 
   // The stopped run and the error open Overview, and no ticket is shown,
   // also when another ticket was open before (just exercised above).

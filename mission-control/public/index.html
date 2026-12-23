@@ -38,7 +38,7 @@ a{color:var(--gold2)}
 .cell .w.zero{color:var(--dim);font-weight:400}
 .cell .nm{font-size:11px;font-weight:500;color:var(--mute);margin-top:3px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 #acts{flex:none;display:flex;align-items:center;gap:8px;padding-left:16px}
-.btn{height:30px;padding:0 13px;border:1px solid var(--line2);border-radius:6px;font-size:13px;font-weight:600;color:var(--txt);white-space:nowrap}
+.btn{height:30px;padding:0 13px;border:1px solid var(--line2);border-radius:6px;font-size:13px;font-weight:600;color:var(--txt);white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box}
 .btn:hover{background:rgba(255,226,160,.07)}
 .btn.gold,.btn.on{background:var(--gold);color:#1a1205;border-color:var(--gold)}
 .btn.gold:hover,.btn.on:hover{background:var(--gold2)}
@@ -175,7 +175,7 @@ a{color:var(--gold2)}
 .verdict.blocked{border-color:var(--red)}
 .dacts{display:flex;gap:6px;margin-top:12px}
 .dacts:empty{display:none;margin:0}
-.dacts .btn{flex:1 1 auto;padding:0 6px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dacts .btn{flex:0 0 auto;max-width:280px}
 #dagainnote{width:100%;margin-top:10px;min-height:52px;resize:vertical;background:#0c0b09;border:1px solid #4a4132;border-radius:6px;color:var(--txt);font:inherit;padding:8px 10px}
 #dagainnote::placeholder{color:#6f6757}
 #dchosen:not(:empty){margin-top:10px;font-size:13px;color:var(--gold2);background:var(--panel2);border-radius:6px;padding:8px 10px;overflow-wrap:anywhere}
@@ -211,13 +211,13 @@ a{color:var(--gold2)}
 .kv{font-size:11px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin:4px 0}
 .tag{font:11px ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:#1b1610;border:1px solid #332c21;border-radius:4px;padding:1px 6px;color:#e3dac8;overflow-wrap:anywhere}
 .tag.no{border-color:var(--red);color:#ffb3a8}
-.checks{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}
-.checks td{padding:4px 0;vertical-align:top;border-top:1px solid var(--line);overflow-wrap:anywhere}
-.checks .why{color:var(--mute);font-size:11px}
-.checks .mark{white-space:nowrap;font-weight:600;text-align:right;padding-left:10px}
-.checks .pass .mark{color:#54e38e}
-.checks .fail .mark{color:var(--red)}
-.checks .na .mark,.checks .missing .mark{color:var(--mute)}
+.checklist{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}
+.checklist td{padding:4px 0;vertical-align:top;border-top:1px solid var(--line);overflow-wrap:anywhere;white-space:normal}
+.checklist .why{color:var(--mute);font-size:11px}
+.checklist .mark{white-space:nowrap;font-weight:600;text-align:right;padding-left:10px}
+.checklist .pass .mark{color:#54e38e}
+.checklist .fail .mark{color:var(--red)}
+.checklist .na .mark,.checklist .missing .mark{color:var(--mute)}
 details{margin-top:6px}
 summary{cursor:pointer;color:var(--gold2);font-size:11px}
 pre{font:11px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#0c0b09;border:1px solid #2a241b;border-radius:6px;padding:8px 10px;margin-top:5px;max-height:320px;overflow:auto;color:#d8d0c0}
@@ -402,10 +402,12 @@ html,body{overflow:auto;height:auto}
 .morebars{min-height:44px;display:flex;align-items:center;margin-top:6px}
 #empty{position:fixed}
 #detail{position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;border-radius:0}
+#dh{padding-bottom:0;border-bottom:0}
 #dpin{position:sticky;top:0;margin:-20px -20px 0;padding:calc(20px + env(safe-area-inset-top)) 20px 10px;background:var(--panel);z-index:2;border-bottom:1px solid var(--line)}
-#db{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
+#db{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+#db:has(.dacts .btn){padding-bottom:calc(64px + env(safe-area-inset-bottom))}
 .dacts:has(.btn){position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line2);padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:3;margin:0}
-.dacts .btn{height:44px;font-size:14px}
+.dacts .btn{height:44px;font-size:14px;flex:1 1 auto;max-width:none}
 #status{display:none}
 #ovstatus{display:flex}
 #books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));bottom:calc(var(--pbarh) + env(safe-area-inset-bottom));z-index:16;overflow:auto;padding-bottom:16px}
@@ -437,7 +439,7 @@ ol.steps time,ol.tline time,pre{font-size:12px}
 #dh h2,#dh .meta{margin-right:58px}
 .cell{min-height:44px}
 #l-token,#dagainnote{font-size:16px}
-.lab,.sub,.mono,#tip .tr,#dh .meta,.crewl span,.ph h4 small,.kv,.checks .why,summary,.agent .who,.agent ul,.chip,#total span,.cell .nm,.tab .num.need,.ny .k,.ny .r,.ny .pend,.vl,#dsaid,.dfig,.tl .pj,.tl .tm,.crew i,.tg,#status .in,#brand b,.feed .e,#legendp p,.modal label,.modal .bad,.morebars,.tl.bar b,.tag,.ny .b code,.ovnums,.pb .num,#dprev:not(:empty){font-size:12px}
+.lab,.sub,.mono,#tip .tr,#dh .meta,.crewl span,.ph h4 small,.kv,.checklist .why,summary,.agent .who,.agent ul,.chip,#total span,.cell .nm,.tab .num.need,.ny .k,.ny .r,.ny .pend,.vl,#dsaid,.dfig,.tl .pj,.tl .tm,.crew i,.tg,#status .in,#brand b,.feed .e,#legendp p,.modal label,.modal .bad,.morebars,.tl.bar b,.tag,.ny .b code,.ovnums,.pb .num,#dprev:not(:empty){font-size:12px}
 .ph p .tag,.verdict .tag{font-size:inherit}
 #pbar{display:flex}
 }
@@ -1046,7 +1048,7 @@ function longBlock(key, name, text) {
 function checks(list) {
   if (!list) return '';
   const mark = { pass: '✓ pass', fail: '✗ fail', na: '– n.a.', missing: '? not reported' };
-  return `<div class="kv">Review checklist${list.verdict ? ` <span class="tag">${esc(list.verdict)}</span>` : ''}</div><table class="checks">${list.rows.map((row) => `<tr class="${esc(row.state)}"><td>${esc(row.label)}<div class="why">${esc(row.reason)}</div></td><td class="mark">${mark[row.state] ?? esc(row.state)}</td></tr>`).join('')}</table><div class="kv">${esc(list.spent)}</div>`;
+  return `<div class="kv">Review checklist${list.verdict ? ` <span class="tag">${esc(list.verdict)}</span>` : ''}</div><table class="checklist">${list.rows.map((row) => `<tr class="${esc(row.state)}"><td>${esc(row.label)}<div class="why">${esc(row.reason)}</div></td><td class="mark">${mark[row.state] ?? esc(row.state)}</td></tr>`).join('')}</table><div class="kv">${esc(list.spent)}</div>`;
 }
 function runName(run) {
   if (run.role === 'researcher') return `${String(run.lens ?? '').replace(/-/g, ' ').replace(/^./, (letter) => letter.toUpperCase())} researcher`;
@@ -1609,9 +1611,9 @@ function previewWait(param) {
       if (done) return;
       const pv = data.preview;
       if (!pv) { stop(); render(`Preview of ${id}`, 'This ticket has no preview.', ''); return; }
-      if (pv.showing === id && pv.answering) { stop(); location.replace(pv.url); return; }
+      if (pv.showing === id && pv.current && pv.answering) { stop(); location.replace(pv.url); return; }
       if (!posted) {
-        if (pv.showing !== id) {
+        if (pv.showing !== id || !pv.current) {
           try { await call(api(app, `tickets/${encodeURIComponent(id)}/preview`), {}); }
           catch (error) { stop(); render(`Preview of ${id}`, `The preview did not start: ${error.message}`, ''); return; }
         }
