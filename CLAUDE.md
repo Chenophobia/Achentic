@@ -51,6 +51,8 @@ Fewer, bigger tickets, grouped by result. The owner set this rule on 2026-12-21,
 - `Depends on:` only when a ticket really needs the other one's result. Two tickets nobody has started that have the same result and depend on each other are one ticket.
 - Split one goal only when it is too big to build and check in one go, and say so in the ticket.
 - Before filing, read what is waiting, apply the test, and tell the owner the number the work went into.
+- Every ticket carries a `Version:` line, `major`, `minor` or `fix`, chosen when the ticket is written. It sizes the version number the merge gives the app and the "New version" alert the owner gets. A ticket without the line counts as `fix`, which is wrong for anything the owner would call new. What the three words mean is in [orchestrator/README.md](orchestrator/README.md), "Ticket names and files". The owner asked for version numbers on 2026-12-21.
+- A ticket that changes a screen carries a `Preview:` line with the path that screen is seen at, such as `/talk` or `/#/overview`. The Preview button on the finished ticket in mission control opens the preview there; without the line it opens the home page. The owner asked on 2026-12-21 that Preview on a finished ticket leads to the final screen.
 
 ## Working on this repository itself
 
