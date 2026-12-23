@@ -52,6 +52,15 @@ test("the repository holds the eleven helpers, and only the Scout uses the open 
   assert.match(readFileSync(join(HELPERS_DIR, "environments/web.yaml"), "utf8"), /type: unrestricted/);
 });
 
+test("a file that is not valid YAML is refused by name instead of being sent", async () => {
+  const world = helperWorld();
+  const agents = join(ownHelpers(world), "agents");
+  put(join(agents, "x-colon.md"), helperFile({ description: "description: Finds leftovers: old ones.\n" }));
+  put(join(agents, "x-quoted.md"), helperFile({ description: 'description: "Finds leftovers: old ones."\n' }));
+  assert.match(await main(["list"], world.config), /x-quoted: Finds leftovers: old ones\.[\s\S]*x-colon\.md is refused: its description needs quotes/);
+  assert.equal(await main(["sync"], world.config), "12 helpers are up to date.");
+});
+
 test("a twelfth file is listed, created on the next sync and can be asked", async () => {
   const world = helperWorld();
   put(join(ownHelpers(world), "agents/twelfth.md"), helperFile());

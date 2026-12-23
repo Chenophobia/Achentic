@@ -130,6 +130,9 @@ test("an address, a home path and a name stay out however a program prints them"
     ["kimorg", "\x27kimorg/ledger-private\x27 not found"],
     ["ledger-private", "\x27kimorg/ledger-private\x27 not found"],
     ["gonetoken99", "token GONEtoken99 of a project whose checkout is gone"],
+    ["tail1a2b3", "no such tailnet tail1a2b3"],
+    ["kim", `cd ~kim/work/shop`],
+    ["192.168.1.20", "next=http%253A%252F%252F192.168.1.20%253A4400"],
   ];
   const { world } = blockedWorld(lines.map(([, line], index) => `${index} ${line}`).join("\n"), {
     settings: {
@@ -167,6 +170,9 @@ const SAMPLES = {
     ACHENTIC_PLAIN: "BAREvalue-9f8e7d",
     ACHENTIC_PING_COMMAND: "curl -fsS --url=https://ping.shop.example/ping/CMDtoken77 --retry 3",
     ACHENTIC_NO_SCHEME: "push.shop.example/api/push/NOschemeTOK1",
+    ACHENTIC_MC_RUN_COMMAND: "ssh build.shop.example './go --token Rt5yUi8oPq2w'",
+    ACHENTIC_CURL: "curl -H 'Authorization: Bearer Be4rErT0k3nXyz' --password correcthorsebattery",
+    ACHENTIC_GITHUB_REPO: "orlaq-team/ledger-private",
   },
   "monitoring.json": {
     uptime: { url: "https://status.shop.example", statusPage: "acme-status" },
@@ -193,7 +199,7 @@ function piecesOf(value) {
     const parts = [url.username, url.password, url.host, url.hostname, url.pathname, ...url.pathname.split("/"), ...url.searchParams.values()];
     return [entry, ...parts.flatMap((part) => [part, decodeURIComponent(part)])];
   });
-  return pieces.filter((piece) => piece.length >= 6 && !/^\d+$/.test(piece));
+  return [...pieces, ...value.split(/[\s"\x27=:,\/&?]+/)].filter((piece) => piece.length >= 6 && !/^\d+$/.test(piece));
 }
 
 function shapesOf(value) {
@@ -231,6 +237,9 @@ function readable(line) {
 }
 
 const REPORTED = [
+  "go: bad token Rt5yUi8oPq2w",
+  "401 for Bearer Be4rErT0k3nXyz",
+  "ledger-private",
   "GET /api/push/Kq7PUSHtoken9x?status=up 404",
   "http://localhost:3001/api/push/Kq7PUSHtoken9x?status=up",
   "push token Kq7PUSHtoken9x not found",
