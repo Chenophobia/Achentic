@@ -31,6 +31,7 @@ Pictures in `.verify-evidence/`: before `merging-*-card.png`, `-panel.png`; afte
 - A merged ticket's file came back on another branch: updates ran before later merges were settled, and I had dropped the log sweep. Fixed both.
 - A review agent found six faults (stale base before a first pull request, a decision landing mid-update, a crash leaving an unchecked merge, a fake ticket in mission control, lost wrapped changelog lines, a repeating log line). Each is fixed with a test that fails without the fix; so are two I found myself.
 - Sent back for a conflict with master (ACH-49 taken out, ACH-54 sent back): master's text of `docs/05-unverified.md` and `ACH-54.md` kept, my section re-added. After the merge: 609 of 609 tests, gates exit 0, 53 of 53 flows.
+- Sent back again when ACH-54 (logo, #77) reached master: only `docs/05-unverified.md` conflicted, both sections kept. After it: 619 of 619 tests, gates exit 0, 54 of 54 flows (`check-result-1.txt`); the stuck pictures show the new logo and the stuck text together. No code was edited by hand. The verdict's findings 1 to 3 are still open.
 
 ## Not verified
 - Nothing on real GitHub: late `mergeable`, auto-merge surviving the run's push (it is not asked for again), an empty check list. A stale CONFLICTING after a push could log one extra begin and end.

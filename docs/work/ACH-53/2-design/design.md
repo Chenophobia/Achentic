@@ -20,7 +20,7 @@
 ## Removed or simplified
 - `bringUpToDate`'s switching of the main checkout (and the race with landing) goes; a throwaway worktree replaces it.
 - A conflict update no longer goes through `openPr` again (title, body, auto-merge request); it redoes the log sweep and pushes.
-- Three copies of the ancestor test and two of the checkout setup line become one each; `decisions.mjs` reuses `ship.mjs`'s `hasBranch`.
+- Two copies of the ancestor test become one helper (an older one stays in `pipeline.mjs`); `decisions.mjs` reuses `ship.mjs`'s `hasBranch`.
 
 ## Files
 `orchestrator/lib/{ship,closing,pipeline,decisions,check,proc}.mjs`, `orchestrator.mjs`, `mission-control/lib/data.mjs`, `public/index.html`, tests, `tools/verify/flows.mjs`, README, SETUP, `docs/05-unverified.md`.
