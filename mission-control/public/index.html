@@ -405,7 +405,7 @@ html,body{overflow:auto;height:auto}
 #dh{padding-bottom:0;border-bottom:0}
 #dpin{position:sticky;top:0;margin:-20px -20px 0;padding:calc(20px + env(safe-area-inset-top)) 20px 10px;background:var(--panel);z-index:2;border-bottom:1px solid var(--line)}
 #db{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
-#db:has(.dacts .btn){padding-bottom:calc(65px + env(safe-area-inset-bottom))}
+#detail:has(.dacts .btn) #db{padding-bottom:calc(65px + env(safe-area-inset-bottom))}
 .dacts:has(.btn){position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line2);padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:3;margin:0}
 .dacts .btn{height:44px;font-size:14px;flex:1 1 auto;max-width:none}
 #status{display:none}

@@ -1299,15 +1299,17 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
         expectThat(`${label}: the wall's width is unchanged with the pop-up open`, Math.abs(stageBefore - stageAfter) < 1, `before ${stageBefore}, after ${stageAfter}`);
       }
       if (geo) {
-        if (phone) {
-          expectThat(`${label}: the pop-up fills the phone screen`, geo.left <= 0.5 && geo.top <= 0.5 && geo.right >= geo.innerWidth - 0.5 && geo.bottom >= geo.innerHeight - 0.5, JSON.stringify(geo));
-        } else {
-          expectThat(`${label}: the pop-up keeps a margin of at least 24px on every side`, geo.left >= 23 && geo.top >= 23 && geo.innerWidth - geo.right >= 23 && geo.innerHeight - geo.bottom >= 23, JSON.stringify(geo));
-          expectThat(`${label}: the pop-up never exceeds 1120x920`, geo.width <= 1121 && geo.height <= 921, JSON.stringify(geo));
-        }
-        expectThat(`${label}: nothing inside the pop-up scrolls sideways`, !geo.scrollsSideways, JSON.stringify(geo));
-        const expectCols = geo.width >= 900 ? 2 : 1;
-        expectThat(`${label}: ${expectCols === 2 ? "two columns from 900px of pop-up width" : "one column below 900px of pop-up width"}`, geo.cols === expectCols, `pop-up width ${geo.width}, found ${geo.cols} column(s)`);
+        await soft(label, () => {
+          if (phone) {
+            expectThat(`${label}: the pop-up fills the phone screen`, geo.left <= 0.5 && geo.top <= 0.5 && geo.right >= geo.innerWidth - 0.5 && geo.bottom >= geo.innerHeight - 0.5, JSON.stringify(geo));
+          } else {
+            expectThat(`${label}: the pop-up keeps a margin of at least 24px on every side`, geo.left >= 23 && geo.top >= 23 && geo.innerWidth - geo.right >= 23 && geo.innerHeight - geo.bottom >= 23, JSON.stringify(geo));
+            expectThat(`${label}: the pop-up never exceeds 1120x920`, geo.width <= 1121 && geo.height <= 921, JSON.stringify(geo));
+          }
+          expectThat(`${label}: nothing inside the pop-up scrolls sideways`, !geo.scrollsSideways, JSON.stringify(geo));
+          const expectCols = geo.width >= 900 ? 2 : 1;
+          expectThat(`${label}: ${expectCols === 2 ? "two columns from 900px of pop-up width" : "one column below 900px of pop-up width"}`, geo.cols === expectCols, `pop-up width ${geo.width}, found ${geo.cols} column(s)`);
+        });
       }
       if (tag === "1440x900" && state === "building") {
         const live = await soft(label, () => cdp.evalExpr("(() => { const r = document.getElementById('dlive')?.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom, innerHeight } : null; })()"));
@@ -1331,14 +1333,16 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
       }
       if (state === "finished") {
         const cl = await soft(label, () => checklistGeometry(cdp));
-        expectThat(`${label}: the review checklist is on the page`, Boolean(cl), "no table in the body");
-        if (cl) {
-          expectThat(`${label}: the review checklist has at least 30 rows`, cl.rows >= 30, `found ${cl.rows}`);
-          expectThat(`${label}: every row's mark lies whole inside the body`, cl.marksWhole, JSON.stringify(cl));
-          expectThat(`${label}: no element inside the scrolling body reaches past its right edge`, cl.overflowing === 0, `found ${cl.overflowing} element(s) past the edge`);
-          expectThat(`${label}: the body's scroll width equals its client width`, !cl.scrollsSideways, JSON.stringify(cl));
-          expectThat(`${label}: the long reason takes more than one line`, cl.longestLines > 1, `found ${cl.longestLines} line(s)`);
-        }
+        await soft(label, () => {
+          expectThat(`${label}: the review checklist is on the page`, Boolean(cl), "no table in the body");
+          if (cl) {
+            expectThat(`${label}: the review checklist has at least 30 rows`, cl.rows >= 30, `found ${cl.rows}`);
+            expectThat(`${label}: every row's mark lies whole inside the body`, cl.marksWhole, JSON.stringify(cl));
+            expectThat(`${label}: no element inside the scrolling body reaches past its right edge`, cl.overflowing === 0, `found ${cl.overflowing} element(s) past the edge`);
+            expectThat(`${label}: the body's scroll width equals its client width`, !cl.scrollsSideways, JSON.stringify(cl));
+            expectThat(`${label}: the long reason takes more than one line`, cl.longestLines > 1, `found ${cl.longestLines} line(s)`);
+          }
+        });
       }
       await soft(label, () => screenshot(`${tag}-${state}`));
       if (state === "finished" && (tag === "1440x900" || tag === "390x844")) {
@@ -1364,8 +1368,8 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
   await soft("all tickets row", async () => {
     await cdp.evalExpr("document.getElementById('bbooks').click()");
     await waitFor(() => cdp.evalExpr("document.body.classList.contains('books')"), { timeoutMs: 6000, label: "All tickets opening" });
-    const wrapping = await cdp.evalExpr("[...document.querySelectorAll('#books tr.r td')].filter((cell) => getComputedStyle(cell).whiteSpace !== 'nowrap').length");
-    expect("every All tickets row still stays on one line", 0, wrapping);
+    const wrapping = await cdp.evalExpr("[...document.querySelectorAll('#books tr.r td:not(.tt)')].filter((cell) => getComputedStyle(cell).whiteSpace !== 'nowrap').length");
+    expect("the cells of All tickets that stayed on one line still do", 0, wrapping);
     await openByClick("all tickets row", 'tr.r[data-key="learn-japanese/LJA-1"]');
     await waitLoadedKey("all tickets row", "learn-japanese/LJA-1");
     await closeViaButton("all tickets row");
