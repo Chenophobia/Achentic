@@ -41,11 +41,21 @@ const PRIVATE = {
   "a service from a project's settings": "https://status.shop.example",
   "that service without its scheme": "status.shop.example",
   "a token from a project's settings": "tok_77",
+  "a router's name": "fritz.box",
+  "another router's name": "speedport.ip",
+  "that machine's bare name": "Study-iMac",
+  "a name listed as private": "kitchenmac",
+  "a short name listed as private": "nas",
+  "a short secret setting": "a1b2",
+  "a secret setting of digits": "4711",
+  "a home folder, percent-encoded": ["", "Users", "somebody", "work"].join("%2F"),
+  "an e-mail address, percent-encoded": "some.body%40mail.example.org",
+  "a home network address in a percent-encoded link": "http%3A%2F%2F192.168.178.22%3A4400",
 };
 
 function blockedWorld(finding, extra = {}) {
   const world = helperWorld();
-  put(join(world.home, "env"), `# settings\nACHENTIC_MC_TOKEN="open sesame, please"\nexport OTHER=word#with-a-hash # why\nACHENTIC_PARALLEL=2\n`);
+  put(join(world.home, "env"), `# settings\nACHENTIC_MC_TOKEN="open sesame, please"\nexport OTHER=word#with-a-hash # why\nACHENTIC_PARALLEL=2\nACHENTIC_PRIVATE_NAMES="kitchenmac, nas"\nACHENTIC_SHORT_TOKEN=a1b2\nACHENTIC_PASSWORD=4711\n`);
   const app = addApp(world, "notes", {
     origin: `${PUBLIC}.git`,
     files: { "tickets/ready/N-1.md": "# Bigger buttons\n\nThumbs are wide.\n", "tickets/ready/N-2.md": "# Later\n\nDepends on: N-1\n" },
@@ -71,6 +81,7 @@ test("nothing private in a ticket's finding gets into what is sent", async () =>
   for (const part of ["somebody", "tail12ab", HOOK_TOKEN, "sesame", "with-a-hash"]) assert.ok(!sent.includes(part), part);
   assert.ok(sent.includes(`See ${PUBLIC}/issues/4 and react@18.2.0`), "a public repository's address stays");
   assert.ok(sent.includes("failed in src/button.mjs:12"), "a path inside a project's checkout stays readable");
+  assert.ok(sent.includes("2. a home folder on Linux"), "a short setting that is no secret does not blank every 2");
 });
 
 test("the message holds the shared text, who asks, and the facts in order", async () => {

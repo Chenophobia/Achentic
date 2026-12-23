@@ -112,6 +112,7 @@ test("a question that cannot be asked is refused with the reason", async () => {
   assert.deepEqual(await refused("nobody", { question: "Hi?" }), [404, "No such helper."]);
   assert.equal((await get("/api/helpers/nobody")).status, 404);
   assert.deepEqual(await refused("teacher", { question: " " }), [400, "Ask a question."]);
+  assert.deepEqual(await refused("teacher", null), [400, "Ask a question."]);
   assert.deepEqual(await refused("teacher", { question: "Hi?", ticket: "shop:S-99" }), [400, "No such ticket. Name it as <app>:<id>."]);
   const spend = join(world.home, "helpers/spend.json");
   put(spend, JSON.stringify({ [new Date().toLocaleDateString("sv-SE")]: 295 }));

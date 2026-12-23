@@ -170,12 +170,17 @@ test("the budget of a run is the smaller of a dollar and what is left of the day
 
 test("the daily limit is three dollars unless the setting names another, and nothing at all is a limit too", () => {
   const before = process.env.ACHENTIC_HELPERS_DAILY_USD;
+  const { home } = helperWorld();
   const cents = (value) => {
     process.env.ACHENTIC_HELPERS_DAILY_USD = value;
-    return helpersConfig().dailyCents;
+    return helpersConfig({ home }).dailyCents;
   };
   try {
     assert.deepEqual(["", "1.5", "0", "lots"].map(cents), [300, 150, 0, 300]);
+    put(join(home, "env"), "ACHENTIC_HELPERS_DAILY_USD=0 # off\n");
+    assert.deepEqual(["", "1.5"].map(cents), [0, 150], "the machine's settings file counts when the terminal names nothing");
+    delete process.env.ACHENTIC_HELPERS_DAILY_USD;
+    assert.equal(helpersConfig({ home }).dailyCents, 0);
   } finally {
     if (before === undefined) delete process.env.ACHENTIC_HELPERS_DAILY_USD;
     else process.env.ACHENTIC_HELPERS_DAILY_USD = before;

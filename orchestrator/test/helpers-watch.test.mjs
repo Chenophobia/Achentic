@@ -86,7 +86,21 @@ for (const [kind, seen, extra] of [
   });
 }
 
-test("an event wakes the helpers that speak on it, one that fails does not stop the others, and a ticket that is gone wakes nobody", async () => {
+test("a project added later wakes nobody for the tickets it brings, only for those filed afterwards", async () => {
+  const world = helperWorld();
+  addApp(world, "notes");
+  const pass = watcher(world);
+  await pass(0);
+  const old = Object.fromEntries(["O-1", "O-2", "O-3"].map((id) => [`tickets/ready/${id}.md`, `# Ticket ${id}\n`]));
+  const later = addApp(world, "later", { files: old });
+  const empty = addApp(world, "empty");
+  assert.deepEqual([await pass(1), await pass(2)], [[], []]);
+  put(join(later.repo, "tickets/ready/O-4.md"), "# New\n");
+  put(join(empty.repo, "tickets/ready/E-1.md"), "# First\n");
+  assert.deepEqual(await pass(3), [{ woke: "filed", app: "empty", id: "E-1" }, { woke: "filed", app: "later", id: "O-4" }]);
+});
+
+test("an event wakes the helpers that speak on it,one that fails does not stop the others, and a ticket that is gone wakes nobody", async () => {
   const world = helperWorld();
   addApp(world, "notes", { files: { "tickets/ready/N-1.md": "# Stuck thing\n\nUnder test.\n" }, state: { "N-1": { status: "blocked", reason: "the button is missing" } } });
   world.setPlan({ fail: "create" });
