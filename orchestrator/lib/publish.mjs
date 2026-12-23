@@ -1,9 +1,8 @@
 import { queue } from "./pipeline.mjs";
-import { defaultBranchOf, gh, levelBase, quietGit as quiet } from "./gh.mjs";
+import { VERDICT_FILE, defaultBranchOf, gh, levelBase, quietGit as quiet } from "./gh.mjs";
 import { git, tail } from "./proc.mjs";
 import { ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
-const VERDICT_FILE = /^docs\/work\/([^/]+)\/4-test\/verdict\.md$/;
 const START = "<!-- achentic:tickets -->";
 const END = "<!-- /achentic:tickets -->";
 

@@ -215,3 +215,49 @@ test("with All chosen, every waiting project's phrase shows; with one chosen, on
   assert.doesNotMatch(html, /Alpha/);
   assert.match(html, /Paused until/);
 });
+
+test("a tile reads a limit-expired ticket as waiting for a free place, not Paused, at a wide and a narrow chamber", () => {
+  const { sandbox, G } = loadPage();
+  const t = { status: "queued", waitsFor: [] };
+  assert.equal(sandbox.metaOf(t), "Waiting for a free place");
+  G.narrow = true;
+  assert.equal(sandbox.metaOf(t), "Waiting for a free place");
+});
+
+test("a tile reads a ticket sent back as continuing its earlier work, not plain Queued", () => {
+  const { sandbox } = loadPage();
+  const t = { status: "queued", waitsFor: [], reason: "Sent back to the builder on the same branch" };
+  assert.equal(sandbox.metaOf(t), "Continues its earlier work");
+});
+
+test("a tile and the open ticket show both the held-until and the tries-again time for a ticket a far-off reset still holds, at a wide and a narrow chamber", () => {
+  const { sandbox, S, G } = loadPage();
+  const t = { id: "A-1", app: "demo", title: "Thing", status: "paused", phase: 2, phases: {}, resumesAt: "2026-01-01T01:31:00.000Z", heldUntil: "2026-01-02T06:41:00.000Z", reason: "Weekly limit reached", needsDecision: false };
+  const wide = sandbox.metaOf(t);
+  assert.match(wide, /Held until/);
+  assert.match(wide, /tries again/);
+  G.narrow = true;
+  const narrow = sandbox.metaOf(t);
+  assert.equal(narrow, wide, "the same words show at a narrow chamber width");
+
+  const nodes = {};
+  sandbox.document.querySelector = (selector) => (nodes[selector] ??= sandbox.document.createElement());
+  S.sel = "demo/A-1";
+  S.detail = { key: S.sel, ticket: t, app: "demo" };
+  sandbox.renderDetail();
+  assert.match(nodes["#dverd"].innerHTML, /held until/i);
+  assert.match(nodes["#dverd"].innerHTML, /tries again/);
+});
+
+test("the open ticket of a limit-expired, queued ticket reads Queued with waiting for a free place, not Paused", () => {
+  const { sandbox, S } = loadPage();
+  const nodes = {};
+  sandbox.document.querySelector = (selector) => (nodes[selector] ??= sandbox.document.createElement());
+  const t = { id: "A-1", app: "demo", title: "Thing", status: "queued", phase: 1, phases: {}, waitsFor: [], needsDecision: false };
+  S.sel = "demo/A-1";
+  S.detail = { key: S.sel, ticket: t, app: "demo" };
+  sandbox.renderDetail();
+  assert.match(nodes["#dhead"].innerHTML, /Queued/);
+  assert.match(nodes["#dverd"].innerHTML, /Waiting for a free place/);
+  assert.doesNotMatch(nodes["#dverd"].innerHTML, /Paused/);
+});

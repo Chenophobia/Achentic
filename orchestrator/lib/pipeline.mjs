@@ -1,8 +1,8 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { build, judge } from "./agents.mjs";
+import { NO_COMMIT_MESSAGE, build, judge } from "./agents.mjs";
 import { arena } from "./arena.mjs";
-import { checkLine } from "./check.mjs";
+import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { applyDecisions, autoMerges, shipOrMerge } from "./decisions.mjs";
 import { document, documented } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
@@ -42,6 +42,10 @@ function scriptsAt(repo, ref) {
   }
 }
 
+function hasCommit(config) {
+  return git(config.repo, "rev-list", "--count", `${config.base}..HEAD`) !== "0";
+}
+
 function inspect(config, job) {
   const { repo, base } = config;
   const touched = git(repo, "diff", "--name-only", `${base}...HEAD`).split("\n").filter(Boolean);
@@ -49,9 +53,6 @@ function inspect(config, job) {
   if (guarded.length > 0) return block(`Change touches protected files: ${guarded.join(", ")}`);
   if (scriptsAt(repo, base) !== scriptsAt(repo, "HEAD")) {
     return block("Change edits package.json scripts, which the gates run through");
-  }
-  if (git(repo, "rev-list", "--count", `${base}..HEAD`) === "0") {
-    return retry("There is no commit on the branch. Commit the work.");
   }
   const missing = [job.design, job.report].filter((path) => !existsSync(join(repo, path)));
   if (missing.length > 0) return retry(`These notes are missing; write and commit them: ${missing.join(", ")}`);
@@ -87,7 +88,7 @@ async function check(config, state, job) {
   writeFileSync(join(config.repo, ".verify-evidence/orchestrator-check.txt"), `$ ${line}\n${output}\nexit ${outcome.code}\n`);
   if (outcome.code === 0 && !outcome.timedOut) return ok();
   const reason = outcome.timedOut ? "timed out" : `exited ${outcome.code}`;
-  return retry(`Check (${line}) ${reason}:\n${finding(output)}`);
+  return retry(`${CHECK_FAILURE_LABEL} (${line}) ${reason}:\n${finding(output)}`);
 }
 
 const REQUEST_WORD = /^[A-Za-z0-9-]+$/;
@@ -225,23 +226,40 @@ async function runChecks(config, state, tag, checks) {
   return step;
 }
 
-async function attemptOnce(config, state, job, attempt, feedback, session) {
-  const tag = `${job.label}: attempt ${attempt}`;
-  await notify(config, state, `${tag} · building`);
+async function runBuild(config, state, job, tag, request) {
   const line = checkLine(config);
   const controller = new AbortController();
   if (line !== undefined) clearRequests(config.repo);
   const watching = line !== undefined ? watchRequests(config, state, job, tag, line, controller.signal) : undefined;
-  let result;
   try {
-    result = await build(config, { ...job, feedback, session });
+    return await build(config, { ...job, ...request });
   } finally {
     controller.abort();
     if (watching !== undefined) await watching;
   }
+}
+
+async function attemptOnce(config, state, job, attempt, feedback, session) {
+  const tag = `${job.label}: attempt ${attempt}`;
+  await notify(config, state, `${tag} · building`);
+  let result = await runBuild(config, state, job, tag, { feedback, session });
   record(state, job.id, "builder", attempt, config.builderModel, { ...result, cwd: config.tree });
   if (!result.ok && LIMIT.test(result.error)) return { step: pause(`The builder stopped at the account's limit: ${result.error}`), session };
   if (!result.ok) return { step: block(`Builder run failed: ${result.error}`), session };
+  session = result.session ?? session;
+  if (!hasCommit(config)) {
+    await notify(config, state, `${tag} · ended without a commit, continued once`);
+    result = await runBuild(config, state, job, tag, { session, continuing: true });
+    record(state, job.id, "builder-continued", attempt, config.builderModel, { ...result, cwd: config.tree });
+    if (!result.ok && LIMIT.test(result.error)) return { step: pause(`The builder stopped at the account's limit: ${result.error}`), session };
+    if (!result.ok) return { step: block(`Builder run failed: ${result.error}`), session };
+    session = result.session ?? session;
+    if (!hasCommit(config)) {
+      await notify(config, state, `${tag} · no commit after being continued, sent back`);
+      return { step: retry(NO_COMMIT_MESSAGE), session };
+    }
+  }
+  const line = checkLine(config);
   const checks = [
     ["branch checks", () => inspect(config, job)],
     ["gates", () => command(config, state, job, "Gates", config.gates)],
@@ -250,7 +268,7 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
     ["verifier", () => verdict(config, state, job, attempt)],
   ];
   const step = await runChecks(config, state, tag, checks);
-  return { step, session: result.session ?? session };
+  return { step, session };
 }
 
 async function reverify(config, state, job, attempt, headAtPause) {

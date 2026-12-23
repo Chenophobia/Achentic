@@ -1267,7 +1267,8 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
   });
   await ensureClosed("escape close cleanup");
   await soft("backdrop close and focus return", async () => {
-    await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-7"]\').focus(); document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-7"]\').click()');
+    await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-7"]\').focus()');
+    await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-7"]\').click()');
     await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "opening for the backdrop check" });
     await cdp.evalExpr("document.getElementById('detail').click()");
     const closed = await waitFor(() => cdp.evalExpr("document.getElementById('detail').open === false"), { timeoutMs: 6000, label: "closing on a backdrop click" });
@@ -1672,6 +1673,61 @@ phone.sizes = [
 ];
 phone.touch = true;
 
+async function guardRefuses(cdp, expression, mustName) {
+  let message = null;
+  try {
+    await cdp.evalExpr(expression);
+  } catch (err) {
+    message = err.message;
+  }
+  expectThat(`\`${expression}\` is refused`, message !== null, "no error came back, a value did");
+  expectThat(`the refusal of \`${expression}\` names ${JSON.stringify(mustName)}`, message?.includes(mustName), message);
+}
+
+// Proves done-check items 1-3 of ACH-42: the five kinds the page helper must refuse (at the
+// top level, nested in an object, and nested in a list for the rectangle), the eight shapes
+// that must still cross unchanged, and that a promise is judged by what it gives.
+async function guard({ cdp }) {
+  await waitLoaded(cdp);
+  await guardRefuses(cdp, "document.getElementById('bneeds').getBoundingClientRect()", "rectangle");
+  await guardRefuses(cdp, "({ rect: document.getElementById('bneeds').getBoundingClientRect(), n: 1 })", "rectangle");
+  await guardRefuses(cdp, "[document.getElementById('bneeds').getBoundingClientRect()]", "rectangle");
+  await guardRefuses(cdp, "document.getElementById('bneeds')", "element");
+  await guardRefuses(cdp, "new Map([['a', 1]])", "Map");
+  await guardRefuses(cdp, "new Set([1, 2])", "Set");
+  await guardRefuses(cdp, "getComputedStyle(document.getElementById('bneeds'))", "computed style");
+  await guardRefuses(cdp, "Promise.resolve(document.getElementById('bneeds'))", "element");
+
+  const passes = await cdp.evalExpr(`(() => ({
+    n: 1 + 1,
+    text: 'hi',
+    t: true,
+    f: false,
+    nothing: null,
+    list: [1, 'a', true, null],
+    obj: { a: 1, b: 'x', c: [true, null] },
+    rect: document.getElementById('bneeds').getBoundingClientRect().toJSON(),
+  }))()`);
+  expect("a number crosses unchanged", 2, passes.n);
+  expect("text crosses unchanged", "hi", passes.text);
+  expect("true crosses unchanged", true, passes.t);
+  expect("false crosses unchanged", false, passes.f);
+  expect("null crosses unchanged", null, passes.nothing);
+  expect("a list of plain values crosses unchanged", JSON.stringify([1, "a", true, null]), JSON.stringify(passes.list));
+  expect("a plain object of those values crosses unchanged", JSON.stringify({ a: 1, b: "x", c: [true, null] }), JSON.stringify(passes.obj));
+  expectThat(
+    "a rectangle's toJSON() crosses as plain numbers",
+    typeof passes.rect.width === "number" && typeof passes.rect.height === "number",
+    JSON.stringify(passes.rect),
+  );
+
+  const clicked = await cdp.evalExpr("document.getElementById('bneeds').click()");
+  expect("an expression giving no value at all, such as a click, crosses as undefined", undefined, clicked);
+
+  const resolved = await cdp.evalExpr("Promise.resolve(5)");
+  expect("a promise is judged by what it gives", 5, resolved);
+}
+
 export const FLOWS = {
   loading,
   "needs-you": needsYou,
@@ -1690,6 +1746,7 @@ export const FLOWS = {
   phone,
   "ticket-popup": ticketPopup,
   "needs-you-open": needsYouOpen,
+  guard,
 };
 
 export const WIDTHS = [1440, 1100, 390];

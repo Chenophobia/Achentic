@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { checkLine } from "./check.mjs";
+import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { checklistItems, verifierAsk } from "./checklist.mjs";
 import { portEnv, run } from "./proc.mjs";
 
@@ -65,6 +65,17 @@ export const READ_ONLY_TOOLS = [
 
 const SECRET_DIRS = ["~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gh", "~/Library/Keychains"];
 const SECRET_FILES = ["~/.netrc", "~/.claude/.credentials.json"];
+
+const RUN_ENDS_NOTE = [
+  "Your run ends with your last message. A helper, a monitor or a command you left running in the background is stopped the moment your run ends, whether or not it was done.",
+  "Run every helper in the foreground and wait for it to finish inside this run. Never end a turn to wait for a completion notification.",
+].join(" ");
+
+export const NO_COMMIT_MESSAGE = [
+  "Your run ended without a commit.",
+  "Whatever you left in the background was stopped.",
+  "Do what is left yourself, in the foreground, and commit.",
+].join(" ");
 
 const SANDBOX_NOTE = [
   "You are running inside an operating-system sandbox: commands can write only inside this repository and the temp folder,",
@@ -143,12 +154,20 @@ function checkRequestNote(check) {
   ];
 }
 
-function buildPrompt({ ticket, branch, design, report, arena, check }) {
+const CHECK_FIX_SENTENCE =
+  "Before you commit this fix, have the check run on it and read the answer; a failing flow can be asked for by its name, the same way as before.";
+
+function failedCheck(check, feedback) {
+  return check !== undefined && feedback !== undefined && feedback.startsWith(`${CHECK_FAILURE_LABEL} (`);
+}
+
+export function buildPrompt({ ticket, branch, design, report, arena, check }) {
   return [
     `/pstack:poteto-mode Implement the ticket in ${ticket}.`,
     "Treat the ticket text as the task definition. Read CLAUDE.md first.",
     "Work only inside this repository.",
     `Branch ${branch} is already checked out: commit there, do not switch branches, do not push.`,
+    RUN_ENDS_NOTE,
     `Design before you build: once you have traced the code, and before changing it, write ${design} (under 40 lines):`,
     "what you found, the shapes you considered, the one you chose and why, the files you expect to touch, the risks.",
     "Subtract before you add: before writing new code, look for what this ticket lets you delete, merge or simplify in the code it touches, so the codebase ends leaner and not only larger, and do that first.",
@@ -161,21 +180,28 @@ function buildPrompt({ ticket, branch, design, report, arena, check }) {
   ].join(" ");
 }
 
-function retryPrompt(feedback) {
+function retryPrompt(feedback, check) {
   return [
+    ...(failedCheck(check, feedback) ? [CHECK_FIX_SENTENCE] : []),
     "The orchestrator rejected the change. Its finding is below; treat it as a bug report against your work.",
     "Fix it on the same branch with the Bug fix playbook, commit, leave the working tree clean,",
     "stop every process you start, and end with the same short report.",
+    ...(check !== undefined ? [checkRequestNote(check).join(" ")] : []),
     "",
     feedback,
   ].join("\n");
 }
 
-function verdictPrompt(ticket, branch, base, check) {
+function continuedPrompt(check) {
+  return [NO_COMMIT_MESSAGE, ...(check !== undefined ? [checkRequestNote(check).join(" ")] : [])].join("\n\n");
+}
+
+export function verdictPrompt(ticket, branch, base, check) {
   return [
     "/pstack:poteto-mode You are the independent verifier for a change you did not write.",
     `The change is branch ${branch} compared with ${base} (ticket: ${ticket}); the checkout is already on that branch.`,
     "Give the non-author live verdict that pstack's Shipping playbook requires.",
+    RUN_ENDS_NOTE,
     "Rules: do not edit, commit or revert anything in this repository.",
     "Run sh scripts/gates.sh.",
     check !== undefined
@@ -245,10 +271,16 @@ function continuePrompt(prompt, feedback) {
   ].join("\n");
 }
 
-export function build(config, { ticket, branch, design, report, arena, feedback, session }) {
+export function build(config, { ticket, branch, design, report, arena, feedback, session, continuing }) {
   const first = session === undefined;
+  const check = checkLine(config);
+  const prompt = continuing
+    ? continuedPrompt(check)
+    : first
+      ? continuePrompt(buildPrompt({ ticket, branch, design, report, arena, check }), feedback)
+      : retryPrompt(feedback, check);
   return claude(config, {
-    prompt: first ? continuePrompt(buildPrompt({ ticket, branch, design, report, arena, check: checkLine(config) }), feedback) : retryPrompt(feedback),
+    prompt,
     model: config.builderModel,
     mode: "acceptEdits",
     tools: BUILDER_TOOLS,

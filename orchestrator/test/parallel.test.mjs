@@ -32,6 +32,10 @@ function setup(plan, tickets = { "T-1": "# One\n", "T-2": "# Two\n" }, extra = {
   writeFileSync(join(repo, "scripts/gates.sh"), "test ! -e bad && ! grep -qs broken shared.txt\n");
   writeFileSync(join(repo, "package.json"), '{"scripts":{"gates":"sh scripts/gates.sh"}}\n');
   writeFileSync(join(repo, "shared.txt"), "start\n");
+  if (extra.checkScript !== undefined) {
+    writeFileSync(join(repo, "scripts/check.sh"), extra.checkScript);
+    writeFileSync(join(repo, ".gitignore"), ".verify-evidence/\n");
+  }
   for (const [id, text] of Object.entries(tickets)) writeFileSync(join(repo, `tickets/ready/${id}.md`), text);
   git(repo, "init", "-q", "-b", "main");
   git(repo, "config", "user.name", "test");
@@ -144,6 +148,19 @@ test("a ticket that conflicts with one merged before it goes back to its builder
   assert.ok(second[2].args.includes("--resume"));
   assert.equal(state.tickets["T-2"].attempts, 2);
   assert.match(git(repo, "show", "main:docs/work/T-2/4-test/verdict.md"), /VERDICT: PASS/);
+});
+
+test("a ticket sent back for conflicting with the base branch is told the same check-on-request instructions as the first message", async () => {
+  const plan = {
+    [A]: [{ write: { "shared.txt": "from one\n" }, commit: true }, PASS],
+    [B]: [{ write: { "shared.txt": "from two\n" }, commit: true, waitMs: 200 }, PASS, { merge: "main", write: { "shared.txt": "from one\nfrom two\n" }, commit: true }, PASS],
+  };
+  const { config, state, calls } = setup(plan, undefined, { autoMerge: true, checkScript: "exit 0\n", checkRaw: "sh scripts/check.sh" });
+  assert.equal(await runOnce(config, state), "2 merged");
+  const second = calls().filter((call) => call.branch === B);
+  assert.match(second[2].args[1], /conflicts with it\. Run git merge main/);
+  assert.match(second[2].args[1], /The orchestrator runs sh scripts\/check\.sh after you/);
+  assert.doesNotMatch(second[2].args[1], /have the check run on it and read the answer/i);
 });
 
 test("a clean merge that breaks the gates goes back to the builder with the gate output", async () => {

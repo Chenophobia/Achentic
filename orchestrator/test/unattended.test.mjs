@@ -31,6 +31,10 @@ function setup(plan, extra = {}) {
   writeFileSync(join(repo, "package.json"), '{"scripts":{"gates":"sh scripts/gates.sh"}}\n');
   writeFileSync(join(repo, `tickets/ready/${ID}.md`), "# Thing\n");
   for (const [name, text] of Object.entries(extra.tickets ?? {})) writeFileSync(join(repo, `tickets/ready/${name}.md`), text);
+  if (extra.checkScript !== undefined) {
+    writeFileSync(join(repo, "scripts/check.sh"), extra.checkScript);
+    writeFileSync(join(repo, ".gitignore"), ".verify-evidence/\n");
+  }
   git(repo, "init", "-q", "-b", "main");
   git(repo, "config", "user.name", "test");
   git(repo, "config", "user.email", "test@localhost");
@@ -188,6 +192,17 @@ test("retry --keep sends a blocked ticket back to the same builder session on th
   assert.equal(third[third.indexOf("--resume") + 1], "session-1");
   assert.match(promptOf(third), /crashes on empty input/);
   assert.match(promptOf(third), /the test recording was not real audio/);
+});
+
+test("retry --keep, a note from a person, tells the resumed builder the same check-on-request instructions as the first message", async () => {
+  const { config, state, calls } = setup([GOOD, FAIL, FIX, PASS], { checkScript: "exit 0\n" });
+  assert.equal(await runOnce(config, state), "blocked");
+  resume(config, state, ID, "the test recording was not real audio");
+  assert.equal(await runOnce(config, state), "review");
+  const third = promptOf(calls()[2]);
+  assert.match(third, /the test recording was not real audio/);
+  assert.match(third, /The orchestrator runs sh scripts\/check\.sh after you/);
+  assert.doesNotMatch(third, /have the check run on it and read the answer/i);
 });
 
 test("retry --keep refuses a ticket whose branch is gone", async () => {

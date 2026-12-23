@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { defaultBranchOf, gh, quietGit } from "./gh.mjs";
+import { VERDICT_FILE, defaultBranchOf, gh, ghFileAt, quietGit } from "./gh.mjs";
 import { repoTitle, run } from "./proc.mjs";
+import { ticketNumber } from "../../sensors/lib/tickets.mjs";
 import {
   biggestLevel,
   bumpSemver,
@@ -176,8 +177,8 @@ function inlineField(name, value) {
   return { name, value: clip(value, FIELD_LIMIT), inline: true };
 }
 
-function wideField(value) {
-  return { name: ZWSP, value: clip(value, FIELD_LIMIT), inline: false };
+function wideField(value, limit = FIELD_LIMIT) {
+  return { name: ZWSP, value: clip(value, limit), inline: false };
 }
 
 function blockedEmbed(b, now) {
@@ -199,9 +200,21 @@ function multiLines(tickets) {
   return lines.join("\n");
 }
 
+const SENTENCES_BUDGET = 1000;
+const SENTENCES_CAP = 10;
+
 function multiSentences(tickets) {
-  const lines = tickets.slice(0, 10).map((ticket) => ticket.sentence || ticket.id);
-  if (tickets.length > 10) lines.push(`and ${tickets.length - 10} more`);
+  const lines = [];
+  let total = 0;
+  for (const ticket of tickets.slice(0, SENTENCES_CAP)) {
+    const line = ticket.sentence || ticket.id;
+    const extra = line.length + (lines.length > 0 ? 1 : 0);
+    if (total + extra > SENTENCES_BUDGET) break;
+    lines.push(line);
+    total += extra;
+  }
+  const left = tickets.length - lines.length;
+  if (left > 0) lines.push(`and ${left} more`);
   return lines.join("\n");
 }
 
@@ -212,7 +225,7 @@ function versionUpEmbed(batch, { live, before, now }) {
     inlineField("Type", typeLabel(biggestLevel(batch.map((entry) => entry.level)))),
     inlineField("Before", before),
     inlineField("Ticket", tickets.map((ticket) => ticket.id).join(", ")),
-    wideField(multiSentences(tickets)),
+    wideField(multiSentences(tickets), SENTENCES_BUDGET),
     wideField(`[Open the app](${live.url}) · [All that changed](${newest.releaseUrl})`),
   ];
   return { color: BLUE, title: clip(`New version: ${live.name} ${newest.version}`, TITLE_LIMIT), fields, timestamp: now.toISOString() };
@@ -351,13 +364,14 @@ function checkBlocked(apps, seen, now, baseline, config, send) {
 function ticketIds(pull) {
   const head = String(pull.headRefName ?? "").match(/^agent\/([A-Z][A-Z0-9]*-\d+)$/);
   if (head) return [head[1]];
-  const found = String(pull.title ?? "").match(/\b[A-Z][A-Z0-9]*-\d+\b/g);
-  return found ? [...new Set(found)] : [];
+  const ids = [...new Set((pull.files ?? []).flatMap((file) => String(file.path ?? "").match(VERDICT_FILE)?.[1] ?? []))];
+  return ids.sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
 }
 
-function ticketTextAt(repo, pull, id) {
+async function ticketTextAt(config, repo, pull, id) {
   const oid = pull.mergeCommit?.oid;
-  return oid ? quietGit(repo, "show", `${oid}:tickets/ready/${id}.md`) : undefined;
+  if (!oid) return undefined;
+  return (await ghFileAt({ ghBin: config.ghBin, repo }, `tickets/ready/${id}.md`, oid)).trim();
 }
 
 function ticketInfoFrom(text, pull, id) {
@@ -367,12 +381,18 @@ function ticketInfoFrom(text, pull, id) {
   return { id, shortName: cutWords(name), sentence: name };
 }
 
-function mergedTicketInfo(repo, pull, id) {
-  return ticketInfoFrom(ticketTextAt(repo, pull, id), pull, id);
+async function mergedTicketInfo(config, repo, pull, id) {
+  let text;
+  try {
+    text = await ticketTextAt(config, repo, pull, id);
+  } catch {
+    text = undefined;
+  }
+  return ticketInfoFrom(text, pull, id);
 }
 
-function versionTicketInfo(repo, pull, id) {
-  const text = ticketTextAt(repo, pull, id);
+async function versionTicketInfo(config, repo, pull, id) {
+  const text = await ticketTextAt(config, repo, pull, id);
   return { id, sentence: ticketInfoFrom(text, pull, id).sentence, level: versionLevelOf(text) };
 }
 
@@ -400,7 +420,7 @@ async function checkMerged(apps, seen, liveByApp, baseline, config, send, log) {
     try {
       const out = await gh(
         { ghBin: config.ghBin, repo: entry.repo },
-        ["pr", "list", "--state", "merged", "--base", branch, "--json", "number,title,headRefName,baseRefName,url,mergedAt,mergeCommit", "--limit", "30"],
+        ["pr", "list", "--state", "merged", "--base", branch, "--json", "number,title,headRefName,baseRefName,url,mergedAt,mergeCommit,files", "--limit", "30"],
       );
       pulls = JSON.parse(out);
     } catch (error) {
@@ -424,7 +444,7 @@ async function checkMerged(apps, seen, liveByApp, baseline, config, send, log) {
         prNumber: pull.number,
         url: pull.url,
         mergedAt: pull.mergedAt,
-        tickets: ids.map((id) => mergedTicketInfo(entry.repo, pull, id)),
+        tickets: await Promise.all(ids.map((id) => mergedTicketInfo(config, entry.repo, pull, id))),
       });
       if (await send(embed)) seen.merged[mkey] = true;
     }
@@ -468,7 +488,7 @@ async function createVersions(state, live, latest, config, app, log) {
   try {
     const out = await gh(
       { ghBin: config.ghBin, repo: app.repo },
-      ["pr", "list", "--state", "merged", "--base", branch, "--json", "number,title,headRefName,mergedAt,mergeCommit", "--limit", "30"],
+      ["pr", "list", "--state", "merged", "--base", branch, "--json", "number,title,headRefName,mergedAt,mergeCommit,files", "--limit", "30"],
     );
     pulls = JSON.parse(out);
   } catch (error) {
@@ -493,7 +513,13 @@ async function createVersions(state, live, latest, config, app, log) {
       log(`versions: ${app.name} history diverged at #${pull.number}`);
       break;
     }
-    const tickets = ticketIds(pull).map((id) => versionTicketInfo(app.repo, pull, id));
+    let tickets;
+    try {
+      tickets = await Promise.all(ticketIds(pull).map((id) => versionTicketInfo(config, app.repo, pull, id)));
+    } catch (error) {
+      log(`versions: ${app.name} ticket text for #${pull.number} failed: ${error.message}`);
+      break;
+    }
     const level = biggestLevel(tickets.map((ticket) => ticket.level));
     const nextVersion = bumpSemver(current.version, level);
     const tag = `v${formatSemver(nextVersion)}`;

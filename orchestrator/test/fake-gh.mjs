@@ -67,12 +67,18 @@ function compareStatus(base, head) {
   return "diverged";
 }
 
+function contentsOverrides() {
+  const file = join(dir, "contents.json");
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+}
+
 if (args[0] === "api") {
   const path = args.find((arg) => arg.startsWith("repos/"));
   const field = args[args.indexOf("-F") + 1];
   const body = args.includes("-F") ? readFileSync(field.slice("body=@".length), "utf8") : undefined;
   const method = args.includes("-X") ? args[args.indexOf("-X") + 1] : "GET";
-  log({ method, path, body });
+  const jq = args.includes("--jq") ? args[args.indexOf("--jq") + 1] : undefined;
+  log({ method, path, body, args });
   if (existsSync(join(dir, "down"))) {
     console.error("HTTP 401: Bad credentials");
     process.exit(1);
@@ -81,7 +87,28 @@ if (args[0] === "api") {
   const comments = existsSync(commentsFile) ? JSON.parse(readFileSync(commentsFile, "utf8")) : [];
   if (path.includes("/compare/")) {
     const [base, head] = path.split("/compare/")[1].split("...");
-    console.log(JSON.stringify({ status: compareStatus(base, head) }));
+    const status = compareStatus(base, head);
+    console.log(jq === ".status" ? status : JSON.stringify({ status }));
+  } else if (path.includes("/releases?")) {
+    console.log(JSON.stringify(loadReleases().map((release) => ({ tag_name: release.tagName, target_commitish: release.targetCommitish }))));
+  } else if (path.includes("/contents/")) {
+    const [filePath, ref] = path.split("/contents/")[1].split("?ref=");
+    const overrides = contentsOverrides();
+    const key = `${ref}:${filePath}`;
+    if (key in overrides) {
+      if (overrides[key] === null) {
+        console.error("HTTP 404: Not Found");
+        process.exit(1);
+      }
+      console.log(overrides[key]);
+    } else {
+      try {
+        console.log(execFileSync("git", ["show", `${ref}:${filePath}`], { cwd: repo, encoding: "utf8" }));
+      } catch {
+        console.error("HTTP 404: Not Found");
+        process.exit(1);
+      }
+    }
   } else if (path.includes("/pulls?")) console.log(readFileSync(join(dir, "pulls.json"), "utf8"));
   else if (method === "GET") for (const comment of comments) console.log(JSON.stringify([comment.id, comment.body]));
   else if (method === "POST") writeFileSync(commentsFile, JSON.stringify([...comments, { id: comments.length + 1, body }]));
@@ -160,7 +187,14 @@ if (args[0] === "api") {
     saveReleases([...loadReleases(), { tagName: tag, targetCommitish: option("--target"), title: option("--title"), notes: option("--notes") }]);
     console.log(`https://github.test/me/app/releases/tag/${tag}`);
   } else if (args[0] === "release" && args[1] === "list") {
-    console.log(JSON.stringify(loadReleases().map((release) => ({ tagName: release.tagName, targetCommitish: release.targetCommitish }))));
+    const allowed = ["createdAt", "isDraft", "isImmutable", "isLatest", "isPrerelease", "name", "publishedAt", "tagName"];
+    const requested = (option("--json") ?? "").split(",").filter(Boolean);
+    const bad = requested.find((field) => !allowed.includes(field));
+    if (bad) {
+      console.error(`Unknown JSON field: "${bad}"`);
+      process.exit(1);
+    }
+    console.log(JSON.stringify(loadReleases().map((release) => Object.fromEntries(requested.map((field) => [field, field === "tagName" ? release.tagName : undefined])))));
   } else if (args[0] === "run" && args[1] === "view") {
     const runId = args[2];
     const file = join(dir, "runs", `${runId}.log`);
