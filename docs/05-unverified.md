@@ -1123,3 +1123,16 @@ After the eighth review, `/api/recent` listed old tickets as finished last. Two 
 Achentic tickets still show the time of a later commit, up to some hours after the merge, until `tidy` has run there.
 
 Not proved: the real `tidy` on the Achentic project, and the project check, which was not requested again.
+
+## ACH-54: the Achentic logo and icons on mission control (2026-12-23)
+
+Run: `brand.test.mjs` failed 7 of 9 before the change and passes now. The new flow `brand`, on the old page and on the new
+one: the count, the roles and the buttons stand at the same pixels at 1440×900, 1180×820 and 820×1180; at 390×844, 320×568 and
+844×390 the count moved 6.6 pixels to the right (the ticket expected 8) and touches nothing. All 54 flows passed. A server on
+port 7170 with an access word gave the three icons byte for byte and 404 for `..` paths.
+
+`sh scripts/gates.sh` is red on one older test: `mission-control.test.mjs` forbids every `<link>` in the page, and the ticket
+asks for three. The test was left as it is.
+
+Not proved: no real iPhone home screen, no real screen reader (only the logo's role and label were read), and no browser but
+Chrome. Nobody looked at the icon in a real browser tab.

@@ -1,0 +1,35 @@
+# ACH-54 build report
+
+**Not done by the repository's rule: `sh scripts/gates.sh` exits 1.** One test of 635 fails. Everything else passes.
+
+## The gate failure, not resolved
+`mission-control.test.mjs`, "the page is one file that asks only this server for data...", refuses any `<link` in the page.
+Check 6 and "Known" ask for three links in the head. Both cannot hold. CLAUDE.md says not to edit a test to get to green
+and to say so, so the test is unchanged. It was not dodged either (for example by adding the links from a script).
+
+Proposed change, for the owner to allow (send back with a note): in that test's `doesNotMatch`, replace `<link\b` with
+`<link\b(?! rel="(?:icon|apple-touch-icon)" href="\/icon)`. Checked against the new page: the old expression matches, the
+narrowed one does not. It still refuses stylesheets, scripts and anything from elsewhere. The "is red" paragraph in
+`docs/05-unverified.md` then needs updating.
+
+## Changed
+- Top strip: the delivered logo, inline, where "Motherlode" stood. 118px, 96px at 1250 and below, 104px on a phone.
+  Added `role="img"` and `aria-label`; dropped `xmlns`, which inline SVG does not need. Shapes and colours are unchanged.
+- Title "Achentic · Mission control", home-screen name "Achentic", three icon links, the three icon files byte for byte.
+- `server.mjs`: one table of the four public files, matched on the raw path, so `..` paths are 404 (`/..` included).
+- New `brand.test.mjs` and flow `brand`; mission control README; an entry in `docs/05-unverified.md`.
+
+## Removed or simplified
+The three `#brand b` rules, `#brand`'s column direction and gap, the `page()` closure and the separate `/` route.
+
+## Proof
+- `brand.test.mjs`: 7 of 9 failed before, 9 pass after (`.verify-evidence/brand-test-before.txt`, `brand-test-after.txt`).
+  The two that passed before guard things that must not change: the access word and no full-screen mode.
+- Flow `brand`: failed on the old page, passes on the new one. All 54 flows passed.
+- Positions: count, roles and buttons identical before and after at 1440×900, 1180×820 and 820×1180. On phones the count
+  moved 6.6px right, not the ticket's 8, and touches nothing.
+- Pictures: `.verify-evidence/before-<size>.png` and `brand-<size>.png`. Gate output: `.verify-evidence/gates.txt`.
+- After the before run, the flow's "cut off" test was corrected: it flagged the big number on the old page.
+
+## Not verified
+A real iPhone home screen, a real screen reader, the icon in a real browser tab, any browser but Chrome.
