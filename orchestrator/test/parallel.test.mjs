@@ -150,8 +150,27 @@ test("a ticket that conflicts with one merged before it goes back to its builder
   assert.equal(second.length, 4);
   assert.match(second[2].args[1], /conflicts with it\. Run git merge main/);
   assert.ok(second[2].args.includes("--resume"));
+  assert.match(second[2].args[1], /The files in conflict: shared\.txt\./);
   assert.equal(state.tickets["T-2"].attempts, 2);
   assert.match(git(repo, "show", `${judgedRef(repo, "main", "T-2")}:docs/work/T-2/4-test/verdict.md`), /VERDICT: PASS/);
+});
+
+test("two changelog lines at one place are joined without the builder, and a base that brought only record files is not checked again", async () => {
+  const changelog = "# Changelog\n\n## Unreleased\n\n## 1.0.0\n";
+  const line = (id) => changelog.replace("## Unreleased\n", `## Unreleased\n\n- ${id}\n`);
+  const plan = {
+    [A]: [{ write: { "CHANGELOG.md": line("T-1") }, commit: true }, PASS],
+    [B]: [{ write: { "CHANGELOG.md": line("T-2"), "two.txt": "2" }, commit: true, waitMs: 1500 }, PASS],
+  };
+  const { repo, config, state, calls } = setup(plan, undefined, { autoMerge: true });
+  writeFileSync(join(repo, "CHANGELOG.md"), changelog);
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "changelog");
+  assert.equal(await runOnce(config, state), "2 merged");
+  assertHome(repo, state);
+  assert.equal(calls().length, 4);
+  assert.match(readFileSync(join(repo, "CHANGELOG.md"), "utf8"), /## Unreleased\n\n(- T-[12]\n){2}\n## 1\.0\.0\n$/);
+  assert.match(readFileSync(join(state.dir, "orchestrator.log"), "utf8"), /T-2 Two: brought up to date with main, gates and check skipped/);
 });
 
 test("a ticket sent back for conflicting with the base branch is told the same check-on-request instructions as the first message", async () => {

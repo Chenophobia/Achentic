@@ -45,6 +45,10 @@ if (step.meet) {
   while (others() < step.meet && Date.now() < end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
   if (others() < step.meet) step.error = true;
 }
+if (step.until) {
+  const end = Date.now() + 30_000;
+  while (!existsSync(join(dirname(planFile), step.until)) && Date.now() < end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+}
 if (step.merge) {
   try {
     execFileSync("git", ["merge", "--no-edit", step.merge], { stdio: "ignore" });

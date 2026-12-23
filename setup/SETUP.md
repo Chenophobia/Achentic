@@ -47,6 +47,7 @@ To run everything as a separate macOS user instead, with more walls around the a
 | `ACHENTIC_PARALLEL` | `2` unless set | `~/.achentic/env` |
 | `ACHENTIC_DAILY_CAP` | `8` unless set (the keeper sets 80) | The shell that starts the run, or `~/.achentic/env` |
 | `ACHENTIC_MERGE` | Not set, so it merges on this machine. Set `pr` for a pull request per ticket | `~/.achentic/env`; also remembered per project in `~/.achentic/<app>/orchestrator.json` |
+| `ACHENTIC_PR_STUCK_MINUTES` | `10` unless set: how long a pull request may be stuck before the run acts or names it | `~/.achentic/env` |
 | `ACHENTIC_MIN_FREE_GB` | `10` unless set: with less free space no ticket starts | `~/.achentic/env` |
 | `ACHENTIC_AUTO_MERGE` | `notes`, always | Set by the launcher itself |
 | `ACHENTIC_SANDBOX` | `1`, always | Set by the launcher itself |

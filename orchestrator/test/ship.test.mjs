@@ -4,13 +4,13 @@ import { basename, dirname, join } from "node:path";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { applyDecisions, request, sendBack } from "../lib/decisions.mjs";
+import { applyDecisions, pending, request, sendBack, settleBringOver } from "../lib/decisions.mjs";
 import { runAll, runOnce } from "../lib/pipeline.mjs";
 import { review } from "../lib/review.mjs";
-import { composeEntry } from "../lib/closing.mjs";
+import { composeEntry, joinChangelog } from "../lib/closing.mjs";
 import { parseLog, withEntries } from "../../sensors/lib/log.mjs";
 import { today } from "../../sensors/lib/tickets.mjs";
-import { logLeftover, pollDelay, syncMerging } from "../lib/ship.mjs";
+import { logLeftover, pollDelay, syncMerging, updating } from "../lib/ship.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
 
@@ -589,4 +589,330 @@ test("rejecting a merging ticket closes its pull request with a comment and dele
   assert.equal(state.tickets[ID].status, "rejected");
   assert.equal(prs()[0].state, "CLOSED");
   assert.ok(!git(origin, "branch", "-a").includes(`agent/${ID}`));
+});
+
+const CHANGELOG = "# Changelog\n\n## Unreleased\n\n## 1.0.0\n\n- old\n";
+
+function logOf(state) {
+  return readFileSync(join(state.dir, "orchestrator.log"), "utf8");
+}
+
+function commitOnGitHub({ root, origin }, files) {
+  const work = tempDir("elsewhere-");
+  git(root, "clone", "-q", origin, work);
+  git(work, "config", "user.name", "test");
+  git(work, "config", "user.email", "test@localhost");
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(work, path)), { recursive: true });
+    writeFileSync(join(work, path), text);
+  }
+  git(work, "add", "-A");
+  git(work, "commit", "-q", "-m", "a change made on GitHub");
+  git(work, "push", "-q", "origin", "main");
+}
+
+function commitHere({ repo }, files) {
+  for (const [path, text] of Object.entries(files)) writeFileSync(join(repo, path), text);
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "set up");
+  git(repo, "push", "-q", "origin", "main");
+}
+
+function countGates(setupResult) {
+  const runs = join(setupResult.root, "gate-runs");
+  writeFileSync(runs, "");
+  commitHere(setupResult, { "scripts/gates.sh": `echo run >> "${runs}"\ntest ! -e bad\n` });
+  return () => readFileSync(runs, "utf8").split("\n").filter(Boolean).length;
+}
+
+const otherEntry = () => withEntries(undefined, [composeEntry({ id: "000-old", date: today() })]);
+
+async function waitFor(seen, label) {
+  const end = Date.now() + 30_000;
+  while (!seen()) {
+    assert.ok(Date.now() < end, `never saw ${label}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+async function sideBySide(changelog) {
+  const plan = Object.fromEntries([ID, "002-other"].map((id) => {
+    const line = CHANGELOG.replace("## Unreleased\n", `## Unreleased\n\n### Added\n\n- ${id}\n`);
+    const write = { [`${id}.txt`]: id, ...(changelog ? { "CHANGELOG.md": line } : {}) };
+    return [`agent/${id}`, [{ write, commit: true }, PASS]];
+  }));
+  const setupResult = setup(plan, { tickets: { "002-other": "# Other\n" }, config: { merge: "pr", parallel: 2 } });
+  const { origin, config, state, setPr, calls } = setupResult;
+  if (changelog) commitHere(setupResult, { "CHANGELOG.md": CHANGELOG });
+  assert.equal(await runOnce(config, state), "2 merging");
+  squashMergeOnGitHub(setupResult, `agent/${ID}`);
+  const second = state.tickets["002-other"].pr.number;
+  setPr(second, { mergeable: "CONFLICTING" });
+  await syncMerging(config, state);
+  setPr(second, { mergeable: "MERGEABLE" });
+  assert.equal(state.tickets["002-other"].status, "merging");
+  squashMergeOnGitHub(setupResult, "agent/002-other");
+  await syncMerging(config, state);
+  assert.equal(state.tickets["002-other"].status, "merged");
+  assert.equal(calls().length, 4, "no builder or reviewer was called again");
+  return { log: git(origin, "show", "main:docs/ADR.md"), changelog: changelog ? git(origin, "show", "main:CHANGELOG.md") : "" };
+}
+
+test("two tickets built side by side both merge without their builder, and the decision log holds both once, newest first", async () => {
+  const { log } = await sideBySide(false);
+  assert.deepEqual(parseLog(log).entries.map((entry) => entry.id), ["002-other", ID]);
+  assert.doesNotMatch(log, /^(<<<<<<<|=======|>>>>>>>)/m);
+});
+
+test("two tickets that each add a changelog line at the same place both merge, and each line is there once in its section", async () => {
+  const { changelog } = await sideBySide(true);
+  assert.match(changelog, /## Unreleased\n\n### Added\n\n(- 00[12]-\w+\n){2}\n## 1\.0\.0\n\n- old/);
+  assert.equal(changelog.match(/- 001-thing/g).length, 1);
+  assert.equal(changelog.match(/- 002-other/g).length, 1);
+  assert.doesNotMatch(changelog, /^(<<<<<<<|=======|>>>>>>>)/m);
+});
+
+test("changelog lines under different headings stay under their own, and an edited line is not joined", () => {
+  const base = "## Unreleased\n\n## 1.0.0\n\n- old\n";
+  const added = (name, line) => base.replace("## Unreleased\n", `## Unreleased\n\n### ${name}\n\n- ${line}\n`);
+  assert.equal(joinChangelog(base, added("Fixed", "b"), added("Added", "a")), "## Unreleased\n\n### Added\n\n- a\n\n### Fixed\n\n- b\n\n## 1.0.0\n\n- old\n");
+  const two = (a, b) => `## Unreleased\n\n### Added\n\n- ${a}\n\n### Fixed\n\n- ${b}\n`;
+  assert.equal(joinChangelog("## Unreleased\n", two("c", "d"), two("a", "b")), "## Unreleased\n\n### Added\n\n- a\n- c\n\n### Fixed\n\n- b\n- d\n");
+  assert.equal(joinChangelog(base, base.replace("- old", "- new"), added("Added", "a")), undefined);
+  assert.equal(joinChangelog(base, added("Added", "a"), base.replace("## Unreleased", "## 2.0.0")), undefined);
+  const wrapped = (screen) => added("Added", `The ${screen} screen now works\n  on a phone.\n  - Settings`);
+  const joined = joinChangelog(base, wrapped("talk"), wrapped("wall"));
+  assert.match(joined, /- The wall screen now works\n  on a phone\.\n  - Settings\n- The talk screen now works\n  on a phone\.\n  - Settings\n/);
+  const linked = (line) => `## Unreleased\n${line}\n[1.0.0]: https://example.test/1.0.0\n`;
+  assert.equal(joinChangelog(linked(""), linked("- b\n"), linked("- a\n")), "## Unreleased\n- a\n- b\n\n[1.0.0]: https://example.test/1.0.0\n");
+});
+
+test("a real conflict in a source file is still a builder's work, and the note names the file", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
+  const { config, state, setPr } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  commitOnGitHub(setupResult, { "feature.txt": "theirs\n" });
+  setPr(state.tickets[ID].pr.number, { mergeable: "CONFLICTING" });
+  await syncMerging(config, state);
+  assert.equal(state.tickets[ID].status, "resume");
+  assert.match(state.tickets[ID].finding, /conflicts in feature\.txt\. Run git merge main/);
+});
+
+test("during a round, what reached GitHub is brought into the clone and the waiting branch at the next look, and the decision log's pull request is settled", async (t) => {
+  const plan = [GOOD, PASS, { write: { "other.txt": "o" }, commit: true, until: "release" }, PASS];
+  const setupResult = setup(plan, { config: { merge: "pr", parallel: 2, prPollMs: 40 } });
+  const { root, repo, origin, config, state, prs, gh } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  commitHere(setupResult, { "tickets/ready/002-other.md": "# Other\n" });
+  const round = runOnce(config, state);
+  try {
+    await waitFor(() => /002-other Other: attempt 1 · building/.test(logOf(state)), "the build");
+    writeFileSync(join(gh, "prs.json"), JSON.stringify([...prs(), { number: 9, state: "MERGED", headRefName: "agent/decision-log" }]));
+    state.setBringOver({ number: 9 });
+    commitOnGitHub(setupResult, { "docs/ADR.md": otherEntry() });
+    t.diagnostic(new Date().toISOString() + " a commit the clone does not have is on GitHub");
+    await waitFor(() => /pull request #1 brought up to date/.test(logOf(state)) && state.getBringOver() === undefined, "the look during the build");
+    assert.equal(git(repo, "rev-parse", "main"), git(origin, "rev-parse", "main"));
+    const entries = parseLog(git(origin, "show", `agent/${ID}:docs/ADR.md`)).entries.map((entry) => entry.id);
+    assert.deepEqual(entries.sort(), ["000-old", ID]);
+    assert.equal(logOf(state).match(/ship: 001-thing: pull request #1 brought up to date with main and pushed/g).length, 1);
+    assert.doesNotMatch(logOf(state), /002-other Other: attempt 1 · gates passed/);
+  } finally {
+    writeFileSync(join(root, "release"), "");
+    await round;
+  }
+  squashMergeOnGitHub(setupResult, "agent/" + ID);
+  await syncMerging(config, state);
+  assert.equal(state.tickets[ID].status, "merged");
+  for (const line of logOf(state).split("\n").filter((one) => one.includes("ship:"))) t.diagnostic(line);
+});
+
+test("a base that brought only record files is pushed without the gates and the check, and the log says so", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
+  const { origin, config, state } = setupResult;
+  const gates = countGates(setupResult);
+  assert.equal(await runOnce(config, state), "merging");
+  const before = gates();
+  commitOnGitHub(setupResult, { "docs/ADR.md": otherEntry(), "docs/work/000-old/4-test/verdict.md": "old\n" });
+  await syncMerging(config, state);
+  assert.equal(gates(), before);
+  assert.match(git(origin, "show", `agent/${ID}:docs/ADR.md`), /^## 000-old: /m);
+  assert.match(logOf(state), /pull request #1 brought up to date with main and pushed; gates and check skipped, main brought only decision log, changelog, ticket or work files/);
+});
+
+test("a base that also brought a source file has the gates and the check run again", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
+  const { origin, config, state } = setupResult;
+  const gates = countGates(setupResult);
+  assert.equal(await runOnce(config, state), "merging");
+  const before = gates();
+  commitOnGitHub(setupResult, { "docs/ADR.md": otherEntry(), "source.txt": "s\n" });
+  await syncMerging(config, state);
+  assert.equal(gates(), before + 1);
+  assert.equal(git(origin, "show", `agent/${ID}:source.txt`), "s");
+  assert.match(logOf(state), /brought up to date with main and pushed; gates and check run again and passed/);
+});
+
+async function changelogClash(extra = {}) {
+  const edited = (text) => CHANGELOG.replace("- old", `- old, ${text}`);
+  const setupResult = setup([{ write: { "CHANGELOG.md": edited("by the ticket") }, commit: true }, PASS], { config: { merge: "pr", ...extra } });
+  commitHere(setupResult, { "CHANGELOG.md": CHANGELOG });
+  const { config, state, setPr } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  commitOnGitHub(setupResult, { "CHANGELOG.md": edited("on GitHub") });
+  setPr(state.tickets[ID].pr.number, { mergeable: "CONFLICTING" });
+  return setupResult;
+}
+
+test("a conflict the run cannot clear is logged once when it begins and once when it ends, and status names it", async () => {
+  const setupResult = await changelogClash();
+  const { repo, config, state, setPr } = setupResult;
+  for (let look = 0; look < 3; look += 1) await syncMerging(config, state);
+  assert.equal(logOf(state).match(/pull request #1 conflicts with main in CHANGELOG\.md and the run cannot clear it/g).length, 1);
+  assert.equal(state.tickets[ID].stuck.text, "Conflicts with main in CHANGELOG.md. The run cannot clear it and keeps trying");
+  const home = join(dirname(state.dir), "achentic-home");
+  cpSync(state.dir, join(home, basename(repo)), { recursive: true });
+  const env = { ...process.env, ACHENTIC_HOME: home, ACHENTIC_BASE: config.base, ACHENTIC_GATES: config.gates, ACHENTIC_MERGE: "pr", ACHENTIC_TIDY_DOCKER: "off" };
+  const said = execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "status", "--repo", repo], { env, encoding: "utf8" });
+  const lines = said.split("\n").filter((line) => line.startsWith(`${ID}:`));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /merging in pull request #1\. Conflicts with main in CHANGELOG\.md\. .*, since \d{4}-\d\d-\d\d \d\d:\d\d$/);
+  commitOnGitHub(setupResult, { "CHANGELOG.md": CHANGELOG });
+  await syncMerging(config, state);
+  setPr(1, { mergeable: "MERGEABLE" });
+  await syncMerging(config, state);
+  await syncMerging(config, state);
+  assert.equal(logOf(state).match(/pull request #1 can merge again/g).length, 1);
+  assert.equal(state.tickets[ID].stuck, undefined);
+});
+
+test("a conflict in record files only that outlasts the limit blocks the ticket with the reason and calls no builder", async () => {
+  const { config, state, calls } = await changelogClash({ prStuckMs: 0 });
+  await syncMerging(config, state);
+  await syncMerging(config, state);
+  assert.equal(state.tickets[ID].status, "blocked");
+  assert.match(state.tickets[ID].reason, /conflict with main in CHANGELOG\.md, and the run could not clear it\. No builder is called/);
+  assert.equal(state.tickets[ID].stuck, undefined);
+  assert.equal(calls().length, 2);
+});
+
+test("a conflict in a source file the run could not get at goes back to the builder after the limit, with the file named", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr", prStuckMs: 0 } });
+  const { root, repo, config, state, setPr } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  git(repo, "worktree", "add", "-q", join(root, "held"), `agent/${ID}`);
+  commitOnGitHub(setupResult, { "feature.txt": "theirs\n" });
+  setPr(1, { mergeable: "CONFLICTING" });
+  await syncMerging(config, state);
+  assert.equal(state.tickets[ID].status, "merging");
+  assert.match(logOf(state), /conflicts with main in feature\.txt and the run cannot clear it: /);
+  await syncMerging(config, state);
+  assert.equal(state.tickets[ID].status, "resume");
+  assert.match(state.tickets[ID].finding, /conflicts in feature\.txt/);
+});
+
+test("a pull request with no check at all after the limit is named with since when, and one with checks never is", async () => {
+  let clock = Date.now();
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" }, now: () => new Date(clock) });
+  const { config, state, setPr } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  const since = state.tickets[ID].pr.pushedAt;
+  await syncMerging(config, state);
+  assert.doesNotMatch(logOf(state), /no checks/);
+  clock += 11 * 60_000;
+  setPr(1, { statusCheckRollup: [{ name: "lint", status: "IN_PROGRESS" }] });
+  await syncMerging(config, state);
+  setPr(1, { statusCheckRollup: [{ name: "lint", conclusion: "SUCCESS" }] });
+  await syncMerging(config, state);
+  assert.doesNotMatch(logOf(state), /no checks/);
+  setPr(1, { statusCheckRollup: [] });
+  await syncMerging(config, state);
+  await syncMerging(config, state);
+  assert.equal(logOf(state).match(/pull request #1: no checks have started, since /g).length, 1);
+  assert.ok(logOf(state).includes(`no checks have started, since ${since}`));
+  assert.deepEqual(state.tickets[ID].stuck, { what: "nochecks", logged: true, since, text: "No checks have started on it" });
+  setPr(1, { statusCheckRollup: [{ name: "lint", status: "QUEUED" }] });
+  await syncMerging(config, state);
+  assert.match(logOf(state), /pull request #1 has checks now/);
+  assert.equal(state.tickets[ID].stuck, undefined);
+});
+
+test("a single ticket whose pull request merges as before gets no extra gates, push or log line", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
+  const { origin, config, state } = setupResult;
+  const gates = countGates(setupResult);
+  assert.equal(await runOnce(config, state), "merging");
+  const [ran, pushed, lines] = [gates(), git(origin, "rev-parse", `agent/${ID}`), logOf(state)];
+  await syncMerging(config, state);
+  assert.deepEqual([gates(), git(origin, "rev-parse", `agent/${ID}`), logOf(state)], [ran, pushed, lines]);
+});
+
+test("a conflict that begins on a pull request already named for having no checks is logged as its own", async () => {
+  const { config, state } = await changelogClash({ prStuckMs: 60 * 60_000 });
+  const since = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
+  state.setTicket(ID, { ...state.tickets[ID], stuck: { what: "nochecks", logged: true, since, text: "No checks have started on it" } });
+  await syncMerging(config, state);
+  assert.equal(state.tickets[ID].status, "merging");
+  assert.equal(state.tickets[ID].stuck.what, "conflict");
+  assert.notEqual(state.tickets[ID].stuck.since, since);
+  assert.match(logOf(state), /pull request #1 conflicts with main in CHANGELOG\.md/);
+});
+
+test("a waiting branch that cannot be updated while GitHub still calls it mergeable is named once, not at every look", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
+  const { root, repo, config, state } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  git(repo, "worktree", "add", "-q", join(root, "held"), `agent/${ID}`);
+  commitOnGitHub(setupResult, { "feature.txt": "theirs\n" });
+  await syncMerging(config, state);
+  await syncMerging(config, state);
+  assert.equal(logOf(state).match(/could not bring pull request #1 up to date/g).length, 1);
+});
+
+test("a change on GitHub that the clone does not have is in the clone before a ticket that clashes with it goes back to its builder", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
+  const { repo, origin, config, state } = setupResult;
+  commitOnGitHub(setupResult, { "feature.txt": "theirs\n" });
+  await runOnce(config, state);
+  assert.equal(state.tickets[ID].status, "resume");
+  assert.equal(git(repo, "rev-parse", "main"), git(origin, "rev-parse", "main"));
+});
+
+test("while a waiting branch is being checked it has not moved yet, so a run that dies there leaves nothing untested on it", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
+  const { root, repo, config, state } = setupResult;
+  const seen = join(root, "seen");
+  writeFileSync(seen, "");
+  commitHere(setupResult, { "scripts/gates.sh": `{ git rev-parse agent/${ID} 2>/dev/null; pwd; } >> "${seen}"\ntest ! -e bad\n` });
+  assert.equal(await runOnce(config, state), "merging");
+  const before = git(repo, "rev-parse", `agent/${ID}`);
+  writeFileSync(seen, "");
+  commitOnGitHub(setupResult, { "docs/ADR.md": otherEntry(), "source.txt": "s\n" });
+  await syncMerging(config, state);
+  const [during, where] = readFileSync(seen, "utf8").trim().split("\n");
+  assert.equal(during, before);
+  assert.notEqual(git(repo, "rev-parse", `agent/${ID}`), before);
+  assert.ok(!where.includes(join(state.dir, "worktrees")), "mission control reads every folder there as a ticket being built");
+});
+
+test("a decision about a ticket whose branch is being brought up to date waits for the next look", async () => {
+  const { config, state } = setup([GOOD, PASS], { config: { merge: "pr" } });
+  assert.equal(await runOnce(config, state), "merging");
+  request(state.dir, ID, "reject");
+  updating.add(ID);
+  await applyDecisions(config, state);
+  assert.equal(state.tickets[ID].status, "merging");
+  assert.equal(pending(state.dir).length, 1);
+  updating.delete(ID);
+  await applyDecisions(config, state);
+  assert.equal(state.tickets[ID].status, "rejected");
+});
+
+test("an unreachable GitHub is named once for the decision log's pull request, not at every look", async () => {
+  const { config, state, gh } = setup([], { config: { merge: "pr" } });
+  state.setBringOver({ number: 9 });
+  writeFileSync(join(gh, "down"), "");
+  await settleBringOver(config, state);
+  await settleBringOver(config, state);
+  assert.equal(logOf(state).match(/decision log: could not look at pull request #9/g).length, 1);
 });

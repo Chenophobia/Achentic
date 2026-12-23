@@ -511,7 +511,7 @@ async function runState({ cdp, width, setRun, screenshot }) {
 const MERGING_KEY = "achentic-tools/AT-4";
 const MERGING_PR_URL = "https://github.com/demo/achentic-tools/pull/42";
 
-async function merging({ cdp, screenshot }) {
+async function merging({ cdp, screenshot, mutateHome }) {
   await waitLoaded(cdp);
   await waitFor(() => cdp.evalExpr(`!!document.querySelector('.tl.card[data-key="${MERGING_KEY}"]')`), {
     timeoutMs: 8000,
@@ -619,6 +619,29 @@ async function merging({ cdp, screenshot }) {
   }))()`);
   expectThat("the Deploy column's count includes the merging ticket", tally.deployCount >= 1, `Deploy count was ${tally.deployCount}`);
   expect("the merging ticket is not listed in the Done chamber", false, tally.inDone);
+
+  await mutateHome((state) => {
+    state.tickets["AT-4"].stuck = { what: "conflict", logged: true, since: new Date().toISOString(), text: "Conflicts with main in CHANGELOG.md. The run cannot clear it and keeps trying" };
+  }, "achentic-tools");
+  await waitFor(() => cdp.evalExpr(`!!document.querySelector('.tl.card[data-key="${MERGING_KEY}"] .tm.stuck')`), {
+    timeoutMs: 20000,
+    label: "the card saying its pull request conflicts",
+  });
+  const held = await cdp.evalExpr(`(() => {
+    const el = document.querySelector('.tl.card[data-key="${MERGING_KEY}"]');
+    const line = el.querySelector('.tm.stuck');
+    return { text: line.textContent, cut: line.scrollWidth > line.clientWidth + 1, inside: line.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom + 1 };
+  })()`);
+  expectThat("the card says the pull request conflicts with main and what the run does", /Conflicts with main in CHANGELOG\.md.*keeps trying.*since/.test(held.text), held.text);
+  expectThat("the whole sentence shows on the card", !held.cut && held.inside, JSON.stringify(held));
+  await screenshot("card-stuck");
+  await cdp.evalExpr(`document.querySelector('.tl.card[data-key="${MERGING_KEY}"]').click()`);
+  await waitFor(() => cdp.evalExpr("(document.getElementById('dverd')?.textContent || '').includes('Conflicts with main')"), {
+    timeoutMs: 6000,
+    label: "the pop-up saying its pull request conflicts",
+  });
+  await screenshot("panel-stuck");
+  await cdp.evalExpr("document.getElementById('dx').click()");
 }
 
 async function ticket({ cdp, screenshot }) {

@@ -13,6 +13,10 @@ export function checkLine(config) {
   return undefined;
 }
 
+export function setupLine(config) {
+  return config.treeSetup ?? (existsSync(join(config.repo, "package-lock.json")) ? "npm ci" : "");
+}
+
 export function runLine(config, line, signal) {
   const [bin, ...args] = line.split(" ");
   return inScratch(config, (dir, onSpawn) =>

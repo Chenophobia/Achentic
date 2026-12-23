@@ -62,6 +62,14 @@ export function git(repo, ...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
 }
 
+export function contains(repo, ref, at) {
+  return quietGit(repo, "merge-base", "--is-ancestor", ref, at) !== undefined;
+}
+
+export function changedFiles(repo, ...range) {
+  return git(repo, "diff", "--no-renames", "--name-only", ...range).split("\n").filter(Boolean);
+}
+
 export function quietGit(repo, ...args) {
   try {
     return execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
