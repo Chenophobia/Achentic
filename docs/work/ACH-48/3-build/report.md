@@ -4,14 +4,12 @@
 - A run record keeps `models`, the exact names from the run's own output, costliest first.
 - The pop-up shows them in words, "Sonnet 5.6, helpers on Opus 5.6". Older records read the saved output.
 - Every Claude program the orchestrator starts gets the two 5.6 defaults; a machine's own value wins.
-- `setup/status.sh` shows the Claude version, what `sonnet` and `opus` mean and from where, and each
-  project's last builder and reviewer model. SETUP.md and orchestrator/README.md say the same.
-- New module `orchestrator/lib/models.mjs` is the one place the two model names stand in code.
+- `setup/status.sh` and the orchestrator's status say which models are meant and which ran.
+- `orchestrator/lib/models.mjs` is the one place the two model names stand in code.
 
 ## Removed or simplified
-- Three copies of the result fields in the record functions became `measured(result)`.
+- Three copies of the result fields became `measured(result)`; two output paths became `outputFile`.
 - The raw `models` line in the pop-up's run row is gone; the row header says it.
-- Two copies of the saved-output path became `outputFile`.
 
 ## After the reviewer's FAIL
 - Bug: the costliest model was named as the run's own, so a costly Opus helper took the Sonnet builder's
@@ -32,13 +30,9 @@
 ## Not verified
 - No real billed run used the new defaults from this code; tests use a fake Claude program.
 - No before screenshot: the old pop-up showed "sonnet" where the new one shows the words.
-- `status.sh` was run here with both variables set in the session, so the "from the repository" wording
-  was checked only by the test.
 
 ## Known limits
-- An asked name that matches no billed model (a machine pointing `sonnet` at another family) falls back
-  to cost order.
-- The continued builder has no run row of its own (as before). Its record holds its models; in the crew
-  list it shares the builder's line.
-- A record from before this change reads the saved output by role and attempt, which a retry overwrites.
-- The design left `transcript.mjs` alone; it now drops the `<synthetic>` name so a working role is never blank.
+- An asked name that matches no billed model (`sonnet` pointed at another family) falls back to cost order.
+- The continued builder has no run row of its own; in the crew list it shares the builder's line.
+- An older record reads the saved output by role and attempt, which a retry overwrites.
+- `transcript.mjs`, not in the design, now drops `<synthetic>` so a working role is never blank.
