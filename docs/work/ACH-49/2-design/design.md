@@ -14,6 +14,7 @@
 - Beside that, shape rules for home paths, e-mail addresses, webhooks, home-network addresses and machine names.
 - Every rule marks spans on the same text, the union is cut once, and a second pass catches what the cut exposes. Spans inside a public repository's address stay. Colour codes and `\/` are undone first.
 - Rejected: one more special case per finding (failed three times); running rules one after another (one hid another's match); keeping only words that look like secrets (a password of letters passes).
+- A project's name is its folder, its repository and `name` in `live.json`; a piece that is whole words of one stays. Before, only an exact folder or repository name did, so "Learn Japanese" lost both words.
 ## After merging master (ACH-52)
 - A merge now deletes a ticket's files and leaves a `docs/ADR.md` entry. `/api/recent` takes title, sentence and pull request from it, and the time from the commit that first added the verdict or the entry (not the bring-over's). `--ticket` reads the text from before its removal.
 ## Other data
@@ -25,7 +26,7 @@ mission-control/{server.mjs,lib/{recent,data}.mjs}, tests, helpers/, setup/{SETU
 ## Removed or simplified
 Against master: the two `gh pr list --state merged` calls are one `mergedPulls`, the two copies of the page-request check are one `ownJson`, `escaped()` is shared, and the old lock taking is replaced.
 ## Risks
-- Over-removal: the gate and check commands, the words in their paths (`scripts`, `verify`), a base branch and `127.0.0.1` read `[removed]`.
+- Over-removal: the gate and check commands, the words in their paths (`scripts`, `verify`), a base branch and `127.0.0.1` read `[removed]`, also in ticket titles and, if such a word is also one of the message's labels, there too.
 - The scrubber cannot promise that nothing private passes. `helpers/README.md` lists what is known to; a spelling nobody has tried may too.
 - A process still running the old lock code during an update could have its half-made lock taken.
 - From reading the code, not seen: two processes clearing a lone `errand` note at once can strip it from the winner's new lock. Nobody gets the lock twice.
