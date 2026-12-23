@@ -3,20 +3,21 @@
 - `helpers/`: the eleven personalities, briefing and two environments, taken from the ticket text. One correction: the Housekeeper's description is now in quotes, because its second `: ` made the front matter invalid YAML. The words are unchanged.
 - `orchestrator/helpers.mjs` (list, ask, sync, wake), `lib/helpers.mjs` (files, key, money, session), `lib/helper-message.mjs` (facts, scrubbing). `lib/alerts.mjs` starts the helpers detached, so alerts never wait. Mission control has the four new addresses; its page is unchanged. The key file is on the builder's list of secrets.
 - Review 1: the lock is taken in one step that carries the process number; the daily limit is read from `~/.achentic/env`; a new project's old tickets wake nobody.
-- Reviews 2 to 5 each found another shape of one leak. Now what is removed comes from every piece and every word of every settings value, whatever its name; `helpers/README.md` says what still passes.
-- Review 5: tokens inside a command and the name half of `owner/name` were sent. Fresh agents attacked three times in all and found more (secrets beside other text in a setting, one project name lost, one refused file stopping `sync`, and earlier ones). Those are fixed with tests; the last round's fixes were not attacked again.
+- Reviews 2 to 5 each found another shape of one leak. Now what is removed comes from every piece and every word of every settings value, whatever its name; `helpers/README.md` says what still passes. Review 5: tokens inside a command and the name half of `owner/name` were sent. Fresh agents attacked three times in all and found more (secrets beside other text in a setting, one project name lost, one refused file stopping `sync`, and earlier ones). Those are fixed with tests; the last round's fixes were not attacked again.
 - Merged master (ACH-52). The conflicts were imports, one notes file and two `gh` calls. It also broke behaviour the old tests could not see: a ticket merged the new way was missing from `/api/recent`, older ones lost their title, and `--ticket` sent no text. Fixed, with two tests that failed first; on this repository's real history `/api/recent` gave ten right entries in 0.26 s.
 - Review 6: the Japanese app lost its name and the word "Japanese" in every message, because `name` in `live.json` did not count as a project name. My earlier "a project's name lost" fix covered only an exact folder or repository name. Fixed, with a test that failed first; on the 52 real titles only "scripts" (from the gate command) is still cut. The second search for a removed ticket text is now part of `ticketTextAt`, and the mission control test that needed its neighbours runs alone.
 - Review 7: `/api/recent` built the pull request address its own way and disagreed with the wall; one `prOf` serves both now, and the wall no longer links a non-GitHub project to github.com. Also a note from that review: an `ant` killed while creating a session was booked at $0; it now counts as its budget. Both had a test that failed first.
+## Pull request #73's failed check
+- The failing test is still unknown: the excerpt names none, and shows it is numbered above about 251. There is no Linux here to reproduce it on.
+- Fixed a flake in this ticket's mission control test (a connection reused after the server closed it): 3 of 25 loaded runs failed, then 0 of 25; with a forced 6.5 s pause it fails without the line and passes with it. It is test 50, so it was not the one in CI.
+- Old load flakes, the same on plain master: `ship.test.mjs` "a failed check and a closed pull request" (6 of 6 full loaded runs on each) and `parallel.test.mjs` (48 runs alone: 11 failures on master, 10 here). Unchanged. A likely candidate for the CI failure, not proven. Wants its own ticket.
+- After the change: gates 625 pass on Node 24, the same 625 on Node 22. Project check not requested: one test line, no screen. One orphaned test `node` (pid 50487) from a load run is still alive: the sandbox refused `kill`.
 ## Removed or simplified
 Against master: two `gh pr list` calls are one `mergedPulls`, two copies of the page-request check are one `ownJson`, `escaped()` is shared, `addressOf` is gone in favour of `prOf`, and the old lock taking is replaced.
 ## How it was proved (stand-in for `ant`)
 - `sh scripts/gates.sh`: 625 pass, `gates: ok`. Requested project check, after the last code change: `drive: 53 flow(s) passed`.
 - A table built from sample settings writes every piece above the limit whole, as path, alone and under another host, each seven ways. It failed before the fix.
-- Review 4's eight lines through the real `ask`: all `[removed]`. Review 5's three lines: all `[removed]`. 15 odd 60,000-character findings: 2.1 s at most. All 11 front matters parse with Ruby's YAML.
-- Gate failures on the way: a guide check (a setting read through an inlined variable) and the private-names check (a made-up home path in the helpers page). Both fixed.
-- Lock and money, unchanged since review 1's fix: 160 `ask` processes, 0 overlaps; ten asks at once on $0.60 ended the day at $3.00.
-- Steps 8, 11, 12, 13, 16 fail with their line disabled: [proof.txt](proof.txt).
+- Review 4's eight lines through the real `ask`: all `[removed]`. Review 5's three lines: all `[removed]`. 15 odd 60,000-character findings: 2.1 s at most. All 11 front matters parse with Ruby's YAML. Gate failures on the way: a guide check (a setting read through an inlined variable) and the private-names check (a made-up home path in the helpers page). Both fixed. Lock and money, unchanged since review 1's fix: 160 `ask` processes, 0 overlaps; ten asks at once on $0.60 ended the day at $3.00. Steps 8, 11, 12, 13, 16 fail with their line disabled: [proof.txt](proof.txt).
 ## The message for an invented blocked ticket (briefing and blank lines left out)
 ```text
 ## Who is asking / The watcher of Achentic wakes you, because a ticket is stuck. Nobody is waiting; the owner reads your answer later. / Why is NOT-1 in notes stuck, and what should be done about it?
@@ -34,6 +35,4 @@ Against master: two `gh pr list` calls are one `mergedPulls`, two copies of the 
 - notes NOT-0: Write a note. Status merged, tries 0, cost $0.00
 ```
 ## Not verified, and known limits
-- Anthropic's side: `ant` is not installed here; statuses, stop reasons and costs met a stand-in only. No real `gh repo view`, no watcher under launchd.
-- The scrubber works on patterns and pieces. It cannot promise that no spelling gets through.
-- A question accepted while money is left, but used up while it waits, saves no answer.
+- Anthropic's side: `ant` is not installed here; statuses, stop reasons and costs met a stand-in only. No real `gh repo view`, no watcher under launchd. The scrubber works on patterns and pieces. It cannot promise that no spelling gets through. A question accepted while money is left, but used up while it waits, saves no answer.

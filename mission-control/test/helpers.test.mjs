@@ -52,6 +52,7 @@ before(async () => {
   put(join(world.home, "alerts.seen.json"), JSON.stringify({ versions: { notes: { waiting: [{ version: "1.4.0", tickets: [{ id: "N-1" }] }] } } }));
   Object.assign(process.env, { ACHENTIC_ANT_BIN: world.config.antBin, ACHENTIC_GH_BIN: world.config.ghBin });
   server = createMissionControl({ home: world.home, claudeHome: join(world.root, "claude"), token: "word" });
+  server.keepAliveTimeout = 0;
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   url = `http://127.0.0.1:${server.address().port}`;
 });

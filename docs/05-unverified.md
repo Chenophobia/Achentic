@@ -1109,3 +1109,11 @@ $3.00, five times from terminals and three times through mission control. Each c
 
 Not proved: anything on Anthropic's side. `ant` is not installed here, so it never read these files.
 No real `gh repo view` ran, and no watcher ran under launchd.
+
+After pull request #73's check failed with one unnamed test: 625 tests pass here on Node 22 and 24. Seven helper, lock and alert
+test files, five copies at once for five rounds, failed 3 of 25 runs on one mission control test (the next POST reused a
+connection the server had closed while a test held the loop); with the server keeping connections, 0 of 25. `ship.test.mjs`
+"a failed check and a closed pull request" failed 6 of 6 full loaded runs here and on plain master; `parallel.test.mjs` alone,
+48 runs each, failed 11 times on master and 10 here.
+
+Not proved: which test failed on GitHub. It is not the one fixed here, and nothing was run on Linux.

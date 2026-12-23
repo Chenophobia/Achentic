@@ -18,6 +18,10 @@
 ## After merging master (ACH-52)
 - A merge now deletes a ticket's files and leaves a `docs/ADR.md` entry. `/api/recent` takes title, sentence and pull request from it, and the time from the commit that first added the verdict or the entry (not the bring-over's). `--ticket` reads the text from before its removal.
 - The wall and `/api/recent` share `prOf`: state record, then log entry, then commit subject; an address only for a GitHub origin. Only `/api/recent` has the subject, so a merged ticket with neither record nor entry has a pull request there and none on the wall.
+## After pull request #73's failed check
+- The excerpt names no test. It keeps `not ok` lines in order and shows none up to test 251, so the failure lies above (mission control lies below). Here all 625 pass on Node 22 and 24.
+- Under load, mission-control/test/helpers.test.mjs test 8 fails: the synchronous test before it holds the loop past the server's 5 s keep-alive, so the next POST reuses a closed connection. Chosen: the test server keeps connections. Not: retries, or moving one of the blocking tests (another blocks too).
+- ship.test.mjs "a failed check and a closed pull request" and several parallel.test.mjs tests fail under load on master too. Not this ticket's; left alone.
 ## Other data
 - A helper is its file; `web` only when a web tool is on in it. A value YAML cannot read unquoted refuses the file, and `sync` goes on past one `ant` refuses. Under <home>/helpers/: apply/, synced.json, answers/, spend.json (reserved before a run, corrected after), helpers.log.
 - Watcher: `seen.woke` {eventKey: true}. A project's first pass records `project:<app>`; the tickets it holds then are not reported as filed.
