@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -187,6 +187,22 @@ test("one helper runs at a time", async () => {
   const helpers = loadHelpers(HELPERS_DIR).filter((helper) => ["teacher", "coach", "guard"].includes(helper.slug));
   await Promise.all(helpers.map((helper) => runHelper(world.config, helper, { question: "You too?" })));
   assert.deepEqual(world.calls().map((call) => call.step), Array(3).fill(["apply", "create", "retrieve", "list", "list"]).flat());
+});
+
+test("asks started together from separate processes run one at a time and stay inside the day", async () => {
+  for (let round = 0; round < 8; round += 1) {
+    const world = helperWorld({ plan: { cost: "30" } });
+    const env = { ...process.env, ACHENTIC_HOME: world.home, ACHENTIC_ANT_BIN: world.config.antBin, ACHENTIC_GH_BIN: world.config.ghBin, ACHENTIC_HELPERS_DAILY_USD: "0.60" };
+    const said = await Promise.all(["teacher", "coach", "guard"].map((name) => new Promise((resolve) => {
+      const child = spawn(process.execPath, [CLI, "ask", name, "You too?"], { env });
+      let stderr = "";
+      child.stderr.on("data", (chunk) => (stderr += chunk));
+      child.on("close", (status) => resolve({ status, stderr }));
+    })));
+    assert.deepEqual(said.map((one) => one.status).sort(), [0, 0, 1], said.map((one) => one.stderr).join(""));
+    assert.match(said.find((one) => one.status === 1).stderr, /is used up/);
+    assert.deepEqual(world.spent(), [60]);
+  }
 });
 
 test("without the key file asking names the missing file, and an event is skipped with one line and not made up for", async () => {
