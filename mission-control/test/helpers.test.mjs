@@ -147,6 +147,7 @@ test("a ticket merged with only its decision log entry left is finished at the t
 });
 
 test("another process mission control starts does not have the key", async () => {
+  const listed = world.calls("list").length;
   await post("/api/helpers/teacher/ask", { question: "Hi?", ticket: "shop:S-11" });
   const seen = join(world.root, "node.env");
   put(join(world.root, "spy.mjs"), `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(seen)}, JSON.stringify([process.argv, process.env]) + "\\n");\n`);
@@ -159,5 +160,5 @@ test("another process mission control starts does not have the key", async () =>
   const child = await until(() => existsSync(seen) && readFileSync(seen, "utf8").split("\n").find((line) => line.includes('"decide"')));
   assert.ok(!child.includes(KEY) && !child.includes("ANTHROPIC_API_KEY"));
   await until(() => JSON.parse(readFileSync(join(shop.dir, "state.json"), "utf8")).tickets["S-11"].status === "rejected");
-  await until(() => !existsSync(join(shop.dir, "lock")) && !existsSync(join(world.home, "helpers/lock")) && world.calls("list").length >= 4);
+  await until(() => !existsSync(join(shop.dir, "lock")) && !existsSync(join(world.home, "helpers/lock")) && world.calls("list").length >= listed + 2);
 });

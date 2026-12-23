@@ -91,16 +91,21 @@ export function logAt(repo, ref) {
   return parseLog(show(repo, ref, LOG)).entries;
 }
 
+function beforeRemoval(repo, ref, path) {
+  const removed = quietGit(repo, "log", "-1", "--full-history", "--diff-filter=D", "--format=%H", ref, "--", path);
+  return removed ? `${removed}^` : undefined;
+}
+
 export function judgedRef(repo, ref, id) {
   if (verdictPaths(id).some((path) => show(repo, ref, path) !== undefined)) return ref;
   for (const path of verdictPaths(id)) {
-    const removed = quietGit(repo, "log", "-1", "--full-history", "--diff-filter=D", "--format=%H", ref, "--", path);
-    if (removed) return `${removed}^`;
+    const before = beforeRemoval(repo, ref, path);
+    if (before) return before;
   }
   return ref;
 }
 
 export function ticketTextAt(repo, ref, id) {
   const judged = judgedRef(repo, ref, id);
-  return ticketPaths(id).map((path) => show(repo, judged, path)).find((text) => text !== undefined);
+  return ticketPaths(id).map((path) => show(repo, judged, path) ?? show(repo, beforeRemoval(repo, ref, path), path)).find((text) => text !== undefined);
 }
