@@ -1102,3 +1102,11 @@ machine at once, but on GitHub only with the next ticket's pull request.
 The eleven helpers paid from API credit were taken out by reverting pull request #73, on the owner's decision: Achentic or a question
 in chat already does what they were for. They never made a real request to Anthropic. Two things from that pull request stay: `GET /api/recent`,
 and the lock that several processes cannot hold at once.
+
+## ACH-54: the Achentic logo and icons on mission control (2026-12-23)
+
+Run: `sh scripts/gates.sh` exit 0; all 54 flows of the project check passed. `brand.test.mjs` fails 7 of 9 on the old page
+and server and passes 9 of 9 now. The old page test was narrowed to allow the three icon links and no other `<link>`.
+
+Not proved: no real iPhone home screen, no real screen reader (only the role and label of the logo were read), no browser
+but Chrome, and nobody looked at the icon in a browser tab.
