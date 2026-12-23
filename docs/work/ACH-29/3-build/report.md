@@ -27,8 +27,7 @@ The notice and the legend panel hold no control; the preview waiting page writes
 ## Proof
 - With `master` (ACH-46) merged: `sh scripts/gates.sh` ok, 479 tests; `drive.mjs all` 51 flows
   passed, about 7 minutes.
-- One earlier gates run had 1 failing test, name lost; the next five were green.
-- The first try rewrote one unit test: it read the deleted 820px rule.
+- One gates run had 1 failure, name lost, then five green. The first try rewrote one unit test.
 - Unfixed page: error link 89x15, Deploy link 22x18, login field 40px. Each state also fails if
   a control it names is not there to measure.
 ## Found, not fixed (also on `master`)
