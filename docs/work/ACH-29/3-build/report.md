@@ -25,11 +25,13 @@
 | Access word field, Sign in (box switched on by the flow) | login |
 The notice and the legend panel hold no control; the preview waiting page writes none.
 ## Proof
-- `sh scripts/gates.sh`: ok, 461 tests. `drive.mjs all`: 51 flows passed, about 7 minutes.
-- One gates run had 1 failing test, name lost; five other runs were green. No unit test changed.
+- With `master` (ACH-46) merged: `sh scripts/gates.sh` ok, 479 tests; `drive.mjs all` 51 flows
+  passed, about 7 minutes.
+- One earlier gates run had 1 failing test, name lost; the next five were green.
+- The first try rewrote one unit test: it read the deleted 820px rule.
 - Unfixed page: error link 89x15, Deploy link 22x18, login field 40px. Each state also fails if
   a control it names is not there to measure.
-## Found, not fixed (also on `master`; outside this round)
+## Found, not fixed (also on `master`)
 - In Needs you, tapping "More" on an error closes the panel; opening it again shows the link.
 ## Not verified
 - No real iPad, iPhone or Safari; no real finger. Pressed state is checked as a CSS rule.
