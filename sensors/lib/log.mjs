@@ -1,6 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { git } from "../../orchestrator/lib/proc.mjs";
 
 export const LOG = "docs/ADR.md";
 const PREAMBLE = "# Decision log\n\nWhat each merged ticket did, newest first.";
@@ -68,12 +68,16 @@ export function readLog(repo) {
   return existsSync(file) ? parseLog(readFileSync(file, "utf8")).entries : [];
 }
 
-export function show(repo, ref, path) {
+export function quiet(repo, ...args) {
   try {
-    return git(repo, "show", `${ref}:${path}`);
+    return execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     return undefined;
   }
+}
+
+export function show(repo, ref, path) {
+  return quiet(repo, "show", `${ref}:${path}`);
 }
 
 export function logAt(repo, ref) {
@@ -83,10 +87,8 @@ export function logAt(repo, ref) {
 export function judgedRef(repo, ref, id) {
   if (verdictPaths(id).some((path) => show(repo, ref, path) !== undefined)) return ref;
   for (const path of verdictPaths(id)) {
-    try {
-      const removed = git(repo, "log", "-1", "--full-history", "--diff-filter=D", "--format=%H", ref, "--", path);
-      if (removed) return `${removed}^`;
-    } catch {}
+    const removed = quiet(repo, "log", "-1", "--full-history", "--diff-filter=D", "--format=%H", ref, "--", path);
+    if (removed) return `${removed}^`;
   }
   return ref;
 }

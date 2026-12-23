@@ -1545,7 +1545,7 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
           else expectThat(`${label}: the body's free end is the height of the action row`, action.button !== null && Math.abs(freeRoom - action.button.rowHeight) <= 1, `free ${freeRoom}px, row ${action.button?.rowHeight}px`);
         });
       }
-      if (state === "finished") {
+      if (state === "blocked") {
         const cl = await soft(label, () => checklistGeometry(cdp));
         await soft(label, () => {
           expectThat(`${label}: the review checklist is on the page`, Boolean(cl), "no table in the body");
@@ -1559,7 +1559,7 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
         });
       }
       await soft(label, () => screenshot(`${tag}-${state}`));
-      if (state === "finished" && (tag === "1440x900" || tag === "390x844")) {
+      if (state === "blocked" && (tag === "1440x900" || tag === "390x844")) {
         const models = await soft(label, () => builderModels(cdp));
         if (models) {
           for (const [place, row] of [["run row", models.run], ["crew list", models.crew]]) {
@@ -2474,6 +2474,59 @@ disk.sizes = [
 
 disk.minFreeGb = 100000;
 
+async function merged({ cdp, sizes, screenshot }) {
+  await waitLoaded(cdp);
+  const key = "learn-japanese/LJA-1";
+  const row = `#books tr.r[data-key="${key}"]`;
+  const small = (selector) => cdp.evalExpr(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter((el) => el.getClientRects().length).map((el) => el.getBoundingClientRect()).filter((r) => r.height < 44 || r.width < 44).length`);
+  const textOf = (selector) => cdp.evalExpr(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? ''`);
+  for (const [width, height, touch] of sizes) {
+    const size = `${width}x${height}`;
+    await cdp.setViewport(width, height, { touch });
+    const strip = width > 600 ? "#sline" : "#ovstatus";
+    await cdp.evalExpr(`document.querySelector('${width > 600 ? "#bbooks" : "#pbooks"}').click()`);
+    await waitFor(() => cdp.evalExpr(`Boolean(document.querySelector('${row}'))`), { timeoutMs: 6000, label: `the merged row at ${size}` });
+    const listed = await textOf(row);
+    for (const part of ["Kana drill", "now works in the app", "Version step: minor", "Opus 5.6", "Pull request #12"]) expectThat(`the All tickets row to show ${part} at ${size}`, listed.includes(part), listed);
+    expect(`links in the row under 44px at ${size}`, 0, touch ? await small(`${row} a`) : 0);
+    await cdp.evalExpr(`document.querySelector('${row}').scrollIntoView({ block: 'center' })`);
+    expect(`title cells squeezed to a sliver at ${size}`, 0, await cdp.evalExpr(`[...document.querySelectorAll('#books tr.r td.tt')].filter((cell) => cell.querySelector('.sub') && cell.firstElementChild.getBoundingClientRect().width < 200).length`));
+    await screenshot(`books-${size}`);
+    await cdp.evalExpr(`document.querySelector('${row} td.tt').click()`);
+    await waitFor(() => cdp.evalExpr("Boolean(document.querySelector('#dverd .entry'))"), { timeoutMs: 6000, label: `the finished ticket opening at ${size}` });
+    const shown = await textOf("#detail");
+    for (const part of ["Kana drill", "A round runs against the clock.", "Pull request #12", "minor", "$4.30", "Opus 5.6"]) expectThat(`the finished ticket to show ${part} at ${size}`, shown.includes(part), shown);
+    expectThat(`no hole in the text at ${size}`, !/undefined|NaN|null/.test(shown), shown);
+    expect(`phase story blocks on a merged ticket at ${size}`, 0, await cdp.evalExpr("document.querySelectorAll('#dwork .ph, #dwork details').length"));
+    expect(`things to tap under 44px in the finished ticket at ${size}`, 0, touch ? await small("#detail a, #detail button, #detail summary") : 0);
+    await screenshot(`ticket-${size}`);
+    await cdp.evalExpr("document.getElementById('dx').click()");
+    await waitFor(() => cdp.evalExpr("!S.sel"), { timeoutMs: 6000, label: `the finished ticket closing at ${size}` });
+    await cdp.evalExpr("history.back()");
+    await waitFor(() => cdp.evalExpr("!document.body.classList.contains('books')"), { timeoutMs: 6000, label: `back to the wall at ${size}` });
+    if (width <= 600) await cdp.evalExpr("document.getElementById('pover').click()");
+    const free = await textOf(strip);
+    expectThat(`the free disk space to be named at ${size}`, /Disk [\d.]+ GB free/.test(free), free);
+    await screenshot(`wall-${size}`);
+    if (!touch) {
+      await cdp.evalExpr("document.querySelector('.tab[data-app=\\'learn-japanese\\']').click()");
+      await waitFor(() => cdp.evalExpr(`Boolean(document.querySelector('.tl.bar[data-key="${key}"]'))`), { timeoutMs: 6000, label: "the finished bar on the wall" });
+      await cdp.evalExpr(`document.querySelector('.tl.bar[data-key="${key}"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
+      await waitFor(() => cdp.evalExpr("document.getElementById('tip').innerText.includes('Kana drill')"), { timeoutMs: 6000, label: "the finished ticket's card on the wall" });
+      const tip = await textOf("#tip");
+      for (const part of ["now works in the app", "Version step: minor", "Opus 5.6", "Pull request #12", "$4.30", "attempt 1"]) expectThat(`the wall's card to show ${part}`, tip.includes(part), tip);
+      await screenshot(`wall-card-${size}`);
+    }
+    if (width <= 600) await cdp.evalExpr("document.getElementById('pwall').click()");
+  }
+}
+
+merged.sizes = [
+  [820, 1180, true],
+  [390, 844, true],
+  [1440, 900, false],
+];
+
 export const FLOWS = {
   loading,
   "needs-you": needsYou,
@@ -2495,6 +2548,7 @@ export const FLOWS = {
   "needs-you-open": needsYouOpen,
   guard,
   disk,
+  merged,
 };
 
 export const WIDTHS = [1440, 1100, 390];

@@ -108,7 +108,30 @@ function learnJapanese(root, home, claudeHome) {
     "2-design/design.md":
       "Streak is derived from the review log, no new table.\n\nFound: the review log already carries one row per session, with its date and whether the day's goal was met; a streak is just the longest run of met days ending today or yesterday.\n\nShapes considered: a stored counter updated on each review (fast to read, drifts if a day is edited or backfilled later); a derived value recomputed from the log each time it is shown (always correct, cheap enough at this log size, no migration).\n\nChosen: derived, for the reason above.\n\nFiles expected to touch: src/shared/streak.ts, src/pages/Stats.tsx.\n\nRisks: a user who reviews past midnight in their own timezone could see a day's streak drop a day early; out of scope for this ticket.\n\nNothing else changes.\n",
     "3-build/report.md": "Stats page shows the streak.\n",
-    "4-test/gates.txt": "knip: unused export streakFor in src/shared/streak.ts\n",
+    "4-test/gates.txt": "$ sh scripts/gates.sh\ngate: typecheck (strict)\ngate: lint and format\ngate: no comments\ngate: unused files, exports and dependencies\ngate: duplication\ngate: tests\nknip: unused export streakFor in src/shared/streak.ts\n\nexit 1\n",
+    "4-test/check.txt": "$ node tools/verify/drive.mjs all\n[loading-1440] PASS\n[arrival-1440] PASS\n[tabs-1440] PASS\n[done-1440] PASS\n[overview-1440] PASS\n[ticket-1440] PASS\n[idea-1440] PASS\n[run-state-1440] PASS\n[live-log-1440] PASS\n[merging-1440] PASS\ndrive: 10 flow(s) passed\n\nexit 0\n",
+    "4-test/verdict.md": [
+      "Everything in the ticket's own list was checked against the running app, card by card.",
+      "",
+      "CHECK done-check 1: PASS - kana drill opens from the practice menu and starts a timed round",
+      "CHECK done-check 2: PASS - a correct answer advances to the next card within one frame",
+      "CHECK done-check 3: PASS - a wrong answer shows the right reading before moving on",
+      "CHECK done-check 4: PASS - the round ends with a score screen naming every missed kana",
+      "CHECK done-check 5: PASS - closing mid-round and reopening resumes the same deck",
+      "CHECK done-check 6: N/A - no offline mode exists yet for this ticket to touch",
+      "CHECK done-check 7: PASS - the longest-running check: a fresh account with no history starts its first drill, misses six of the forty kana offered across two full passes of the deck, sees each missed character highlighted with its correct reading directly beneath the prompt, and on a third pass answers every one of those six correctly before the round is allowed to end and the score screen appears",
+      "CHECK done-check 8: PASS - the score screen's share button copies a plain-text summary",
+      "CHECK done-check 9: PASS - a screen reader announces the correct or incorrect state",
+      "CHECK done-check 10: PASS - the deck switch preserves kana-only filtering",
+      "CHECK typing: PASS - no new any, every prop typed",
+      "CHECK comments: PASS - none added",
+      "CHECK subtract: PASS - the old flashcard timer util was deleted, this reuses the shared one",
+      "CHECK lean: PASS - no duplicate state between the drill and the score screen",
+      "CHECK notes: PASS - the report matches the diff",
+      "CHECK docs: N/A - no public API changed",
+      "VERDICT: FAIL",
+      "",
+    ].join("\n"),
   });
   branchWith(repo, "LJA-9", { "2-design/design.md": "One setting, read by the card face; no schema change.\n" });
   git(repo, "remote", "add", "origin", "git@github.com:demo/Learn-Japanese-Anki.git");
@@ -179,10 +202,13 @@ function learnJapanese(root, home, claudeHome) {
   put(join(dir, "orchestrator.log"), `${log.join("\n")}\n`);
 
   put(join(dir, "logs/LJA-1-builder-1.json"), JSON.stringify({ modelUsage: { "claude-opus-5-6[1m]": { costUSD: 2.4 }, "claude-sonnet-5-6": { costUSD: 0.7 } } }));
+  put(join(dir, "logs/LJA-1-verifier-1.json"), JSON.stringify({ modelUsage: { "claude-opus-5-6": { costUSD: 1.2 } } }));
   put(join(dir, "logs/LJA-2-builder-1.json"), JSON.stringify({ result: "Added the scheduler and wired the review queue to it.", session_id: "lja2-build" }));
   put(join(dir, "logs/LJA-2-verifier-1.json"), JSON.stringify({ result: "Due cards come back on schedule.\n\nVERDICT: PASS+NOTES", session_id: "lja2-verify" }));
   put(join(dir, "logs/LJA-8-builder-1.json"), JSON.stringify({ result: "Stroke order view built.", session_id: "lja8-build" }));
   put(join(dir, "logs/LJA-14-builder-1.json"), JSON.stringify({ result: "Search built.", session_id: "lja14-build" }));
+  const twoModels = JSON.stringify({ modelUsage: { "claude-opus-5-6[1m]": { costUSD: 2.4 }, "claude-sonnet-5-6": { costUSD: 0.7 } } });
+  for (const attempt of [1, 2, 3]) put(join(dir, `logs/LJA-5-builder-${attempt}.json`), twoModels);
   put(join(dir, "logs/LJA-5-gates.txt"), "knip: unused export streakFor in src/shared/streak.ts\n");
 
   const then = ago(100 * MIN);

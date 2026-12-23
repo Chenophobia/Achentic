@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { logAt, ticketTextAt } from "../../sensors/lib/log.mjs";
+import { logAt, quiet, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { kept } from "./closing.mjs";
 import { quietGit } from "./gh.mjs";
 import { modelsOf, outputFile } from "./models.mjs";
@@ -93,7 +93,7 @@ function stashItems(config, merged) {
 }
 
 function remoteItems(config, merged) {
-  const heads = quietGit(config.repo, "ls-remote", "--heads", "origin");
+  const heads = quiet(config.repo, "ls-remote", "--heads", "origin");
   return lines(heads).flatMap((line) => {
     const [sha, ref] = line.split("\t");
     const name = ref.replace("refs/heads/", "");

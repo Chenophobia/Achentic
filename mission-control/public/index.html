@@ -295,7 +295,8 @@ td.n,th.n{text-align:right}
 
 #status{position:fixed;left:0;right:0;bottom:0;height:var(--bot);background:var(--panel);border-top:1px solid var(--line2);z-index:31;cursor:pointer}
 #status .in{width:var(--fw);margin:0 auto;height:100%;display:flex;align-items:center;padding:0 20px;font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden}
-#status .in>span{padding:0 28px 0 0;flex:none}
+#status .in>span{padding:0 28px 0 0;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#status .in>span:first-child{flex:none}
 #status b{color:var(--txt);font-weight:600}
 #status .warn,#status .warn b,#ovstatus .warn,#ovstatus .warn b{color:var(--amber)}
 #status .bad,#status .bad b,#ovstatus .bad,#ovstatus .bad b{color:#ffb3a8}
@@ -424,6 +425,8 @@ tr.r{display:flex;flex-wrap:wrap;gap:4px 12px;background:var(--panel2);border:1p
 tr.r td{border-bottom:0;padding:2px 0;display:flex;align-items:center}
 tr.r td:nth-child(1){order:1}
 tr.r td:nth-child(2){order:2;flex:1 1 100%;font-size:15px}
+tr.r td.tt>div{flex:1;min-width:0}
+tr.r td.tt .sub,tr.r td.tt .sub a{font-size:15px}
 tr.r td:nth-child(3){order:3}
 tr.r td:nth-child(5){order:4}
 tr.r td:nth-child(4){order:5}
@@ -1034,7 +1037,7 @@ function renderBooks() {
   const list = [...visible()].sort((a, b) => ORDER[a.status] - ORDER[b.status] || String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
   const rows = list.map((t) => {
     const all = t.status === 'merged' || t.status === 'done', roles = working(t);
-    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt">${esc(t.title)}${t.log ? `<div class="sub">${esc(t.log.sentence)}</div><div class="sub">${factLine(t)}${t.pr ? ` · ${prRef(t.pr)}` : ''}</div>` : ''}</td><td>${esc(titleFor(t.app))}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.status === 'merging' && t.pr ? ` <span class="sub" style="white-space:nowrap">#<a href="${esc(t.pr.url)}" target="_blank" rel="noopener noreferrer">${esc(t.pr.number)}</a></span>` : ''}${t.status === 'paused' ? ` <span class="sub">${esc(lowerFirst(pausedText(t)))}</span>` : ''}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
+    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt"><div>${esc(t.title)}${t.log ? `<div class="sub">${esc(t.log.sentence)}</div><div class="sub">${factLine(t)}${t.pr ? ` · ${prRef(t.pr)}` : ''}</div>` : ''}</div></td><td>${esc(titleFor(t.app))}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.status === 'merging' && t.pr ? ` <span class="sub" style="white-space:nowrap">#<a href="${esc(t.pr.url)}" target="_blank" rel="noopener noreferrer">${esc(t.pr.number)}</a></span>` : ''}${t.status === 'paused' ? ` <span class="sub">${esc(lowerFirst(pausedText(t)))}</span>` : ''}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
   }).join('');
   setH($('#books'), `<h3>All tickets <span class="lab" style="margin-left:8px">${list.length}${S.app ? ` in ${esc(titleFor(S.app))}` : ' in all projects'} · needs-you first, then in progress, queued, merged, done, rejected</span></h3>${list.length ? `<table><tr><th>Ticket</th><th>Title</th><th>Project</th><th>Phase</th><th>Status</th><th class="n">Tries</th><th class="n">Updated</th><th class="n">Cost</th><th>Crew now</th></tr>${rows}</table>` : '<p style="color:var(--mute)">No tickets yet.</p>'}`);
 }
@@ -1101,7 +1104,7 @@ const prRef = (pr) => (pr ? (pr.url ? `<a href="${esc(pr.url)}" target="_blank" 
 const factLine = (t) => [t.version ? `Version step: ${t.version}` : '', t.models?.length ? t.models.join('; ') : ''].filter(Boolean).map(esc).join(' · ');
 function entryBlock(t) {
   const e = t.log;
-  return `<div class="verdict entry"><b>Decision log</b>\n${esc(e.sentence)}${e.decided.map((line) => `\n• ${esc(line)}`).join('')}\n<span class="kv">Merged ${esc(e.date)}</span>${t.pr ? ` · ${prRef(t.pr)}` : ''}</div>`;
+  return `<div class="verdict entry"><b>Decision log</b>\n${esc(e.sentence)}${e.decided.map((line) => `\n• ${esc(line)}`).join('')}${t.pr ? `\n${prRef(t.pr)}` : ''}</div>`;
 }
 function mergedWork(t) {
   const rows = t.runs.map((run) => `<li><b>${esc(runName(run))}</b> · ${esc([run.round ?? `attempt ${run.attempt}`, run.model, run.wallMs ? `${Math.round(run.wallMs / 60000) || 1} min` : '', usd(run.costUsd)].filter(Boolean).join(' · '))}</li>`).join('');
@@ -1131,13 +1134,13 @@ function renderDetail() {
   if (preview) {
     if (!preview.configured) prev = `No live preview is set up for this project. See "Previews" in mission-control/README.md, then add <span class="tag">${esc(preview.file)}</span>.`;
     else if (preview.showing && preview.showing !== t.id) prev = `The preview is showing ${esc(preview.showing)} now. Starting this one replaces it.`;
-    prev += `<div style="margin-top:6px">${t.prMerge ? 'This ticket gets its own pull request. GitHub merges it when its checks pass.' : `Merging happens on this machine only, into ${esc(t.base ?? 'the base branch')}. ${t.publish ? `The end of a run pushes it to ${esc(t.publish)} and opens the pull request.` : 'Nothing is pushed.'}`}</div>`;
+    if (!t.log) prev += `<div style="margin-top:6px">${t.prMerge ? 'This ticket gets its own pull request. GitHub merges it when its checks pass.' : `Merging happens on this machine only, into ${esc(t.base ?? 'the base branch')}. ${t.publish ? `The end of a run pushes it to ${esc(t.publish)} and opens the pull request.` : 'Nothing is pushed.'}`}</div>`;
   }
   setH($('#dprev'), prev);
   const now = t.status === 'building' ? nowOf({ app: d.app, id: t.id }) : undefined;
   setH($('#dstats'), t.log ? `<div><span class="lab">Version</span><span class="num">${esc(t.version ?? '–')}</span></div><div><span class="lab">Merged</span><span class="num">${esc(t.log.date)}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>` : `<div><span class="lab">Phase</span><span class="num">${t.status === 'rejected' ? 'Rejected' : `${PH[t.phase]} · ${t.phase + 1}/6`}</span></div><div><span class="lab">${now?.since ? 'Running' : 'Updated'}</span><span class="num">${esc(now?.since ? ago(now.since) : t.updatedAt ? ago(t.updatedAt) : '–')}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>`);
   const crew = t.crew ?? [], at = crew.filter((member) => member.state === 'working');
-  setH($('#dearlier'), crew.length > at.length ? `<span class="lab">Worked on it earlier</span><div class="crewl">${crew.filter((one) => one.state !== 'working').map(memberRow).join('')}</div>` : '');
+  setH($('#dearlier'), !t.log && crew.length > at.length ? `<span class="lab">Worked on it earlier</span><div class="crewl">${crew.filter((one) => one.state !== 'working').map(memberRow).join('')}</div>` : '');
   const live = t.status === 'building' ? `<span class="lab live"><span class="dot"></span>Live</span><div id="dlive" class="loglist">${stepList([])}</div><button id="djump" class="btn sm" hidden>Jump to newest ↓</button>` : '';
   const work = t.log ? '' : `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(memberRow).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${live}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
   setH($('#dwork'), t.log ? mergedWork(t) : work);
@@ -1358,8 +1361,8 @@ function ticketTip(t) {
   const now = nowOf(t), counts = {};
   for (const role of working(t)) counts[role] = (counts[role] ?? 0) + 1;
   const head = `<b>${esc(label(t))}</b> ${esc(t.title)}`;
-  if (t.status === 'merged') return `${head}<div class="tr">Merged${t.updatedAt ? ` · ${esc(when(t.updatedAt))}` : ''}${t.cost > 0 ? ` · ${usd(t.cost)}` : ''}${many() ? ` · ${esc(titleFor(t.app))}` : ''}</div>`;
-  return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? titleFor(t.app) : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.log ? `<div class="tr">${esc(t.log.sentence)}</div><div class="tr">${factLine(t)}${t.pr ? ` · Pull request #${esc(t.pr.number)}` : ''}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${t.status === 'paused' ? `<div class="tr">${esc(pausedText(t))}${t.reason ? ` · ${esc(t.reason)}` : ''}</div>` : ''}${t.status === 'queued' && !t.waitsFor?.length ? `<div class="tr">${esc(queuedText(t))}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
+  if (t.status === 'merged') return `${head}<div class="tr">Merged${t.updatedAt ? ` · ${esc(when(t.updatedAt))}` : ''}${t.cost > 0 ? ` · ${usd(t.cost)}` : ''}${t.attempts ? ` · attempt ${t.attempts}` : ''}${many() ? ` · ${esc(titleFor(t.app))}` : ''}</div>${t.log ? `<div class="tr">${esc(t.log.sentence)}</div><div class="tr">${factLine(t)}${t.pr ? ` · Pull request #${esc(t.pr.number)}` : ''}</div>` : ''}`;
+  return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? titleFor(t.app) : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${t.status === 'paused' ? `<div class="tr">${esc(pausedText(t))}${t.reason ? ` · ${esc(t.reason)}` : ''}</div>` : ''}${t.status === 'queued' && !t.waitsFor?.length ? `<div class="tr">${esc(queuedText(t))}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
 }
 
 function needsAnchor() {

@@ -13,7 +13,7 @@ Two levels. Stop after level 1 on a laptop. Go on to level 2 on the machine that
 | 3 | Claude | `sh setup/new-project.sh <name>` for the first project. It ends with the next commands |
 | 4 | Claude + You | Write the first ticket together from `tickets/TEMPLATE.md`, save it as `tickets/ready/<KEY>-1.md` and commit, where the key is the project's initials, or the first three letters of a one-word name |
 | 5 | Claude | `ACHENTIC_SANDBOX=1 node orchestrator/orchestrator.mjs run --repo ~/work/<name>` and wait |
-| 6 | Claude | `sh setup/status.sh`, then show the verdict from `docs/work/<ID>/4-test/verdict.md` on the branch `agent/<ID>` |
+| 6 | Claude | `sh setup/status.sh`, then show the verdict from `docs/work/<ID>/4-test/verdict.md` on the branch `agent/<ID>` (once the review has passed it is one commit back: `agent/<ID>~1`) |
 | 7 | You | Read the verdict. This run merges nothing by itself; `git merge agent/<ID>` if you accept it |
 
 Level 1 is done when one ticket has gone from file to verdict on this Mac.

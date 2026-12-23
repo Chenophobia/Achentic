@@ -54,7 +54,7 @@ It keeps no database. It reads what already exists:
 | Shown | Read from |
 |---|---|
 | Projects | `~/.achentic/<app>/repo`, written by the orchestrator on its first run for a project |
-| Ticket status | The ticket files in the project, `state.json`, the verdict files |
+| Ticket status | The ticket files in the project, `state.json`, the verdict files, the decision log. A merged ticket is shown from its log entry, its run records and its pull request |
 | Steps and times | `~/.achentic/<app>/orchestrator.log` |
 | Cost, attempts | `~/.achentic/<app>/runs.jsonl` |
 | Reports | `~/.achentic/<app>/logs/<ticket>-<role>-<n>.json` |
