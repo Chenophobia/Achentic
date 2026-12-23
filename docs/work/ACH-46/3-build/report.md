@@ -1,14 +1,11 @@
 # ACH-46 report
-
 ## What changed and why
 - Mission control took any held lock for a run. The run now locks with `lock({ run: true })`; any other taker leaves `lock/errand`, and `runHolds` ignores those. A pid-only lock still counts as a run.
 - A ticket whose record says merged or rejected, or whose verdict is on the base branch, is dropped from the running list, whoever holds the lock.
 - While a one-ticket run is on `agent/<id>`, its verdict is looked for on the base branch, so its own unmerged verdict does not end "building".
 - The server's `applySoon` is unchanged: any holder still makes a decision wait.
-
 ## Removed or simplified
 `alive`, `lockHolder` and `orchestratorRunning` are gone from `data.mjs`. The lock's reading lives once, in `state.mjs`.
-
 ## Proof
 `mission-control/test/lock-holders.test.mjs`, 18 tests, one for each of the five programs by name.
 
@@ -24,19 +21,14 @@ After: all 18 pass.
 
 `sh scripts/gates.sh`, last run:
 ```
-gate: no comments
 gate: tests
-ℹ tests 474
-ℹ pass 474
-ℹ fail 0
+ℹ tests 474  ℹ pass 474  ℹ fail 0
 gates: ok
 ```
 Orchestrator check through check-request: `drive: 50 flow(s) passed`, exit 0. No layout changed, so no screenshots were compared.
-
 ## Gate failures
 - One gates run had 473 of 474: `ship.test.mjs`, "a failed check and a closed pull request…", `git commit` failed. It passed alone and with its file (24 of 24), and the next full run was green. I did not find the cause.
 - My server test first expected one machine at work under a run. It is two (logistics and builder). Test fixed.
-
 ## Not verified
 - The live machine: no real hourly check was watched against a running mission control.
 - A running copy updated under a run. Only the pid-only lock it leaves behind is tested.
