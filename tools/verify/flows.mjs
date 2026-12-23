@@ -1653,15 +1653,6 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
       await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "LJA-7's panel opening" });
       await waitFor(() => cdp.evalExpr("document.querySelectorAll('#dlive .steps li').length >= 1"), { timeoutMs: 8000, label: "LJA-7's Live section filling" });
     });
-    await soft(`${tag} notice-ticket-open`, () =>
-      cdp.evalExpr("showNeedsNotice([{ k: 'ready', t: { id: 'NOTICE-2', title: 'Notice marker', app: 'learn-japanese' } }])"),
-    );
-    await soft(`${tag} notice-ticket-open`, () => screenshot(`${tag}-notice-ticket-open`));
-    await soft(`${tag} notice-ticket-open`, async () => {
-      const found = await noticeClearOfChrome(cdp, `${tag} notice-ticket-open`);
-      if (found.length) failures.push(...found);
-    });
-    await cdp.evalExpr("document.getElementById('nynotice').classList.remove('on')");
     await click(`${tag} ticket-live close`, "#dx");
     await soft(`${tag} ticket-live close`, () => waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 6000, label: "LJA-7's panel closing" }));
 
@@ -1674,6 +1665,15 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
       // the same race liveLog's own comment already names for #dlive.
       await waitFor(() => cdp.evalExpr("S.detail && S.detail.key === S.sel"), { timeoutMs: 8000, label: "LJA-5's panel finishing its load" });
     });
+    await soft(`${tag} notice-ticket-open`, () =>
+      cdp.evalExpr("showNeedsNotice([{ k: 'ready', t: { id: 'NOTICE-2', title: 'Notice marker', app: 'learn-japanese' } }])"),
+    );
+    await soft(`${tag} notice-ticket-open`, () => screenshot(`${tag}-notice-ticket-open`));
+    await soft(`${tag} notice-ticket-open`, async () => {
+      const found = await noticeClearOfChrome(cdp, `${tag} notice-ticket-open`);
+      if (found.length) failures.push(...found);
+    });
+    await cdp.evalExpr("document.getElementById('nynotice').classList.remove('on')");
     await click(`${tag} ticket-decision close`, "#dx");
     await soft(`${tag} ticket-decision close`, () => waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 6000, label: "LJA-5's panel closing" }));
 
@@ -1829,8 +1829,6 @@ async function tablet({ cdp, sizes, screenshot }) {
     label: "mission control's first complete load",
   });
 
-  const MIDDLE = new Set(["834x1194"]);
-
   for (const [width, height] of sizes) {
     await cdp.setViewport(width, height, { touch: true });
     await soft(`${width}x${height}`, () =>
@@ -1841,7 +1839,6 @@ async function tablet({ cdp, sizes, screenshot }) {
     );
     await sleep(150);
     const tag = `${width}x${height}`;
-    const brief = MIDDLE.has(tag);
     const view = async (name, act) => {
       const label = `${tag} ${name}`;
       await soft(label, act);
@@ -1867,16 +1864,14 @@ async function tablet({ cdp, sizes, screenshot }) {
     });
     await soft(`${tag} taps`, () => tapsExplain(cdp));
 
-    if (!brief) {
-      await view("wall-one", async () => {
-        await cdp.evalExpr('document.querySelector(\'#tabsin .tab[data-app="learn-japanese"]\').click()');
-        await waitFor(() => cdp.evalExpr("S.app === 'learn-japanese'"), { timeoutMs: 6000, label: "learn-japanese chosen" });
-        await chamberFill(cdp, `${tag} wall-one`, failures);
-        await wallTextWhole(cdp, `${tag} wall-one`, failures);
-      });
-      await click(`${tag} back to All`, '#tabsin .tab[data-app=""]');
-      await soft(`${tag} back to All`, () => waitFor(() => cdp.evalExpr("S.app === ''"), { timeoutMs: 6000, label: "All chosen again" }));
-    }
+    await view("wall-one", async () => {
+      await cdp.evalExpr('document.querySelector(\'#tabsin .tab[data-app="learn-japanese"]\').click()');
+      await waitFor(() => cdp.evalExpr("S.app === 'learn-japanese'"), { timeoutMs: 6000, label: "learn-japanese chosen" });
+      await chamberFill(cdp, `${tag} wall-one`, failures);
+      await wallTextWhole(cdp, `${tag} wall-one`, failures);
+    });
+    await click(`${tag} back to All`, '#tabsin .tab[data-app=""]');
+    await soft(`${tag} back to All`, () => waitFor(() => cdp.evalExpr("S.app === ''"), { timeoutMs: 6000, label: "All chosen again" }));
 
     await view("ticket-open", async () => {
       await cdp.evalExpr('document.querySelector(\'.tl.card[data-key]\').click()');
@@ -1885,8 +1880,6 @@ async function tablet({ cdp, sizes, screenshot }) {
     });
     await click(`${tag} ticket-open close`, "#dx");
     await soft(`${tag} ticket-open close`, () => waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 6000, label: "the pop-up closing" }));
-
-    if (brief) continue;
 
     await view("needs-you", () => click(`${tag} needs-you open`, "#bneeds").then(() =>
       waitFor(() => cdp.evalExpr("document.body.classList.contains('needs')"), { timeoutMs: 6000, label: "Needs you opening" }),

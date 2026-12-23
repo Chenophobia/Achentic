@@ -958,3 +958,14 @@ every flow passed, with screenshots read. Still not demonstrated in this sandbox
 only: the "waiting for your decision, automatic merging is off" line (unchanged from the first
 entry above — no flow or fixture reaches that exact state, and no CLI command creates a merge or
 reject decision once mission control's own buttons are gone).
+
+## ACH-29: touch and iPad (2026-12-23)
+
+Run: `sh scripts/gates.sh` (ok, 452 tests) and `node tools/verify/drive.mjs all` via check-request
+(51 flows passed, about 6 minutes). The `phone` flow against the page of 2026-12-22 (`6db3424`)
+failed its new legend and notice assertions.
+
+Not proved: **nobody has checked this on a real iPad or iPhone.** Sizes and touch are headless
+Chrome emulation. Safari's pressed state, tap flash, double-tap zoom and focus zoom are reasoned
+from computed styles only. The four views the `tablet` flow used to skip at 834x1194 were added
+after the last run.
