@@ -1016,3 +1016,18 @@ run's own model is now the one of the asked name. Run read-only over the 58 buil
 in two real projects, compared with each lead session's transcript: before 12 right and 46 wrong, after 58
 right. Not proved: an asked name that matches no billed model (a machine that points `sonnet` at another
 family) still falls back to cost order.
+
+## ACH-29: touch and iPad (2026-12-23)
+
+Run: `sh scripts/gates.sh` (ok, 499 tests, with `master` merged in) and `node tools/verify/drive.mjs
+all` via check-request (51 flows passed, about 7 minutes). The `phone` flow against the page of
+2026-12-22 (`6db3424`) failed its new legend and notice assertions.
+
+Not proved: **nobody has checked this on a real iPad or iPhone.** Sizes and touch are headless
+Chrome emulation. Safari's pressed state, tap flash, double-tap zoom and focus zoom are reasoned
+from computed styles only; the flow asks for a pressed-state CSS rule and `touch-action`, it does
+not press anything. The update bar and the login box are switched on by the flow, not reached
+through a real update or a refused request. "Hide log" and "Show less" are not measured. The
+"Paused" tip is tapped with a scripted click and a made-up wait, not a real one. The strip tips
+(day costs, uptime checks, phase counts, activity line) are opened by a scripted click too; nobody
+has scrolled the 60-line uptime tip with a finger.
