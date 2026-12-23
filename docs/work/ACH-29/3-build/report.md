@@ -1,5 +1,4 @@
 # ACH-29 report
-
 ## Changed, removed, and why
 - 601-1250px is the six-chamber wall filling the screen; the 900x620 shaft rule is deleted.
 - Role names are left out at 1400px and below (above, cells are as wide as their name); at 1150px
@@ -15,7 +14,6 @@
 ## Known faults
 Shaft at 820px, "Achenti c", "Japane se", "Docum...", "D... R...", legend and notice held
 sideways: all fixed. The two faults already fixed on 2026-12-22: untouched, still green.
-
 ## `title` attributes
 Removed: close button (has `aria-label`), bug-ticket button (status is its text). Open on a tap:
 top-bar activity line, agent row, Done total (two forms), Done project name and figure, uptime
