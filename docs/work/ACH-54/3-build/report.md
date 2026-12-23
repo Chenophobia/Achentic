@@ -9,9 +9,7 @@ and to say so, so the test is unchanged. It was not dodged either (for example b
 
 Proposed change, for the owner to allow (send back with a note): in that test's `doesNotMatch`, replace `<link\b` with
 `<link\b(?! rel="(?:icon|apple-touch-icon)" href="\/icon)`. Checked against the new page: the old expression matches, the
-narrowed one does not. It still refuses stylesheets, scripts and anything from elsewhere. The "is red" paragraph in
-`docs/05-unverified.md` then needs updating.
-
+narrowed one does not, and still refuses a stylesheet or an outside icon. `docs/05-unverified.md` then needs updating.
 ## Second try, after the rejection: no code changed, still red
 Reproduced: 635 tests, 634 pass, 1 fail, the same test. The rejection quotes the gate output and allows no test change.
 The two assertions behind the failing one, never reached by the test, were run against the page by hand and hold, so the
