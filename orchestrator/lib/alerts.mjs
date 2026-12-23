@@ -1,3 +1,4 @@
+import { LOG, parseLog } from "../../sensors/lib/log.mjs";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -362,8 +363,11 @@ function checkBlocked(apps, seen, now, baseline, config, send) {
 }
 
 function ticketIds(pull) {
+  const block = String(pull.body ?? "").split("<!-- achentic:tickets -->")[1]?.split("<!-- /achentic:tickets -->")[0] ?? "";
+  const listed = [...block.matchAll(/^- ([A-Z][A-Z0-9]*-\d+): /gm)].map((match) => match[1]);
   const head = String(pull.headRefName ?? "").match(/^agent\/([A-Z][A-Z0-9]*-\d+)$/);
   if (head) return [head[1]];
+  if (listed.length > 0) return listed;
   const ids = [...new Set((pull.files ?? []).flatMap((file) => String(file.path ?? "").match(VERDICT_FILE)?.[1] ?? []))];
   return ids.sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
 }
@@ -381,7 +385,21 @@ function ticketInfoFrom(text, pull, id) {
   return { id, shortName: cutWords(name), sentence: name };
 }
 
+async function loggedInfo(config, repo, pull, id) {
+  const oid = pull.mergeCommit?.oid;
+  if (!oid) return undefined;
+  let entry;
+  try {
+    entry = parseLog(await ghFileAt({ ghBin: config.ghBin, repo }, LOG, oid)).entries.find((one) => one.id === id);
+  } catch {
+    return undefined;
+  }
+  return entry && { id, shortName: cutWords(entry.title), sentence: clip(entry.sentence, SENTENCE_LIMIT), level: entry.version ?? "fix" };
+}
+
 async function mergedTicketInfo(config, repo, pull, id) {
+  const logged = await loggedInfo(config, repo, pull, id);
+  if (logged) return logged;
   let text;
   try {
     text = await ticketTextAt(config, repo, pull, id);
@@ -392,6 +410,8 @@ async function mergedTicketInfo(config, repo, pull, id) {
 }
 
 async function versionTicketInfo(config, repo, pull, id) {
+  const logged = await loggedInfo(config, repo, pull, id);
+  if (logged) return logged;
   const text = await ticketTextAt(config, repo, pull, id);
   return { id, sentence: ticketInfoFrom(text, pull, id).sentence, level: versionLevelOf(text) };
 }
@@ -420,7 +440,7 @@ async function checkMerged(apps, seen, liveByApp, baseline, config, send, log) {
     try {
       const out = await gh(
         { ghBin: config.ghBin, repo: entry.repo },
-        ["pr", "list", "--state", "merged", "--base", branch, "--json", "number,title,headRefName,baseRefName,url,mergedAt,mergeCommit,files", "--limit", "30"],
+        ["pr", "list", "--state", "merged", "--base", branch, "--json", "number,title,body,headRefName,baseRefName,url,mergedAt,mergeCommit,files", "--limit", "30"],
       );
       pulls = JSON.parse(out);
     } catch (error) {
@@ -488,7 +508,7 @@ async function createVersions(state, live, latest, config, app, log) {
   try {
     const out = await gh(
       { ghBin: config.ghBin, repo: app.repo },
-      ["pr", "list", "--state", "merged", "--base", branch, "--json", "number,title,headRefName,mergedAt,mergeCommit,files", "--limit", "30"],
+      ["pr", "list", "--state", "merged", "--base", branch, "--json", "number,title,body,headRefName,mergedAt,mergeCommit,files", "--limit", "30"],
     );
     pulls = JSON.parse(out);
   } catch (error) {

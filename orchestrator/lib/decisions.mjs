@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { judgedRef, show, ticketTextAt, verdictPaths } from "../../sensors/lib/log.mjs";
 import { workDir } from "../../sensors/lib/tickets.mjs";
 import { checkLine, runLine } from "./check.mjs";
-import { closeOut, kept, mergeKeepingLog, reopen } from "./closing.mjs";
-import { quietGit as quiet } from "./gh.mjs";
+import { bringOver, closeOut, kept, mergeKeepingLog, reopen, unbrought } from "./closing.mjs";
+import { defaultBranchOf, gh, levelBase, quietGit as quiet } from "./gh.mjs";
 import { notify } from "./notify.mjs";
 import { git, tail } from "./proc.mjs";
 import { appendNote, writeShared } from "./shareable.mjs";
@@ -197,4 +197,76 @@ export function resume(config, state, id, note) {
   if (!hasBranch(config.repo, entry.branch)) throw new Error(`branch ${entry.branch} no longer exists; retry without --keep`);
   const finding = [entry.finding ?? entry.reason, note].filter(Boolean).join("\n\n");
   state.setTicket(id, { status: "resume", branch: entry.branch, session: entry.session, attempts: entry.attempts, kept: entry.kept, finding, reason: "Sent back to the builder on the same branch" });
+}
+
+const BRING_OVER = "agent/decision-log";
+const BRING_TITLE = "Decision log: merged tickets get their entry";
+
+function dropBranch(repo) {
+  quiet(repo, "branch", "-q", "-D", BRING_OVER);
+}
+
+function writeBringOver(config, state, ids) {
+  const { repo } = config;
+  dropBranch(repo);
+  git(repo, "switch", "-q", "-c", BRING_OVER, config.base);
+  try {
+    return bringOver(config, ids, state.tickets);
+  } finally {
+    quiet(repo, "reset", "-q", "--hard");
+    git(repo, "switch", "-q", config.base);
+  }
+}
+
+async function openBringOver(config, state) {
+  git(config.repo, "push", "-q", "--force", "origin", `${BRING_OVER}:${BRING_OVER}`);
+  const base = defaultBranchOf(config) ?? config.base;
+  const body = "The work files of tickets already merged leave the main branch; docs/ADR.md keeps what each one did.";
+  const url = (await gh(config, ["pr", "create", "--head", BRING_OVER, "--base", base, "--title", BRING_TITLE, "--body", body])).trim();
+  const number = Number(url.match(/(\d+)\s*$/)?.[1]);
+  await gh(config, ["pr", "merge", String(number), "--auto", "--squash"]);
+  state.setBringOver({ number, url });
+}
+
+async function mergeBringOver(config) {
+  const { repo } = config;
+  const before = git(repo, "rev-parse", "HEAD");
+  mergeKeepingLog(repo, ["-q", "--no-ff", "-m", BRING_TITLE, BRING_OVER]);
+  const failed = await checkBase(config, before);
+  if (failed) git(repo, "reset", "-q", "--hard", before);
+  dropBranch(repo);
+  if (failed) throw new Error(failed);
+}
+
+export async function bringOverFirst(config, state) {
+  const ids = unbrought(config.repo, state.tickets);
+  if (ids.length === 0 || state.getBringOver() !== undefined) return;
+  try {
+    const done = writeBringOver(config, state, ids);
+    if (config.merge === "pr") await openBringOver(config, state);
+    else await mergeBringOver(config);
+    for (const { id, pr, ...keep } of done) state.setTicket(id, { status: "merged", ...keep, ...state.tickets[id], ...(state.tickets[id]?.pr || !pr ? {} : { pr: { number: pr } }) });
+    state.log(`decision log: ${ids.length} merged ticket(s) brought over${config.merge === "pr" ? `, pull request #${state.getBringOver().number}` : ""}`);
+  } catch (error) {
+    state.log(`decision log: could not bring the merged tickets over: ${tail(String(error.message ?? error), 5)}`);
+  }
+}
+
+export async function settleBringOver(config, state) {
+  const open = state.getBringOver();
+  if (open === undefined) return;
+  if (git(config.repo, "status", "--porcelain") !== "" || git(config.repo, "branch", "--show-current") !== config.base) return;
+  try {
+    const pull = JSON.parse(await gh(config, ["pr", "view", String(open.number), "--json", "state"]));
+    const defaultBranch = defaultBranchOf(config);
+    if (pull.state !== "MERGED" || defaultBranch === undefined) return;
+    const since = quiet(config.repo, "merge-base", `origin/${defaultBranch}`, config.base);
+    git(config.repo, "fetch", "-q", "origin", defaultBranch);
+    if (levelBase(config, defaultBranch, since).sha === undefined) return;
+    quiet(config.repo, "push", "origin", "--delete", BRING_OVER);
+    dropBranch(config.repo);
+    state.setBringOver(undefined);
+  } catch (error) {
+    state.log(`decision log: could not look at pull request #${open.number}: ${tail(String(error.message ?? error), 3)}`);
+  }
 }

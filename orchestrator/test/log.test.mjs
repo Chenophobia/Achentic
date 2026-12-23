@@ -1,0 +1,186 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { parseLog, withEntries } from "../../sensors/lib/log.mjs";
+import { nextId } from "../../sensors/lib/tickets.mjs";
+import { composeEntry } from "../lib/closing.mjs";
+import { runOnce } from "../lib/pipeline.mjs";
+import { openState } from "../lib/state.mjs";
+import { tidy, tidyReport } from "../lib/tidy.mjs";
+import { tempDir } from "./temp.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+function git(repo, ...args) {
+  return execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+function put(repo, path, text) {
+  mkdirSync(dirname(join(repo, path)), { recursive: true });
+  writeFileSync(join(repo, path), text);
+}
+
+function commit(repo, files, message) {
+  for (const [path, text] of Object.entries(files)) put(repo, path, text);
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "--allow-empty", "-m", message);
+}
+
+function project(files = {}) {
+  const root = tempDir("log-");
+  const repo = join(root, "app");
+  mkdirSync(repo);
+  git(repo, "init", "-q", "-b", "main");
+  git(repo, "config", "user.name", "test");
+  git(repo, "config", "user.email", "test@localhost");
+  commit(repo, { "scripts/gates.sh": "true\n", ...files }, "init");
+  const state = openState(join(root, "state"));
+  return { root, repo, state, config: { repo, base: "main", gates: "sh scripts/gates.sh", dailyCap: 3 } };
+}
+
+const ENTRY = /^## [^\s:]+: .+\n\nMerged: \d{4}-\d{2}-\d{2}( · Version: (major|minor|fix))?( · Pull request: #\d+)?\n\n.+(\n\n(- .+\n?){1,3})?$/;
+
+function assertLog(text) {
+  const blocks = text.split(/^(?=## )/m).slice(1).map((block) => block.trimEnd());
+  for (const block of blocks) assert.match(block, ENTRY);
+  const days = parseLog(text).entries.map((entry) => entry.date);
+  assert.deepEqual(days, [...days].sort().reverse());
+  return blocks.length;
+}
+
+test("an entry holds the id, title, day, version, pull request, one sentence and at most three decisions", () => {
+  const ticket = "# Dark mode\n\nIn one sentence: The app can be dark.\nVersion: minor\n\n## Goal\nGoal.\n";
+  const verdict = "DECIDED: One.\nDECIDED: Two.\nDECIDED: Three.\nDECIDED: Four.\nVERDICT: PASS\n";
+  const entry = composeEntry({ id: "A-2", ticket, verdict, date: "2026-02-02", pr: 7 });
+  assert.deepEqual(entry, { id: "A-2", title: "Dark mode", date: "2026-02-02", version: "minor", pr: 7, sentence: "The app can be dark.", decided: ["Two.", "Three.", "Four."] });
+  const older = composeEntry({ id: "A-1", ticket: "# Old\n\n## Goal\nFirst sentence. Second.\n", verdict: "VERDICT: PASS+NOTES\n", date: "2026-01-01" });
+  const text = withEntries(withEntries(undefined, [entry]), [older]);
+  assert.equal(assertLog(text), 2);
+  assert.deepEqual(parseLog(text).entries, [entry, { ...older, version: undefined, pr: undefined }]);
+  assert.equal(older.sentence, "First sentence.");
+  assert.deepEqual(older.decided, ["It passed its review, with minor notes."]);
+});
+
+test("this repository's own decision log keeps the form and the order", () => {
+  assert.ok(assertLog(readFileSync(join(here, "../../docs/ADR.md"), "utf8")) >= 50);
+});
+
+test("a ticket number that only the log still knows is not given out again", () => {
+  const { repo } = project({ "docs/ADR.md": withEntries(undefined, [composeEntry({ id: "APP-41", date: "2026-01-01" })]) });
+  assert.equal(nextId(repo), "APP-42");
+});
+
+const LEFTOVERS = {
+  "tickets/ready/T-1.md": "# One\n\nVersion: minor\nPreview: /one\n",
+  "docs/work/T-1/4-test/verdict.md": "VERDICT: PASS\n",
+  "tickets/ready/T-2.md": "# Two\n",
+};
+
+test("the tickets merged before are brought over once, before the next ticket starts", async () => {
+  const { repo, config, state } = project(LEFTOVERS);
+  const planFile = join(repo, "..", "plan.json");
+  writeFileSync(planFile, JSON.stringify([{ write: { "two.txt": "2" }, commit: true }, { result: "VERDICT: FAIL" }]));
+  process.env.FAKE_PLAN = planFile;
+  Object.assign(config, { claudeBin: join(here, "fake-claude.mjs"), builderModel: "sonnet", verifierModel: "opus", maxAttempts: 1, buildMaxUsd: 1, verdictMaxUsd: 1, buildTimeoutMs: 20_000, verdictTimeoutMs: 20_000, gatesTimeoutMs: 20_000 });
+  await runOnce(config, state);
+  assert.equal(existsSync(join(repo, "docs/work/T-1")), false);
+  assert.equal(existsSync(join(repo, "tickets/ready/T-1.md")), false);
+  assert.ok(existsSync(join(repo, "tickets/ready/T-2.md")));
+  assert.deepEqual(parseLog(readFileSync(join(repo, "docs/ADR.md"), "utf8")).entries.map((entry) => entry.id), ["T-1"]);
+  assert.equal(state.tickets["T-1"].preview, "/one");
+  assert.equal(state.tickets["T-1"].version, "minor");
+  const count = git(repo, "rev-list", "--count", "main");
+  await runOnce(config, state);
+  assert.equal(git(repo, "rev-list", "--count", "main"), count);
+});
+
+function branch(repo, name) {
+  git(repo, "switch", "-q", "-c", name, "main");
+  commit(repo, { [`${name.replaceAll("/", "-")}.txt`]: name }, name);
+  git(repo, "switch", "-q", "main");
+}
+
+function stash(repo, message) {
+  put(repo, "loose.txt", message);
+  git(repo, "stash", "push", "-q", "--include-untracked", "-m", message);
+}
+
+function output(state, name) {
+  state.saveOutput(name, JSON.stringify({ modelUsage: { "claude-sonnet-5-6": { costUSD: 1 } }, session_id: "s1" }));
+}
+
+function mixed() {
+  const made = project();
+  const { repo, state } = made;
+  for (const name of ["agent/T-1", "stale/T-1-123", "kept/T-1", "agent/T-2", "agent/T-3", "stale/T-4-5", "mine", "stale/T-1-mine"]) branch(repo, name);
+  stash(repo, "orchestrator T-1");
+  stash(repo, "orchestrator T-2");
+  stash(repo, "my own work");
+  const old = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  state.setTicket("T-1", { status: "merged", branch: "agent/T-1", mergedAt: old });
+  state.setTicket("T-2", { status: "blocked", branch: "agent/T-2" });
+  state.setTicket("T-3", { status: "resume", branch: "agent/T-3" });
+  state.setTicket("T-4", { status: "rejected", branch: "stale/T-4-5" });
+  for (const id of ["T-1", "T-2", "T-10"]) output(state, `${id}-builder-1.json`);
+  state.recordRun({ ticket: "T-1", role: "builder", attempt: 1, model: "sonnet" });
+  return made;
+}
+
+const names = (repo) => git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").split("\n");
+
+test("a dry run lists what would go and removes nothing", async () => {
+  const { config, repo, state } = mixed();
+  const before = names(repo);
+  const items = await tidy(config, state, { dryRun: true });
+  assert.deepEqual(items.map((item) => item.name).sort(), ["T-1-builder-1.json", "On main: orchestrator T-1", "agent/T-1", "kept/T-1", "stale/T-1-123"].sort());
+  assert.ok(items.find((item) => item.kind === "saved output").bytes > 0);
+  assert.deepEqual(names(repo), before);
+  assert.equal(existsSync(join(state.dir, "tidy.json")), false);
+});
+
+test("only a merged ticket's things go, each branch and stash into the restore list first", async () => {
+  const { config, repo, state } = mixed();
+  const tip = git(repo, "rev-parse", "agent/T-1");
+  await tidy(config, state);
+  assert.deepEqual(names(repo).sort(), ["agent/T-2", "agent/T-3", "main", "mine", "stale/T-1-mine", "stale/T-4-5"]);
+  assert.deepEqual(git(repo, "stash", "list", "--format=%gs").split("\n"), ["On main: my own work", "On main: orchestrator T-2"]);
+  assert.equal(existsSync(join(state.dir, "logs/T-1-builder-1.json")), false);
+  assert.ok(existsSync(join(state.dir, "logs/T-2-builder-1.json")) && existsSync(join(state.dir, "logs/T-10-builder-1.json")));
+  const restore = readFileSync(join(state.dir, "restore.tsv"), "utf8");
+  assert.match(restore, new RegExp(`\tbranch\tagent/T-1\t${tip}\n`));
+  assert.equal(restore.trim().split("\n").length, 4);
+  const run = JSON.parse(readFileSync(join(state.dir, "runs.jsonl"), "utf8").trim());
+  assert.deepEqual([run.models, run.session], [["claude-sonnet-5-6"], "s1"]);
+  const report = tidyReport(config, state).join("\n");
+  assert.match(report, /^tidied: \d{4}-.*\nlast removal .*: 5 \(/);
+  assert.match(report, /held, not merged: branch mine, 0 days old/);
+  assert.match(report, /held, not merged: stash "On main: my own work"/);
+  assert.doesNotMatch(report, /held, not merged: (branch (agent|kept)\/T-1,|.*orchestrator T-1)/);
+});
+
+test("saved outputs stay for the days the setting names", async () => {
+  const { config, state } = mixed();
+  await tidy({ ...config, keepOutputsDays: 60 }, state);
+  assert.ok(existsSync(join(state.dir, "logs/T-1-builder-1.json")));
+});
+
+test("a preview home goes once no preview uses it, and Docker loses only old build cache", async () => {
+  const { config, state, root } = project();
+  const previewRoot = join(root, "tmp");
+  for (const [name, pid] of [["achentic-preview-live", process.pid], ["achentic-preview-dead", 999_999_999]]) put(previewRoot, `${name}/owner`, String(pid));
+  put(previewRoot, "achentic-preview-old/data", "x");
+  const past = new Date(Date.now() - 3 * 86_400_000);
+  for (const path of ["achentic-preview-old/data", "achentic-preview-old"]) utimesSync(join(previewRoot, path), past, past);
+  put(previewRoot, "something-else/data", "x");
+  const asked = join(root, "asked");
+  const dockerBin = join(root, "docker");
+  writeFileSync(dockerBin, `#!/bin/sh\necho "$@" >> ${asked}\nif [ "$2" = df ]; then printf 'Build Cache\\t2GB\\n'; else echo "Total: 1GB"; fi\n`);
+  chmodSync(dockerBin, 0o755);
+  await tidy({ ...config, previewRoot, tidyDocker: true, dockerBin }, state);
+  assert.deepEqual(["live", "dead", "old"].map((name) => existsSync(join(previewRoot, `achentic-preview-${name}`))), [true, false, false]);
+  assert.ok(existsSync(join(previewRoot, "something-else")));
+  assert.deepEqual(readFileSync(asked, "utf8").trim().split("\n").slice(1), ["builder prune --force --filter until=24h"]);
+});

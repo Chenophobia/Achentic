@@ -202,7 +202,7 @@ test("a decision from mission control is applied by `decide` with the base branc
   execFileSync("mv", [state.dir, linked]);
   writeFileSync(join(linked, "orchestrator.json"), JSON.stringify({ base: "trunk", gates: "sh scripts/gates.sh" }));
   request(linked, ID, "merge");
-  const env = { ...process.env, ACHENTIC_HOME: home, CLAUDE_CODE_TMPDIR: tempDir("tries-") };
+  const env = { ...process.env, ACHENTIC_HOME: home, ACHENTIC_TIDY_DOCKER: "off", CLAUDE_CODE_TMPDIR: tempDir("tries-") };
   delete env.ACHENTIC_BASE;
   delete env.ACHENTIC_GATES;
   const said = execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "decide", "--repo", repo], { env, encoding: "utf8" });

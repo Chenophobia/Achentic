@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { held, queue, runOnce } from "../lib/pipeline.mjs";
+import { judgedRef } from "../../sensors/lib/log.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
 
@@ -131,7 +132,8 @@ test("with auto-merge, the second ticket is brought up to date, rechecked and me
   assert.ok(existsSync(join(repo, "one.txt")) && existsSync(join(repo, "two.txt")));
   assert.equal(calls().length, 4);
   assert.match(readFileSync(join(state.dir, "orchestrator.log"), "utf8"), /T-2 Two: brought up to date with main, checking again/);
-  assert.match(git(repo, "ls-tree", "-r", "--name-only", B), /one\.txt/);
+  assert.match(readFileSync(join(state.dir, "restore.tsv"), "utf8"), /\tbranch\tagent\/T-2\t[0-9a-f]{40}$/m);
+  assert.equal(git(repo, "branch", "--list", "agent/*"), "");
   assert.equal(await runOnce(config, state), "idle");
 });
 
@@ -149,7 +151,7 @@ test("a ticket that conflicts with one merged before it goes back to its builder
   assert.match(second[2].args[1], /conflicts with it\. Run git merge main/);
   assert.ok(second[2].args.includes("--resume"));
   assert.equal(state.tickets["T-2"].attempts, 2);
-  assert.match(git(repo, "show", "agent/T-2~1:docs/work/T-2/4-test/verdict.md"), /VERDICT: PASS/);
+  assert.match(git(repo, "show", `${judgedRef(repo, "main", "T-2")}:docs/work/T-2/4-test/verdict.md`), /VERDICT: PASS/);
 });
 
 test("a ticket sent back for conflicting with the base branch is told the same check-on-request instructions as the first message", async () => {

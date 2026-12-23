@@ -121,7 +121,7 @@ test("status prints which pull request a merging ticket is waiting in", async ()
   const home = join(dirname(state.dir), "achentic-home");
   mkdirSync(home, { recursive: true });
   cpSync(state.dir, join(home, basename(repo)), { recursive: true });
-  const env = { ...process.env, ACHENTIC_HOME: home, ACHENTIC_BASE: config.base, ACHENTIC_GATES: config.gates, ACHENTIC_MERGE: "pr" };
+  const env = { ...process.env, ACHENTIC_HOME: home, ACHENTIC_BASE: config.base, ACHENTIC_GATES: config.gates, ACHENTIC_MERGE: "pr", ACHENTIC_TIDY_DOCKER: "off" };
   const said = execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "status", "--repo", repo], { env, encoding: "utf8" });
   assert.match(said, new RegExp(`${ID}: merging in pull request #${state.tickets[ID].pr.number}`));
 });

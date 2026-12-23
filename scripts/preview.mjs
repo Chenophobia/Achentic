@@ -1,4 +1,4 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMissionControl } from "../mission-control/server.mjs";
@@ -12,6 +12,7 @@ if (!port || !host) {
 }
 
 const root = await mkdtemp(join(tmpdir(), "achentic-preview-"));
+await writeFile(join(root, "owner"), String(process.pid));
 const made = buildDemoHome(root);
 await startDemoTrackers(made.monitoringFile);
 keepFresh(made.claudeHome);

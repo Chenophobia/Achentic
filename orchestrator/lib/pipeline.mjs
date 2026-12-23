@@ -5,8 +5,9 @@ import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { arena } from "./arena.mjs";
 import { CHECK_FAILURE_LABEL, checkLine, runLine } from "./check.mjs";
 import { closeOut, reopen } from "./closing.mjs";
-import { applyDecisions, autoMerges, shipOrMerge } from "./decisions.mjs";
+import { applyDecisions, autoMerges, bringOverFirst, settleBringOver, shipOrMerge } from "./decisions.mjs";
 import { shortage } from "./disk.mjs";
+import { tidy } from "./tidy.mjs";
 import { document, documented } from "./docs.mjs";
 import { quietGit } from "./gh.mjs";
 import { lensesFor } from "./lenses.mjs";
@@ -825,6 +826,14 @@ async function drainInbox(config, state) {
   }
 }
 
+export async function tidyUp(config, state) {
+  try {
+    await tidy(config, state);
+  } catch (error) {
+    state.log(`tidy: ${tail(String(error.message ?? error), 3)}`);
+  }
+}
+
 export async function runOnce(config, state) {
   if (!state.lock({ run: true })) {
     state.log("another run holds the lock");
@@ -832,10 +841,12 @@ export async function runOnce(config, state) {
   }
   try {
     sweepScratch(config, (line) => state.log(line));
+    await settleBringOver(config, state);
     const synced = await syncMerging(config, state);
     if (synced.stop) return "stopped";
     await drainInbox(config, state);
     await applyDecisions(config, state);
+    await tidyUp(config, state);
     const ready = queue(config, state);
     const short = lacksRoom(config, state, ready.length > 0);
     if (ready.length === 0) return "idle";
@@ -845,6 +856,7 @@ export async function runOnce(config, state) {
       state.log(`skipped: ${problem}`);
       return "skipped";
     }
+    await bringOverFirst(config, state);
     const room = Math.min(config.parallel ?? 1, config.dailyCap - state.startedToday());
     if (room <= 1) {
       const result = await buildRound(config, state, () => handle(config, state, ready[0]));
@@ -852,6 +864,7 @@ export async function runOnce(config, state) {
     }
     return await fleetBuild(config, state);
   } finally {
+    await tidyUp(config, state);
     state.unlock();
   }
 }

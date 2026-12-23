@@ -271,7 +271,7 @@ test("orchestrator.mjs status lists an idea left in the inbox under the id it wi
   mkdirSync(join(home, "app", "inbox"), { recursive: true });
   writeFileSync(join(home, "app", "inbox/1700000000000-dark-mode.md"), "# Dark mode\n\n## Goal\nA dark page.\n");
   const out = execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "status", "--repo", repo], {
-    env: { ...process.env, ACHENTIC_HOME: home },
+    env: { ...process.env, ACHENTIC_HOME: home, ACHENTIC_TIDY_DOCKER: "off" },
     encoding: "utf8",
   });
   assert.match(out, /^APP-2: idea — Dark mode$/m);
@@ -315,7 +315,7 @@ test("orchestrator.mjs status shows an inbox file that will join a waiting ticke
   writeFileSync(join(home, "app", "inbox/1700000000000-addition.md"), "# Follow-up\n\nAdd to: 001-thing\n");
   writeFileSync(join(home, "app", "inbox/1700000000001-idea.md"), "# Second idea\n");
   const out = execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "status", "--repo", repo], {
-    env: { ...process.env, ACHENTIC_HOME: home },
+    env: { ...process.env, ACHENTIC_HOME: home, ACHENTIC_TIDY_DOCKER: "off" },
     encoding: "utf8",
   });
   assert.match(out, /^001-thing: addition: Follow-up$/m);
