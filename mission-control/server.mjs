@@ -7,7 +7,8 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
-import { listApps, orchestratorRunning, overview, previewRef, ticket, ticketLog, tickets } from "./lib/data.mjs";
+import { runHolds } from "../orchestrator/lib/state.mjs";
+import { listApps, overview, previewRef, ticket, ticketLog, tickets } from "./lib/data.mjs";
 import { createMachines } from "./lib/machines.mjs";
 import { monitoring, settings } from "./lib/monitoring.mjs";
 import { startPreview, stopPreview } from "./lib/preview.mjs";
@@ -132,7 +133,7 @@ async function machineReport(machines, req, res, name) {
 }
 
 function workforce(config, machines, history, startedAt) {
-  const apps = listApps(config.home).map((app) => ({ name: app.name, tickets: tickets(app, config.claudeHome), running: orchestratorRunning(app), sensors: sensorKinds(settings(app)) }));
+  const apps = listApps(config.home).map((app) => ({ name: app.name, tickets: tickets(app, config.claudeHome), running: runHolds(app.dir), sensors: sensorKinds(settings(app)) }));
   const count = headcount(apps, machines.list());
   history.record(count);
   return { ...count, history: history.list(), build: buildInfo(config, startedAt) };

@@ -987,3 +987,13 @@ Not proved: the real orchestrator has not run with this yet, and no real pull re
 test does not look for the owner's name or the live address, because it would have to hold them; the ticket
 templates ask for it instead. What a builder writes into its own notes, and a ticket's text from mission
 control, is not cut. The git history still holds the old text; nothing was rewritten.
+
+## ACH-46: only a run shows as working (2026-12-23)
+
+Run: `sh scripts/gates.sh` (green, also after merging master with ACH-45) and, through check-request,
+`node tools/verify/drive.mjs all` (every flow passed). `mission-control/test/lock-holders.test.mjs` was also
+run on the old source: 17 of its 18 tests failed, with the merged ticket shown as `building` in Deploy.
+
+Not proved: the real hourly check against a running mission control; a running copy updated while a run
+holds the lock (only the pid-only lock that run leaves is tested); and a page poll landing exactly as a
+program unlocks.

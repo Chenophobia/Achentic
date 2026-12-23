@@ -6,6 +6,7 @@ import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/che
 import { pending } from "../../orchestrator/lib/decisions.mjs";
 import { limitReset } from "../../orchestrator/lib/limits.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
+import { runHolds } from "../../orchestrator/lib/state.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
 import { previewFor, previewSettings } from "./preview.mjs";
 import { crewOf, liveRole, stageOf } from "./crew.mjs";
@@ -62,24 +63,6 @@ function git(repo, ...args) {
   } catch {
     return "";
   }
-}
-
-function alive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function lockHolder(dir) {
-  const pid = Number(read(join(dir, "lock/pid"), "0"));
-  return pid > 0 && alive(pid) ? pid : undefined;
-}
-
-export function orchestratorRunning(app) {
-  return lockHolder(app.dir) !== undefined;
 }
 
 function ticketFiles(repo) {
@@ -197,15 +180,22 @@ function aheadOfHead(repo, branch) {
   return base === "" || base !== tip;
 }
 
+function onBase(app, id) {
+  const base = json(join(app.dir, "orchestrator.json"), {}).base ?? "main";
+  return verdictPaths(id).some((path) => git(app.repo, "cat-file", "-t", `${base}:${path}`) === "blob");
+}
+
 function runningTickets(app, lines) {
-  if (lockHolder(app.dir) === undefined) return [];
+  if (!runHolds(app.dir)) return [];
+  const records = json(join(app.dir, "state.json"), {}).tickets ?? {};
   const trees = join(app.dir, "worktrees");
   const together = existsSync(trees) ? readdirSync(trees).sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0)) : [];
-  if (together.length > 0) return together;
-  const branch = git(app.repo, "branch", "--show-current");
-  if (branch.startsWith("agent/")) return [branch.slice("agent/".length)];
+  const branch = together.length > 0 ? "" : git(app.repo, "branch", "--show-current");
+  const own = branch.startsWith("agent/") ? branch.slice("agent/".length) : undefined;
   const last = lines.findLast((line) => /: started/.test(line.text))?.text.match(/^([\w-]+) .*: started/)?.[1];
-  return last === undefined ? [] : [last];
+  const found = together.length > 0 ? together : [own ?? last].filter(Boolean);
+  const finished = (id) => ["merged", "rejected"].includes(records[id]?.status) || (id === own ? onBase(app, id) : isJudged(app.repo, id));
+  return found.filter((id) => !finished(id));
 }
 
 export function listApps(home) {
@@ -466,7 +456,7 @@ function workLeft(app) {
 }
 
 function runState(app, lines) {
-  if (orchestratorRunning(app)) return { state: "building" };
+  if (runHolds(app.dir)) return { state: "building" };
   const waiting = json(join(app.dir, "waiting.json"), undefined);
   if (waiting) return { state: "waiting", reason: waiting.reason, since: waiting.since, until: waiting.until, tickets: waiting.tickets };
   const ready = workLeft(app);

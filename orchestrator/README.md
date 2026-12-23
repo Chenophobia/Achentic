@@ -56,7 +56,7 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 
 ## What one run does
 
-1. Takes a lock. A lock whose process is dead is cleared.
+1. Takes a lock. A lock whose process is dead is cleared. A program that takes the lock without being a run leaves `lock/errand` in it, so mission control does not show it as a run at work.
 2. Skips if the tree is dirty, the repo is off the base branch, or the daily cap is reached.
 3. Creates `agent/<ticket-id>` from the base branch.
 4. Runs the builder: `claude -p "/pstack:poteto-mode …"` on the ticket.
