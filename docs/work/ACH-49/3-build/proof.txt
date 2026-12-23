@@ -64,9 +64,11 @@ AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
 AssertionError [ERR_ASSERTION]: the pass does not wait for the helper
 
 == Step 16, nothing scrubbed: exit 1
-✖ nothing private in a ticket's finding gets into what is sent (532.462ms)
+✖ nothing private in a ticket's finding gets into what is sent (521.804125ms)
+✖ what one rule takes out never hides the rest from another (262.273959ms)
+✖ a private thing stays out however a log writes it (228.530291ms)
 ℹ pass 0
-ℹ fail 1
+ℹ fail 3
 ✖ failing tests:
 AssertionError [ERR_ASSERTION]: a home folder on a Mac is replaced
-
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:

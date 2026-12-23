@@ -17,6 +17,9 @@
 - Rules ran one after another, so blanking `discord.com` from the settings left a second webhook on that host unrecognised.
 - Patterns first, values second: rejected, it mirrors the leak (a password holding an e-mail keeps its end).
 - Chosen: every rule marks spans on the same text and the union is cut once; a second pass catches what the cut exposes (a home path behind a host). Spans inside a public repository's address are kept.
+## The second verdict: the premise behind every fix was wrong
+- Premise: a private thing is spelled as the settings file or a pattern has it, host in front, clear edges. A table of things times ways to write them got 50 of 77 through.
+- Now: settings webhooks are split into path and token, machine and listed names match inside words, `\/` is decoded like `%2F`, values match in any case, and two quadratic patterns are bounded (43 s to under 1 s).
 ## Files
 orchestrator/helpers.mjs, orchestrator/lib/{helpers,helper-message,shareable,state,alerts,proc,agents}.mjs,
 mission-control/{server.mjs,lib/{recent,data}.mjs}, tests, helpers/, setup/{SETUP.md,doctor.sh}, READMEs, docs/05-unverified.md.
@@ -24,10 +27,10 @@ mission-control/{server.mjs,lib/{recent,data}.mjs}, tests, helpers/, setup/{SETU
 - The two copies of `gh pr list --state merged` in alerts.mjs are one `mergedPulls`.
 - `hold()` loses its catch for half-made locks, and the lock test loses a job nothing sends.
 - `run()`, `openState()`, `tickets()` and the alerts' plain sentence are reused.
-- `around()`, the second `escaped()` and the never-set `helpersDir` option in mission control are gone.
+- `around()`, the second `escaped()`, the never-set `helpersDir` option and two copies of the page-request check are gone; values are patterns, so `spansOf` has one loop.
 ## Risks
 - A private name listed as `home` stops the path rule from matching behind another machine's name.
 - A process still running the old lock code during an update could have its half-made lock taken.
 - From reading the code, not seen: two processes clearing a lone `errand` note at once can strip the note from the winner's new lock. Mission control would show a run until that errand ends. Nobody gets the lock twice.
 - A project added later never wakes the Owner's Eye for tickets it already had when first seen, even new ones.
-- Anthropic's side is untried. The scrubber works by patterns; a name it has never seen in any form passes.
+- Anthropic's side is untried. The scrubber works by patterns; a name it has never seen in any form passes, as does another person's home path in other capitals.
