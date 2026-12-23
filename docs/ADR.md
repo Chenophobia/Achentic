@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-54: Mission control carries the Achentic logo and name
+
+Merged: 2026-12-23 · Short name: Logo on mission control · Version: minor · Pull request: #77
+
+Mission control shows your Check logo with the name Achentic at the top, and the same mark is its icon in the browser tab and on a phone's home screen.
+
+- Mission control now carries your Check logo and the name Achentic at the top, and the name Motherlode is gone.
+- The browser tab and a phone's home screen use the same mark, and these three icon files can be fetched without the access word while everything else stays locked.
+- The older test that refused every link in the page now allows exactly these three icon links and still refuses all others.
+
 ## ACH-49: Helper agents with their own personalities, paid from API credit
 
 Merged: 2026-12-23 · Short name: Helper agents · Version: minor · Pull request: #73

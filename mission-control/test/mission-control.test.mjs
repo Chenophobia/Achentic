@@ -273,6 +273,17 @@ test("with an access word set, nothing is served until it is given", async () =>
   assert.equal((await fetch(`${lockedBase}/api/overview`, { headers: { cookie } })).status, 200);
 });
 
+const ownIconLinks = [
+  '<link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png">',
+  '<link rel="icon" href="/icon.svg" type="image/svg+xml" sizes="any">',
+  '<link rel="apple-touch-icon" href="/icon-180.png">',
+];
+
+function assertLoadsNothingButOwnIcons(page) {
+  const rest = ownIconLinks.reduce((text, link) => text.replace(link, ""), page);
+  assert.doesNotMatch(rest, /<script[^>]+src=|<link\b|@import|url\(\s*["']?https?:|<img\b|<iframe\b/i);
+}
+
 test("the page is one file that asks only this server for data and holds no made-up tickets", async () => {
   const answer = await fetch(`${base}/`);
   assert.match(answer.headers.get("content-type"), /^text\/html/);
@@ -287,9 +298,21 @@ test("the page is one file that asks only this server for data and holds no made
   assert.ok(page.includes('data-place="wall">Wall'), "the phone bottom bar names the Wall place");
   assert.ok(!page.includes("New ticket") && !page.includes('id="newt"') && !page.includes('id="form"') && !page.includes("openNew"), "the New ticket button, its form and its script are gone");
   for (const path of ["/api/overview", "/api/workforce", "/api/machines", "tickets", "monitoring", "decision", "preview", "/login"]) assert.ok(page.includes(path), path);
-  assert.doesNotMatch(page, /<script[^>]+src=|<link\b|@import|url\(\s*["']?https?:|<img\b|<iframe\b/i);
+  assertLoadsNothingButOwnIcons(page);
   assert.deepEqual([...page.matchAll(/https?:\/\/[^\s"'`<)]+/g)].map((found) => found[0]).filter((url) => !url.startsWith("http://127.0.0.1")), []);
   assert.doesNotMatch(page, /LJA-\d|Math\.random\(\)\s*<|localStorage|idle drones/);
+});
+
+test("the page may link its own three icons and nothing else", async () => {
+  const page = await (await fetch(`${base}/`)).text();
+  assertLoadsNothingButOwnIcons(page);
+  for (const link of [
+    '<link rel="stylesheet" href="/style.css">',
+    '<link rel="stylesheet" href="/icon.svg">',
+    '<link rel="icon" href="https://elsewhere.example/icon.svg">',
+    '<link rel="icon" href="//elsewhere.example/icon.svg">',
+    '<link rel="icon" href="/iconx.png">',
+  ]) assert.throws(() => assertLoadsNothingButOwnIcons(page + link), assert.AssertionError, link);
 });
 
 test("on a phone, Overview and All tickets open below the top bar and tabs, not over them", async () => {

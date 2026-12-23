@@ -4,7 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a0806">
-<title>Mission control</title>
+<title>Achentic · Mission control</title>
+<meta name="apple-mobile-web-app-title" content="Achentic">
+<link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png">
+<link rel="icon" href="/icon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="/icon-180.png">
 <style>
 :root{--bg:#0a0806;--panel:#100d0a;--panel2:#18140f;--line:rgba(217,177,95,.16);--line2:rgba(217,177,95,.4);--gold:#d9b15f;--gold2:#f0d391;--txt:#f1ebde;--mute:#a89f8c;--dim:#7d7566;--amber:#ffb020;--red:#ff5a44;--fw:min(1480px,100vw);--fl:calc((100vw - var(--fw))/2);--top:72px;--bot:34px;--cx:15px;--tabsh:0px;--barh:0px;--bannerh:0px}
 *{box-sizing:border-box;margin:0}
@@ -20,8 +24,8 @@ a{color:var(--gold2)}
 
 #top{position:fixed;left:0;right:0;top:0;height:72px;background:var(--panel);border-bottom:1px solid var(--line2);z-index:30}
 #top .in{width:var(--fw);margin:0 auto;height:100%;display:flex;align-items:stretch;padding:0 20px}
-#brand{width:150px;flex:none;display:flex;flex-direction:column;justify-content:center;gap:2px}
-#brand b{font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gold2)}
+#brand{width:150px;flex:none;display:flex;align-items:center}
+#brand svg{width:118px;height:auto}
 #total{flex:none;display:flex;align-items:center;gap:12px;padding:0 28px 0 0}
 #totn{font-size:44px;font-weight:300;line-height:1;letter-spacing:-.02em}
 #total span{font-size:11px;color:var(--dim);line-height:1.45;white-space:nowrap}
@@ -359,7 +363,7 @@ body.pwait #pwait{display:flex}
 .pw p{font-size:13px;color:var(--mute);margin:6px 0;overflow-wrap:anywhere}
 .pw pre{margin-top:12px}
 
-@media (max-width:1250px){#top .in{padding:0 14px}#brand{width:106px}#brand b{font-size:11px;letter-spacing:.1em}#total{padding-right:14px;gap:8px}#totn{font-size:34px}#total span b{font-size:13px}#tots i+i{display:none}#tots i{max-width:130px}.cell{padding-left:6px}#acts{padding-left:8px;gap:6px}#acts .btn{padding:0 9px}#bleg{padding:0}#status .in>span{padding-right:18px}#books td{white-space:normal}#books td:first-child{white-space:nowrap}}
+@media (max-width:1250px){#top .in{padding:0 14px}#brand{width:106px}#brand svg{width:96px}#total{padding-right:14px;gap:8px}#totn{font-size:34px}#total span b{font-size:13px}#tots i+i{display:none}#tots i{max-width:130px}.cell{padding-left:6px}#acts{padding-left:8px;gap:6px}#acts .btn{padding:0 9px}#bleg{padding:0}#status .in>span{padding-right:18px}#books td{white-space:normal}#books td:first-child{white-space:nowrap}}
 @media (max-width:1400px){#census .cell .nm{display:none}}
 @media (min-width:601px) and (min-height:501px) and (max-width:1023px){#books th:nth-child(9),#books td:nth-child(9){display:none}}
 #books .tries{display:none}
@@ -377,6 +381,7 @@ html,body{overflow:auto;height:auto}
 #top{position:sticky;top:0;height:auto}
 #top .in{flex-wrap:nowrap;padding:0 12px;gap:8px;align-items:center}
 #brand{width:auto}
+#brand svg{width:104px}
 #total{padding-right:0;gap:6px}
 #totn{font-size:22px;line-height:1.3}
 #total span{line-height:1.2}
@@ -440,7 +445,7 @@ tr.r td:nth-child(9){display:none}
 ol.steps li{grid-template-columns:72px 1fr}
 ol.steps .sb,ol.tline li,.ph p,.ph p.q,#overview p,#overview code,.verdict,#books td.tt,.ny .t{font-size:15px}
 ol.steps time,ol.tline time,pre{font-size:12px}
-.lab,.sub,.mono,#tip .tr,#dh .meta,.crewl span,.ph h4 small,.kv,.checklist .why,summary,.agent .who,.agent ul,.chip,#total span,.cell .nm,.tab .num.need,.ny .k,.ny .r,.ny .pend,.vl,#dsaid,.dfig,.tl .pj,.tl .tm,.crew i,.tg,#status .in,#brand b,.feed .e,#legendp p,.modal label,.modal .bad,.morebars,.tl.bar b,.tag,.ny .b code,.ovnums,.pb .num,#dprev:not(:empty){font-size:12px}
+.lab,.sub,.mono,#tip .tr,#dh .meta,.crewl span,.ph h4 small,.kv,.checklist .why,summary,.agent .who,.agent ul,.chip,#total span,.cell .nm,.tab .num.need,.ny .k,.ny .r,.ny .pend,.vl,#dsaid,.dfig,.tl .pj,.tl .tm,.crew i,.tg,#status .in,.feed .e,#legendp p,.modal label,.modal .bad,.morebars,.tl.bar b,.tag,.ny .b code,.ovnums,.pb .num,#dprev:not(:empty){font-size:12px}
 .ph p .tag,.verdict .tag{font-size:inherit}
 #pbar{display:flex}
 }
@@ -449,7 +454,7 @@ ol.steps time,ol.tline time,pre{font-size:12px}
 </head>
 <body>
 <header id="top"><div class="in">
-  <div id="brand"><b>Motherlode</b></div>
+  <div id="brand"><svg role="img" aria-label="Achentic" viewBox="0 0 1097.91 184.8"><g transform="scale(1.0267) translate(-9.2 -30)"><path fill="#d9b15f" d="M42.8 210L9.2 126L53.2 126L64.8 155L114.8 30L158.8 30L86.8 210Z"/><path fill="#f1ebde" d="M164.8 45L230.8 210L186.8 210L142.8 100Z"/></g><path fill="#f1ebde" transform="translate(286.51 162.4)" d="M25.4 0L-0.2 0L57.4-140L86.2-140L143.4 0L116.6 0L101.2-39L40.8-39L25.4 0M71.2-116L48.8-59.2L93.6-59.2M196.6 1.8Q181.6 1.8 169.5-5.2Q157.4-12.2 150.3-24.3Q143.2-36.4 143.2-51.4Q143.2-66.6 150.3-78.6Q157.4-90.6 169.5-97.8Q181.6-105 196.6-105Q208.6-105 219.6-100.4Q230.6-95.8 238.6-87.2L224.2-71.6Q218.4-78 211.6-81.1Q204.8-84.2 197.2-84.2Q188.6-84.2 181.6-79.9Q174.6-75.6 170.5-68.2Q166.4-60.8 166.4-51.4Q166.4-42.2 170.5-34.7Q174.6-27.2 181.8-22.9Q189-18.6 197.6-18.6Q205-18.6 211.5-21.6Q218-24.6 223.8-30.6L238-15.8Q230-7.4 219.2-2.8Q208.4 1.8 196.6 1.8M275.6 0L252.2 0L252.2-140L275.6-145.2L275.6-93.4Q287.4-105 305.6-105Q317.4-105 326.5-99.8Q335.6-94.6 340.8-85.5Q346-76.4 346-64.2L346 0L322.6 0L322.6-60.6Q322.6-71.8 316.2-78.2Q309.8-84.6 299-84.6Q291.4-84.6 285.5-81.5Q279.6-78.4 275.6-72.8M416.8 1.8Q401.4 1.8 389.1-5.2Q376.8-12.2 369.5-24.3Q362.2-36.4 362.2-51.4Q362.2-66.4 369.2-78.4Q376.2-90.4 388-97.5Q399.8-104.6 414.4-104.6Q429-104.6 440.3-97.4Q451.6-90.2 458.2-77.9Q464.8-65.6 464.8-50L464.8-43.8L386-43.8Q387.6-36.2 392-30.4Q396.4-24.6 403.2-21.3Q410-18 417.8-18Q425-18 431.5-20.2Q438-22.4 442.4-26.6L457.6-12.2Q448.4-5 438.6-1.6Q428.8 1.8 416.8 1.8M385.8-60.8L441.6-60.8Q440.2-68 436.2-73.4Q432.2-78.8 426.5-81.9Q420.8-85 414-85Q407-85 401.1-82Q395.2-79 391.3-73.6Q387.4-68.2 385.8-60.8M505.2 0L481.8 0L481.8-103L505.2-103L505.2-93.4Q517-105 535.2-105Q547-105 556.1-99.8Q565.2-94.6 570.4-85.5Q575.6-76.4 575.6-64.2L575.6 0L552.2 0L552.2-60.6Q552.2-71.8 545.8-78.2Q539.4-84.6 528.6-84.6Q521-84.6 515.1-81.5Q509.2-78.4 505.2-72.8M639.8 1.8Q623.8 1.8 615.5-5.6Q607.2-13 607.2-27.2L607.2-83.2L585.6-83.2L585.6-103L607.2-103L607.2-129.2L630.6-134.6L630.6-103L660.4-103L660.4-83.2L630.6-83.2L630.6-32.2Q630.6-24.6 633.9-21.4Q637.2-18.2 645.2-18.2Q649.4-18.2 652.7-18.8Q656-19.4 659.8-20.6L659.8-1.2Q655.8 0.2 650 1Q644.2 1.8 639.8 1.8M699.2 0L675.8 0L675.8-103L699.2-103L699.2 0M687.4-117.6Q681.8-117.6 677.7-121.6Q673.6-125.6 673.6-131.4Q673.6-137.2 677.7-141.2Q681.8-145.2 687.4-145.2Q693.2-145.2 697.2-141.2Q701.2-137.2 701.2-131.4Q701.2-125.6 697.2-121.6Q693.2-117.6 687.4-117.6M769.4 1.8Q754.4 1.8 742.3-5.2Q730.2-12.2 723.1-24.3Q716-36.4 716-51.4Q716-66.6 723.1-78.6Q730.2-90.6 742.3-97.8Q754.4-105 769.4-105Q781.4-105 792.4-100.4Q803.4-95.8 811.4-87.2L797-71.6Q791.2-78 784.4-81.1Q777.6-84.2 770-84.2Q761.4-84.2 754.4-79.9Q747.4-75.6 743.3-68.2Q739.2-60.8 739.2-51.4Q739.2-42.2 743.3-34.7Q747.4-27.2 754.6-22.9Q761.8-18.6 770.4-18.6Q777.8-18.6 784.3-21.6Q790.8-24.6 796.6-30.6L810.8-15.8Q802.8-7.4 792-2.8Q781.2 1.8 769.4 1.8"/></svg></div>
   <div id="total"><b class="num" id="totn">0</b><span><b>working</b><span id="tots" class="num"></span></span></div>
   <div id="census" aria-label="Agents at work by role"></div>
   <div id="acts"><button class="btn zero" id="bneeds" aria-haspopup="true" aria-expanded="false">Needs you <b class="num" id="nyc">0</b></button><button class="btn" id="bover">Overview</button><button class="btn" id="bbooks">All tickets</button><button class="btn" id="bleg" aria-label="Legend">?</button></div>
