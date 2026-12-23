@@ -121,7 +121,14 @@ async function merge(config, state, id, decision = {}) {
   return { ok: true, text: `merged into ${config.base}, gates green` };
 }
 
+function leaveOutKept(repo, id, entry) {
+  if (!entry?.kept || !hasBranch(repo, entry.branch) || git(repo, "rev-parse", entry.branch) !== entry.kept) return;
+  git(repo, "branch", "-f", `kept/${id}`, entry.kept);
+  git(repo, "branch", "-f", entry.branch, `${entry.kept}^`);
+}
+
 export function shipOrMerge(config, state, id, decision = {}) {
+  leaveOutKept(config.repo, id, state.tickets[id]);
   return config.merge === "pr" ? shipTicket(config, state, id, decision) : merge(config, state, id, decision);
 }
 
@@ -178,5 +185,5 @@ export function resume(config, state, id, note) {
   if (entry === undefined) throw new Error(`no record of ticket ${id}`);
   if (!hasBranch(config.repo, entry.branch)) throw new Error(`branch ${entry.branch} no longer exists; retry without --keep`);
   const finding = [entry.finding ?? entry.reason, note].filter(Boolean).join("\n\n");
-  state.setTicket(id, { status: "resume", branch: entry.branch, session: entry.session, attempts: entry.attempts, finding, reason: "Sent back to the builder on the same branch" });
+  state.setTicket(id, { status: "resume", branch: entry.branch, session: entry.session, attempts: entry.attempts, kept: entry.kept, finding, reason: "Sent back to the builder on the same branch" });
 }

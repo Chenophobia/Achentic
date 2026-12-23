@@ -7,6 +7,7 @@ import { CHECK_FAILURE_LABEL, checkLine, runLine } from "./check.mjs";
 import { applyDecisions, autoMerges, shipOrMerge } from "./decisions.mjs";
 import { shortage } from "./disk.mjs";
 import { document, documented } from "./docs.mjs";
+import { quietGit } from "./gh.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
@@ -33,6 +34,7 @@ const ok = () => ({ kind: "ok" });
 const retry = (message) => ({ kind: "retry", message });
 const block = (message) => ({ kind: "block", message });
 const pause = (message) => ({ kind: "pause", message });
+const byOthers = (step) => ({ ...step, others: true });
 
 function isProtected(path) {
   return PROTECTED.some((entry) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry));
@@ -239,16 +241,16 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
   await notify(config, state, `${tag} · building`);
   let result = await runBuild(config, state, job, tag, { feedback, session });
   record(state, job.id, "builder", attempt, config.builderModel, { ...result, cwd: config.tree });
+  session = result.session ?? session;
   if (!result.ok && LIMIT.test(result.error)) return { step: pause(`The builder stopped at the account's limit: ${result.error}`), session };
   if (!result.ok) return { step: block(`Builder run failed: ${result.error}`), session };
-  session = result.session ?? session;
   if (!hasCommit(config)) {
     await notify(config, state, `${tag} · ended without a commit, continued once`);
     result = await runBuild(config, state, job, tag, { session, continuing: true });
     record(state, job.id, "builder-continued", attempt, config.builderModel, { ...result, cwd: config.tree });
+    session = result.session ?? session;
     if (!result.ok && LIMIT.test(result.error)) return { step: pause(`The builder stopped at the account's limit: ${result.error}`), session };
     if (!result.ok) return { step: block(`Builder run failed: ${result.error}`), session };
-    session = result.session ?? session;
     if (!hasCommit(config)) {
       await notify(config, state, `${tag} · no commit after being continued, sent back`);
       return { step: retry(NO_COMMIT_MESSAGE), session };
@@ -259,8 +261,8 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
     ["branch checks", () => inspect(config, job)],
     ["gates", () => command(config, state, job, "Gates", config.gates)],
     ...(line !== undefined ? [["check", () => check(config, state, job)]] : []),
-    ...(documented(config) ? [["documentation", () => writeDocs(config, state, job, attempt)]] : []),
-    ["verifier", () => verdict(config, state, job, attempt)],
+    ...(documented(config) ? [["documentation", async () => byOthers(await writeDocs(config, state, job, attempt))]] : []),
+    ["verifier", async () => byOthers(await verdict(config, state, job, attempt))],
   ];
   const step = await runChecks(config, state, tag, checks);
   return { step, session };
@@ -272,7 +274,7 @@ async function reverify(config, state, job, attempt, headAtPause) {
   const checks = [
     ...(changed ? [["gates", () => command(config, state, job, "Gates", config.gates)]] : []),
     ...(changed && checkLine(config) !== undefined ? [["check", () => check(config, state, job)]] : []),
-    ["verifier", () => verdict(config, state, job, attempt)],
+    ["verifier", async () => byOthers(await verdict(config, state, job, attempt))],
   ];
   return await runChecks(config, state, tag, checks);
 }
@@ -291,17 +293,18 @@ async function work(config, state, job, earlier = {}) {
     feedback = step.message;
     from = attempt;
   }
-  const fresh = from === 0 && session === undefined;
+  const fresh = from === 0 && session === undefined && earlier.kept === undefined;
   if (fresh && job.unknownLenses.length > 0) await notify(config, state, `${job.label}: arena · unknown lenses ignored`, job.unknownLenses.join(", "));
   if (fresh && (job.lenses !== undefined || job.routed)) {
     const held = await arena(config, state, job);
-    if (held.kind === "block") return { ...held, attempts: 0 };
-    if (held.kind === "pause") return { ...held, attempts: 0, session };
+    if (held.kind === "block") return byOthers({ ...held, attempts: 0 });
+    if (held.kind === "pause") return byOthers({ ...held, attempts: 0, session });
     plan = held.plan;
   }
   const last = from + config.maxAttempts;
   for (let attempt = from + 1; attempt <= last; attempt += 1) {
-    const outcome = await attemptOnce(config, state, { ...job, arena: plan }, attempt, feedback, session);
+    const kept = attempt === (earlier.attempts ?? 0) + 1 ? earlier.kept : undefined;
+    const outcome = await attemptOnce(config, state, { ...job, arena: plan, kept }, attempt, feedback, session);
     session = outcome.session;
     if (outcome.step.kind === "pass") return { ...outcome.step, attempts: attempt, session };
     if (outcome.step.kind === "block") return { ...outcome.step, attempts: attempt, session };
@@ -324,10 +327,47 @@ function close(config, state, job, result) {
   git(repo, "commit", "-m", `${job.id}: record plan, test output and verdict ${result.verdict}`);
 }
 
-function leaveBranch(config, id) {
-  if (git(config.repo, "status", "--porcelain") !== "") {
-    git(config.repo, "stash", "push", "--include-untracked", "-m", `orchestrator ${id}`);
+function keepWork(config, state, job) {
+  const { repo } = config;
+  if (git(repo, "branch", "--show-current") !== job.branch || git(repo, "status", "--porcelain") === "") return undefined;
+  quietGit(repo, "add", "-A", "--ignore-errors");
+  try {
+    git(repo, "commit", "-q", "--no-verify", "-m", `${job.id}: unfinished work, kept when the ticket stopped`);
+  } catch (error) {
+    state.log(`${job.id}: could not keep the unfinished work: ${tail(String(error.message ?? error), 3)}`);
+    return undefined;
   }
+  return git(repo, "rev-parse", "HEAD");
+}
+
+function replay(repo, commit, merge) {
+  try {
+    git(repo, "cherry-pick", "--no-commit", ...(merge ? ["-m", "1"] : []), commit);
+  } catch (error) {
+    if (git(repo, "status", "--porcelain") === "") throw error;
+  }
+}
+
+function takeBack(repo, id, kept) {
+  if (kept === undefined) return;
+  const movedOff = quietGit(repo, "rev-parse", "--verify", "-q", `refs/heads/kept/${id}`) === kept;
+  if (quietGit(repo, "merge-base", "--is-ancestor", "HEAD", kept) !== undefined) git(repo, "merge", "-q", "--ff-only", kept);
+  const [, , secondParent] = git(repo, "rev-list", "--parents", "-n", "1", kept).split(" ");
+  if (git(repo, "rev-parse", "HEAD") === kept) {
+    if (secondParent === undefined) git(repo, "reset", "-q", "HEAD~1");
+  } else if (movedOff) {
+    replay(repo, kept, secondParent !== undefined);
+  }
+  if (movedOff) git(repo, "branch", "-q", "-D", `kept/${id}`);
+}
+
+function stashLeftover(repo, id) {
+  const changed = git(repo, "status", "--porcelain", "--untracked-files=all").split("\n");
+  if (changed.some((line) => line !== "" && !line.endsWith("/"))) git(repo, "stash", "push", "--include-untracked", "-m", `orchestrator ${id}`);
+}
+
+function leaveBranch(config, id) {
+  stashLeftover(config.repo, id);
   git(config.repo, "switch", config.base);
 }
 
@@ -350,7 +390,7 @@ function resumes(state, id) {
 function earlier(state, id) {
   const entry = state.tickets[id];
   if (entry?.status !== "resume") return undefined;
-  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, verifying: entry.verifying };
+  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, verifying: entry.verifying, kept: entry.kept };
 }
 
 function unmet(config, id) {
@@ -409,14 +449,15 @@ async function settle(config, state, job, result) {
     await notify(config, state, `${job.label}: ready to merge (${result.verdict})`, `Branch ${job.branch}, ${result.attempts} attempt(s). Files in ${workDir(job.id)}/`);
     return "review";
   }
+  const kept = result.others ? undefined : keepWork(config, state, job);
   if (result.kind === "pause") {
     const nowMs = state.now().getTime();
     const notBefore = new Date(nextLimitReset(result.message, nowMs) ?? nowMs + (config.pauseMs ?? 0)).toISOString();
-    state.setTicket(job.id, { status: "resume", branch: job.branch, reason: result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying });
+    state.setTicket(job.id, { status: "resume", branch: job.branch, reason: result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying, kept });
     await notify(config, state, `${job.label}: paused, it continues by itself`, `Continues at ${notBefore}.\n${result.message}`);
     return "paused";
   }
-  state.setTicket(job.id, { status: "blocked", branch: job.branch, reason: result.message, attempts: result.attempts, session: result.session });
+  state.setTicket(job.id, { status: "blocked", branch: job.branch, reason: result.message, attempts: result.attempts, session: result.session, kept });
   await notify(config, state, `${job.label}: blocked`, result.message);
   return "blocked";
 }
@@ -432,6 +473,7 @@ async function handle(config, state, id) {
     git(config.repo, "switch", "-c", job.branch, config.base);
   } else {
     git(config.repo, "switch", job.branch);
+    takeBack(config.repo, id, before.kept);
   }
   await notify(config, state, `${job.label}: ${before === undefined ? "started" : "continued"}`, `Project ${basename(config.repo)}, branch ${job.branch}`);
   try {
@@ -472,8 +514,12 @@ function treeFor(config, state, job, slot) {
   const tree = join(state.dir, "worktrees", job.id);
   rmSync(tree, { recursive: true, force: true });
   git(config.repo, "worktree", "prune");
-  if (earlier(state, job.id) === undefined) git(config.repo, "worktree", "add", "-q", "-b", job.branch, tree, config.base);
-  else git(config.repo, "worktree", "add", "-q", tree, job.branch);
+  const before = earlier(state, job.id);
+  if (before === undefined) git(config.repo, "worktree", "add", "-q", "-b", job.branch, tree, config.base);
+  else {
+    git(config.repo, "worktree", "add", "-q", tree, job.branch);
+    takeBack(tree, job.id, before.kept);
+  }
   const shared = git(config.repo, "rev-parse", "--path-format=absolute", "--git-common-dir");
   return { ...attemptConfig(config, state, job, slot), repo: tree, tree, writable: [shared] };
 }
@@ -492,9 +538,7 @@ async function treeOrBlock(config, state, job, slot) {
 async function dropTree(config, state, local, id) {
   await endAttempt(state, local, id);
   try {
-    if (git(local.tree, "status", "--porcelain") !== "") {
-      git(local.tree, "stash", "push", "--include-untracked", "-m", `orchestrator ${id}`);
-    }
+    stashLeftover(local.tree, id);
   } catch {}
   try {
     git(config.repo, "worktree", "remove", "--force", local.tree);

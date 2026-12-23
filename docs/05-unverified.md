@@ -1032,6 +1032,25 @@ through a real update or a refused request. "Hide log" and "Show less" are not m
 (day costs, uptime checks, phase counts, activity line) are opened by a scripted click too; nobody
 has scrolled the 60-line uptime tip with a finger.
 
+## ACH-50: a ticket that continues has its unfinished work (2026-12-23)
+
+Run: `orchestrator/test/kept.test.mjs` with `fake-claude.mjs`, one ticket at a time and side by side; the two
+pause tests failed on the old code with the continued checkout holding the base files and no new file.
+`sh scripts/gates.sh`, green. `claude -p --resume <unknown id>`, signed out in the sandbox, printed
+"No conversation found with session ID" and exited 1 without JSON.
+
+After the verifier's FAIL: the new tests for a refused merge (local conflict, pull request behind the base,
+push that fails) and for an empty repository inside the checkout all failed before the fix. After the second
+FAIL: seven tests for a `kept/<id>` branch left behind, old work replayed over a killed run's commits, and an
+empty stash all failed before the fix.
+
+Not proved: a real pause at the account's limit followed by a real resumed conversation; what a signed-in
+`claude` prints for a session it cannot resume; a real process kill (the tests put the paused entry back after
+a continue, which is the state a kill leaves); and a real GitHub pull request. Seen and left as it was, both
+older than this ticket: merging an unjudged ticket with a review note on the pull request route crashes on the
+missing verdict file, and one ticket at a time an empty repository left in the clone holds the run at "working
+tree is not clean".
+
 ## ACH-51: ticket work never fills the disk (2026-12-23)
 
 Run: `sh scripts/gates.sh` with an empty folder as TMPDIR: 523 tests green, the folder empty after
