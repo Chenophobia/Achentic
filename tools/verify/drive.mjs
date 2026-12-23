@@ -71,6 +71,7 @@ async function runOne(slug, name, width, height, touch) {
   // racing monitoring()'s own 30s cache of an earlier, tracker-less answer.
   let trackers = FLOWS[slug].needsTrackers ? await startDemoTrackers(monitoringFile) : undefined;
   await writeFile(join(lockDir, "pid"), "0");
+  if (FLOWS[slug].errorMemory) await writeFile(join(home, "learn-japanese", "sensor-errors.json"), JSON.stringify(FLOWS[slug].errorMemory));
 
   const appPort = await findFreePort();
   const cdpPort = await findFreePort();

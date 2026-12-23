@@ -267,8 +267,9 @@ export async function noticeClearOfChrome(cdp, view) {
   return failures;
 }
 
-export async function touchSound(cdp, view) {
+export async function touchSound(cdp, view, draws = [], first = "") {
   const found = await cdp.evalExpr(`(() => {
+    ${first};
     const pressed = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).flatMap((rule) => (rule.selectorText ?? '').split(',')).filter((s) => s.includes(':active')).map((s) => s.split(':active')[0].trim());
     const shownWidth = (el) => {
       let { left, right } = el.getBoundingClientRect();
@@ -287,12 +288,14 @@ export async function touchSound(cdp, view) {
     const name = (el) => [el.tagName, el.id, el.getAttribute('class')].filter(Boolean).join(' ');
     const names = (list) => [...new Set(list.map(name))];
     return {
+      missing: ${JSON.stringify(draws)}.filter((selector) => !controls.some((el) => el.matches(selector))),
       small: [...new Set(controls.map((el) => [el, shownWidth(el), el.getBoundingClientRect().height]).filter(([, w, h]) => w < 43.5 || h < 43.5).map(([el, w, h]) => name(el) + ' ' + Math.round(w) + 'x' + Math.round(h)))],
       zooms: names(controls.filter((el) => getComputedStyle(el).touchAction !== 'manipulation')),
       silent: names(controls.filter((el) => !el.matches('input, textarea') && !pressed.some((selector) => el.matches(selector)))),
     };
   })()`);
   const failures = [];
+  fail(failures, view, "every control this state draws to be there to measure", found.missing.length === 0, JSON.stringify(found.missing));
   fail(failures, view, "everything that can be tapped to show at least 44 by 44 CSS pixels", found.small.length === 0, JSON.stringify(found.small));
   fail(failures, view, "no double-tap zoom on anything that can be tapped", found.zooms.length === 0, JSON.stringify(found.zooms));
   fail(failures, view, "a pressed state on everything that can be tapped", found.silent.length === 0, JSON.stringify(found.silent));

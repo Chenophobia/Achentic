@@ -1249,6 +1249,144 @@ function failAll(failures) {
   }
 }
 
+const ERRORS_WITH_TICKETS = { seen: { 30: { ticket: "LJA-6" }, 41: { ticket: "LJA-3" }, 42: { ticket: "LJA-4" } } };
+
+async function everyControl({ cdp, mutateHome, setRun, appendLiveStep, screenshot }, sizes, failures) {
+  const soft = softly(failures);
+  const run = (script) => cdp.evalExpr(script);
+  const click = (selector) => run(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const until = (script, label) => waitFor(() => run(script), { timeoutMs: 20000, label });
+  const drawn = (selector) => until(`Boolean(document.querySelector(${JSON.stringify(selector)}))`, `${selector} being drawn`);
+
+  await mutateHome((state) => {
+    state.tickets["LJA-10"] = { status: "blocked", branch: "agent/LJA-10", attempts: 1, reason: "Blocked, so that Needs you offers Try again" };
+  });
+  await setRun({ lock: process.pid });
+  await setRun({ lock: 0, appendLog: `${new Date().toISOString()} run: 1 blocked, the run stopped on its own`, appName: "achentic-tools" });
+  for (let step = 0; step < 30; step++) await appendLiveStep(`node --test step-${step}`);
+  await until(
+    "S.tickets.some((t) => t.id === 'LJA-10' && t.status === 'blocked') &&S.tickets.some((t) => t.id === 'LJA-7' && t.status === 'building') && S.apps.some((a) => a.run?.state === 'stopped')",
+    "a blocked ticket, a running ticket and a stopped run",
+  );
+
+  for (const [width, height] of sizes) {
+    await cdp.setViewport(width, height, { touch: true });
+    await soft(`${width}x${height}`, () => until(`innerWidth === ${width} && innerHeight === ${height}`, `the viewport reporting ${width}x${height}`));
+    await sleep(150);
+    const tag = `${width}x${height}`;
+    const phoneSized = await run("PHONE_MQ.matches");
+    const place = (wide, narrow) => (phoneSized ? narrow : wide);
+    const state = async (name, draws, draw, { first, after } = {}) => {
+      const label = `${tag} controls ${name}`;
+      await soft(label, draw);
+      const found = await soft(label, () => touchSound(cdp, label, draws, first));
+      if (found) failures.push(...found);
+      await soft(label, () => screenshot(`${tag}-controls-${name}`));
+      if (after) await soft(label, after);
+    };
+    const popup = (name, id, draws, then) =>
+      state(
+        name,
+        ["#dx", ...draws],
+        async () => {
+          await run(`openDetail(${JSON.stringify(id)})`);
+          await until("document.getElementById('detail').open && S.detail && S.detail.key === S.sel", `${id}'s pop-up loading`);
+          if (then) await then();
+        },
+        {
+          after: async () => {
+            await click("#dx");
+            await until("!document.getElementById('detail').open", `${id}'s pop-up closing`);
+          },
+        },
+      );
+
+    await state(
+      "wall",
+      [
+        "button.tl.card, .tl.card[role='button']",
+        ".tl.bar",
+        ".tl a[data-preview]",
+        ".tl .tm a",
+        ".morebars",
+        ".tab",
+        "#bleg",
+        place("#census .cell", "#census-m .cell"),
+        ...place(["#bneeds", "#bover", "#bbooks", "#status"], ["#pwall", "#pneeds", "#pover", "#pbooks"]),
+      ],
+      async () => {
+        await click('#tabsin .tab[data-app=""]');
+        await drawn(".tl .tm a");
+      },
+    );
+
+    await state(
+      "overview",
+      [".ovname", ".err a", ".err button[data-open]", "button[data-ov-err]", ".ovact button[data-open]"],
+      async () => {
+        await click(place("#bover", "#pover"));
+        await drawn(".err a");
+        await run("[...document.querySelectorAll('[data-ov-err]')].filter((b) => b.textContent === 'All errors').forEach((b) => b.click())");
+      },
+      { after: () => click(place("#bover", "#pover")) },
+    );
+
+    await state(
+      "needs-you",
+      [
+        ".ny[data-key]",
+        ".ny[data-stopped]",
+        ".ny[data-err]",
+        '.ny button[data-act="monitoring"]',
+        ".ny button[data-more]",
+        ".ny .mm a",
+        '.ny button[data-act="retry"]',
+        '.ny button[data-act="open"]',
+        ".ny a[data-preview]",
+      ],
+      async () => {
+        await click(place("#bneeds", "#pneeds"));
+        await drawn(".ny[data-err] button[data-more]");
+        await run("document.querySelector('.ny .mm a') || document.querySelector('.ny button[data-more]').click()");
+        await run(`S.needsOpen || document.querySelector('${place("#bneeds", "#pneeds")}').click()`);
+      },
+      { after: () => click(place("#bneeds", "#pneeds")) },
+    );
+
+    await popup("ticket-finished", "learn-japanese/LJA-1", ["#dacts a[data-preview]", "summary", "button[data-showlog]", "button[data-long]"], () =>
+      click("#detail summary"),
+    );
+    await popup("ticket-blocked", "learn-japanese/LJA-5", ['#dacts button[data-act="retry"]', "#dagainnote"]);
+    await popup("ticket-in-pull-request", "achentic-tools/AT-4", ["#dverd a", ".ph p a"]);
+    await popup("ticket-live", "learn-japanese/LJA-7", ["#djump"], async () => {
+      await until("(() => { const el = document.getElementById('dlive'); return Boolean(el) && el.scrollHeight > el.clientHeight + 24; })()", "the live log growing long enough to scroll");
+      await until(
+        "(() => { const el = document.getElementById('dlive'); el.scrollTop = 0; el.dispatchEvent(new Event('scroll')); return document.getElementById('djump').hidden === false; })()",
+        "Jump to newest appearing",
+      );
+    });
+
+    await state(
+      "books",
+      ["tr.r", "td a"],
+      async () => {
+        await click(place("#bbooks", "#pbooks"));
+        await drawn("tr.r");
+      },
+      { after: () => click(place("#bbooks", "#pbooks")) },
+    );
+    await state("update-bar", ["#ureload"], async () => {}, { first: "setUpdateBar(true)", after: () => run("setUpdateBar(false)") });
+    await state("login", ["#l-token", "#login button"], async () => {}, {
+      first: "document.getElementById('login').classList.add('on')",
+      after: () => run("document.getElementById('login').classList.remove('on')"),
+    });
+    await state("notice", [], () => run("showNeedsNotice([{ k: 'ready', t: { id: 'NOTICE-3', title: 'Notice marker', app: 'learn-japanese' } }])"), {
+      after: () => run("document.getElementById('nynotice').classList.remove('on')"),
+    });
+    await state("legend", ["#bleg"], () => click("#bleg"), { after: () => click("#bleg") });
+  }
+}
+
 async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
   const failures = [];
   const soft = softly(failures);
@@ -1655,7 +1793,8 @@ async function needsYouOpen({ cdp, mutateHome, setRun, screenshot }) {
 }
 needsYouOpen.needsTrackers = true;
 
-async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
+async function phone(ctx) {
+  const { cdp, sizes, setRun, setDecision, setupPreview, screenshot } = ctx;
   const failures = [];
   // Every step below is wrapped so one bad assertion, or one selector that
   // did not find what it expected, costs one line in the final report
@@ -1821,8 +1960,15 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
     await soft(`${tag} ticket-merged close`, () => waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 6000, label: "the merged ticket's panel closing" }));
   }
 
+  await soft("controls", async () => {
+    await setupPreview();
+    await everyControl(ctx, sizes, failures);
+  });
+
   failAll(failures);
 }
+phone.needsTrackers = true;
+phone.errorMemory = ERRORS_WITH_TICKETS;
 phone.sizes = [
   [375, 667],
   [390, 844],
@@ -1941,7 +2087,8 @@ async function tapsExplain(cdp) {
   expectThat("a tap on a title inside the pop-up to show it in front of the pop-up", inside.inFront && inside.shown && inside.text === "Probe title", JSON.stringify(inside));
 }
 
-async function tablet({ cdp, sizes, setupPreview, screenshot }) {
+async function tablet(ctx) {
+  const { cdp, sizes, setupPreview, screenshot } = ctx;
   const failures = [];
   const soft = softly(failures);
 
@@ -2119,7 +2266,7 @@ async function tablet({ cdp, sizes, setupPreview, screenshot }) {
     const ticketOpen = await layoutSound(cdp, "1440x900 touch ticket-open");
     failures.push(...scopedTabletLayout(ticketOpen));
     failures.push(...(await touchSound(cdp, "1440x900 touch ticket-open")));
-    await cdp.evalExpr("closeDetailUI()");
+    await cdp.evalExpr("document.getElementById('dx').click()");
     await waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 8000, label: "the pop-up closing" });
     await cdp.evalExpr("document.getElementById('bbooks').click()");
     await waitFor(() => cdp.evalExpr("document.body.classList.contains('books')"), { timeoutMs: 6000, label: "All tickets opening at 1440x900 touch" });
@@ -2135,8 +2282,12 @@ async function tablet({ cdp, sizes, setupPreview, screenshot }) {
     expectThat("the native tap flash is suppressed", /rgba?\(0,\s*0,\s*0,\s*0\)|transparent/.test(flash), flash);
   });
 
+  await soft("controls", () => everyControl(ctx, [...sizes, [1440, 900]], failures));
+
   failAll(failures);
 }
+tablet.needsTrackers = true;
+tablet.errorMemory = ERRORS_WITH_TICKETS;
 tablet.sizes = [
   [744, 1133],
   [820, 1180],
