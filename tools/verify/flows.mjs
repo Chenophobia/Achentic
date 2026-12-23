@@ -912,7 +912,19 @@ async function liveLog({ cdp, width, setRun, appendLiveStep, screenshot }) {
   }
 }
 
-async function preview({ cdp, setupPreview, listTargets, closeTarget, screenshot }) {
+async function previewOpenedBy({ cdp, listTargets, closeTarget }, selector, port, label) {
+  const beforeIds = new Set((await listTargets()).map((target) => target.id));
+  await cdp.evalExpr(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const tab = await waitFor(
+    async () => (await listTargets()).find((target) => target.type === "page" && !beforeIds.has(target.id) && target.url.startsWith(`http://127.0.0.1:${port}`)),
+    { timeoutMs: 20000, label },
+  );
+  const body = await (await fetch(tab.url)).text();
+  await closeTarget(tab.id);
+  return body;
+}
+
+async function preview({ cdp, setupPreview, mergeTicket, listTargets, closeTarget, screenshot }) {
   await waitLoaded(cdp);
   await waitFor(() => cdp.evalExpr('!!document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\')'), {
     timeoutMs: 8000,
@@ -973,6 +985,20 @@ async function preview({ cdp, setupPreview, listTargets, closeTarget, screenshot
   // is not asserted here (the preview answers at once and the view redirects
   // away before it can be read reliably) — see the build report.
   await closeTarget(opened.id);
+
+  const { port } = await setupPreview({ local: true });
+  const tabs = { cdp, listTargets, closeTarget };
+  const tile = '.tl[data-key="learn-japanese/LJA-5"]';
+  const whileBlocked = await previewOpenedBy(tabs, `${tile} [data-preview]`, port, "the blocked ticket's preview opening");
+  const merge = await mergeTicket("LJA-5");
+  expectThat("the preview started while blocked is not at the merge's commit", !whileBlocked.includes(merge), whileBlocked);
+  await waitFor(() => cdp.evalExpr("S.tickets.find((t) => t.app === 'learn-japanese' && t.id === 'LJA-5')?.status === 'merged'"), { timeoutMs: 20000, label: "LJA-5 reading as merged" });
+  await waitFor(() => cdp.evalExpr(`!!document.querySelector('${tile}')`), { timeoutMs: 8000, label: "the merged LJA-5 on the wall" });
+  await cdp.evalExpr(`document.querySelector('${tile}').click()`);
+  await waitFor(() => cdp.evalExpr("!!document.querySelector('#dacts a[data-preview]')"), { timeoutMs: 8000, label: "the merged ticket's Preview button" });
+  const afterMerge = await previewOpenedBy(tabs, "#dacts a[data-preview]", port, "the merged ticket's preview opening");
+  expectThat(`the preview that opens after the merge is at the merge's commit ${merge}`, afterMerge.includes(merge), afterMerge);
+  await screenshot("merged-preview-pressed");
 }
 
 async function openLja2({ cdp }, id = "LJA-2") {
@@ -1095,11 +1121,57 @@ async function popupGeometry(cdp) {
   })()`);
 }
 
+async function actionGeometry(cdp) {
+  return cdp.evalExpr(`(() => {
+    const px = (value) => parseFloat(value) || 0;
+    const db = document.getElementById('db');
+    const pin = document.getElementById('dpin');
+    const rules = [document.getElementById('dh'), pin].filter((el) => px(getComputedStyle(el).borderBottomWidth) > 0).length;
+    const head = { rules, band: db.getBoundingClientRect().top - pin.getBoundingClientRect().bottom, freeRoom: px(getComputedStyle(db).paddingBottom) };
+    const button = document.querySelector('#dacts .btn');
+    if (!button) return { head, button: null };
+    const box = button.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    const text = range.getBoundingClientRect();
+    const style = getComputedStyle(button);
+    const around = px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth);
+    const row = document.getElementById('dacts').getBoundingClientRect();
+    return {
+      head,
+      button: {
+        underline: style.textDecorationLine,
+        offCentreAcross: (text.left + text.right - box.left - box.right) / 2,
+        offCentreDown: (text.top + text.bottom - box.top - box.bottom) / 2,
+        width: box.width,
+        needed: text.width + around,
+        height: box.height,
+        offTitle: box.left - document.querySelector('#dhead h2').getBoundingClientRect().left,
+        rowHeight: row.height,
+        belowRow: innerHeight - row.bottom,
+        innerWidth,
+      },
+    };
+  })()`);
+}
+
+function expectButton(label, button, phone) {
+  const seen = JSON.stringify(button);
+  expect(`${label}: the button's label is not underlined`, "none", button.underline);
+  expectThat(`${label}: the label sits in the middle of the button`, Math.abs(button.offCentreAcross) <= 1 && Math.abs(button.offCentreDown) <= 1, seen);
+  if (phone) {
+    expectThat(`${label}: the button is the full-width 44px row at the bottom`, Math.abs(button.width - (button.innerWidth - 24)) <= 1 && Math.abs(button.height - 44) <= 1 && Math.abs(button.belowRow) <= 1, seen);
+    return;
+  }
+  expectThat(`${label}: the button is no wider than its label and padding need, at most 280px`, button.width <= button.needed + 1 && button.width <= 280, seen);
+  expectThat(`${label}: the button's left edge is the title's left edge`, Math.abs(button.offTitle) <= 1, seen);
+}
+
 async function checklistGeometry(cdp) {
   return cdp.evalExpr(`(() => {
     const db = document.getElementById('db');
     const dbr = db.getBoundingClientRect();
-    const table = db.querySelector('table.checklist');
+    const table = db.querySelector('table');
     if (!table) return null;
     const rows = table.querySelectorAll('tr').length;
     const marks = [...table.querySelectorAll('.mark')];
@@ -1241,8 +1313,25 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
         const live = await soft(label, () => cdp.evalExpr("(() => { const r = document.getElementById('dlive')?.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom, innerHeight } : null; })()"));
         if (live) expectThat(`${label}: the live list is in view without scrolling`, live.top >= 0 && live.bottom <= live.innerHeight, JSON.stringify(live));
       }
+      const action = await soft(label, () => actionGeometry(cdp));
+      if (action && state !== "building") {
+        await soft(label, () => {
+          expectThat(`${label}: the pop-up has its action button`, action.button !== null, "no button in #dacts");
+          expectButton(label, action.button, phone);
+        });
+      }
+      if (action && tag === "390x844" && state !== "blocked") {
+        const { rules, band, freeRoom } = action.head;
+        await soft(label, () => expect(`${label}: one rule under the title`, 1, rules));
+        await soft(label, () => expectThat(`${label}: no empty band between the title and the body`, Math.abs(band) <= 1, `band ${band}px`));
+        await soft(label, () => {
+          if (state === "building") expectThat(`${label}: at most 24px free at the body's end with no button`, freeRoom <= 25, `free ${freeRoom}px`);
+          else expectThat(`${label}: the body's free end is the height of the action row`, action.button !== null && Math.abs(freeRoom - action.button.rowHeight) <= 1, `free ${freeRoom}px, row ${action.button?.rowHeight}px`);
+        });
+      }
       if (state === "finished") {
         const cl = await soft(label, () => checklistGeometry(cdp));
+        expectThat(`${label}: the review checklist is on the page`, Boolean(cl), "no table in the body");
         if (cl) {
           expectThat(`${label}: the review checklist has at least 30 rows`, cl.rows >= 30, `found ${cl.rows}`);
           expectThat(`${label}: every row's mark lies whole inside the body`, cl.marksWhole, JSON.stringify(cl));
@@ -1252,6 +1341,10 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
         }
       }
       await soft(label, () => screenshot(`${tag}-${state}`));
+      if (state === "finished" && (tag === "1440x900" || tag === "390x844")) {
+        await soft(label, () => cdp.evalExpr("[...document.querySelectorAll('#db table .why')].sort((a, b) => b.textContent.length - a.textContent.length)[0]?.scrollIntoView({ block: 'center' })"));
+        await soft(label, () => screenshot(`${tag}-checklist`));
+      }
       const found = await soft(label, () => layoutSound(cdp, label));
       if (found) failures.push(...scopedLayout(found, phone));
       await soft(label, () => closeViaButton(label));
@@ -1271,6 +1364,8 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
   await soft("all tickets row", async () => {
     await cdp.evalExpr("document.getElementById('bbooks').click()");
     await waitFor(() => cdp.evalExpr("document.body.classList.contains('books')"), { timeoutMs: 6000, label: "All tickets opening" });
+    const wrapping = await cdp.evalExpr("[...document.querySelectorAll('#books tr.r td')].filter((cell) => getComputedStyle(cell).whiteSpace !== 'nowrap').length");
+    expect("every All tickets row still stays on one line", 0, wrapping);
     await openByClick("all tickets row", 'tr.r[data-key="learn-japanese/LJA-1"]');
     await waitLoadedKey("all tickets row", "learn-japanese/LJA-1");
     await closeViaButton("all tickets row");
