@@ -17,6 +17,7 @@
 - A project's name is its folder, its repository and `name` in `live.json`; a piece that is whole words of one stays. Before, only an exact folder or repository name did, so "Learn Japanese" lost both words.
 ## After merging master (ACH-52)
 - A merge now deletes a ticket's files and leaves a `docs/ADR.md` entry. `/api/recent` takes title, sentence and pull request from it, and the time from the commit that first added the verdict or the entry (not the bring-over's). `--ticket` reads the text from before its removal.
+- The wall and `/api/recent` share `prOf`: state record, then log entry, then commit subject; an address only for a GitHub origin. Only `/api/recent` has the subject, so a merged ticket with neither record nor entry has a pull request there and none on the wall.
 ## Other data
 - A helper is its file; `web` only when a web tool is on in it. A value YAML cannot read unquoted refuses the file, and `sync` goes on past one `ant` refuses. Under <home>/helpers/: apply/, synced.json, answers/, spend.json (reserved before a run, corrected after), helpers.log.
 - Watcher: `seen.woke` {eventKey: true}. A project's first pass records `project:<app>`; the tickets it holds then are not reported as filed.
@@ -24,7 +25,7 @@
 orchestrator/helpers.mjs, orchestrator/lib/{helpers,helper-message,shareable,state,alerts,proc,agents}.mjs,
 mission-control/{server.mjs,lib/{recent,data}.mjs}, tests, helpers/, setup/{SETUP.md,doctor.sh}, READMEs, docs/05-unverified.md.
 ## Removed or simplified
-Against master: the two `gh pr list --state merged` calls are one `mergedPulls`, the two copies of the page-request check are one `ownJson`, `escaped()` is shared, and the old lock taking is replaced.
+Against master: the two `gh pr list --state merged` calls are one `mergedPulls`, the two copies of the page-request check are one `ownJson`, `escaped()` and `prOf` are shared, and the old lock taking is replaced.
 ## Risks
 - Over-removal: the gate and check commands, the words in their paths (`scripts`, `verify`), a base branch and `127.0.0.1` read `[removed]`, also in ticket titles and, if such a word is also one of the message's labels, there too.
 - The scrubber cannot promise that nothing private passes. `helpers/README.md` lists what is known to; a spelling nobody has tried may too.
