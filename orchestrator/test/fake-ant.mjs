@@ -11,7 +11,7 @@ const step = args[0] === "apply" ? "apply" : args[1];
 const input = step === "create" ? JSON.parse(readFileSync(0, "utf8")) : undefined;
 appendFileSync(join(dir, "calls.jsonl"), `${JSON.stringify({ step, args, input, env: process.env, pid: process.pid })}\n`);
 
-if (plan.fail === step) {
+if (plan.fail === step || (step === "apply" && args.includes(plan.refuses))) {
   console.error(plan.stderr ?? "it went wrong");
   process.exit(1);
 }

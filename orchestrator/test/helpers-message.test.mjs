@@ -130,21 +130,35 @@ test("an address, a home path and a name stay out however a program prints them"
     ["kimorg", "\x27kimorg/ledger-private\x27 not found"],
     ["ledger-private", "\x27kimorg/ledger-private\x27 not found"],
     ["gonetoken99", "token GONEtoken99 of a project whose checkout is gone"],
+    ["kim", "tar: Users/kim: Cannot stat"],
+    ["zoë", "read Users/zoë/work/x.txt"],
+    ["s3cretpw99", "password S3cretPw99 refused"],
+    ["zq8wlm4nvb7t", "bad key Zq8wLm4nVb7t"],
+    ["tok2bbbb", "token tok2bbbb expired"],
+    ["kimuser", "proxy login kimuser failed"],
+    ["tr0b&d0r/3x", "wrong password Tr0b&d0r/3x"],
     ["tail1a2b3", "no such tailnet tail1a2b3"],
     ["kim", `cd ~kim/work/shop`],
     ["192.168.1.20", "next=http%253A%252F%252F192.168.1.20%253A4400"],
   ];
   const { world } = blockedWorld(lines.map(([, line], index) => `${index} ${line}`).join("\n"), {
     settings: {
-      "live.json": { commit: ["git", "ls-remote", `git@${"gitlab.kimcorp.example"}:kimorg/ledger-private.git`] },
+      "live.json": { url: `https://notes.${"tail1a2b3"}.ts.net`, commit: ["git", "ls-remote", `git@${"gitlab.kimcorp.example"}:kimorg/ledger-private.git`] },
       "monitoring.json": { errors: { org: "acme" } },
     },
   });
   put(join(world.home, "gone/live.json"), JSON.stringify({ url: "https://gone.shop.example/hit/GONEtoken99" }));
-  put(join(world.home, "env"), `ACHENTIC_MC_PUBLIC_URL=https://studio.${"tail1a2b3"}.ts.net:8443\nACHENTIC_NOTIFY_SEEN=/Volumes/Big\\ Disk/achentic/seen.json\n`);
+  put(join(world.home, "env"), `ACHENTIC_MC_PUBLIC_URL=https://studio.${"tail1a2b3"}.ts.net:8443\nACHENTIC_NOTIFY_SEEN=/Volumes/Big\\ Disk/achentic/seen.json
+ACHENTIC_FIRST="a" ACHENTIC_SECOND="S3cretPw99"
+ACHENTIC_STORE="AccountKey=Zq8wLm4nVb7t;BlobEndpoint=https://acc.shop.example/x"
+ACHENTIC_TWO="https://one.shop.example|https://tok2bbbb@two.shop.example/p"
+ACHENTIC_PROXY="--proxy=kimuser:pw@proxy.shop.example"
+ACHENTIC_FLAG="--password=Tr0b&d0r/3x"
+`);
   const message = await compose(world.config, { asker: "The owner asks you.", question: "Why?", about: findTicket(world.home, "notes:N-1") });
   const sent = message.split("### Its latest finding")[1].split("### Its history")[0].split("\n").filter((line) => /^\d+ /.test(line));
   assert.equal(sent.length, lines.length);
+  assert.ok(message.includes("### The ticket this is about: N-1 in notes"), "a project that is also a machine's name keeps it");
   assert.deepEqual(sent.filter((line, index) => line.toLowerCase().includes(lines[index][0])), []);
 });
 

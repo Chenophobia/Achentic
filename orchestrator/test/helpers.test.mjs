@@ -56,9 +56,16 @@ test("a file that is not valid YAML is refused by name instead of being sent", a
   const world = helperWorld();
   const agents = join(ownHelpers(world), "agents");
   put(join(agents, "x-colon.md"), helperFile({ description: "description: Finds leftovers: old ones.\n" }));
+  put(join(agents, "x-tick.md"), helperFile({ description: "description: \`list\` things.\n" }));
   put(join(agents, "x-quoted.md"), helperFile({ description: 'description: "Finds leftovers: old ones."\n' }));
-  assert.match(await main(["list"], world.config), /x-quoted: Finds leftovers: old ones\.[\s\S]*x-colon\.md is refused: its description needs quotes/);
+  assert.match(await main(["list"], world.config), /x-quoted: Finds leftovers: old ones\.[\s\S]*x-colon\.md is refused: its description needs quotes[\s\S]*x-tick\.md is refused: its description needs quotes/);
   assert.equal(await main(["sync"], world.config), "12 helpers are up to date.");
+});
+
+test("a file ant refuses is named, and the helpers after it are still brought up to date", async () => {
+  const world = helperWorld({ plan: { refuses: "agents/coach.md" } });
+  await assert.rejects(main(["sync"], world.config), /1 of 11 helpers could not be brought up to date: coach: ant said "it went wrong"/);
+  assert.equal(world.calls("apply").length, 11);
 });
 
 test("a twelfth file is listed, created on the next sync and can be asked", async () => {
