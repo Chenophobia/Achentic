@@ -520,12 +520,6 @@ async function merging({ cdp, screenshot }) {
   // done-check 1: the card sits in the Deploy chamber (#chb4) with the "In
   // pull request" badge and the full pull-request line, whose number links to
   // the pull request's address and opens in a new tab.
-  // Checking the card against its own chamber's box, rather than the
-  // viewport, also covers the 600-820px tablet range, where #cols is still a
-  // fixed, wider-than-the-viewport canvas meant to be scrolled horizontally
-  // (index.html's own @media(max-width:820px) rule); below that the chamber
-  // is full width and the two checks agree, the same way doneNameGeometry
-  // checks a Done group's heading.
   const card = await cdp.evalExpr(`(() => {
     const el = document.querySelector('.tl.card[data-key="${MERGING_KEY}"]');
     const link = el.querySelector('.m a');
@@ -2087,6 +2081,33 @@ async function tapsExplain(cdp) {
   expectThat("a tap on a title inside the pop-up to show it in front of the pop-up", inside.inFront && inside.shown && inside.text === "Probe title", JSON.stringify(inside));
 }
 
+async function pausedTabExplains({ cdp, setRun, screenshot }) {
+  const run = (script) => cdp.evalExpr(script);
+  await cdp.setViewport(820, 1180, { touch: true });
+  await run('document.querySelector(\'#tabsin .tab[data-app=""]\').click()');
+  await setRun({ waiting: { reason: "account limit", since: new Date().toISOString(), until: new Date(Date.now() + 3600000).toISOString(), tickets: ["LJA-7"] }, lock: 0 });
+  await waitFor(() => run("innerWidth === 820 && S.app === '' && Boolean(document.querySelector('#tabsin .tg.wait'))"), {
+    timeoutMs: 20000,
+    label: "a tab that is not chosen reading Paused",
+  });
+  const tapped = await run(`(() => {
+    const tag = document.querySelector('#tabsin .tg.wait');
+    const { left, bottom } = tag.getBoundingClientRect();
+    const title = tag.getAttribute('title');
+    tag.click();
+    const tip = document.getElementById('tip').getBoundingClientRect();
+    return { title, text: document.getElementById('tip').textContent, shown: tip.width > 0, underBy: Math.round(tip.top - bottom), leftOf: Math.round(Math.min(left, innerWidth - tip.width - 8) - tip.left), chosen: S.app };
+  })()`);
+  await screenshot("paused-tab");
+  await setRun({ waiting: null });
+  await run('document.getElementById("brand").click(), document.querySelector(\'#tabsin .tab[data-app=""]\').click()');
+  expectThat(
+    "a tap on Paused to choose the tab and show its title just under it",
+    tapped.shown && tapped.text === tapped.title && Math.abs(tapped.underBy - 6) <= 4 && Math.abs(tapped.leftOf) <= 4 && tapped.chosen !== "",
+    JSON.stringify(tapped),
+  );
+}
+
 async function tablet(ctx) {
   const { cdp, sizes, setupPreview, screenshot } = ctx;
   const failures = [];
@@ -2281,6 +2302,8 @@ async function tablet(ctx) {
     const flash = await cdp.evalExpr("getComputedStyle(document.documentElement).webkitTapHighlightColor");
     expectThat("the native tap flash is suppressed", /rgba?\(0,\s*0,\s*0,\s*0\)|transparent/.test(flash), flash);
   });
+
+  await soft("paused-tab", () => pausedTabExplains(ctx));
 
   await soft("controls", () => everyControl(ctx, [...sizes, [1440, 900]], failures));
 

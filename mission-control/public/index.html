@@ -1474,7 +1474,7 @@ document.addEventListener('click', (event) => {
   const el = event.target.closest('[title]');
   if (el && el.tagName !== 'BUTTON' && el.tagName !== 'A') { showTip(esc(el.getAttribute('title')), el.getBoundingClientRect(), true, el.closest('dialog') ?? document.body); return; }
   if (!event.target.closest('#tip, .cell')) hideTip();
-});
+}, true);
 document.addEventListener('touchstart', () => {}, { passive: true });
 $('#nyl').addEventListener('click', (event) => {
   const card = event.target.closest('.ny');

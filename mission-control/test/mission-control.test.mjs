@@ -303,9 +303,9 @@ test("on a phone, Overview and All tickets open below the top bar and tabs, not 
 test("between a phone and a wide screen, Overview and All tickets fill the wall's own box, below the tabs", async () => {
   const page = await (await fetch(`${base}/`)).text();
   const [wide] = page.split("@media (max-width:600px),(max-height:500px){");
-  assert.doesNotMatch(wide, /@media[^{]*\{[^}]*#books,#overview\{[^}]*position:fixed/, "no tablet-width rule puts #books/#overview back over the top bar");
-  const rule = wide.match(/#books,#overview\{([^}]*)\}/)[1];
-  assert.match(rule, /position:absolute;inset:0/, "the base rule fills #stage's own box, which already sits below the top bar and tabs");
+  const rules = [...wide.matchAll(/#books,#overview\{([^}]*)\}/g)].map((found) => found[1]);
+  for (const rule of rules) assert.doesNotMatch(rule, /position:fixed/, "no rule short of the phone's puts #books/#overview back over the top bar");
+  assert.match(rules[0], /position:absolute;inset:0/, "the base rule fills #stage's own box, which already sits below the top bar and tabs");
 });
 
 test("the phone's row of roles shows on a phone only, and a phone view ends where the bottom bar begins", async () => {

@@ -1003,7 +1003,7 @@ read. The click paths in the Uptime Kuma, GlitchTip, GitHub and Discord pages we
 
 ## ACH-29: touch and iPad (2026-12-23)
 
-Run: `sh scripts/gates.sh` (ok, 479 tests, with `master` merged in) and `node tools/verify/drive.mjs
+Run: `sh scripts/gates.sh` (ok, 481 tests, with `master` merged in) and `node tools/verify/drive.mjs
 all` via check-request (51 flows passed, about 7 minutes). The `phone` flow against the page of
 2026-12-22 (`6db3424`) failed its new legend and notice assertions.
 
@@ -1011,4 +1011,5 @@ Not proved: **nobody has checked this on a real iPad or iPhone.** Sizes and touc
 Chrome emulation. Safari's pressed state, tap flash, double-tap zoom and focus zoom are reasoned
 from computed styles only; the flow asks for a pressed-state CSS rule and `touch-action`, it does
 not press anything. The update bar and the login box are switched on by the flow, not reached
-through a real update or a refused request. "Hide log" and "Show less" are not measured.
+through a real update or a refused request. "Hide log" and "Show less" are not measured. The
+"Paused" tip is tapped with a scripted click and a made-up wait, not a real one.
