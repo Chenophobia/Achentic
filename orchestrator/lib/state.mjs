@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -22,13 +23,90 @@ const lockOf = (dir) => join(dir, "lock");
 const pidOf = (dir) => join(lockOf(dir), "pid");
 const errandOf = (dir) => join(lockOf(dir), "errand");
 
-function holds(dir) {
-  const pid = existsSync(pidOf(dir)) ? Number(readFileSync(pidOf(dir), "utf8")) : 0;
-  return pid > 0 && alive(pid);
+const CLAIM = /^claim-(\d+)$/;
+
+function listed(folder) {
+  try {
+    return readdirSync(folder);
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
 }
 
+function numberIn(file) {
+  try {
+    return Number(readFileSync(file, "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+const living = (pid) => pid > 0 && alive(pid);
+
 export function runHolds(dir) {
-  return holds(dir) && !existsSync(errandOf(dir));
+  const pid = numberIn(pidOf(dir));
+  return living(pid) && !existsSync(errandOf(dir)) && numberIn(pidOf(dir)) === pid;
+}
+
+function takeFree(lock, run) {
+  const staged = `${lock}.${process.pid}`;
+  rmSync(staged, { recursive: true, force: true });
+  mkdirSync(staged);
+  if (!run) writeFileSync(join(staged, "errand"), "");
+  writeFileSync(join(staged, "pid"), String(process.pid));
+  try {
+    renameSync(staged, lock);
+    return true;
+  } catch (error) {
+    rmSync(staged, { recursive: true, force: true });
+    if (error.code === "ENOTEMPTY" || error.code === "EEXIST") return false;
+    throw error;
+  }
+}
+
+function discard(lock) {
+  const gone = `${lock}.gone-${process.pid}`;
+  rmSync(gone, { recursive: true, force: true });
+  try {
+    renameSync(lock, gone);
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  rmSync(gone, { recursive: true, force: true, maxRetries: 5 });
+}
+
+function move(from, to) {
+  try {
+    renameSync(from, to);
+    return true;
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "EINVAL") return false;
+    throw error;
+  }
+}
+
+function removeDead(lock) {
+  const names = listed(lock);
+  const numbers = names.map((name) => numberIn(join(lock, name)));
+  if (numbers.includes(undefined) || numbers.some(living) || names.some((name) => living(Number(CLAIM.exec(name)?.[1])))) return false;
+  const found = names.find((name) => name === "pid") ?? names.find((name) => CLAIM.test(name));
+  if (found === undefined) {
+    rmSync(join(lock, "errand"), { force: true });
+    return true;
+  }
+  const claim = join(lock, `claim-${process.pid}`);
+  if (!move(join(lock, found), claim)) return false;
+  const holder = numberIn(claim);
+  if (holder === undefined) return false;
+  if (living(holder)) {
+    move(claim, join(lock, found));
+    return false;
+  }
+  discard(lock);
+  return true;
 }
 
 export function openState(dir, { now = () => new Date() } = {}) {
@@ -51,28 +129,15 @@ export function openState(dir, { now = () => new Date() } = {}) {
     }
   };
 
-  const takeLock = (run) => {
-    mkdirSync(lock);
-    if (!run) writeFileSync(errandOf(dir), "");
-    writeFileSync(pidOf(dir), String(process.pid));
-    return true;
-  };
-
   return {
     dir,
     tickets: data.tickets,
     now,
     lock({ run = false } = {}) {
-      try {
-        return takeLock(run);
-      } catch {
-        if (holds(dir)) return false;
-        rmSync(lock, { recursive: true, force: true });
-        return takeLock(run);
-      }
+      return takeFree(lock, run) || (removeDead(lock) && takeFree(lock, run));
     },
     unlock() {
-      rmSync(lock, { recursive: true, force: true });
+      discard(lock);
     },
     startedToday() {
       return data.days[today()] ?? 0;

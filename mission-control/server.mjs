@@ -9,17 +9,21 @@ import { fileURLToPath } from "node:url";
 import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
 import { freeOf, minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "../orchestrator/lib/docs.mjs";
+import { findTicket } from "../orchestrator/lib/helper-message.mjs";
+import { answersOf, findHelper, helpersConfig, loadHelpers, whyNotNow } from "../orchestrator/lib/helpers.mjs";
 import { runHolds } from "../orchestrator/lib/state.mjs";
 import { listApps, overview, previewRef, ticket, ticketLog, tickets } from "./lib/data.mjs";
 import { createMachines } from "./lib/machines.mjs";
 import { monitoring, settings } from "./lib/monitoring.mjs";
 import { startPreview, stopPreview } from "./lib/preview.mjs";
+import { finished } from "./lib/recent.mjs";
 import { createHistory, headcount, sensorKinds } from "./lib/workforce.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BODY_LIMIT = 20_000;
 const REPORT_LIMIT = 400_000;
 const MACHINE_NAME = /^[\w.-]{1,60}$/;
+const ANSWERS_SHOWN = 20;
 const RUN_COMMAND_DEFAULT = "node orchestrator/orchestrator.mjs run --all --repo {repo}";
 
 function send(res, status, body, type = "application/json") {
@@ -65,6 +69,10 @@ function sameOrigin(req) {
   return origin === undefined || new URL(origin).host === req.headers.host;
 }
 
+function ownJson(req) {
+  return sameOrigin(req) && String(req.headers["content-type"] ?? "").startsWith("application/json");
+}
+
 function childEnv(config) {
   const env = { ...process.env, ACHENTIC_HOME: config.home };
   delete env.ACHENTIC_BASE;
@@ -103,7 +111,7 @@ function preview(res, app, id) {
 }
 
 async function post(config, req, res, app, parts) {
-  if (!sameOrigin(req) || !String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 403, { error: "This request did not come from the page." });
+  if (!ownJson(req)) return send(res, 403, { error: "This request did not come from the page." });
   const input = await readBody(req);
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "decision") return decide(config, res, app, parts[1], input);
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "preview") return preview(res, app, parts[1]);
@@ -127,9 +135,36 @@ async function get(config, res, app, parts, query) {
   return send(res, 404, { error: "Nothing here." });
 }
 
+function helperCard(settings, helper) {
+  const { headline, text, at, costUsd, failed } = answersOf(settings, helper).at(-1) ?? {};
+  return { name: helper.slug, title: helper.name, description: helper.description, wakes: helper.wakes, headline, answer: text, answeredAt: at, costUsd, failed };
+}
+
+async function askHelper(config, settings, helper, req, res) {
+  if (!ownJson(req)) return send(res, 403, { error: "This request did not come from the page." });
+  const { question, ticket: about } = (await readBody(req)) ?? {};
+  if (typeof question !== "string" || question.trim() === "") return send(res, 400, { error: "Ask a question." });
+  if (about !== undefined && !findTicket(config.home, about)) return send(res, 400, { error: "No such ticket. Name it as <app>:<id>." });
+  const problem = whyNotNow(settings);
+  if (problem) return send(res, 409, { error: problem });
+  const args = ["ask", helper.slug, ...(about === undefined ? [] : [`--ticket=${about}`]), "--", question];
+  spawn(process.execPath, [join(here, "../orchestrator/helpers.mjs"), ...args], { env: childEnv(config), detached: true, stdio: "ignore" }).unref();
+  return send(res, 202, { message: `${helper.name} is thinking. The answer will be at /api/helpers/${helper.slug}.` });
+}
+
+async function helpersRoute(config, req, res, [name, action, ...rest]) {
+  const settings = helpersConfig({ home: config.home });
+  if (name === undefined && req.method === "GET") return send(res, 200, loadHelpers(settings.helpersDir).filter((helper) => !helper.refused).map((helper) => helperCard(settings, helper)));
+  const helper = findHelper(settings, name);
+  if (helper === undefined) return send(res, 404, { error: "No such helper." });
+  if (action === undefined && req.method === "GET") return send(res, 200, { ...helperCard(settings, helper), answers: answersOf(settings, helper).slice(-ANSWERS_SHOWN).reverse() });
+  if (action === "ask" && rest.length === 0 && req.method === "POST") return askHelper(config, settings, helper, req, res);
+  return send(res, 404, { error: "Nothing here." });
+}
+
 async function machineReport(machines, req, res, name) {
   if (!MACHINE_NAME.test(name)) return send(res, 400, { error: "Bad name." });
-  if (!sameOrigin(req) || !String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 403, { error: "This request did not come from a reporter." });
+  if (!ownJson(req)) return send(res, 403, { error: "This request did not come from a reporter." });
   if (!machines.record(name, await readBody(req, REPORT_LIMIT))) return send(res, 429, { error: "Too many machines report here already." });
   return send(res, 202, { ok: true });
 }
@@ -159,10 +194,12 @@ function buildInfo(config, startedAt) {
 
 async function api(config, machines, history, startedAt, req, res, path, query) {
   if (path === "/api/overview") return send(res, 200, withRunCommand(config, overview(config.home, config.claudeHome)));
+  if (path === "/api/recent" && req.method === "GET") return send(res, 200, finished(config.home));
   if (path === "/api/workforce" && req.method === "GET") return send(res, 200, workforce(config, machines, history, startedAt));
   if (path === "/api/machines" && req.method === "GET") return send(res, 200, machines.list());
   if (path.startsWith("/api/machines/") && req.method === "POST") return machineReport(machines, req, res, decodeURIComponent(path.slice("/api/machines/".length)));
   const [, , kind, name, ...parts] = path.split("/").map(decodeURIComponent);
+  if (kind === "helpers") return helpersRoute(config, req, res, [name, ...parts]);
   const app = kind === "apps" ? listApps(config.home).find((item) => item.name === name) : undefined;
   if (app === undefined) return send(res, 404, { error: "No such project." });
   if (parts.some((part) => !/^[\w.-]+$/.test(part))) return send(res, 400, { error: "Bad name." });

@@ -78,6 +78,19 @@ else
 fi
 
 echo
+echo "Needed only for the helpers"
+if command -v ant >/dev/null 2>&1; then
+  ok "ant"
+else
+  warn "ant is not installed" "brew trust --cask anthropics/tap/ant && brew install --cask anthropics/tap/ant"
+fi
+if [ -f "${ACHENTIC_HOME:-$HOME/.achentic}/helpers.env" ]; then
+  ok "the helpers' key file"
+else
+  warn "no key file for the helpers" "put ANTHROPIC_API_KEY=... into ~/.achentic/helpers.env yourself (setup/SETUP.md, Helpers)"
+fi
+
+echo
 echo "This checkout"
 if node --test "$here"/orchestrator/test/*.test.mjs "$here"/sensors/test/*.test.mjs "$here"/intake/test/*.test.mjs "$here"/mission-control/test/*.test.mjs >/dev/null 2>&1; then
   ok "orchestrator and sensor tests pass"

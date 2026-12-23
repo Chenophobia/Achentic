@@ -31,8 +31,9 @@ The scripts in `setup/bin/` run everything under your own account. The machine m
 | 5 | You | Deploy the app so it has an address (see "Hosting") | The address answers |
 | 6 | You | Add the [live check](../sensors/README.md), [uptime check](../sensors/uptime-kuma/README.md) and [error collection](../sensors/glitchtip/README.md) | Monitors green; a test error shows up as an issue |
 | 7 | You | Optional: create a Discord webhook and add `ACHENTIC_DISCORD_WEBHOOK_URL=…` to `~/.achentic/env` ([alerts](../orchestrator/README.md#alerts-to-discord)) | Blocking a ticket on purpose posts once |
+| 8 | You | Optional: [the helpers](#helpers), paid from API credit | `node orchestrator/helpers.mjs ask teacher "What is a gate?"` prints an answer |
 
-Claude's part in level 2: explain each step, check the "done when" with `sh setup/status.sh` and the logs, and read errors. It does not run the `sudo` steps or handle a token or the webhook.
+Claude's part in level 2: explain each step, check the "done when" with `sh setup/status.sh` and the logs, and read errors. It does not run the `sudo` steps or handle a token, the API key or the webhook.
 
 To run everything as a separate macOS user instead, with more walls around the agents, see [agent-user/README.md](agent-user/README.md). That has never been set up.
 
@@ -54,7 +55,7 @@ To run everything as a separate macOS user instead, with more walls around the a
 
 Every other setting is in [orchestrator/README.md](../orchestrator/README.md#settings).
 
-What no repository holds, and has to be set up again on a new machine: the Claude sign-in, the GitHub sign-in, the tokens and the alert address in `~/.achentic/env`, GitHub's branch settings, and the monitoring containers with their own accounts (Uptime Kuma, GlitchTip).
+What no repository holds, and has to be set up again on a new machine: the Claude sign-in, the GitHub sign-in, the tokens and the alert address in `~/.achentic/env`, the helpers' key in `~/.achentic/helpers.env`, GitHub's branch settings, and the monitoring containers with their own accounts (Uptime Kuma, GlitchTip).
 
 ### Which models the builds use
 
@@ -79,6 +80,15 @@ To give one role another model, set its own variable in `~/.achentic/env` to a s
 | `ACHENTIC_ROUTER_MODEL` | The call that decides whether a ticket needs an arena | `ACHENTIC_ARENA_MODEL`, then the builder's model |
 
 A `model:` line in the documentation writer's role file or in a researcher's lens file wins over `ACHENTIC_DOCS_MODEL` and `ACHENTIC_ARENA_MODEL`.
+
+## Helpers
+
+[Helpers](../helpers/README.md) answer questions about your tickets, paid from API credit. Setting them up is yours to do, because it needs a key:
+
+1. Install Anthropic's command line tool: `brew trust --cask anthropics/tap/ant`, then `brew install --cask anthropics/tap/ant`.
+2. Create an API key in the Claude Console and put it into `~/.achentic/helpers.env` yourself, as one line, `ANTHROPIC_API_KEY=...`. Then `chmod 600 ~/.achentic/helpers.env`.
+
+The key has its own file because `~/.achentic/env` is loaded into every ticket build, and a key there would move the builds from the Max plan to paid API use. For the same reason never run `ant auth login` on this machine.
 
 ## Hosting
 
