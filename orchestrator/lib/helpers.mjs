@@ -65,10 +65,11 @@ function readHelper(file) {
   const front = readFileSync(file, "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? "";
   const [name, description, model] = ["name", "description", "model"].map((key) => field(front, key));
   const wakes = field(front, "metadata").match(/\bwakes:\s*["']?([^\s,}"']*)/)?.[1] ?? "ask";
-  const missing = Object.entries({ name, description, model }).find(([, value]) => value === "")?.[0];
+  const modelId = model.match(/\bid:\s*["']?([\w.-]+)/)?.[1] ?? (/[{:]/.test(model) ? "" : model);
+  const missing = Object.entries({ name, description, model: modelId }).find(([, value]) => value === "")?.[0];
   if (missing) return { slug, refused: `it has no ${missing}` };
   if (!Object.hasOwn(SPEAKS, wakes)) return { slug, refused: `it wakes on "${wakes}", which is none of ${Object.keys(SPEAKS).join(", ")}` };
-  return { slug, name, description, model: model.match(/\bid:\s*["']?([\w.-]+)/)?.[1] ?? model, wakes, environment: WEB_ON.test(front) ? "web" : "closed", file };
+  return { slug, name, description, model: modelId, wakes, environment: WEB_ON.test(front) ? "web" : "closed", file };
 }
 
 export function loadHelpers(helpersDir) {
@@ -78,7 +79,7 @@ export function loadHelpers(helpersDir) {
 
 export function findHelper(config, name) {
   const wanted = String(name).toLowerCase();
-  return loadHelpers(config.helpersDir).find((helper) => !helper.refused && [helper.slug, helper.name.toLowerCase()].includes(wanted));
+  return loadHelpers(config.helpersDir).find((helper) => !helper.refused && [helper.slug, helper.name].some((known) => known.toLowerCase() === wanted));
 }
 
 function readKey(config) {

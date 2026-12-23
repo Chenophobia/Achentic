@@ -148,7 +148,7 @@ async function askHelper(config, settings, helper, req, res) {
 }
 
 async function helpersRoute(config, req, res, [name, action, ...rest]) {
-  const settings = helpersConfig({ home: config.home, ...(config.helpersDir && { helpersDir: config.helpersDir }) });
+  const settings = helpersConfig({ home: config.home });
   if (name === undefined && req.method === "GET") return send(res, 200, loadHelpers(settings.helpersDir).filter((helper) => !helper.refused).map((helper) => helperCard(settings, helper)));
   const helper = findHelper(settings, name);
   if (helper === undefined) return send(res, 404, { error: "No such helper." });

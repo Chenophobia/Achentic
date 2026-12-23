@@ -5,7 +5,7 @@ import { json, listApps, logLines, mentions, ticketFiles, tickets } from "../../
 import { finished } from "../../mission-control/lib/recent.mjs";
 import { fenced } from "../../sensors/lib/tickets.mjs";
 import { gh } from "./gh.mjs";
-import { shareable } from "./shareable.mjs";
+import { escaped, shareable } from "./shareable.mjs";
 
 const LIMIT = 60_000;
 const CUT_NOTE_ROOM = 150;
@@ -28,7 +28,7 @@ const ENDS_SECRET = /(?:token|secret|password|key|dsn|hook)$/i;
 const TOKEN = /[^\s"'`<>]+/g;
 const PRIVATE = [
   new RegExp(`\\bhttps?://${REST}hook${REST}`, "gi"),
-  new RegExp(`[\\w.-]+/api/webhooks/${REST}`, "gi"),
+  new RegExp(`(?:[\\w.-]+/api/webhooks|hooks?\\.[\\w-]+(?:\\.[\\w-]+)+)/${REST}`, "gi"),
   new RegExp(`\\b[a-z][a-z0-9+.-]*://(?:[^\\s/@]*@)?${HOST}${REST}`, "gi"),
   new RegExp(HOST, "gi"),
   /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/gu,
@@ -37,10 +37,6 @@ const PRIVATE = [
   new RegExp(`(?<![\\w/])~/${REST}`, "g"),
   /(?<!\w)-(?:Users|home)-[\w-]+/g,
 ];
-
-function escaped(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 export function settingsIn(file) {
   if (!existsSync(file)) return {};
@@ -88,23 +84,45 @@ function percentDecoded(text) {
   return text.replace(/%([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
 }
 
-function scrubber(home, apps, message) {
+function spansOf(text, values, patterns = []) {
+  const found = [];
+  for (const value of values) {
+    for (let at = text.indexOf(value); at >= 0; at = text.indexOf(value, at + 1)) found.push([at, at + value.length]);
+  }
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) found.push([match.index, match.index + match[0].length]);
+  }
+  return found;
+}
+
+function removed(text, spans) {
+  let out = "";
+  let done = 0;
+  for (const [from, to] of spans.toSorted((a, b) => a[0] - b[0])) {
+    if (from >= done) out += text.slice(done, from) + REMOVED;
+    done = Math.max(done, to);
+  }
+  return out + text.slice(done);
+}
+
+function scrubber(home, apps, message, keep) {
+  const relative = (text) => apps.reduce((out, app) => shareable({ home: app.dir, repo: app.repo }, out), text);
   const { anywhere, asWords } = secretsIn(home);
+  const values = [...anywhere, ...anywhere.map(relative).filter((value) => value.length >= 6)];
   const hosts = [...[message, ...anywhere].join(" ").matchAll(MACHINE_HOST)].map((match) => match[1] ?? match[2]);
   const words = [...new Set([hostname(), hostname().split(".")[0], ...hosts, ...asWords])].filter((word) => word.length > 1 && word !== "localhost");
   const patterns = [new RegExp(`${escaped(homedir())}(?![\\w-])${REST}`, "g"), ...PRIVATE, ...words.map(wholeWord)];
-  const clean = (part) => patterns.reduce((out, pattern) => out.replace(pattern, REMOVED), hideSecrets(anywhere, part));
-  return (text) => {
-    const relative = apps.reduce((out, app) => shareable({ home: app.dir, repo: app.repo }, out), text);
-    return clean(relative.replace(TOKEN, (token) => {
+  const privateIn = (text) => spansOf(text, values, patterns);
+  const cut = (text) => {
+    const encoded = [...text.matchAll(TOKEN)].filter(([token]) => {
       const plain = percentDecoded(token);
-      return plain === token || clean(plain) === plain ? token : REMOVED;
-    }));
+      return plain !== token && privateIn(plain).length > 0;
+    });
+    const found = [...privateIn(text), ...encoded.map((match) => [match.index, match.index + match[0].length])];
+    const kept = spansOf(text, keep);
+    return removed(text, found.filter(([from, to]) => !kept.some(([start, end]) => from >= start && to <= end)));
   };
-}
-
-function around(keep, change) {
-  return keep.reduce((inner, address) => (text) => text.split(address).map(inner).join(address), change);
+  return (raw) => cut(cut(relative(raw)));
 }
 
 function fit(text) {
@@ -177,5 +195,5 @@ export async function compose(config, { asker, question, about }) {
     "### Every ticket, the newest first",
     everyTicket.map(ticketLine).join("\n") || "None yet.",
   ].join("\n\n");
-  return fit(around(repos.map((repo) => repo.url), scrubber(config.home, apps, message))(message));
+  return fit(scrubber(config.home, apps, message, repos.map((repo) => repo.url))(message));
 }

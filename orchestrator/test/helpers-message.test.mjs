@@ -98,12 +98,13 @@ test("what one rule takes out never hides the rest from another", async () => {
     `5 ${mail("kim", "shop.example")}`,
     `6 ${password}`,
     `7 ${spaced}/notes.txt`,
+    `8 //${["study-nas", "lan"].join(".")}${["", "home", "somebody", "diary"].join("/")}`,
   ].join("\n");
   const { world } = blockedWorld(finding, { settings: { "live.json": { url: "https://shop.example" } } });
   put(join(world.home, "env"), `ACHENTIC_DISCORD_WEBHOOK_URL=${discord("1", "OWNtoken")}\nACHENTIC_SLACK_URL=${slack("OWNslack")}\nACHENTIC_PASSWORD="${password}"\nACHENTIC_WORK_DIR="${spaced}"\n`);
   const message = await compose(world.config, { asker: "The owner asks you.", question: "Why?", about: findTicket(world.home, "notes:N-1") });
   const latest = message.split("### Its latest finding")[1].split("### Its history")[0];
-  assert.deepEqual(latest.match(/^\d .*$/gm), ["1 [removed]", "2 [removed]", "3 [removed]", "4 [removed]", "5 [removed]", "6 [removed]", "7 [removed]/notes.txt"]);
+  assert.deepEqual(latest.match(/^\d .*$/gm), ["1 [removed]", "2 [removed]", "3 [removed]", "4 [removed]", "5 [removed]", "6 [removed]", "7 [removed]/notes.txt", "8 //[removed][removed]"]);
 });
 
 test("a machine's bare name is removed on both sides of a public address, and ordinary words and counts stay", async () => {

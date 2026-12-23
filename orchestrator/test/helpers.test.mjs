@@ -65,7 +65,7 @@ test("a twelfth file is listed, created on the next sync and can be asked", asyn
 
 test("a helper is asked by its file name or its name, however either is capitalised", async () => {
   const world = helperWorld();
-  put(join(ownHelpers(world), "agents/Skald.md"), helperFile({ name: "Old Skald" }));
+  put(join(ownHelpers(world), "agents/Skald.md"), helperFile({ name: "name: Old Skald\n" }));
   for (const name of ["Skald", "skald", "old skald"]) assert.equal(await main(["ask", name, "Well?"], world.config), "It works.");
 });
 
