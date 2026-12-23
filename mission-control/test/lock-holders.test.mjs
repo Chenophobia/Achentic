@@ -140,6 +140,7 @@ test("everything the page gets is the same while a program that is not a run hol
     return { overview: await get("/api/overview"), tickets: await get("/api/apps/app/tickets"), roles, total };
   };
   const free = await page();
+  assert.equal(free.overview[0].run.state, "stopped");
   const errand = openState(made.dir);
   assert.equal(errand.lock(), true);
   assert.deepEqual(await page(), free);
@@ -150,7 +151,7 @@ test("everything the page gets is the same while a program that is not a run hol
   const idle = await page();
   assert.equal(openState(made.dir).lock({ run: true }), true);
   const working = await page();
-  assert.equal(working.total, idle.total + 1);
+  assert.deepEqual([idle.total, working.total], [0, 2]);
   assert.equal(working.overview[0].run.state, "building");
 });
 

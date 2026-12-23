@@ -969,3 +969,13 @@ Not proved: anything on a real phone, with a finger or with a real safe-area ins
 command being stopped and started again on its own port (the flow's preview is a few lines of Node that die
 at once); and a branch that moves while its preview is still building, where the waiting tab would keep
 waiting until its ten minutes are up.
+
+## ACH-46: only a run shows as working (2026-12-23)
+
+Run: `sh scripts/gates.sh` (474 tests, green) and, through check-request, `node tools/verify/drive.mjs all`
+(50 of 50 flows). `mission-control/test/lock-holders.test.mjs` was also run on the old source: 17 of its
+18 tests failed, with the merged ticket shown as `building` in Deploy.
+
+Not proved: the real hourly check against a running mission control; a running copy updated while a run
+holds the lock (only the pid-only lock that run leaves is tested); and a page poll landing exactly as a
+program unlocks.

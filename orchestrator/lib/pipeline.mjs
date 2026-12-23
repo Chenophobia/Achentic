@@ -776,7 +776,7 @@ async function drainInbox(config, state) {
 }
 
 export async function runOnce(config, state) {
-  if (!state.lock()) {
+  if (!state.lock({ run: true })) {
     state.log("another run holds the lock");
     return "locked";
   }

@@ -55,7 +55,7 @@ It keeps no database. It reads what already exists:
 | Cost, attempts | `~/.achentic/<app>/runs.jsonl` |
 | Reports | `~/.achentic/<app>/logs/<ticket>-<role>-<n>.json` |
 | Skills, tools, helper agents, commands | Claude Code's own record of each run, under `~/.claude/projects/` |
-| Running now | The lock, the checked-out branch, the newest run record |
+| Running now | The lock while a run holds it (the live check, error sensor, issue intake, publish step and `decide` also take it, and do not count), the checked-out branch, the newest run record |
 
 | Up or down, uptime | Uptime Kuma's status page for the project, through its public status-page API |
 | Errors, counts, last seen | GlitchTip's issue list for the project |
