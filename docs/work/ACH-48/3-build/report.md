@@ -1,5 +1,4 @@
 # ACH-48 build report
-
 ## What changed and why
 - A run record keeps `models`, the exact names from the run's own output, costliest first.
 - The pop-up shows them in words, "Sonnet 5.6, helpers on Opus 5.6". Older records read the saved output.
