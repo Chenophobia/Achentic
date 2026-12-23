@@ -207,6 +207,13 @@ test("every run of a ticket names the models it was billed on, from its record, 
   assert.deepEqual(crew.map((member) => member.model), ["Sonnet 5.6, helpers on Opus 5.6", "Sonnet 5, helpers on Opus 4.8", "sonnet", "Opus 4.8"]);
 });
 
+test("a builder whose helper cost more than it did is still named on its own model, in its run row and in the crew", async () => {
+  const { app, claudeHome } = demo();
+  const { phases, crew } = await ticket(app, claudeHome, "LJA-1");
+  assert.equal(phases.Build.runs[0].model, "Sonnet 5.6, helpers on Opus 5.6");
+  assert.equal(crew.find((member) => member.name === "Builder").model, "Sonnet 5.6, helpers on Opus 5.6");
+});
+
 test("a helper in a run's story is named with its own model in words", async () => {
   const { app, claudeHome } = demo();
   const { phases } = await ticket(app, claudeHome, "LJA-2");

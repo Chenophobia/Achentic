@@ -116,6 +116,12 @@ test("a machine that sets one short name keeps its own model for that one only",
   for (const call of calls) assert.deepEqual([call.sonnet, call.opus], ["claude-sonnet-5-6", "claude-opus-9"]);
 });
 
+test("an empty model setting on the machine is no setting, so the repository's model is used", async () => {
+  process.env.ANTHROPIC_DEFAULT_SONNET_MODEL = "";
+  const { calls } = await cycle(WHOLE_CYCLE);
+  for (const call of calls) assert.deepEqual([call.sonnet, call.opus], ["claude-sonnet-5-6", "claude-opus-5-6"]);
+});
+
 function project(home, runs, outputs = {}) {
   const repo = join(home, "work/app");
   const dir = join(home, ".achentic/app");
@@ -132,6 +138,12 @@ function project(home, runs, outputs = {}) {
 function projectStatus(home, repo) {
   return execFileSync(process.execPath, [join(repoRoot, "orchestrator/orchestrator.mjs"), "status", "--repo", repo], { encoding: "utf8", env: { ...process.env, ACHENTIC_HOME: join(home, ".achentic") } });
 }
+
+test("status names the builder's own model when its helper cost more than it did", () => {
+  const { home } = scratch("status-dear-helper");
+  const { repo } = project(home, [{ ticket: "A-1", role: "builder", attempt: 1, model: "sonnet", models: ["claude-opus-5-6[1m]", "claude-sonnet-5-6"] }]);
+  assert.match(projectStatus(home, repo), /^last builder run: Sonnet 5\.6, helpers on Opus 5\.6 \(A-1\)$/m);
+});
 
 test("status names the exact model of a project's last builder run and of its last reviewer run", () => {
   const { home } = scratch("status-models");

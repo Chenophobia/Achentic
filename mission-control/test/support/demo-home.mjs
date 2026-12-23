@@ -196,7 +196,7 @@ function learnJapanese(root, home, claudeHome) {
   say(3 * MIN, "LJA-8 Kanji stroke order view with a per-radical breakdown so beginners can trace every stroke correctly: attempt 1 · branch checks passed");
   put(join(dir, "orchestrator.log"), `${log.join("\n")}\n`);
 
-  put(join(dir, "logs/LJA-1-builder-1.json"), JSON.stringify({ modelUsage: { "claude-opus-5-6[1m]": { costUSD: 0.7 }, "claude-sonnet-5-6": { costUSD: 2.4 } } }));
+  put(join(dir, "logs/LJA-1-builder-1.json"), JSON.stringify({ modelUsage: { "claude-opus-5-6[1m]": { costUSD: 2.4 }, "claude-sonnet-5-6": { costUSD: 0.7 } } }));
   put(join(dir, "logs/LJA-2-builder-1.json"), JSON.stringify({ result: "Added the scheduler and wired the review queue to it.", session_id: "lja2-build" }));
   put(join(dir, "logs/LJA-2-verifier-1.json"), JSON.stringify({ result: "Due cards come back on schedule.\n\nVERDICT: PASS+NOTES", session_id: "lja2-verify" }));
   put(join(dir, "logs/LJA-8-builder-1.json"), JSON.stringify({ result: "Stroke order view built.", session_id: "lja8-build" }));

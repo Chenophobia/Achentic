@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { modelWords, modelsOf } from "../lib/models.mjs";
+import { modelWords, modelsOf, shortNames } from "../lib/models.mjs";
 
 test("a model's exact name becomes the words the owner reads", () => {
   const words = {
@@ -24,6 +24,18 @@ test("further models of a run are named as its helpers' models, and the large-co
   assert.equal(modelWords(["<synthetic>", "claude-opus-5-6"]), "Opus 5.6");
   assert.equal(modelWords([]), undefined);
   assert.equal(modelWords(undefined), undefined);
+});
+
+test("the model that was asked for is the run's own, even when a helper's model cost more", () => {
+  const dearHelper = ["claude-opus-5-6[1m]", "claude-sonnet-5-6"];
+  for (const asked of ["sonnet", "sonnet[1m]", "claude-sonnet-5-6"]) assert.equal(modelWords(dearHelper, asked), "Sonnet 5.6, helpers on Opus 5.6", asked);
+  assert.equal(modelWords(["claude-haiku-4-5", "claude-opus-4-8", "claude-sonnet-5"], "opus"), "Opus 4.8, helpers on Haiku 4.5, Sonnet 5");
+  assert.equal(modelWords(["claude-opus-5-6", "claude-sonnet-5-6"], "some-other-alias"), "Opus 5.6, helpers on Sonnet 5.6");
+});
+
+test("an empty model setting is shown as the repository's model, not as the machine's own", () => {
+  const lines = shortNames({ ANTHROPIC_DEFAULT_SONNET_MODEL: "", ANTHROPIC_DEFAULT_OPUS_MODEL: "claude-opus-9" });
+  assert.deepEqual(lines, ["sonnet: claude-sonnet-5-6 (from the repository)", "opus: claude-opus-9 (from this machine)"]);
 });
 
 test("the models of a run are listed by what they cost, largest first", () => {
