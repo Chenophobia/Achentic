@@ -1002,7 +1002,8 @@ program unlocks.
 
 Run: `sh scripts/gates.sh`, green. `billed-models.test.mjs` takes a ticket through every role with
 `fake-claude.mjs`, whose output holds two models, and runs `setup/status.sh` on a made-up home. The new
-tests failed before the change and pass after it. The browser check is run separately, outside the sandbox.
+tests failed before the change and pass after it. `node tools/verify/drive.mjs all`, run outside the
+sandbox: 50 flows passed, with both model names read on screenshots at 1440x900 and 390x844.
 
 Not proved: a real billed run started with the repository's two default models; and what an installed Claude
 program does with a model name it is too old to know. Names are sorted by cost, so a run whose helpers cost
