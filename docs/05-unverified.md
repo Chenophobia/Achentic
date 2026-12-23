@@ -1016,3 +1016,14 @@ run's own model is now the one of the asked name. Run read-only over the 58 buil
 in two real projects, compared with each lead session's transcript: before 12 right and 46 wrong, after 58
 right. Not proved: an asked name that matches no billed model (a machine that points `sonnet` at another
 family) still falls back to cost order.
+
+## ACH-50: a ticket that continues has its unfinished work (2026-12-23)
+
+Run: `orchestrator/test/kept.test.mjs` with `fake-claude.mjs`, one ticket at a time and side by side; the two
+pause tests failed on the old code with the continued checkout holding the base files and no new file.
+`sh scripts/gates.sh`, 509 of 509, green. `claude -p --resume <unknown id>`, signed out in the sandbox,
+printed "No conversation found with session ID" and exited 1 without JSON.
+
+Not proved: a real pause at the account's limit followed by a real resumed conversation; what a signed-in
+`claude` prints for a session it cannot resume; and a run killed between taking the work back and the next
+stop, which loses it as any killed build does.

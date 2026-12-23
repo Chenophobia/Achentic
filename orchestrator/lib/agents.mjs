@@ -78,6 +78,16 @@ export const NO_COMMIT_MESSAGE = [
   "Do what is left yourself, in the foreground, and commit.",
 ].join(" ");
 
+const STOPPED_NOTE = "You were stopped before you finished. Go on with the ticket from where you left off.";
+
+function keptNote(kept) {
+  return [
+    "Work from before this ticket stopped is in this checkout, unfinished and unchecked. Do not start again: read it, keep what works, and finish it.",
+    `git status shows what was not committed, and git show ${kept} shows it as it was when the ticket stopped.`,
+    "If git log lists that commit, it was made in the middle of a merge and may hold conflict markers.",
+  ].join(" ");
+}
+
 const SANDBOX_NOTE = [
   "You are running inside an operating-system sandbox: commands can write only inside this repository and the temp folder,",
   "and can reach only localhost and the npm registry. Headless Chrome cannot start inside it, so do not run a check that opens a browser or a window;",
@@ -193,8 +203,8 @@ function retryPrompt(feedback, check) {
   ].join("\n");
 }
 
-function continuedPrompt(check) {
-  return [NO_COMMIT_MESSAGE, ...(check !== undefined ? [checkRequestNote(check).join(" ")] : [])].join("\n\n");
+function nudgePrompt(message, check) {
+  return [message, ...(check !== undefined ? [checkRequestNote(check).join(" ")] : [])].join("\n\n");
 }
 
 export function verdictPrompt(ticket, branch, base, check) {
@@ -267,35 +277,46 @@ export function ask(config, { engine = "claude", ...request }) {
   return send(config, request);
 }
 
-function continuePrompt(prompt, feedback) {
+function continuePrompt(prompt, feedback, kept) {
   if (feedback === undefined) return prompt;
   return [
     prompt,
     "",
-    "An earlier attempt at this ticket is already committed on this branch. Do not start again: read it, keep what works, and finish it.",
+    ...(kept === undefined ? ["An earlier attempt at this ticket is already committed on this branch. Do not start again: read it, keep what works, and finish it."] : []),
     "This is where it stood when it stopped:",
     "",
     feedback,
   ].join("\n");
 }
 
-export function build(config, { ticket, branch, design, report, arena, feedback, session, continuing }) {
-  const first = session === undefined;
+function builderPrompt(config, { ticket, branch, design, report, arena, feedback, session, continuing, kept }) {
   const check = checkLine(config);
-  const prompt = continuing
-    ? continuedPrompt(check)
-    : first
-      ? continuePrompt(buildPrompt({ ticket, branch, design, report, arena, check }), feedback)
-      : retryPrompt(feedback, check);
+  if (continuing) return nudgePrompt(NO_COMMIT_MESSAGE, check);
+  if (session === undefined) return continuePrompt(buildPrompt({ ticket, branch, design, report, arena, check }), feedback, kept);
+  return feedback === undefined ? nudgePrompt(STOPPED_NOTE, check) : retryPrompt(feedback, check);
+}
+
+function runBuilder(config, job) {
+  const prompt = builderPrompt(config, job);
   return claude(config, {
-    prompt,
+    prompt: job.kept === undefined ? prompt : `${prompt}\n\n${keptNote(job.kept)}`,
     model: config.builderModel,
     mode: "acceptEdits",
     tools: BUILDER_TOOLS,
-    resume: session,
+    resume: job.session,
     timeoutMs: config.buildTimeoutMs,
     maxUsd: config.buildMaxUsd,
   });
+}
+
+function neverOpened({ ok, session, error }) {
+  return !ok && session === undefined && error !== "timed out";
+}
+
+export async function build(config, job) {
+  const result = await runBuilder(config, job);
+  if (job.session === undefined || !neverOpened(result)) return result;
+  return runBuilder(config, { ...job, session: undefined, continuing: false });
 }
 
 export async function judge(config, { ticket, branch }) {

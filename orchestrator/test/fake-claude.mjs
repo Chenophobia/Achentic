@@ -52,6 +52,12 @@ for (const [path, content] of Object.entries(step.write ?? {})) {
   writeFileSync(path, content);
 }
 for (const path of step.remove ?? []) rmSync(path);
+if (step.snapshot) {
+  const held = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null);
+  const files = Object.fromEntries(["one.txt", "two.txt", "new/file.txt"].map((path) => [path, held(path)]));
+  const commits = execFileSync("git", ["rev-list", "--count", "main..HEAD"], { encoding: "utf8" }).trim();
+  writeFileSync(`${planFile}.snapshot`, JSON.stringify({ files, commits }));
+}
 if (step.requests) {
   mkdirSync(".verify-evidence", { recursive: true });
   step.requests.forEach((content, i) => {
@@ -73,12 +79,16 @@ if (step.commit) {
   execFileSync("git", ["add", "-A"]);
   execFileSync("git", ["commit", "-q", "-m", `step ${index}`]);
 }
+for (const [path, content] of Object.entries(step.then?.write ?? {})) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+}
 console.log(
   JSON.stringify({
     result: step.result === undefined ? "done" : step.result,
     subtype: step.subtype,
     is_error: step.error === true,
-    session_id: step.session ?? "session-1",
+    session_id: step.session === null ? undefined : (step.session ?? "session-1"),
     num_turns: 1,
     duration_ms: 1,
     total_cost_usd: 0,
