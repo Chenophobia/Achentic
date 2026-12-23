@@ -5,6 +5,8 @@ import { after, before, test } from "node:test";
 import { tickets } from "../lib/data.mjs";
 import { finished } from "../lib/recent.mjs";
 import { createMissionControl } from "../server.mjs";
+import { openState } from "../../orchestrator/lib/state.mjs";
+import { tidy } from "../../orchestrator/lib/tidy.mjs";
 import { KEY, addApp, git, helperWorld, put, until } from "../../orchestrator/test/helpers-harness.mjs";
 
 const ORIGIN = "https://github.com/someone/shop";
@@ -160,6 +162,18 @@ test("the wall and the finished list give a merged ticket the same pull request 
   const wall = apps.flatMap((app) => tickets({ ...app, name: basename(app.dir) }).map((item) => [item.id, item.pr?.url]));
   const recent = finished(own.home).map((item) => [item.id, item.url]);
   for (const found of [wall, recent]) assert.deepEqual(Object.fromEntries(found), { "H-1": address, "H-2": address, "L-1": undefined });
+});
+
+test("the tidy-up saving old tickets again does not make them the ones finished last", async () => {
+  const own = helperWorld();
+  const ids = Array.from({ length: 20 }, (_, index) => `T-${index + 1}`);
+  const day = (id) => `2026-12-${id.slice(2).padStart(2, "0")}T10:00:00.000Z`;
+  const app = addApp(own, "lab", {
+    files: Object.fromEntries(ids.map((id) => [`tickets/ready/${id}.md`, `# ${id}\n`])),
+    state: Object.fromEntries(ids.map((id) => [id, { status: "merged", updatedAt: day(id) }])),
+  });
+  await tidy({ repo: app.repo, base: "main" }, openState(app.dir, { now: () => new Date("2026-12-23T19:00:00.000Z") }));
+  assert.deepEqual(finished(own.home).map((item) => [item.id, item.at]), ids.slice(10).reverse().map((id) => [id, day(id)]));
 });
 
 test("another process mission control starts does not have the key", async () => {
