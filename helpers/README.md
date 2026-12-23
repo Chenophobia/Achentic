@@ -49,7 +49,7 @@ Taken out first and replaced by `[removed]`, also when written percent-encoded (
 
 - **everything in your settings**: `~/.achentic/env`, `helpers.env`, and the `monitoring.json`, `live.json`, `orchestrator.json` and `preview.json` in each folder under `~/.achentic/`. Every value of every setting, whatever its name, and its pieces: each entry of a comma list; and of an address (`something://…`, `name@host`, `host.tld/…`) the user part, the password, the host with and without its port, the path, each part of the path (also split at `:`, `;` and `=`), each query value and the fragment. Each from six characters up and not only digits, wherever it stands, unless it is just a project's name
 - shorter or numeric values from three characters up, as words of their own, when the setting's name ends in token, secret, password, key, dsn, hook, org, project or statusPage
-- home folder paths, also with spaces in them when a `/` follows, and e-mail addresses
+- home folder paths, also without their leading slash (`Users/…`, `home/…`) and with spaces in them when a `/` follows, and e-mail addresses
 - webhooks: any `http` address with `hook` in it, and without the `http` a `…/api/webhooks/…` (also `/api/v10/`) or `hooks.<domain>/…` address
 - addresses and names in the home network or the tailnet, and the usual router names such as `fritz.box`
 - this machine's name and every name you list in `~/.achentic/env`, as `ACHENTIC_PRIVATE_NAMES="studio,nas"`, also inside a file name or another word. A name under four characters is taken out only as a word of its own
@@ -62,9 +62,10 @@ This takes out more than secrets. With the usual settings, the gate and check co
 - a value or piece under six characters or only digits (such as `ACHENTIC_PARALLEL=2`), except under the setting names above
 - only part of a piece: a token cut short or broken over two lines, or written in base64 or any form not named above
 - one word of a setting that is neither a comma list nor an address: a token after a space in a command, or one name of a list separated by spaces
-- Windows paths (`C:\Users\kim\work`) and `/var/home/kim/x`, whole
+- Windows paths written with backslashes (`C:\Users\kim\work`), whole
 - the end of a home path: after a space when no `/` follows (`/Users/<you>/My Documents` becomes `[removed] Documents`), in a folder name with more than six spaces or apostrophes, or from a comma or bracket on
 - another person's home path written in other capitals
+- a settings line built of quoted parts stuck to other text (`"ab"cd`), past the first part
 - a home network name with another ending, such as `router.home`
 - a machine name that is not listed and never appears with such an ending, and a person's name in a ticket
 - anything private that stands in no setting and has none of the shapes above

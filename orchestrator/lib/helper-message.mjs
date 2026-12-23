@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { json, listApps, logLines, mentions, ticketFiles, tickets } from "../../mission-control/lib/data.mjs";
 import { finished } from "../../mission-control/lib/recent.mjs";
 import { fenced } from "../../sensors/lib/tickets.mjs";
@@ -18,8 +19,8 @@ const ADDRESS = /(?:[a-z][a-z0-9+.-]*:\/\/(?:([^\s/?#]*)@)?|^([^\s/?#@:]+(?::[^\
 
 const REST = "[^\\s\"'`<>()\\[\\],;]*";
 const SPACED = `${REST}(?:(?:(?: +|')[^\\s"'\`<>()\\[\\],;/]+){1,6}/${REST})*`;
-const IPV4 = "(?<![\\d.])(?:10(?:\\.\\d{1,3}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}|192\\.168(?:\\.\\d{1,3}){2}|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])(?:\\.\\d{1,3}){2}|169\\.254(?:\\.\\d{1,3}){2})(?!\\d|\\.\\d)";
-const IPV6 = "(?<![\\w:])\\[?(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f])(?::[0-9a-f]{0,4}){2,7}(?:%\\w+)?\\]?";
+const IPV4 = "(?<!\\d)(?:10(?:\\.\\d{1,3}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}|192\\.168(?:\\.\\d{1,3}){2}|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])(?:\\.\\d{1,3}){2}|169\\.254(?:\\.\\d{1,3}){2})(?!\\d)";
+const IPV6 = "(?<![0-9a-f])\\[?(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f])(?::[0-9a-f]{0,4}){2,7}(?:%\\w+)?\\]?";
 const NAMED_HOST = "(?<![\\w-]|[\\w-]\\.)[\\w-]+(?:\\.[\\w-]+)*\\.(?:ts\\.net|local|lan|internal|home\\.arpa|localdomain)(?![\\w-]|\\.\\w)";
 const ROUTER = "(?<![\\w-]|[\\w-]\\.)(?:[\\w-]+\\.)*(?:fritz\\.box|speedport\\.ip|easy\\.box|o2\\.box|mshome\\.net)(?![\\w-]|\\.\\w)";
 const HOST = `(?:${IPV4}|${IPV6}|${NAMED_HOST}|${ROUTER})(?::\\d+)?`;
@@ -33,7 +34,8 @@ const PRIVATE = [
   new RegExp(HOST, "gi"),
   /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/gu,
   new RegExp(`(?:/private)?/Users/${SPACED}`, "g"),
-  new RegExp(`(?<![\\w.-])/home/${SPACED}`, "g"),
+  new RegExp(`/home/${SPACED}`, "g"),
+  new RegExp(`(?<![\\w./-])(?:Users|home)/[\\w.-]+/${SPACED}`, "g"),
   new RegExp(`~/${SPACED}`, "g"),
   /(?<!\w)-(?:Users|home)-[\w-]+/g,
 ];
@@ -44,7 +46,7 @@ function settingLines(file) {
   return lines.map(([, name, raw]) => {
     const text = raw.trim();
     const [, double, single] = text.match(/^(?:"((?:\\.|[^"\\])*)"|'([^']*)')/) ?? [];
-    return [name, double?.replace(/\\([\\"$\x60])/g, "$1") ?? single ?? text.split(/\s+#/)[0]];
+    return [name, double?.replace(/\\([\\"$\x60])/g, "$1") ?? single ?? text.split(/\s+#/)[0].replace(/\\(.)/g, "$1")];
   });
 }
 
@@ -64,7 +66,7 @@ function addressPieces(word) {
   const [address, userinfo, mailUser, host, path, query = "", fragment = ""] = found;
   const [user, ...password] = (userinfo ?? mailUser ?? "").split(":");
   const values = [query, fragment].join("&").split(/[&;]/).map((pair) => pair.slice(pair.indexOf("=") + 1));
-  return [address, user, password.join(":"), host, host.replace(/:\d*$/, ""), path, ...path.split(/[/:;=]/), ...values, fragment];
+  return [address, user, password.join(":"), host, ...host.split(":"), path, ...path.split(/[/:;=]/).flatMap((part) => [part, part.replace(/\.git$/, "")]), ...values, fragment];
 }
 
 function piecesOf(value) {
@@ -97,7 +99,7 @@ function literal(value) {
 }
 
 function wholeWord(word) {
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped(word)}(?![\\p{L}\\p{N}])`, "giu");
+  return new RegExp(`(?<!(?<!\\\\)[\\p{L}\\p{N}])${escaped(word)}(?![\\p{L}\\p{N}])`, "giu");
 }
 
 function percentDecoded(text) {
@@ -136,7 +138,7 @@ function scrubber(home, apps, message, keep) {
     const kept = spansOf(text, keep.map(literal));
     return removed(text, found.filter(([from, to]) => !kept.some(([start, end]) => from >= start && to <= end)));
   };
-  return (raw) => cut(cut(relative(raw.replaceAll("\\/", "/"))));
+  return (raw) => cut(cut(relative(stripVTControlCharacters(raw).replaceAll("\\/", "/"))));
 }
 
 function fit(text) {
