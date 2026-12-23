@@ -63,6 +63,12 @@ test("a twelfth file is listed, created on the next sync and can be asked", asyn
   assert.match(await main(["list"], world.config), /twelfth: .*\n.*last answered \d{4}-/);
 });
 
+test("a helper is asked by its file name or its name, however either is capitalised", async () => {
+  const world = helperWorld();
+  put(join(ownHelpers(world), "agents/Skald.md"), helperFile({ name: "Old Skald" }));
+  for (const name of ["Skald", "skald", "old skald"]) assert.equal(await main(["ask", name, "Well?"], world.config), "It works.");
+});
+
 test("one line in its file switches when a helper speaks, and a broken file is refused by name while the others work", async () => {
   const world = helperWorld();
   const agents = join(ownHelpers(world), "agents");
@@ -73,12 +79,14 @@ test("one line in its file switches when a helper speaks, and a broken file is r
   put(join(agents, "x-name.md"), helperFile({ name: "" }));
   put(join(agents, "x-description.md"), helperFile({ description: "" }));
   put(join(agents, "x-model.md"), helperFile({ model: "" }));
+  put(join(agents, "x-id.md"), helperFile().replace(`{id: ${SONNET}}`, "{effort: medium}"));
   const helpers = Object.fromEntries(loadHelpers(world.config.helpersDir).map((helper) => [helper.slug, helper]));
   assert.equal(helpers.reporter.wakes, "blocked");
   assert.deepEqual([helpers["x-lines"].wakes, helpers["x-lines"].model], ["filed", OPUS]);
   const said = await main(["list"], world.config);
   assert.match(said, /x-word\.md is refused: it wakes on "sometimes"/);
   for (const part of ["name", "description", "model"]) assert.match(said, new RegExp(`x-${part}\\.md is refused: it has no ${part}`));
+  assert.match(said, /x-id\.md is refused: it has no model/);
   assert.equal(await main(["ask", "teacher", "Why?"], world.config), "It works.");
   await assert.rejects(main(["ask", "x-word", "Why?"], world.config), /There is no helper "x-word"/);
 });

@@ -84,6 +84,28 @@ test("nothing private in a ticket's finding gets into what is sent", async () =>
   assert.ok(sent.includes("2. this home folder"), "a short setting that is no secret does not blank every 2");
 });
 
+test("what one rule takes out never hides the rest from another", async () => {
+  const discord = (id, token) => ["https://discord.com", "api", "webhooks", id, token].join("/");
+  const slack = (token) => ["https://hooks.slack.com", "services", token].join("/");
+  const mail = (user, host) => [user, host].join("@");
+  const spaced = join(homedir(), "My Clients", "acme-rollout");
+  const password = `open sesame ${mail("kim", "mail.example.org")} PLEASEtail`;
+  const finding = [
+    `1 ${discord("5", "ZZZZtoken")}`,
+    `2 ${discord("5", "BAREtoken").slice("https://".length)}`,
+    `3 ${slack("SLACKtoken")}`,
+    `4 ${slack("NOSCHEMEtoken").slice("https://".length)}`,
+    `5 ${mail("kim", "shop.example")}`,
+    `6 ${password}`,
+    `7 ${spaced}/notes.txt`,
+  ].join("\n");
+  const { world } = blockedWorld(finding, { settings: { "live.json": { url: "https://shop.example" } } });
+  put(join(world.home, "env"), `ACHENTIC_DISCORD_WEBHOOK_URL=${discord("1", "OWNtoken")}\nACHENTIC_SLACK_URL=${slack("OWNslack")}\nACHENTIC_PASSWORD="${password}"\nACHENTIC_WORK_DIR="${spaced}"\n`);
+  const message = await compose(world.config, { asker: "The owner asks you.", question: "Why?", about: findTicket(world.home, "notes:N-1") });
+  const latest = message.split("### Its latest finding")[1].split("### Its history")[0];
+  assert.deepEqual(latest.match(/^\d .*$/gm), ["1 [removed]", "2 [removed]", "3 [removed]", "4 [removed]", "5 [removed]", "6 [removed]", "7 [removed]/notes.txt"]);
+});
+
 test("a machine's bare name is removed on both sides of a public address, and ordinary words and counts stay", async () => {
   const ordinary = "chrome.storage.local and config.local were read, chrome and config stay, after 100 tries";
   const { world } = blockedWorld(`ssh Kitchen-iMac failed. See ${PUBLIC}/issues/4 first. kitchen-imac.local slept.\n${ordinary}`);
