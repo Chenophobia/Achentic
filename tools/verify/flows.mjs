@@ -46,7 +46,7 @@
 
 import { sleep, waitFor } from "./lib/cdp.mjs";
 import { FlowFailure, expect, expectThat } from "./lib/expect.mjs";
-import { layoutSound, censusReachable, reachesBottomBar, legendWithinBand, noticeClearOfChrome, touchSized } from "./lib/layout.mjs";
+import { layoutSound, censusReachable, reachesBottomBar, legendWithinBand, noticeClearOfChrome, touchSound } from "./lib/layout.mjs";
 
 async function waitLoaded(cdp) {
   await waitFor(() => cdp.evalExpr("S.loaded === true"), { timeoutMs: 15000, label: "mission control loading its data" });
@@ -1229,9 +1229,8 @@ function scopedTabletLayout(findings) {
   return findings.filter((line) => !isWallNoise(line)).filter((line) => !TABLET_TEXT_MARKERS.some((marker) => line.includes(marker)));
 }
 
-async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
-  const failures = [];
-  const soft = async (label, fn) => {
+function softly(failures) {
+  return async (label, fn) => {
     try {
       return await fn();
     } catch (err) {
@@ -1239,6 +1238,20 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
       return undefined;
     }
   };
+}
+
+function failAll(failures) {
+  if (failures.length > 0) {
+    const over = failures.length > 80;
+    const shown = failures.slice(0, over ? 79 : 80);
+    const lines = over ? [...shown, `...and ${failures.length - shown.length} more`] : shown;
+    throw new FlowFailure(lines.join("\n"));
+  }
+}
+
+async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
+  const failures = [];
+  const soft = softly(failures);
   const isPhoneSize = (w, h) => w <= 600 || h <= 500;
 
   await waitLoaded(cdp);
@@ -1523,12 +1536,7 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
   });
   await ensureClosed("long blocks cleanup");
 
-  if (failures.length > 0) {
-    const over = failures.length > 80;
-    const shown = failures.slice(0, over ? 79 : 80);
-    const lines = over ? [...shown, `...and ${failures.length - shown.length} more`] : shown;
-    throw new FlowFailure(lines.join("\n"));
-  }
+  failAll(failures);
 }
 ticketPopup.sizes = [
   [1440, 900],
@@ -1653,14 +1661,7 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
   // did not find what it expected, costs one line in the final report
   // rather than the whole run: the point of this flow is to name every
   // fault in a single pass, not to stop at the first one.
-  const soft = async (label, fn) => {
-    try {
-      return await fn();
-    } catch (err) {
-      failures.push(`${label}: ${err?.message ?? String(err)}`);
-      return undefined;
-    }
-  };
+  const soft = softly(failures);
 
   await waitLoaded(cdp);
   await waitFor(() => cdp.evalExpr("ticketsLoaded === true && watchLoaded === true"), {
@@ -1702,7 +1703,7 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
       await soft(label, () => screenshot(`${tag}-${name}`));
       const found = await soft(label, () => layoutSound(cdp, label));
       if (found) failures.push(...found);
-      const small = await soft(label, () => touchSized(cdp, label));
+      const small = await soft(label, () => touchSound(cdp, label));
       if (small) failures.push(...small);
     };
     const click = (label, selector) => soft(label, () => cdp.evalExpr(`document.querySelector(${JSON.stringify(selector)}).click()`));
@@ -1820,12 +1821,7 @@ async function phone({ cdp, sizes, setRun, setDecision, screenshot }) {
     await soft(`${tag} ticket-merged close`, () => waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 6000, label: "the merged ticket's panel closing" }));
   }
 
-  if (failures.length > 0) {
-    const over = failures.length > 80;
-    const shown = failures.slice(0, over ? 79 : 80);
-    const lines = over ? [...shown, `...and ${failures.length - shown.length} more`] : shown;
-    throw new FlowFailure(lines.join("\n"));
-  }
+  failAll(failures);
 }
 phone.sizes = [
   [375, 667],
@@ -1947,14 +1943,7 @@ async function tapsExplain(cdp) {
 
 async function tablet({ cdp, sizes, setupPreview, screenshot }) {
   const failures = [];
-  const soft = async (label, fn) => {
-    try {
-      return await fn();
-    } catch (err) {
-      failures.push(`${label}: ${err?.message ?? String(err)}`);
-      return undefined;
-    }
-  };
+  const soft = softly(failures);
 
   await waitLoaded(cdp);
   await waitFor(() => cdp.evalExpr("ticketsLoaded === true && watchLoaded === true"), {
@@ -1983,7 +1972,7 @@ async function tablet({ cdp, sizes, setupPreview, screenshot }) {
       await soft(label, () => screenshot(`${tag}-${name}`));
       const found = await soft(label, () => layoutSound(cdp, label));
       if (found) failures.push(...scopedTabletLayout(found));
-      const small = await soft(label, () => touchSized(cdp, label));
+      const small = await soft(label, () => touchSound(cdp, label));
       if (small) failures.push(...small);
     };
     const click = (label, selector) => soft(label, () => cdp.evalExpr(`document.querySelector(${JSON.stringify(selector)}).click()`));
@@ -2122,14 +2111,14 @@ async function tablet({ cdp, sizes, setupPreview, screenshot }) {
     await wallTextWhole(cdp, "1440x900 touch wall", failures);
     const wall = await layoutSound(cdp, "1440x900 touch wall");
     failures.push(...scopedTabletLayout(wall));
-    failures.push(...(await touchSized(cdp, "1440x900 touch wall")));
+    failures.push(...(await touchSound(cdp, "1440x900 touch wall")));
     await cdp.evalExpr('document.querySelector(\'.tl.card[data-key="learn-japanese/LJA-2"]\').click()');
     await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "a ticket's pop-up opening at 1440x900 touch" });
     await waitFor(() => cdp.evalExpr("S.detail && S.detail.key === S.sel"), { timeoutMs: 8000, label: "the pop-up finishing its load at 1440x900 touch" });
     await screenshot("wide-touch-ticket");
     const ticketOpen = await layoutSound(cdp, "1440x900 touch ticket-open");
     failures.push(...scopedTabletLayout(ticketOpen));
-    failures.push(...(await touchSized(cdp, "1440x900 touch ticket-open")));
+    failures.push(...(await touchSound(cdp, "1440x900 touch ticket-open")));
     await cdp.evalExpr("closeDetailUI()");
     await waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 8000, label: "the pop-up closing" });
     await cdp.evalExpr("document.getElementById('bbooks').click()");
@@ -2137,30 +2126,16 @@ async function tablet({ cdp, sizes, setupPreview, screenshot }) {
     await screenshot("wide-touch-books");
     const books = await layoutSound(cdp, "1440x900 touch books");
     failures.push(...scopedTabletLayout(books));
-    failures.push(...(await touchSized(cdp, "1440x900 touch books")));
+    failures.push(...(await touchSound(cdp, "1440x900 touch books")));
     await cdp.evalExpr("document.getElementById('bbooks').click()");
   });
 
   await soft("touch-feedback", async () => {
-    const info = await cdp.evalExpr(`(() => {
-      const btn = document.querySelector('.btn');
-      return {
-        tapHighlight: getComputedStyle(document.documentElement).webkitTapHighlightColor,
-        touchAction: getComputedStyle(btn).touchAction,
-        cardTouchAction: getComputedStyle(document.querySelector('.tl')).touchAction,
-      };
-    })()`);
-    expectThat("the native tap flash is suppressed", /rgba?\(0,\s*0,\s*0,\s*0\)|transparent/.test(info.tapHighlight), info.tapHighlight);
-    expectThat("a button does not allow double-tap zoom", info.touchAction === "manipulation", info.touchAction);
-    expectThat("a ticket card does not allow double-tap zoom", info.cardTouchAction === "manipulation", info.cardTouchAction);
+    const flash = await cdp.evalExpr("getComputedStyle(document.documentElement).webkitTapHighlightColor");
+    expectThat("the native tap flash is suppressed", /rgba?\(0,\s*0,\s*0,\s*0\)|transparent/.test(flash), flash);
   });
 
-  if (failures.length > 0) {
-    const over = failures.length > 80;
-    const shown = failures.slice(0, over ? 79 : 80);
-    const lines = over ? [...shown, `...and ${failures.length - shown.length} more`] : shown;
-    throw new FlowFailure(lines.join("\n"));
-  }
+  failAll(failures);
 }
 tablet.sizes = [
   [744, 1133],

@@ -27,7 +27,7 @@ checks in `phone`), `tools/verify/lib/layout.mjs`.
 - Six phone-only touch-size declarations, folded into the one shared rule.
 - The phone override of title wrapping, once the base rule stopped breaking anywhere.
 - Two `title` attributes that repeated what was already there (close button, bug-ticket button).
-- The list of pressed-state classes, replaced by `button, a, .tl, .ny`.
+- The `soft` helper and failure cap copied in three flows, now `softly` and `failAll`.
 
 ## Risks
 No real iPad: sizes and touch are headless Chrome emulation. Keeping the ticket's scroll position

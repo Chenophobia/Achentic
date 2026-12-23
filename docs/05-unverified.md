@@ -990,12 +990,11 @@ control, is not cut. The git history still holds the old text; nothing was rewri
 
 ## ACH-29: touch and iPad (2026-12-23)
 
-Run: `sh scripts/gates.sh` (ok, 452 tests) and `node tools/verify/drive.mjs all` via check-request
-(51 flows passed, about 6 minutes). The `phone` flow against the page of 2026-12-22 (`6db3424`)
-failed its new legend and notice assertions.
+Run: `sh scripts/gates.sh` (ok, 461 tests, with `master` merged in) and `node tools/verify/drive.mjs
+all` via check-request (51 flows passed, about 7 minutes). The `phone` flow against the page of
+2026-12-22 (`6db3424`) failed its new legend and notice assertions.
 
 Not proved: **nobody has checked this on a real iPad or iPhone.** Sizes and touch are headless
 Chrome emulation. Safari's pressed state, tap flash, double-tap zoom and focus zoom are reasoned
-from computed styles only. After the verifier: the new assertions failed on the unfixed page and
-`drive.mjs all` passed (51 flows) on the fixed one; the left-aligned pull request link in All
-tickets was changed after that run and has not been seen.
+from computed styles only; the flow asks for a pressed-state CSS rule and `touch-action`, it does
+not press anything.
