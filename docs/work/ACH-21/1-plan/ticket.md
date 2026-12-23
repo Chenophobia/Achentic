@@ -3,7 +3,7 @@
 Depends on: ACH-16
 
 ## Goal
-With the setting on, nothing is merged into the base branch on the machine and nothing is pushed to it. Each ticket that is ready goes to GitHub as its own pull request, GitHub's checks run on it, GitHub merges it with a squash when they pass, and only then does the base branch on the machine move, by taking what GitHub has. Asked for by Yao on 2026-12-20: "I would want them to go through the PRs, and instead of pushing directly, the PR should have like the auto merge".
+With the setting on, nothing is merged into the base branch on the machine and nothing is pushed to it. Each ticket that is ready goes to GitHub as its own pull request, GitHub's checks run on it, GitHub merges it with a squash when they pass, and only then does the base branch on the machine move, by taking what GitHub has. Asked for by the owner on 2026-12-20: "I would want them to go through the PRs, and instead of pushing directly, the PR should have like the auto merge".
 
 ## Done-check (must be able to pass or fail)
 All with the stand-in for `gh` and local repositories, as in `orchestrator/test/publish.test.mjs`. New tests go in `orchestrator/test/`. Every repository a test makes gets its own git identity.

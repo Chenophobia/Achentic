@@ -5,7 +5,7 @@ In one sentence: Every finished ticket now gives its app a new version number, a
 Version: minor
 
 ## Goal
-Yao on 2026-12-21: "Could you start creating versioning for all of my work? … you can decide on what is major, what is minor … bug fix … and then also on my Discord alerts, alert me whenever there is a new version that is up for a certain app?" After this, a merged ticket gives its app the next version number by itself, the list of versions with what was new stands on GitHub, and one card in Discord says when a version is really running. Nobody approves or types a number.
+The owner on 2026-12-21: "Could you start creating versioning for all of my work? … you can decide on what is major, what is minor … bug fix … and then also on my Discord alerts, alert me whenever there is a new version that is up for a certain app?" After this, a merged ticket gives its app the next version number by itself, the list of versions with what was new stands on GitHub, and one card in Discord says when a version is really running. Nobody approves or types a number.
 
 ## Done-check (must be able to pass or fail)
 The one long-running Discord watcher does all of this, for every project that has a settings file `live.json` in its folder under the Achentic home. New tests go with the watcher's tests.
@@ -51,8 +51,8 @@ The one long-running Discord watcher does all of this, for every project that ha
 
 ## Known
 - The two projects that will be switched on by hand after this is merged:
-  - Learn-Japanese-Anki: `{"name":"Learn Japanese","commit":["/usr/local/bin/docker","inspect","--format","{{index .Config.Labels \"org.opencontainers.image.revision\"}}","learn-japanese"],"url":"https://learn.chenaners.com","liveWithinMinutes":45}`. Tried on 2026-12-21: it prints the full commit of the merged pull request that is live. A merge there is up after about five to ten minutes.
-  - Achentic itself: `{"name":"Achentic","commit":["git","-C","/Users/chenanigans/work/Achentic","rev-parse","HEAD"],"url":"https://mac-mini.tail6a33d8.ts.net:8443"}`. Its running copy is updated between runs, sometimes hours after a merge, so it has no `liveWithinMinutes`.
+  - Learn-Japanese-Anki: `{"name":"Learn Japanese","commit":["/usr/local/bin/docker","inspect","--format","{{index .Config.Labels \"org.opencontainers.image.revision\"}}","learn-japanese"],"url":"https://app.example.com","liveWithinMinutes":45}`. Tried on 2026-12-21: it prints the full commit of the merged pull request that is live. A merge there is up after about five to ten minutes.
+  - Achentic itself: `{"name":"Achentic","commit":["git","-C","/Users/<you>/work/Achentic","rev-parse","HEAD"],"url":"https://<machine>.<tailnet>.ts.net:8443"}`. Its running copy is updated between runs, sometimes hours after a merge, so it has no `liveWithinMinutes`.
 - GitHub can compare two commits without a checkout (`gh api repos/<owner>/<repo>/compare/<a>...<b>`, field `status`: `ahead`, `behind`, `identical`, `diverged`). Tried on this repository.
 - `gh release create` can put a new tag on a given commit (`--target` with the full commit).
 - Neither repository has a tag or a release today. Neither has a workflow that starts on a tag or a release, and none is to be added: nothing here needs GitHub Actions.

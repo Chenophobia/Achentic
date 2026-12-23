@@ -75,8 +75,8 @@ To have a project version itself and let the Discord watcher announce each new v
 The command runs under launchd with `/opt/homebrew/bin:/usr/bin:/bin` as its PATH, so a tool outside those (like `docker` in `/usr/local/bin`) needs its full path. The two projects switched on by hand:
 
 ```
-Learn-Japanese-Anki: {"name":"Learn Japanese","commit":["/usr/local/bin/docker","inspect","--format","{{index .Config.Labels \"org.opencontainers.image.revision\"}}","learn-japanese"],"url":"https://learn.chenaners.com","liveWithinMinutes":45}
-Achentic itself: {"name":"Achentic","commit":["git","-C","/Users/chenanigans/work/Achentic","rev-parse","HEAD"],"url":"https://mac-mini.tail6a33d8.ts.net:8443"}
+Learn-Japanese-Anki: {"name":"Learn Japanese","commit":["/usr/local/bin/docker","inspect","--format","{{index .Config.Labels \"org.opencontainers.image.revision\"}}","learn-japanese"],"url":"https://app.example.com","liveWithinMinutes":45}
+Achentic itself: {"name":"Achentic","commit":["git","-C","/Users/<you>/work/Achentic","rev-parse","HEAD"],"url":"https://<machine>.<tailnet>.ts.net:8443"}
 ```
 
 Achentic has no `liveWithinMinutes` because its running copy is updated between runs, sometimes hours after a merge.

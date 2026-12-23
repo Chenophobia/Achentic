@@ -1,7 +1,7 @@
 # Discord gets a message only when a ticket is blocked, its work is merged on GitHub, or something is down
 
 ## Goal
-Yao, 2026-12-21: "I wanted to have more structure and I wanted to push less things. So only give me something when there is a block or whenever there is a final merge or something like that." After this, one watcher in the repository is the only thing that posts to Discord, it posts three kinds of message and nothing else, and every message has the same shape.
+The owner, 2026-12-21: "I wanted to have more structure and I wanted to push less things. So only give me something when there is a block or whenever there is a final merge or something like that." After this, one watcher in the repository is the only thing that posts to Discord, it posts three kinds of message and nothing else, and every message has the same shape.
 
 ## Done-check (must be able to pass or fail)
 New tests go in `orchestrator/test/alerts.test.mjs`, with a local stand-in for the Discord webhook, the existing stand-in for `gh` (`orchestrator/test/fake-gh.mjs`, extend it rather than writing a second one) and a stand-in Uptime Kuma status page. Every repository a test makes gets its own git identity.
@@ -56,7 +56,7 @@ New tests go in `orchestrator/test/alerts.test.mjs`, with a local stand-in for t
 - In pull request mode a ticket's state carries `pr.number` and `pr.url`, and its status becomes `merged` after GitHub merged it. Learn-Japanese-Anki still merges on the machine and reaches GitHub in one pull request from the branch `lja-tickets`, titled like "Tickets LJA-19 LJA-20 LJA-21 LJA-22".
 - Uptime Kuma's `GET /api/status-page/heartbeat/<slug>` answers `{"heartbeatList": {"<monitor id>": [{"status": 1, "time": "…", "msg": "…"}, …]}}` (1 up, 0 down); the monitor names come from `GET /api/status-page/<slug>`. Uptime Kuma also has its own Discord notification today; it is removed on the machine once this is live, so a site going down is posted once.
 - Mission control's link to a project is `#<project>`; there is no link to one ticket.
-- Times: Yao reads Discord on a phone in their own time zone; Discord timestamps take care of that.
+- Times: the owner reads Discord on a phone in their own time zone; Discord timestamps take care of that.
 - No agent can reach GitHub, Discord or Uptime Kuma from the sandbox.
 - Do not start mission control while you build this, and do not touch `mission-control/public/index.html`.
 

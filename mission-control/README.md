@@ -136,7 +136,7 @@ A ticket that can be previewed (ready to merge, blocked with commits on its bran
 Set it up once per project in `~/.achentic/<app>/preview.json`:
 
 ```json
-{ "command": "sh scripts/preview.sh", "port": 3012, "url": "https://mac-mini.tail6a33d8.ts.net:8444" }
+{ "command": "sh scripts/preview.sh", "port": 3012, "url": "https://<machine>.<tailnet>.ts.net:8444" }
 ```
 
 | Field | Meaning |

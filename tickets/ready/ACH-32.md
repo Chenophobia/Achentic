@@ -5,7 +5,7 @@ In one sentence: Tickets are now grouped by goal, and a follow-up can join a wai
 Version: minor
 
 ## Goal
-Yao on 2026-12-21: 32 Achentic tickets and 26 for the Japanese app in three days are too many, and many of them belong together. From now on the test is whether Yao would describe two pieces of work as the same result, in one sentence: if so they are one ticket, and a follow-up fix or a missing test joins that ticket while it is open instead of getting a new number. Work with another result gets a ticket of its own and builds beside the others. This ticket writes that rule where tickets get written and gives the inbox a way to add to a waiting ticket.
+The owner on 2026-12-21: 32 Achentic tickets and 26 for the Japanese app in three days are too many, and many of them belong together. From now on the test is whether the owner would describe two pieces of work as the same result, in one sentence: if so they are one ticket, and a follow-up fix or a missing test joins that ticket while it is open instead of getting a new number. Work with another result gets a ticket of its own and builds beside the others. This ticket writes that rule where tickets get written and gives the inbox a way to add to a waiting ticket.
 
 ## Done-check (must be able to pass or fail)
 
@@ -35,7 +35,7 @@ New tests go in the orchestrator's pipeline tests.
 - A ticket that has started takes additions through the routes that exist: `retry <id> --keep --note`, or Send back with a note in mission control. This ticket adds no new route for that.
 - Do not start mission control while you build this, and do not touch `mission-control/public/index.html`: other tickets are rebuilding that page. Showing `additions` on the page is not part of this ticket.
 - The Discord alerts ticket is built beside this one and reads `Short name:` and `In one sentence:`. It does not touch the templates; this ticket does.
-- On 2026-12-21 this ticket for a few hours also held Discord alert work that had nothing to do with it. Yao pointed out that this is exactly what point b forbids, and it was moved to a ticket of its own.
+- On 2026-12-21 this ticket for a few hours also held Discord alert work that had nothing to do with it. The owner pointed out that this is exactly what point b forbids, and it was moved to a ticket of its own.
 
 ## Constraints
 - Do not edit gate or CI configuration.

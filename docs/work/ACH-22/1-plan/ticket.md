@@ -22,7 +22,7 @@ A ticket whose own pull request is open on GitHub (status `merging`, from ACH-21
 
 ## Known
 - Status and pull request number come from the orchestrator's state, added by ACH-21.
-- Asked for by Yao on 2026-12-20 together with ACH-21.
+- Asked for by the owner on 2026-12-20 together with ACH-21.
 
 ## Constraints
 - Do not edit gate or CI configuration.

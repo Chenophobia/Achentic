@@ -1,8 +1,7 @@
-import { appendFileSync } from "node:fs";
-import { join } from "node:path";
 import { checkLine } from "./check.mjs";
 import { defaultBranchOf, gh, levelBase, quietGit } from "./gh.mjs";
 import { finding, git, run, tail } from "./proc.mjs";
+import { appendNote } from "./shareable.mjs";
 import { titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
 function hasBranch(repo, branch) {
@@ -114,11 +113,8 @@ export async function shipTicket(config, state, id, decision = {}) {
   if (entry === undefined) return { ok: false, text: `no record of ticket ${id}` };
   if (!hasBranch(repo, entry.branch)) return blocked(state, id, entry, `Branch ${entry.branch} no longer exists, so there is nothing to ship.`);
   if (decision.note) {
-    const path = `${workDir(id)}/4-test/verdict.md`;
     git(repo, "switch", entry.branch);
-    appendFileSync(join(repo, path), `\n## Merged by ${decision.by ?? "you, in mission control"}\n${decision.note}\n`);
-    git(repo, "add", path);
-    git(repo, "commit", "-q", "-m", `${id}: record the review note`);
+    appendNote(config, `${workDir(id)}/4-test/verdict.md`, `Merged by ${decision.by ?? "you, in mission control"}`, decision.note, `${id}: record the review note`);
     git(repo, "switch", config.base);
   }
   const caughtUp = await bringUpToDate(config, state, id, entry);

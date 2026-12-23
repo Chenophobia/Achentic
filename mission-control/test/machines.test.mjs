@@ -77,9 +77,9 @@ test("the snapshot lists recent sessions with their folder, title, last action a
 test("a report from another machine shows up in mission control with its counts", async () => {
   const base = await serve({});
   assert.deepEqual(await (await fetch(`${base}/api/machines`)).json(), []);
-  await report({ url: `${base}/`, name: "CHENANIGANS", claudeHome: claudeHome(), token: "" });
+  await report({ url: `${base}/`, name: "DESKTOP", claudeHome: claudeHome(), token: "" });
   const [machine] = await (await fetch(`${base}/api/machines`)).json();
-  assert.equal(machine.name, "CHENANIGANS");
+  assert.equal(machine.name, "DESKTOP");
   assert.equal(machine.online, true);
   assert.equal(machine.working, 1);
   assert.equal(machine.helpers, 1);

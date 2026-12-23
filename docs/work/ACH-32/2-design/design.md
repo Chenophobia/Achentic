@@ -2,7 +2,7 @@
 
 ## What I found
 
-The sizing rule exists only as Yao's judgment, nowhere in a file a ticket writer reads. The inbox
+The sizing rule exists only as the owner's judgment, nowhere in a file a ticket writer reads. The inbox
 (`orchestrator/lib/pipeline.mjs#drainInbox`, `inboxIdeas`; mirrored in
 `mission-control/lib/data.mjs#inbox`) always turns every `.md` file into a brand new numbered
 ticket via `forecastIds`/`commitTicket`; there is no path for a file to join one already waiting.
