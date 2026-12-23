@@ -196,6 +196,11 @@ Scout has both web tools on. The rest differs as follows.
 >
 > Explain what you are asked about to someone who is clever and has never seen it. Start with what it is for, then how it works in the order it happens, then one real example from the tickets or the code. Use one comparison from daily life if it truly fits. Explain a technical word the first time you need it, and leave out the ones you do not need. Up to 250 words.
 
+
+## Added 2026-12-23: Homebrew asks for trust before it installs ant
+
+On 2026-12-23 Homebrew refused to load `anthropics/tap/ant` until that one tool was marked as trusted. So the install step in `setup/SETUP.md` is two commands that the person runs: `brew trust --cask anthropics/tap/ant`, then `brew install --cask anthropics/tap/ant`. `setup/doctor.sh` names both when `ant` is missing.
+
 ## Constraints
 - Do not edit gate or CI configuration.
 - No request to Anthropic and no real key while building or testing; use the stand-in for `ant`.
