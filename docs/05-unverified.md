@@ -967,5 +967,6 @@ failed its new legend and notice assertions.
 
 Not proved: **nobody has checked this on a real iPad or iPhone.** Sizes and touch are headless
 Chrome emulation. Safari's pressed state, tap flash, double-tap zoom and focus zoom are reasoned
-from computed styles only. The four views the `tablet` flow used to skip at 834x1194 were added
-after the last run.
+from computed styles only. After the verifier: the new assertions failed on the unfixed page and
+`drive.mjs all` passed (51 flows) on the fixed one; the left-aligned pull request link in All
+tickets was changed after that run and has not been seen.
