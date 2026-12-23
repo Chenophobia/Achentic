@@ -64,7 +64,7 @@ function readHelper(file) {
   const slug = basename(file, ".md");
   const front = readFileSync(file, "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? "";
   const [name, description, model] = ["name", "description", "model"].map((key) => field(front, key));
-  const unquoted = front.match(/^(\w+):[ \t]+(?![\s"'{[>|])(?=.*:(?:[ \t]|\r?$)).*/m)?.[1];
+  const unquoted = front.match(/^(\w+):[ \t]+(?:[\x60@%*&!,\]}]|(?![\s"'{[>|])(?=.*:(?:[ \t]|\r?$)))/m)?.[1];
   if (unquoted) return { slug, refused: `its ${unquoted} needs quotes` };
   const wakes = field(front, "metadata").match(/\bwakes:\s*["']?([^\s,}"']*)/)?.[1] ?? "ask";
   const modelId = model.match(/\bid:\s*["']?([\w.-]+)/)?.[1] ?? (/[{:]/.test(model) ? "" : model);
@@ -271,10 +271,10 @@ export async function syncAll(config) {
   const state = await hold(config);
   try {
     const helpers = loadHelpers(config.helpersDir).filter((helper) => !helper.refused);
-    for (const helper of helpers) await sync(config, key, helper);
+    const failed = [];
+    for (const helper of helpers) await sync(config, key, helper).catch((error) => failed.push(`${helper.slug}: ${error.message}`));
+    if (failed.length > 0) throw new Error(hideSecrets([key], `${failed.length} of ${helpers.length} helpers could not be brought up to date: ${failed.join("; ")}`));
     return helpers.length;
-  } catch (error) {
-    throw new Error(hideSecrets([key], error.message));
   } finally {
     state.unlock();
   }

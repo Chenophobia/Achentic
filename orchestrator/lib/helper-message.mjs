@@ -26,6 +26,7 @@ const ROUTER = "(?<![\\w-]|[\\w-]\\.)(?:[\\w-]+\\.)*(?:fritz\\.box|speedport\\.i
 const HOST = `(?:${IPV4}|${IPV6}|${NAMED_HOST}|${ROUTER})(?::\\d+)?`;
 const MACHINE_HOST = /(?<![\w.-])(?:([\w-]{4,})\.([\w-]+)\.ts\.net|((?=[\w-]*[-\d])[\w-]{4,})\.local)(?![\w-]|\.\w)/gi;
 const SEPARATORS = /[\s"'`,;:=/\\|&?#@()<>[\]{}]+/;
+const QUERY_KEY = /(?<=[?&#])[^?&#=\s"']*=/g;
 const TOKEN = /[^\s"'`<>]+/g;
 const PRIVATE = [
   new RegExp(`\\bhttps?://${REST}hook${REST}`, "gi"),
@@ -36,7 +37,7 @@ const PRIVATE = [
   /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/gu,
   new RegExp(`(?:/private)?/Users/${SPACED}`, "g"),
   new RegExp(`/home/${SPACED}`, "g"),
-  new RegExp(`(?<![\\w./-])(?:Users|home)/[\\w.-]+/${SPACED}`, "g"),
+  new RegExp(`(?<![\\w./-])(?:Users|home)/[^\\s/:"']+${SPACED}`, "g"),
   new RegExp(`~(?:[a-z_][\\w.-]*)?/${SPACED}`, "g"),
   /(?<!\w)-(?:Users|home)-[\w-]+/g,
 ];
@@ -47,12 +48,12 @@ function settingLines(file) {
   return lines.map(([, name, raw]) => {
     const text = raw.trim();
     const [, double, single] = text.match(/^(?:"((?:\\.|[^"\\])*)"|'([^']*)')/) ?? [];
-    return [name, double?.replace(/\\([\\"$\x60])/g, "$1") ?? single ?? text.split(/\s+#/)[0].replace(/\\(.)/g, "$1")];
+    return [name, double?.replace(/\\([\\"$\x60])/g, "$1") ?? single ?? text.split(/\s+#/)[0].replace(/\\(.)/g, "$1"), text.replace(/\s+#[^"']*$/, "")];
   });
 }
 
 export function settingsIn(file) {
-  return Object.fromEntries(settingLines(file));
+  return Object.fromEntries(settingLines(file).map(([name, value]) => [name, value]));
 }
 
 function namedStrings(value, name = "") {
@@ -67,12 +68,11 @@ function addressPieces(word) {
   const [address, userinfo, mailUser, host, path, query = "", fragment = ""] = found;
   const [user, ...password] = (userinfo ?? mailUser ?? "").split(":");
   const values = [query, fragment].join("&").split(/[&;]/).map((pair) => pair.slice(pair.indexOf("=") + 1));
-  return [address, user, password.join(":"), host, ...host.split(":"), path, ...path.split(/[/:;=]/), ...values, fragment];
+  return [address, user, password.join(":"), host, path, ...values, fragment];
 }
 
 function wordPieces(word) {
-  const address = addressPieces(word);
-  const parts = address.length > 0 ? address : word.split(SEPARATORS);
+  const parts = [...addressPieces(word), ...word.replace(QUERY_KEY, "").split(SEPARATORS), word.replace(/^[^=]*=/, "")];
   return parts.flatMap((part) => [part, part.replace(/\.git$/, "")]);
 }
 
@@ -90,11 +90,11 @@ function secretsIn(home) {
     ...folders.flatMap((folder) => APP_SETTINGS.flatMap((file) => namedStrings(json(join(home, folder.name, file), {})))),
   ];
   const own = (value) => !projects.has(value.toLowerCase());
-  const anywhere = [...new Set(settings.flatMap(([, value]) => piecesOf(value)))].filter((value) => value.length >= 6 && !/^\d+$/.test(value) && own(value));
+  const anywhere = [...new Set(settings.flatMap(([, value, written]) => [value, written ?? value].flatMap(piecesOf)))].filter((value) => value.length >= 6 && !/^\d+$/.test(value) && own(value));
   const short = settings.filter(([name, value]) => SHORT_TOO.test(name) && value.length >= 3 && own(value)).map(([, value]) => value);
   const env = Object.fromEntries(settings);
   const listed = (env.ACHENTIC_PRIVATE_NAMES ?? "").split(/[,\s]+/);
-  return { anywhere, short, listed };
+  return { anywhere, short, listed, own };
 }
 
 export function hideSecrets(secrets, text) {
@@ -133,10 +133,10 @@ function removed(text, spans) {
 
 function scrubber(home, apps, message, keep) {
   const relative = (text) => apps.reduce((out, app) => shareable({ home: app.dir, repo: app.repo }, out), text);
-  const { anywhere, short, listed } = secretsIn(home);
+  const { anywhere, short, listed, own } = secretsIn(home);
   const names = [hostname(), hostname().split(".")[0], ...listed].filter((name) => name !== "localhost");
   const values = [...new Set([...anywhere, ...anywhere.map(relative), ...names].filter((value) => value.length >= 4))];
-  const hosts = [...[message, ...anywhere].join(" ").matchAll(MACHINE_HOST)].flatMap((match) => match.slice(1)).filter(Boolean);
+  const hosts = [...[message, ...anywhere].join(" ").matchAll(MACHINE_HOST)].flatMap((match) => match.slice(1)).filter((name) => name && own(name));
   const words = [...new Set([...hosts, ...short, ...names])].filter((word) => word.length > 1);
   const patterns = [new RegExp(`${escaped(homedir())}(?![\\w-])${SPACED}`, "gi"), ...PRIVATE, ...values.map(literal), ...words.map(wholeWord)];
   const privateIn = (text) => spansOf(text, patterns);

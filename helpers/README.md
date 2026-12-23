@@ -23,7 +23,7 @@ Copy a file in `agents/`, change it, done. The next question sends it to your ac
 
 | Line in the file | Meaning |
 |---|---|
-| `name`, `description`, `model` | Needed. Without one of them the file is refused, and `list` says so |
+| `name`, `description`, `model` | Needed. Without one of them the file is refused, and `list` says so. A value with `: ` in it, or starting with a backtick or a similar sign, needs quotes, or the file is refused too |
 | `metadata: {wakes: ask}` | When it speaks: `ask`, `merged`, `blocked` or `filed`. Without the line, only when asked |
 | `web_search`, `web_fetch` | `enabled: true` on either gives it the open network ([web.yaml](environments/web.yaml)). Otherwise it reaches only GitHub ([closed.yaml](environments/closed.yaml)) |
 | Everything below the second `---` | Its personality and its task |
@@ -64,7 +64,7 @@ This takes out more than secrets. With the usual settings, the gate and check co
 - Windows paths written with backslashes (`C:\Users\kim\work`), whole
 - the end of a home path: after a space when no `/` follows (`/Users/<you>/My Documents` becomes `[removed] Documents`), in a folder name with more than six spaces or apostrophes, or from a comma or bracket on
 - another person's home path written in other capitals
-- a settings line built of quoted parts stuck to other text (`"ab"cd`), past the first part
+- a settings value written as quoted parts stuck to other text (`"abc"def`), joined into one word as a shell would read it
 - your account name on its own, as in an `ls -l` line
 - a home network name with another ending, such as `router.home`
 - a machine name that is not listed and never appears with such an ending, and a person's name in a ticket
