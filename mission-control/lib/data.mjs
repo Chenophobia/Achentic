@@ -249,12 +249,13 @@ function reviewOf(id, source) {
   return { ...list, spent: spentLine(list) };
 }
 
-function prOf(app, record, logged) {
+export function prOf(app, record, logged, subject = "") {
   if (record?.pr?.url) return record.pr;
-  const number = record?.pr?.number ?? logged.pr;
-  if (number === undefined) return undefined;
+  const named = subject.match(/^Merge pull request #(\d+)|\(#(\d+)\)$/);
+  const number = record?.pr?.number ?? logged?.pr ?? (named && Number(named[1] ?? named[2]));
+  if (!number) return undefined;
   const origin = git(app.repo, "config", "--get", "remote.origin.url");
-  return { number, url: origin ? `${repoWebUrl(origin)}/pull/${number}` : undefined };
+  return { number, url: /github\.com[:/]/.test(origin) ? `${repoWebUrl(origin)}/pull/${number}` : undefined };
 }
 
 function mergedFacts(app, record, logged, runs) {

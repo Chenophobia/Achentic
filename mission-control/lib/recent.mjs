@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseSemver, repoWebUrl } from "../../orchestrator/lib/versions.mjs";
+import { parseSemver } from "../../orchestrator/lib/versions.mjs";
 import { LOG, VERDICT_FILE, logAt, verdictPaths } from "../../sensors/lib/log.mjs";
 import { oneSentence, titleOf } from "../../sensors/lib/tickets.mjs";
-import { git, json, listApps, ticketFiles } from "./data.mjs";
+import { git, json, listApps, prOf, ticketFiles } from "./data.mjs";
 
 const OLD_VERDICT = /^docs\/verdicts\/verdict-(.+)\.md$/;
 
@@ -50,14 +50,6 @@ function versionOf(home, { app, id, commit }) {
   return waiting.find((version) => version.tickets?.some((ticket) => ticket.id === id))?.version;
 }
 
-function addressOf({ app, entry, logged, subject = "" }) {
-  if (entry?.pr?.url) return entry.pr.url;
-  const named = subject.match(/^Merge pull request #(\d+)|\(#(\d+)\)$/);
-  const number = logged?.pr ?? named?.[1] ?? named?.[2];
-  const origin = git(app.repo, "config", "--get", "remote.origin.url");
-  return number && /github\.com[:/]/.test(origin) ? `${repoWebUrl(origin)}/pull/${number}` : undefined;
-}
-
 export function finished(home, limit = 10) {
   const newest = listApps(home)
     .flatMap((app) => finishedIn(app, limit))
@@ -67,6 +59,6 @@ export function finished(home, limit = 10) {
     const file = ticketFiles(item.app.repo)[item.id]?.file;
     const text = file ? readFileSync(file, "utf8") : "";
     const title = item.logged?.title ?? titleOf(text, item.id);
-    return { project: item.app.title, id: item.id, title, sentence: item.logged?.sentence ?? (oneSentence(text) || title), at: new Date(item.at).toISOString(), version: versionOf(home, item), url: addressOf(item) };
+    return { project: item.app.title, id: item.id, title, sentence: item.logged?.sentence ?? (oneSentence(text) || title), at: new Date(item.at).toISOString(), version: versionOf(home, item), url: prOf(item.app, item.entry, item.logged, item.subject)?.url };
   });
 }

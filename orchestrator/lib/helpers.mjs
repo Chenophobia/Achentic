@@ -136,6 +136,7 @@ async function ant(config, key, args, { input, timeoutMs = CALL_MS } = {}) {
     input,
   });
   if (outcome.timedOut) throw new Error("ant did not answer in time");
+  if (outcome.killed) throw new Error("ant was stopped before it answered");
   if (outcome.code === 0) return outcome.stdout;
   const said = tail(outcome.stderr.trim() || outcome.stdout.trim(), 1);
   throw Object.assign(new Error(`ant said "${said || `exit ${outcome.code}`}"`), { refused: true });

@@ -34,7 +34,7 @@ export function run(command, args, { cwd, timeoutMs, env = process.env, signal, 
       settled = true;
       clearTimeout(timer);
       if (signal !== undefined) signal.removeEventListener("abort", onAbort);
-      resolve({ code, stdout, stderr, timedOut });
+      resolve({ code: code ?? 1, stdout, stderr, timedOut, killed: code === null });
     };
     const timer = setTimeout(() => {
       timedOut = true;
@@ -52,9 +52,9 @@ export function run(command, args, { cwd, timeoutMs, env = process.env, signal, 
     });
     child.on("exit", (code) => {
       killGroup(child.pid, "SIGTERM");
-      setTimeout(() => settle(code ?? 1), DRAIN_MS).unref();
+      setTimeout(() => settle(code), DRAIN_MS).unref();
     });
-    child.on("close", (code) => settle(code ?? 1));
+    child.on("close", settle);
     if (child.pid !== undefined) onSpawn(child.pid);
   });
 }
