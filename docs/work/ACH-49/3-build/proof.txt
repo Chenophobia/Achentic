@@ -64,10 +64,10 @@ AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
 AssertionError [ERR_ASSERTION]: the pass does not wait for the helper
 
 == Step 16, nothing scrubbed: exit 1
-✖ nothing private in a ticket's finding gets into what is sent (538.592166ms)
-✖ what one rule takes out never hides the rest from another (268.747417ms)
-✖ an address, a home path and a name stay out however a program prints them (238.854041ms)
-✖ a private thing stays out however a log writes it (265.357ms)
+✖ nothing private in a ticket's finding gets into what is sent (672.887791ms)
+✖ what one rule takes out never hides the rest from another (273.179958ms)
+✖ an address, a home path and a name stay out however a program prints them (239.501667ms)
+✖ a private thing stays out however a log writes it (259.051875ms)
 ℹ pass 0
 ℹ fail 4
 ✖ failing tests:

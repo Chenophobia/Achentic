@@ -1,16 +1,16 @@
 # ACH-49 build report
 ## What changed and why
-- `helpers/`: the eleven personalities, briefing and two environments, taken from the ticket text; nothing needed correcting.
+- `helpers/`: the eleven personalities, briefing and two environments, taken from the ticket text. One correction: the Housekeeper's description is now in quotes, because its second `: ` made the front matter invalid YAML. The words are unchanged.
 - `orchestrator/helpers.mjs` (list, ask, sync, wake), `lib/helpers.mjs` (files, key, money, session), `lib/helper-message.mjs` (facts, scrubbing). `lib/alerts.mjs` starts the helpers detached, so alerts never wait. Mission control has the four new addresses; its page is unchanged. The key file is on the builder's list of secrets.
 - Review 1: the lock is taken in one step that carries the process number; the daily limit is read from `~/.achentic/env`; a new project's old tickets wake nobody.
-- Reviews 2 to 4 each found the next shape of one leak. Now what is removed comes from every piece of every settings value, whatever its name; `helpers/README.md` says what still passes. The design note says how the scrubber decides.
-- Two fresh agents then attacked it and found 16 more ways through (comma in a query, UTF-8, `user@host:/path`, a repeated setting line, `home/kim/…`, a colour code before a name and others) and an 18 s scrub. Those are fixed, each with a test; the second round's fixes had no third attack.
+- Reviews 2 to 5 each found another shape of one leak. Now what is removed comes from every piece and every word of every settings value, whatever its name; `helpers/README.md` says what still passes.
+- Review 5: tokens inside a command and the name half of `owner/name` were sent. Fresh agents attacked three times in all and found more (secrets beside other text in a setting, a project's name lost, one refused file stopping `sync`, and earlier ones). Those are fixed with tests; the last round's fixes were not attacked again.
 ## Removed or simplified
-Two `gh pr list` calls are one `mergedPulls`; four scrubber filters are one address pattern and one name list; `around()`, a second `escaped()`, an unused option, two copies of the page-request check and `hold()`'s catch are gone.
+Against master: two `gh pr list` calls are one `mergedPulls`, two copies of the page-request check are one `ownJson`, `escaped()` is shared, and the old lock taking is replaced.
 ## How it was proved (stand-in for `ant`)
-- `sh scripts/gates.sh`: 585 pass, `gates: ok`. Requested project check, after the last code change: `drive: 52 flow(s) passed`.
+- `sh scripts/gates.sh`: 587 pass, `gates: ok`. Requested project check, after the last code change: `drive: 52 flow(s) passed`.
 - A table built from sample settings writes every piece above the limit whole, as path, alone and under another host, each seven ways. It failed before the fix.
-- Review 4's eight lines through the real `ask`: all `[removed]`. 13 odd 60,000-character findings: 2.1 s at most.
+- Review 4's eight lines through the real `ask`: all `[removed]`. Review 5's three lines: all `[removed]`. 15 odd 60,000-character findings: 2.1 s at most. All 11 front matters parse with Ruby's YAML.
 - Gate failures on the way: a guide check (a setting read through an inlined variable) and the private-names check (a made-up home path in the helpers page). Both fixed.
 - Lock and money, unchanged since review 1's fix: 160 `ask` processes, 0 overlaps; ten asks at once on $0.60 ended the day at $3.00.
 - Steps 8, 11, 12, 13, 16 fail with their line disabled: [proof.txt](proof.txt).
@@ -23,7 +23,7 @@ Two `gh pr list` calls are one `mergedPulls`; four scrubber filters are one addr
 ### Its history
 - 2026-12-22T10:00:00.000Z NOT-1 Show how many notes there are: started
 - 2026-12-22T11:00:00.000Z NOT-1 Show how many notes there are: blocked: still failing after 3 attempts
-### The ten finished last / - 2026-12-23T15:13:23.000Z notes NOT-0: You can write a note and find it again tomorrow.
+### The ten finished last / - 2026-12-23T15:56:05.000Z notes NOT-0: You can write a note and find it again tomorrow.
 ### Public repositories, which you can clone / - notes: https://github.com/someone/notes
 ### Every ticket, the newest first
 - notes NOT-2: Search. Status queued, tries 0, cost $0.00, waits for NOT-1

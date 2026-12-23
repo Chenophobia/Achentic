@@ -2,29 +2,28 @@
 ## Found
 - Merges reach the watcher through `checkMerged` and `createVersions`, stuck tickets through `checkBlocked` (orchestrator/lib/alerts.mjs).
 - The first try's "helpers queue on one lock" did not hold: `lock()` made the folder first and wrote the process number second, so a second process took it for abandoned. The run, the publisher and mission control's errands take this lock too.
-- Three reviews then failed on scrubbing, each on the next shape of one leak: whole settings values and a few known shapes were removed, but a log rarely writes a secret as the whole value.
+- Later reviews failed on scrubbing, each on the next shape of one leak: whole settings values and a few known shapes were removed, but a log rarely writes a secret as the whole value.
 ## Shapes considered for the lock
 1. Wait before calling a numberless lock abandoned: still a race, only rarer.
 2. A second lock around stale removal: its own holder can die, so the same problem again.
 3. Chosen, in state.mjs: prepare `lock.<pid>/` with `pid` (and `errand`) and rename it to `lock`, which fails when a lock is there. A dead lock is removed only by the process that renames its `pid` to `claim-<pid>`; `unlock` renames the folder away before deleting it.
 ## How the scrubber decides (orchestrator/lib/helper-message.mjs)
 - From the settings, not from guesses about them: `env`, `helpers.env` and the four JSON files in every folder under the home; every value, whatever its name or content.
-- Each value gives itself, its comma and `;` entries, and of each address the user, password, host, path, path parts, query and fragment values; each also percent-decoded.
+- Each value, and the line as written, gives itself, its comma and `;` entries, every word (also cut at punctuation, query keys left out) and of each address the user, password, host, path, query and fragment values; each also percent-decoded.
 - One rule for what passes: under six characters or only digits. Only extra: settings named like a secret (or org, project, statusPage) are also cut from three characters, as words.
 - Beside that, shape rules for home paths, e-mail addresses, webhooks, home-network addresses and machine names.
 - Every rule marks spans on the same text, the union is cut once, and a second pass catches what the cut exposes. Spans inside a public repository's address stay. Colour codes and `\/` are undone first.
-- Rejected: one more special case per finding (failed three times); running rules one after another (one hid another's match).
+- Rejected: one more special case per finding (failed three times); running rules one after another (one hid another's match); keeping only words that look like secrets (a password of letters passes).
 ## Other data
-- A helper is its file; `web` only when a web tool is on in it. Under <home>/helpers/: apply/, synced.json, answers/, spend.json (reserved before a run, corrected after), helpers.log.
+- A helper is its file; `web` only when a web tool is on in it. A value YAML cannot read unquoted refuses the file, and `sync` goes on past one `ant` refuses. Under <home>/helpers/: apply/, synced.json, answers/, spend.json (reserved before a run, corrected after), helpers.log.
 - Watcher: `seen.woke` {eventKey: true}. A project's first pass records `project:<app>`; the tickets it holds then are not reported as filed.
 ## Files
 orchestrator/helpers.mjs, orchestrator/lib/{helpers,helper-message,shareable,state,alerts,proc,agents}.mjs,
 mission-control/{server.mjs,lib/{recent,data}.mjs}, tests, helpers/, setup/{SETUP.md,doctor.sh}, READMEs, docs/05-unverified.md.
 ## Removed or simplified
-- The two copies of `gh pr list --state merged` in alerts.mjs are one `mergedPulls`; `hold()` loses its catch for half-made locks.
-- The scrubber's four name and content filters are two: one address pattern and one name list. `around()`, a second `escaped()`, an unused option and two copies of the page-request check are gone.
+Against master: the two `gh pr list --state merged` calls are one `mergedPulls`, the two copies of the page-request check are one `ownJson`, `escaped()` is shared, and the old lock taking is replaced.
 ## Risks
-- Over-removal: the gate and check commands, a base branch and `127.0.0.1` from the settings read `[removed]`.
+- Over-removal: the gate and check commands, the words in their paths (`scripts`, `verify`), a base branch and `127.0.0.1` read `[removed]`.
 - The scrubber cannot promise that nothing private passes. `helpers/README.md` lists what is known to; a spelling nobody has tried may too.
 - A process still running the old lock code during an update could have its half-made lock taken.
 - From reading the code, not seen: two processes clearing a lone `errand` note at once can strip it from the winner's new lock. Nobody gets the lock twice.
