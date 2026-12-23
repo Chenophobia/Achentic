@@ -2,16 +2,6 @@
 
 What each merged ticket did, newest first.
 
-## ACH-53: Tickets built side by side both merge by themselves, and a pull request that cannot merge is never left waiting silently
-
-Merged: 2026-12-23 · Short name: No stuck merges · Version: fix · Pull request: #76
-
-Two tickets built at the same time no longer block each other on the decision log or the changelog, and a pull request that cannot merge is brought up to date by the run or shown in mission control instead of waiting without a word.
-
-- Tickets built side by side now merge one after the other by themselves, because the run joins their decision log entries and changelog lines instead of calling a builder.
-- The build machine repeats its tests on a waiting pull request only when something arrived that can change the result, not for log, changelog or ticket files.
-- A pull request that is stuck is named in the log and in mission control, and a conflict that lasts longer than ten minutes goes back to its builder or is blocked with the reason.
-
 ## ACH-49: Helper agents with their own personalities, paid from API credit
 
 Merged: 2026-12-23 · Short name: Helper agents · Version: minor · Pull request: #73
