@@ -111,6 +111,38 @@ test("what one rule takes out never hides the rest from another", async () => {
   assert.deepEqual(latest.match(/^\d+ .*$/gm), ["1 [removed]", "2 [removed]", "3 [removed]", "4 [removed]", "5 [removed]", "6 [removed]", "7 [removed]", "8 //[removed][removed]", "9 [removed] and GET /api/users/42", "10 [removed]", "11 [removed]", "12 project [removed] on [removed]"]);
 });
 
+test("an address, a home path and a name stay out however a program prints them", async () => {
+  const lines = [
+    ["192.168.1.20", "tcp4 0 0 192.168.1.20.52344 ESTABLISHED"],
+    ["192.168.1.20", "www.192.168.1.20.sslip.io"],
+    ["kim", `a ${["Users", "kim", "work", "x.js"].join("/")}`],
+    ["kim", `adding: ${["home", "kim", "shop", "x.js"].join("/")}`],
+    ["kim", `cc -I${path("home", "kim", "include")}`],
+    ["kim", `SyntaxError\\n${path("home", "kim", "x.js")}:3`],
+    ["kim", path("mnt", "home", "kim", "shop")],
+    ["fd7a", "remote:fd7a:115c:a1e0::1234 refused"],
+    ["fd7a", "failed\\nfd7a:115c:a1e0::1234"],
+    ["studio", "[32mstudio[0m up"],
+    ["studio", "failed\\nstudio refused"],
+    ["acme", "[31macme"],
+    ["big disk", "open \x27/Volumes/Big Disk/achentic/seen.json\x27"],
+    ["kimcorp", "connect to host gitlab.kimcorp.example port 22"],
+    ["kimorg", "\x27kimorg/ledger-private\x27 not found"],
+    ["ledger-private", "\x27kimorg/ledger-private\x27 not found"],
+  ];
+  const { world } = blockedWorld(lines.map(([, line], index) => `${index} ${line}`).join("\n"), {
+    settings: {
+      "live.json": { commit: ["git", "ls-remote", `git@${"gitlab.kimcorp.example"}:kimorg/ledger-private.git`] },
+      "monitoring.json": { errors: { org: "acme" } },
+    },
+  });
+  put(join(world.home, "env"), `ACHENTIC_MC_PUBLIC_URL=https://studio.${"tail1a2b3"}.ts.net:8443\nACHENTIC_NOTIFY_SEEN=/Volumes/Big\\ Disk/achentic/seen.json\n`);
+  const message = await compose(world.config, { asker: "The owner asks you.", question: "Why?", about: findTicket(world.home, "notes:N-1") });
+  const sent = message.split("### Its latest finding")[1].split("### Its history")[0].split("\n").filter((line) => /^\d+ /.test(line));
+  assert.equal(sent.length, lines.length);
+  assert.deepEqual(sent.filter((line, index) => line.toLowerCase().includes(lines[index][0])), []);
+});
+
 const WRITTEN = {
   "as it is": (value) => value,
   "after an underscore": (value) => `node_2026-12-23-101010_${value}.crash`,
