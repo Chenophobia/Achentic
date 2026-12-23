@@ -122,13 +122,14 @@ async function merge(config, state, id, decision = {}) {
   return { ok: true, text: `merged into ${config.base}, gates green` };
 }
 
-function leaveOutKept(repo, entry) {
+function leaveOutKept(repo, id, entry) {
   if (!entry?.kept || !hasBranch(repo, entry.branch) || git(repo, "rev-parse", entry.branch) !== entry.kept) return;
+  git(repo, "branch", "-f", `kept/${id}`, entry.kept);
   git(repo, "branch", "-f", entry.branch, `${entry.kept}^`);
 }
 
 export function shipOrMerge(config, state, id, decision = {}) {
-  leaveOutKept(config.repo, state.tickets[id]);
+  leaveOutKept(config.repo, id, state.tickets[id]);
   return config.merge === "pr" ? shipTicket(config, state, id, decision) : merge(config, state, id, decision);
 }
 

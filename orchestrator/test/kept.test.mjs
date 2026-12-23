@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -189,6 +189,65 @@ test("a merge cut off before it was committed keeps both parents, and the builde
   assert.ok(promptOf(calls()[2]).includes(kept));
   git(repo, "merge-base", "--is-ancestor", "main", BRANCH);
 });
+
+async function refusedMerge(route, moved) {
+  const world = setup([{ write: { "done.txt": "committed\n" }, commit: true, then: HALF }, FINISH, PASS]);
+  await runOnce(world.config, world.state);
+  const { kept } = world.state.tickets[ID];
+  writeFileSync(join(world.repo, moved), "theirs\n");
+  git(world.repo, "add", moved);
+  git(world.repo, "commit", "-q", "-m", "main moves");
+  world.config.merge = route;
+  request(world.state.dir, ID, "merge");
+  await applyDecisions(world.config, world.state);
+  return { ...world, kept };
+}
+
+const REFUSALS = [
+  ["a local merge that conflicts", undefined, "done.txt", "blocked"],
+  ["a pull request that no longer fits the base", "pr", "done.txt", "resume"],
+  ["a pull request that cannot be pushed", "pr", "elsewhere.txt", "blocked"],
+];
+
+for (const [name, route, moved, status] of REFUSALS) {
+  test(`${name}: the continued ticket still has the kept work`, async () => {
+    const { config, state, snapshot } = await refusedMerge(route, moved);
+    assert.equal(state.tickets[ID].status, status);
+    if (status === "blocked") resume(config, state, ID);
+    config.merge = undefined;
+    assert.equal(await runOnce(config, state), "review");
+    assert.deepEqual(snapshot().files, held);
+  });
+}
+
+test("kept work that clashes with what the base brought in arrives as conflicts, not as silence", async () => {
+  const { config, state, snapshot } = await refusedMerge("pr", "one.txt");
+  resume(config, state, ID);
+  config.merge = undefined;
+  await runOnce(config, state);
+  assert.match(snapshot().files["one.txt"], /^<<<<<<<[\s\S]*theirs[\s\S]*half one[\s\S]*>>>>>>>/);
+  assert.equal(snapshot().files["new/file.txt"], "new, no newline");
+});
+
+for (const route of [undefined, "pr"]) {
+  test(`after a refused ${route ?? "local"} merge the unfinished work is still on a branch when the ticket starts over`, async () => {
+    const { repo, config, state, kept } = await refusedMerge(route, "done.txt");
+    sendBack(config, state, ID);
+    assert.notEqual(git(repo, "branch", "--contains", kept), "");
+  });
+}
+
+for (const [mode, extra] of MODES) {
+  test(`${mode}: a repository without commits in the checkout does not stop the pause or lose the other work`, async () => {
+    const { repo, config, state, snapshot } = setup([{ ...CUT, nest: "nested" }, FINISH, PASS], extra);
+    await runOnce(config, state);
+    assert.equal(state.tickets[ID].status, "resume");
+    assert.ok(state.tickets[ID].kept);
+    rmSync(join(repo, "nested"), { recursive: true, force: true });
+    await runOnce(config, state);
+    assert.deepEqual(snapshot().files, held);
+  });
+}
 
 test("what a verifier left behind is not handed to the builder as its work", async () => {
   const { config, state } = setup([{ write: { "done.txt": "d" }, commit: true }, { write: { "scratch.txt": "s" }, result: "VERDICT: PASS" }]);

@@ -8,6 +8,16 @@
   is run again as a new one. A resumed pause no longer says "rejected the change" (`agents.mjs`).
 - Merging a stopped ticket by hand leaves the kept commit out; `retry --keep` carries its hash (`decisions.mjs`).
 
+## After the verifier's FAIL
+- A refused merge lost the kept work: the branch was moved off it before the merge was tried. It now gets its own
+  branch `kept/<id>` first, and a continue fast-forwards to it, or replays it onto a branch that has moved on
+  (`takeBack`). Six tests in `kept.test.mjs` failed before and pass now, on both merge routes.
+- A nested repository without commits made `git add -A` fail and the pause went unrecorded. The other work is now
+  kept and a failed commit only logs. Two tests, failed before.
+- Older than this ticket, seen and not fixed: a hand merge with a review note of an unjudged ticket crashes on the
+  pull request route (no `verdict.md` to append to); one at a time, the nested repository itself stays in the clone
+  and the run waits for a person.
+
 ## Removed or simplified
 The two copies of the stash code are one `stashLeftover`, now only a net for what is not kept.
 
@@ -16,7 +26,7 @@ The two copies of the stash code are one `stashLeftover`, now only a net for wha
   actual `{ 'one.txt': 'one\n', 'two.txt': 'two\n', 'new/file.txt': null }`,
   expected `{ 'one.txt': 'half one\n', 'two.txt': 'half two\n', 'new/file.txt': 'new, no newline' }`.
   After: 11 of 11 pass.
-- `sh scripts/gates.sh`: `tests 509, pass 509, fail 0`, `gates: ok`.
+- `sh scripts/gates.sh`: `tests 517, pass 517, fail 0`, `gates: ok` (509 before the fix below).
 
 ## Failures and how they were resolved
 - A direct run of the whole suite showed failures while the shell reported `no space left on device`; the gates run

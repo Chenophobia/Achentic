@@ -1026,4 +1026,10 @@ printed "No conversation found with session ID" and exited 1 without JSON.
 
 Not proved: a real pause at the account's limit followed by a real resumed conversation; what a signed-in
 `claude` prints for a session it cannot resume; and a run killed between taking the work back and the next
-stop, which loses it as any killed build does.
+stop.
+
+After the verifier's FAIL: the new tests for a refused merge (local conflict, pull request behind the base,
+push that fails) and for an empty repository inside the checkout all failed before the fix. Not proved: a real
+GitHub pull request. Seen and left as it was, both older than this ticket: merging an unjudged ticket with a
+review note on the pull request route crashes on the missing verdict file, and one ticket at a time an empty
+repository left in the clone holds the run at "working tree is not clean".

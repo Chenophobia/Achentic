@@ -20,6 +20,8 @@
 - Only on the ticket's own branch, never the base.
 - A merge in progress keeps both parents, so it is not reset; the note names the commit.
 - Merging a stopped ticket by hand first moves the branch off the kept commit: merges committed work only, as today.
+  The merge can still be refused later (conflict, push, checks), so the commit goes to `kept/<id>` first and the
+  continue brings it back itself, rather than each refusing path having to restore the branch.
 - A resumed run that never opened a conversation is run once more as a new one.
 
 ## Removed or simplified

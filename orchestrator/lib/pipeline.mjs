@@ -5,6 +5,7 @@ import { arena } from "./arena.mjs";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { applyDecisions, autoMerges, shipOrMerge } from "./decisions.mjs";
 import { document, documented } from "./docs.mjs";
+import { quietGit } from "./gh.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
@@ -328,18 +329,36 @@ function close(config, state, job, result) {
   git(repo, "commit", "-m", `${job.id}: record plan, test output and verdict ${result.verdict}`);
 }
 
-function keepWork(config, job) {
+function keepWork(config, state, job) {
   const { repo } = config;
   if (git(repo, "branch", "--show-current") !== job.branch || git(repo, "status", "--porcelain") === "") return undefined;
-  git(repo, "add", "-A");
-  git(repo, "commit", "-q", "--no-verify", "-m", `${job.id}: unfinished work, kept when the ticket stopped`);
+  quietGit(repo, "add", "-A", "--ignore-errors");
+  try {
+    git(repo, "commit", "-q", "--no-verify", "-m", `${job.id}: unfinished work, kept when the ticket stopped`);
+  } catch (error) {
+    state.log(`${job.id}: could not keep the unfinished work: ${tail(String(error.message ?? error), 3)}`);
+    return undefined;
+  }
   return git(repo, "rev-parse", "HEAD");
 }
 
+function replay(repo, commit, merge) {
+  try {
+    git(repo, "cherry-pick", "--no-commit", ...(merge ? ["-m", "1"] : []), commit);
+  } catch (error) {
+    if (git(repo, "status", "--porcelain") === "") throw error;
+  }
+}
+
 function takeBack(repo, kept) {
-  if (kept === undefined || git(repo, "rev-parse", "HEAD") !== kept) return;
-  const [, , secondParent] = git(repo, "rev-list", "--parents", "-n", "1", "HEAD").split(" ");
-  if (secondParent === undefined) git(repo, "reset", "-q", "HEAD~1");
+  if (kept === undefined) return;
+  if (quietGit(repo, "merge-base", "--is-ancestor", "HEAD", kept) !== undefined) git(repo, "merge", "-q", "--ff-only", kept);
+  const [, , secondParent] = git(repo, "rev-list", "--parents", "-n", "1", kept).split(" ");
+  if (git(repo, "rev-parse", "HEAD") === kept) {
+    if (secondParent === undefined) git(repo, "reset", "-q", "HEAD~1");
+  } else if (quietGit(repo, "merge-base", "--is-ancestor", kept, "HEAD") === undefined) {
+    replay(repo, kept, secondParent !== undefined);
+  }
 }
 
 function stashLeftover(repo, id) {
@@ -422,7 +441,7 @@ async function settle(config, state, job, result) {
     await notify(config, state, `${job.label}: ready to merge (${result.verdict})`, `Branch ${job.branch}, ${result.attempts} attempt(s). Files in ${workDir(job.id)}/`);
     return "review";
   }
-  const kept = result.others ? undefined : keepWork(config, job);
+  const kept = result.others ? undefined : keepWork(config, state, job);
   if (result.kind === "pause") {
     const nowMs = state.now().getTime();
     const notBefore = new Date(nextLimitReset(result.message, nowMs) ?? nowMs + (config.pauseMs ?? 0)).toISOString();
