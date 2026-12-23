@@ -107,6 +107,52 @@ test("what one rule takes out never hides the rest from another", async () => {
   assert.deepEqual(latest.match(/^\d .*$/gm), ["1 [removed]", "2 [removed]", "3 [removed]", "4 [removed]", "5 [removed]", "6 [removed]", "7 [removed]/notes.txt", "8 //[removed][removed]"]);
 });
 
+const WRITTEN = {
+  "as it is": (value) => value,
+  "after an underscore": (value) => `node_2026-12-23-101010_${value}.crash`,
+  "between dashes": (value) => `backup-${value}-old.tar`,
+  "inside a word": (value) => `x${value}2`,
+  "percent-encoded": (value) => encodeURIComponent(value),
+  "with JSON slashes": (value) => value.replaceAll("/", "\\/"),
+  "in capitals": (value) => value.toUpperCase(),
+};
+
+test("a private thing stays out however a log writes it", async () => {
+  const own = ["https://discord.com", "api", "webhooks", "777", "OWNHOOKTOKEN"].join("/");
+  const slack = ["https://hooks.slack.example", "services", "T9", "B9", "OWNslackTOKEN"].join("/");
+  const machine = hostname().split(".")[0];
+  const things = [
+    ["the owner's webhook without its host", new URL(own).pathname, "ownhooktoken"],
+    ["its token alone", "OWNHOOKTOKEN", "ownhooktoken"],
+    ["another hook's token alone", "OWNslackTOKEN", "ownslacktoken"],
+    ["someone's webhook without a host", "/api/webhooks/5/OTHERTOKEN", "othertoken"],
+    ["a webhook of a numbered interface", "discord.com/api/v10/webhooks/5/OTHERTOKEN", "othertoken"],
+    ["this machine", machine, machine.toLowerCase()],
+    ["a listed machine", "kitchenmac", "kitchenmac"],
+    ["a service's host", "status.shop.example", "shop.example"],
+    ["a home folder", ["", "Users", "somebody", "work"].join("/"), "somebody"],
+    ["an organisation in a project's settings", "acme-org", "acme-org"],
+    ["a status page in a project's settings", "acme-status", "acme-status"],
+  ];
+  const rows = things.flatMap(([kind, value, secret]) => Object.entries(WRITTEN).map(([way, write]) => ({ name: `${kind}, ${way}`, secret, text: write(value) })));
+  const { world } = blockedWorld(rows.map((row, index) => `${index} ${row.text}`).join("\n"), {
+    settings: { "monitoring.json": { uptime: { url: "https://status.shop.example", statusPage: "acme-status" }, errors: { org: "acme-org", project: "notes" } } },
+  });
+  put(join(world.home, "env"), `ACHENTIC_DISCORD_WEBHOOK_URL=${own}?wait=true\nACHENTIC_SLACK_URL=${slack}\nACHENTIC_PRIVATE_NAMES="kitchenmac, atticbox"\n`);
+  const message = await compose(world.config, { asker: "The owner asks you.", question: "Why?", about: findTicket(world.home, "notes:N-1") });
+  const latest = message.split("### Its latest finding")[1].split("### Its history")[0];
+  const sent = new Map(latest.match(/^\d+ .*$/gm).map((line) => [Number(line.split(" ")[0]), line.toLowerCase()]));
+  assert.deepEqual(rows.filter((row, index) => sent.get(index).includes(row.secret)).map((row) => row.name), []);
+  assert.ok(message.includes("notes N-2: Later"), "a project named in its own settings keeps its name");
+});
+
+test("a very long word is scrubbed in a moment", async () => {
+  const { world } = blockedWorld("ab-".repeat(60_000));
+  const started = Date.now();
+  await compose(world.config, { asker: "The owner asks you.", question: "Why?", about: findTicket(world.home, "notes:N-1") });
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+});
+
 test("a machine's bare name is removed on both sides of a public address, and ordinary words and counts stay", async () => {
   const ordinary = "chrome.storage.local and config.local were read, chrome and config stay, after 100 tries";
   const { world } = blockedWorld(`ssh Kitchen-iMac failed. See ${PUBLIC}/issues/4 first. kitchen-imac.local slept.\n${ordinary}`);
