@@ -13,19 +13,17 @@ const HISTORY_LINES = 100;
 const REMOVED = "[removed]";
 const NEVER_BUILT = ["waiting", "queued"];
 const APP_SETTINGS = ["monitoring.json", "live.json", "orchestrator.json", "preview.json"];
-const SECRET_NAME = /token|secret|password|key|dsn|hook/i;
-const LONG_CODE = /^(?=.*\d)[\w+/=.-]{20,}$/;
-const NAMING_SETTING = /^(?:org|project|statusPage)$/;
-const EVERYDAY_HOST = /^(?:github\.com|localhost|127\.0\.0\.1)(?::\d+)?$/;
+const SHORT_TOO = /(?:token|secret|password|key|dsn|hook|org|project|statusPage)$/i;
+const ADDRESS = /(?:[a-z][a-z0-9+.-]*:\/\/(?:([^\s/?#]*)@)?|^([^\s/?#@:]+(?::[^\s/?#@]*)?)@|^(?=[\w-]+(?:\.[\w-]+)+(?::\d+)?\/))([^\s/?#]*)([^\s?#]*)(?:\?([^\s#]*))?(?:#(\S*))?/i;
 
 const REST = "[^\\s\"'`<>()\\[\\],;]*";
+const SPACED = `${REST}(?:(?: [\\w.&'-]+){1,3}/${REST})*`;
 const IPV4 = "(?<![\\d.])(?:10(?:\\.\\d{1,3}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}|192\\.168(?:\\.\\d{1,3}){2}|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])(?:\\.\\d{1,3}){2}|169\\.254(?:\\.\\d{1,3}){2})(?!\\d|\\.\\d)";
 const IPV6 = "(?<![\\w:])\\[?(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f])(?::[0-9a-f]{0,4}){2,7}(?:%\\w+)?\\]?";
 const NAMED_HOST = "(?<![\\w-])[\\w-]+(?:\\.[\\w-]+)*\\.(?:ts\\.net|local|lan|home\\.arpa|localdomain)(?![\\w-]|\\.\\w)";
 const ROUTER = "(?<![\\w-])(?:[\\w-]+\\.)*(?:fritz\\.box|speedport\\.ip|easy\\.box|o2\\.box|mshome\\.net)(?![\\w-]|\\.\\w)";
 const HOST = `(?:${IPV4}|${IPV6}|${NAMED_HOST}|${ROUTER})(?::\\d+)?`;
 const MACHINE_HOST = /(?<![\w.-])(?:([\w-]{4,})\.[\w-]+\.ts\.net|((?=[\w-]*[-\d])[\w-]{4,})\.local)(?![\w-]|\.\w)/gi;
-const ENDS_SECRET = /(?:token|secret|password|key|dsn|hook)$/i;
 const TOKEN = /[^\s"'`<>]+/g;
 const PRIVATE = [
   new RegExp(`\\bhttps?://${REST}hook${REST}`, "gi"),
@@ -34,9 +32,9 @@ const PRIVATE = [
   new RegExp(`\\b[a-z][a-z0-9+.-]{0,20}://(?:[^\\s/@]*@)?${HOST}${REST}`, "gi"),
   new RegExp(HOST, "gi"),
   /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/gu,
-  new RegExp(`(?:/private)?/Users/${REST}`, "g"),
-  new RegExp(`(?<![\\w.-])/home/${REST}`, "g"),
-  new RegExp(`(?<![\\w/])~/${REST}`, "g"),
+  new RegExp(`(?:/private)?/Users/${SPACED}`, "g"),
+  new RegExp(`(?<![\\w.-])/home/${SPACED}`, "g"),
+  new RegExp(`~/${SPACED}`, "g"),
   /(?<!\w)-(?:Users|home)-[\w-]+/g,
 ];
 
@@ -49,32 +47,37 @@ export function settingsIn(file) {
   }));
 }
 
-function privateStrings(value, name = "") {
-  if (typeof value === "string") return value.includes("://") || SECRET_NAME.test(name) || NAMING_SETTING.test(name) || LONG_CODE.test(value) ? [value] : [];
+function namedStrings(value, name = "") {
+  if (typeof value === "string") return [[name, value]];
   if (value === null || typeof value !== "object") return [];
-  return Object.entries(value).flatMap(([key, inner]) => privateStrings(inner, Array.isArray(value) ? name : key));
+  return Object.entries(value).flatMap(([key, inner]) => namedStrings(inner, Array.isArray(value) ? name : key));
 }
 
-function partsOf(value) {
-  const [, host, path = ""] = value.match(/^[a-z][a-z0-9+.-]*:\/\/(?:[^\s/@]*@)?([^/\s?#]+)([^\s?#]*)/i) ?? [];
-  const hosts = host === undefined || EVERYDAY_HOST.test(host) ? [] : [host, host.replace(/:\d+$/, "")];
-  const hook = /hook/i.test(value) ? [path, path.split("/").filter(Boolean).at(-1) ?? ""].filter((part) => part.length >= 8) : [];
-  return [...hosts, ...hook];
+function addressPieces(word) {
+  const found = word.match(ADDRESS);
+  if (!found) return [];
+  const [address, userinfo, mailUser, host, path, query = "", fragment = ""] = found;
+  const [user, ...password] = (userinfo ?? mailUser ?? "").split(":");
+  const values = query.split("&").map((pair) => pair.slice(pair.indexOf("=") + 1));
+  return [address, user, password.join(":"), host, host.replace(/:\d+$/, ""), path, ...path.split("/"), ...values, fragment];
+}
+
+function piecesOf(value) {
+  const entries = value.split(/,|[:;\s]+(?=\/)/).map((entry) => entry.trim());
+  const addresses = value.split(/[\s"',]+/).flatMap(addressPieces);
+  return [value, ...entries, ...addresses].flatMap((piece) => [piece, percentDecoded(piece)]);
 }
 
 function secretsIn(home) {
-  const settings = ["env", "helpers.env"].flatMap((file) => Object.entries(settingsIn(join(home, file))));
-  const lists = settings.flatMap(([, value]) => value.split(/[,:;\s]+(?=\/)/));
   const apps = listApps(home);
+  const settings = [
+    ...["env", "helpers.env"].flatMap((file) => Object.entries(settingsIn(join(home, file)))),
+    ...apps.flatMap((app) => APP_SETTINGS.flatMap((file) => namedStrings(json(join(app.dir, file), {})))),
+  ];
   const projects = new Set(apps.flatMap((app) => [app.name, app.title]).map((name) => name.toLowerCase()));
-  const perApp = apps
-    .flatMap((app) => APP_SETTINGS.flatMap((file) => privateStrings(json(join(app.dir, file), {}))))
-    .filter((value) => !projects.has(value.toLowerCase()));
-  const values = [...settings.map(([, value]) => value), ...lists, ...perApp];
-  const anywhere = [...new Set([...values, ...values.flatMap(partsOf)])]
-    .filter((value) => value.length >= 6 && !/^\d+$/.test(value))
-    .sort((a, b) => b.length - a.length);
-  const short = [...settings.filter(([name]) => ENDS_SECRET.test(name)).map(([, value]) => value), ...perApp].filter((value) => value.length >= 3);
+  const long = (value) => value.length >= 6 && !/^\d+$/.test(value) && !projects.has(value.toLowerCase());
+  const anywhere = [...new Set(settings.flatMap(([, value]) => piecesOf(value)))].filter(long);
+  const short = settings.filter(([name, value]) => SHORT_TOO.test(name) && value.length >= 3 && !projects.has(value.toLowerCase())).map(([, value]) => value);
   const env = Object.fromEntries(settings);
   const listed = (env.ACHENTIC_PRIVATE_NAMES ?? "").split(/[,\s]+/);
   return { anywhere, short, listed };
@@ -92,8 +95,8 @@ function wholeWord(word) {
   return new RegExp(`(?<![\\p{L}\\p{N}])${escaped(word)}(?![\\p{L}\\p{N}])`, "giu");
 }
 
-function decoded(text) {
-  return text.replaceAll("\\/", "/").replace(/%([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
+function percentDecoded(text) {
+  return text.replace(/%([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
 }
 
 function spansOf(text, patterns) {
@@ -117,18 +120,18 @@ function scrubber(home, apps, message, keep) {
   const values = [...new Set([...anywhere, ...anywhere.map(relative), ...names].filter((value) => value.length >= 4))];
   const hosts = [...[message, ...anywhere].join(" ").matchAll(MACHINE_HOST)].map((match) => match[1] ?? match[2]);
   const words = [...new Set([...hosts, ...short, ...names])].filter((word) => word.length > 1);
-  const patterns = [new RegExp(`${escaped(homedir())}(?![\\w-])${REST}`, "gi"), ...PRIVATE, ...values.map(literal), ...words.map(wholeWord)];
+  const patterns = [new RegExp(`${escaped(homedir())}(?![\\w-])${SPACED}`, "gi"), ...PRIVATE, ...values.map(literal), ...words.map(wholeWord)];
   const privateIn = (text) => spansOf(text, patterns);
   const cut = (text) => {
     const encoded = [...text.matchAll(TOKEN)].filter(([token]) => {
-      const plain = decoded(token);
+      const plain = percentDecoded(token);
       return plain !== token && privateIn(plain).length > 0;
     });
     const found = [...privateIn(text), ...encoded.map((match) => [match.index, match.index + match[0].length])];
     const kept = spansOf(text, keep.map(literal));
     return removed(text, found.filter(([from, to]) => !kept.some(([start, end]) => from >= start && to <= end)));
   };
-  return (raw) => cut(cut(relative(raw)));
+  return (raw) => cut(cut(relative(raw.replaceAll("\\/", "/"))));
 }
 
 function fit(text) {

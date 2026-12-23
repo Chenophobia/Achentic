@@ -99,12 +99,13 @@ test("what one rule takes out never hides the rest from another", async () => {
     `6 ${password}`,
     `7 ${spaced}/notes.txt`,
     `8 //${["study-nas", "lan"].join(".")}${["", "home", "somebody", "diary"].join("/")}`,
+    `9 ${path("Users", "kim", "My Documents", "Tax2025", "x.pdf")} and GET /api/users/42`,
   ].join("\n");
   const { world } = blockedWorld(finding, { settings: { "live.json": { url: "https://shop.example" } } });
   put(join(world.home, "env"), `ACHENTIC_DISCORD_WEBHOOK_URL=${discord("1", "OWNtoken")}\nACHENTIC_SLACK_URL=${slack("OWNslack")}\nACHENTIC_PASSWORD="${password}"\nACHENTIC_WORK_DIR="${spaced}"\n`);
   const message = await compose(world.config, { asker: "The owner asks you.", question: "Why?", about: findTicket(world.home, "notes:N-1") });
   const latest = message.split("### Its latest finding")[1].split("### Its history")[0];
-  assert.deepEqual(latest.match(/^\d .*$/gm), ["1 [removed]", "2 [removed]", "3 [removed]", "4 [removed]", "5 [removed]", "6 [removed]", "7 [removed]/notes.txt", "8 //[removed][removed]"]);
+  assert.deepEqual(latest.match(/^\d .*$/gm), ["1 [removed]", "2 [removed]", "3 [removed]", "4 [removed]", "5 [removed]", "6 [removed]", "7 [removed]", "8 //[removed][removed]", "9 [removed] and GET /api/users/42"]);
 });
 
 const WRITTEN = {
@@ -127,6 +128,8 @@ const SAMPLES = {
     ACHENTIC_FEED: "https://feeds.shop.example/v1/items?token=QUERYtok55&page=2",
     ACHENTIC_ISSUE_AUTHORS: "kimberley,bobthebuilder",
     ACHENTIC_PLAIN: "BAREvalue-9f8e7d",
+    ACHENTIC_PING_COMMAND: "curl -fsS --url=https://ping.shop.example/ping/CMDtoken77 --retry 3",
+    ACHENTIC_NO_SCHEME: "push.shop.example/api/push/NOschemeTOK1",
   },
   "monitoring.json": {
     uptime: { url: "https://status.shop.example", statusPage: "acme-status" },
@@ -141,10 +144,15 @@ function stringsOf(value) {
 
 const SETTINGS = stringsOf(SAMPLES).filter((value) => value !== "notes");
 
+function addressIn(text) {
+  const found = text.match(/[a-z][a-z0-9+.-]*:\/\/[^\s"\x27]+|^[\w-]+(?:\.[\w-]+)+(?::\d+)?\/\S*/i)?.[0];
+  return found && new URL(found.includes("://") ? found : `https://${found}`);
+}
+
 function piecesOf(value) {
   const pieces = value.split(",").flatMap((entry) => {
-    if (!URL.canParse(entry)) return [entry];
-    const url = new URL(entry);
+    const url = addressIn(entry);
+    if (!url) return [entry];
     const parts = [url.username, url.password, url.host, url.hostname, url.pathname, ...url.pathname.split("/"), ...url.searchParams.values()];
     return [entry, ...parts.flatMap((part) => [part, decodeURIComponent(part)])];
   });
@@ -152,8 +160,8 @@ function piecesOf(value) {
 }
 
 function shapesOf(value) {
-  const address = value.includes("://") && new URL(value);
-  const moved = address && new URL(value);
+  const address = addressIn(value);
+  const moved = address && new URL(address);
   if (moved) moved.host = "elsewhere.example:8080";
   return [value, ...(address ? [address.pathname + address.search, moved.href] : []), ...piecesOf(value)];
 }
@@ -178,7 +186,7 @@ test("a private thing stays out however a log writes it", async () => {
     ["this machine", machine, [machine]],
     ["a listed machine", "kitchenmac", ["kitchenmac"]],
     ["this home folder", join(homedir(), "work"), [homedir().split("/").at(-1)]],
-    ["a home folder with a space", path("Users", "somebody", "My Documents", "Tax2025", "x.pdf"), ["somebody", "Tax2025"]],
+    ["a home folder with a space", join(homedir(), "My Documents", "Tax2025", "x.pdf"), ["Tax2025"]],
   ];
   const rows = things.flatMap(([kind, value, secrets]) => Object.entries(WRITTEN).map(([way, write]) => ({ name: `${kind}, ${way}`, secrets, text: write(value) })));
   const { world } = blockedWorld(rows.map((row, index) => `${index} ${row.text}`).join("\n"), { settings: { "monitoring.json": SAMPLES["monitoring.json"] } });
