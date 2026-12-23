@@ -342,6 +342,28 @@ test("the message holds the shared text, who asks, and the facts in order", asyn
   assert.ok(!message.includes("someone/hidden"), "a private repository is not named by its address");
 });
 
+test("an app keeps its name and the words of it, in whatever form a setting has them, and its secrets still go", async () => {
+  const { world } = blockedWorld("the button is missing");
+  addApp(world, "learn-japanese-anki", {
+    origin: "https://github.com/someone/Learn-Japanese-Anki.git",
+    files: { "tickets/ready/LJA-1.md": "# Talk with a Japanese partner\n\nLearn Japanese by talking. Anki and Japanese-Anki decks work.\n" },
+    state: { "LJA-1": { status: "blocked", reason: `token TALKtoken77 refused in ${path("Users", "kim", "work", "Learn-Japanese-Anki")}` } },
+    settings: {
+      "live.json": { name: "Learn Japanese", commit: ["git", "-C", path("Users", "kim", "work", "Learn-Japanese-Anki"), "rev-parse", "HEAD"], url: "https://learn.shop.example/live/TALKtoken77" },
+      "monitoring.json": { uptime: { url: "https://status.shop.example", statusPage: "japanese" }, errors: { org: "learn_japanese", project: "anki" } },
+    },
+  });
+  const message = await compose(world.config, { asker: "The owner asks you.", question: "What can Learn Japanese do with Japanese and Anki?", about: findTicket(world.home, "learn-japanese-anki:LJA-1") });
+  const parts = [
+    "What can Learn Japanese do with Japanese and Anki?",
+    "# Talk with a Japanese partner",
+    "Learn Japanese by talking. Anki and Japanese-Anki decks work.",
+    "- Learn-Japanese-Anki LJA-1: Talk with a Japanese partner. Status blocked",
+  ];
+  assert.deepEqual(parts.filter((part) => !message.includes(part)), []);
+  assert.ok(!message.includes("TALKtoken77") && !message.includes(path("Users", "kim")), "the token and the home path are still removed");
+});
+
 test("a merged ticket whose file has left the branch is still given in full", async () => {
   const { world, app } = blockedWorld("the button is missing");
   put(join(app.repo, "tickets/ready/N-9.md"), "# Dark mode\n\nThe night is dark.\n");
