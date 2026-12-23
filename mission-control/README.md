@@ -47,9 +47,9 @@ On a phone the six chambers stack from top to bottom, and a bar at the bottom sw
 
 The headcount covers all projects whatever tab is chosen.
 
-### Addresses for something you build
+### An address for something you build
 
-`GET /api/recent` gives the ten tickets finished last, `GET /api/helpers` every helper with its latest answer, and `POST /api/helpers/<name>/ask` asks one. The page does not use them. What each holds: [helpers/README.md](../helpers/README.md#read-the-answers-elsewhere).
+`GET /api/recent` gives the ten tickets finished last over all projects, newest first, under the same access word as the other addresses. Each has `project`, `id`, `title`, `sentence` and `at`, and `version` and `url` when there are any. The page does not use it.
 
 ## Where it gets this
 
@@ -181,7 +181,7 @@ node --test mission-control/test/*.test.mjs
 |---|---|
 | `mission-control.test.mjs` | A made-up project and run record: phases and tallies; who worked on a ticket in which role; a ticket's timeline, skills, tools, helper agents and verdict; the server refusing to file a ticket and leaving the inbox empty; requests from another site, with the wrong content type or odd paths refused; the access word; the page being one file that loads nothing from elsewhere |
 | `workforce.test.mjs` | The headcount by role in its fixed order, by-hand sessions kept apart, sensor kinds, the history's interval and size, and `/api/workforce` over HTTP against the demo home |
-| `helpers.test.mjs` | `/api/recent` and the helpers' addresses over HTTP, their refusals, and that no other process gets the helpers' key |
+| `recent.test.mjs` | `/api/recent` over HTTP and its access word; which tickets it lists, in what order, and their pull request addresses |
 | `crew.test.mjs` | Role inference for builders, verifiers, helper agents and automatic checks; arena researchers and the judge by name |
 | `arena.test.mjs` | A ticket's Design phase carries the arena's winner, decision, record, proposals and runs |
 | `monitoring.test.mjs` | Against a fake Uptime Kuma and a fake GlitchTip: uptime and history; errors and live-check failures with counts and linked tickets; nothing set up or a broken settings file; trackers that do not answer and a missing token |

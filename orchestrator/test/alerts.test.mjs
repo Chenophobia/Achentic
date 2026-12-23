@@ -141,7 +141,6 @@ function baseConfig(home, seenFile, c, extra = {}) {
     maxAttempts: 3,
     now: () => new Date(c.t.getTime()),
     log: (line) => logs.push(line),
-    wake: () => {},
     ...extra,
   };
   return { config, logs };

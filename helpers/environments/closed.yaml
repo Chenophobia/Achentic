@@ -1,2 +1,0 @@
-name: achentic-closed
-config: {type: cloud, networking: {type: limited, allowed_hosts: [github.com, codeload.github.com]}}
