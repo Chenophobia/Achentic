@@ -117,32 +117,79 @@ const WRITTEN = {
   "in capitals": (value) => value.toUpperCase(),
 };
 
+const SAMPLES = {
+  env: {
+    ACHENTIC_DISCORD_WEBHOOK_URL: "https://discord.com/api/webhooks/777/OWNhookTOKEN?wait=true",
+    ACHENTIC_HEARTBEAT_URL: "http://127.0.0.1:3001/api/push/Kq7PUSHtoken9x?status=up&msg=OK",
+    ACHENTIC_SENSOR_HEARTBEAT_URL: "http://127.0.0.1:3001/api/push/Zz3SENSORtok8?status=up",
+    SENTRY_DSN: "https://0f1e2dSENTRYkey@errors.shop.example/1",
+    DATABASE_URL: "postgres://appuser-ro:DBpass%40word9@db.shop.example:5432/shopdata",
+    ACHENTIC_FEED: "https://feeds.shop.example/v1/items?token=QUERYtok55&page=2",
+    ACHENTIC_ISSUE_AUTHORS: "kimberley,bobthebuilder",
+    ACHENTIC_PLAIN: "BAREvalue-9f8e7d",
+  },
+  "monitoring.json": {
+    uptime: { url: "https://status.shop.example", statusPage: "acme-status" },
+    errors: { org: "acme-org", project: "notes" },
+    notify: { target: "ntfy://phone.shop.example/TOPICname42" },
+  },
+};
+
+function stringsOf(value) {
+  return typeof value === "string" ? [value] : Object.values(value).flatMap(stringsOf);
+}
+
+const SETTINGS = stringsOf(SAMPLES).filter((value) => value !== "notes");
+
+function piecesOf(value) {
+  const pieces = value.split(",").flatMap((entry) => {
+    if (!URL.canParse(entry)) return [entry];
+    const url = new URL(entry);
+    const parts = [url.username, url.password, url.host, url.hostname, url.pathname, ...url.pathname.split("/"), ...url.searchParams.values()];
+    return [entry, ...parts.flatMap((part) => [part, decodeURIComponent(part)])];
+  });
+  return pieces.filter((piece) => piece.length >= 6 && !/^\d+$/.test(piece));
+}
+
+function shapesOf(value) {
+  const address = value.includes("://") && new URL(value);
+  const moved = address && new URL(value);
+  if (moved) moved.host = "elsewhere.example:8080";
+  return [value, ...(address ? [address.pathname + address.search, moved.href] : []), ...piecesOf(value)];
+}
+
+const REPORTED = [
+  "GET /api/push/Kq7PUSHtoken9x?status=up 404",
+  "http://localhost:3001/api/push/Kq7PUSHtoken9x?status=up",
+  "push token Kq7PUSHtoken9x not found",
+  "GET /api/push/Zz3SENSORtok8 404",
+  "0f1e2dSENTRYkey",
+  "DBpass%40word9",
+  "QUERYtok55",
+  "kimberley",
+];
+
 test("a private thing stays out however a log writes it", async () => {
-  const own = ["https://discord.com", "api", "webhooks", "777", "OWNHOOKTOKEN"].join("/");
-  const slack = ["https://hooks.slack.example", "services", "T9", "B9", "OWNslackTOKEN"].join("/");
   const machine = hostname().split(".")[0];
   const things = [
-    ["the owner's webhook without its host", new URL(own).pathname, "ownhooktoken"],
-    ["its token alone", "OWNHOOKTOKEN", "ownhooktoken"],
-    ["another hook's token alone", "OWNslackTOKEN", "ownslacktoken"],
-    ["someone's webhook without a host", "/api/webhooks/5/OTHERTOKEN", "othertoken"],
-    ["a webhook of a numbered interface", "discord.com/api/v10/webhooks/5/OTHERTOKEN", "othertoken"],
-    ["this machine", machine, machine.toLowerCase()],
-    ["a listed machine", "kitchenmac", "kitchenmac"],
-    ["a service's host", "status.shop.example", "shop.example"],
-    ["this home folder", join(homedir(), "work"), homedir().split("/").at(-1).toLowerCase()],
-    ["an organisation in a project's settings", "acme-org", "acme-org"],
-    ["a status page in a project's settings", "acme-status", "acme-status"],
+    ...[...new Set([...SETTINGS.flatMap(shapesOf), ...REPORTED])].map((value) => [value, value, []]),
+    ["someone\x27s webhook without a host", "/api/webhooks/5/OTHERTOKEN", ["OTHERTOKEN"]],
+    ["a webhook of a numbered interface", "discord.com/api/v10/webhooks/5/OTHERTOKEN", ["OTHERTOKEN"]],
+    ["this machine", machine, [machine]],
+    ["a listed machine", "kitchenmac", ["kitchenmac"]],
+    ["this home folder", join(homedir(), "work"), [homedir().split("/").at(-1)]],
+    ["a home folder with a space", path("Users", "somebody", "My Documents", "Tax2025", "x.pdf"), ["somebody", "Tax2025"]],
   ];
-  const rows = things.flatMap(([kind, value, secret]) => Object.entries(WRITTEN).map(([way, write]) => ({ name: `${kind}, ${way}`, secret, text: write(value) })));
-  const { world } = blockedWorld(rows.map((row, index) => `${index} ${row.text}`).join("\n"), {
-    settings: { "monitoring.json": { uptime: { url: "https://status.shop.example", statusPage: "acme-status" }, errors: { org: "acme-org", project: "notes" } } },
-  });
-  put(join(world.home, "env"), `ACHENTIC_DISCORD_WEBHOOK_URL=${own}?wait=true\nACHENTIC_SLACK_URL=${slack}\nACHENTIC_PRIVATE_NAMES="kitchenmac, atticbox"\n`);
+  const rows = things.flatMap(([kind, value, secrets]) => Object.entries(WRITTEN).map(([way, write]) => ({ name: `${kind}, ${way}`, secrets, text: write(value) })));
+  const { world } = blockedWorld(rows.map((row, index) => `${index} ${row.text}`).join("\n"), { settings: { "monitoring.json": SAMPLES["monitoring.json"] } });
+  put(join(world.home, "env"), `${Object.entries(SAMPLES.env).map(([name, value]) => `${name}="${value}"`).join("\n")}\nACHENTIC_PRIVATE_NAMES="kitchenmac, atticbox"\n`);
   const message = await compose(world.config, { asker: "The owner asks you.", question: "Why?", about: findTicket(world.home, "notes:N-1") });
   const latest = message.split("### Its latest finding")[1].split("### Its history")[0];
-  const sent = new Map(latest.match(/^\d+ .*$/gm).map((line) => [Number(line.split(" ")[0]), line.toLowerCase()]));
-  assert.deepEqual(rows.filter((row, index) => sent.get(index).includes(row.secret)).map((row) => row.name), []);
+  const sent = new Map(latest.match(/^\d+ .*$/gm).map((line) => [Number(line.split(" ")[0]), line.replaceAll("\\/", "/").toLowerCase()]));
+  const always = [...new Set(SETTINGS.flatMap(piecesOf))];
+  const leaks = rows.flatMap((row, index) => [...always, ...row.secrets].filter((secret) => sent.get(index).includes(secret.toLowerCase())).map((secret) => `${row.name}: ${secret}`));
+  assert.equal(sent.size, rows.length, "every row reached the message");
+  assert.deepEqual(leaks, []);
   assert.ok(message.includes("notes N-2: Later"), "a project named in its own settings keeps its name");
 });
 
