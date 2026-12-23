@@ -14,6 +14,8 @@
 - Beside that, shape rules for home paths, e-mail addresses, webhooks, home-network addresses and machine names.
 - Every rule marks spans on the same text, the union is cut once, and a second pass catches what the cut exposes. Spans inside a public repository's address stay. Colour codes and `\/` are undone first.
 - Rejected: one more special case per finding (failed three times); running rules one after another (one hid another's match); keeping only words that look like secrets (a password of letters passes).
+## After merging master (ACH-52)
+- A merge now deletes a ticket's files and leaves a `docs/ADR.md` entry. `/api/recent` takes title, sentence and pull request from it, and the time from the commit that first added the verdict or the entry (not the bring-over's). `--ticket` reads the text from before its removal.
 ## Other data
 - A helper is its file; `web` only when a web tool is on in it. A value YAML cannot read unquoted refuses the file, and `sync` goes on past one `ant` refuses. Under <home>/helpers/: apply/, synced.json, answers/, spend.json (reserved before a run, corrected after), helpers.log.
 - Watcher: `seen.woke` {eventKey: true}. A project's first pass records `project:<app>`; the tickets it holds then are not reported as filed.
