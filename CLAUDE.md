@@ -39,6 +39,7 @@ These hold for every session that works with Achentic, on any machine. The owner
 - Screens: clarity before decoration. Every screen works on a phone, a tablet and a computer, with a finger as well as a mouse. Show the owner a before and an after picture of a changed screen.
 - Alerts to the owner: only a ticket that is stuck, a change that is merged or live, and something that is down or back up. Nothing else is posted.
 - Never play sound out loud on the machine. Mute test browsers, and inspect a sound file with a tool instead of playing it.
+- Keep the machine clean: its disk is small. The owner set this on 2026-12-23, after leftovers of test runs had filled the disk and stopped all work. Whatever a piece of work puts on the machine that is not its result is removed when the work ends: temporary folders, test browsers and the files they leave, build caches, checkouts, and the local branches and set-aside work of a ticket once it is merged. Measure before and after a clean-up (`sh setup/status.sh` prints the free space) and say both numbers. Never remove work that is not merged, app data or git history: list it with its size for the owner instead.
 
 What cannot travel with this repository: sign-ins, tokens, the alert address, and each project's state under `~/.achentic/`. On a new machine they are created by following [setup/SETUP.md](setup/SETUP.md); they are never copied into a repository.
 
