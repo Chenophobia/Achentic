@@ -188,6 +188,38 @@ test("without the pr setting, a ticket detail reads prMerge as false", async () 
   assert.equal(detail.prMerge, false);
 });
 
+test("every run of a ticket names the models it was billed on, from its record, else its saved output, else the name asked for", async () => {
+  const runs = [
+    { ticket: "A-1", role: "builder", attempt: 1, model: "sonnet", models: ["claude-sonnet-5-6", "claude-opus-5-6[1m]"] },
+    { ticket: "A-1", role: "builder", attempt: 2, model: "sonnet" },
+    { ticket: "A-1", role: "builder", attempt: 3, model: "sonnet" },
+    { ticket: "A-1", role: "verifier", attempt: 3, model: "opus", log: "kept-elsewhere.json" },
+  ];
+  const { app, claudeHome } = bareApp("mc-models-", ({ dir }) => {
+    mkdirSync(join(dir, "logs"));
+    writeFileSync(join(dir, "runs.jsonl"), runs.map((run) => `${JSON.stringify(run)}\n`).join(""));
+    writeFileSync(join(dir, "logs/A-1-builder-2.json"), JSON.stringify({ modelUsage: { "claude-opus-4-8[1m]": { costUSD: 0.5 }, "claude-sonnet-5": { costUSD: 3 } } }));
+    writeFileSync(join(dir, "logs/kept-elsewhere.json"), JSON.stringify({ modelUsage: { "claude-opus-4-8": { costUSD: 1 }, "claude-opus-4-8[1m]": { costUSD: 0.2 } } }));
+  });
+  const { phases, crew } = await ticket(app, claudeHome, "A-1");
+  assert.deepEqual(phases.Build.runs.map((run) => run.model), ["Sonnet 5.6, helpers on Opus 5.6", "Sonnet 5, helpers on Opus 4.8", "sonnet"]);
+  assert.deepEqual(phases.Test.runs.map((run) => run.model), ["Opus 4.8"]);
+  assert.deepEqual(crew.map((member) => member.model), ["Sonnet 5.6, helpers on Opus 5.6", "Sonnet 5, helpers on Opus 4.8", "sonnet", "Opus 4.8"]);
+});
+
+test("a builder whose helper cost more than it did is still named on its own model, in its run row and in the crew", async () => {
+  const { app, claudeHome } = demo();
+  const { phases, crew } = await ticket(app, claudeHome, "LJA-1");
+  assert.equal(phases.Build.runs[0].model, "Sonnet 5.6, helpers on Opus 5.6");
+  assert.equal(crew.find((member) => member.name === "Builder").model, "Sonnet 5.6, helpers on Opus 5.6");
+});
+
+test("a helper in a run's story is named with its own model in words", async () => {
+  const { app, claudeHome } = demo();
+  const { phases } = await ticket(app, claudeHome, "LJA-2");
+  assert.deepEqual(phases.Build.runs[0].activity.subagents.map((agent) => agent.model), ["Sonnet 5"]);
+});
+
 test("the after cursor returns only strictly newer steps, and the log is capped at the newest 200", () => {
   const { app, claudeHome } = bareApp("mc-log-cap-", ({ dir }) => {
     const lines = [];

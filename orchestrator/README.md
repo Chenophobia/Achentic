@@ -230,6 +230,7 @@ Environment variables, all optional.
 | `ACHENTIC_DOCS_MODEL` | the builder's model | Model for the documentation writer, unless its role file names one |
 | `ACHENTIC_BUILDER_MODEL` | `sonnet` | Model for the builder |
 | `ACHENTIC_VERIFIER_MODEL` | `opus` | Model for the verifier |
+| `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL` | set by the repository in `lib/models.mjs` | The models `sonnet` and `opus` mean for every agent and helper. See [setup/SETUP.md](../setup/SETUP.md#which-models-the-builds-use) |
 | `ACHENTIC_PR_REVIEW` | unset | `1` ends every run with `review`, which covers only pull requests still open then |
 | `ACHENTIC_BUILD_MINUTES` | `60` | Builder timeout |
 | `ACHENTIC_VERDICT_MINUTES` | `30` | Verifier timeout, and the arena judge's |
@@ -292,7 +293,7 @@ The webhook URL is a secret: anyone who has it can post to the channel. Create i
 In `$ACHENTIC_HOME/<app>/`:
 
 - `state.json` — ticket status (`review`, `blocked`, `resume`, `merging`, `merged` or `rejected`) and tickets started per day.
-- `runs.jsonl` — one line per agent run: role, model, turns, duration, cost. This is the quota record.
+- `runs.jsonl` — one line per agent run: role, the model asked for, the exact models billed (`models`, costliest first), turns, duration, cost. This is the quota record.
 - `orchestrator.log` — what happened, one line per step.
 - `logs/` — raw output of every agent run.
 

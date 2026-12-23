@@ -1,3 +1,5 @@
+import { modelWords } from "../../orchestrator/lib/models.mjs";
+
 const RECENT_MS = 60_000;
 const NOTES = /(^|\/)docs\/work\//;
 const FILES = [
@@ -66,6 +68,10 @@ function fresh(iso, now) {
   return iso !== undefined && now - Date.parse(iso) < RECENT_MS;
 }
 
+export function helperModel(agent) {
+  return modelWords(agent.models?.slice(0, 1)) ?? agent.askedModel;
+}
+
 function helpers(session, busy, now) {
   return (session.activity?.subagents ?? []).map((agent, index) => {
     const working = busy && (agent.done === false || (agent.done === undefined && fresh(agent.endedAt ?? agent.startedAt, now)));
@@ -77,7 +83,7 @@ function helpers(session, busy, now) {
       lead: false,
       state: working ? "working" : "left",
       task: working && agent.last ? `${agent.last.tool} ${agent.last.text}`.trim() : undefined,
-      model: agent.models?.[0] ?? agent.askedModel,
+      model: helperModel(agent),
       startedAt: agent.startedAt,
       endedAt: working ? undefined : agent.endedAt,
     };
@@ -93,8 +99,9 @@ function sessionsOf(runs, live, stage) {
   const role = LIVE_ROLES[stage];
   if (role === undefined) return [...found.values()];
   const known = live ? found.get(live.session) : undefined;
-  if (known?.role === role) return [...found.values()].map((session) => (session === known ? { ...session, activity: live.activity, busy: true } : session));
-  if (live && known === undefined) return [...found.values(), { id: live.session, role, model: live.activity?.models?.[0], activity: live.activity, busy: true }];
+  const model = modelWords(live?.activity?.models?.slice(-1)) ?? known?.model;
+  if (known?.role === role) return [...found.values()].map((session) => (session === known ? { ...session, model, activity: live.activity, busy: true } : session));
+  if (live && known === undefined) return [...found.values(), { id: live.session, role, model, activity: live.activity, busy: true }];
   return [...found.values(), { id: `live-${stage}`, role, busy: true }];
 }
 

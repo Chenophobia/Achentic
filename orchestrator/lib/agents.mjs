@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { checklistItems, verifierAsk } from "./checklist.mjs";
+import { modelEnv, modelsOf } from "./models.mjs";
 import { portEnv, run } from "./proc.mjs";
 
 const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstack");
@@ -224,6 +225,7 @@ function parse(outcome) {
   if (outcome.timedOut) return { ok: false, error: "timed out", text: "" };
   try {
     const body = JSON.parse(outcome.stdout);
+    const models = modelsOf(body.modelUsage);
     return {
       ok: outcome.code === 0 && body.is_error !== true,
       error: body.is_error === true ? String(body.result ?? body.subtype) : "",
@@ -232,6 +234,7 @@ function parse(outcome) {
       turns: body.num_turns,
       durationMs: body.duration_ms,
       costUsd: body.total_cost_usd,
+      models: models.length > 0 ? models : undefined,
     };
   } catch {
     const detail = outcome.stderr.trim() || outcome.stdout.trim().slice(0, 500);
@@ -247,8 +250,13 @@ async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, m
   args.push(...settingsArgs(config), "--max-budget-usd", String(maxUsd));
   args.push("--add-dir", PSTACK_CACHE, "--output-format", "json");
   const started = Date.now();
-  const outcome = await run(config.claudeBin, args, { cwd: config.repo, timeoutMs, env: portEnv(config) });
+  const env = portEnv(config);
+  const outcome = await run(config.claudeBin, args, { cwd: config.repo, timeoutMs, env: { ...env, ...modelEnv(env) } });
   return { ...parse(outcome), wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
+}
+
+export function measured({ ok, session, turns, durationMs, wallMs, costUsd, models }) {
+  return { ok, session, turns, durationMs, wallMs, costUsd, models };
 }
 
 const ENGINES = { claude };

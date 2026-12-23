@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { WRITER_TOOLS, ask } from "./agents.mjs";
+import { WRITER_TOOLS, ask, measured } from "./agents.mjs";
 import { readLens } from "./lenses.mjs";
 import { git, portEnv, run, tail } from "./proc.mjs";
 import { workDir } from "../../sensors/lib/tickets.mjs";
@@ -79,7 +79,7 @@ async function inspect(config, state, job, before, note) {
 function record(config, state, job, attempt, round, model, result) {
   const log = `${job.id}-docs-writer-${attempt}-${round}.json`;
   state.saveOutput(log, result.raw ?? "");
-  state.recordRun({ ticket: job.id, role: "docs-writer", attempt, round, log, model, ok: result.ok, cwd: config.tree, session: result.session, turns: result.turns, durationMs: result.durationMs, wallMs: result.wallMs, costUsd: result.costUsd });
+  state.recordRun({ ticket: job.id, role: "docs-writer", attempt, round, log, model, cwd: config.tree, ...measured(result) });
 }
 
 export async function document(config, state, job, attempt) {

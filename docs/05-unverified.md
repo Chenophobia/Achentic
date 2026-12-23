@@ -1001,6 +1001,22 @@ Not proved: that every sentence in the guides is true. A second agent checked th
 false claims, which were corrected without a second check. Commands that need Claude, GitHub, Docker or `sudo` were only
 read. The click paths in the Uptime Kuma, GlitchTip, GitHub and Discord pages were not followed.
 
+## ACH-48: every run names the model it was billed on (2026-12-23)
+
+Run: `sh scripts/gates.sh`, green. `billed-models.test.mjs` takes a ticket through every role with
+`fake-claude.mjs`, whose output holds two models, and runs `setup/status.sh` on a made-up home. The new
+tests failed before the change and pass after it. `node tools/verify/drive.mjs all`, run outside the
+sandbox: 50 flows passed, with both model names read on screenshots at 1440x900 and 390x844.
+
+Not proved: a real billed run started with the repository's two default models; and what an installed Claude
+program does with a model name it is too old to know.
+
+After the reviewer's FAIL: the costliest model was named as the run's own, but helpers often cost more. The
+run's own model is now the one of the asked name. Run read-only over the 58 builder records with two models
+in two real projects, compared with each lead session's transcript: before 12 right and 46 wrong, after 58
+right. Not proved: an asked name that matches no billed model (a machine that points `sonnet` at another
+family) still falls back to cost order.
+
 ## ACH-29: touch and iPad (2026-12-23)
 
 Run: `sh scripts/gates.sh` (ok, 481 tests, with `master` merged in) and `node tools/verify/drive.mjs

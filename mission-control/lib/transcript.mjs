@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+import { isModel } from "../../orchestrator/lib/models.mjs";
 
 const SKILL_FILE = /\/(skills|playbooks)\/([^/]+?)(?:\/SKILL)?\.md$/;
 const RECENT_MS = 10 * 60_000;
@@ -74,7 +75,7 @@ function summarise(rows, root) {
   return {
     startedAt: stamps[0],
     endedAt: stamps.at(-1),
-    models: Object.keys(count(rows.map((row) => row.message?.model).filter(Boolean))),
+    models: Object.keys(count(rows.map((row) => row.message?.model).filter(isModel))),
     tools: count(uses.map((use) => use.name)),
     skills: skillsUsed(rows, uses),
     files: [...new Set(edited)].map((path) => (root && path.startsWith(root) ? path.slice(root.length + 1) : path)),
