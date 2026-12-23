@@ -47,25 +47,25 @@ Sent to Anthropic: the helper's file, and one message with the briefing, the que
 
 Taken out first and replaced by `[removed]`, also when written percent-encoded (`%2F`) or with JSON slashes (`\/`):
 
-- **everything in your settings**: `~/.achentic/env`, `helpers.env`, and the `monitoring.json`, `live.json`, `orchestrator.json` and `preview.json` in each folder under `~/.achentic/`. Every value of every setting, whatever its name, and its pieces: each entry of a comma list; and of an address (`something://…`, `name@host`, `host.tld/…`) the user part, the password, the host with and without its port, the path, each part of the path (also split at `:`, `;` and `=`), each query value and the fragment. Each from six characters up and not only digits, wherever it stands, unless it is just a project's name
+- **everything in your settings**: `~/.achentic/env`, `helpers.env`, and the `monitoring.json`, `live.json`, `orchestrator.json` and `preview.json` in each folder under `~/.achentic/`. Every value of every setting, whatever its name, and its pieces: each entry of a comma list; every word of it (cut at spaces and quotes, and, when the word is not an address, also at punctuation such as `/ = : , & @`, so a token in a command and both halves of `owner/name` count); and of an address (`something://…`, `name@host`, `host.tld/…`) the user part, the password, the host with and without its port, the path, each part of the path (also split at `:`, `;` and `=`), each query value and the fragment. Each from six characters up and not only digits, wherever it stands, unless it is just a project's name
 - shorter or numeric values from three characters up, as words of their own, when the setting's name ends in token, secret, password, key, dsn, hook, org, project or statusPage
-- home folder paths, also without their leading slash (`Users/…`, `home/…`) and with spaces in them when a `/` follows, and e-mail addresses
+- home folder paths, also as `~name/…`, without their leading slash (`Users/…`, `home/…`) and with spaces in them when a `/` follows, and e-mail addresses
 - webhooks: any `http` address with `hook` in it, and without the `http` a `…/api/webhooks/…` (also `/api/v10/`) or `hooks.<domain>/…` address
-- addresses and names in the home network or the tailnet, and the usual router names such as `fritz.box`
+- addresses and names in the home network or the tailnet, the tailnet's own name, and the usual router names such as `fritz.box`
 - this machine's name and every name you list in `~/.achentic/env`, as `ACHENTIC_PRIVATE_NAMES="studio,nas"`, also inside a file name or another word. A name under four characters is taken out only as a word of its own
 - the bare name of another machine that also appears somewhere as `<machine>.<tailnet>.ts.net`, or as `<machine>.local` with a hyphen or a digit in it, from four characters up, as a word (`_` and `-` end a word)
 
-This takes out more than secrets. With the usual settings, the gate and check commands, a project's base branch, `127.0.0.1` and a model named in `~/.achentic/env` read `[removed]` too.
+This takes out more than secrets. With the usual settings, the gate and check commands and the words in their paths (such as `scripts` and `verify`, also inside longer words), a project's base branch, `127.0.0.1` and a model named in `~/.achentic/env` read `[removed]` too.
 
 **What passes:**
 
 - a value or piece under six characters or only digits (such as `ACHENTIC_PARALLEL=2`), except under the setting names above
 - only part of a piece: a token cut short or broken over two lines, or written in base64 or any form not named above
-- one word of a setting that is neither a comma list nor an address: a token after a space in a command, or one name of a list separated by spaces
 - Windows paths written with backslashes (`C:\Users\kim\work`), whole
 - the end of a home path: after a space when no `/` follows (`/Users/<you>/My Documents` becomes `[removed] Documents`), in a folder name with more than six spaces or apostrophes, or from a comma or bracket on
 - another person's home path written in other capitals
 - a settings line built of quoted parts stuck to other text (`"ab"cd`), past the first part
+- your account name on its own, as in an `ls -l` line
 - a home network name with another ending, such as `router.home`
 - a machine name that is not listed and never appears with such an ending, and a person's name in a ticket
 - anything private that stands in no setting and has none of the shapes above

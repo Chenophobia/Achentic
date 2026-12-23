@@ -192,14 +192,17 @@ function addressIn(text) {
   return found && new URL(found.includes("://") ? found : `https://${found}`);
 }
 
+function wordPieces(word) {
+  const url = addressIn(word);
+  if (!url) return word.split(/[=:,\/&?]+/);
+  const parts = [url.username, url.password, url.host, url.hostname, url.pathname, ...url.pathname.split("/"), ...url.searchParams.values()];
+  return [word, ...parts.flatMap((part) => [part, decodeURIComponent(part)])];
+}
+
 function piecesOf(value) {
-  const pieces = value.split(value.includes("://") ? /,(?=[a-z]+:\/\/)/ : ",").flatMap((entry) => {
-    const url = addressIn(entry);
-    if (!url) return [entry];
-    const parts = [url.username, url.password, url.host, url.hostname, url.pathname, ...url.pathname.split("/"), ...url.searchParams.values()];
-    return [entry, ...parts.flatMap((part) => [part, decodeURIComponent(part)])];
-  });
-  return [...pieces, ...value.split(/[\s"\x27=:,\/&?]+/)].filter((piece) => piece.length >= 6 && !/^\d+$/.test(piece));
+  const entries = value.split(value.includes("://") ? /,(?=[a-z]+:\/\/)/ : ",");
+  const words = value.split(/[\s"\x27]+/).flatMap(wordPieces);
+  return [...entries, ...words].filter((piece) => piece.length >= 6 && !/^\d+$/.test(piece));
 }
 
 function shapesOf(value) {
@@ -273,6 +276,7 @@ test("a private thing stays out however a log writes it", async () => {
   assert.equal(sent.size, rows.length, "every row reached the message");
   assert.deepEqual(leaks, []);
   assert.ok(message.includes("notes N-2: Later"), "a project named in its own settings keeps its name");
+  assert.ok(message.includes("Status queued"), "the name of an address's query value is not taken for a secret");
 });
 
 test("a very long word is scrubbed in a moment", async () => {

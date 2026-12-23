@@ -1,6 +1,6 @@
 ---
 name: Housekeeper
-description: Finds leftovers: old branches, unused files, pages no longer true.
+description: "Finds leftovers: old branches, unused files, pages no longer true."
 model: {id: claude-sonnet-5-6, effort: medium}
 metadata: {wakes: ask}
 tools:

@@ -24,7 +24,8 @@ const IPV6 = "(?<![0-9a-f])\\[?(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f])(?::[0-9a-f]
 const NAMED_HOST = "(?<![\\w-]|[\\w-]\\.)[\\w-]+(?:\\.[\\w-]+)*\\.(?:ts\\.net|local|lan|internal|home\\.arpa|localdomain)(?![\\w-]|\\.\\w)";
 const ROUTER = "(?<![\\w-]|[\\w-]\\.)(?:[\\w-]+\\.)*(?:fritz\\.box|speedport\\.ip|easy\\.box|o2\\.box|mshome\\.net)(?![\\w-]|\\.\\w)";
 const HOST = `(?:${IPV4}|${IPV6}|${NAMED_HOST}|${ROUTER})(?::\\d+)?`;
-const MACHINE_HOST = /(?<![\w.-])(?:([\w-]{4,})\.[\w-]+\.ts\.net|((?=[\w-]*[-\d])[\w-]{4,})\.local)(?![\w-]|\.\w)/gi;
+const MACHINE_HOST = /(?<![\w.-])(?:([\w-]{4,})\.([\w-]+)\.ts\.net|((?=[\w-]*[-\d])[\w-]{4,})\.local)(?![\w-]|\.\w)/gi;
+const SEPARATORS = /[\s"'`,;:=/\\|&?#@()<>[\]{}]+/;
 const TOKEN = /[^\s"'`<>]+/g;
 const PRIVATE = [
   new RegExp(`\\bhttps?://${REST}hook${REST}`, "gi"),
@@ -36,7 +37,7 @@ const PRIVATE = [
   new RegExp(`(?:/private)?/Users/${SPACED}`, "g"),
   new RegExp(`/home/${SPACED}`, "g"),
   new RegExp(`(?<![\\w./-])(?:Users|home)/[\\w.-]+/${SPACED}`, "g"),
-  new RegExp(`~/${SPACED}`, "g"),
+  new RegExp(`~(?:[a-z_][\\w.-]*)?/${SPACED}`, "g"),
   /(?<!\w)-(?:Users|home)-[\w-]+/g,
 ];
 
@@ -66,13 +67,19 @@ function addressPieces(word) {
   const [address, userinfo, mailUser, host, path, query = "", fragment = ""] = found;
   const [user, ...password] = (userinfo ?? mailUser ?? "").split(":");
   const values = [query, fragment].join("&").split(/[&;]/).map((pair) => pair.slice(pair.indexOf("=") + 1));
-  return [address, user, password.join(":"), host, ...host.split(":"), path, ...path.split(/[/:;=]/).flatMap((part) => [part, part.replace(/\.git$/, "")]), ...values, fragment];
+  return [address, user, password.join(":"), host, ...host.split(":"), path, ...path.split(/[/:;=]/), ...values, fragment];
+}
+
+function wordPieces(word) {
+  const address = addressPieces(word);
+  const parts = address.length > 0 ? address : word.split(SEPARATORS);
+  return parts.flatMap((part) => [part, part.replace(/\.git$/, "")]);
 }
 
 function piecesOf(value) {
   const entries = value.split(/[,;]|[:\s]+(?=\/)/).map((entry) => entry.trim());
   const words = [...value.split(/\s+/), ...value.split(/[\s"',]+/)];
-  return [value, ...entries, ...words.flatMap(addressPieces)].flatMap((piece) => [piece, percentDecoded(piece)]);
+  return [value, ...entries, ...words, ...words.flatMap(wordPieces)].flatMap((piece) => [piece, percentDecoded(piece)]);
 }
 
 function secretsIn(home) {
@@ -102,8 +109,12 @@ function wholeWord(word) {
   return new RegExp(`(?<!(?<!\\\\)[\\p{L}\\p{N}])${escaped(word)}(?![\\p{L}\\p{N}])`, "giu");
 }
 
-function percentDecoded(text) {
+function decodedOnce(text) {
   return text.replace(/(?:%[0-9a-f]{2})+/gi, (run) => Buffer.from(run.replaceAll("%", ""), "hex").toString());
+}
+
+function percentDecoded(text) {
+  return decodedOnce(decodedOnce(text));
 }
 
 function spansOf(text, patterns) {
@@ -125,7 +136,7 @@ function scrubber(home, apps, message, keep) {
   const { anywhere, short, listed } = secretsIn(home);
   const names = [hostname(), hostname().split(".")[0], ...listed].filter((name) => name !== "localhost");
   const values = [...new Set([...anywhere, ...anywhere.map(relative), ...names].filter((value) => value.length >= 4))];
-  const hosts = [...[message, ...anywhere].join(" ").matchAll(MACHINE_HOST)].map((match) => match[1] ?? match[2]);
+  const hosts = [...[message, ...anywhere].join(" ").matchAll(MACHINE_HOST)].flatMap((match) => match.slice(1)).filter(Boolean);
   const words = [...new Set([...hosts, ...short, ...names])].filter((word) => word.length > 1);
   const patterns = [new RegExp(`${escaped(homedir())}(?![\\w-])${SPACED}`, "gi"), ...PRIVATE, ...values.map(literal), ...words.map(wholeWord)];
   const privateIn = (text) => spansOf(text, patterns);

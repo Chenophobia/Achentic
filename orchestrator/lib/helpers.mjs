@@ -64,6 +64,8 @@ function readHelper(file) {
   const slug = basename(file, ".md");
   const front = readFileSync(file, "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? "";
   const [name, description, model] = ["name", "description", "model"].map((key) => field(front, key));
+  const unquoted = front.match(/^(\w+):[ \t]+(?![\s"'{[>|])(?=.*:(?:[ \t]|\r?$)).*/m)?.[1];
+  if (unquoted) return { slug, refused: `its ${unquoted} needs quotes` };
   const wakes = field(front, "metadata").match(/\bwakes:\s*["']?([^\s,}"']*)/)?.[1] ?? "ask";
   const modelId = model.match(/\bid:\s*["']?([\w.-]+)/)?.[1] ?? (/[{:]/.test(model) ? "" : model);
   const missing = Object.entries({ name, description, model: modelId }).find(([, value]) => value === "")?.[0];
