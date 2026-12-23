@@ -29,4 +29,5 @@ test("further models of a run are named as its helpers' models, and the large-co
 test("the models of a run are listed by what they cost, largest first", () => {
   assert.deepEqual(modelsOf({ cheap: { costUSD: 0.1 }, unpriced: {}, dear: { costUSD: 3 } }), ["dear", "cheap", "unpriced"]);
   assert.deepEqual(modelsOf(undefined), []);
+  assert.deepEqual(modelsOf(null), []);
 });

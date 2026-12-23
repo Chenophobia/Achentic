@@ -11,9 +11,9 @@ export function isModel(name) {
   return Boolean(name) && name !== "<synthetic>";
 }
 
-export function modelsOf(modelUsage = {}) {
+export function modelsOf(modelUsage) {
   const cost = (name) => modelUsage[name].costUSD ?? 0;
-  return Object.keys(modelUsage).sort((a, b) => cost(b) - cost(a));
+  return Object.keys(modelUsage ?? {}).sort((a, b) => cost(b) - cost(a));
 }
 
 function wordsFor(name) {
