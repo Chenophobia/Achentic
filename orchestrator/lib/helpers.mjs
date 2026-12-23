@@ -229,14 +229,8 @@ async function attempt(config, key, helper, title, message, budget) {
 async function hold(config) {
   const state = openState(helpersPath(config), { now: config.now });
   mkdirSync(helpersPath(config, "apply"), { recursive: true });
-  for (;;) {
-    try {
-      if (state.lock({ run: true })) return state;
-    } catch (error) {
-      if (!["EEXIST", "ENOENT"].includes(error.code)) throw error;
-    }
-    await sleep(Math.min(config.pollMs, 500));
-  }
+  while (!state.lock({ run: true })) await sleep(Math.min(config.pollMs, 500));
+  return state;
 }
 
 function splitHeadline(answer) {

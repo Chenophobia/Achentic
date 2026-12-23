@@ -1,30 +1,32 @@
 # ACH-49 design
 
 ## Found
-- Merges reach the watcher two ways: `checkMerged` (apps without live.json, extra repos) and `createVersions` (live apps). Blocked tickets pass `checkBlocked` after the grace time. All in orchestrator/lib/alerts.mjs.
-- An installed watcher is already `initialized`, so helpers need their own first-pass marker.
-- `run()` in proc.mjs has no stdin; `ant beta:sessions create` needs it.
-- mission-control/lib/data.mjs `tickets()` already gives every fact step 15 lists. The gates cover only the four code folders.
+- Merges reach the watcher through `checkMerged` and `createVersions`, stuck tickets through `checkBlocked` (orchestrator/lib/alerts.mjs).
+- The first try's "helpers queue on one lock" did not hold. `lock()` made the folder first and wrote the process number second, so a second process took it for abandoned. Removing a dead holder's lock and `unlock()` had the same gap.
+- "No new spawn, lock, log" was untrue: the watcher and mission control each start a detached `helpers.mjs`, and there is a new `helpers.log` and a `helpers/lock`.
 
-## Shapes considered
-1. The watcher calls a helper itself without awaiting: a hang keeps a `--once` pass alive and shares its failures.
-2. The watcher writes a queue and a second service drains it: a new service, which step 13 forbids.
-3. Chosen: the watcher marks each event seen, saves, then starts one detached `helpers.mjs wake`. Helpers queue on one lock. A lost event is not made up, as step 10 wants.
+## Shapes considered for the lock
+1. Wait a moment before calling a numberless lock abandoned: still a race, only rarer.
+2. A second lock around stale removal: its own holder can die, so the same problem again.
+3. Chosen, all in state.mjs, so every taker gets it: prepare `lock.<pid>/` with `pid` (and `errand`) and rename it to `lock`, which fails when a lock is there. A dead lock is removed by one process only, the one that renames its `pid` to `claim-<pid>`; it then reads the number and gives the file back if it is alive. `unlock` renames the folder away before deleting it.
 
 ## Chosen data
-- A helper is its file: slug, name, description, model, wakes. It uses `web` only when a web tool is switched on in the file, else `closed`.
-- Under <home>/helpers/: apply/ (copies and ant's lock file), synced.json (hashes), answers/<slug>.jsonl, spend.json (cents per day, budget reserved before a run, corrected after).
-- Watcher: `seen.woke` {eventKey: true}; absent means remember only.
-- finished(home): one git log per app over verdict files on the base branch, plus merged state entries. Feeds /api/recent and the message.
+- A helper is its file: slug, name, description, model, wakes; `web` only when a web tool is on in the file.
+- Under <home>/helpers/: apply/, synced.json, answers/<slug>.jsonl, spend.json (reserved before a run, corrected after), helpers.log.
+- Watcher: `seen.woke` {eventKey: true}. A project's first pass records `project:<app>` and wakes nobody for its tickets.
+- Daily limit: the environment, else `~/.achentic/env`.
+- Scrubbing adds: router names, percent-encoded text (decoded, then judged by the same rules), bare names of `.local` and tailnet hosts seen anywhere, `ACHENTIC_PRIVATE_NAMES`, and short or numeric values of secret-named settings as whole words.
 
 ## Files
-orchestrator/helpers.mjs, orchestrator/lib/{helpers,helper-message}.mjs, orchestrator/lib/{alerts,proc,agents}.mjs,
-mission-control/{server.mjs,lib/recent.mjs}, tests, helpers/{agents,environments,briefing.md,README.md}, setup/{SETUP.md,doctor.sh}, READMEs, docs/05-unverified.md.
+orchestrator/helpers.mjs, orchestrator/lib/{helpers,helper-message,state,alerts,proc,agents}.mjs,
+mission-control/{server.mjs,lib/recent.mjs}, tests, helpers/, setup/{SETUP.md,doctor.sh}, READMEs, docs/05-unverified.md.
 
 ## Removed or simplified
-- The two copies of `gh pr list --state merged` in alerts.mjs become one `mergedPulls`.
-- No new spawn, lock, log or ticket-fact code: reuse `run()`, `openState()`, `tickets()` and the alerts' plain sentence.
+- The two copies of `gh pr list --state merged` in alerts.mjs are one `mergedPulls`.
+- `hold()` loses its catch for half-made locks, and the lock test loses a job nothing sends.
+- `run()`, `openState()`, `tickets()` and the alerts' plain sentence are reused.
 
 ## Risks
-- Anthropic's side is untried: status and stop_reason handling follows the ticket's notes.
-- The scrubber works by patterns; a private thing in an unforeseen spelling would pass.
+- A process still running the old lock code during an update could have its half-made lock taken.
+- A project added later never wakes the Owner's Eye for tickets it already had when first seen, even new ones.
+- Anthropic's side is untried. The scrubber works by patterns; a name it has never seen in any form passes.

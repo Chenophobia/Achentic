@@ -21,7 +21,6 @@ for await (const line of createInterface({ input: process.stdin })) {
     const state = openState(dir);
     while (Date.now() < at);
     if (job === "take") said = state.lock();
-    if (job === "release") said = state.unlock() ?? true;
     for (let turn = 0; job === "turns" && turn < turns; turn += 1) {
       while (!state.lock()) nap(1);
       mkdirSync(dir + "/inside");
@@ -81,6 +80,23 @@ test("of several processes finding the lock of a dead one, exactly one gets it",
     writeFileSync(join(dir, "lock/pid"), String(DEAD));
     writeFileSync(join(dir, `lock/by-${DEAD}`), "");
   });
+});
+
+test("a lock whose remover died halfway is taken by exactly one", async () => {
+  await contest("halfway", (dir) => {
+    mkdirSync(join(dir, "lock"));
+    writeFileSync(join(dir, "lock/errand"), "");
+    writeFileSync(join(dir, `lock/claim-${DEAD}`), String(DEAD));
+  });
+});
+
+test("a lock stays taken while the one looking at it lives, or the holder it was taken from does", async () => {
+  for (const [name, claim, holder] of [["looked-at", process.pid, DEAD], ["handed-back", DEAD, process.pid]]) {
+    const dir = join(root, name);
+    mkdirSync(join(dir, "lock"), { recursive: true });
+    writeFileSync(join(dir, `lock/claim-${claim}`), String(holder));
+    assert.deepEqual(await everyone({ job: "take", dir }), Array(PROCESSES).fill(false));
+  }
 });
 
 test("processes that take turns are never inside together, and nothing is left behind", async () => {
