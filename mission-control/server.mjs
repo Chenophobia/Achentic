@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
-import { minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
+import { freeOf, minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
 import { runHolds } from "../orchestrator/lib/state.mjs";
 import { listApps, overview, previewRef, ticket, ticketLog, tickets } from "./lib/data.mjs";
 import { createMachines } from "./lib/machines.mjs";
@@ -137,7 +137,7 @@ function workforce(config, machines, history, startedAt) {
   const apps = listApps(config.home).map((app) => ({ name: app.name, tickets: tickets(app, config.claudeHome), running: runHolds(app.dir), sensors: sensorKinds(settings(app)) }));
   const count = headcount(apps, machines.list());
   history.record(count);
-  return { ...count, history: history.list(), build: buildInfo(config, startedAt), disk: shortage(config.home, config) };
+  return { ...count, history: history.list(), build: buildInfo(config, startedAt), disk: shortage(config.home, config), free: freeOf(config.home, config) };
 }
 
 function withRunCommand(config, apps) {

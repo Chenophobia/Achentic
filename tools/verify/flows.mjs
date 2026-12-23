@@ -1379,9 +1379,7 @@ async function everyControl({ cdp, mutateHome, setRun, appendLiveStep, screensho
       { after: () => click(place("#bneeds", "#pneeds")) },
     );
 
-    await popup("ticket-finished", "learn-japanese/LJA-1", ["#dacts a[data-preview]", "summary", "button[data-showlog]", "button[data-long]"], () =>
-      click("#detail summary"),
-    );
+    await popup("ticket-finished", "learn-japanese/LJA-1", ["#dacts a[data-preview]", "#dverd a"]);
     await popup("ticket-blocked", "learn-japanese/LJA-5", ['#dacts button[data-act="retry"]', "#dagainnote"]);
     await popup("ticket-in-pull-request", "achentic-tools/AT-4", ["#dverd a", ".ph p a"]);
     await popup("ticket-live", "learn-japanese/LJA-7", ["#djump"], async () => {

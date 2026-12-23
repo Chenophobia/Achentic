@@ -935,6 +935,7 @@ function renderStatus() {
   const apps = shownApps(), sum = (pick) => apps.reduce((total, app) => total + pick(app), 0);
   const parts = [];
   if (S.loaded) {
+    if (S.wf?.free !== undefined) parts.push(`<span class="${S.wf.disk ? 'bad' : ''}">Disk <b class="num">${esc(S.wf.free)} GB</b> free</span>`);
     parts.push(`<span>Today <b class="num">${usd(sum((a) => a.today.usd))}</b> · <span class="num">${plural(sum((a) => a.today.runs), 'run')}</span></span>`);
     parts.push(`<span>7 days <b class="num">${usd(sum((a) => a.week.usd))}</b> · <span class="num">${plural(sum((a) => a.week.runs), 'run')}</span></span>`);
     const reports = apps.map((app) => S.watch[app.name]).filter(Boolean);
@@ -1033,7 +1034,7 @@ function renderBooks() {
   const list = [...visible()].sort((a, b) => ORDER[a.status] - ORDER[b.status] || String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
   const rows = list.map((t) => {
     const all = t.status === 'merged' || t.status === 'done', roles = working(t);
-    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt">${esc(t.title)}</td><td>${esc(titleFor(t.app))}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.status === 'merging' && t.pr ? ` <span class="sub" style="white-space:nowrap">#<a href="${esc(t.pr.url)}" target="_blank" rel="noopener noreferrer">${esc(t.pr.number)}</a></span>` : ''}${t.status === 'paused' ? ` <span class="sub">${esc(lowerFirst(pausedText(t)))}</span>` : ''}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
+    return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt">${esc(t.title)}${t.log ? `<div class="sub">${esc(t.log.sentence)}</div><div class="sub">${factLine(t)}${t.pr ? ` · ${prRef(t.pr)}` : ''}</div>` : ''}</td><td>${esc(titleFor(t.app))}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.status === 'merging' && t.pr ? ` <span class="sub" style="white-space:nowrap">#<a href="${esc(t.pr.url)}" target="_blank" rel="noopener noreferrer">${esc(t.pr.number)}</a></span>` : ''}${t.status === 'paused' ? ` <span class="sub">${esc(lowerFirst(pausedText(t)))}</span>` : ''}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
   }).join('');
   setH($('#books'), `<h3>All tickets <span class="lab" style="margin-left:8px">${list.length}${S.app ? ` in ${esc(titleFor(S.app))}` : ' in all projects'} · needs-you first, then in progress, queued, merged, done, rejected</span></h3>${list.length ? `<table><tr><th>Ticket</th><th>Title</th><th>Project</th><th>Phase</th><th>Status</th><th class="n">Tries</th><th class="n">Updated</th><th class="n">Cost</th><th>Crew now</th></tr>${rows}</table>` : '<p style="color:var(--mute)">No tickets yet.</p>'}`);
 }
@@ -1096,6 +1097,16 @@ function story(t) {
   if (p.Maintain) out.push(section(5, '', p.Maintain.sensors.length ? `<ol class="tline">${p.Maintain.sensors.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : q(t.status === 'merged' ? 'No sensor has reported on this project since the merge.' : 'After the merge, the live check, the error tracker and the uptime check watch the running app.')));
   return out.join('');
 }
+const prRef = (pr) => (pr ? (pr.url ? `<a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">Pull request #${esc(pr.number)}</a>` : `Pull request #${esc(pr.number)}`) : '');
+const factLine = (t) => [t.version ? `Version step: ${t.version}` : '', t.models?.length ? t.models.join('; ') : ''].filter(Boolean).map(esc).join(' · ');
+function entryBlock(t) {
+  const e = t.log;
+  return `<div class="verdict entry"><b>Decision log</b>\n${esc(e.sentence)}${e.decided.map((line) => `\n• ${esc(line)}`).join('')}\n<span class="kv">Merged ${esc(e.date)}</span>${t.pr ? ` · ${prRef(t.pr)}` : ''}</div>`;
+}
+function mergedWork(t) {
+  const rows = t.runs.map((run) => `<li><b>${esc(runName(run))}</b> · ${esc([run.round ?? `attempt ${run.attempt}`, run.model, run.wallMs ? `${Math.round(run.wallMs / 60000) || 1} min` : '', usd(run.costUsd)].filter(Boolean).join(' · '))}</li>`).join('');
+  return `<span class="lab">Models and runs</span>${t.models.length ? `<div class="kv">${esc(t.models.join('; '))}</div><ul class="runs">${rows}</ul>` : '<div class="kv">No run of this ticket was recorded on this machine.</div>'}`;
+}
 const AUTO_MERGE_LINE = 'Automatic merging is off. Run <code>ACHENTIC_AUTO_MERGE=1 node orchestrator/orchestrator.mjs run --repo &lt;app-repo&gt;</code> to merge plain passes without asking.';
 function renderDetail() {
   const d = S.detail;
@@ -1108,8 +1119,8 @@ function renderDetail() {
   }
   const t = d.ticket, call = Boolean(t.needsDecision), blocked = t.status === 'blocked', finished = t.status === 'merged' || t.status === 'done', merging = t.status === 'merging', preview = t.preview;
   setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(titleFor(d.app))}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
-  const verdictText = t.phases.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
-  setH($('#dverd'), merging ? `<div class="verdict">${prLine(t.pr)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : t.status === 'queued' ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`);
+  const verdictText = t.phases?.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
+  setH($('#dverd'), t.log ? entryBlock(t) : merging ? `<div class="verdict">${prLine(t.pr)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : t.status === 'queued' ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`);
   let action = '';
   if (blocked) action = `<button class="btn gold" data-act="retry">Try again</button>`;
   else if (finished && preview?.configured) action = previewLink(d.app, t.id, 'btn gold', preview.path ? 'Preview' : 'Preview (home page)');
@@ -1124,12 +1135,12 @@ function renderDetail() {
   }
   setH($('#dprev'), prev);
   const now = t.status === 'building' ? nowOf({ app: d.app, id: t.id }) : undefined;
-  setH($('#dstats'), `<div><span class="lab">Phase</span><span class="num">${t.status === 'rejected' ? 'Rejected' : `${PH[t.phase]} · ${t.phase + 1}/6`}</span></div><div><span class="lab">${now?.since ? 'Running' : 'Updated'}</span><span class="num">${esc(now?.since ? ago(now.since) : t.updatedAt ? ago(t.updatedAt) : '–')}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>`);
+  setH($('#dstats'), t.log ? `<div><span class="lab">Version</span><span class="num">${esc(t.version ?? '–')}</span></div><div><span class="lab">Merged</span><span class="num">${esc(t.log.date)}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>` : `<div><span class="lab">Phase</span><span class="num">${t.status === 'rejected' ? 'Rejected' : `${PH[t.phase]} · ${t.phase + 1}/6`}</span></div><div><span class="lab">${now?.since ? 'Running' : 'Updated'}</span><span class="num">${esc(now?.since ? ago(now.since) : t.updatedAt ? ago(t.updatedAt) : '–')}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>`);
   const crew = t.crew ?? [], at = crew.filter((member) => member.state === 'working');
   setH($('#dearlier'), crew.length > at.length ? `<span class="lab">Worked on it earlier</span><div class="crewl">${crew.filter((one) => one.state !== 'working').map(memberRow).join('')}</div>` : '');
   const live = t.status === 'building' ? `<span class="lab live"><span class="dot"></span>Live</span><div id="dlive" class="loglist">${stepList([])}</div><button id="djump" class="btn sm" hidden>Jump to newest ↓</button>` : '';
-  const work = `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(memberRow).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${live}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
-  setH($('#dwork'), work);
+  const work = t.log ? '' : `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(memberRow).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${live}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
+  setH($('#dwork'), t.log ? mergedWork(t) : work);
   renderLive();
   if (S.scrollLive && t.status === 'building') { S.scrollLive = false; requestAnimationFrame(() => { document.getElementById('dlive')?.scrollIntoView({ block: 'nearest' }); S.dbScroll = $('#db').scrollTop; S.dbRestored = null; }); }
   else if (S.scrollLive && t.status !== 'building') S.scrollLive = false;
@@ -1348,7 +1359,7 @@ function ticketTip(t) {
   for (const role of working(t)) counts[role] = (counts[role] ?? 0) + 1;
   const head = `<b>${esc(label(t))}</b> ${esc(t.title)}`;
   if (t.status === 'merged') return `${head}<div class="tr">Merged${t.updatedAt ? ` · ${esc(when(t.updatedAt))}` : ''}${t.cost > 0 ? ` · ${usd(t.cost)}` : ''}${many() ? ` · ${esc(titleFor(t.app))}` : ''}</div>`;
-  return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? titleFor(t.app) : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${t.status === 'paused' ? `<div class="tr">${esc(pausedText(t))}${t.reason ? ` · ${esc(t.reason)}` : ''}</div>` : ''}${t.status === 'queued' && !t.waitsFor?.length ? `<div class="tr">${esc(queuedText(t))}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
+  return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? titleFor(t.app) : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.log ? `<div class="tr">${esc(t.log.sentence)}</div><div class="tr">${factLine(t)}${t.pr ? ` · Pull request #${esc(t.pr.number)}` : ''}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${t.status === 'paused' ? `<div class="tr">${esc(pausedText(t))}${t.reason ? ` · ${esc(t.reason)}` : ''}</div>` : ''}${t.status === 'queued' && !t.waitsFor?.length ? `<div class="tr">${esc(queuedText(t))}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
 }
 
 function needsAnchor() {
@@ -1533,7 +1544,7 @@ $('#overview').addEventListener('click', (event) => {
 });
 $('#bover').addEventListener('click', toggleOverview);
 $('#bbooks').addEventListener('click', toggleBooks);
-$('#books').addEventListener('click', (event) => { const row = event.target.closest('tr.r'); if (row) openDetail(row.dataset.key); });
+$('#books').addEventListener('click', (event) => { if (event.target.closest('a')) return; const row = event.target.closest('tr.r'); if (row) openDetail(row.dataset.key); });
 $('#bneeds').addEventListener('click', (event) => { event.stopPropagation(); setNeeds(!S.needsOpen); });
 $('#bleg').addEventListener('click', (event) => { event.stopPropagation(); $('#bleg').classList.toggle('on', document.body.classList.toggle('legend')); });
 $('#pwall').addEventListener('click', () => {

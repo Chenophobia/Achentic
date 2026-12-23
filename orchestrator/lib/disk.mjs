@@ -24,6 +24,10 @@ export function shortage(home, config) {
   return `Only ${least.free} GB is free on the disk of the ${least.name}, under the limit of ${config.minFreeGb} GB. No ticket starts until there is room.`;
 }
 
+export function freeOf(home, config) {
+  return Math.min(...readings(home, config.freeGb).map(({ free }) => free));
+}
+
 export function diskLines(home, limit) {
   return readings(home).map(({ name, free }) => `${name}: ${free} GB free${free < limit ? `   UNDER THE LIMIT of ${limit} GB` : ""}`);
 }
