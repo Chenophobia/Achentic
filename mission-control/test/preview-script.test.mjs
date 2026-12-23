@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
 let child;
@@ -35,7 +35,7 @@ after(() => {
 
 test("scripts/preview.sh serves mission control from a throwaway home and leaves a real one untouched", async () => {
   const port = await freePort();
-  const fakeHome = mkdtempSync(join(tmpdir(), "preview-home-"));
+  const fakeHome = tempDir("preview-home-");
   let out = "";
   child = spawn("sh", ["scripts/preview.sh"], {
     cwd: repoRoot,

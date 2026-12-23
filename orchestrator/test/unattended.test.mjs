@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { resume } from "../lib/decisions.mjs";
 import { runAll, runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PASS = { result: "looked fine\n\nVERDICT: PASS" };
@@ -23,7 +23,7 @@ function git(repo, ...args) {
 }
 
 function setup(plan, extra = {}) {
-  const root = mkdtempSync(join(tmpdir(), "unattended-"));
+  const root = tempDir("unattended-");
   const repo = join(root, "app");
   mkdirSync(join(repo, "scripts"), { recursive: true });
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });

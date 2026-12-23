@@ -28,6 +28,8 @@ The page is the "Six Galleries" layout: a strip on top, six arched chambers fill
 
 The page refreshes every five seconds in place: scroll position, an open ticket and a half-written note are left alone. When mission control itself was updated, the page reloads by itself; while you are typing a note it offers Reload instead.
 
+While the disk of the home folder or of the temporary folder has less free space than `ACHENTIC_MIN_FREE_GB`, a red notice under the tabs names the free space and the limit. No ticket starts until there is room.
+
 On a phone the six chambers stack from top to bottom, and a bar at the bottom switches between the wall, Needs you, Overview and All tickets. A tablet shows the wall as a wide screen does.
 
 ### How the headcount is made
@@ -158,6 +160,7 @@ Started on a wildcard host (`ACHENTIC_MC_HOST=0.0.0.0` or `::`, for a tailnet ad
 | `ACHENTIC_MC_HOST` | `127.0.0.1` | Address to listen on. Change only if you know why |
 | `ACHENTIC_MC_TOKEN` | unset | Access word. Unset means anyone who reaches the page is in |
 | `ACHENTIC_HOME` | `~/.achentic` | Where the orchestrator keeps its state |
+| `ACHENTIC_MIN_FREE_GB` | `10` | Free space in GB under which the page shows the notice; the same setting the orchestrator reads |
 | `ACHENTIC_GLITCHTIP_TOKEN` | unset | Lets Overview read GlitchTip. Same token as the errors sensor |
 
 ## Keep it running

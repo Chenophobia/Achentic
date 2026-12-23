@@ -61,7 +61,7 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 ## What one run does
 
 1. Takes a lock. A lock whose process is dead is cleared. A program that takes the lock without being a run leaves `lock/errand` in it, so mission control does not show it as a run at work.
-2. Skips if the tree is dirty, the repo is off the base branch, or the daily cap is reached.
+2. Skips if the disk is nearly full (see "Room on the disk"), the tree is dirty, the repo is off the base branch, or the daily cap is reached.
 3. Creates `agent/<ticket-id>` from the base branch.
 4. Runs the builder: `claude -p "/pstack:poteto-mode …"` on the ticket.
 5. Checks the branch: there is a commit, the tree is clean, no protected file changed, and the builder's design note and build report exist.
@@ -206,6 +206,11 @@ What a run changes in the environment of every process it starts for a ticket �
 
 This holds even when `ACHENTIC_PARALLEL` is 1: every ticket now gets a port block from `ACHENTIC_PORT_BASE`, not only tickets built together. When a ticket's attempt ends, the orchestrator ends every process left running whose working directory is inside the repository, that was not there when the attempt started, and whose parent is process 1 — SIGTERM, then SIGKILL five seconds later if it is still there, one log line per process ended, so nothing the build left behind outlives it without also ending an unrelated shell or another session's work in the same clone. In the worktree path, used when `ACHENTIC_PARALLEL` lets more than one ticket build at once, that same cleanup instead ends everything still inside the worktree, right before it is removed, since nothing there belongs to anyone else. See [mission-control/README.md](../mission-control/README.md#nothing-a-ticket-can-shadow-the-live-page) for the other half.
 
+## Room on the disk
+
+- Every Claude program, gate run and check gets a temporary folder of its own, `/tmp/ach-…`, as `TMPDIR`; a Claude program also as `CLAUDE_CODE_TMPDIR`. It is removed when that try ends, whatever the outcome. Folders left by a run that was killed are removed when the project's next run starts, unless a process that owns one is still alive.
+- Before a ticket is started or continued, the free space on the disks of the home folder and of the temporary folder is read. Under `ACHENTIC_MIN_FREE_GB` nothing starts: waiting tickets stay as they are, tickets being built finish, and one alert is posted (`alerts/disk-space.txt`). It clears itself at the next run that finds room.
+
 ## Settings
 
 Environment variables, all optional.
@@ -219,6 +224,7 @@ Environment variables, all optional.
 | `ACHENTIC_MERGE` | `local` | `pr` ships every would-be merge as the ticket's own pull request with GitHub auto-merge instead of merging on the machine; remembered like the base and the gates. See "Shipping each ticket through its own pull request" |
 | `ACHENTIC_CHECK` | unset | Command run after the gates to check the running app; remembered like the base and gates. Unset falls back to `scripts/check.sh`, then `tools/verify/drive.mjs all`, then no check. `off` turns it off |
 | `ACHENTIC_DAILY_CAP` | `3` | Tickets started per day; continuing a ticket paused at the account's usage limit does not count. The launcher in `setup/bin/` raises it to 8, the keeper to 80 |
+| `ACHENTIC_MIN_FREE_GB` | `10` | Free space in GB under which no ticket is started or continued. See "Room on the disk" |
 | `ACHENTIC_PARALLEL` | `1` | Tickets built at the same time. See "Several tickets at once" |
 | `ACHENTIC_PORT_BASE` | `4510` | First port handed to a ticket's own block of ten, whether it builds alone or alongside others |
 | `ACHENTIC_TREE_SETUP` | `npm ci` when there is a lockfile | Command that prepares a ticket's checkout when building several at once |

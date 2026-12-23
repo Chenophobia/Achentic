@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -10,6 +9,7 @@ import { request } from "../../orchestrator/lib/decisions.mjs";
 import { runOnce } from "../../orchestrator/lib/pipeline.mjs";
 import { publish, syncBase } from "../../orchestrator/lib/publish.mjs";
 import { openState } from "../../orchestrator/lib/state.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 import { collect } from "../../sensors/lib/errors.mjs";
 import { check } from "../../sensors/lib/verify-live.mjs";
 import { overview, tickets } from "../lib/data.mjs";
@@ -38,7 +38,7 @@ function commit(repo, message) {
 }
 
 function home({ records = {}, verdicts = [], started = "A-2" } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "mc-holders-"));
+  const root = tempDir("mc-holders-");
   const repo = join(root, "work/app");
   const dir = join(root, "home/app");
   put(join(repo, "tickets/ready/A-2.md"), "# Two\n");

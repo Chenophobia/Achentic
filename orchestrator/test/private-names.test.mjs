@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "./temp.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const ALLOWED = ["<machine>.<tailnet>.ts.net", "/Users/agent", "/Users/Shared", "/Users/Guest", "/Users/<you>"];
@@ -25,7 +25,7 @@ test("no tracked file names a machine or an account's home folder of the owner's
 });
 
 test("a host name and a home folder are reported by file and line, and the allowed ones are not", () => {
-  const repo = mkdtempSync(join(tmpdir(), "private-names-"));
+  const repo = tempDir("private-names-");
   const host = ["https://box", "tail1", "ts", "net:8443"].join(".");
   const folder = ["", "Users", "somebody", "work"].join("/");
   const linux = ["", "home", "somebody"].join("/");

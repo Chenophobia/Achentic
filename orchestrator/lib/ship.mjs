@@ -1,6 +1,6 @@
-import { checkLine } from "./check.mjs";
+import { checkLine, runLine } from "./check.mjs";
 import { defaultBranchOf, gh, levelBase, quietGit } from "./gh.mjs";
-import { finding, git, run, tail } from "./proc.mjs";
+import { finding, git, tail } from "./proc.mjs";
 import { appendNote } from "./shareable.mjs";
 import { titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -28,8 +28,7 @@ function behindBase(config, branch) {
 
 async function checkOn(config, line, label) {
   if (line === undefined) return undefined;
-  const [bin, ...args] = line.split(" ");
-  const outcome = await run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs });
+  const outcome = await runLine(config, line);
   if (outcome.code === 0 && !outcome.timedOut) return undefined;
   return `${label} (${line}) failed:\n${tail(outcome.stdout + outcome.stderr, 40)}`;
 }

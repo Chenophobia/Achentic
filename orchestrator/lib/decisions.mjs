@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJudged, workDir } from "../../sensors/lib/tickets.mjs";
-import { checkLine } from "./check.mjs";
+import { checkLine, runLine } from "./check.mjs";
 import { notify } from "./notify.mjs";
-import { git, run, tail } from "./proc.mjs";
+import { git, tail } from "./proc.mjs";
 import { appendNote, writeShared } from "./shareable.mjs";
 import { closeMerging, shipTicket } from "./ship.mjs";
 
@@ -83,8 +83,7 @@ function checksAfterMerge(config, before) {
 
 async function checkBase(config, before) {
   for (const [label, line] of checksAfterMerge(config, before)) {
-    const [bin, ...args] = line.split(" ");
-    const outcome = await run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs });
+    const outcome = await runLine(config, line);
     if (outcome.code !== 0 || outcome.timedOut) return `${label} (${line}) failed:\n${tail(outcome.stdout + outcome.stderr, 40)}`;
   }
   return undefined;

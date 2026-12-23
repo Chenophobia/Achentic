@@ -17,6 +17,7 @@
 // 0 only when every result passed.
 
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, readFile, writeFile, appendFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,6 +43,12 @@ if (!arg || (arg !== "all" && !slugs.includes(arg))) {
   console.error(`usage: node tools/verify/drive.mjs <${slugs.join("|")}|all>`);
   process.exit(1);
 }
+
+const runDir = mkdtempSync(join(tmpdir(), "mcv-"));
+process.env.TMPDIR = runDir;
+process.env.MAC_CHROMIUM_TMPDIR = runDir;
+process.on("exit", () => rmSync(runDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
 
 const repoRoot = process.cwd();
 const evidenceDir = join(repoRoot, ".verify-evidence");
@@ -84,7 +91,7 @@ async function runOne(slug, name, width, height, touch) {
   let tab;
   let cdp;
   try {
-    server = await startServer({ port: appPort, home, claudeHome, repoRoot, buildFile, glitchtipToken: FLOWS[slug].needsTrackers ? "verify-token" : undefined });
+    server = await startServer({ port: appPort, home, claudeHome, repoRoot, buildFile, glitchtipToken: FLOWS[slug].needsTrackers ? "verify-token" : undefined, minFreeGb: FLOWS[slug].minFreeGb ?? 0.001 });
     await log("server ready");
 
     chrome = await startChrome(cdpPort);

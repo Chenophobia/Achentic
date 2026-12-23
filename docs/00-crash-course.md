@@ -81,7 +81,7 @@ The orchestrator builds the command; you never type it.
 claude -p "/pstack:poteto-mode Implement the ticket in tickets/ready/MA-1.md. …" \
   --model sonnet --permission-mode acceptEdits \
   --allowedTools "Bash(node *)" "Bash(npm *)" "Bash(git *)" … \
-  --settings ~/.achentic/<app>/agent-settings.json \
+  --settings '{"sandbox":{"enabled":true, …}}' \
   --max-budget-usd 25 \
   --add-dir ~/.claude/plugins/cache/cursor-plugins/pstack \
   --output-format json

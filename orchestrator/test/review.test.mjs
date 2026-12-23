@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -9,6 +8,7 @@ import { checklist, checklistItems, markdown, marker, verifierAsk } from "../lib
 import { runOnce } from "../lib/pipeline.mjs";
 import { review } from "../lib/review.mjs";
 import { openState } from "../lib/state.mjs";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const GATES = "$ sh scripts/gates.sh\ngate: typecheck (strict)\ngate: no comments\nnoise\ngate: tests\ngates: ok\n\nexit 0\n";
@@ -76,7 +76,7 @@ test("an arena ticket lists its lenses, its winner and a link to the decision re
 test("the verifier is asked for every verifier line of the checklist file", async () => {
   const ask = verifierAsk(checklistItems());
   for (const item of checklistItems().filter((entry) => entry.from === "verifier")) assert.ok(ask.includes(`${item.key}${item.each ? " <number>" : ""} (${item.ask})`), item.key);
-  const root = mkdtempSync(join(tmpdir(), "review-prompt-"));
+  const root = tempDir("review-prompt-");
   const repo = join(root, "app");
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
   mkdirSync(join(repo, "scripts"));
@@ -98,7 +98,7 @@ test("the verifier is asked for every verifier line of the checklist file", asyn
 });
 
 function pushed() {
-  const root = mkdtempSync(join(tmpdir(), "review-"));
+  const root = tempDir("review-");
   const origin = join(root, "origin.git");
   const repo = join(root, "app");
   git(root, "init", "-q", "--bare", "-b", "main", origin);

@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createMachines } from "../lib/machines.mjs";
 import { report, snapshot, stateOf } from "../reporter.mjs";
 import { createMissionControl } from "../server.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 const servers = [];
 
 async function serve(config) {
-  const made = createMissionControl({ home: mkdtempSync(join(tmpdir(), "mc-home-")), claudeHome: "", token: "", ...config });
+  const made = createMissionControl({ home: tempDir("mc-home-"), claudeHome: "", token: "", ...config });
   await new Promise((resolve) => made.listen(0, "127.0.0.1", resolve));
   servers.push(made);
   return `http://127.0.0.1:${made.address().port}`;
@@ -39,7 +39,7 @@ function write(file, rows, ageMs = 0) {
 }
 
 function claudeHome() {
-  const home = mkdtempSync(join(tmpdir(), "claude-home-"));
+  const home = tempDir("claude-home-");
   const project = join(home, "projects", "C--Dev-space-game");
   mkdirSync(join(project, "busy", "subagents"), { recursive: true });
   write(join(project, "busy.jsonl"), [user("<command-name>/x</command-name> Add a jump to the player ship"), uses("Agent", { description: "Model the ship" }), uses("Bash", { command: "UnrealEditor-Cmd.exe Game.uproject -run=tests" })]);

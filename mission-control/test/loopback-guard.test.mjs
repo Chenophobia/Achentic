@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { after, test } from "node:test";
 import { findFreePort } from "../../tools/verify/lib/harness.mjs";
 import { claimLoopback, createMissionControl } from "../server.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 const servers = [];
 
@@ -14,7 +12,7 @@ after(() => {
 });
 
 function home() {
-  return mkdtempSync(join(tmpdir(), "mc-loopback-"));
+  return tempDir("mc-loopback-");
 }
 
 test("starting on 0.0.0.0 also claims 127.0.0.1, so a second process asking for it there gets address in use, and the first still answers", async () => {

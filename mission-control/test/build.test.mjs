@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createMissionControl } from "../server.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 const servers = [];
 
@@ -12,7 +12,7 @@ after(() => {
 });
 
 async function serve(config) {
-  const made = createMissionControl({ home: mkdtempSync(join(tmpdir(), "mc-build-")), claudeHome: "", token: "", ...config });
+  const made = createMissionControl({ home: tempDir("mc-build-"), claudeHome: "", token: "", ...config });
   await new Promise((resolve) => made.listen(0, "127.0.0.1", resolve));
   servers.push(made);
   return `http://127.0.0.1:${made.address().port}`;
@@ -38,7 +38,7 @@ test("two servers serving the same page bytes report the same hash", async () =>
 });
 
 test("a build file lets a test change the reported build without restarting the server", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "mc-build-file-"));
+  const dir = tempDir("mc-build-file-");
   const buildFile = join(dir, "build.txt");
   const base = await serve({ buildFile });
   const before = await (await fetch(`${base}/api/workforce`)).json();

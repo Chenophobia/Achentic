@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { crewOf, helperRole, leadRole, stageOf } from "../lib/crew.mjs";
 import { activity } from "../lib/transcript.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 const said = (...texts) => texts.map((text, index) => ({ at: `2026-12-16T10:0${index}:00.000Z`, text }));
 const NOW = Date.parse("2026-12-16T10:30:00.000Z");
@@ -99,7 +99,7 @@ test("a builder session resumed over two attempts is one person, and a finished 
 });
 
 test("a transcript says which helpers have reported back and what each did last", () => {
-  const home = mkdtempSync(join(tmpdir(), "crew-"));
+  const home = tempDir("crew-");
   const project = join(home, "projects/-work-app");
   const row = (type, content) => JSON.stringify({ type, timestamp: "2026-12-16T10:00:00.000Z", message: { role: type, content } });
   mkdirSync(join(project, "s1/subagents"), { recursive: true });
@@ -133,7 +133,7 @@ test("a working role and its helpers show the exact model of their own session, 
 });
 
 test("a message the Claude program wrote itself does not hide the model of a working role", () => {
-  const home = mkdtempSync(join(tmpdir(), "crew-synthetic-"));
+  const home = tempDir("crew-synthetic-");
   const project = join(home, "projects/-work-app");
   const row = (model) => JSON.stringify({ type: "assistant", timestamp: "2026-12-16T10:00:00.000Z", message: { role: "assistant", model, content: [] } });
   mkdirSync(project, { recursive: true });

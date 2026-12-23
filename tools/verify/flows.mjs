@@ -22,7 +22,7 @@
 //
 // Selectors used here, named for the next person who adds a flow:
 //   #bneeds/#nyc (Needs you button + count), #bover (Overview), #bbooks (All
-//   tickets), #bleg (help), #banner (error notice), #nynotice (arrival notice),
+//   tickets), #bleg (help), #banner (error and low-disk notice), #nynotice (arrival notice),
 //   #nypanel/.ny (needs panel + cards), #tabsin .tab[data-app] (project tabs,
 //   .cur = current), .tl[data-key] (ticket cards, key is `${app}/${id}`),
 //   #chb5 .dgroup/.dnm/.tl.bar/.morebars (the Done chamber), #overview h3 /
@@ -2451,6 +2451,31 @@ async function guard({ cdp }) {
   expect("a promise is judged by what it gives", 5, resolved);
 }
 
+async function disk({ cdp, sizes, screenshot }) {
+  await waitLoaded(cdp);
+  const clear = `document.getElementById('frame').getBoundingClientRect().top >= document.getElementById('banner').getBoundingClientRect().bottom - 1`;
+  for (const [width, height] of sizes) {
+    await cdp.setViewport(width, height);
+    const banner = await cdp.evalExpr(`(() => {
+      const el = document.getElementById('banner');
+      const r = el.getBoundingClientRect();
+      return { text: el.textContent, inView: r.height > 0 && r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight };
+    })()`);
+    expect(`the low-disk notice is in view at ${width}`, true, banner.inView);
+    expectThat("the notice to name the free space and the limit", /Only [\d.]+ GB is free .* limit of 100000 GB/.test(banner.text), JSON.stringify(banner.text));
+    await waitFor(() => cdp.evalExpr(clear), { label: `the wall below the notice at ${width}` });
+    await screenshot(`notice-${width}`);
+  }
+}
+
+disk.sizes = [
+  [1440, 900],
+  [820, 1180],
+  [390, 844],
+];
+
+disk.minFreeGb = 100000;
+
 export const FLOWS = {
   loading,
   "needs-you": needsYou,
@@ -2471,6 +2496,7 @@ export const FLOWS = {
   "ticket-popup": ticketPopup,
   "needs-you-open": needsYouOpen,
   guard,
+  disk,
 };
 
 export const WIDTHS = [1440, 1100, 390];

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const scriptSource = readFileSync(join(here, "../../setup/bin/update-running-copy.sh"), "utf8");
@@ -39,7 +39,7 @@ function fakeBin(dir) {
 }
 
 function setup() {
-  const root = mkdtempSync(join(tmpdir(), "update-running-copy-"));
+  const root = tempDir("update-running-copy-");
   const home = join(root, "home");
   const bin = join(root, "bin");
   const state = join(root, "state");

@@ -1050,3 +1050,15 @@ a continue, which is the state a kill leaves); and a real GitHub pull request. S
 older than this ticket: merging an unjudged ticket with a review note on the pull request route crashes on the
 missing verdict file, and one ticket at a time an empty repository left in the clone holds the run at "working
 tree is not clean".
+
+## ACH-51: ticket work never fills the disk (2026-12-23)
+
+Run: `sh scripts/gates.sh` with an empty folder as TMPDIR: 523 tests green, the folder empty after
+(before the change: 499 tests, 402 entries left, 73 s against 50 s now). `node tools/verify/drive.mjs
+all` through check-request: 52 flows passed. With real Chrome, one `tabs` run (three browsers) left
+the counts of app copies, socket folders and updater folders as they were.
+
+Not proved: no real sandboxed Claude program was started with its own `CLAUDE_CODE_TMPDIR` and inline
+`--settings`; what it does was read from the 2.1.212 binary. No disk alert reached Discord. No real
+Chrome was killed by the time limit. The disk was never actually filled: free space and the failed
+write are made up in the tests.

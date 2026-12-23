@@ -1,5 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { portEnv, run } from "./proc.mjs";
+import { inScratch } from "./scratch.mjs";
 
 export const CHECK_FAILURE_LABEL = "Check";
 
@@ -9,4 +11,10 @@ export function checkLine(config) {
   if (existsSync(join(config.repo, "scripts/check.sh"))) return "sh scripts/check.sh";
   if (existsSync(join(config.repo, "tools/verify/drive.mjs"))) return "node tools/verify/drive.mjs all";
   return undefined;
+}
+
+export function runLine(config, line, signal) {
+  const [bin, ...args] = line.split(" ");
+  return inScratch(config, (dir, onSpawn) =>
+    run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: { ...portEnv(config), TMPDIR: dir }, signal, onSpawn }));
 }

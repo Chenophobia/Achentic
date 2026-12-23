@@ -19,6 +19,15 @@ const CHROME_BIN =
     : "/usr/bin/google-chrome");
 const CI_FLAGS = process.env.CI ? ["--no-sandbox", "--disable-dev-shm-usage"] : [];
 
+const started = [];
+process.on("exit", () => started.forEach((proc) => proc.kill("SIGKILL")));
+
+function start(command, args, options) {
+  const proc = spawn(command, args, options);
+  started.push(proc);
+  return proc;
+}
+
 export async function findFreePort() {
   return new Promise((resolve, reject) => {
     const srv = createServer();
@@ -31,14 +40,14 @@ export async function findFreePort() {
   });
 }
 
-export async function startServer({ port, home, claudeHome, repoRoot, buildFile, glitchtipToken }) {
-  const env = { ...process.env, ACHENTIC_HOME: home, CLAUDE_CONFIG_DIR: claudeHome, ACHENTIC_MC_PORT: String(port), ACHENTIC_MC_HOST: "127.0.0.1" };
+export async function startServer({ port, home, claudeHome, repoRoot, buildFile, glitchtipToken, minFreeGb }) {
+  const env = { ...process.env, ACHENTIC_HOME: home, CLAUDE_CONFIG_DIR: claudeHome, ACHENTIC_MC_PORT: String(port), ACHENTIC_MC_HOST: "127.0.0.1", ACHENTIC_MIN_FREE_GB: String(minFreeGb) };
   env.ACHENTIC_MC_TOKEN = "";
   if (glitchtipToken) env.ACHENTIC_GLITCHTIP_TOKEN = glitchtipToken;
   else delete env.ACHENTIC_GLITCHTIP_TOKEN;
   if (buildFile) env.ACHENTIC_MC_BUILD_FILE = buildFile;
   else delete env.ACHENTIC_MC_BUILD_FILE;
-  const proc = spawn(process.execPath, ["mission-control/server.mjs"], {
+  const proc = start(process.execPath, ["mission-control/server.mjs"], {
     cwd: repoRoot,
     env,
     stdio: ["ignore", "pipe", "pipe"],
@@ -76,7 +85,7 @@ export async function startChrome(cdpPort) {
 
 async function launchChrome(cdpPort) {
   const userDataDir = await mkdtemp(join(tmpdir(), "mc-verify-chrome-"));
-  const proc = spawn(
+  const proc = start(
     CHROME_BIN,
     [
       "--headless=new",
@@ -86,6 +95,8 @@ async function launchChrome(cdpPort) {
       "--no-first-run",
       "--no-default-browser-check",
       "--disable-extensions",
+      "--disable-component-update",
+      "--disable-features=MacAppCodeSignClone",
       "--hide-scrollbars",
       `--remote-debugging-port=${cdpPort}`,
       "--remote-debugging-address=127.0.0.1",

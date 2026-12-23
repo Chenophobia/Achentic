@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { createMissionControl } from "../server.mjs";
+import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 const servers = [];
 let base;
@@ -71,7 +71,7 @@ function project(home, work, name, files, extra = {}) {
 }
 
 before(async () => {
-  const root = mkdtempSync(join(tmpdir(), "mc-watch-"));
+  const root = tempDir("mc-watch-");
   const home = join(root, "home");
   const work = join(root, "work");
   const kumaUrl = await serve(kuma);

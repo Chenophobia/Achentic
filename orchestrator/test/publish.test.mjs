@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { publish, syncBase } from "../lib/publish.mjs";
 import { review } from "../lib/review.mjs";
 import { openState } from "../lib/state.mjs";
+import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -37,7 +37,7 @@ function addTicket(repo, id, verdict = "PASS") {
 }
 
 function setup({ base = "main", defaultBranch = "main", publishBranch = "achentic-tickets" } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "publish-"));
+  const root = tempDir("publish-");
   const origin = join(root, "origin.git");
   const repo = join(root, "app");
   git(root, "init", "-q", "--bare", "-b", defaultBranch, origin);

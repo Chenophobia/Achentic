@@ -1,15 +1,18 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { NO_COMMIT_MESSAGE, build, judge, measured } from "./agents.mjs";
+import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { arena } from "./arena.mjs";
-import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
+import { CHECK_FAILURE_LABEL, checkLine, runLine } from "./check.mjs";
 import { applyDecisions, autoMerges, shipOrMerge } from "./decisions.mjs";
+import { shortage } from "./disk.mjs";
 import { document, documented } from "./docs.mjs";
 import { quietGit } from "./gh.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
-import { finding, git, pidsSnapshot, portEnv, reapByCwd, run, tail } from "./proc.mjs";
+import { finding, git, pidsSnapshot, reapByCwd, tail } from "./proc.mjs";
+import { sweepScratch } from "./scratch.mjs";
 import { writeShared } from "./shareable.mjs";
 import { merging, pollDelay, syncMerging } from "./ship.mjs";
 import { addTo, arenaOf, commitTicket, dependsOn, forecastIds, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
@@ -68,13 +71,8 @@ function keep(state, job, name, line, outcome) {
   state.saveOutput(`${job.id}-${name}.txt`, `$ ${line}\n${outcome.stdout}${outcome.stderr}\nexit ${outcome.code}\n`);
 }
 
-async function runCheckLine(config, line, signal) {
-  const [bin, ...args] = line.split(" ");
-  return run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: portEnv(config), signal });
-}
-
 async function command(config, state, job, label, line) {
-  const outcome = await runCheckLine(config, line);
+  const outcome = await runLine(config, line);
   keep(state, job, "gates", line, outcome);
   if (outcome.code === 0 && !outcome.timedOut) return ok();
   const reason = outcome.timedOut ? "timed out" : `exited ${outcome.code}`;
@@ -84,7 +82,7 @@ async function command(config, state, job, label, line) {
 async function check(config, state, job) {
   const line = checkLine(config);
   if (line === undefined) return ok();
-  const outcome = await runCheckLine(config, line);
+  const outcome = await runLine(config, line);
   const output = outcome.stdout + outcome.stderr;
   keep(state, job, "check", line, outcome);
   mkdirSync(join(config.repo, ".verify-evidence"), { recursive: true });
@@ -149,7 +147,7 @@ async function answerRequest(config, state, job, line, n, raw, signal) {
     writeFileSync(resultFile(config.repo, n), "Refused: the request file must be empty, or hold one flow's name in letters, digits and dashes.\nexit 2\n");
     return "refused, the request did not fit";
   }
-  const outcome = await runCheckLine(config, asked, signal);
+  const outcome = await runLine(config, asked, signal);
   keep(state, job, `check-request-${n}`, asked, outcome);
   const note = signal.aborted ? "Ended because the builder finished before the check finished." : outcome.timedOut ? "Timed out." : undefined;
   const text = `${note ? `${note}\n` : ""}$ ${asked}\n${outcome.stdout + outcome.stderr}\nexit ${outcome.code}\n`;
@@ -412,6 +410,13 @@ function capReached(config, state) {
   return state.startedToday() >= config.dailyCap;
 }
 
+function lacksRoom(config, state, wanted) {
+  const short = shortage(state.dir, config);
+  if (short === undefined) clearAlert(state, "disk-space");
+  else if (wanted) writeAlert(state, "disk-space", short);
+  return short !== undefined;
+}
+
 function preflight(config, state) {
   const { repo, base } = config;
   if (git(repo, "status", "--porcelain") !== "") return "working tree is not clean";
@@ -546,8 +551,7 @@ async function dropTree(config, state, local, id) {
 async function prepare(local) {
   const line = local.treeSetup ?? (existsSync(join(local.tree, "package-lock.json")) ? "npm ci" : "");
   if (line === "") return ok();
-  const [bin, ...args] = line.split(" ");
-  const outcome = await run(bin, args, { cwd: local.tree, timeoutMs: local.gatesTimeoutMs, env: portEnv(local) });
+  const outcome = await runLine(local, line);
   if (outcome.code === 0 && !outcome.timedOut) return ok();
   return block(`Setting up the ticket's checkout (${line}) failed:\n${tail(outcome.stdout + outcome.stderr, 40)}`);
 }
@@ -667,6 +671,7 @@ async function fleetBuild(config, state) {
   const waiting = new Map();
   const outcomes = [];
   let paused = false;
+  let short = false;
   let filling = false;
   let pending = false;
 
@@ -700,10 +705,12 @@ async function fleetBuild(config, state) {
         pending = false;
         await drainInbox(config, state);
         await applyDecisions(config, state);
-        if (paused) break;
+        if (paused || short) break;
         for (const id of queue(config, state)) {
           if (pool.has(id)) continue;
           if (roomLeft(config, state, pool.size) <= 0) break;
+          short = lacksRoom(config, state, true);
+          if (short) break;
           await admitOne(id);
         }
       } while (pending);
@@ -729,7 +736,7 @@ async function fleetBuild(config, state) {
     await stopMerge();
     await stopQueue();
   }
-  return summary(outcomes);
+  return summary(outcomes) || "skipped";
 }
 
 function summary(outcomes) {
@@ -820,12 +827,15 @@ export async function runOnce(config, state) {
     return "locked";
   }
   try {
+    sweepScratch(config, (line) => state.log(line));
     const synced = await syncMerging(config, state);
     if (synced.stop) return "stopped";
     await drainInbox(config, state);
     await applyDecisions(config, state);
     const ready = queue(config, state);
+    const short = lacksRoom(config, state, ready.length > 0);
     if (ready.length === 0) return "idle";
+    if (short) return "skipped";
     const problem = preflight(config, state);
     if (problem !== undefined) {
       state.log(`skipped: ${problem}`);

@@ -34,6 +34,13 @@ echo "== Models"
 ) || echo "  $home/env could not be read"
 
 echo
+echo "== Disk"
+(
+  if [ -f "$home/env" ]; then set -a; . "$home/env" >/dev/null 2>&1; set +a; fi
+  node -e 'import(process.argv[1]).then(({ diskLines, minFreeGb }) => { for (const line of diskLines(process.argv[2], minFreeGb())) console.log("  " + line); });' "$here/orchestrator/lib/disk.mjs" "$home"
+) || echo "  $home/env could not be read"
+
+echo
 echo "== Apps"
 any=0
 for dir in "$home"/*/; do
