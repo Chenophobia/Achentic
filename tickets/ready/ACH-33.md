@@ -5,7 +5,7 @@ In one sentence: Discord alerts are now cards with the facts in columns, and the
 Version: minor
 
 ## Goal
-The Discord watcher from ACH-26 gets the look Yao picked on 2026-12-21, a detailed card, and loses three small faults that showed when it was run against the real Mac mini that day. It is a ticket of its own because it has nothing to do with any other waiting ticket, so it builds beside them.
+The Discord watcher from ACH-26 gets the look the owner picked on 2026-12-21, a detailed card, and loses three small faults that showed when it was run against the real Mac mini that day. It is a ticket of its own because it has nothing to do with any other waiting ticket, so it builds beside them.
 
 ## Done-check (must be able to pass or fail)
 New tests go in `orchestrator/test/alerts.test.mjs`.
@@ -16,8 +16,8 @@ New tests go in `orchestrator/test/alerts.test.mjs`.
 2. Uptime Kuma heartbeat times (`"2026-12-21 08:11:59.588"`, no zone) are read as UTC whatever the machine's time zone. A test run with `TZ=Europe/Lisbon` and a heartbeat in July shows the Down message's Discord timestamp is the UTC moment of that heartbeat.
 3. An alert file whose key names a project (`<project>-<what>`) shows the project once: line 1 says what is wrong after the project name, line 2 does not repeat it as the only fact. For a key that names no project, line 2 says `Mac mini`.
 
-### Part 2: the alerts look like a card (Yao's pick, 2026-12-21)
-Yao saw three designs for the alert messages and picked a detailed card ("Number two."). When an alert is sent does not change; only how it looks. This replaces the plain four-line text of ACH-26's done-check 5. The tests in `orchestrator/test/alerts.test.mjs` that check that text change to check the card.
+### Part 2: the alerts look like a card (the owner's pick, 2026-12-21)
+The owner saw three designs for the alert messages and picked a detailed card ("Number two."). When an alert is sent does not change; only how it looks. This replaces the plain four-line text of ACH-26's done-check 5. The tests in `orchestrator/test/alerts.test.mjs` that check that text change to check the card.
 4. Every alert is posted as one Discord embed and no other text: `content` is empty, `embeds` holds one object, and `username`, `allowed_mentions: { parse: [] }` stay as today (`flags: 4` goes, because it would hide the embed). The embed has, in this order on screen:
    a. a colour bar: red `15026253` (#E5484D) for Blocked and Down, green `3187820` (#30A46C) for Merged and Back up;
    b. a title: the state, a colon and a short plain name, such as `Blocked: Phone layout`, `Merged: Sign-in fix`, `Down: Learn Japanese (public)`, `Back up: Learn Japanese (public)`. No icon, no ticket id, no bold;
@@ -42,7 +42,7 @@ Yao saw three designs for the alert messages and picked a detailed card ("Number
 - Run for real on 2026-12-21 against a stand-in webhook: the Learn-Japanese-Anki Merged message linked `…:8443/#Learn-Japanese-Anki`; mission control's project tabs match on the folder name and fall back to All when nothing matches.
 - The Mac mini's clock zone is WET, which is UTC only in winter.
 - An alert-file Down today reads `🔴 **Down · dryrun-test** …` then `dryrun-test · since …`: the key appears twice.
-- Discord draws an embed's description above its fields, so the sentence and the link go in full-width fields after the inline ones to keep the order Yao picked. Mission control has no link to one ticket yet (the page is being rebuilt by other tickets), so `Open ticket` opens the project.
+- Discord draws an embed's description above its fields, so the sentence and the link go in full-width fields after the inline ones to keep the order the owner picked. Mission control has no link to one ticket yet (the page is being rebuilt by other tickets), so `Open ticket` opens the project.
 - Whether a phone's push notification shows an embed-only message's title has not been checked; leave `content` empty as asked, and say in the report that it was not checked.
 - Do not edit `tickets/TEMPLATE.md` or `template/tickets/TEMPLATE.md`: ACH-32 changes them at the same time. Do not start mission control while you build this, and do not touch `mission-control/public/index.html`.
 

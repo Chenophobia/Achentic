@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { READ_ONLY_TOOLS, ask } from "./agents.mjs";
 import { knownLenses, learn, lessonsFor, rubricFor, slug } from "./lenses.mjs";
 import { LIMIT } from "./limits.mjs";
 import { notify } from "./notify.mjs";
 import { git } from "./proc.mjs";
+import { writeShared } from "./shareable.mjs";
 import { ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
 const WINNER_LINE = /^WINNER: (.+?)\s*$/gm;
@@ -126,11 +127,6 @@ function round(config, state, job, name, entries, promptFor) {
   );
 }
 
-function save(config, dir, name, text) {
-  mkdirSync(join(config.repo, dir), { recursive: true });
-  writeFileSync(join(config.repo, dir, name), `${text.trimEnd()}\n`);
-}
-
 const answered = (entry) => entry.result.ok && entry.result.text.trim() !== "";
 const names = (entries) => entries.map((entry) => entry.lens.name).join(", ");
 const VOID = { kind: "block", message: "An arena agent changed the repository; the arena is void" };
@@ -213,7 +209,7 @@ export async function arena(config, state, job) {
     await say("skipped", `Only ${proposals.length} of ${started.length} researchers returned a proposal; building without the arena`);
     return { kind: "ok" };
   }
-  for (const entry of proposals) save(config, dir, `${entry.lens.key}.md`, entry.proposal);
+  for (const entry of proposals) writeShared(config, `${dir}/${entry.lens.key}.md`, entry.proposal);
 
   let entries = proposals;
   if (config.arenaCritique !== false) {
@@ -223,15 +219,15 @@ export async function arena(config, state, job) {
     if (critiqueLimit) return pauseFor(`researcher (${critiqueLimit.lens.name})`, critiqueLimit.result);
     if (!untouched(config, head, dir)) return VOID;
     entries = critiqued.map(({ result, ...entry }) => (answered({ result }) ? { ...entry, critique: result.text } : entry));
-    for (const entry of entries) if (entry.critique) save(config, dir, `${entry.lens.key}-critique.md`, entry.critique);
+    for (const entry of entries) if (entry.critique) writeShared(config, `${dir}/${entry.lens.key}-critique.md`, entry.critique);
   }
 
   await say("judging", names(entries));
   const decision = await judged(config, state, job, dir, entries);
   if (decision?.paused) return pauseFor("judge", decision.paused);
   if (!untouched(config, head, dir)) return VOID;
-  if (decision) save(config, dir, "decision.md", decision.text);
-  if (decision?.adr) save(config, ADRS, `${job.id}.md`, adrText(job, decision, entries));
+  if (decision) writeShared(config, `${dir}/decision.md`, decision.text);
+  if (decision?.adr) writeShared(config, `${ADRS}/${job.id}.md`, adrText(job, decision, entries));
   if (decision?.lesson && learn(config, decision.lesson, `${job.id}, ${new Date().toISOString().slice(0, 10)}`)) await say("lesson kept", decision.lesson);
   git(config.repo, "add", dir, ...(decision?.adr ? [`${ADRS}/${job.id}.md`] : []));
   git(config.repo, "commit", "-q", "-m", `${job.id}: record the arena (${decision ? `winner: ${decision.winner}` : "no decision"})`);

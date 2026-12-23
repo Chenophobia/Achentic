@@ -1,9 +1,10 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJudged, workDir } from "../../sensors/lib/tickets.mjs";
 import { checkLine } from "./check.mjs";
 import { notify } from "./notify.mjs";
 import { git, run, tail } from "./proc.mjs";
+import { appendNote, writeShared } from "./shareable.mjs";
 import { closeMerging, shipTicket } from "./ship.mjs";
 
 export const ACTIONS = ["merge", "retry", "reject"];
@@ -64,12 +65,6 @@ function stamp(at) {
   return String(at ?? new Date().toISOString()).slice(0, 16).replace("T", " ");
 }
 
-function commitNote(config, path, heading, note, message) {
-  appendFileSync(join(config.repo, path), `\n## ${heading}\n${note}\n`);
-  git(config.repo, "add", path);
-  git(config.repo, "commit", "-q", "-m", message);
-}
-
 function stop(state, id, entry, reason) {
   state.setTicket(id, { ...entry, status: "blocked", reason });
   return { ok: false, text: reason };
@@ -115,14 +110,13 @@ export async function merge(config, state, id, decision = {}) {
   }
   if (!isJudged(repo, id)) {
     const path = `${workDir(id)}/4-test/verdict.md`;
-    mkdirSync(join(repo, workDir(id), "4-test"), { recursive: true });
     const why = decision.note ? `\nReason given:\n\n${decision.note}\n` : "";
     const last = entry.reason ? `\nWhy it had stopped:\n\n${entry.reason}\n` : "";
-    writeFileSync(join(repo, path), `# Merged without a passing verdict\n\nMerged by ${who} at ${stamp(decision.at)}.\n${why}${last}\nVERDICT: OVERRIDE\n`);
+    writeShared(config, path, `# Merged without a passing verdict\n\nMerged by ${who} at ${stamp(decision.at)}.\n${why}${last}\nVERDICT: OVERRIDE`);
     git(repo, "add", path);
     git(repo, "commit", "-q", "-m", `${id}: record the decision to merge without a passing verdict`);
   } else if (decision.note) {
-    commitNote(config, `${workDir(id)}/4-test/verdict.md`, `Merged by ${who} (${stamp(decision.at)})`, decision.note, `${id}: record the review note`);
+    appendNote(config, `${workDir(id)}/4-test/verdict.md`, `Merged by ${who} (${stamp(decision.at)})`, decision.note, `${id}: record the review note`);
   }
   state.setTicket(id, { ...entry, status: "merged", mergedBy: who });
   return { ok: true, text: `merged into ${config.base}, gates green` };
@@ -135,7 +129,7 @@ export function shipOrMerge(config, state, id, decision = {}) {
 function retry(config, state, id, decision) {
   const ticket = `tickets/ready/${id}.md`;
   if (decision.note && existsSync(join(config.repo, ticket))) {
-    commitNote(config, ticket, `Notes from your review (${stamp(decision.at)})`, decision.note, `${id}: notes from review, sent back`);
+    appendNote(config, ticket, `Notes from your review (${stamp(decision.at)})`, decision.note, `${id}: notes from review, sent back`);
   }
   const stale = sendBack(config, state, id);
   return { ok: true, text: `back in the queue${stale ? `, old attempt kept as ${stale}` : ""}` };
@@ -150,7 +144,7 @@ async function reject(config, state, id, decision) {
   if (existsSync(join(repo, from))) {
     mkdirSync(join(repo, "tickets/rejected"), { recursive: true });
     git(repo, "mv", from, to);
-    commitNote(config, to, `Rejected (${stamp(decision.at)})`, decision.note || "Rejected in mission control.", `${id}: rejected in mission control`);
+    appendNote(config, to, `Rejected (${stamp(decision.at)})`, decision.note || "Rejected in mission control.", `${id}: rejected in mission control`);
   }
   const stale = setAside(config, id, entry.branch);
   state.setTicket(id, { ...entry, status: "rejected", branch: stale ?? entry.branch, reason: decision.note || "Rejected in mission control" });

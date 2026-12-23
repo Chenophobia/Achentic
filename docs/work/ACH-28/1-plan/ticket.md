@@ -6,7 +6,7 @@ In one sentence: A ticket now opens in a large pop-up with one Preview button on
 Version: major
 
 ## Goal
-Yao on 2026-12-21, about opening a ticket in mission control and acting on it: the Preview button cannot be clicked on a finished ticket; Merge, Send back and Reject are never used because everything merges by itself, so they go; an item in Needs you opens the wrong ticket; and a ticket should open in a large pop-up in the middle of the screen instead of the drawer on the right, with room to see clearly what is being done. All of it is one ticket because it is one result: opening a ticket and acting on it works the way Yao wants. The faults under Known were reproduced on the live page that day.
+The owner on 2026-12-21, about opening a ticket in mission control and acting on it: the Preview button cannot be clicked on a finished ticket; Merge, Send back and Reject are never used because everything merges by itself, so they go; an item in Needs you opens the wrong ticket; and a ticket should open in a large pop-up in the middle of the screen instead of the drawer on the right, with room to see clearly what is being done. All of it is one ticket because it is one result: opening a ticket and acting on it works the way the owner wants. The faults under Known were reproduced on the live page that day.
 
 ## The design, decided
 - The pop-up. A click or a tap on a ticket anywhere (a card on the wall, a bar in Done, a row in All tickets, an item in Needs you, a ticket named in Overview) opens it in a pop-up in the middle of the screen, over the dimmed wall. The drawer on the right is gone, and with it everything that made room for it: the wall keeps its full width whatever is open.
@@ -56,7 +56,7 @@ Yao on 2026-12-21, about opening a ticket in mission control and acting on it: t
 - The ticket text is a `pre` 318px high with 3,683px of text inside the scrolling ticket.
 - ACH-27 gave the phone its ticket screen with a pinned row for four actions.
 - The check has twenty minutes in all.
-- Why this is one ticket and not four: Yao asked for it, and the four parts are one result, opening a ticket and acting on it.
+- Why this is one ticket and not four: the owner asked for it, and the four parts are one result, opening a ticket and acting on it.
 
 ## Constraints
 - Do not edit gate or CI configuration.

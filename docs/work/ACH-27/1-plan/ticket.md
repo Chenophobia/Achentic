@@ -5,7 +5,7 @@ In one sentence: Mission control now fits an iPhone: the wall is one column and 
 Version: minor
 
 ## Goal
-Yao opens mission control on an iPhone over Tailscale. Asked on 2026-12-21: "make sure everything is working, all is responsive, and looks good." An audit of the live page at 390x844 and 844x390 found the faults listed under Known. This ticket gives the page a real phone layout, upright and sideways. Two tickets follow it: one for what a finger needs (back gesture, reasons, long blocks), one for tablets. Leave what they cover alone, and change nothing above the phone sizes except where a done-check says "at every size".
+The owner opens mission control on an iPhone over Tailscale. Asked on 2026-12-21: "make sure everything is working, all is responsive, and looks good." An audit of the live page at 390x844 and 844x390 found the faults listed under Known. This ticket gives the page a real phone layout, upright and sideways. Two tickets follow it: one for what a finger needs (back gesture, reasons, long blocks), one for tablets. Leave what they cover alone, and change nothing above the phone sizes except where a done-check says "at every size".
 
 ## The design, decided
 The look stays: the same dark ground, the gold, the typeface, the mine. What changes on a phone is the shape.

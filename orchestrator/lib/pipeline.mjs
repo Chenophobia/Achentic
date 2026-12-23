@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { NO_COMMIT_MESSAGE, build, judge } from "./agents.mjs";
 import { arena } from "./arena.mjs";
@@ -9,6 +9,7 @@ import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
 import { finding, git, pidsSnapshot, portEnv, reapByCwd, run, tail } from "./proc.mjs";
+import { writeShared } from "./shareable.mjs";
 import { merging, pollDelay, syncMerging } from "./ship.mjs";
 import { addTo, arenaOf, commitTicket, dependsOn, forecastIds, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -318,16 +319,14 @@ async function work(config, state, job, earlier = {}) {
 
 function close(config, state, job, result) {
   const { repo } = config;
-  const test = join(repo, workDir(job.id), "4-test");
-  mkdirSync(join(repo, workDir(job.id), "1-plan"), { recursive: true });
-  mkdirSync(test, { recursive: true });
-  copyFileSync(join(repo, job.ticket), join(repo, workDir(job.id), "1-plan/ticket.md"));
+  const dir = workDir(job.id);
+  writeShared(config, `${dir}/1-plan/ticket.md`, readFileSync(join(repo, job.ticket), "utf8"));
   for (const name of ["gates", "check", "docs"]) {
     const saved = join(state.dir, "logs", `${job.id}-${name}.txt`);
-    if (existsSync(saved)) copyFileSync(saved, join(test, `${name}.txt`));
+    if (existsSync(saved)) writeShared(config, `${dir}/4-test/${name}.txt`, readFileSync(saved, "utf8"));
   }
-  writeFileSync(join(test, "verdict.md"), `${result.text.trimEnd()}\n`);
-  git(repo, "add", workDir(job.id));
+  writeShared(config, `${dir}/4-test/verdict.md`, result.text);
+  git(repo, "add", dir);
   git(repo, "commit", "-m", `${job.id}: record plan, test output and verdict ${result.verdict}`);
 }
 

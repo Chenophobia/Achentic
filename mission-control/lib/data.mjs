@@ -352,7 +352,10 @@ export async function ticket(app, claudeHome, id) {
     publish: publishBranch(orchestratorConfig),
     prMerge: orchestratorConfig.merge === "pr",
     needsDecision: summary.status === "review" || summary.status === "blocked",
-    preview: summary.status === "review" || summary.status === "blocked" || merged !== undefined ? withPath(await previewFor(app, id), previewPath(text)) : undefined,
+    preview:
+      summary.status === "review" || summary.status === "blocked" || merged !== undefined
+        ? withPath(await previewFor(app, id, merged ? merged.commit : summary.branch), previewPath(text))
+        : undefined,
     timeline: mentions(lines, id).map((line) => ({ at: line.at, text: line.text.replace(/^.*?: /, "") })),
     skills: skillsByPhase(usedSkills(runs)),
     phases: {

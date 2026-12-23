@@ -29,17 +29,30 @@ function harness({ now = () => 0 } = {}) {
 
 const flush = async () => { await new Promise((resolve) => setTimeout(resolve, 0)); await new Promise((resolve) => setTimeout(resolve, 0)); };
 
-test("a preview already answering for this ticket goes straight to its address, no second start", async () => {
+test("a preview already answering for this ticket at the right commit goes straight to its address, no second start", async () => {
   const h = harness();
   let posts = 0;
   h.sandbox.fetch = async (path, opts) => {
     if (opts?.method === "POST") posts += 1;
-    return respond(200, { preview: { configured: true, showing: "NOT-1", answering: true, url: "https://preview.example" } });
+    return respond(200, { preview: { configured: true, showing: "NOT-1", current: true, answering: true, url: "https://preview.example" } });
   };
   h.sandbox.previewWait("notes/NOT-1");
   await flush();
   assert.equal(h.replacedTo(), "https://preview.example");
-  assert.equal(posts, 0, "an already-answering preview is never started again");
+  assert.equal(posts, 0, "an already-answering preview at the right commit is never started again");
+});
+
+test("a preview already answering for this ticket at a stale commit is started again, not shown as is", async () => {
+  const h = harness();
+  let posts = 0;
+  h.sandbox.fetch = async (path, opts) => {
+    if (opts?.method === "POST") posts += 1;
+    return respond(200, { preview: { configured: true, showing: "NOT-1", current: false, commit: "old123", answering: true, url: "https://preview.example" } });
+  };
+  h.sandbox.previewWait("notes/NOT-1");
+  await flush();
+  assert.equal(h.replacedTo(), undefined, "a stale commit is never shown as if it were current");
+  assert.equal(posts, 1, "a preview at the wrong commit is started again, once");
 });
 
 test("a ticket with no preview says so and never ends on a blank page", async () => {
@@ -65,7 +78,7 @@ test("starting that fails says so, with no blank page", async () => {
 test("starting that takes longer than ten minutes says so and keeps the log tail, never blank", async () => {
   let clock = 0;
   const h = harness({ now: () => clock });
-  h.sandbox.fetch = async () => respond(200, { preview: { configured: true, showing: "NOT-1", answering: false, commit: "abc123", log: "building...\nstill going" } });
+  h.sandbox.fetch = async () => respond(200, { preview: { configured: true, showing: "NOT-1", current: true, answering: false, commit: "abc123", log: "building...\nstill going" } });
   h.sandbox.previewWait("notes/NOT-1");
   await flush();
   assert.match(h.box.innerHTML, /Building can take a few minutes/, "starts out waiting, not blank");
@@ -78,7 +91,7 @@ test("starting that takes longer than ten minutes says so and keeps the log tail
 
 test("starting another ticket's preview replaces this one, and the waiting tab says which ticket replaced it", async () => {
   const h = harness();
-  h.sandbox.fetch = async () => respond(200, { preview: { configured: true, showing: "NOT-1", answering: false, log: "building" } });
+  h.sandbox.fetch = async () => respond(200, { preview: { configured: true, showing: "NOT-1", current: true, answering: false, log: "building" } });
   h.sandbox.previewWait("notes/NOT-1");
   await flush();
   assert.match(h.box.innerHTML, /Building can take a few minutes/);

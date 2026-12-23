@@ -157,16 +157,29 @@ async function runOne(slug, name, width, height, touch) {
           `${body}\n\n## Constraints\n- Do not edit gate or CI configuration.\n- Commit locally on the branch \`agent/${realId}\`. Do not push.\n`,
         );
       },
-      setupPreview: async () => {
+      mergeTicket: async (id) => {
+        const cwd = join(root, "work/learn-japanese");
+        const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+        const reportDir = join(cwd, "docs/work", id, "4-test");
+        git("switch", "-q", `agent/${id}`);
+        await mkdir(reportDir, { recursive: true });
+        await writeFile(join(reportDir, "verdict.md"), "VERDICT: PASS\n");
+        git("add", "-A");
+        git("commit", "-q", "-m", `${id} verdict`);
+        git("switch", "-q", "main");
+        git("merge", "-q", "--no-ff", "-m", `Merge agent/${id}`, `agent/${id}`);
+        return git("rev-parse", "--short", "HEAD");
+      },
+      setupPreview: async ({ local = false } = {}) => {
         const previewPort = await findFreePort();
         const serveScript = join(root, "preview-serve.mjs");
         await writeFile(
           serveScript,
-          `import { createServer } from "node:http";\ncreateServer((_, res) => res.end(\`\${process.env.PREVIEW_TICKET} ok\`)).listen(Number(process.env.PORT), process.env.HOST);\n`,
+          `import { execFileSync } from "node:child_process";\nimport { createServer } from "node:http";\nconst commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();\ncreateServer((_, res) => res.end(\`\${process.env.PREVIEW_TICKET} \${commit} ok\`)).listen(Number(process.env.PORT), process.env.HOST);\n`,
         );
         await writeFile(
           join(home, "learn-japanese", "preview.json"),
-          JSON.stringify({ command: `node ${serveScript}`, port: previewPort, url: "https://preview.example" }),
+          JSON.stringify({ command: `node ${serveScript}`, port: previewPort, url: local ? undefined : "https://preview.example" }),
         );
         return { port: previewPort };
       },

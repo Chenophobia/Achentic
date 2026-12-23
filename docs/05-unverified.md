@@ -508,7 +508,7 @@ Replaces the crew above: the `crewNote` in the builder's prompt is gone and `Cre
 
 Not proven: no real Claude run was made, so nothing here shows that researchers stay inside their lens, that a resumed session works for the critique when several sessions share one checkout, that `WebSearch` and `WebFetch` are usable in a headless run with these flags or under the sandbox, that the judge writes a usable `## ADR` section with `Tags:` and `Related:` lines, that the routing call routes sensibly, or that "subtract first" changes what a builder does. Cost and time are estimates. The read-only rule rests on the tool list and on the check that the checkout is unchanged after each round; a researcher that wrote outside the repository would not be caught without the sandbox. The mission control page was not opened in a browser with an arena ticket; only the data behind it is tested. Not on the Mac mini.
 
-Later options Yao liked, not built: feed the cause of a failed build back to the researchers and into the lessons; a per-ticket cost ceiling that warns before it is passed; a plain-language summary at the end of each ticket.
+Later options the owner liked, not built: feed the cause of a failed build back to the researchers and into the lessons; a per-ticket cost ceiling that warns before it is passed; a plain-language summary at the end of each ticket.
 
 ## Gates tightened with pstack's TypeScript rules — 2026-12-18
 
@@ -958,6 +958,35 @@ every flow passed, with screenshots read. Still not demonstrated in this sandbox
 only: the "waiting for your decision, automatic merging is off" line (unchanged from the first
 entry above — no flow or fixture reaches that exact state, and no CLI command creates a merge or
 reject decision once mission control's own buttons are gone).
+
+## ACH-44: the ticket pop-up finished (2026-12-23)
+
+Run: `sh scripts/gates.sh` (456 tests, green) and, through check-request, `node tools/verify/drive.mjs all`
+(50 of 50 flows, 6 minutes 9 seconds). The new assertions were first run on the old page and failed for the
+button, the checklist, the stale preview and the phone layout.
+
+Not proved: anything on a real phone, with a finger or with a real safe-area inset; a real project's preview
+command being stopped and started again on its own port (the flow's preview is a few lines of Node that die
+at once); and a branch that moves while its preview is still building, where the waiting tab would keep
+waiting until its ten minutes are up.
+
+## The public repository names no machine and no account of the owner's (ACH-45, 2026-12-23)
+
+What changed: the real host name, the account's home folder, the live address and the owner's name are
+gone from the tracked files. `private-names.test.mjs` fails on the next host name or home folder, naming
+the file and the line only. `orchestrator/lib/shareable.mjs` cuts the paths in what the orchestrator saves
+under `docs/work/` and `docs/adr/`, in the notes it adds, and in what it sends to GitHub.
+
+What was run: `sh scripts/gates.sh`, green. `private-names.test.mjs` on the repository before the change
+named the four files that held the host name, and passes after it. `shareable.test.mjs` drives a whole
+ticket with `fake-claude.mjs`, with a gate and a check that print an absolute path of the checkout and one
+in the home folder, and sends a pull request text through a stand-in for `gh`; both tests failed before
+the change and pass after it.
+
+Not proved: the real orchestrator has not run with this yet, and no real pull request was made with it. The
+test does not look for the owner's name or the live address, because it would have to hold them; the ticket
+templates ask for it instead. What a builder writes into its own notes, and a ticket's text from mission
+control, is not cut. The git history still holds the old text; nothing was rewritten.
 
 ## ACH-29: touch and iPad (2026-12-23)
 
