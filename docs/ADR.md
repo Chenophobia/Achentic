@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-54: Mission control carries the Achentic logo and name
 
-Merged: 2026-12-23 · Short name: Logo on mission control · Version: minor
+Merged: 2026-12-23 · Short name: Logo on mission control · Version: minor · Pull request: #77
 
 Mission control shows your Check logo with the name Achentic at the top, and the same mark is its icon in the browser tab and on a phone's home screen.
 
