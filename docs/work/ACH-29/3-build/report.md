@@ -1,39 +1,38 @@
 # ACH-29 report
-## Changed, removed, and why
+## Changed
 - 601-1250px is the six-chamber wall filling the screen; the 900x620 shaft rule is deleted.
-- Role names are left out in the top bar at 1400px and below (above, cells are as wide as their
-  name); at 1150px and below the census has its own row; a tap on a mark names the role.
-- No mid-word breaks; a merging card's tag drops under its number instead of cutting it off.
-- Touch: 44px controls, pressed state, no grey flash, no double-tap zoom, tap for every `title`.
-- Legend fits between tabs and bottom bar. New `tablet` flow; `phone` asserts 13(b) and 13(c).
-- After the first verdict: phone kept its role names; money strip, file lines and card Preview
-  44px by touch.
-- After the second: money strip and file lines got the pressed state and no-zoom rule; a touch
-  tablet's merging card wraps its line so the pull request link stays visible; three copies of
-  `soft` and of the failure cap are now `softly` and `failAll`; `master` is merged in.
-## Beyond the ticket's letter (please judge)
-- 1251-1400px also loses role names (they did not fit: "Docume..."); wide cells are now unequal.
-- With a ticket open the arrival notice is not shown at all (it was hidden behind the pop-up).
-## Known faults
-All fixed (820px shaft, broken names, cut roles, sideways legend and notice); the two older stay green.
-## `title` attributes
-Removed: close button (has `aria-label`), bug-ticket button (status is its text). Open on a tap:
-top-bar activity line, agent row, Done total (two forms), Done project name and figure, uptime
-dots (two strips), session and helper last action, day bars, money "in total", phase bar (two),
-"Paused" on a tab (also selects the tab). A card's last action is in the opened ticket.
+- Top-bar role names are left out at 1400px and below (beyond the ticket from 1251: they did not
+  fit), with the census on its own row at 1150px and below. A tap on a mark names the role.
+- No mid-word breaks. Legend fits held sideways. No arrival notice while a ticket is open.
+- Touch: 44px size, pressed state, no double-tap zoom, tap for each `title`. This round added the
+  error tracker's link, the login field and the Deploy section's pull request link.
+- `tablet` and `phone` now draw every state below; README says what a tap does. Removed: the
+  820px rule, phone-only touch sizes, two `title`s, copied `soft` and failure-cap blocks.
+## Where each control is measured (6 phone and 8 tablet sizes, incl. 1440x900 touch)
+| Control: where drawn | State |
+|---|---|
+| Needs you, Overview, All tickets: top bar (tablet) or bottom bar (phone) | wall |
+| Legend `?`, role cells, project tabs, money strip (tablet only) | wall |
+| Ticket card, Done bar, "+N earlier", card Preview, card pull request link | wall |
+| Project name, GlitchTip link, bug's ticket, "Show fewer", running ticket | overview |
+| Item card, "Open monitoring", More/Less, GlitchTip link, Try again, Open, Preview | needs-you |
+| Close, Preview, file line (opened), "Show log", "Show all" | ticket-finished |
+| Try again, note field | ticket-blocked |
+| Pull request link: verdict box and Deploy section | ticket-in-pull-request |
+| "Jump to newest" | ticket-live |
+| Ticket row, pull request link | books |
+| Reload (bar switched on by the flow) | update-bar |
+| Access word field, Sign in (box switched on by the flow) | login |
+The notice and the legend panel hold no control; the preview waiting page writes none.
 ## Proof
-- `sh scripts/gates.sh`: ok, 461 tests. `drive.mjs all`: 51 flows passed, ~7 min.
-- Every control the check lists is now asked for 44 visible px, no zoom and a pressed rule. On
-  the unfixed page it failed: strip and file lines (both rules), link showing 23-38px.
-## Gate and check failures, and fixes
-- First try: clipped marks and a name on its count passed the flow; rotation 39 for 40; 30x30
-  close button on phones. All fixed.
-- Second try: a unit test failed on moved "#" markup; markup restored.
-- Third try: `parallel.test.mjs` failed once on ordering (this branch does not touch the
-  orchestrator); it passed alone and on two later runs of the gates.
-- The `tablet` flow ignores the 12px, 15px and 16px text-size findings: that is the phone's
-  reading bar, which this ticket does not ask of tablets.
+- `sh scripts/gates.sh`: ok, 461 tests. `drive.mjs all`: 51 flows passed, about 7 minutes.
+- One gates run had 1 failing test, name lost; five other runs were green. No unit test changed.
+- Unfixed page: error link 89x15, Deploy link 22x18, login field 40px. Each state also fails if
+  a control it names is not there to measure.
+## Found, not fixed (also on `master`; outside this round)
+- In Needs you, tapping "More" on an error closes the panel; opening it again shows the link.
 ## Not verified
-- No real iPad or iPhone, no Safari. The pressed state is checked as a CSS rule, not by a finger.
-- Tap-to-explain figures, dots and bars are not 44px; they are text and marks, not buttons.
-- At 744 wide the merging card's line wraps to three lines and its tag to two.
+- No real iPad, iPhone or Safari; no real finger. Pressed state is checked as a CSS rule.
+- "Hide log" and "Show less" (the same buttons, other label) are not measured.
+- Tap-to-explain figures, dots and bars are not 44px: they are text and marks, not buttons.
+- At 744 wide the merging card's line wraps to three lines.

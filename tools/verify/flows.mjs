@@ -1304,7 +1304,7 @@ async function everyControl({ cdp, mutateHome, setRun, appendLiveStep, screensho
     await state(
       "wall",
       [
-        "button.tl.card, .tl.card[role='button']",
+        ".tl.card",
         ".tl.bar",
         ".tl a[data-preview]",
         ".tl .tm a",

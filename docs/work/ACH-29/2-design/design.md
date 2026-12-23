@@ -18,6 +18,9 @@ rule, several facts were hover-only, and the ticket pop-up is modal, so anything
 - Notice with a ticket open: move it into the pop-up, or do not show it. Chose not to show it: it
   was already hidden behind the pop-up, and the Needs you count still updates.
 
+- Proof of touch size: assert per control, or draw every state and let one selector walk measure
+  all it sees, each state naming what it must find. Chose the second (`everyControl`).
+
 ## Files
 `mission-control/public/index.html`, its test, `tools/verify/flows.mjs` (`tablet` flow, step 13
 checks in `phone`), `tools/verify/lib/layout.mjs`.

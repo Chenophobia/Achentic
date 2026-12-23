@@ -997,4 +997,5 @@ all` via check-request (51 flows passed, about 7 minutes). The `phone` flow agai
 Not proved: **nobody has checked this on a real iPad or iPhone.** Sizes and touch are headless
 Chrome emulation. Safari's pressed state, tap flash, double-tap zoom and focus zoom are reasoned
 from computed styles only; the flow asks for a pressed-state CSS rule and `touch-action`, it does
-not press anything.
+not press anything. The update bar and the login box are switched on by the flow, not reached
+through a real update or a refused request. "Hide log" and "Show less" are not measured.
