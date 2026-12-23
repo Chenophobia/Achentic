@@ -204,7 +204,7 @@ test("the log endpoint shapes a ticket's steps, 404s an unknown ticket, and hono
   assert.deepEqual(since, steps);
 
   const run = await get("/api/apps/notes/tickets/001-count/log?run=builder:1");
-  assert.ok(run.some((step) => step.who === "builder" && /index\.html/.test(step.text)));
+  assert.ok(run.some((step) => step.who === "builder" && step.text === "Bash npm run gates"));
   assert.ok(run.some((step) => step.who === "Explore the page" && /Grep/.test(step.text)));
   assert.ok(run.some((step) => step.who === "orchestrator"));
 });

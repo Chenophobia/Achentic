@@ -35,7 +35,7 @@ async function killedRun(config, ownsSleeper) {
 }
 
 test("a folder's name leaves the Claude program room for its own folder inside it", async () => {
-  const name = await inScratch({ home: "/home/of/a/project", tryRoot: tempDir("tries-") }, (dir) => basename(dir));
+  const name = await inScratch({ home: "a-project", tryRoot: tempDir("tries-") }, (dir) => basename(dir));
   assert.ok(Buffer.byteLength(join("/tmp", name, "claude-4294967295")) <= 44, name);
 });
 
@@ -51,12 +51,12 @@ test("a check killed by the time limit leaves nothing in the temporary folder", 
 
 test("a new run removes the folders of killed runs, not one a live process uses nor another home's", async () => {
   const tryRoot = tempDir("tries-");
-  const config = { home: "/home/one", tryRoot };
+  const config = { home: "one", tryRoot };
   const [stale, nameless, used, foreign] = await Promise.all([
     killedRun(config, false),
     killedRun(config, false),
     killedRun(config, true),
-    killedRun({ home: "/home/two", tryRoot }, false),
+    killedRun({ home: "two", tryRoot }, false),
   ]);
   rmSync(join(nameless, "owners"));
   const said = [];

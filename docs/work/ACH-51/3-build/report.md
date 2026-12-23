@@ -21,6 +21,8 @@
 ## Gate failures
 - 19 tests failed after the codemod: it put an import inside a child script's template string. Moved to the top.
 
+- The orchestrator's gate run then failed on 2 tests, both mine. New made-up `/home/...` paths broke the private-names test, which reads tracked files only, so a run before the commit missed them. The helper's extra folder level pushed a fixture path past the 90 characters the ticket log keeps (macOS temp folder only). Fixed in the two tests; gates rerun after the commit, with a short and a long temp path.
+
 ## Not verified
 - A real sandboxed Claude run with `CLAUDE_CODE_TMPDIR` and inline `--settings`. Read from the 2.1.212 binary and its help only. Check the first ticket built after this merges.
 - A real Discord post of the disk alert; it uses the existing alert-file road, which posts "Down: Disk space" and later "Back up".
