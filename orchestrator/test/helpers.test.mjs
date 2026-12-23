@@ -154,6 +154,7 @@ test("a run that does not end in an answer is saved as failed with one plain rea
     [{ status: "terminated", stop: "" }, /ended in an error/, 0.07],
     [{ answer: "" }, /without writing an answer/, 0.07],
     [{ fail: "create" }, /could not be started: ant said "it went wrong"/, 0],
+    [{ die: "create" }, /could not be started: ant was stopped before it answered/, 1],
     [{ fail: "apply" }, /could not be brought up to date/, 0],
     [{ fail: "retrieve" }, /answer could not be read/, 1],
   ];

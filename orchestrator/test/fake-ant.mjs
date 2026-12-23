@@ -15,7 +15,8 @@ if (plan.fail === step || (step === "apply" && args.includes(plan.refuses))) {
   console.error(plan.stderr ?? "it went wrong");
   process.exit(1);
 }
-if (plan.hang === step) await new Promise((resolve) => setTimeout(resolve, 600_000));
+if (plan.die === step) process.kill(process.pid, "SIGKILL");
+if (plan.hang === step)await new Promise((resolve) => setTimeout(resolve, 600_000));
 if (step === "apply") {
   const lock = existsSync("lock.json") ? JSON.parse(readFileSync("lock.json", "utf8")) : { resources: {} };
   for (const file of args.filter((arg) => /\.(md|yaml)$/.test(arg))) lock.resources[file] = { id: `id-of-${file}` };

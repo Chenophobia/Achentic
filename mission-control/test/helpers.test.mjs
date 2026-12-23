@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { after, before, test } from "node:test";
+import { tickets } from "../lib/data.mjs";
+import { finished } from "../lib/recent.mjs";
 import { createMissionControl } from "../server.mjs";
 import { KEY, addApp, git, helperWorld, put, until } from "../../orchestrator/test/helpers-harness.mjs";
 
@@ -144,6 +146,19 @@ test("a ticket merged with only its decision log entry left is finished at the t
     { project: "shop", id: "S-10", title: "Shop ten", sentence: "You can buy ten.", at: "2026-12-19T09:00:00.000Z", version: "2.1.0", url: `${ORIGIN}/pull/110` },
     { project: "notes", id: "N-1", title: "Bigger buttons", sentence: "The buttons are bigger.", at: "2026-12-18T09:30:00.000Z", version: "1.4.0", url: "https://github.com/someone/notes/pull/7" },
   ]);
+});
+
+test("the wall and the finished list give a merged ticket the same pull request address", () => {
+  const own = helperWorld();
+  const log = (...entries) => `# Decision log\n\n${entries.map(([id, pr]) => `## ${id}: ${id}\n\nMerged: 2026-12-22${pr ? ` · Pull request: #${pr}` : ""}\n\nDone.\n`).join("\n")}`;
+  const apps = [
+    addApp(own, "hub", { origin: "git@github.com:someone/hub.git", files: { "docs/ADR.md": log(["H-1", 7], ["H-2"]) }, state: { "H-2": { status: "merged", pr: { number: 7 } } } }),
+    addApp(own, "lab", { origin: "https://gitlab.example/someone/lab.git", files: { "docs/ADR.md": log(["L-1", 7]) } }),
+  ];
+  const address = `https://github.com/someone/hub/pull/7`;
+  const wall = apps.flatMap((app) => tickets({ ...app, name: basename(app.dir) }).map((item) => [item.id, item.pr?.url]));
+  const recent = finished(own.home).map((item) => [item.id, item.url]);
+  for (const found of [wall, recent]) assert.deepEqual(Object.fromEntries(found), { "H-1": address, "H-2": address, "L-1": undefined });
 });
 
 test("another process mission control starts does not have the key", async () => {
