@@ -67,7 +67,7 @@ async function pullFor(config, number) {
   return { number: info.number, head: { sha: info.headRefOid, ref: info.headRefName }, base: { repo: { html_url: htmlUrl } } };
 }
 
-export async function postOwnPulls(config, state) {
+async function postOwnPulls(config, state) {
   const ids = merging(state);
   if (ids.length === 0) return "no ticket is merging";
   const said = [];
@@ -84,7 +84,7 @@ export async function postOwnPulls(config, state) {
   return said.join("; ");
 }
 
-export async function postChecklists(config, state) {
+async function postChecklists(config, state) {
   if (config.merge === "pr") return postOwnPulls(config, state);
   const [pull] = JSON.parse(await gh(config, `repos/{owner}/{repo}/pulls?state=open&head={owner}:${config.publish ?? config.base}`));
   if (pull === undefined) return `no open pull request for ${config.base}`;

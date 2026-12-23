@@ -24,6 +24,10 @@
 - `node tools/verify/drive.mjs all` after the fix: 50 flows passed.
 - `.verify-evidence/popup-1440x900-models.png` and `popup-390x844-models.png`, read: names right and uncut.
 
+## Merge of master (ACH-47, guides rewritten)
+- Three docs conflicts, both sides kept; model facts went into the new setup guide and crash course.
+- Merged tree: gates 498 of 498, `drive.mjs all` 50 flows passed, both screenshots read again.
+
 ## Gate failures
 - None. Shell lines the permission check refused were rerun in plain form.
 

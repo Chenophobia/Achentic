@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0a0806">
 <title>Mission control</title>
 <style>
-:root{--bg:#0a0806;--panel:#100d0a;--panel2:#18140f;--line:rgba(217,177,95,.16);--line2:rgba(217,177,95,.4);--gold:#d9b15f;--gold2:#f0d391;--txt:#f1ebde;--mute:#a89f8c;--dim:#7d7566;--amber:#ffb020;--red:#ff5a44;--ok:#cfc5b0;--fw:min(1480px,100vw);--fl:calc((100vw - var(--fw))/2);--top:72px;--bot:34px;--cx:15px;--tabsh:0px;--barh:0px}
+:root{--bg:#0a0806;--panel:#100d0a;--panel2:#18140f;--line:rgba(217,177,95,.16);--line2:rgba(217,177,95,.4);--gold:#d9b15f;--gold2:#f0d391;--txt:#f1ebde;--mute:#a89f8c;--dim:#7d7566;--amber:#ffb020;--red:#ff5a44;--fw:min(1480px,100vw);--fl:calc((100vw - var(--fw))/2);--top:72px;--bot:34px;--cx:15px;--tabsh:0px;--barh:0px}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font:13px/1.4 "Avenir Next","Segoe UI","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -1074,7 +1074,7 @@ function runTotals(runs) {
   const ms = runs.reduce((total, run) => total + (run.wallMs ?? 0), 0), cost = runs.reduce((total, run) => total + (run.costUsd ?? 0), 0);
   return [ms ? `${Math.round(ms / 60000) || 1} min` : '', cost ? usd(cost) : ''].filter(Boolean).join(' · ');
 }
-function story(t, app) {
+function story(t) {
   const p = t.phases, over = t.status === 'merged' || t.status === 'done';
   const state = (i) => (over || i < t.phase ? 'done' : i === t.phase ? (t.status === 'blocked' ? 'bad' : t.status === 'building' || t.status === 'merging' ? 'live' : 'next') : 'todo');
   const word = { done: 'done', live: 'in progress', bad: 'stopped here', next: 'next', todo: '' };
@@ -1124,7 +1124,7 @@ function renderDetail() {
   const crew = t.crew ?? [], at = crew.filter((member) => member.state === 'working');
   setH($('#dearlier'), crew.length > at.length ? `<span class="lab">Worked on it earlier</span><div class="crewl">${crew.filter((one) => one.state !== 'working').map(memberRow).join('')}</div>` : '');
   const live = t.status === 'building' ? `<span class="lab live"><span class="dot"></span>Live</span><div id="dlive" class="loglist">${stepList([])}</div><button id="djump" class="btn sm" hidden>Jump to newest ↓</button>` : '';
-  const work = `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(memberRow).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${live}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t, d.app)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
+  const work = `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(memberRow).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${live}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
   setH($('#dwork'), work);
   renderLive();
   if (S.scrollLive && t.status === 'building') { S.scrollLive = false; requestAnimationFrame(() => document.getElementById('dlive')?.scrollIntoView({ block: 'nearest' })); }

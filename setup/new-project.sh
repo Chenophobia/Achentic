@@ -57,11 +57,10 @@ cat <<NEXT
 Created $target, gates green, first commit made.
 
 Next:
-  1. Write a ticket:   node $here/mission-control/server.mjs, open http://localhost:4400, New ticket
-                       (the project appears there after its first orchestrator run; before that,
-                       copy tickets/TEMPLATE.md to tickets/ready/<INITIALS>-1.md and commit)
+  1. Write a ticket:   copy tickets/TEMPLATE.md to tickets/ready/<INITIALS>-1.md and commit
   2. Run the loop:     ACHENTIC_SANDBOX=1 node $here/orchestrator/orchestrator.mjs run --repo $target
   3. See the result:   node $here/orchestrator/orchestrator.mjs status --repo $target
+                       or node $here/mission-control/server.mjs, open http://localhost:4400
   4. Publish:          create an empty repository on GitHub, then
                        git remote add origin <url> && git push -u origin main
   5. Once the app has a page: in Claude Code inside the project, /pstack:create-verification-skill

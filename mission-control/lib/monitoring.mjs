@@ -30,7 +30,7 @@ export function settings(app) {
   }
 }
 
-export function kumaTime(text) {
+function kumaTime(text) {
   if (!text) return undefined;
   const iso = /[zZ]$|[+-]\d\d:?\d\d$/.test(text) ? text : `${String(text).replace(" ", "T")}Z`;
   const ms = Date.parse(iso);

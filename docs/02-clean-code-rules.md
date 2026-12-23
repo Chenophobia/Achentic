@@ -69,10 +69,10 @@ Prove each new check fails on a real past mistake. Keep a table: rule → enforc
 - No hooks, no static rule files.
 - No scheduled dead-code or duplicate-helper sweep.
 
-So build these yourself as deterministic CI: **knip** (unused files/exports), **jscpd** (duplication), typecheck, lint, tests. Use a baseline so only new findings block. Never weaken a gate to get green; route any PR that touches gate config to a human.
+So the gates do it, deterministically: [07-code-standards.md](07-code-standards.md). Never weaken a gate to get green; a change to gate config is a person's.
 
 ## Pocock's matching pieces
 
-- `/improve-codebase-architecture` — surveys recent code for "deepening opportunities", applies a deletion test, writes a report, never edits. Run every few days.
+- `/improve-codebase-architecture` — surveys recent code for "deepening opportunities", applies a deletion test, writes a report, never edits. Nothing runs it by itself.
 - `/retro` — "Default to building the check over writing the rule."
 - `git-guardrails-claude-code` — PreToolUse hook blocking `git push`, `reset --hard`, `clean -f`, `branch -D`.

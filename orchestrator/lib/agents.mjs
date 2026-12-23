@@ -102,7 +102,7 @@ function sharedNote(config) {
   ].join(" ")}`;
 }
 
-export function sandboxSettings(writable = []) {
+function sandboxSettings(writable = []) {
   return {
     sandbox: {
       enabled: true,
