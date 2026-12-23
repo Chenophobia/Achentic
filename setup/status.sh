@@ -26,6 +26,14 @@ done
 if [ "$found" -eq 0 ]; then echo "  none installed"; fi
 
 echo
+echo "== Models"
+(
+  if [ -f "$home/env" ]; then set -a; . "$home/env" >/dev/null 2>&1; set +a; fi
+  echo "  Claude program: $("${ACHENTIC_CLAUDE_BIN:-claude}" --version 2>/dev/null || echo "not found")"
+  node -e 'import(process.argv[1]).then(({ shortNames }) => { for (const line of shortNames(process.env)) console.log("  " + line); });' "$here/orchestrator/lib/models.mjs"
+) || echo "  $home/env could not be read"
+
+echo
 echo "== Apps"
 any=0
 for dir in "$home"/*/; do

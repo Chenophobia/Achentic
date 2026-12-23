@@ -1167,6 +1167,26 @@ function expectButton(label, button, phone) {
   expectThat(`${label}: the button's left edge is the title's left edge`, Math.abs(button.offTitle) <= 1, seen);
 }
 
+async function builderModels(cdp) {
+  return cdp.evalExpr(`(() => {
+    const body = document.getElementById('db').getBoundingClientRect();
+    const named = (selector, name) => [...document.querySelectorAll(selector)].find((row) => row.querySelector(name)?.textContent === 'Builder');
+    const run = named('#dwork .agent .who', 'b');
+    const crew = named('#dearlier .crewl > div', 'em');
+    run?.scrollIntoView({ block: 'center' });
+    const seen = (row, name) => {
+      if (!row) return null;
+      const label = row.querySelector(name);
+      const range = document.createRange();
+      range.selectNodeContents(row);
+      const boxes = [...range.getClientRects()];
+      return { text: row.textContent, whole: label.scrollWidth <= label.clientWidth + 1 && boxes.every((box) => box.left >= body.left - 0.5 && box.right <= body.right + 0.5) };
+    };
+    const at = run?.getBoundingClientRect();
+    return { run: seen(run, 'b'), crew: seen(crew, 'em'), runInView: Boolean(at) && at.top >= body.top && at.bottom <= body.bottom };
+  })()`);
+}
+
 async function checklistGeometry(cdp) {
   return cdp.evalExpr(`(() => {
     const db = document.getElementById('db');
@@ -1346,6 +1366,14 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
       }
       await soft(label, () => screenshot(`${tag}-${state}`));
       if (state === "finished" && (tag === "1440x900" || tag === "390x844")) {
+        const models = await soft(label, () => builderModels(cdp));
+        if (models) {
+          for (const [place, row] of [["run row", models.run], ["crew list", models.crew]]) {
+            await soft(label, () => expectThat(`${label}: the builder's ${place} names both models it was billed on, not cut off`, Boolean(row?.whole) && row.text.includes("Sonnet 5.6, helpers on Opus 5.6"), JSON.stringify(row)));
+          }
+          await soft(label, () => expectThat(`${label}: the builder's run row is in view`, models.runInView, JSON.stringify(models)));
+        }
+        await soft(label, () => screenshot(`${tag}-models`));
         await soft(label, () => cdp.evalExpr("[...document.querySelectorAll('#db table .why')].sort((a, b) => b.textContent.length - a.textContent.length)[0]?.scrollIntoView({ block: 'center' })"));
         await soft(label, () => screenshot(`${tag}-checklist`));
       }

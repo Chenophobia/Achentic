@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { READ_ONLY_TOOLS, ask } from "./agents.mjs";
+import { READ_ONLY_TOOLS, ask, measured } from "./agents.mjs";
 import { knownLenses, learn, lessonsFor, rubricFor, slug } from "./lenses.mjs";
 import { LIMIT } from "./limits.mjs";
 import { notify } from "./notify.mjs";
@@ -99,7 +99,7 @@ function judgePrompt(config, job, dir, entries) {
 function record(state, job, role, name, round, model, result) {
   const log = `${job.id}-${role}-${name}-${round}.json`;
   state.saveOutput(log, result.raw ?? "");
-  state.recordRun({ ticket: job.id, role, lens: role === "judge" ? undefined : name, round, attempt: 1, log, model, ok: result.ok, session: result.session, turns: result.turns, durationMs: result.durationMs, wallMs: result.wallMs, costUsd: result.costUsd });
+  state.recordRun({ ticket: job.id, role, lens: role === "judge" ? undefined : name, round, attempt: 1, log, model, ...measured(result) });
 }
 
 function untouched(config, head, dir) {

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { NO_COMMIT_MESSAGE, build, judge } from "./agents.mjs";
+import { NO_COMMIT_MESSAGE, build, judge, measured } from "./agents.mjs";
 import { arena } from "./arena.mjs";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { applyDecisions, autoMerges, shipOrMerge } from "./decisions.mjs";
@@ -176,12 +176,8 @@ function record(state, id, role, attempt, model, result) {
     role,
     attempt,
     model,
-    ok: result.ok,
     cwd: result.cwd,
-    turns: result.turns,
-    durationMs: result.durationMs,
-    wallMs: result.wallMs,
-    costUsd: result.costUsd,
+    ...measured(result),
     verdict: result.verdict,
   });
 }
