@@ -1,35 +1,30 @@
 # ACH-52 build report
-
+## How to check this quickly
+From the repository root: `sh .verify-evidence/quick.sh`. That git-ignored file is the block below; if it is gone, save the block there. It works on throwaway copies under the temp folder.
+Expect, with `master` at `494b1a2`: `would remove: 430, 9.2 MB` then `would remove: 0`; 50 tickets brought over once, only unmerged tickets' files left; `differ: 0`. A ticket merged since changes the counts.
+```sh
+set -eu; here=$PWD; export P=$(mktemp -d "${TMPDIR:-/tmp}/quick.XXXXXX"); common=$(git rev-parse --path-format=absolute --git-common-dir); real=$HOME/.achentic/Achentic; copy() { mkdir -p "$P/$1-home/$1" && cp -R "$common" "$P/.git-$1" && mkdir "$P/$1" && mv "$P/.git-$1" "$P/$1/.git" && rm -rf "$P/$1/.git/worktrees" && git init -q --bare -b master "$P/$1.git" && { git -C "$P/$1" config --unset-all remote.origin.pushurl || true; } && git -C "$P/$1" remote set-url origin "$P/$1.git" && git -C "$P/$1" checkout -qf master && git -C "$P/$1" push -q origin master && cp "$real/state.json" "$real/runs.jsonl" "$P/$1-home/$1/" && cp -R "$real/logs" "$P/$1-home/$1/logs"; }; echo "== squash merge, tidy"; copy tidy; cd "$P/tidy"; git merge -q --squash agent/ACH-52 >/dev/null; git commit -qm squash; node -e 'for (const [id, v] of Object.entries(require(process.env.P + "/tidy-home/tidy/state.json").tickets)) if (v.status === "merged") console.log(id)' | while read -r id; do git branch -f "agent/$id" master; git push -qf origin "agent/$id"; done; o() { env TMPDIR="$P" ACHENTIC_HOME="$P/tidy-home" ACHENTIC_BASE=master ACHENTIC_TIDY_DOCKER=off ACHENTIC_KEEP_OUTPUTS_DAYS=0.0001 node "$here/orchestrator/orchestrator.mjs" "$@" --repo "$P/tidy"; }; n() { echo "branches $(git for-each-ref refs/heads | wc -l), on the stand-in for GitHub $(git ls-remote --heads origin | wc -l), outputs $(ls "$P/tidy-home/tidy/logs" | wc -l)"; }; n; o tidy --dry-run | tail -1; o tidy | tail -1; n; o tidy --dry-run; o status | grep -E 'tidied|held' | cut -c1-120; echo "== bring-over by pull request, twice"; copy bring; cd "$here"; mkdir "$P/gh" "$P/old"; git archive master orchestrator sensors | tar -x -C "$P/old"; FAKE_GH="$P/gh" node --input-type=module <<'EOF'
+import { execFileSync } from "node:child_process"; import { bringOverFirst } from "./orchestrator/lib/decisions.mjs"; import { openState } from "./orchestrator/lib/state.mjs"; const p = process.env.P, config = { repo: `${p}/bring`, base: "master", merge: "pr", ghBin: `${process.cwd()}/orchestrator/test/fake-gh.mjs` }, state = openState(`${p}/bring-home/bring`), git = (...a) => execFileSync("git", a, { cwd: config.repo, encoding: "utf8" }).trim(); await bringOverFirst(config, state); git("merge", "-q", "agent/decision-log"); state.setBringOver(undefined); await bringOverFirst(config, state); console.log("left:", git("ls-files", "docs/work", "tickets").split("\n").join(" "));
+EOF
+echo "== Merged cards, master's watcher and this one"; node --input-type=module <<'EOF'
+import { execFileSync } from "node:child_process"; import { mkdirSync, readFileSync, writeFileSync } from "node:fs"; import { createServer } from "node:http"; import { join } from "node:path"; import { LOG, parseLog, ticketTextAt } from "./sensors/lib/log.mjs"; const p = process.env.P, here = process.cwd(), log = readFileSync(LOG, "utf8"), ids = parseLog(log).entries.map((e) => e.id), posts = []; const hub = createServer((q, r) => { let b = ""; q.on("data", (c) => (b += c)); q.on("end", () => { posts.push(JSON.parse(b).embeds[0]); r.writeHead(204).end(); }); }); await new Promise((d) => hub.listen(0, "127.0.0.1", d)); async function cards(side, code) { const base = join(p, side, "w"), home = join(base, "home"), repo = join(base, "clone"), gh = join(base, "gh"), git = (...a) => execFileSync("git", a, { cwd: repo, encoding: "utf8" }).trim(); for (const d of [join(home, "app"), gh, repo]) mkdirSync(d, { recursive: true }); git("init", "-q", "--bare", "-b", "main", "../App.git"); git("init", "-q", "-b", "main"); git("remote", "add", "origin", join(base, "App.git")); git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "--allow-empty", "-m", "init"); git("push", "-q", "origin", "main"); const oid = git("rev-parse", "HEAD"), files = side === "new" ? { [`${oid}:${LOG}`]: log } : Object.fromEntries(ids.map((id) => [`${oid}:tickets/ready/${id}.md`, ticketTextAt(here, "HEAD", id)])); writeFileSync(join(home, "app", "repo"), repo); writeFileSync(join(home, "app", "state.json"), '{"tickets":{},"days":{}}'); writeFileSync(join(gh, "contents.json"), JSON.stringify(files)); writeFileSync(join(base, "seen.json"), '{"initialized":true}'); writeFileSync(join(gh, "prs.json"), JSON.stringify(ids.map((id, n) => ({ number: n + 1, state: "MERGED", headRefName: `agent/${id}`, baseRefName: "main", title: `${id}: x`, url: "https://github.test/p", mergeCommit: { oid }, mergedAt: "2026-12-21T09:05:00Z" })))); process.env.FAKE_GH = gh; posts.length = 0; const { runOnce } = await import(join(code, "orchestrator/lib/alerts.mjs")); await runOnce({ home, seenFile: join(base, "seen.json"), discordUrl: `http://127.0.0.1:${hub.address().port}/`, mcUrl: "https://example", extraRepos: [], blockGraceMs: 600000, ghBin: join(here, "orchestrator/test/fake-gh.mjs"), maxAttempts: 3, now: () => new Date("2026-12-21T09:10:00Z"), log: () => {} }); return new Map(posts.map((e) => [JSON.stringify(e).match(/ACH-\d+/)[0], `${e.title} | ${e.fields.find((f) => f.name === "\u200b")?.value}`])); } const a = await cards("old", join(p, "old")), b = await cards("new", here); console.log({ tickets: ids.length, onMaster: a.size, onBranch: b.size, differ: ids.filter((id) => a.get(id) !== b.get(id)).length }); hub.close();
+EOF
+rm -rf "$P"
+```
 ## Owner: one approval is still needed
-A project with `scripts/docs-standard.json` rejects `docs/ADR.md`: `learn-japanese-anki` and every project made from `template/`.
-Until `"docs/ADR.md"` is in that file's `ignore` list, its tickets keep their files and nothing is brought over, so done-checks 2 and 3 do not hold there.
+A project with `scripts/docs-standard.json` rejects `docs/ADR.md` (`learn-japanese-anki`, and every project made from `template/`). Until `"docs/ADR.md"` is on that file's `ignore` list, its tickets keep their files and nothing is brought over, so done-checks 2 and 3 do not hold there.
 That file is a gate, so neither this ticket nor the orchestrator edits it. `status` and mission control ask for it.
-
 ## Changed
-- `docs/ADR.md`: one entry per merged ticket. A branch gets its entry and drops its work files once the review passes; 50 merged tickets are brought over here.
+- `docs/ADR.md`: one entry per merged ticket. A branch gets its entry and drops its work files once the review passes; 50 merged tickets are brought over here. The entry also keeps the ticket's `Short name:`, one field more than done-check 1 lists, for the "Merged" alert.
 - `tidy` step (every run, and `orchestrator.mjs tidy [--dry-run]`): merged tickets' checkouts, branches, stashes, GitHub branches and week-old outputs, idle preview folders, old Docker build cache.
-- Mission control: a merged ticket is shown from its log entry, runs, models and pull request; free disk space is always shown.
-- After the second verdict: the entry keeps the ticket's `Short name:`, so the "Merged" alert shows it again. This is one field more than done-check 1 lists. `SETUP.md` step 6 and `08-phases.md` are true for a new project.
-
+- Mission control: a merged ticket is shown from its log entry, runs, models and pull request; free disk space is always shown. `SETUP.md` step 6 and `08-phases.md` are true for a new project.
 ## Removed or simplified
-- 50 tickets' work folders and ticket files.
-- One ticket reader for the log and the alerts (the alerts' own goal and sentence helpers are gone).
-- One each of `readText`, `readJson`, `readLog`, the drop-a-checkout step, the find-own-pull-request call and the ticket-list markers; `quietGit`, the verdict-file pattern and the date helper likewise.
-
+- 50 tickets' work folders and ticket files. One ticket reader for the log and the alerts. One each of `readText`, `readJson`, `readLog`, `quietGit`, the checkout-removal step, the find-own-pull-request call, the ticket-list markers, the verdict-file pattern and the date helper.
 ## Proof
-- `sh scripts/gates.sh`: `tests 574, pass 574, fail 0`, `gates: ok`. Project check: `drive: 53 flow(s) passed`.
-- "Merged" cards, `master`'s watcher beside this one on all 50 logged tickets: `cardsOnMaster: 50, cardsOnBranch: 50, differ: 0`.
-- The new alert test failed first: `actual: "Merged: Ticket work never fills the machine's…", expected: 'Merged: Disk stays free'`.
-- Rebuilding the log with the shared reader changed no sentence; 23 entries gained a short name.
-- `tidy` on a copy of this project (first pass): 100 re-created branches and 330 outputs (9.2 MB) went; a second dry run listed nothing.
-
+- At `944c142`: `sh scripts/gates.sh` `tests 574, pass 574, fail 0`, `gates: ok`; project check `drive: 53 flow(s) passed`.
+- The block above: `removed: 430, 9.2 MB`, `50 merged ticket(s) brought over`, `onMaster: 50, onBranch: 50, differ: 0`. The short-name test failed first: `actual: "Merged: Ticket work never fills the machine's…", expected: 'Merged: Disk stays free'`.
 ## Failures on the way
-- First try timed out. Second and third were rejected: a silent skip, a lost short name, duplicated code, smaller defects.
-- Gate failures this try, both this ticket's own tests: the entry-form pattern did not allow the short name, and a removal count went from 6 to 7 when the test gained a checkout.
-
+- First build try timed out; two were then rejected (silent skip, lost short name, duplicated code, smaller defects); a later review timed out unjudged. The only gate failures in the last build try were its own tests (entry-form pattern, a removal count).
 ## Not verified
-- Real GitHub (bring-over pull request, auto-merge after the second push), real Docker, a reviewer writing `DECIDED:` lines.
-- The other project: only the verifier tried a copy (28 tickets came over once the line was added).
-- On GitHub, a corrected merge day arrives with the next ticket's pull request.
-- A preview that starts between its checkout and recording itself could still lose the checkout.
-- A merge by hand of two ticket branches conflicts in `docs/ADR.md`; keep both entries.
+- Real GitHub (bring-over pull request, auto-merge after the second push), real Docker, a reviewer writing `DECIDED:` lines. The other project: only a reviewer tried a copy (28 tickets came over with the line added).
+- A corrected merge day reaches GitHub with the next ticket's pull request. A preview starting between its checkout and recording itself could lose it. Merging two ticket branches by hand conflicts in `docs/ADR.md`; keep both entries.
