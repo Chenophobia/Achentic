@@ -24,6 +24,26 @@ This repository is public. Four of its files hold the tailnet host name of the o
 - Nothing reads these files for the real name: every machine's own addresses live in its own settings outside the repository, and the files here are examples and records.
 - Do not write the real host name or the account's name into this ticket's notes, report or tests. Say "the real host name" and "the account's name".
 
+
+## Added 2026-12-23: The public repositories hold no other private detail of the owner's either
+
+### Goal
+Added on 2026-12-23 from the tidy-up the owner asked for that day: three more kinds of private detail turned up in the same search, and one of them comes back with every ticket. They have the same result as this ticket, so they belong to it.
+
+### Done-check (must be able to pass or fail)
+A. The owner's first name stands in no tracked file, any case. Ticket texts, their copies under `docs/work/`, the test log and the comments in `setup/bin/keep-running.sh` say "the owner". Words quoted from the owner may stay when they carry no private detail.
+B. The address of the owner's live app stands in no tracked file. The `live.json` example in the setup guide and both copies of ACH-35's ticket text use `https://app.example.com`.
+C. What Achentic writes into a project's repository names no folder of the machine. Everything the orchestrator saves under `docs/work/<ID>/` (the gates' output, the check's output, the documentation check's output, the verdict) and puts in a pull request has the ticket's working folder cut to a relative path and the home folder written as `~`. A test with a gate that prints an absolute path of its working folder and a path in the home folder fails before the change and passes after it. The files under `~/.achentic/` keep the full paths.
+D. The line about Known in both ticket templates also names the owner's own name.
+
+### Proof wanted
+- The new test's output for C, before and after.
+- The count of matches for A and B, before and after, without the words searched for.
+
+### Known
+- The Japanese app's public repository has the account's home folder in 18 tickets' saved gate output, eight lines each, because a test there prints an error with full paths. Its own tidy-up ticket cleans those files. C stops the next one, in every project.
+- The rule about not writing the real names into notes, report or tests holds for these as well. Say "the owner's name" and "the live address".
+
 ## Constraints
 - Do not edit gate or CI configuration.
 - Commit locally on the branch `agent/ACH-45`. Do not push.
