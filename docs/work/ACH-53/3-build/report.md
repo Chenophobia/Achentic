@@ -1,10 +1,8 @@
 # ACH-53 build report
-
 ## Changed
 - Cause of the silence: waiting branches were compared with a clone base that was behind GitHub. Every look now fetches and levels it, and settles the decision log's pull request.
 - `CHANGELOG.md` is joined section by section like the log. Branches are updated in a side checkout; gates are skipped when only record files arrived (`RECORDS`, `closing.mjs`).
 - A stuck pull request is a `stuck` field: logged at begin and end, shown in `status`, on the wall and in the pop-up, then acted on after `ACHENTIC_PR_STUCK_MINUTES`.
-
 ## Removed or simplified
 Switching the main checkout during updates, the second trip through `openPr`, duplicate ancestor tests and setup lines, a second `hasBranch`.
 
@@ -25,14 +23,11 @@ Step 4, one stand-in run:
 
 Step 8, wall and pop-up as the test reads them: "Pull request #42 · Conflicts with main in CHANGELOG.md. The run cannot clear it and keeps trying · since 08:08 PM".
 Pictures in `.verify-evidence/`: before `merging-*-card.png`, `-panel.png`; after `-card-stuck.png`, `-panel-stuck.png`.
-`sh scripts/gates.sh` exits 0; the full check passed 53 of 53 flows.
-
+`sh scripts/gates.sh` exits 0; the full check passes (latest counts below).
 ## Failures on the way
 - A merged ticket's file came back on another branch: updates ran before later merges were settled, and I had dropped the log sweep. Fixed both.
 - A review agent found six faults (stale base before a first pull request, a decision landing mid-update, a crash leaving an unchecked merge, a fake ticket in mission control, lost wrapped changelog lines, a repeating log line). Each is fixed with a test that fails without the fix; so are two I found myself.
-- Sent back for a conflict with master (ACH-49 taken out, ACH-54 sent back): master's text of `docs/05-unverified.md` and `ACH-54.md` kept, my section re-added. After the merge: 609 of 609 tests, gates exit 0, 53 of 53 flows.
-- Sent back again when ACH-54 (logo, #77) reached master: only `docs/05-unverified.md` conflicted, both sections kept. After it: 619 of 619 tests, gates exit 0, 54 of 54 flows (`check-result-1.txt`); the stuck pictures show the new logo and the stuck text together. No code was edited by hand. The verdict's findings 1 to 3 are still open.
-
+- Sent back twice for conflicts with master (ACH-49 out, ACH-54 sent back, then merged as #77). Both sides' notes are kept, no code edited by hand. Last run: 619 of 619 tests, gates exit 0, 54 of 54 flows; the new logo and the stuck text show together. The verdict's findings 1 to 3 are still open.
 ## Not verified
 - Nothing on real GitHub: late `mergeable`, auto-merge surviving the run's push (it is not asked for again), an empty check list. A stale CONFLICTING after a push could log one extra begin and end.
 - Linux, a real builder, a check needing files that only the main checkout has.
