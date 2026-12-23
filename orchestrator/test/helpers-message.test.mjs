@@ -130,7 +130,7 @@ test("a private thing stays out however a log writes it", async () => {
     ["this machine", machine, machine.toLowerCase()],
     ["a listed machine", "kitchenmac", "kitchenmac"],
     ["a service's host", "status.shop.example", "shop.example"],
-    ["a home folder", ["", "Users", "somebody", "work"].join("/"), "somebody"],
+    ["this home folder", join(homedir(), "work"), homedir().split("/").at(-1).toLowerCase()],
     ["an organisation in a project's settings", "acme-org", "acme-org"],
     ["a status page in a project's settings", "acme-status", "acme-status"],
   ];

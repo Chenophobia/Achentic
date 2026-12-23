@@ -15,6 +15,7 @@ const NEVER_BUILT = ["waiting", "queued"];
 const APP_SETTINGS = ["monitoring.json", "live.json", "orchestrator.json", "preview.json"];
 const SECRET_NAME = /token|secret|password|key|dsn|hook/i;
 const LONG_CODE = /^(?=.*\d)[\w+/=.-]{20,}$/;
+const NAMING_SETTING = /^(?:org|project|statusPage)$/;
 const EVERYDAY_HOST = /^(?:github\.com|localhost|127\.0\.0\.1)(?::\d+)?$/;
 
 const REST = "[^\\s\"'`<>()\\[\\],;]*";
@@ -28,8 +29,9 @@ const ENDS_SECRET = /(?:token|secret|password|key|dsn|hook)$/i;
 const TOKEN = /[^\s"'`<>]+/g;
 const PRIVATE = [
   new RegExp(`\\bhttps?://${REST}hook${REST}`, "gi"),
-  new RegExp(`(?:[\\w.-]+/api/webhooks|hooks?\\.[\\w-]+(?:\\.[\\w-]+)+)/${REST}`, "gi"),
-  new RegExp(`\\b[a-z][a-z0-9+.-]*://(?:[^\\s/@]*@)?${HOST}${REST}`, "gi"),
+  new RegExp(`(?<![\\w.-])[\\w.-]*/api(?:/v\\d+)?/webhooks/${REST}`, "gi"),
+  new RegExp(`hooks?\\.[\\w-]+(?:\\.[\\w-]+)+/${REST}`, "gi"),
+  new RegExp(`\\b[a-z][a-z0-9+.-]{0,20}://(?:[^\\s/@]*@)?${HOST}${REST}`, "gi"),
   new RegExp(HOST, "gi"),
   /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/gu,
   new RegExp(`(?:/private)?/Users/${REST}`, "g"),
@@ -48,51 +50,54 @@ export function settingsIn(file) {
 }
 
 function privateStrings(value, name = "") {
-  if (typeof value === "string") return value.includes("://") || SECRET_NAME.test(name) || LONG_CODE.test(value) ? [value] : [];
+  if (typeof value === "string") return value.includes("://") || SECRET_NAME.test(name) || NAMING_SETTING.test(name) || LONG_CODE.test(value) ? [value] : [];
   if (value === null || typeof value !== "object") return [];
   return Object.entries(value).flatMap(([key, inner]) => privateStrings(inner, Array.isArray(value) ? name : key));
 }
 
-function hostsOf(value) {
-  const host = value.match(/^[a-z][a-z0-9+.-]*:\/\/(?:[^\s/@]*@)?([^/\s?#]+)/i)?.[1];
-  return host === undefined || EVERYDAY_HOST.test(host) ? [] : [host, host.replace(/:\d+$/, "")];
+function partsOf(value) {
+  const [, host, path = ""] = value.match(/^[a-z][a-z0-9+.-]*:\/\/(?:[^\s/@]*@)?([^/\s?#]+)([^\s?#]*)/i) ?? [];
+  const hosts = host === undefined || EVERYDAY_HOST.test(host) ? [] : [host, host.replace(/:\d+$/, "")];
+  const hook = /hook/i.test(value) ? [path, path.split("/").filter(Boolean).at(-1) ?? ""].filter((part) => part.length >= 8) : [];
+  return [...hosts, ...hook];
 }
 
 function secretsIn(home) {
   const settings = ["env", "helpers.env"].flatMap((file) => Object.entries(settingsIn(join(home, file))));
   const lists = settings.flatMap(([, value]) => value.split(/[,:;\s]+(?=\/)/));
-  const perApp = listApps(home).flatMap((app) => APP_SETTINGS.flatMap((file) => privateStrings(json(join(app.dir, file), {}))));
+  const apps = listApps(home);
+  const projects = new Set(apps.flatMap((app) => [app.name, app.title]).map((name) => name.toLowerCase()));
+  const perApp = apps
+    .flatMap((app) => APP_SETTINGS.flatMap((file) => privateStrings(json(join(app.dir, file), {}))))
+    .filter((value) => !projects.has(value.toLowerCase()));
   const values = [...settings.map(([, value]) => value), ...lists, ...perApp];
-  const anywhere = [...new Set([...values, ...values.flatMap(hostsOf)])]
+  const anywhere = [...new Set([...values, ...values.flatMap(partsOf)])]
     .filter((value) => value.length >= 6 && !/^\d+$/.test(value))
     .sort((a, b) => b.length - a.length);
   const short = [...settings.filter(([name]) => ENDS_SECRET.test(name)).map(([, value]) => value), ...perApp].filter((value) => value.length >= 3);
   const env = Object.fromEntries(settings);
   const listed = (env.ACHENTIC_PRIVATE_NAMES ?? "").split(/[,\s]+/);
-  return { anywhere, asWords: [...short, ...listed] };
+  return { anywhere, short, listed };
 }
 
 export function hideSecrets(secrets, text) {
   return secrets.reduce((out, secret) => out.replaceAll(secret, REMOVED), text);
 }
 
+function literal(value) {
+  return new RegExp(escaped(value), "gi");
+}
+
 function wholeWord(word) {
-  return new RegExp(`(?<![\\w-])${escaped(word)}(?![\\w-])`, "gi");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped(word)}(?![\\p{L}\\p{N}])`, "giu");
 }
 
-function percentDecoded(text) {
-  return text.replace(/%([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
+function decoded(text) {
+  return text.replaceAll("\\/", "/").replace(/%([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
 }
 
-function spansOf(text, values, patterns = []) {
-  const found = [];
-  for (const value of values) {
-    for (let at = text.indexOf(value); at >= 0; at = text.indexOf(value, at + 1)) found.push([at, at + value.length]);
-  }
-  for (const pattern of patterns) {
-    for (const match of text.matchAll(pattern)) found.push([match.index, match.index + match[0].length]);
-  }
-  return found;
+function spansOf(text, patterns) {
+  return patterns.flatMap((pattern) => [...text.matchAll(pattern)].map((match) => [match.index, match.index + match[0].length]));
 }
 
 function removed(text, spans) {
@@ -107,19 +112,20 @@ function removed(text, spans) {
 
 function scrubber(home, apps, message, keep) {
   const relative = (text) => apps.reduce((out, app) => shareable({ home: app.dir, repo: app.repo }, out), text);
-  const { anywhere, asWords } = secretsIn(home);
-  const values = [...anywhere, ...anywhere.map(relative).filter((value) => value.length >= 6)];
+  const { anywhere, short, listed } = secretsIn(home);
+  const names = [hostname(), hostname().split(".")[0], ...listed].filter((name) => name !== "localhost");
+  const values = [...new Set([...anywhere, ...anywhere.map(relative), ...names].filter((value) => value.length >= 4))];
   const hosts = [...[message, ...anywhere].join(" ").matchAll(MACHINE_HOST)].map((match) => match[1] ?? match[2]);
-  const words = [...new Set([hostname(), hostname().split(".")[0], ...hosts, ...asWords])].filter((word) => word.length > 1 && word !== "localhost");
-  const patterns = [new RegExp(`${escaped(homedir())}(?![\\w-])${REST}`, "g"), ...PRIVATE, ...words.map(wholeWord)];
-  const privateIn = (text) => spansOf(text, values, patterns);
+  const words = [...new Set([...hosts, ...short, ...names])].filter((word) => word.length > 1);
+  const patterns = [new RegExp(`${escaped(homedir())}(?![\\w-])${REST}`, "gi"), ...PRIVATE, ...values.map(literal), ...words.map(wholeWord)];
+  const privateIn = (text) => spansOf(text, patterns);
   const cut = (text) => {
     const encoded = [...text.matchAll(TOKEN)].filter(([token]) => {
-      const plain = percentDecoded(token);
+      const plain = decoded(token);
       return plain !== token && privateIn(plain).length > 0;
     });
     const found = [...privateIn(text), ...encoded.map((match) => [match.index, match.index + match[0].length])];
-    const kept = spansOf(text, keep);
+    const kept = spansOf(text, keep.map(literal));
     return removed(text, found.filter(([from, to]) => !kept.some(([start, end]) => from >= start && to <= end)));
   };
   return (raw) => cut(cut(relative(raw)));

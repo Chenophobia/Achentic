@@ -68,6 +68,10 @@ function sameOrigin(req) {
   return origin === undefined || new URL(origin).host === req.headers.host;
 }
 
+function ownJson(req) {
+  return sameOrigin(req) && String(req.headers["content-type"] ?? "").startsWith("application/json");
+}
+
 function childEnv(config) {
   const env = { ...process.env, ACHENTIC_HOME: config.home };
   delete env.ACHENTIC_BASE;
@@ -106,7 +110,7 @@ function preview(res, app, id) {
 }
 
 async function post(config, req, res, app, parts) {
-  if (!sameOrigin(req) || !String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 403, { error: "This request did not come from the page." });
+  if (!ownJson(req)) return send(res, 403, { error: "This request did not come from the page." });
   const input = await readBody(req);
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "decision") return decide(config, res, app, parts[1], input);
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "preview") return preview(res, app, parts[1]);
@@ -136,7 +140,7 @@ function helperCard(settings, helper) {
 }
 
 async function askHelper(config, settings, helper, req, res) {
-  if (!sameOrigin(req) || !String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 403, { error: "This request did not come from the page." });
+  if (!ownJson(req)) return send(res, 403, { error: "This request did not come from the page." });
   const { question, ticket: about } = (await readBody(req)) ?? {};
   if (typeof question !== "string" || question.trim() === "") return send(res, 400, { error: "Ask a question." });
   if (about !== undefined && !findTicket(config.home, about)) return send(res, 400, { error: "No such ticket. Name it as <app>:<id>." });
@@ -159,7 +163,7 @@ async function helpersRoute(config, req, res, [name, action, ...rest]) {
 
 async function machineReport(machines, req, res, name) {
   if (!MACHINE_NAME.test(name)) return send(res, 400, { error: "Bad name." });
-  if (!sameOrigin(req) || !String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 403, { error: "This request did not come from a reporter." });
+  if (!ownJson(req)) return send(res, 403, { error: "This request did not come from a reporter." });
   if (!machines.record(name, await readBody(req, REPORT_LIMIT))) return send(res, 429, { error: "Too many machines report here already." });
   return send(res, 202, { ok: true });
 }

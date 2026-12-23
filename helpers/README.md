@@ -45,17 +45,18 @@ Mission control answers these, under the same access word as its other addresses
 
 Sent to Anthropic: the helper's file, and one message with the briefing, the question, and the facts of every ticket in every project (title, status, tries, cost), the ten finished last, the addresses of public repositories, and for one ticket its text, finding and history. At most 60,000 characters.
 
-Taken out first and replaced by `[removed]`, also when written percent-encoded (`%2F`):
+Taken out first and replaced by `[removed]`, also when written percent-encoded (`%2F`) or with JSON slashes (`\/`):
 
 - home folder paths and e-mail addresses
-- webhooks: any `http` address with `hook` in it, and without the `http` a `…/api/webhooks/…` or `hooks.<domain>/…` address
+- webhooks: any `http` address with `hook` in it, and without the `http` a `…/api/webhooks/…` (also `/api/v10/`) or `hooks.<domain>/…` address
+- of a webhook in your settings, also its path and its last part (the token) on their own, both from eight characters up
 - addresses and names in the home network or the tailnet, and the usual router names such as `fritz.box`
-- this machine's name, and the bare name of another machine that also appears somewhere as `<machine>.<tailnet>.ts.net`, or as `<machine>.local` with a hyphen or a digit in it; both from four characters up
-- every name you list in `~/.achentic/env`, as `ACHENTIC_PRIVATE_NAMES="studio,nas"`
-- the values in `~/.achentic/env` and `helpers.env` of six characters or more that are not only digits, and the addresses and secrets in each project's settings
-- shorter or numeric values from three characters up, as whole words, when the setting's name ends in token, secret, password, key, dsn or hook
+- this machine's name and every name you list in `~/.achentic/env`, as `ACHENTIC_PRIVATE_NAMES="studio,nas"`, also inside a file name or another word. A name under four characters is taken out only as a word of its own
+- the bare name of another machine that also appears somewhere as `<machine>.<tailnet>.ts.net`, or as `<machine>.local` with a hyphen or a digit in it, from four characters up, as a word (`_` and `-` end a word)
+- the values in `~/.achentic/env` and `helpers.env` of six characters or more that are not only digits, and the addresses and secrets in each project's settings, with its `org`, `project` and `statusPage` unless they are just the project's name
+- shorter or numeric values from three characters up, as words of their own, when the setting's name ends in token, secret, password, key, dsn or hook
 
-**What passes:** another settings value that is shorter than six characters or only digits (such as `ACHENTIC_PARALLEL=2`), a machine name that is not listed and never appears with such an ending, a person's name in a ticket, and anything private in a spelling no pattern knows. A model name that stands in `~/.achentic/env` is taken out too.
+**What passes:** another settings value that is shorter than six characters or only digits (such as `ACHENTIC_PARALLEL=2`), other things in a project's settings such as commands and ports, a machine name that is not listed and never appears with such an ending, another person's home path written in other capitals, a person's name in a ticket, and anything private in a spelling no pattern knows. A model name that stands in `~/.achentic/env` is taken out too.
 
 Kept by Anthropic: each question and answer, in your account until you delete it there. Opus 5.6 needs 30 days of data retention.
 

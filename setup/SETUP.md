@@ -57,15 +57,6 @@ Every other setting is in [orchestrator/README.md](../orchestrator/README.md#set
 
 What no repository holds, and has to be set up again on a new machine: the Claude sign-in, the GitHub sign-in, the tokens and the alert address in `~/.achentic/env`, the helpers' key in `~/.achentic/helpers.env`, GitHub's branch settings, and the monitoring containers with their own accounts (Uptime Kuma, GlitchTip).
 
-## Helpers
-
-[Helpers](../helpers/README.md) answer questions about your tickets, paid from API credit. Setting them up is yours to do, because it needs a key:
-
-1. Install Anthropic's command line tool: `brew trust --cask anthropics/tap/ant`, then `brew install --cask anthropics/tap/ant`.
-2. Create an API key in the Claude Console and put it into `~/.achentic/helpers.env` yourself, as one line, `ANTHROPIC_API_KEY=...`. Then `chmod 600 ~/.achentic/helpers.env`.
-
-The key has its own file because `~/.achentic/env` is loaded into every ticket build, and a key there would move the builds from the Max plan to paid API use. For the same reason never run `ant auth login` on this machine.
-
 ### Which models the builds use
 
 Every role asks for a model by a short name, `sonnet` or `opus`. `ANTHROPIC_DEFAULT_SONNET_MODEL` and `ANTHROPIC_DEFAULT_OPUS_MODEL` decide which models those two names mean, for every role and for every helper a role starts.
@@ -89,6 +80,15 @@ To give one role another model, set its own variable in `~/.achentic/env` to a s
 | `ACHENTIC_ROUTER_MODEL` | The call that decides whether a ticket needs an arena | `ACHENTIC_ARENA_MODEL`, then the builder's model |
 
 A `model:` line in the documentation writer's role file or in a researcher's lens file wins over `ACHENTIC_DOCS_MODEL` and `ACHENTIC_ARENA_MODEL`.
+
+## Helpers
+
+[Helpers](../helpers/README.md) answer questions about your tickets, paid from API credit. Setting them up is yours to do, because it needs a key:
+
+1. Install Anthropic's command line tool: `brew trust --cask anthropics/tap/ant`, then `brew install --cask anthropics/tap/ant`.
+2. Create an API key in the Claude Console and put it into `~/.achentic/helpers.env` yourself, as one line, `ANTHROPIC_API_KEY=...`. Then `chmod 600 ~/.achentic/helpers.env`.
+
+The key has its own file because `~/.achentic/env` is loaded into every ticket build, and a key there would move the builds from the Max plan to paid API use. For the same reason never run `ant auth login` on this machine.
 
 ## Hosting
 
