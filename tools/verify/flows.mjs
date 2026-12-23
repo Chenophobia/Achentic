@@ -2487,7 +2487,7 @@ async function merged({ cdp, sizes, screenshot }) {
     await cdp.evalExpr(`document.querySelector('${width > 600 ? "#bbooks" : "#pbooks"}').click()`);
     await waitFor(() => cdp.evalExpr(`Boolean(document.querySelector('${row}'))`), { timeoutMs: 6000, label: `the merged row at ${size}` });
     const listed = await textOf(row);
-    for (const part of ["Kana drill", "now works in the app", "Version step: minor", "Opus 5.6", "Pull request #12"]) expectThat(`the All tickets row to show ${part} at ${size}`, listed.includes(part), listed);
+    for (const part of ["Kana drill", "now works in the app", "A round runs against the clock.", "Version step: minor", "Opus 5.6", "Pull request #12"]) expectThat(`the All tickets row to show ${part} at ${size}`, listed.includes(part), listed);
     expect(`links in the row under 44px at ${size}`, 0, touch ? await small(`${row} a`) : 0);
     await cdp.evalExpr(`document.querySelector('${row}').scrollIntoView({ block: 'center' })`);
     expect(`title cells squeezed to a sliver at ${size}`, 0, await cdp.evalExpr(`[...document.querySelectorAll('#books tr.r td.tt')].filter((cell) => cell.querySelector('.sub') && cell.firstElementChild.getBoundingClientRect().width < 200).length`));
@@ -2514,7 +2514,7 @@ async function merged({ cdp, sizes, screenshot }) {
       await cdp.evalExpr(`document.querySelector('.tl.bar[data-key="${key}"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
       await waitFor(() => cdp.evalExpr("document.getElementById('tip').innerText.includes('Kana drill')"), { timeoutMs: 6000, label: "the finished ticket's card on the wall" });
       const tip = await textOf("#tip");
-      for (const part of ["now works in the app", "Version step: minor", "Opus 5.6", "Pull request #12", "$4.30", "attempt 1"]) expectThat(`the wall's card to show ${part}`, tip.includes(part), tip);
+      for (const part of ["now works in the app", "A round runs against the clock.", "Version step: minor", "Opus 5.6", "Pull request #12", "$4.30", "attempt 1"]) expectThat(`the wall's card to show ${part}`, tip.includes(part), tip);
       await screenshot(`wall-card-${size}`);
     }
     if (width <= 600) await cdp.evalExpr("document.getElementById('pwall').click()");

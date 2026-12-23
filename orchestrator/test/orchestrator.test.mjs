@@ -90,6 +90,7 @@ test("two open tickets merge one after the other and stay done without the state
   request(state.dir, "002-other", "merge");
   assert.equal(await applyDecisions(config, state), 2);
   assert.match(git(repo, "show", "main:docs/ADR.md"), /^## 002-other: Other[\s\S]*^## 001-thing: Thing/m);
+  assert.doesNotMatch(git(repo, "ls-tree", "-r", "--name-only", "main"), /docs\/work\/|tickets\/ready\//);
   assertHome(repo);
   assert.ok(existsSync(join(repo, "feature.txt")) && existsSync(join(repo, "other.txt")));
   const fresh = openState(join(dirname(repo), "fresh-state"));

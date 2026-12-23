@@ -149,6 +149,10 @@ function mixed() {
   const made = project();
   const { repo, state } = made;
   for (const name of ["agent/T-1", "stale/T-1-123", "kept/T-1", "agent/T-2", "agent/T-3", "stale/T-4-5", "mine", "stale/T-1-mine"]) branch(repo, name);
+  const origin = join(made.root, "origin.git");
+  git(made.root, "init", "-q", "--bare", origin);
+  git(repo, "remote", "add", "origin", origin);
+  git(repo, "push", "-q", "origin", "agent/T-1", "agent/T-2", "mine");
   stash(repo, "orchestrator T-1");
   stash(repo, "orchestrator T-2");
   stash(repo, "my own work");
@@ -168,7 +172,7 @@ test("a dry run lists what would go and removes nothing", async () => {
   const { config, repo, state } = mixed();
   const before = names(repo);
   const items = await tidy(config, state, { dryRun: true });
-  assert.deepEqual(items.map((item) => item.name).sort(), ["T-1-builder-1.json", "On main: orchestrator T-1", "agent/T-1", "kept/T-1", "stale/T-1-123"].sort());
+  assert.deepEqual(items.map((item) => item.name).sort(), ["T-1-builder-1.json", "On main: orchestrator T-1", "agent/T-1", "agent/T-1", "kept/T-1", "stale/T-1-123"].sort());
   assert.ok(items.find((item) => item.kind === "saved output").bytes > 0);
   assert.deepEqual(names(repo), before);
   assert.equal(existsSync(join(state.dir, "tidy.json")), false);
@@ -184,11 +188,13 @@ test("only a merged ticket's things go, each branch and stash into the restore l
   assert.ok(existsSync(join(state.dir, "logs/T-2-builder-1.json")) && existsSync(join(state.dir, "logs/T-10-builder-1.json")));
   const restore = readFileSync(join(state.dir, "restore.tsv"), "utf8");
   assert.match(restore, new RegExp(`\tbranch\tagent/T-1\t${tip}\n`));
-  assert.equal(restore.trim().split("\n").length, 4);
+  assert.match(restore, new RegExp(`\tbranch on GitHub\tagent/T-1\t${tip}\n`));
+  assert.deepEqual(git(repo, "ls-remote", "--heads", "origin").split("\n").map((line) => line.split("\t")[1]), ["refs/heads/agent/T-2", "refs/heads/mine"]);
+  assert.equal(restore.trim().split("\n").length, 5);
   const run = JSON.parse(readFileSync(join(state.dir, "runs.jsonl"), "utf8").trim());
   assert.deepEqual([run.models, run.session], [["claude-sonnet-5-6"], "s1"]);
   const report = tidyReport(config, state).join("\n");
-  assert.match(report, /^tidied: \d{4}-.*\nlast removal .*: 5 \(/);
+  assert.match(report, /^tidied: \d{4}-.*\nlast removal .*: 6 \(/);
   assert.match(report, /held, not merged: branch mine, 0 days old/);
   assert.match(report, /held, not merged: stash "On main: my own work"/);
   assert.doesNotMatch(report, /held, not merged: (branch (agent|kept)\/T-1,|.*orchestrator T-1)/);

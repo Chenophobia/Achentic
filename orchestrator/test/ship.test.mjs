@@ -204,6 +204,51 @@ test("once GitHub merges the ticket's own pull request, the base catches up, the
   assert.equal(state.tickets["002-next"].status, "merging");
 });
 
+test("tickets merged before the log are brought over through one pull request, once", async () => {
+  const tickets = { "000-old": "# Old\n", "002-next": "# Next\n" };
+  const plan = [GOOD, PASS, { write: { "next.txt": "z" }, commit: true }, PASS];
+  const setupResult = setup(plan, { tickets, config: { merge: "pr" } });
+  const { repo, origin, config, state, prs } = setupResult;
+  mkdirSync(join(repo, "docs/work/000-old/4-test"), { recursive: true });
+  writeFileSync(join(repo, "docs/work/000-old/4-test/verdict.md"), "VERDICT: PASS\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "000-old: merged before the log");
+  git(repo, "push", "-q", "origin", "main");
+  const opened = () => prs().filter((pull) => pull.headRefName === "agent/decision-log");
+  await runOnce(config, state);
+  assert.equal(opened().length, 1);
+  assert.equal(opened()[0].autoMergeRequested, true);
+  assert.equal(state.tickets["000-old"].status, "merged");
+  await runOnce(config, state);
+  assert.equal(opened().length, 1);
+  squashMergeOnGitHub(setupResult, "agent/decision-log");
+  await runOnce(config, state);
+  await runOnce(config, state);
+  assert.equal(opened().length, 1);
+  assert.equal(state.getBringOver(), undefined);
+  assert.doesNotMatch(git(repo, "ls-tree", "-r", "--name-only", "main"), /docs\/work\/000-old|tickets\/ready\/000-old/);
+  assert.match(git(repo, "show", "main:docs/ADR.md"), /^## 000-old: Old$/m);
+  assert.doesNotMatch(git(origin, "branch", "-a"), /agent\/decision-log/);
+});
+
+test("a second ticket whose log entry collides with one GitHub merged first is brought up to date and keeps both", async () => {
+  const tickets = { "002-other": "# Other\n" };
+  const plan = [GOOD, PASS, { write: { "other.txt": "o" }, commit: true }, PASS];
+  const setupResult = setup(plan, { tickets, config: { merge: "pr" } });
+  const { repo, origin, config, state, setPr } = setupResult;
+  await runOnce(config, state);
+  await runOnce(config, state);
+  squashMergeOnGitHub(setupResult, `agent/${ID}`);
+  setPr(state.tickets["002-other"].pr.number, { mergeStateStatus: "DIRTY", mergeable: "CONFLICTING" });
+  await runOnce(config, state);
+  assert.equal(state.tickets["002-other"].status, "merging");
+  const log = git(origin, "show", "agent/002-other:docs/ADR.md");
+  assert.match(log, /^## 002-other: Other$/m);
+  assert.match(log, new RegExp(`^## ${ID}: Thing$`, "m"));
+  assert.doesNotMatch(log, /^(<<<<<<<|>>>>>>>)/m);
+  assert.equal(git(repo, "status", "--porcelain"), "");
+});
+
 test("settling a merge does not stop just because the base had edited the same file more than once before the ticket's branch was cut", async () => {
   const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
   const { repo, config, state } = setupResult;

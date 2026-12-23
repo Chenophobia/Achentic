@@ -45,8 +45,8 @@ function mergedAt({ record, entry }) {
   return Date.parse(record?.mergedAt ?? entry?.date ?? record?.updatedAt);
 }
 
-function owner(name, ids) {
-  return name.match(/^(?:agent|kept)\/(.+)$/)?.[1] ?? name.match(/^stale\/(.+)-\d+$/)?.[1] ?? (ids.has(name) ? name : undefined);
+function owner(name) {
+  return name.match(/^(?:agent|kept)\/(.+)$/)?.[1] ?? name.match(/^stale\/(.+)-\d+$/)?.[1];
 }
 
 function branches(config) {
@@ -81,7 +81,7 @@ function checkoutItems(config, state, merged) {
 
 function branchItems(config, merged, going) {
   return branches(config)
-    .filter((branch) => merged.has(owner(branch.name, new Set())) && (!branch.tree || going.has(real(branch.tree))))
+    .filter((branch) => merged.has(owner(branch.name)) && (!branch.tree || going.has(real(branch.tree))))
     .map(({ name, sha }) => ({ kind: "branch", name, sha, remove: () => git(config.repo, "branch", "-q", "-D", name) }));
 }
 
@@ -236,7 +236,7 @@ export function tidyReport(config, state) {
   }
   const merged = mergedTickets(config, state);
   const age = (at) => `${Math.max(0, Math.floor((state.now().getTime() - at) / DAY))} days old`;
-  for (const branch of branches(config)) if (!merged.has(owner(branch.name, new Set()))) said.push(`held, not merged: branch ${branch.name}, ${age(branch.at)}`);
+  for (const branch of branches(config)) if (!merged.has(owner(branch.name))) said.push(`held, not merged: branch ${branch.name}, ${age(branch.at)}`);
   for (const stash of stashes(config)) if (!merged.has(stash.ticket)) said.push(`held, not merged: stash "${stash.name}", ${age(stash.at)}`);
   return said;
 }

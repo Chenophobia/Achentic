@@ -177,7 +177,6 @@ async function settleMerged(config, state, id, entry, pull) {
     state.log(`ship: bringing ${config.base} in line with ${defaultBranch} after ${id} merged would conflict; left ${config.base} as it was, the run stops${conflicts?.length ? ` (${conflicts.join(", ")})` : ""}`);
     return false;
   }
-  quietGit(config.repo, "push", "origin", "--delete", entry.branch);
   const mergedBy = pull.mergedBy?.login ?? pull.mergedBy ?? "GitHub";
   const ticket = ticketTextAt(config.repo, entry.branch, id);
   closeOut(config, id, { pr: entry.pr?.number });
