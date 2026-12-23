@@ -10,10 +10,11 @@ and to say so, so the test is unchanged. It was not dodged either (for example b
 Proposed change, for the owner to allow (send back with a note): in that test's `doesNotMatch`, replace `<link\b` with
 `<link\b(?! rel="(?:icon|apple-touch-icon)" href="\/icon)`. Checked against the new page: the old expression matches, the
 narrowed one does not, and still refuses a stylesheet or an outside icon. `docs/05-unverified.md` then needs updating.
-## Second try, after the rejection: no code changed, still red
-Reproduced: 635 tests, 634 pass, 1 fail, the same test. The rejection quotes the gate output and allows no test change.
-The two assertions behind the failing one, never reached by the test, were run against the page by hand and hold, so the
-narrowed line is the only change needed (not run as a whole suite). All 54 flows passed again on the committed code.
+## Tries 2 and 3, after two rejections: no code changed, still red
+Both times: 634 of 635 pass, all 54 flows pass. The assertions after the failing one hold by hand (suite not run with fix).
+**Another try without new permission will end the same way.** Neither rejection allows a test change, and the ticket and
+rules are unchanged on `master`. The one way found to pass with the test untouched is to add the links from a script,
+which dodges the test and is not the "plain links in the page's head" the ticket describes, so it was not done.
 **Note to send back with:** "You may narrow `<link\b` in `mission-control.test.mjs` to allow the three icon links."
 
 ## Changed
