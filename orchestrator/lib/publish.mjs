@@ -1,7 +1,9 @@
 import { queue } from "./pipeline.mjs";
-import { VERDICT_FILE, defaultBranchOf, gh, levelBase, quietGit as quiet } from "./gh.mjs";
+import { carried, mergeKeepingLog } from "./closing.mjs";
+import { defaultBranchOf, gh, levelBase, quietGit as quiet } from "./gh.mjs";
 import { git, tail } from "./proc.mjs";
-import { ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
+import { judgedRef, logAt } from "../../sensors/lib/log.mjs";
+import { titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
 const START = "<!-- achentic:tickets -->";
 const END = "<!-- /achentic:tickets -->";
@@ -12,16 +14,14 @@ async function findPull(config, branch, state) {
 }
 
 function carriedTickets(config, defaultBranch, sha) {
-  const ids = [...new Set(
-    git(config.repo, "diff", "--name-only", "--diff-filter=A", `origin/${defaultBranch}...${sha}`, "--", "docs/work")
-      .split("\n")
-      .flatMap((path) => path.match(VERDICT_FILE)?.[1] ?? []),
-  )].sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
-  return ids.map((id) => {
-    const verdict = quiet(config.repo, "show", `${sha}:${workDir(id)}/4-test/verdict.md`) ?? "";
+  const entries = logAt(config.repo, sha);
+  return carried(config.repo, `origin/${defaultBranch}`, sha).map((id) => {
+    const judged = quiet(config.repo, "rev-parse", judgedRef(config.repo, sha, id)) ?? sha;
+    const verdict = quiet(config.repo, "show", `${judged}:${workDir(id)}/4-test/verdict.md`) ?? "";
     return {
       id,
-      title: titleOf(quiet(config.repo, "show", `${sha}:${workDir(id)}/1-plan/ticket.md`) ?? "", id),
+      judged,
+      title: entries.find((entry) => entry.id === id)?.title ?? titleOf(quiet(config.repo, "show", `${judged}:${workDir(id)}/1-plan/ticket.md`) ?? "", id),
       verdict: [...verdict.matchAll(/^VERDICT: (\S+)\s*$/gm)].at(-1)?.[1] ?? "no verdict",
     };
   });
@@ -32,10 +32,10 @@ function titleFor(tickets) {
   return `${tickets[0].id} to ${tickets.at(-1).id}: ${tickets.length} tickets`;
 }
 
-function blockFor(tickets, waiting, htmlUrl, branch) {
+function blockFor(tickets, waiting, htmlUrl) {
   const lines = waiting.length > 0 ? [`Waiting for: ${waiting.join(", ")}`] : [];
   for (const ticket of tickets) {
-    lines.push(`- ${ticket.id}: ${ticket.title} — ${ticket.verdict} ([verdict](${htmlUrl}/blob/${branch}/${workDir(ticket.id)}/4-test/verdict.md))`);
+    lines.push(`- ${ticket.id}: ${ticket.title} — ${ticket.verdict} ([verdict](${htmlUrl}/blob/${ticket.judged}/${workDir(ticket.id)}/4-test/verdict.md))`);
   }
   return [START, ...lines, END].join("\n");
 }
@@ -87,7 +87,7 @@ async function doPublish(config, state) {
     const tickets = carriedTickets(config, defaultBranch, sha);
     if (tickets.length === 0) return;
     const title = titleFor(tickets);
-    const block = blockFor(tickets, waiting, htmlUrl, config.publish);
+    const block = blockFor(tickets, waiting, htmlUrl);
     const url = await gh(config, ["pr", "create", "--head", config.publish, "--base", defaultBranch, "--title", title, "--body", block, ...(draft ? ["--draft"] : [])]);
     const number = url.trim().match(/(\d+)\s*$/)?.[1];
     state.log(`publish: pull request #${number} opened (${draft ? "draft" : "ready"}), tickets ${tickets.map((ticket) => ticket.id).join(", ")}`);
@@ -99,7 +99,7 @@ async function doPublish(config, state) {
     const tickets = carriedTickets(config, defaultBranch, sha);
     ids = tickets.map((ticket) => ticket.id).join(", ");
     const title = titleFor(tickets);
-    const body = withBlock(existing.body ?? "", blockFor(tickets, waiting, htmlUrl, config.publish));
+    const body = withBlock(existing.body ?? "", blockFor(tickets, waiting, htmlUrl));
     changed = body !== existing.body || title !== existing.title;
     if (changed) await gh(config, ["pr", "edit", String(existing.number), "--title", title, "--body", body]);
   }
@@ -155,7 +155,7 @@ async function doSync(config, state) {
   const ahead = quiet(config.repo, "rev-list", "--count", `${config.base}..origin/${defaultBranch}`);
   if (!ahead || ahead === "0") return;
   try {
-    git(config.repo, "merge", "-q", "--no-edit", `origin/${defaultBranch}`);
+    mergeKeepingLog(config.repo, ["-q", "--no-edit", `origin/${defaultBranch}`]);
     state.log(`publish: merged ${defaultBranch} into ${config.base}`);
   } catch {
     quiet(config.repo, "merge", "--abort");

@@ -1,0 +1,97 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { git } from "../../orchestrator/lib/proc.mjs";
+
+export const LOG = "docs/ADR.md";
+const PREAMBLE = "# Decision log\n\nWhat each merged ticket did, newest first.";
+const HEADING = /^## (?=[^\s:]+: .+\n\nMerged: \d{4}-\d{2}-\d{2})/m;
+const META = /^Merged: (\d{4}-\d{2}-\d{2})(?: · Version: (major|minor|fix))?(?: · Pull request: #(\d+))?$/;
+
+export function workDir(id) {
+  return `docs/work/${id}`;
+}
+
+export function verdictPaths(id) {
+  return [`${workDir(id)}/4-test/verdict.md`, `docs/verdicts/verdict-${id}.md`];
+}
+
+function parseEntry(block) {
+  const [heading, , meta, , sentence, ...rest] = block.split("\n");
+  const at = heading.indexOf(": ");
+  const [, date, version, pr] = meta.match(META) ?? [];
+  return {
+    id: heading.slice(0, at),
+    title: heading.slice(at + 2),
+    date,
+    version,
+    pr: pr === undefined ? undefined : Number(pr),
+    sentence,
+    decided: rest.filter((line) => line.startsWith("- ")).map((line) => line.slice(2)),
+  };
+}
+
+export function parseLog(text = "") {
+  const [preamble, ...blocks] = String(text).split(HEADING);
+  return { preamble: preamble.trimEnd() || PREAMBLE, entries: blocks.map(parseEntry) };
+}
+
+function formatEntry({ id, title, date, version, pr, sentence, decided }) {
+  const meta = [`Merged: ${date}`, version && `Version: ${version}`, pr && `Pull request: #${pr}`].filter(Boolean).join(" · ");
+  const lines = [`## ${id}: ${title}`, "", meta, "", sentence];
+  if (decided.length > 0) lines.push("", ...decided.map((line) => `- ${line}`));
+  return lines.join("\n");
+}
+
+function formatLog(preamble, entries) {
+  const newestFirst = [...entries].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  return `${[preamble, ...newestFirst.map(formatEntry)].join("\n\n")}\n`;
+}
+
+export function withEntries(text, added) {
+  const { preamble, entries } = parseLog(text);
+  const ids = new Set(added.map((entry) => entry.id));
+  return formatLog(preamble, [...added, ...entries.filter((entry) => !ids.has(entry.id))]);
+}
+
+export function withoutEntry(text, id) {
+  const { preamble, entries } = parseLog(text);
+  const left = entries.filter((entry) => entry.id !== id);
+  return left.length === 0 && preamble === PREAMBLE ? undefined : formatLog(preamble, left);
+}
+
+export function unionLog(newer, older) {
+  return withEntries(older, parseLog(newer).entries);
+}
+
+export function readLog(repo) {
+  const file = join(repo, LOG);
+  return existsSync(file) ? parseLog(readFileSync(file, "utf8")).entries : [];
+}
+
+export function show(repo, ref, path) {
+  try {
+    return git(repo, "show", `${ref}:${path}`);
+  } catch {
+    return undefined;
+  }
+}
+
+export function logAt(repo, ref) {
+  return parseLog(show(repo, ref, LOG)).entries;
+}
+
+export function judgedRef(repo, ref, id) {
+  if (verdictPaths(id).some((path) => show(repo, ref, path) !== undefined)) return ref;
+  for (const path of verdictPaths(id)) {
+    try {
+      const removed = git(repo, "log", "-1", "--full-history", "--diff-filter=D", "--format=%H", ref, "--", path);
+      if (removed) return `${removed}^`;
+    } catch {}
+  }
+  return ref;
+}
+
+export function ticketTextAt(repo, ref, id) {
+  const judged = judgedRef(repo, ref, id);
+  return show(repo, judged, `tickets/ready/${id}.md`) ?? show(repo, judged, `${workDir(id)}/1-plan/ticket.md`);
+}

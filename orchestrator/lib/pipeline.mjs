@@ -4,6 +4,7 @@ import { NO_COMMIT_MESSAGE, build, judge, measured } from "./agents.mjs";
 import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { arena } from "./arena.mjs";
 import { CHECK_FAILURE_LABEL, checkLine, runLine } from "./check.mjs";
+import { closeOut, reopen } from "./closing.mjs";
 import { applyDecisions, autoMerges, shipOrMerge } from "./decisions.mjs";
 import { shortage } from "./disk.mjs";
 import { document, documented } from "./docs.mjs";
@@ -325,6 +326,7 @@ function close(config, state, job, result) {
   writeShared(config, `${dir}/4-test/verdict.md`, result.text);
   git(repo, "add", dir);
   git(repo, "commit", "-m", `${job.id}: record plan, test output and verdict ${result.verdict}`);
+  closeOut(config, job.id);
 }
 
 function keepWork(config, state, job) {
@@ -446,7 +448,7 @@ async function settle(config, state, job, result) {
   if (result.kind === "pass") {
     close(config, state, job, result);
     state.setTicket(job.id, { status: "review", branch: job.branch, verdict: result.verdict, attempts: result.attempts });
-    await notify(config, state, `${job.label}: ready to merge (${result.verdict})`, `Branch ${job.branch}, ${result.attempts} attempt(s). Files in ${workDir(job.id)}/`);
+    await notify(config, state, `${job.label}: ready to merge (${result.verdict})`, `Branch ${job.branch}, ${result.attempts} attempt(s). Its entry is in docs/ADR.md on that branch.`);
     return "review";
   }
   const kept = result.others ? undefined : keepWork(config, state, job);
@@ -473,6 +475,7 @@ async function handle(config, state, id) {
     git(config.repo, "switch", "-c", job.branch, config.base);
   } else {
     git(config.repo, "switch", job.branch);
+    reopen(config, id);
     takeBack(config.repo, id, before.kept);
   }
   await notify(config, state, `${job.label}: ${before === undefined ? "started" : "continued"}`, `Project ${basename(config.repo)}, branch ${job.branch}`);
@@ -518,6 +521,7 @@ function treeFor(config, state, job, slot) {
   if (before === undefined) git(config.repo, "worktree", "add", "-q", "-b", job.branch, tree, config.base);
   else {
     git(config.repo, "worktree", "add", "-q", tree, job.branch);
+    reopen({ ...config, repo: tree }, job.id);
     takeBack(tree, job.id, before.kept);
   }
   const shared = git(config.repo, "rev-parse", "--path-format=absolute", "--git-common-dir");

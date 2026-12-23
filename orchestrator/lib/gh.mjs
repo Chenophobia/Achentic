@@ -1,3 +1,4 @@
+import { mergeKeepingLog } from "./closing.mjs";
 import { git, run, tail } from "./proc.mjs";
 import { shareable } from "./shareable.mjs";
 
@@ -45,7 +46,7 @@ export function levelBase(config, defaultBranch, since) {
     }
   }
   try {
-    git(config.repo, "merge", "-q", "--no-edit", target);
+    mergeKeepingLog(config.repo, ["-q", "--no-edit", target]);
     return { sha: git(config.repo, "rev-parse", config.base) };
   } catch {
     const conflicts = (quietGit(config.repo, "diff", "--name-only", "--diff-filter=U") ?? "").split("\n").filter(Boolean).slice(0, 10);

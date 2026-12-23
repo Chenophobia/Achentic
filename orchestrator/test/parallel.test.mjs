@@ -99,7 +99,7 @@ test("two tickets are built at the same moment, each in its own checkout with it
   assert.equal(state.tickets["T-1"].status, "review");
   assert.equal(state.tickets["T-2"].status, "review");
   assert.match(git(repo, "ls-tree", "-r", "--name-only", A), /one\.txt/);
-  assert.match(git(repo, "ls-tree", "-r", "--name-only", B), /docs\/work\/T-2\/4-test\/verdict\.md/);
+  assert.match(git(repo, "ls-tree", "-r", "--name-only", `${B}~1`), /docs\/work\/T-2\/4-test\/verdict\.md/);
   const builders = calls().filter((call) => call.args[1].includes("Implement the ticket"));
   assert.deepEqual(builders.map((call) => call.port).sort(), ["4510", "4520"]);
   assert.notEqual(builders[0].cwd, builders[1].cwd);
@@ -149,7 +149,7 @@ test("a ticket that conflicts with one merged before it goes back to its builder
   assert.match(second[2].args[1], /conflicts with it\. Run git merge main/);
   assert.ok(second[2].args.includes("--resume"));
   assert.equal(state.tickets["T-2"].attempts, 2);
-  assert.match(git(repo, "show", "main:docs/work/T-2/4-test/verdict.md"), /VERDICT: PASS/);
+  assert.match(git(repo, "show", "agent/T-2~1:docs/work/T-2/4-test/verdict.md"), /VERDICT: PASS/);
 });
 
 test("a ticket sent back for conflicting with the base branch is told the same check-on-request instructions as the first message", async () => {

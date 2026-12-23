@@ -5,7 +5,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { resume } from "../lib/decisions.mjs";
+import { applyDecisions, request, resume } from "../lib/decisions.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
@@ -66,16 +66,19 @@ test("passing change ends in review with the verdict recorded on the branch", as
   assert.equal(await runOnce(config, state), "review");
   assertHome(repo);
   assert.equal(state.tickets["001-thing"].verdict, "PASS");
-  const files = git(repo, "ls-tree", "-r", "--name-only", "agent/001-thing");
+  const closed = git(repo, "ls-tree", "-r", "--name-only", "agent/001-thing");
+  assert.doesNotMatch(closed, /docs\/work\/|tickets\/ready\/001-thing/);
+  assert.match(git(repo, "show", "agent/001-thing:docs/ADR.md"), /^## 001-thing: Thing$/m);
+  const files = git(repo, "ls-tree", "-r", "--name-only", "agent/001-thing~1");
   assert.match(files, /tickets\/ready\/001-thing\.md/);
   for (const file of ["1-plan/ticket.md", "2-design/design.md", "3-build/report.md", "4-test/gates.txt", "4-test/verdict.md"]) {
     assert.ok(files.includes(`docs/work/001-thing/${file}`), file);
   }
-  assert.match(git(repo, "show", "agent/001-thing:docs/work/001-thing/4-test/gates.txt"), /^\$ sh scripts\/gates\.sh[\s\S]*exit 0/);
+  assert.match(git(repo, "show", "agent/001-thing~1:docs/work/001-thing/4-test/gates.txt"), /^\$ sh scripts\/gates\.sh[\s\S]*exit 0/);
   assert.equal(await runOnce(config, state), "idle");
 });
 
-test("two open tickets merge without conflict and stay done without the state file", async () => {
+test("two open tickets merge one after the other and stay done without the state file", async () => {
   const other = { write: { "other.txt": "y" }, commit: true };
   const { repo, config, state } = setup([GOOD, PASS, other, PASS]);
   assert.equal(await runOnce(config, state), "review");
@@ -83,8 +86,10 @@ test("two open tickets merge without conflict and stay done without the state fi
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "second ticket");
   assert.equal(await runOnce(config, state), "review");
-  git(repo, "merge", "-q", "--no-ff", "-m", "merge 1", "agent/001-thing");
-  git(repo, "merge", "-q", "--no-ff", "-m", "merge 2", "agent/002-other");
+  request(state.dir, "001-thing", "merge");
+  request(state.dir, "002-other", "merge");
+  assert.equal(await applyDecisions(config, state), 2);
+  assert.match(git(repo, "show", "main:docs/ADR.md"), /^## 002-other: Other[\s\S]*^## 001-thing: Thing/m);
   assertHome(repo);
   assert.ok(existsSync(join(repo, "feature.txt")) && existsSync(join(repo, "other.txt")));
   const fresh = openState(join(dirname(repo), "fresh-state"));

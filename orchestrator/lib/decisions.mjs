@@ -1,7 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isJudged, workDir } from "../../sensors/lib/tickets.mjs";
+import { judgedRef, show, ticketTextAt, verdictPaths } from "../../sensors/lib/log.mjs";
+import { workDir } from "../../sensors/lib/tickets.mjs";
 import { checkLine, runLine } from "./check.mjs";
+import { closeOut, kept, mergeKeepingLog, reopen } from "./closing.mjs";
+import { quietGit as quiet } from "./gh.mjs";
 import { notify } from "./notify.mjs";
 import { git, tail } from "./proc.mjs";
 import { appendNote, writeShared } from "./shareable.mjs";
@@ -32,14 +35,6 @@ export function pending(dir) {
       return [];
     }
   });
-}
-
-function quiet(repo, ...args) {
-  try {
-    return git(repo, ...args);
-  } catch {
-    return undefined;
-  }
 }
 
 function hasBranch(repo, branch) {
@@ -89,6 +84,31 @@ async function checkBase(config, before) {
   return undefined;
 }
 
+export function prepare(config, id, entry, decision = {}) {
+  const { repo } = config;
+  const at = judgedRef(repo, entry.branch, id);
+  const judged = verdictPaths(id).some((path) => show(repo, at, path) !== undefined);
+  git(repo, "switch", entry.branch);
+  try {
+    if (!judged || decision.note) {
+      reopen(config, id);
+      const path = `${workDir(id)}/4-test/verdict.md`;
+      const who = decision.by ?? "you, in mission control";
+      if (judged) appendNote(config, path, `Merged by ${who} (${stamp(decision.at)})`, decision.note, `${id}: record the review note`);
+      else {
+        const why = decision.note ? `\nReason given:\n\n${decision.note}\n` : "";
+        const last = entry.reason ? `\nWhy it had stopped:\n\n${entry.reason}\n` : "";
+        writeShared(config, path, `# Merged without a passing verdict\n\nMerged by ${who} at ${stamp(decision.at)}.\n${why}${last}\nVERDICT: OVERRIDE`);
+        git(repo, "add", path);
+        git(repo, "commit", "-q", "-m", `${id}: record the decision to merge without a passing verdict`);
+      }
+    }
+    closeOut(config, id, { date: new Date().toLocaleDateString("sv-SE"), pr: entry.pr?.number });
+  } finally {
+    git(repo, "switch", config.base);
+  }
+}
+
 async function merge(config, state, id, decision = {}) {
   const { repo } = config;
   const entry = state.tickets[id];
@@ -96,8 +116,9 @@ async function merge(config, state, id, decision = {}) {
   if (!hasBranch(repo, entry.branch)) return stop(state, id, entry, `Branch ${entry.branch} no longer exists, so there is nothing to merge.`);
   const before = git(repo, "rev-parse", "HEAD");
   const who = decision.by ?? "you, in mission control";
+  prepare(config, id, entry, decision);
   try {
-    git(repo, "merge", "--no-ff", "-m", `Merge ${entry.branch}: approved by ${who}`, entry.branch);
+    mergeKeepingLog(repo, ["--no-ff", "-m", `Merge ${entry.branch}: approved by ${who}`, entry.branch]);
   } catch {
     quiet(repo, "merge", "--abort");
     return stop(state, id, entry, `Merging ${entry.branch} into ${config.base} had conflicts, so nothing was merged. Send it back so the builder starts again from ${config.base}, or merge it by hand.`);
@@ -107,17 +128,7 @@ async function merge(config, state, id, decision = {}) {
     git(repo, "reset", "--hard", before);
     return stop(state, id, entry, `Merged into ${config.base}, then undone because a check failed there. ${failed}`);
   }
-  if (!isJudged(repo, id)) {
-    const path = `${workDir(id)}/4-test/verdict.md`;
-    const why = decision.note ? `\nReason given:\n\n${decision.note}\n` : "";
-    const last = entry.reason ? `\nWhy it had stopped:\n\n${entry.reason}\n` : "";
-    writeShared(config, path, `# Merged without a passing verdict\n\nMerged by ${who} at ${stamp(decision.at)}.\n${why}${last}\nVERDICT: OVERRIDE`);
-    git(repo, "add", path);
-    git(repo, "commit", "-q", "-m", `${id}: record the decision to merge without a passing verdict`);
-  } else if (decision.note) {
-    appendNote(config, `${workDir(id)}/4-test/verdict.md`, `Merged by ${who} (${stamp(decision.at)})`, decision.note, `${id}: record the review note`);
-  }
-  state.setTicket(id, { ...entry, status: "merged", mergedBy: who });
+  state.setTicket(id, { ...entry, status: "merged", mergedBy: who, ...kept(ticketTextAt(repo, entry.branch, id)) });
   return { ok: true, text: `merged into ${config.base}, gates green` };
 }
 

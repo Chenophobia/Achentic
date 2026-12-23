@@ -10,7 +10,7 @@ const BUILT_IN = join(dirname(fileURLToPath(import.meta.url)), "../roles/docs-wr
 const OWN = "tickets/roles/docs-writer.md";
 const STANDARD = "scripts/docs-standard.json";
 const CHECK = ["scripts/check-docs.mjs"];
-const OFF_LIMITS = ["CLAUDE.md", "tickets/", ".claude/", ".github/"];
+const OFF_LIMITS = ["CLAUDE.md", "docs/ADR.md", "tickets/", ".claude/", ".github/"];
 const ROUNDS = 2;
 
 export function documented(config) {

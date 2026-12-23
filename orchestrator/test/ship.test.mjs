@@ -195,7 +195,9 @@ test("once GitHub merges the ticket's own pull request, the base catches up, the
   assert.equal(await runOnce(config, state), "merging");
   assert.equal(state.tickets[ID].status, "merged");
   assert.equal(state.tickets[ID].mergedBy, "octocat");
-  assert.ok(git(repo, "show", "main:docs/work/001-thing/1-plan/ticket.md").length > 0);
+  const main = git(repo, "ls-tree", "-r", "--name-only", "main");
+  assert.doesNotMatch(main, /docs\/work\/001-thing|tickets\/ready\/001-thing/);
+  assert.match(git(repo, "show", "main:docs/ADR.md"), /^## 001-thing: .*\n\nMerged: \d{4}-\d\d-\d\d · Pull request: #\d+$/m);
   assert.equal(git(repo, "status", "--porcelain"), "");
   assert.equal(git(repo, "branch", "--show-current"), "main");
   assert.ok(!git(origin, "branch", "-a").includes(`agent/${ID}`));

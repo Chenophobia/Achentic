@@ -1,6 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { git } from "../../orchestrator/lib/proc.mjs";
+import { readLog, verdictPaths, workDir } from "./log.mjs";
+
+export { verdictPaths, workDir };
 
 export function today() {
   return new Date().toLocaleDateString("sv-SE");
@@ -35,21 +38,14 @@ function projectKey(repo) {
 }
 
 export function forecastIds(repo, count) {
-  const start = Math.max(0, ...ticketNumbers(join(repo, "tickets"))) + 1;
+  const logged = readLog(repo).map((entry) => ticketNumber(entry.id) ?? 0);
+  const start = Math.max(0, ...ticketNumbers(join(repo, "tickets")), ...logged) + 1;
   const key = projectKey(repo);
   return Array.from({ length: count }, (_, index) => `${key}-${start + index}`);
 }
 
 export function nextId(repo) {
   return forecastIds(repo, 1)[0];
-}
-
-export function workDir(id) {
-  return `docs/work/${id}`;
-}
-
-export function verdictPaths(id) {
-  return [`${workDir(id)}/4-test/verdict.md`, `docs/verdicts/verdict-${id}.md`];
 }
 
 export function titleOf(text, fallback) {
@@ -101,7 +97,7 @@ export function isQueued(repo, id) {
 }
 
 export function isJudged(repo, id) {
-  return verdictPaths(id).some((path) => existsSync(join(repo, path)));
+  return verdictPaths(id).some((path) => existsSync(join(repo, path))) || readLog(repo).some((entry) => entry.id === id);
 }
 
 export function fenced(text) {

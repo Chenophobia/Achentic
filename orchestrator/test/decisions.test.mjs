@@ -73,7 +73,10 @@ test("approving a passed ticket merges it on the base branch, keeps the note and
   assert.equal(git(repo, "branch", "--show-current"), "main");
   assert.equal(onMain(repo, "feature.txt"), "x");
   assert.match(git(repo, "log", "-1", "--merges", "--format=%s"), /Merge agent\/001-thing: approved by you/);
-  const verdict = onMain(repo, `docs/work/${ID}/4-test/verdict.md`);
+  const verdict = git(repo, "show", `agent/${ID}~1:docs/work/${ID}/4-test/verdict.md`);
+  assert.equal(onMain(repo, `docs/work/${ID}/4-test/verdict.md`), undefined);
+  assert.equal(onMain(repo, `tickets/ready/${ID}.md`), undefined);
+  assert.match(onMain(repo, "docs/ADR.md"), /^## 001-thing: /m);
   assert.match(verdict, /VERDICT: PASS/);
   assert.match(verdict, /Tried it on my phone, fine\./);
   assert.equal(state.tickets[ID].status, "merged");
@@ -86,7 +89,8 @@ test("merging a blocked ticket records that it went in without a passing verdict
   assert.equal(await runOnce(config, state), "blocked");
   request(state.dir, ID, "merge", "The verifier's browser was the problem.");
   await applyDecisions(config, state);
-  const verdict = onMain(repo, `docs/work/${ID}/4-test/verdict.md`);
+  const verdict = git(repo, "show", `agent/${ID}~1:docs/work/${ID}/4-test/verdict.md`);
+  assert.match(onMain(repo, "docs/ADR.md"), /It was merged by hand, without a passing review\./);
   assert.match(verdict, /VERDICT: OVERRIDE/);
   assert.match(verdict, /The verifier's browser was the problem\./);
   assert.match(verdict, /crashes on empty input/);

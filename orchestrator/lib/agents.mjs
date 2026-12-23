@@ -226,6 +226,7 @@ export function verdictPrompt(ticket, branch, base, check) {
     "Keep only findings a rerun proves. Stop every process you start and confirm none is left.",
     "Reply with the verdict as markdown: what you ran, what you found, what you could not check.",
     verifierAsk(checklistItems()),
+    "If the change passes, add at most three lines that start with DECIDED: and each hold one plain sentence on what was decided, written for the owner and not for a programmer. They go into the project's decision log.",
     "End your reply with exactly one line: VERDICT: PASS, VERDICT: PASS+NOTES, or VERDICT: FAIL.",
   ].join(" ");
 }
