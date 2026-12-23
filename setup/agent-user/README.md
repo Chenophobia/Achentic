@@ -1,5 +1,7 @@
 # Running the agents as their own user, inside a sandbox
 
+The sandbox is in use: the launchers in `setup/bin/` turn it on for every run. The separate user was never set up, and its scripts have not been run.
+
 Two layers. Each covers what the other cannot.
 
 | Layer | What it limits | Where it stops |
@@ -7,11 +9,9 @@ Two layers. Each covers what the other cannot.
 | 1. Sandbox (`ACHENTIC_SANDBOX=1`) | Every shell command the builder and the verifier run: writes only inside the app repository and the temp folder, network only to localhost and the npm registry, no reading of key folders | Does not cover the gates and the project's check, which the orchestrator runs itself, outside the sandbox, on code the agent just wrote |
 | 2. Separate macOS user | Everything: orchestrator, gates, tests, browser, agents. That user owns no keys, no personal files and has no admin rights | Does not stop the agent from damaging its own clones or using its own Claude login |
 
-Layer 1 is tested. Layer 2 is written and syntax-checked but has not been run: it needs `sudo` on the Mac mini.
-
 ## Layer 1: the sandbox
 
-Set `ACHENTIC_SANDBOX=1` for the orchestrator. It then writes a settings file to `$ACHENTIC_HOME/<app>/agent-settings.json` and passes it to every agent run with `--settings`. It uses Claude Code's built-in sandbox (Seatbelt on macOS).
+Set `ACHENTIC_SANDBOX=1` for the orchestrator (the launchers do). It then writes a settings file to `$ACHENTIC_HOME/<app>/agent-settings.json` and passes it to every agent run with `--settings`. It uses Claude Code's built-in sandbox (Seatbelt on macOS).
 
 Measured on 2026-11-23, Claude Code 2.1.212, by running a probe script inside a sandboxed agent run:
 
@@ -34,10 +34,8 @@ Because GitHub is unreachable, a `git push` from the agent fails even if it trie
 Chrome cannot start inside it. The only setting that lets it also opens every local socket, including Docker's, which would hand the agent the machine. So:
 
 - The builder and the verifier are told not to run browser flows. Tests, gates and plain-HTTP flows still run.
-- The orchestrator runs the project's check after the builder, as before, and saves the output to `.verify-evidence/orchestrator-check.txt`. A failure goes back to the builder like any other.
+- The orchestrator runs the project's check after the builder and saves the output to `.verify-evidence/orchestrator-check.txt`. A failure goes back to the builder like any other. The builder can also [ask for the check while it works](../../docs/09-declaring-a-check.md).
 - The verifier reads that file instead of driving a browser itself. It loses the ability to try new things in the page; it keeps everything it can do over HTTP.
-
-One real ticket has been through this (note count in the heading, a browser-only feature): the builder wrote the page change and the check without being able to run it, the orchestrator's check passed first time, verdict PASS.
 
 ### Also in the settings file
 
@@ -70,7 +68,7 @@ One real ticket has been through this (note count in the heading, a browser-only
    claude setup-token
    ```
 
-   Then add one line to `~/.achentic/env`: `CLAUDE_CODE_OAUTH_TOKEN=` followed by the token. Optional lines in the same file: `ACHENTIC_DISCORD_WEBHOOK_URL`, `ACHENTIC_GITHUB_REPO`, `ACHENTIC_HEARTBEAT_URL`, `ACHENTIC_SENSOR_HEARTBEAT_URL`, `ACHENTIC_DAILY_CAP`.
+   Then add one line to `~/.achentic/env`: `CLAUDE_CODE_OAUTH_TOKEN=` followed by the token. Optional lines in the same file: `ACHENTIC_GITHUB_REPO`, `ACHENTIC_HEARTBEAT_URL`, `ACHENTIC_SENSOR_HEARTBEAT_URL`, `ACHENTIC_DAILY_CAP`.
 
 5. Run one ticket by hand as that user before scheduling anything.
 
@@ -78,7 +76,7 @@ One real ticket has been through this (note count in the heading, a browser-only
    sh ~/work/Achentic/setup/agent-user/run-as-agent.sh orchestrator ~/work/<app>
    ```
 
-6. Back as your own user, install the scheduled jobs. They run as `agent` from the system domain, so nobody has to be logged in.
+6. Back as your own user, install the jobs that run on a timer. They run as `agent` from the system domain, so nobody has to be logged in. The orchestrator job runs `orchestrator.mjs run` without `--all`, after reading issues through the [intake](../../intake/README.md) when `ACHENTIC_GITHUB_REPO` is set; the launchers in `setup/bin/` do not go through it.
 
    ```sh
    sudo sh setup/agent-user/install-daemon.sh agent orchestrator /Users/agent/work/<app>
@@ -91,14 +89,14 @@ One real ticket has been through this (note count in the heading, a browser-only
 
 ## Getting work in and out
 
-The agent user has no GitHub credentials on purpose. It can pull a public repository; it cannot push.
+The agent user has no GitHub credentials on purpose. It can pull a public repository; it cannot push, so as set up here it ships nothing by itself.
 
-- In: push tickets to GitHub as yourself. The agent's clone needs a `git pull` before a run. That step is not automated yet.
+- In: push tickets to GitHub as yourself. Each job pulls the agent's clone before it runs.
 - Out: from your own clone, `git fetch /Users/agent/work/<app> 'refs/heads/agent/*:refs/remotes/agent/*'`, review, merge, push as yourself.
 
 ## Not verified
 
-- Everything in layer 2. In particular: whether headless Chrome starts for a user with no login session (the orchestrator's check needs it when the project's check drives a browser), and whether Claude Code accepts the token from the environment under launchd.
+- Everything in layer 2; it was never set up. In particular: whether headless Chrome starts for a user with no login session (the orchestrator's check needs it when the project's check drives a browser), and whether Claude Code accepts the token from the environment under launchd.
 - The docs give the token a one-year life. Put a reminder in your calendar.
 - Sensor tickets are committed in the agent's clone and reach GitHub only when you fetch them.
 - The sandbox settings were measured on Claude Code 2.1.212. Newer versions add stricter options; rerun the probe after updating.

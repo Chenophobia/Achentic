@@ -8,7 +8,7 @@ app ── unexpected error ──► GlitchTip (groups, counts)
           errors sensor ───────┘ reads open issues every hour
                │ new issue
                ▼
-        tickets/ready/<ID>.md "Live error: …" ──► orchestrator ──► you merge
+        tickets/ready/<ID>.md "Live error: …" ──► orchestrator ──► merge
                ▲
                └─ ticket judged ──► sensor marks the issue resolved;
                                     if the error returns, a new ticket says so
@@ -27,7 +27,7 @@ docker compose --env-file sensors/glitchtip/.env -f sensors/glitchtip/compose.ym
 
 `init.sh` writes a random secret key to `sensors/glitchtip/.env`, which git ignores. Open http://localhost:8000. It listens on the Mac mini only; to reach it from elsewhere put it behind your Cloudflare Tunnel with Cloudflare Access.
 
-This is the small setup from GlitchTip's own install guide: one web container and Postgres, no Valkey, log ingestion and uptime monitoring off (Uptime Kuma does uptime). Measured idle: about 250 MB of memory for both containers. Image pinned to 6.2, the version the install guide names; 7.0.0 exists and is two weeks old.
+This is the small setup from GlitchTip's own install guide: one web container and Postgres, no Valkey, log ingestion and uptime monitoring off (Uptime Kuma does uptime). Measured idle: about 250 MB of memory for both containers. Image pinned to 6.2, the version the install guide names; 7.0.0 was two weeks old when this was pinned.
 
 ## 2. Set it up in its web page, once
 
@@ -35,7 +35,7 @@ This is the small setup from GlitchTip's own install guide: one web container an
 2. Create an organization and one project per app. Note the two slugs.
 3. Copy the project's DSN. It goes into the app's environment as `ERROR_DSN`.
 4. Profile → Auth Tokens → create a token with the scopes `event:read` and `event:write`. It goes into `~/.achentic/env` as `ACHENTIC_GLITCHTIP_TOKEN`. Keep it out of any repository.
-5. For mission control's Monitoring tab, add `"errors": { "url": "http://127.0.0.1:8000", "org": "<org-slug>", "project": "<project-slug>" }` to `~/.achentic/<app>/monitoring.json`. It reads the token from the same `ACHENTIC_GLITCHTIP_TOKEN`; restart mission control after adding it.
+5. For mission control's Overview, add `"errors": { "url": "http://127.0.0.1:8000", "org": "<org-slug>", "project": "<project-slug>" }` to `~/.achentic/<app>/monitoring.json`. It reads the token from the same `ACHENTIC_GLITCHTIP_TOKEN`; restart mission control after adding it.
 
 If the apps run in Docker, the DSN host must be reachable from their containers, not `localhost`.
 
@@ -62,7 +62,7 @@ What one run does:
 1. Takes the orchestrator's lock for that app; skips if it is busy.
 2. For every earlier ticket that now has a verdict file, marks its GlitchTip issue resolved.
 3. Reads the project's unresolved issues.
-4. For each one not yet ticketed, oldest first: reads the latest event, writes a ticket titled "Live error: <error>" with the error and its top stack frames, commits it, alerts.
+4. For each one not yet ticketed, oldest first: reads the latest event, writes a ticket titled "Live error: <error>" with the error and its top stack frames, commits it, logs it.
 5. Stops at the daily cap.
 
 | Setting | Default | Variable |
@@ -71,9 +71,9 @@ What one run does:
 | Sensor tickets per day | 2 | `ACHENTIC_SENSOR_DAILY_CAP` |
 | Pinged with the result after every run | unset | `ACHENTIC_ERRORS_HEARTBEAT_URL` |
 
-Result words in the log: `ok`, `ticket`, `capped`, `deferred` (repository busy), `down` (GlitchTip not answering or refusing the token; one alert, no ticket), `locked`.
+Result words in the log: `ok`, `ticket`, `capped`, `deferred` (repository busy), `down` (GlitchTip not answering or refusing the token; logged once, no ticket), `locked`.
 
-To schedule it, copy the LaunchAgent written by `sensors/install-launchd.sh`, change the label and the program arguments to the command above. A dedicated installer is not written yet.
+To schedule it under your own account, copy the LaunchAgent written by `sensors/install-launchd.sh` and change the label and the program arguments to the command above. For the [agent user](../../setup/agent-user/README.md), `install-daemon.sh agent errors …` writes the job.
 
 ## Know before relying on it
 
@@ -86,7 +86,7 @@ To schedule it, copy the LaunchAgent written by `sensors/install-launchd.sh`, ch
 
 - The compose file starts: health endpoint answers within a minute, bound to 127.0.0.1 only.
 - The sensor's requests match the API description served by that running GlitchTip (issue list, latest event, issue update, bearer token).
-- Five sensor tests against a fake tracker: nothing to do, new error to ticket once, oldest first with cap and minimum events, resolve after verdict and re-file on return, tracker down and busy repository.
+- Sensor tests against a fake tracker: nothing to do, new error to ticket once, oldest first with cap and minimum events, resolve after verdict and re-file on return, tracker down and busy repository.
 
 - End to end against a real GlitchTip 6.2 in a throwaway container (2026-11-23): the example app's reporter sent two unexpected errors, GlitchTip accepted them and grouped them into one issue, a deliberate rejection was not reported; the sensor filed one ticket with the error and its stack, filed nothing on the next run, marked the issue resolved once a verdict file existed, and filed a second ticket saying the error had come back when it recurred.
 

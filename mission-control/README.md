@@ -2,7 +2,7 @@
 
 One page for every project the agents work on: what is running right now, where each ticket stands, and for any ticket the whole story from idea to merge — who built it, which skills and helper agents were used, what was run, what it cost, why it stopped.
 
-It also takes your decisions: merge, send back or reject.
+It takes one decision from you: try a blocked ticket again.
 
 ```sh
 node mission-control/server.mjs
@@ -16,17 +16,19 @@ The page is the "Six Galleries" layout: a strip on top, six arched chambers fill
 
 | Part | Shows |
 |---|---|
-| Top strip | The number of agents at work right now, then one cell per role: Dev, Research, Design, Front end, Back end, QA, Review, Auto check, Logistics, Sensors. Hover a cell for which tickets it is on and its count over time; click it to keep those tickets highlighted. Under the big number: how many tickets are running, and sessions you run by hand on another machine |
+| Top strip | The number of agents at work right now, then one cell per role: Dev, Research, Design, Front end, Back end, QA, Review, Documentation, Auto check, Logistics, Sensors. Hover a cell for which tickets it is on and its count over time; click it to keep those tickets highlighted. Under the big number: how many tickets are running, and sessions you run by hand on another machine |
 | Tabs | Under the top strip, one tab per project in name order plus All; not shown when there is one project or none. Each tab has a dot for the app (green up, red down, grey when there is no uptime sensor or it cannot be read), the number of tickets running when above zero, and an amber count when something in that project needs you. Clicking a tab filters the chambers, Needs you, All tickets and Overview to that project; the current tab is marked, and the choice is part of the page address, so a reload keeps it and an address naming a project that does not exist shows All |
-| Needs you | A button in the top strip that shows the count: amber when something waits, muted with a 0 when nothing does. Click it for a panel that drops down under it with tickets that are ready to merge (button: Merge) or blocked (button: Send back, with the reason), and errors the tracker holds that no ticket covers yet (button: Open monitoring). Oldest first. "More" holds Send back, Reject, Preview and Open. After you choose, the card says what you asked for until the orchestrator has done it. The panel closes on Escape, on a click outside it, on a second click of the button, and when you open a ticket from it. When something starts needing you while the page is open, a short notice names it under the button for a few seconds |
+| Needs you | A button in the top strip that shows the count: amber when something waits, muted with a 0 when nothing does. Click it for a panel with tickets that are ready to merge (Preview, Open) or blocked (Try again, Preview, Open, with the reason), runs that stopped with tickets still waiting (with the command that starts them), and errors the tracker holds that no ticket covers yet (Open monitoring). Oldest first. The panel closes on Escape, on a click outside it, on a second click of the button, and when you open a ticket from it |
 | Chambers | Plan, Design, Build, Test, Deploy, Done. A ticket's card sits in the chamber of its phase: id, title, time and cost, and a mark per agent working on it. Queued tickets and ideas not yet numbered are dimmer and say what they wait for. An idea's id is a forecast, the project's key and the next free number, the same the orchestrator will give it when it drains the inbox; it can only come out differently if someone commits a ticket by hand first. The Done chamber groups merged and done-earlier tickets by project, newest-finished project first: each group's name, how many it has finished and what the project has cost in total (every run, any ticket, any role, at list prices), then its four newest as gold bars (twelve when one project's tab is chosen) and "+N earlier" to open All tickets on that project. Hover a card for its step and last action |
-| A ticket | Click a card. A panel opens on the right: verdict or reason, Merge / Send back / Reject / Preview and a note, who is working on it now and who did earlier, then one section per phase with the files that phase saved and the pstack skills loaded there. Plan: the ticket and who asked. Design: the builder's design note. Build: the builder per attempt with model, duration, cost, tools, files written, commands, helper agents and what they did; its report; files changed. Test: the review checklist (the same rows as on the pull request, from `orchestrator/review/checklist.json`), gate output, the project's check output, the verifier, the verdict. Deploy: merged or waiting for you. Done: what the sensors said since the merge. Then every step in order with times |
+| A ticket | Click a card. It opens in a pop-up over the page: the title, the one button that applies (Try again when blocked, Preview when finished), the verdict or reason, a note field for a blocked ticket, who is working on it now and who did earlier, then one section per phase with the files that phase saved and the pstack skills loaded there. Plan: the ticket and who asked. Design: the builder's design note. Build: each attempt with model, duration, cost, tools, files written, commands and helper agents; its report; files changed. Test: the review checklist (the same rows as on the pull request, from `orchestrator/review/checklist.json`), gate output, the project's check output, the verifier, the verdict. Deploy: merged, in a pull request or waiting. Done: what the sensors said since the merge. Then every step in order with times |
 | Status line | Cost and runs today and over seven days, whether each monitored app is up with its seven-day uptime, new errors, other machines. Click it for Overview |
 | Overview | A button in the top strip beside All tickets, also reached by clicking the status line; a second click or Escape goes back to the chambers, and being on it is part of the page address. One card per project, or only the chosen one when a tab is picked, drawn and not written: app status (up or down, since when, uptime over 24 hours, 7 and 30 days, and the last checks as a strip of marks), money (cost and runs today, over seven days, and in total, as figures, and a bar per day for the last seven days), tickets (a six-part bar by phase, Plan to Done, with the number running and the number that need you), and errors (how many are open, the newest three, and "All errors" to open the full list for that project in place). A project with no sensors says so in its card, with the same hint as the status line. Clicking a card's name chooses that project's tab. Below the cards: Machines, one tile per reporting computer with its sessions and helper agents; and Activity, each running ticket's step and last action then the last log lines, with ticket ids opening the ticket |
 | All tickets | A table of every ticket, including done and rejected ones, needs-you first |
 | ? | What the crystals and role marks mean |
 
-The page refreshes every five seconds in place: scroll position, an open ticket and a half-written note are left alone.
+The page refreshes every five seconds in place: scroll position, an open ticket and a half-written note are left alone. When mission control itself was updated, the page reloads by itself; while you are typing a note it offers Reload instead.
+
+On a phone the six chambers stack from top to bottom, and a bar at the bottom switches between the wall, Needs you, Overview and All tickets. A tablet shows the wall as a wide screen does.
 
 ### How the headcount is made
 
@@ -34,7 +36,7 @@ The page refreshes every five seconds in place: scroll position, an open ticket 
 
 | Role | Counted as |
 |---|---|
-| Dev, Research, Design, Front end, Back end, QA, Review | Agents working on a ticket now, by role. A role is inferred, not declared: from the kind of helper agent, the files it wrote, or the words in its task ([lib/crew.mjs](lib/crew.mjs)). The builder counts as Dev unless most of its files are front end, back end or tests; the verifier is Review |
+| Dev, Research, Design, Front end, Back end, QA, Review, Documentation | Agents working on a ticket now, by role. A role is inferred, not declared: from the kind of helper agent, the files it wrote, or the words in its task ([lib/crew.mjs](lib/crew.mjs)). The builder counts as Dev unless most of its files are front end, back end or tests; the verifier is Review |
 | Auto check | Gates or the check running now |
 | Logistics | One per project whose orchestrator is running |
 | Sensors | Sensor kinds set up in a project's `monitoring.json`: uptime, errors |
@@ -61,7 +63,7 @@ It keeps no database. It reads what already exists:
 | Errors, counts, last seen | GlitchTip's issue list for the project |
 | Which ticket a bug became | `~/.achentic/<app>/sensor-errors.json` and `sensor-verify.json`, written by the sensors, and ticket titles (`Live error: …`, `Live check failing: …`) |
 
-So it must run as the same user as the orchestrator. On the Mac mini that is the agent user.
+So it must run as the same user as the orchestrator.
 
 ## Monitoring
 
@@ -76,7 +78,7 @@ Connect a project by writing `~/.achentic/<app>/monitoring.json`. Either half ca
 }
 ```
 
-The file holds no secrets. Uptime is read from an Uptime Kuma status page that holds the app's monitors (see [the uptime check](../sensors/uptime-kuma/README.md), step 5). Errors need `ACHENTIC_GLITCHTIP_TOKEN` in the environment mission control runs with, the same token the errors sensor uses.
+The file holds no secrets. Uptime is read from an Uptime Kuma status page that holds the app's monitors (see [the uptime check](../sensors/uptime-kuma/README.md), step 4). Errors need `ACHENTIC_GLITCHTIP_TOKEN` in the environment mission control runs with, the same token the errors sensor uses.
 
 Answers are kept for 30 seconds, so the five-second refresh does not hit the trackers each time. Each request gives up after 5 seconds.
 
@@ -106,32 +108,19 @@ Without an access word, anything on the network that can reach mission control c
 
 ## Where tickets come from
 
-Mission control does not file tickets; it only shows them. Write one as a file under
-`tickets/ready` in the project's repository, following `tickets/TEMPLATE.md`, and commit it.
+Mission control does not file tickets; it only shows them. Write one as a file under `tickets/ready` in the project's repository, following `tickets/TEMPLATE.md`, and commit it. A file dropped by hand into `~/.achentic/<app>/inbox/` also works: within a minute when several tickets build at once, otherwise at the start of its next run, the orchestrator gives it the next number and commits it under `tickets/ready/`. Until then the page shows it in Plan as "Idea, not yet a ticket". GitHub issues come in through the [intake](../intake/README.md).
 
-A file dropped by hand into `~/.achentic/<app>/inbox/` also still works: at the start of its next
-run the orchestrator gives it the next number, commits it as `tickets/ready/NNN-<title>.md` and
-starts on it. Until then the page shows it in Plan as "Idea, not yet a ticket".
+## Try again
 
-GitHub issue intake ([intake/](../intake/README.md)) still exists and stays off unless `ACHENTIC_GITHUB_REPO` is set. Use any of these.
+A blocked ticket has a Try again button and a note field. The orchestrator adds your note to the ticket under "Notes from your review", keeps the old branch as `stale/…`, and queues the ticket again, so the builder reads the note.
 
-## Your call: merge, send back or reject
+The page never runs git. It writes your choice to `~/.achentic/<app>/decisions/<ID>.json`. If the orchestrator is idle, mission control starts `orchestrator.mjs decide` straight away; if it is building, the choice is applied within a minute when several tickets build at once, otherwise at the start of its next run. Underneath, the server also accepts `merge` and `reject` for a ticket (`POST /api/apps/<app>/tickets/<ID>/decision`); no button sends them.
 
-A ticket that is ready to merge (verdict PASS or PASS+NOTES) or blocked waits for you. It is listed under Needs you, and its panel opens with the verdict and its notes (or why it stopped), a note field, a live preview of the ticket's branch and these buttons:
-
-| Button | What the orchestrator does |
-|---|---|
-| Merge (Merge anyway, if blocked, after a confirmation) | Merges `agent/<ID>` into the base branch with `--no-ff`, on this machine. Runs `npm ci` if the lock file changed, the gates, and the project's check if it has one. If any fails, or the merge conflicts, the merge is undone and the ticket shows as blocked with the reason. Your note goes into the verdict file. Merging a blocked ticket writes a verdict file saying it went in without a pass (`VERDICT: OVERRIDE`) |
-| Send back | Your note is added to the ticket under "Notes from your review" and committed; the old branch is kept as `stale/…`; the ticket is queued again and the builder reads the note |
-| Reject | The ticket moves to `tickets/rejected/` with your note; its branch is kept as `stale/…`; it never runs again |
-
-The page never runs git. It writes your choice to `~/.achentic/<app>/decisions/<ID>.json`. If the orchestrator is idle, mission control starts `orchestrator.mjs decide` straight away; if it is building, the choice is applied at the start of its next run. Until then you can change your mind. The orchestrator uses the base branch and gate command of its last run, so the decision lands where the run would have.
-
-Nothing is pushed. There is no push, deploy or "run now" button. To have plain PASS verdicts merged without asking, set `ACHENTIC_AUTO_MERGE=1` for the orchestrator; PASS+NOTES and blocked tickets still wait for you.
+Merging is the orchestrator's: see [`ACHENTIC_AUTO_MERGE` and `ACHENTIC_MERGE`](../orchestrator/README.md#settings).
 
 ## Previews
 
-A ticket that can be previewed (ready to merge, blocked with commits on its branch, or merged) shows a Preview link right on its tile, its Needs-you card and, once merged, its panel. The link opens a new tab at the preview's address: straight away if it is already showing that ticket at the commit the link stands for (the branch's tip, or the merge) and answering, otherwise the tab starts it at that commit, tails its log, and goes to the address itself once it answers, replaced, or ten minutes pass without one. The "Preview" button in the panel of a ticket that is ready to merge still runs it the same way, from inside the open panel. A merged ticket's link previews the commit that merged it, so the app shows the state right after that change. One preview per project at a time; starting another replaces it, and any tab waiting on the replaced one says which ticket took over.
+A ticket that is ready to merge, or blocked with commits on its branch, shows a Preview link on its tile and its Needs you card. A finished one has the button in its pop-up. The link opens a new tab at the preview's address: straight away if it is already showing that ticket at the commit the link stands for (the branch's tip, or the merge) and answering, otherwise the tab starts it at that commit, tails its log, and goes to the address itself once it answers, replaced, or ten minutes pass without one. A merged ticket's link previews the commit that merged it, so the app shows the state right after that change. One preview per project at a time; starting another replaces it, and any tab waiting on the replaced one says which ticket took over.
 
 Set it up once per project in `~/.achentic/<app>/preview.json`:
 
@@ -151,7 +140,7 @@ Output goes to `~/.achentic/<app>/preview.log`, shown on the page while the prev
 
 Whoever can open this page can read your tickets and agent reports, and can queue work that spends your quota and becomes an agent's task. So:
 
-1. It listens on `127.0.0.1` only. Leave it that way.
+1. Run by hand, it listens on `127.0.0.1` only. The service installed by `setup/bin/install-services.sh` listens on every address (`0.0.0.0`), so that other devices on a private network can reach it; set `ACHENTIC_MC_HOST=127.0.0.1` in `~/.achentic/env` to keep it on this machine, or set an access word.
 2. Publish it through your Cloudflare Tunnel with **Cloudflare Access** in front, allowing only your own login. That is the real lock.
 3. Set an access word as a second lock: add `ACHENTIC_MC_TOKEN=<something long>` to `~/.achentic/env`. The page then asks for it once per browser. You choose it and type it into the file yourself.
 
@@ -169,15 +158,11 @@ Started on a wildcard host (`ACHENTIC_MC_HOST=0.0.0.0` or `::`, for a tailnet ad
 | `ACHENTIC_MC_HOST` | `127.0.0.1` | Address to listen on. Change only if you know why |
 | `ACHENTIC_MC_TOKEN` | unset | Access word. Unset means anyone who reaches the page is in |
 | `ACHENTIC_HOME` | `~/.achentic` | Where the orchestrator keeps its state |
-| `ACHENTIC_GLITCHTIP_TOKEN` | unset | Lets the Monitoring column read GlitchTip. Same token as the errors sensor |
+| `ACHENTIC_GLITCHTIP_TOKEN` | unset | Lets Overview read GlitchTip. Same token as the errors sensor |
 
-## Keep it running on the Mac mini
+## Keep it running
 
-```sh
-sudo sh setup/agent-user/install-daemon.sh agent mission-control /Users/agent/work/Achentic
-```
-
-It prints the command that starts it. The job restarts the server if it stops.
+`sh setup/bin/install-services.sh` installs it as a service under your own account, restarted if it stops ([setup/SETUP.md](../setup/SETUP.md)).
 
 ## Tests
 
@@ -211,19 +196,9 @@ The page is also driven in a real headless browser, so a change that reads right
 node tools/verify/drive.mjs all
 ```
 
-It runs every flow at 1440, 1100 and 390 pixels wide, each one in its own made-up home on its own port and its own Chrome, prints `[<flow>-<width>] PASS` or `[<flow>-<width>] FAIL: <what was expected and what was found>` per result and a summary line, and exits 0 only when every one passed. Pass one flow name (`loading`, `needs-you`, `arrival`, `tabs`, `done`, `overview` or `ticket`) instead of `all` to run just that one. Screenshots and a log per flow and width land in `.verify-evidence/`, which git ignores. The orchestrator runs this after every build of a project that has it, outside the sandbox, so a page that breaks sends the ticket back before the verdict.
+Most flows run at 1440, 1100 and 390 pixels wide, each one in its own made-up home on its own port and its own Chrome, prints `[<flow>-<width>] PASS` or `[<flow>-<width>] FAIL: <what was expected and what was found>` per result and a summary line, and exits 0 only when every one passed. Pass one flow name from `tools/verify/flows.mjs` instead of `all` to run just that one. Screenshots and a log per flow and width land in `.verify-evidence/`, which git ignores. The orchestrator runs this after every build of a project that has it, outside the sandbox, so a page that breaks sends the ticket back before the verdict.
 
-To add a flow, add an entry to `tools/verify/flows.mjs` with a unique slug; it runs at all three widths unless the flow special-cases a width check inline (as the Overview flow does at 390). Name any new selectors in the flow's own comments — comments are allowed under `tools/verify/`, unlike the rest of this repository. A ticket that changes the mission control page must add a flow, or update an existing one, for what it changed.
-
-## What was checked, and what was not
-
-- The tests above.
-- Run against the real history of the sandbox project (five tickets, including the one where pstack ran three competing versions): the ticket page showed `pstack:poteto-mode`, the feature playbook, the arena skill, the four helper agents with their models and tool counts, and the verdict. Looked at on a desktop and a phone-sized screen.
-- An inbox idea becoming a numbered, committed ticket is covered by an orchestrator test.
-
-- The Six Galleries page was driven in headless Chromium against the demo home; the run and what it did not prove are in [docs/05-unverified.md](../docs/05-unverified.md).
-
-Not checked: the page during a real run (no agent was started; the Claude login on the test machine was a work account at the time). The page behind Cloudflare Access. The daemon install.
+To add a flow, add an entry to `tools/verify/flows.mjs` with a unique slug. Name any new selectors in the flow's own comments — comments are allowed under `tools/verify/`, unlike the rest of this repository. A ticket that changes the mission control page must add a flow, or update an existing one, for what it changed.
 
 ## Limits
 
@@ -231,4 +206,4 @@ Not checked: the page during a real run (no agent was started; the Claude login 
 - Step by step, not word by word. The last action updates every five seconds; an agent's report appears when that agent finishes.
 - The skills and helper-agent details come from Claude Code's own run records, a format that is not a promised interface. If an update changes it, those sections go empty and the rest keeps working.
 - One machine. It shows the projects on the Mac it runs on; other machines only report sessions.
-- The page is built for a desktop or wall screen. On a phone it stacks and the chambers scroll sideways; that layout is basic.
+- What was checked and what was not is in the [log](../docs/05-unverified.md).
