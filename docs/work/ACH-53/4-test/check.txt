@@ -52,6 +52,7 @@ $ node tools/verify/drive.mjs all
 [guard-390] PASS
 [disk] PASS
 [merged] PASS
-drive: 53 flow(s) passed
+[brand] PASS
+drive: 54 flow(s) passed
 
 exit 0
