@@ -81,7 +81,40 @@ function learnJapanese(root, home, claudeHome) {
   put(join(repo, "tickets/ready/LJA-11.md"), ticketText("Audio for vocabulary cards", "\nDepends on: LJA-7\n"));
   put(join(repo, "tickets/rejected/LJA-12.md"), ticketText("Leaderboard"));
   put(join(repo, "tickets/LJA-13.md"), ticketText("First prototype"));
-  for (const id of Object.keys(merged)) put(join(repo, "docs/work", id, "4-test/verdict.md"), "Checked on the running app.\n\nVERDICT: PASS\n");
+  for (const id of Object.keys(merged)) if (id !== "LJA-1") put(join(repo, "docs/work", id, "4-test/verdict.md"), "Checked on the running app.\n\nVERDICT: PASS\n");
+  put(
+    join(repo, "docs/work/LJA-1/4-test/gates.txt"),
+    "$ sh scripts/gates.sh\ngate: typecheck (strict)\ngate: lint and format\ngate: no comments\ngate: unused files, exports and dependencies\ngate: duplication\ngate: tests\n342 tests passed\ngates: ok\n\nexit 0\n",
+  );
+  put(
+    join(repo, "docs/work/LJA-1/4-test/check.txt"),
+    "$ node tools/verify/drive.mjs all\n[loading-1440] PASS\n[arrival-1440] PASS\n[tabs-1440] PASS\n[done-1440] PASS\n[overview-1440] PASS\n[ticket-1440] PASS\n[idea-1440] PASS\n[run-state-1440] PASS\n[live-log-1440] PASS\n[merging-1440] PASS\ndrive: 10 flow(s) passed\n\nexit 0\n",
+  );
+  put(
+    join(repo, "docs/work/LJA-1/4-test/verdict.md"),
+    [
+      "Everything in the ticket's own list was checked against the running app, card by card.",
+      "",
+      "CHECK done-check 1: PASS - kana drill opens from the practice menu and starts a timed round",
+      "CHECK done-check 2: PASS - a correct answer advances to the next card within one frame",
+      "CHECK done-check 3: PASS - a wrong answer shows the right reading before moving on",
+      "CHECK done-check 4: PASS - the round ends with a score screen naming every missed kana",
+      "CHECK done-check 5: PASS - closing mid-round and reopening resumes the same deck",
+      "CHECK done-check 6: N/A - no offline mode exists yet for this ticket to touch",
+      "CHECK done-check 7: PASS - the longest-running check: a fresh account with no history starts its first drill, misses six of the forty kana offered across two full passes of the deck, sees each missed character highlighted with its correct reading directly beneath the prompt, and on a third pass answers every one of those six correctly before the round is allowed to end and the score screen appears",
+      "CHECK done-check 8: PASS - the score screen's share button copies a plain-text summary",
+      "CHECK done-check 9: PASS - a screen reader announces the correct or incorrect state",
+      "CHECK done-check 10: PASS - the deck switch preserves kana-only filtering",
+      "CHECK typing: PASS - no new any, every prop typed",
+      "CHECK comments: PASS - none added",
+      "CHECK subtract: PASS - the old flashcard timer util was deleted, this reuses the shared one",
+      "CHECK lean: PASS - no duplicate state between the drill and the score screen",
+      "CHECK notes: PASS - the report matches the diff",
+      "CHECK docs: N/A - no public API changed",
+      "VERDICT: PASS",
+      "",
+    ].join("\n"),
+  );
   initRepo(repo);
   branchWith(repo, "LJA-2", {
     "2-design/design.md": "Chose ts-fsrs behind a thin scheduler module; card state stays in the existing schema.\n",

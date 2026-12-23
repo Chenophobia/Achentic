@@ -26,13 +26,14 @@ Run `sh setup/status.sh` and summarise it. The same picture, with every ticket's
 
 ## The owner's standing rules
 
-These hold for every session that works with Achentic, on any machine. The owner set them between 2026-12-16 and 2026-12-21. The READMEs and the pages under `docs/` say how each thing is done; this says what is wanted.
+These hold for every session that works with Achentic, on any machine. The owner set them between 2026-12-16 and 2026-12-23. The READMEs and the pages under `docs/` say how each thing is done; this says what is wanted.
 
 - All work on an app, and on this repository, goes through tickets, so it shows in mission control. File the ticket first and tell the owner its number, then build. Only the files tickets may not touch (this file, `.github/`, `.claude/`, the gate files) are changed directly, by a pull request, when the owner asked for the change.
 - Tickets that do not need each other's result build side by side, two at a time unless the owner names another number (`ACHENTIC_PARALLEL=2` in the machine's settings; left unset the orchestrator builds one at a time).
 - Every ticket ships through its own pull request, which GitHub squash-merges by itself when its checks pass (`ACHENTIC_MERGE=pr`). A verdict of PASS with minor notes merges too, with the notes in the pull request (`ACHENTIC_AUTO_MERGE=notes`).
 - Judge routine steps yourself instead of asking. A step that follows from what the owner asked for and can be undone is done first and reported afterwards. Merged, checked work is put live, and an issue that a merged pull request fixed is checked and closed, without asking. Ask only before something that cannot be undone or goes beyond the request, once, with everything in one question.
 - A run nobody watches must not stop on a question. When a command is refused or a prompt appears, say so in one line and take the route that needs no approval: add what you found to the ticket and send it back (`orchestrator.mjs retry <id> --keep --note`), and keep the run going. Do not work around the refusal and do not change permission settings. After the account's usage limit a run continues by itself; leave it running.
+- Tickets are built with the newest Claude models, every role and every helper a role starts: the Sonnet roles on the newest Sonnet, the Opus roles on the newest Opus. The owner asked for this on 2026-12-23, after finding that the builds had run for weeks on models two releases old, because the Claude program on the machine was old and its short names `sonnet` and `opus` still meant the models of the day it was installed. Which models the short names mean is set by `ANTHROPIC_DEFAULT_SONNET_MODEL` and `ANTHROPIC_DEFAULT_OPUS_MODEL` in the machine's settings (`claude-sonnet-5-6` and `claude-opus-5-6` on that day). A run reads them when it starts. When newer models come out, change both and tell the owner; do not assume a short name is current, look at what a run was billed on.
 - GitHub workflows: none runs on a schedule, except Dependabot's monthly update. Each check runs once per change: on the pull request, not a second time after the merge.
 - Code: strictly typed, as simple as it can be, no comments, and take something away before adding something. The gates and [docs/02-clean-code-rules.md](docs/02-clean-code-rules.md) hold the details.
 - Screens: clarity before decoration. Every screen works on a phone, a tablet and a computer, with a finger as well as a mouse. Show the owner a before and an after picture of a changed screen.
@@ -51,6 +52,8 @@ Fewer, bigger tickets, grouped by result. The owner set this rule on 2026-12-21,
 - `Depends on:` only when a ticket really needs the other one's result. Two tickets nobody has started that have the same result and depend on each other are one ticket.
 - Split one goal only when it is too big to build and check in one go, and say so in the ticket.
 - Before filing, read what is waiting, apply the test, and tell the owner the number the work went into.
+- Every ticket carries a `Version:` line, `major`, `minor` or `fix`, chosen when the ticket is written. It sizes the version number the merge gives the app and the "New version" alert the owner gets. A ticket without the line counts as `fix`, which is wrong for anything the owner would call new. What the three words mean is in [orchestrator/README.md](orchestrator/README.md), "Ticket names and files". The owner asked for version numbers on 2026-12-21.
+- A ticket that changes a screen carries a `Preview:` line with the path that screen is seen at, such as `/talk` or `/#/overview`. The Preview button on the finished ticket in mission control opens the preview there; without the line it opens the home page. The owner asked on 2026-12-21 that Preview on a finished ticket leads to the final screen.
 
 ## Working on this repository itself
 

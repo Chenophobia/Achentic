@@ -10,7 +10,7 @@
 The arena's `save`, `commitNote`, its copy in `ship.mjs`, and `copyFileSync` are gone.
 
 ## Proof
-`sh scripts/gates.sh`: exit 0, 455 tests, 455 pass. `drive.mjs all`, run by the orchestrator: 50 flows passed.
+After merging `master`: `sh scripts/gates.sh` exit 0, 460 of 460 pass; `drive.mjs all`: 50 flows passed.
 
 Repository test, before (1 pass, 1 fail):
 
@@ -28,7 +28,8 @@ Matching lines, before and after: owner's name 42 to 0, live address 3 to 0, hos
 The slides and the PDF were searched for the name, host name and home folder: none.
 
 ## Gate failures
-None in the gate runs.
+None in the gate runs. The orchestrator sent the branch back once: it conflicted with `master`, where
+ACH-44 had appended to `docs/05-unverified.md` too. Both entries are kept.
 
 ## Not verified
 - The real orchestrator has not run with the new code, and no real pull request was made with it.

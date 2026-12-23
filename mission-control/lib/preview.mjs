@@ -16,12 +16,11 @@ function git(cwd, ...args) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
-function refExists(repo, ref) {
+function commitOf(repo, ref) {
   try {
-    git(repo, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`);
-    return true;
+    return git(repo, "rev-parse", "--short", "--verify", "--quiet", `${ref}^{commit}`);
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -58,7 +57,7 @@ function logTail(file) {
   return readFileSync(file, "utf8").trimEnd().split("\n").slice(-TAIL_LINES).join("\n");
 }
 
-export async function previewFor(app, id) {
+export async function previewFor(app, id, ref) {
   const settings = previewSettings(app);
   if (settings === undefined) return { configured: false, file: paths(app).settings };
   const now = read(paths(app).running);
@@ -70,6 +69,7 @@ export async function previewFor(app, id) {
     showing: running ? now.ticket : undefined,
     startedAt: mine ? now.startedAt : undefined,
     commit: mine ? now.commit : undefined,
+    current: mine && now.commit === commitOf(app.repo, ref),
     answering: mine ? await answering(settings.port) : false,
     log: mine || now?.ticket === id ? logTail(paths(app).log) : "",
   };
@@ -89,7 +89,7 @@ export function stopPreview(app) {
 export function startPreview(app, id, ref) {
   const settings = previewSettings(app);
   if (settings === undefined) throw new Error("No preview is set up for this project.");
-  if (!ref || !refExists(app.repo, ref)) throw new Error(`Branch or commit ${ref} does not exist any more.`);
+  if (!ref || !commitOf(app.repo, ref)) throw new Error(`Branch or commit ${ref} does not exist any more.`);
   stopPreview(app);
   const { tree, log, running } = paths(app);
   if (existsSync(join(tree, ".git"))) git(tree, "checkout", "--force", "--detach", ref);
