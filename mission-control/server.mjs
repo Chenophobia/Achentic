@@ -22,11 +22,17 @@ const BODY_LIMIT = 20_000;
 const REPORT_LIMIT = 400_000;
 const MACHINE_NAME = /^[\w.-]{1,60}$/;
 const RUN_COMMAND_DEFAULT = "node orchestrator/orchestrator.mjs run --all --repo {repo}";
+const JSON_TYPE = "application/json; charset=utf-8";
+const PUBLIC_FILES = new Map([
+  ["/", { file: "index.html", type: "text/html; charset=utf-8" }],
+  ["/icon.svg", { file: "icon.svg", type: "image/svg+xml" }],
+  ["/icon-180.png", { file: "icon-180.png", type: "image/png" }],
+  ["/icon-192.png", { file: "icon-192.png", type: "image/png" }],
+]);
 
-function send(res, status, body, type = "application/json") {
-  const text = type === "application/json" ? JSON.stringify(body) : body;
-  res.writeHead(status, { "content-type": `${type}; charset=utf-8`, "cache-control": "no-store", "x-content-type-options": "nosniff", "x-frame-options": "DENY" });
-  res.end(text);
+function send(res, status, body, type = JSON_TYPE) {
+  res.writeHead(status, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff", "x-frame-options": "DENY" });
+  res.end(type === JSON_TYPE ? JSON.stringify(body) : body);
 }
 
 function readBody(req, limit = BODY_LIMIT) {
@@ -180,7 +186,6 @@ async function login(config, req, res) {
 }
 
 export function createMissionControl(config) {
-  const page = () => readFileSync(join(here, "public/index.html"), "utf8");
   const machines = createMachines();
   const history = createHistory({ everyMs: config.workforceSampleMs });
   const startedAt = new Date().toISOString();
@@ -189,7 +194,8 @@ export function createMissionControl(config) {
       const url = new URL(req.url ?? "/", "http://localhost");
       const path = url.pathname;
       if (req.method === "POST" && path === "/login" && config.token) return await login(config, req, res);
-      if (path === "/") return send(res, 200, page(), "text/html");
+      const open = PUBLIC_FILES.get(req.url.split("?")[0]);
+      if (open) return send(res, 200, readFileSync(join(here, "public", open.file)), open.type);
       if (!path.startsWith("/api/")) return send(res, 404, { error: "Nothing here." });
       if (config.token && !same(cookie(req, "mc"), config.token) && !same(bearer(req), config.token)) return send(res, 401, { error: "Sign in first." });
       return await api(config, machines, history, startedAt, req, res, path, url.searchParams);

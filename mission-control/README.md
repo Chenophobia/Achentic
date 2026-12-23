@@ -148,7 +148,7 @@ Whoever can open this page can read your tickets and agent reports, and can queu
 
 1. Run by hand, it listens on `127.0.0.1` only. The service installed by `setup/bin/install-services.sh` listens on every address (`0.0.0.0`), so that other devices on a private network can reach it; set `ACHENTIC_MC_HOST=127.0.0.1` in `~/.achentic/env` to keep it on this machine, or set an access word.
 2. Publish it through your Cloudflare Tunnel with **Cloudflare Access** in front, allowing only your own login. That is the real lock.
-3. Set an access word as a second lock: add `ACHENTIC_MC_TOKEN=<something long>` to `~/.achentic/env`. The page then asks for it once per browser. You choose it and type it into the file yourself.
+3. Set an access word as a second lock: add `ACHENTIC_MC_TOKEN=<something long>` to `~/.achentic/env`. The page then asks for it once per browser. You choose it and type it into the file yourself. The page itself and its three icons (`/icon.svg`, `/icon-180.png`, `/icon-192.png`) are given without it, because a browser and a phone fetch them without it; no other file is served.
 
 Built in: requests that change something must come from the page itself (same origin, JSON), ticket names are checked, every piece of data is escaped before it is put on the page, the page loads nothing from other sites, and it cannot be framed by another site.
 
@@ -180,6 +180,7 @@ node --test mission-control/test/*.test.mjs
 | File | Covers |
 |---|---|
 | `mission-control.test.mjs` | A made-up project and run record: phases and tallies; who worked on a ticket in which role; a ticket's timeline, skills, tools, helper agents and verdict; the server refusing to file a ticket and leaving the inbox empty; requests from another site, with the wrong content type or odd paths refused; the access word; the page being one file that loads nothing from elsewhere |
+| `brand.test.mjs` | The name Achentic in the tab and on a home screen, the three icons byte for byte without the access word, and 404 for any other file or a path with `..` |
 | `workforce.test.mjs` | The headcount by role in its fixed order, by-hand sessions kept apart, sensor kinds, the history's interval and size, and `/api/workforce` over HTTP against the demo home |
 | `recent.test.mjs` | `/api/recent` over HTTP and its access word; which tickets it lists, in what order, and their pull request addresses |
 | `crew.test.mjs` | Role inference for builders, verifiers, helper agents and automatic checks; arena researchers and the judge by name |

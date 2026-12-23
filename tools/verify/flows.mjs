@@ -21,7 +21,7 @@
 // watchLoaded, S.app) are read, never set.
 //
 // Selectors used here, named for the next person who adds a flow:
-//   #bneeds/#nyc (Needs you button + count), #bover (Overview), #bbooks (All
+//   #brand svg (the Achentic logo in the top strip), #bneeds/#nyc (Needs you button + count), #bover (Overview), #bbooks (All
 //   tickets), #bleg (help), #banner (error and low-disk notice), #nynotice (arrival notice),
 //   #nypanel/.ny (needs panel + cards), #tabsin .tab[data-app] (project tabs,
 //   .cur = current), .tl[data-key] (ticket cards, key is `${app}/${id}`),
@@ -2561,6 +2561,75 @@ merged.sizes = [
   [1440, 900, false],
 ];
 
+const STRIP = `(() => {
+  const rect = (el) => {
+    if (!el || el.getClientRects().length === 0) return null;
+    const { left, top, right, bottom, width, height } = el.getBoundingClientRect();
+    return Object.fromEntries(Object.entries({ left, top, right, bottom, width, height }).map(([key, value]) => [key, Math.round(value * 10) / 10]));
+  };
+  const brand = document.getElementById('brand');
+  const logo = brand.querySelector('svg');
+  const inside = [...document.querySelectorAll('#total *, #census *, #acts *')].filter((el) => el instanceof HTMLElement && getComputedStyle(el).display !== 'inline');
+  return {
+    strip: rect(document.getElementById('top')),
+    brand: rect(brand),
+    parts: { logo: rect(logo), total: rect(document.getElementById('total')), census: rect(document.getElementById('census')), acts: rect(document.getElementById('acts')) },
+    role: logo?.getAttribute('role'),
+    label: logo?.getAttribute('aria-label'),
+    readable: brand.textContent.trim() + (brand.querySelector('title') ? ' <title>' : ''),
+    clipped: inside.filter((el) => el.scrollWidth > el.clientWidth + 1 || (getComputedStyle(el).overflowY !== 'visible' && el.scrollHeight > el.clientHeight + 1)).map((el) => (el.id || el.className || el.tagName) + ': ' + el.textContent.trim()),
+    sideways: document.documentElement.scrollWidth - innerWidth,
+  };
+})()`;
+
+const LOGO_RATIO = 1097.91 / 184.8;
+const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+const within = (inner, outer) => inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom <= outer.bottom;
+
+async function brand({ cdp, sizes, log, screenshot }) {
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr("S.wf != null && document.querySelectorAll('#census .cell').length > 0"), { label: "the headcount in the top strip" });
+  const seen = [];
+  for (const [width, height, touch] of sizes) {
+    const size = `${width}x${height}`;
+    await cdp.setViewport(width, height, { touch });
+    await waitFor(() => cdp.evalExpr(`innerWidth === ${width} && innerHeight === ${height}`), { label: `the page at ${size}` });
+    await screenshot(size);
+    const found = await cdp.evalExpr(STRIP);
+    await log(`${size} ${JSON.stringify(found)}`);
+    seen.push({ width, height, size, ...found });
+  }
+  const failures = [];
+  const check = (what, ok, found) => {
+    if (!ok) failures.push(`${what}, found ${JSON.stringify(found)}`);
+  };
+  for (const { width, height, size, strip, parts, role, label, readable, clipped, sideways } of seen) {
+    const phoneSize = width <= 600 || height <= 500;
+    const { logo, total } = parts;
+    const logoWidth = phoneSize ? 104 : width <= 1250 ? 96 : 118;
+    check(`${size}: a logo about ${logoWidth}px wide`, logo && Math.abs(logo.width - logoWidth) <= 1, logo);
+    check(`${size}: the logo in its own proportions`, logo && Math.abs(logo.width / logo.height - LOGO_RATIO) < 0.05, logo);
+    check(`${size}: the logo read as "Achentic" and nothing else`, role === "img" && label === "Achentic" && readable === "", { role, label, readable });
+    if (!phoneSize) check(`${size}: the count where it stood before the logo`, total.left === (width <= 1250 ? 120 : 170), total);
+    if (phoneSize) check(`${size}: the count beside the logo`, logo && total.left >= logo.right && total.top < logo.bottom && logo.top < total.bottom, { logo, total });
+    const shown = Object.entries(parts).filter(([, rect]) => rect);
+    for (const [name, rect] of shown) check(`${size}: ${name} inside the strip and the screen`, within(rect, strip) && within(rect, { left: 0, top: 0, right: width, bottom: height }), rect);
+    for (const [index, [name, rect]] of shown.entries()) for (const [other, second] of shown.slice(index + 1)) check(`${size}: ${name} clear of ${other}`, apart(rect, second), { rect, second });
+    check(`${size}: nothing in the strip cut off`, clipped.length === 0, clipped);
+    check(`${size}: no sideways scroll`, sideways <= 0, sideways);
+  }
+  if (failures.length > 0) throw new FlowFailure(`expected ${failures.join("; ")}`);
+}
+
+brand.sizes = [
+  [1440, 900, false],
+  [1180, 820, true],
+  [820, 1180, true],
+  [390, 844, true],
+  [320, 568, true],
+  [844, 390, true],
+];
+
 export const FLOWS = {
   loading,
   "needs-you": needsYou,
@@ -2583,6 +2652,7 @@ export const FLOWS = {
   guard,
   disk,
   merged,
+  brand,
 };
 
 export const WIDTHS = [1440, 1100, 390];

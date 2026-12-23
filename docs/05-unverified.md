@@ -1103,7 +1103,17 @@ The eleven helpers paid from API credit were taken out by reverting pull request
 in chat already does what they were for. They never made a real request to Anthropic. Two things from that pull request stay: `GET /api/recent`,
 and the lock that several processes cannot hold at once.
 
-ACH-53, tickets built side by side. New pipeline tests in `ship.test.mjs` (two with a local changelog clash in `parallel.test.mjs`
+## ACH-54: the Achentic logo and icons on mission control (2026-12-23)
+
+Run: `sh scripts/gates.sh` exit 0; all 54 flows of the project check passed. `brand.test.mjs` fails 7 of 9 on the old page
+and server and passes 9 of 9 now. The old page test was narrowed to allow the three icon links and no other `<link>`.
+
+Not proved: no real iPhone home screen, no real screen reader (only the role and label of the logo were read), no browser
+but Chrome, and nobody looked at the icon in a browser tab.
+
+## ACH-53: tickets built side by side (2026-12-23)
+
+New pipeline tests in `ship.test.mjs` (two with a local changelog clash in `parallel.test.mjs`
 and `ship.test.mjs`) use the stand-in for GitHub and real git repositories. With each behaviour switched off in a copy (log join,
 changelog join, levelling the base, settling the log's pull request during a round, the gate skip in both directions, the
 no-check watch) its test failed. Mission control's `merging` flow passed at 1440, 1100 and 390 with a stuck pull request.
