@@ -342,6 +342,20 @@ test("the message holds the shared text, who asks, and the facts in order", asyn
   assert.ok(!message.includes("someone/hidden"), "a private repository is not named by its address");
 });
 
+test("a merged ticket whose file has left the branch is still given in full", async () => {
+  const { world, app } = blockedWorld("the button is missing");
+  put(join(app.repo, "tickets/ready/N-9.md"), "# Dark mode\n\nThe night is dark.\n");
+  git(app.repo, "add", "-A");
+  git(app.repo, "commit", "-q", "-m", "N-9 filed");
+  git(app.repo, "rm", "-q", "tickets/ready/N-9.md");
+  put(join(app.repo, "docs/ADR.md"), "# Decision log\n\n## N-9: Dark mode\n\nMerged: 2026-12-22\n\nThe app is dark at night.\n");
+  git(app.repo, "add", "-A");
+  git(app.repo, "commit", "-q", "-m", "N-9: Dark mode (#9)");
+  const message = await compose(world.config, { asker: "The owner asks you.", question: "What is N-9?", about: findTicket(world.home, "notes:N-9") });
+  const parts = ["The night is dark.", "notes N-9: The app is dark at night.", "- notes N-9: Dark mode. Status merged"];
+  assert.deepEqual(parts.filter((part) => !message.includes(part)), []);
+});
+
 test("a message that would be too long is cut at 60,000 characters and says how much is missing", async () => {
   const { world } = blockedWorld("long story. ".repeat(8000));
   const message = await compose(world.config, { asker: "The owner asks you.", question: "Why?", about: findTicket(world.home, "notes:N-1") });

@@ -130,6 +130,22 @@ test("a question that cannot be asked is refused with the reason", async () => {
   put(keyFile, `ANTHROPIC_API_KEY=${KEY}\n`);
 });
 
+test("a ticket merged with only its decision log entry left is finished at the time of its merge", async () => {
+  const entry = (id, date, title, sentence, pr) => `## ${id}: ${title}\n\nMerged: ${date} · Version: fix · Pull request: #${pr}\n\n${sentence}\n`;
+  git(shop.repo, "rm", "-q", "tickets/ready/S-12.md", "tickets/ready/S-10.md", verdict("S-10"));
+  put(join(shop.repo, "docs/ADR.md"), `# Decision log\n\n${entry("S-12", "2026-12-20", "Shop twelve", "You can pay later.", 120)}\n${entry("S-10", "2026-12-19", "Shop ten", "You can buy ten.", 110)}`);
+  git(shop.repo, "add", "-A");
+  process.env.GIT_COMMITTER_DATE = "2026-12-20T15:00:00+01:00";
+  git(shop.repo, "commit", "-q", "-m", "S-12: Shop twelve (#120)");
+  delete process.env.GIT_COMMITTER_DATE;
+  const { body } = await get("/api/recent");
+  assert.deepEqual(body.slice(0, 3), [
+    { project: "shop", id: "S-12", title: "Shop twelve", sentence: "You can pay later.", at: "2026-12-20T14:00:00.000Z", url: `${ORIGIN}/pull/120` },
+    { project: "shop", id: "S-10", title: "Shop ten", sentence: "You can buy ten.", at: "2026-12-19T09:00:00.000Z", version: "2.1.0", url: `${ORIGIN}/pull/110` },
+    { project: "notes", id: "N-1", title: "Bigger buttons", sentence: "The buttons are bigger.", at: "2026-12-18T09:30:00.000Z", version: "1.4.0", url: "https://github.com/someone/notes/pull/7" },
+  ]);
+});
+
 test("another process mission control starts does not have the key", async () => {
   await post("/api/helpers/teacher/ask", { question: "Hi?", ticket: "shop:S-11" });
   const seen = join(world.root, "node.env");
