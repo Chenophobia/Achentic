@@ -1017,22 +1017,36 @@ in two real projects, compared with each lead session's transcript: before 12 ri
 right. Not proved: an asked name that matches no billed model (a machine that points `sonnet` at another
 family) still falls back to cost order.
 
+## ACH-29: touch and iPad (2026-12-23)
+
+Run: `sh scripts/gates.sh` (ok, 499 tests, with `master` merged in) and `node tools/verify/drive.mjs
+all` via check-request (51 flows passed, about 7 minutes). The `phone` flow against the page of
+2026-12-22 (`6db3424`) failed its new legend and notice assertions.
+
+Not proved: **nobody has checked this on a real iPad or iPhone.** Sizes and touch are headless
+Chrome emulation. Safari's pressed state, tap flash, double-tap zoom and focus zoom are reasoned
+from computed styles only; the flow asks for a pressed-state CSS rule and `touch-action`, it does
+not press anything. The update bar and the login box are switched on by the flow, not reached
+through a real update or a refused request. "Hide log" and "Show less" are not measured. The
+"Paused" tip is tapped with a scripted click and a made-up wait, not a real one. The strip tips
+(day costs, uptime checks, phase counts, activity line) are opened by a scripted click too; nobody
+has scrolled the 60-line uptime tip with a finger.
+
 ## ACH-50: a ticket that continues has its unfinished work (2026-12-23)
 
 Run: `orchestrator/test/kept.test.mjs` with `fake-claude.mjs`, one ticket at a time and side by side; the two
 pause tests failed on the old code with the continued checkout holding the base files and no new file.
-`sh scripts/gates.sh`, 509 of 509, green. `claude -p --resume <unknown id>`, signed out in the sandbox,
-printed "No conversation found with session ID" and exited 1 without JSON.
-
-Not proved: a real pause at the account's limit followed by a real resumed conversation; what a signed-in
-`claude` prints for a session it cannot resume; and a real process kill (the tests put the paused entry back
-after a continue, which is the state a kill leaves).
-
-After the second FAIL: seven tests for a `kept/<id>` branch left behind, old work replayed over a killed run's
-commits, and an empty stash all failed before the fix.
+`sh scripts/gates.sh`, green. `claude -p --resume <unknown id>`, signed out in the sandbox, printed
+"No conversation found with session ID" and exited 1 without JSON.
 
 After the verifier's FAIL: the new tests for a refused merge (local conflict, pull request behind the base,
-push that fails) and for an empty repository inside the checkout all failed before the fix. Not proved: a real
-GitHub pull request. Seen and left as it was, both older than this ticket: merging an unjudged ticket with a
-review note on the pull request route crashes on the missing verdict file, and one ticket at a time an empty
-repository left in the clone holds the run at "working tree is not clean".
+push that fails) and for an empty repository inside the checkout all failed before the fix. After the second
+FAIL: seven tests for a `kept/<id>` branch left behind, old work replayed over a killed run's commits, and an
+empty stash all failed before the fix.
+
+Not proved: a real pause at the account's limit followed by a real resumed conversation; what a signed-in
+`claude` prints for a session it cannot resume; a real process kill (the tests put the paused entry back after
+a continue, which is the state a kill leaves); and a real GitHub pull request. Seen and left as it was, both
+older than this ticket: merging an unjudged ticket with a review note on the pull request route crashes on the
+missing verdict file, and one ticket at a time an empty repository left in the clone holds the run at "working
+tree is not clean".

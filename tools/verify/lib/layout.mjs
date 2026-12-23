@@ -66,14 +66,14 @@ const PAGE_SCRIPT = `(() => {
   // <pre> carries its own scroll and max-height (see index.html), so it is
   // never the side at fault if something outside it seems to overlap; drop
   // it from this comparison rather than guess at its own wrapped layout.
-  const textRects = textish.filter(reachable).filter((el) => el.tagName !== 'PRE').map((el) => ({ el, root: viewRoot(el), rect: el.getBoundingClientRect() }));
+  const textRects = textish.filter(reachable).filter((el) => el.tagName !== 'PRE').map((el) => ({ el, root: viewRoot(el), lines: [...el.getClientRects()] }));
   const textOverlap = [];
   for (let i = 0; i < textRects.length; i++) {
     for (let j = i + 1; j < textRects.length; j++) {
       const a = textRects[i], b = textRects[j];
       if (a.root !== b.root) continue;
       if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
-      if (a.rect.left < b.rect.right - 1 && a.rect.right > b.rect.left + 1 && a.rect.top < b.rect.bottom - 1 && a.rect.bottom > b.rect.top + 1) {
+      if (a.lines.some((p) => b.lines.some((q) => p.left < q.right - 1 && p.right > q.left + 1 && p.top < q.bottom - 1 && p.bottom > q.top + 1))) {
         textOverlap.push(\`\${a.el.className || a.el.tagName} "\${a.el.textContent.trim().slice(0, 20)}" overlaps \${b.el.className || b.el.tagName} "\${b.el.textContent.trim().slice(0, 20)}"\`);
       }
     }
@@ -83,7 +83,7 @@ const PAGE_SCRIPT = `(() => {
   const smallFields = fields.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 15.5).map((el) => el.id);
 
   const wordBreakBad = [];
-  for (const el of document.querySelectorAll('.tl .ti, .ny .t, #tabsin .tab')) {
+  for (const el of document.querySelectorAll('.tl .ti, .ny .t, #tabsin .tab, .dnm')) {
     if (!visible(el)) continue;
     const style = getComputedStyle(el);
     if (style.overflowWrap === 'anywhere' || style.wordBreak === 'break-all') wordBreakBad.push(el.className || el.tagName);
@@ -215,5 +215,112 @@ export async function censusReachable(cdp, view) {
   const hidden = await cdp.evalExpr(CENSUS_SCRIPT);
   const failures = [];
   fail(failures, view, "every census cell within the viewport to be the top element at its own centre", hidden.length === 0, JSON.stringify(hidden));
+  return failures;
+}
+
+export async function legendWithinBand(cdp, view) {
+  const info = await cdp.evalExpr(`(() => {
+    const panel = document.getElementById('legendp');
+    const tabsBottom = document.getElementById('tabs').getBoundingClientRect().bottom;
+    const barTop = document.getElementById('pbar').getBoundingClientRect().top;
+    const rect = panel.getBoundingClientRect();
+    panel.scrollTop = panel.scrollHeight;
+    const rows = [...panel.querySelectorAll('.lg span, p')];
+    const last = rows[rows.length - 1];
+    const lastRect = last ? last.getBoundingClientRect() : null;
+    panel.scrollTop = 0;
+    return {
+      top: Math.round(rect.top),
+      bottom: Math.round(rect.bottom),
+      tabsBottom: Math.round(tabsBottom),
+      barTop: Math.round(barTop),
+      scrollable: panel.scrollHeight > panel.clientHeight + 1,
+      overflowY: getComputedStyle(panel).overflowY,
+      lastReachable: !lastRect || (lastRect.top >= rect.top - 1 && lastRect.bottom <= rect.bottom + 1),
+    };
+  })()`);
+  const failures = [];
+  fail(failures, view, "the open legend to begin at or below the tabs", info.top >= info.tabsBottom - 1, `top ${info.top} vs tabs bottom ${info.tabsBottom}`);
+  fail(failures, view, "the open legend to end at or above the bottom bar", info.bottom <= info.barTop + 1, `bottom ${info.bottom} vs bar top ${info.barTop}`);
+  fail(
+    failures,
+    view,
+    "the legend to scroll inside itself rather than grow past its own band",
+    !info.scrollable || info.overflowY === "auto" || info.overflowY === "scroll",
+    `overflow-y ${info.overflowY}, scrollable ${info.scrollable}`,
+  );
+  fail(failures, view, "the legend's last row to be reachable by scrolling it into view", info.lastReachable, JSON.stringify(info));
+  return failures;
+}
+
+export async function noticeClearOfChrome(cdp, view) {
+  const info = await cdp.evalExpr(`(() => {
+    const r = document.getElementById('nynotice').getBoundingClientRect();
+    const boxes = [...document.querySelectorAll('#top button, #dacts .btn, #tabsin .tab, #pbar .pb')]
+      .map((el) => el.getBoundingClientRect())
+      .filter((b) => b.width > 0 && b.height > 0);
+    const overlaps = boxes.filter((b) => r.width > 0 && r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1);
+    return { rect: { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right) }, overlapCount: overlaps.length };
+  })()`);
+  const failures = [];
+  fail(failures, view, "the arrival notice to meet no button, no tab and not the bottom bar", info.overlapCount === 0, JSON.stringify(info));
+  return failures;
+}
+
+const STRIPS = ".days, .checks, .phbar, #total:has([title])";
+
+export async function touchSound(cdp, view, draws = [], first = "") {
+  const found = await cdp.evalExpr(`(() => {
+    ${first};
+    const pressed = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).flatMap((rule) => (rule.selectorText ?? '').split(',')).filter((s) => s.includes(':active')).map((s) => s.split(':active')[0].trim());
+    const shownWidth = (el) => {
+      let { left, right } = el.getBoundingClientRect();
+      for (let node = el.parentElement; node; node = node.parentElement) {
+        const overflow = getComputedStyle(node).overflowX;
+        if (overflow === 'auto' || overflow === 'scroll') break;
+        if (overflow === 'visible') continue;
+        const bound = node.getBoundingClientRect();
+        left = Math.max(left, bound.left);
+        right = Math.min(right, bound.right);
+      }
+      return Math.max(0, right - left);
+    };
+    const controls = [...document.querySelectorAll('button, a[href], summary, input, textarea, [role="button"], tr.r, .ny, #status, ${STRIPS}')]
+      .filter((el) => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== 'hidden');
+    const name = (el) => [el.tagName, el.id, el.getAttribute('class')].filter(Boolean).join(' ');
+    const names = (list) => [...new Set(list.map(name))];
+    const written = (el) => (el.textContent.includes(el.title) && el.scrollWidth <= el.clientWidth + 1) || ['legendp', 'ovcards', 'tots'].some((id) => document.getElementById(id).textContent.includes(el.title) && !el.closest('#' + id));
+    const untold = [...document.querySelectorAll('body [title]')]
+      .filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('${STRIPS}') && !written(el))
+      .map((el) => name(el) + ' "' + el.title.slice(0, 40) + '"');
+    return {
+      untold: [...new Set(untold)].slice(0, 6),
+      missing: ${JSON.stringify(draws)}.filter((selector) => !controls.some((el) => el.matches(selector))),
+      small: [...new Set(controls.map((el) => [el, shownWidth(el), el.getBoundingClientRect().height]).filter(([, w, h]) => w < 43.5 || h < 43.5).map(([el, w, h]) => name(el) + ' ' + Math.round(w) + 'x' + Math.round(h)))],
+      zooms: names(controls.filter((el) => getComputedStyle(el).touchAction !== 'manipulation')),
+      silent: names(controls.filter((el) => !el.matches('input, textarea') && !pressed.some((selector) => el.matches(selector)))),
+    };
+  })()`);
+  const failures = [];
+  fail(failures, view, "every control this state draws to be there to measure", found.missing.length === 0, JSON.stringify(found.missing));
+  fail(failures, view, "everything that can be tapped to show at least 44 by 44 CSS pixels", found.small.length === 0, JSON.stringify(found.small));
+  fail(failures, view, "no double-tap zoom on anything that can be tapped", found.zooms.length === 0, JSON.stringify(found.zooms));
+  fail(failures, view, "a pressed state on everything that can be tapped", found.silent.length === 0, JSON.stringify(found.silent));
+  fail(failures, view, "every title to be written out or inside a strip a finger can tap", found.untold.length === 0, JSON.stringify(found.untold));
+  return failures;
+}
+
+export async function stripsTell(cdp, view) {
+  const bad = await cdp.evalExpr(`[...document.querySelectorAll('${STRIPS}')].filter((strip) => strip.getBoundingClientRect().height > 0).map((strip) => {
+    strip.scrollIntoView({ block: 'end' });
+    strip.click();
+    const tip = document.getElementById('tip'), box = tip.getBoundingClientRect(), text = tip.innerText;
+    const missing = [...strip.querySelectorAll('[title]')].filter((el) => !text.includes(el.title)).length;
+    const onScreen = box.height > 0 && box.top >= 0 && box.bottom <= innerHeight + 1;
+    document.getElementById('brand').click();
+    return { strip: strip.id || strip.className, missing, onScreen, top: Math.round(box.top), bottom: Math.round(box.bottom), screen: innerHeight };
+  }).filter((one) => one.missing || !one.onScreen)`);
+  const failures = [];
+  fail(failures, view, "a tap on a strip to list every entry on the screen", bad.length === 0, JSON.stringify(bad.slice(0, 4)));
   return failures;
 }
