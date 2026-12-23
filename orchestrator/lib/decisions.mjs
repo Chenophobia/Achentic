@@ -88,7 +88,7 @@ async function checkBase(config, before) {
 export function prepare(config, id, entry, decision = {}) {
   const { repo } = config;
   const at = judgedRef(repo, entry.branch, id);
-  const judged = verdictPaths(id).some((path) => show(repo, at, path) !== undefined);
+  const judged = entry.verdict !== undefined && verdictPaths(id).some((path) => show(repo, at, path) !== undefined);
   git(repo, "switch", entry.branch);
   try {
     if (!judged || decision.note) {
@@ -101,7 +101,7 @@ export function prepare(config, id, entry, decision = {}) {
         const last = entry.reason ? `\nWhy it had stopped:\n\n${entry.reason}\n` : "";
         writeShared(config, path, `# Merged without a passing verdict\n\nMerged by ${who} at ${stamp(decision.at)}.\n${why}${last}\nVERDICT: OVERRIDE`);
         git(repo, "add", path);
-        git(repo, "commit", "-q", "-m", `${id}: record the decision to merge without a passing verdict`);
+        git(repo, "commit", "-q", "--allow-empty", "-m", `${id}: record the decision to merge without a passing verdict`);
       }
     }
     closeOut(config, id, { date: new Date().toLocaleDateString("sv-SE"), pr: entry.pr?.number });
@@ -117,7 +117,11 @@ async function merge(config, state, id, decision = {}) {
   if (!hasBranch(repo, entry.branch)) return stop(state, id, entry, `Branch ${entry.branch} no longer exists, so there is nothing to merge.`);
   const before = git(repo, "rev-parse", "HEAD");
   const who = decision.by ?? "you, in mission control";
-  prepare(config, id, entry, decision);
+  try {
+    prepare(config, id, entry, decision);
+  } catch (error) {
+    return stop(state, id, entry, `Could not get ${entry.branch} ready to merge: ${tail(String(error.message ?? error), 3)}`);
+  }
   try {
     mergeKeepingLog(repo, ["--no-ff", "-m", `Merge ${entry.branch}: approved by ${who}`, entry.branch]);
   } catch {
@@ -223,8 +227,9 @@ async function openBringOver(config, state) {
   git(config.repo, "push", "-q", "--force", "origin", `${BRING_OVER}:${BRING_OVER}`);
   const base = defaultBranchOf(config) ?? config.base;
   const body = "The work files of tickets already merged leave the main branch; docs/ADR.md keeps what each one did.";
-  const url = (await gh(config, ["pr", "create", "--head", BRING_OVER, "--base", base, "--title", BRING_TITLE, "--body", body])).trim();
-  const number = Number(url.match(/(\d+)\s*$/)?.[1]);
+  const [open] = JSON.parse(await gh(config, ["pr", "list", "--head", BRING_OVER, "--state", "open", "--json", "number,url"]));
+  const url = open?.url ?? (await gh(config, ["pr", "create", "--head", BRING_OVER, "--base", base, "--title", BRING_TITLE, "--body", body])).trim();
+  const number = open?.number ?? Number(url.match(/(\d+)\s*$/)?.[1]);
   await gh(config, ["pr", "merge", String(number), "--auto", "--squash"]);
   state.setBringOver({ number, url });
 }
@@ -259,8 +264,15 @@ export async function settleBringOver(config, state) {
   if (open === undefined) return;
   if (git(config.repo, "status", "--porcelain") !== "" || git(config.repo, "branch", "--show-current") !== config.base) return;
   try {
-    const pull = JSON.parse(await gh(config, ["pr", "view", String(open.number), "--json", "state"]));
+    const pull = JSON.parse(await gh(config, ["pr", "view", String(open.number), "--json", "state,mergeable,statusCheckRollup"]));
     const defaultBranch = defaultBranchOf(config);
+    if (pull.state === "OPEN" && pull.mergeable === "CONFLICTING") {
+      await gh(config, ["pr", "close", String(open.number), "--comment", "The main branch moved; this is made again from where it is now."]);
+      quiet(config.repo, "push", "origin", "--delete", BRING_OVER);
+      return state.setBringOver(undefined);
+    }
+    const stuck = pull.state === "CLOSED" ? "was closed without merging" : (pull.statusCheckRollup ?? []).some((check) => check.conclusion === "FAILURE") ? "fails its checks" : undefined;
+    if (stuck) state.log(`decision log: pull request #${open.number} ${stuck}, so merged tickets still have their files on ${config.base}`);
     if (pull.state !== "MERGED" || defaultBranch === undefined) return;
     const since = quiet(config.repo, "merge-base", `origin/${defaultBranch}`, config.base);
     git(config.repo, "fetch", "-q", "origin", defaultBranch);

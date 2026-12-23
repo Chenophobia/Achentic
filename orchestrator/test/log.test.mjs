@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseLog, withEntries } from "../../sensors/lib/log.mjs";
 import { nextId } from "../../sensors/lib/tickets.mjs";
 import { closeOut, composeEntry } from "../lib/closing.mjs";
+import { applyDecisions, request } from "../lib/decisions.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { tidy, tidyReport } from "../lib/tidy.mjs";
@@ -38,7 +39,7 @@ function project(files = {}) {
   git(repo, "config", "user.email", "test@localhost");
   commit(repo, { "scripts/gates.sh": "true\n", ...files }, "init");
   const state = openState(join(root, "state"));
-  return { root, repo, state, config: { repo, base: "main", gates: "sh scripts/gates.sh", dailyCap: 3 } };
+  return { root, repo, state, config: { repo, base: "main", gates: "sh scripts/gates.sh", gatesTimeoutMs: 20_000, dailyCap: 3 } };
 }
 
 const ENTRY = /^## [^\s:]+: .+\n\nMerged: \d{4}-\d{2}-\d{2}( · Version: (major|minor|fix))?( · Pull request: #\d+)?\n\n.+(\n\n(- .+\n?){1,3})?$/;
@@ -107,6 +108,26 @@ test("a project whose documentation standard would reject the log keeps its file
   closeOut(config, "T-1");
   assert.equal(existsSync(join(repo, "docs/work/T-1")), false);
   assert.ok(existsSync(join(repo, "docs/ADR.md")));
+});
+
+test("merging a ticket that failed after an earlier pass is logged as merged by hand", async () => {
+  const { repo, config, state } = project({ "tickets/ready/T-1.md": "# One\n" });
+  git(repo, "switch", "-q", "-c", "agent/T-1");
+  commit(repo, { "docs/work/T-1/4-test/verdict.md": "VERDICT: PASS\n" }, "judged");
+  git(repo, "switch", "-q", "main");
+  state.setTicket("T-1", { status: "blocked", branch: "agent/T-1", reason: "failed since" });
+  request(state.dir, "T-1", "merge");
+  await applyDecisions(config, state);
+  assert.match(readFileSync(join(repo, "docs/ADR.md"), "utf8"), /It was merged by hand, without a passing review\./);
+});
+
+test("a merge of a branch that is checked out elsewhere stops the ticket, not the run", async () => {
+  const { root, repo, config, state } = project({ "tickets/ready/T-1.md": "# One\n" });
+  git(repo, "worktree", "add", "-q", "-b", "agent/T-1", join(root, "mine"));
+  state.setTicket("T-1", { status: "review", branch: "agent/T-1", verdict: "PASS" });
+  request(state.dir, "T-1", "merge");
+  await applyDecisions(config, state);
+  assert.equal(state.tickets["T-1"].status, "blocked");
 });
 
 function branch(repo, name) {

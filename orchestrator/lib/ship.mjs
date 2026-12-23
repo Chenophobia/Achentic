@@ -180,7 +180,7 @@ async function settleMerged(config, state, id, entry, pull) {
   quietGit(config.repo, "push", "origin", "--delete", entry.branch);
   const mergedBy = pull.mergedBy?.login ?? pull.mergedBy ?? "GitHub";
   const ticket = ticketTextAt(config.repo, entry.branch, id);
-  closeOut(config, id);
+  closeOut(config, id, { pr: entry.pr?.number });
   state.setTicket(id, { ...entry, status: "merged", mergedBy, ...kept(ticket) });
   state.log(`ship: ${id}: merged by ${mergedBy} via pull request #${entry.pr.number}`);
   return true;

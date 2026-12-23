@@ -363,6 +363,7 @@ function checkBlocked(apps, seen, now, baseline, config, send) {
 }
 
 function ticketIds(pull) {
+  if (pull.headRefName === "agent/decision-log") return [];
   const block = String(pull.body ?? "").split("<!-- achentic:tickets -->")[1]?.split("<!-- /achentic:tickets -->")[0] ?? "";
   const listed = [...block.matchAll(/^- ([A-Z][A-Z0-9]*-\d+): /gm)].map((match) => match[1]);
   const head = String(pull.headRefName ?? "").match(/^agent\/([A-Z][A-Z0-9]*-\d+)$/);
