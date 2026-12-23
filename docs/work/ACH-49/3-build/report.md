@@ -9,12 +9,11 @@
 ## Removed or simplified
 Two `gh pr list` calls are one `mergedPulls`; `around()`, a second `escaped()`, an unused `helpersDir` option and `hold()`'s catch for half-made locks are gone.
 ## How it was proved (stand-in for `ant`)
-- `sh scripts/gates.sh`: 582 pass, `gates: ok`. Project check, requested after the fix: `drive: 52 flow(s) passed`.
+- `sh scripts/gates.sh`: 582 pass, `gates: ok`, no gate failures. Project check, requested after the fix: `drive: 52 flow(s) passed`.
 - The leak, reproduced with the real `ask`: before, `https://[removed]/api/webhooks/5/ZZZZtoken`; after, `[removed]`. The new tests failed before the fix.
 - 160 `ask` processes, two, three and six at once: 0 overlaps, 0 failures, `spend.json` equal to the answers. $0.60 left, $0.30 a run, ten at once: the day ended at $3.00 in 5 terminal rounds and 3 POST rounds.
 - Real commands: limit `0` only in the env file refused `ask` with no `ant` call; a `null` body answered `400 Ask a question.`
 - Steps 8, 11, 12, 13, 16 fail with their line disabled, and the lock tests fail 6 of 6 on the old lock: [proof.txt](proof.txt).
-- Gate failures: none in the last try.
 ## The message for an invented blocked ticket (briefing and blank lines left out)
 ```text
 ## Who is asking / The watcher of Achentic wakes you, because a ticket is stuck. Nobody is waiting; the owner reads your answer later.
@@ -22,8 +21,7 @@ Why is NOT-1 in notes stuck, and what should be done about it?
 ## What is known / Private addresses, names and paths were replaced by [removed].
 ### The ticket this is about: NOT-1 in notes
 # Show how many notes there are / In one sentence: You see at a glance how many notes you have. / ## Goal / The number of notes stands above the list.
-### Its latest finding
-The gates (sh scripts/gates.sh) exited 1: / not ok 3 - the count shows every note / expected 2, got 0 in [removed]
+### Its latest finding / The gates (sh scripts/gates.sh) exited 1: / not ok 3 - the count shows every note / expected 2, got 0 in [removed]
 Ask [removed], or look at [removed] / [removed] slept, so ssh [removed] and [removed] were tried: [removed]
 ### Its history
 - 2026-12-22T10:00:00.000Z NOT-1 Show how many notes there are: started
