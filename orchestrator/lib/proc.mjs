@@ -11,15 +11,14 @@ function killGroup(pid, signal) {
   } catch {}
 }
 
-export function run(command, args, { cwd, timeoutMs, env = process.env, signal, input, onSpawn = () => {} }) {
+export function run(command, args, { cwd, timeoutMs, env = process.env, signal, onSpawn = () => {} }) {
   return new Promise((resolve) => {
     const child = spawn(command, args, {
       cwd,
       env,
       detached: true,
-      stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+      stdio: ["ignore", "pipe", "pipe"],
     });
-    child.stdin?.on("error", () => {}).end(input);
     let stdout = "";
     let stderr = "";
     let timedOut = false;
@@ -34,7 +33,7 @@ export function run(command, args, { cwd, timeoutMs, env = process.env, signal, 
       settled = true;
       clearTimeout(timer);
       if (signal !== undefined) signal.removeEventListener("abort", onAbort);
-      resolve({ code: code ?? 1, stdout, stderr, timedOut, killed: code === null });
+      resolve({ code, stdout, stderr, timedOut });
     };
     const timer = setTimeout(() => {
       timedOut = true;
@@ -52,9 +51,9 @@ export function run(command, args, { cwd, timeoutMs, env = process.env, signal, 
     });
     child.on("exit", (code) => {
       killGroup(child.pid, "SIGTERM");
-      setTimeout(() => settle(code), DRAIN_MS).unref();
+      setTimeout(() => settle(code ?? 1), DRAIN_MS).unref();
     });
-    child.on("close", settle);
+    child.on("close", (code) => settle(code ?? 1));
     if (child.pid !== undefined) onSpawn(child.pid);
   });
 }

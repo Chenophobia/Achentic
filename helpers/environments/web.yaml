@@ -1,2 +1,0 @@
-name: achentic-web
-config: {type: cloud, networking: {type: unrestricted}}

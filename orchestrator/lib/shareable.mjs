@@ -6,10 +6,9 @@ import { git } from "./proc.mjs";
 const ANY_WORKTREE = "/worktrees/[\\w-]+(?:\\.[\\w-]+)*";
 const NAME_ENDS = "(?![\\w-]|\\.\\w)";
 
-export const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 function spellings(folder) {
   if (folder === undefined) return [];
+  const escaped = (path) => path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return [...(existsSync(folder) ? [escaped(realpathSync(folder))] : []), escaped(folder)];
 }
 

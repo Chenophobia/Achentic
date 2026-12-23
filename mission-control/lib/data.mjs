@@ -43,7 +43,7 @@ function publishBranch(config) {
   return raw === undefined || raw === "off" ? undefined : raw;
 }
 
-export function jsonLines(file) {
+function jsonLines(file) {
   return read(file).split("\n").filter(Boolean).flatMap((line) => {
     try {
       return [JSON.parse(line)];
@@ -124,7 +124,7 @@ function additionsByTarget(app, ticketsState) {
   return additions;
 }
 
-export function mentions(lines, id) {
+function mentions(lines, id) {
   return lines.filter((line) => line.text.startsWith(`${id} `) || line.text.includes(` ${id}:`) || line.text.includes(` ${id} `) || line.text.startsWith(`${id}:`));
 }
 

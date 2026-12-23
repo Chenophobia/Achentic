@@ -2,6 +2,22 @@
 
 What each merged ticket did, newest first.
 
+## ACH-49: Helper agents with their own personalities, paid from API credit
+
+Merged: 2026-12-23 · Short name: Helper agents · Version: minor · Pull request: #73
+
+Eleven helpers with their own personality can report on your tickets, explain what is stuck and answer your questions, and anything you build can show their answers.
+
+- It passed its review, with minor notes.
+
+## ACH-52: A merged ticket leaves nothing behind but one entry in a decision log
+
+Merged: 2026-12-23 · Short name: Clean after merge · Version: minor · Pull request: #71
+
+Once a ticket is merged, its branches, set-aside work, saved outputs and work files are removed from the machine and from the main branch, and one decision log keeps a short description of what each ticket did.
+
+- It passed its review, with minor notes.
+
 ## ACH-51: Ticket work never fills the machine's disk
 
 Merged: 2026-12-23 · Short name: Disk stays free · Version: fix · Pull request: #69

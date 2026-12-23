@@ -1097,32 +1097,11 @@ the bring-over failed first and pass now. 578 tests green, 53 flows passed. Not 
 that merge on a later day than their pull requests were prepared are dated and placed right on the
 machine at once, but on GitHub only with the next ticket's pull request.
 
-## ACH-49: helpers paid from API credit (2026-12-23)
+## ACH-49 taken back: the helpers are removed (2026-12-23)
 
-Run, all against a stand-in for `ant`: `sh scripts/gates.sh` (625 tests pass, with master merged in). With webhooks on the
-same hosts in the settings file, a real `ask` sent none of the tokens put into a ticket's finding. 160 `ask` commands in
-separate processes, started two, three and six at a time: none overlapped, none failed, and
-`spend.json` matched the saved answers. With $0.60 left and runs of $0.30, ten asks at once stopped at
-$3.00, five times from terminals and three times through mission control. Each check in
-`docs/work/ACH-49/3-build/proof.txt` fails without its change. `setup/doctor.sh` named the missing
-`ant` and key file.
-
-Not proved: anything on Anthropic's side. `ant` is not installed here, so it never read these files.
-No real `gh repo view` ran, and no watcher ran under launchd.
-
-After pull request #73's check failed with one unnamed test: 625 tests pass here on Node 22 and 24. Seven helper, lock and alert
-test files, five copies at once for five rounds, failed 3 of 25 runs on one mission control test (the next POST reused a
-connection the server had closed while a test held the loop); with the server keeping connections, 0 of 25. `ship.test.mjs`
-"a failed check and a closed pull request" failed 6 of 6 full loaded runs here and on plain master; `parallel.test.mjs` alone,
-48 runs each, failed 11 times on master and 10 here.
-
-Not proved: which test failed on GitHub. It is not the one fixed here, and nothing was run on Linux.
-
-After the eighth review, `/api/recent` listed old tickets as finished last. Two tests with 20 tickets through the real `tidy` failed first;
-626 tests pass. Run read-only on this machine's projects, `GET /api/recent` on port 7160 gave the same ten as the wall, in order. 19 older
-Achentic tickets still show the time of a later commit, up to some hours after the merge, until `tidy` has run there.
-
-Not proved: the real `tidy` on the Achentic project, and the project check, which was not requested again.
+The eleven helpers paid from API credit were taken out by reverting pull request #73, on the owner's decision: Achentic or a question
+in chat already does what they were for. They never made a real request to Anthropic. Two things from that pull request stay: `GET /api/recent`,
+and the lock that several processes cannot hold at once.
 
 ACH-53, tickets built side by side. New pipeline tests in `ship.test.mjs` (two with a local changelog clash in `parallel.test.mjs`
 and `ship.test.mjs`) use the stand-in for GitHub and real git repositories. With each behaviour switched off in a copy (log join,
