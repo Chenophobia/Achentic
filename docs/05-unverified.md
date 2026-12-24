@@ -1122,6 +1122,20 @@ Not proved: anything on GitHub itself: how late `mergeable` is recomputed after 
 and that a real `gh pr view` lists no check for a pull request whose workflows did not start. Nothing ran on Linux, with a real
 builder, or on a project whose check needs files that exist only in the main checkout.
 
+## ACH-57: nothing left behind after a run (2026-12-24)
+
+Run on macOS with stand-in agents. The state folder of a running orchestrator was removed, or made read-only, and one signal sent:
+the agent, its child and the two processes it had left were gone, with one log line each on the run's output. A worker made to
+throw in the middle of a stop still ended them. A builder, a documentation writer and a reviewer each left detached processes,
+with a deaf child, in their temporary folder (once deleted) and in the checkout; the gates and the next agent saw none of them.
+Each of the three fixes was switched off alone in a copy, and its tests failed.
+A review then showed that a worker crash lost what the agent had left: two processes ended with no log line. Three tests
+for that, for a blocked worker and for what finished gates had left failed before the fix and pass with it. The keeper's cases use stand-in status output.
+
+Not proved: a really full disk, anything on Linux (the ` (deleted)` suffix of `/proc` is handled, not run), a real Claude agent
+or its sandbox, and a real pull request merging while the keeper watches. With one ticket at a time, a program the owner detaches
+in the project's folder while an agent works is taken for the agent's and ended.
+
 ## ACH-56: a stopped run stops its agents (2026-12-23)
 
 Run on macOS with the stand-in agent: `stop.test.mjs` starts the real command line and stops it with SIGINT, SIGTERM or SIGKILL

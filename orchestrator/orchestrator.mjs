@@ -10,7 +10,7 @@ import { held, inboxAdditions, inboxIdeas, queue, recover, runAll, runOnce, tidy
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
 import { minFreeGb } from "./lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "./lib/docs.mjs";
-import { GONE_MS, LOOK_MS, halt, killDescendants, noteDescendants, watchCheckout } from "./lib/proc.mjs";
+import { GONE_MS, endRest, halt, mirror, noteDescendants, watchCheckout } from "./lib/proc.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
 import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
@@ -141,28 +141,30 @@ function retry(config, state, id, rest) {
 
 async function stop(config, state, signal) {
   state.log(`stop: ${signal} received, ending this run's agents and commands`);
-  await halt();
+  await halt((line) => state.log(line));
   if (!state.holds()) return;
   await recover(config, state);
   rmSync(state.changing, { force: true });
 }
 
 function release(state, action) {
-  if (action === "run") state.clearWaiting();
-  if (state.holds()) state.unlock();
+  try {
+    if (action === "run") state.clearWaiting();
+    if (state.holds()) state.unlock();
+  } catch (error) {
+    state.log(`stop: the lock was not given up: ${error.message}`);
+  }
 }
 
-function stopWhenTold(config, state, action) {
+function stopWhenTold(config, state) {
   parentPort.once("message", async (signal) => {
     let code = 0;
     try {
       await stop(config, state, signal);
     } catch (error) {
       state.log(`stop: ${error.message}`);
-      killDescendants();
       code = 1;
     }
-    release(state, action);
     process.exit(code);
   });
   parentPort.unref();
@@ -171,27 +173,32 @@ function stopWhenTold(config, state, action) {
 function watchOver(state, action) {
   const worker = new Worker(new URL(import.meta.url), { argv: process.argv.slice(2) });
   let working = true;
-  worker.once("exit", (code) => {
-    working = false;
-    process.exitCode = code;
-  });
-  const endNow = async () => {
-    worker.terminate();
-    const limit = Date.now() + GONE_MS;
-    do {
-      killDescendants();
-      await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
-    } while (working && Date.now() < limit);
-    release(state, action);
-    if (working) process.kill(process.pid, "SIGKILL");
-    process.exit(1);
-  };
+  const gone = new Promise((resolve) => worker.once("exit", resolve));
   let stopping = false;
+  let ending;
+  const finish = async (code) => {
+    await endRest((line) => state.log(line));
+    await Promise.race([gone, new Promise((resolve) => setTimeout(resolve, GONE_MS).unref())]);
+    if (stopping) release(state, action);
+    if (working) process.kill(process.pid, "SIGKILL");
+    process.exitCode = code;
+  };
+  const end = (code) => (ending ??= finish(code));
+  const cutShort = () => {
+    worker.terminate();
+    end(1);
+  };
+  gone.then((code) => {
+    working = false;
+    end(code);
+  });
+  worker.on("error", (error) => state.log(`run: ${error.stack}`));
+  worker.on("message", mirror);
+  for (const stream of [process.stdout, process.stderr]) stream.on("error", () => {});
   const onSignal = (signal) => {
-    if (stopping) return endNow();
+    if (stopping) return cutShort();
     stopping = true;
-    process.stdout.on("error", () => {});
-    setTimeout(endNow, STOP_LIMIT_MS).unref();
+    setTimeout(cutShort, STOP_LIMIT_MS).unref();
     noteDescendants();
     worker.postMessage(signal);
   };
@@ -232,10 +239,11 @@ async function main() {
   }
   const config = configFor(repo);
   const state = openState(config.home);
+  config.log = (line) => state.log(line);
   writeFileSync(join(config.home, "repo"), config.repo);
   if (action === "run" || action === "decide") {
     if (isMainThread) return watchOver(state, action);
-    stopWhenTold(config, state, action);
+    stopWhenTold(config, state);
     watchCheckout(config.repo, state.changing);
   }
   if (action === "run") {

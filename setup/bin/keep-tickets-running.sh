@@ -5,6 +5,7 @@
 # starts run-tickets.sh again (a run ends by itself on the daily cap, on its pause limit, or on a
 # round that merged nothing). A blocked ticket is put back in the queue once, on its own branch; one
 # that was blocked only by the account's usage limit is put back up to six times.
+# While a pull request is merging it keeps looking, so the merge is noticed and what waits for it starts.
 # It ends when nothing is left to build, when runs keep ending at once, or after KEEP_HOURS
 # (default 14). Then it writes <home>/night-done. It never pushes and never merges anything itself.
 # If AFTER is set, that command is run once at the end, unless <home>/night-by-hand exists by then.
@@ -40,6 +41,7 @@ while :; do
   ready="$(printf '%s\n' "$st" | sed -n 's/^ready: //p')"
   paused="$(printf '%s\n' "$st" | grep -c ': resume on ')"
   inbox="$(ls "$home/inbox" 2>/dev/null | grep -c '\.md$')"
+  merging="$(printf '%s\n' "$st" | grep -c ': merging in pull request #')"
   for id in $(printf '%s\n' "$st" | sed -n 's/^\([A-Z][A-Z]*-[0-9][0-9]*\): blocked on .*/\1/p'); do
     if printf '%s\n' "$st" | grep "^$id: blocked on " | grep -qi "session limit\|usage limit\|hit your limit\|rate limit"; then
       if [ "$(grep -cx "$id" "$limited")" -lt 6 ]; then
@@ -56,16 +58,19 @@ while :; do
     fi
   done
   if [ -z "$ready" ]; then say "status gave no answer: $(printf '%s' "$st" | tail -1)"; sleep "${POLL_SECONDS:-300}"; continue; fi
-  if [ "$ready" = "none" ] && [ "$inbox" = 0 ]; then
+  idle=0
+  if [ "$ready" = "none" ] && [ "$inbox" = 0 ]; then idle=1; fi
+  if [ "$idle" = 1 ] && [ "$merging" = 0 ]; then
     if [ "$paused" = 0 ]; then break; fi
     sleep "${POLL_SECONDS:-300}"
     continue
   fi
-  say "starting a run (ready: $ready; paused: $paused; in the inbox: $inbox)"
+  say "starting a run (ready: $ready; paused: $paused; merging: $merging; in the inbox: $inbox)"
   began=$(date +%s)
   ACHENTIC_DAILY_CAP="$cap" "$here/setup/bin/run-tickets.sh" "$repo" >> "$home/run-$(date +%F).log" 2>&1
   took=$(( $(date +%s) - began ))
   say "the run ended after ${took}s: $(grep ' run: ' "$home/orchestrator.log" | tail -1 | cut -c1-200)"
+  if [ "$idle" = 1 ]; then sleep "${POLL_SECONDS:-300}"; continue; fi
   if [ "$took" -lt "${QUICK_SECONDS:-90}" ] && [ ! -f "$HOME/.achentic/alerts/disk-space.txt" ]; then quick=$((quick + 1)); else quick=0; fi
   if [ "$quick" -ge 5 ]; then why="five runs in a row ended at once"; break; fi
   sleep "${POLL_SECONDS:-60}"

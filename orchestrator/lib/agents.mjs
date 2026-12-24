@@ -261,8 +261,11 @@ async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, m
   args.push("--add-dir", PSTACK_CACHE, "--output-format", "json");
   const started = Date.now();
   const env = portEnv(config);
-  const outcome = await inScratch(config, (dir, onSpawn) =>
-    run(config.claudeBin, [...args, ...settingsArgs(config, dir)], { cwd: config.repo, timeoutMs, env: { ...env, ...modelEnv(env), TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn }));
+  const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
+    const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir)], { cwd: config.repo, timeoutMs, env: { ...env, ...modelEnv(env), TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn });
+    await endLeft();
+    return ran;
+  });
   return { ...parse(outcome), wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
 }
 

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { calls, nodeShim, scratch, script, state } from "./scripts-harness.mjs";
+import { calls, nodeShim, scratch, script, shim, state } from "./scripts-harness.mjs";
 
 const keeper = script("keep-tickets-running.sh");
 
@@ -110,4 +110,35 @@ test("skips AFTER when night-by-hand exists", () => {
   run({ HOME: home, PATH: path, AFTER: `: > "${marker}"`, AFTER_WAIT: "0" }, repo);
   assert.ok(existsSync(byHand));
   assert.ok(!existsSync(marker));
+});
+
+const MERGING = "ready: none\nAPP-5: waiting for APP-4 to be merged\nAPP-4: merging in pull request #7";
+
+test("keeps going while a ticket is merging, so the ticket that waits for it starts", () => {
+  const { home, path, repo, appHome } = prepare("keep-merging");
+  state(home, { statusScript: [MERGING, MERGING, "ready: APP-5"], runSleepMs: 5 });
+  run({ HOME: home, PATH: path }, repo);
+  assert.equal(runs(home).length, 3);
+  assert.equal(readFileSync(join(appHome, "night-done"), "utf8").trim(), "nothing is left to build");
+});
+
+test("waits between two looks at merging tickets as long as for a paused one, and never takes them for runs that ended at once", () => {
+  const { home, bin, path, repo, appHome } = prepare("keep-merging-wait");
+  const slept = join(home, "slept");
+  shim(bin, "sleep", `echo "$1" >> "${slept}"\n`);
+  state(home, { statusScript: Array(7).fill(MERGING), runSleepMs: 5 });
+  run({ HOME: home, PATH: path, POLL_SECONDS: "", QUICK_SECONDS: "999" }, repo);
+  assert.equal(runs(home).length, 7);
+  assert.deepEqual(readFileSync(slept, "utf8").trim().split("\n"), Array(7).fill("300"));
+  assert.equal(readFileSync(join(appHome, "night-done"), "utf8").trim(), "nothing is left to build");
+});
+
+test("ends on the time limit while a ticket is still merging", () => {
+  const { home, bin, path, repo, appHome } = prepare("keep-merging-time");
+  const clock = join(home, "clock");
+  shim(bin, "date", `[ "$1" = "+%s" ] || exec /bin/date "$@"\nn=$(( $(cat "${clock}" 2>/dev/null || echo 0) + 600 ))\necho "$n" > "${clock}"\necho "$n"\n`);
+  state(home, { statusScript: [], statusDefault: MERGING, runSleepMs: 5 });
+  run({ HOME: home, PATH: path, KEEP_HOURS: "1" }, repo);
+  assert.ok(runs(home).length >= 1);
+  assert.equal(readFileSync(join(appHome, "night-done"), "utf8").trim(), "the time limit was reached");
 });

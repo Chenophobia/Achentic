@@ -2,8 +2,17 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { leaveStray } from "./stray.mjs";
 
 const planFile = process.env.FAKE_PLAN;
+if (existsSync(`${planFile}.strays`)) {
+  for (const pid of readFileSync(`${planFile}.strays`, "utf8").split("\n").filter(Boolean)) {
+    try {
+      process.kill(Number(pid), 0);
+      appendFileSync(`${planFile}.seen`, `${pid}\n`);
+    } catch {}
+  }
+}
 const whole = JSON.parse(readFileSync(planFile, "utf8"));
 const branch = execFileSync("git", ["branch", "--show-current"], { encoding: "utf8" }).trim();
 const plan = Array.isArray(whole) ? whole : (whole[branch] ?? []);
@@ -60,8 +69,12 @@ for (const [path, content] of Object.entries(step.write ?? {})) {
 }
 for (const path of step.remove ?? []) rmSync(path);
 if (step.leftover) {
-  for (const cwd of [process.env.TMPDIR, process.cwd()]) execFileSync("sh", ["-c", 'sleep 300 >/dev/null 2>&1 & echo $! >> "$FAKE_PLAN.pids"'], { cwd, detached: true });
+  for (const deaf of step.leftover === "deaf too" ? ["", 'trap "" TERM; '] : [""]) {
+    for (const cwd of [process.env.TMPDIR, process.cwd()]) execFileSync("sh", ["-c", `${deaf}sleep 300 >/dev/null 2>&1 & echo $! >> "$FAKE_PLAN.pids"`], { cwd, detached: true });
+  }
 }
+for (const place of step.stray ?? []) await leaveStray(place === "temp" ? process.env.TMPDIR : process.cwd());
+if (step.dropTemp) rmSync(process.env.TMPDIR, { recursive: true });
 if (step.hang) await import("./hang.mjs");
 if (step.nest) execFileSync("git", ["init", "-q", step.nest]);
 if (step.snapshot) {
