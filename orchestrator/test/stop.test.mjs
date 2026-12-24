@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -429,6 +429,89 @@ for (const [mode, env] of [["alone", {}], ["side by side", SIDE_BY_SIDE]]) {
     assert.equal(await going.ended, 0);
   });
 }
+
+function hangingHook(repo, name, when) {
+  const hook = join(repo, ".git/hooks", name);
+  mkdirSync(dirname(hook), { recursive: true });
+  writeFileSync(hook, `#!/bin/sh\n${when} || exit 0\nexec ${HANG}\n`);
+  chmodSync(hook, 0o755);
+  return hook;
+}
+
+const ENDINGS = [
+  ["a second signal", ["SIGINT", "SIGTERM"], 1],
+  ["SIGKILL", ["SIGKILL"], "SIGKILL"],
+];
+
+async function cutOff(app, signals, code) {
+  const { child, ended } = await app.hanging();
+  for (const signal of signals) child.kill(signal);
+  assert.equal(await ended, code);
+}
+
+for (const [hookName, moment] of [["pre-merge-commit", "before its commit"], ["post-merge", "after its commit"]]) {
+  for (const [ending, signals, code] of ENDINGS) {
+    test(`stop 8: a local merge cut off ${moment} by ${ending} is put back and done by the next run`, async () => {
+      const app = project([GOOD, PASS], { env: { ACHENTIC_AUTO_MERGE: "1" } });
+      const hook = hangingHook(app.repo, hookName, '[ "$(git branch --show-current)" = main ]');
+      await cutOff(app, signals, code);
+      rmSync(hook);
+      assert.equal(await app.run().ended, 0);
+      await until(() => app.pids().filter(alive).length === 0, "the git command of the cut-off run and its hook are gone", 20_000);
+      assert.equal(app.saved().tickets[ID].status, "merged");
+      assert.equal(git(app.repo, "show", "main:feature.txt"), "x");
+      assert.equal(git(app.repo, "branch", "--show-current"), "main");
+      assert.equal(git(app.repo, "status", "--porcelain"), "");
+    });
+  }
+}
+
+for (const [ending, signals, code] of ENDINGS) {
+  test(`stop 8: a rebase of main onto GitHub cut off by ${ending} is put back and done by the next run`, async () => {
+    const app = project([GOOD, PASS], { env: { ACHENTIC_GH_BIN: join(tempDir("stop-gh-"), "gh") } });
+    const gh = app.settings.ACHENTIC_GH_BIN;
+    const answer = JSON.stringify({ number: 7, state: "OPEN", mergeable: "MERGEABLE", statusCheckRollup: [{ name: "gates", conclusion: "" }] });
+    writeFileSync(gh, `#!/bin/sh\necho '${answer}'\n`);
+    chmodSync(gh, 0o755);
+    const commit = (file, subject) => {
+      writeFileSync(join(app.repo, file), `${subject}\n`);
+      git(app.repo, "add", file);
+      git(app.repo, "commit", "-q", "-m", subject);
+    };
+    const origin = join(tempDir("stop-origin-"), "origin.git");
+    git(app.repo, "init", "-q", "--bare", "-b", "main", origin);
+    git(app.repo, "remote", "add", "origin", origin);
+    const base = git(app.repo, "rev-parse", "HEAD");
+    commit("theirs.txt", "merged on GitHub");
+    git(app.repo, "push", "-q", "origin", "main");
+    git(app.repo, "reset", "-q", "--hard", base);
+    commit("ours.txt", "filed here");
+    git(app.repo, "branch", "agent/T-2");
+    app.save({ tickets: { "T-2": { status: "merging", branch: "agent/T-2", verdict: "PASS", pr: { number: 7, url: "u" }, updatedAt: new Date().toISOString() } }, days: {} });
+    const hook = hangingHook(app.repo, "post-checkout", "[ -d .git/rebase-merge ]");
+    await cutOff(app, signals, code);
+    rmSync(hook);
+    assert.equal(await app.run().ended, 0);
+    await until(() => app.pids().filter(alive).length === 0, "the git command of the cut-off run and its hook are gone", 20_000);
+    assert.equal(app.saved().tickets[ID].status, "review");
+    assert.equal(git(app.repo, "show", "main:theirs.txt"), "merged on GitHub");
+    assert.equal(git(app.repo, "show", "main:ours.txt"), "filed here");
+    assert.equal(git(app.repo, "branch", "--show-current"), "main");
+    assert.equal(git(app.repo, "status", "--porcelain"), "");
+  });
+}
+
+test("a ticket whose run was killed cannot be sent back by hand before the next run has saved its work", async () => {
+  const app = project([HALF, GOOD, PASS]);
+  app.save({ tickets: { [ID]: { status: "resume", branch: BRANCH, attempts: 0 } }, days: {} });
+  git(app.repo, "branch", BRANCH);
+  await killed(app);
+  const retry = spawnSync(process.execPath, [CLI, "retry", ID, "--keep", "--note", "look again", "--repo", app.repo], { env: app.settings, encoding: "utf8" });
+  assert.equal(retry.status, 1);
+  assert.match(retry.stderr, /the next run/);
+  assert.equal(await app.run().ended, 0);
+  assert.equal(git(app.repo, "show", `${BRANCH}:half.txt`), "half done");
+});
 
 test("a stop while a merge is being checked undoes the merge, and the next run does it again", async () => {
   const gates = `test ! -e bad || exit 1\nif [ "$(git branch --show-current)" = main ] && [ ! -e "$FAKE_PLAN.pids" ]; then exec ${HANG}; fi\n`;
