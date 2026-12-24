@@ -475,6 +475,58 @@ for (const [hookName, moment] of [["pre-merge-commit", "before its commit"], ["p
   }
 }
 
+test("stop 8: a merge the owner makes by hand after a run was killed mid-merge is left on main", async () => {
+  const app = project([GOOD, PASS], { env: { ACHENTIC_AUTO_MERGE: "1" } });
+  const hook = hangingHook(app.repo, "pre-merge-commit", '[ "$(git branch --show-current)" = main ]');
+  await cutOff(app, ["SIGKILL"], "SIGKILL");
+  rmSync(hook);
+  for (const pid of app.pids().filter(alive)) process.kill(pid, "SIGKILL");
+  await until(() => !existsSync(join(app.repo, ".git/index.lock")) || app.pids().filter(alive).length === 0, "the cut-off merge is gone");
+  rmSync(join(app.repo, ".git/index.lock"), { force: true });
+  git(app.repo, "reset", "-q", "--hard");
+  git(app.repo, "merge", "-q", "--no-ff", "-m", "merged by hand", BRANCH);
+  const byHand = git(app.repo, "rev-parse", "HEAD");
+  assert.equal(await app.run().ended, 0);
+  git(app.repo, "merge-base", "--is-ancestor", byHand, "main");
+});
+
+test("stop 8: with publishing on, an unchecked merge is undone before GitHub's work is brought onto main", async () => {
+  const gates = `test ! -e bad || exit 1\nif [ "$(git branch --show-current)" = main ] && [ ! -e "$FAKE_PLAN.pids" ]; then exec ${HANG}; fi\n`;
+  const gh = join(tempDir("stop-gh-"), "gh");
+  const app = project([GOOD, PASS], { env: { ACHENTIC_AUTO_MERGE: "1", ACHENTIC_PUBLISH: "outbox", ACHENTIC_GH_BIN: gh }, files: { "scripts/gates.sh": gates } });
+  const pull = JSON.stringify([{ number: 1, state: "OPEN", isDraft: false, title: "t", body: "", url: "u", headRefOid: "x" }]);
+  writeFileSync(gh, `#!/bin/sh\ncase "$1 $2" in "repo view") echo '{"url":"u"}';; "pr list") echo '${pull}';; *) echo u/1;; esac\n`);
+  chmodSync(gh, 0o755);
+  const origin = join(tempDir("stop-origin-"), "origin.git");
+  const other = join(tempDir("stop-other-"), "clone");
+  git(app.repo, "init", "-q", "--bare", "-b", "main", origin);
+  git(app.repo, "remote", "add", "origin", origin);
+  git(app.repo, "push", "-q", "origin", "main");
+  await cutOff(app, ["SIGKILL"], "SIGKILL");
+  const unchecked = git(app.repo, "rev-parse", "main");
+  git(app.repo, "clone", "-q", origin, other);
+  git(other, "-c", "user.name=test", "-c", "user.email=test@localhost", "commit", "-q", "--allow-empty", "-m", "merged on GitHub");
+  git(other, "push", "-q", "origin", "main");
+  assert.equal(await app.run().ended, 0);
+  assert.equal(spawnSync("git", ["merge-base", "--is-ancestor", unchecked, "main"], { cwd: app.repo }).status, 1, "the merge whose checks never passed is still on main");
+  assert.equal(git(app.repo, "log", "--format=%s", "--grep=merged on GitHub", "main"), "merged on GitHub");
+  assert.equal(git(app.repo, "show", "main:feature.txt"), "x");
+  assert.equal(app.saved().tickets[ID].status, "merged");
+});
+
+test("a decision-log merge that git refuses leaves main clean, and the ticket is still built", async () => {
+  const app = project([GOOD, PASS], { files: { "docs/work/OLD-1/4-test/verdict.md": "VERDICT: PASS\n" } });
+  const hook = join(app.repo, ".git/hooks/pre-merge-commit");
+  mkdirSync(dirname(hook), { recursive: true });
+  writeFileSync(hook, "#!/bin/sh\nexit 1\n");
+  chmodSync(hook, 0o755);
+  assert.equal(await app.run().ended, 0);
+  assert.match(app.log().join("\n"), /decision log: could not bring the merged tickets over/);
+  assert.equal(app.saved().tickets[ID].status, "review");
+  assert.equal(app.saved().unchecked, undefined);
+  assertHome(app);
+});
+
 for (const [ending, signals, code] of ENDINGS) {
   test(`stop 8: a rebase of main onto GitHub cut off by ${ending} is put back and done by the next run`, async () => {
     const app = project([GOOD, PASS], { env: { ACHENTIC_GH_BIN: join(tempDir("stop-gh-"), "gh") } });

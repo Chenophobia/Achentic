@@ -144,6 +144,10 @@ test("a merge with conflicts changes nothing on the base branch", async () => {
   assert.equal(git(repo, "rev-parse", "HEAD"), before);
   assert.equal(git(repo, "status", "--porcelain"), "");
   assert.match(state.tickets[ID].reason, /conflicts/);
+  git(repo, "merge", "-q", "--no-ff", "-X", "theirs", "-m", "merged by hand", `agent/${ID}`);
+  const byHand = git(repo, "rev-parse", "HEAD");
+  await runOnce(config, state);
+  assert.equal(git(repo, "rev-parse", "HEAD"), byHand);
 });
 
 test("sending a ticket back adds the note to it, keeps the old work and builds again", async () => {
