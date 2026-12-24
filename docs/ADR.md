@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-57: A run that has stopped or ended leaves no process and no waiting ticket behind
+
+Merged: 2026-12-24 · Short name: Nothing left behind · Version: fix
+
+After a run has stopped or ended, nothing of it keeps running or spending, and a ticket that waits for a merge is still picked up.
+
+- When a run stops, crashes or cannot write its log, it now ends everything it started before it goes away.
+- Whatever an agent leaves running in its own folders is ended before the ticket's next step; when tickets are built one at a time, this can also end a program you detach in the project's folder meanwhile.
+- The overnight keeper keeps looking every five minutes while a pull request is merging, so tickets that wait for it start by themselves.
+
 ## ACH-56: Stopping a run stops its agents, and each ticket carries on from its work at the next run
 
 Merged: 2026-12-24 · Short name: Clean stop · Version: fix · Pull request: #78
