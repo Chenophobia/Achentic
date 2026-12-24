@@ -20,13 +20,17 @@ In the agent's TMPDIR: anything. In the ticket's checkout: only orphans (parent 
 Never running agents or the orchestrator's own checks (they have a living parent), other trees or other projects.
 Keeper: merging tickets count as work; a look with nothing else sleeps as long as for a pause and is not "quick".
 
-## Removed or simplified
-- `endNow`, `killDescendants` and the worker's own `release` collapse into one end-of-run path in `watchOver`.
-- `killDescendants` goes; the final kill reuses `endProcesses`.
+## After the first review
+The worker alone knew what was left and what it had signalled, so both were lost when it died or
+blocked. It now sends both to the main thread (`mirror`), which ends them and logs what the worker did
+not. Every command, not only an agent, records its leftovers when it ends.
+Rejected: logging at the first signal. It logs twice and does not tell the main thread what to end.
 
+## Removed or simplified
+- The orphan filter is one function, `under`, for `reapByCwd` and the leftover rule.
+- `endNow`, `killDescendants` and the worker's own `release` become one end-of-run path using `endProcesses`.
 ## Files
 orchestrator.mjs, lib/{proc,scratch,state,agents}.mjs, keep-tickets-running.sh, tests, README.md.
-
 ## Risks
 - In a main checkout (one ticket at a time) a program the owner detaches there during a try (`nohup`) looks
   like an agent's leftover. One with a living parent, such as a shell's job, is safe. Same rule as ACH-56.

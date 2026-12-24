@@ -10,7 +10,7 @@ import { held, inboxAdditions, inboxIdeas, queue, recover, runAll, runOnce, tidy
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
 import { minFreeGb } from "./lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "./lib/docs.mjs";
-import { GONE_MS, endDescendants, halt, noteDescendants, watchCheckout } from "./lib/proc.mjs";
+import { GONE_MS, endRest, halt, mirror, noteDescendants, watchCheckout } from "./lib/proc.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
 import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
@@ -177,7 +177,7 @@ function watchOver(state, action) {
   let stopping = false;
   let ending;
   const finish = async (code) => {
-    await endDescendants((line) => state.log(line));
+    await endRest((line) => state.log(line));
     await Promise.race([gone, new Promise((resolve) => setTimeout(resolve, GONE_MS).unref())]);
     if (stopping) release(state, action);
     if (working) process.kill(process.pid, "SIGKILL");
@@ -193,6 +193,7 @@ function watchOver(state, action) {
     end(code);
   });
   worker.on("error", (error) => state.log(`run: ${error.stack}`));
+  worker.on("message", mirror);
   const onSignal = (signal) => {
     if (stopping) return cutShort();
     stopping = true;

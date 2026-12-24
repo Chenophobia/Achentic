@@ -69,7 +69,9 @@ for (const [path, content] of Object.entries(step.write ?? {})) {
 }
 for (const path of step.remove ?? []) rmSync(path);
 if (step.leftover) {
-  for (const cwd of [process.env.TMPDIR, process.cwd()]) execFileSync("sh", ["-c", 'sleep 300 >/dev/null 2>&1 & echo $! >> "$FAKE_PLAN.pids"'], { cwd, detached: true });
+  for (const deaf of step.leftover === "deaf too" ? ["", 'trap "" TERM; '] : [""]) {
+    for (const cwd of [process.env.TMPDIR, process.cwd()]) execFileSync("sh", ["-c", `${deaf}sleep 300 >/dev/null 2>&1 & echo $! >> "$FAKE_PLAN.pids"`], { cwd, detached: true });
+  }
 }
 for (const place of step.stray ?? []) await leaveStray(place === "temp" ? process.env.TMPDIR : process.cwd());
 if (step.dropTemp) rmSync(process.env.TMPDIR, { recursive: true });

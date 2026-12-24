@@ -1128,7 +1128,9 @@ Run on macOS with stand-in agents. The state folder of a running orchestrator wa
 the agent, its child and the two processes it had left were gone, with one log line each on the run's output. A worker made to
 throw in the middle of a stop still ended them. A builder, a documentation writer and a reviewer each left detached processes,
 with a deaf child, in their temporary folder (once deleted) and in the checkout; the gates and the next agent saw none of them.
-Each of the three fixes was switched off alone in a copy, and its tests failed. The keeper's cases use stand-in status output.
+Each of the three fixes was switched off alone in a copy, and its tests failed.
+A review then showed that a worker crash lost what the agent had left: two processes ended with no log line. Three tests
+for that, for a blocked worker and for what finished gates had left failed before the fix and pass with it. The keeper's cases use stand-in status output.
 
 Not proved: a really full disk, anything on Linux (the ` (deleted)` suffix of `/proc` is handled, not run), a real Claude agent
 or its sandbox, and a real pull request merging while the keeper watches. With one ticket at a time, a program the owner detaches

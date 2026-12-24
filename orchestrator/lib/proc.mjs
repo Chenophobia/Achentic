@@ -1,5 +1,6 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { parentPort } from "node:worker_threads";
 
 const DRAIN_MS = 2000;
 const REAP_GRACE_MS = 5000;
@@ -10,7 +11,7 @@ const REMOTE_TIMEOUT_MS = 10 * 60_000;
 
 const live = new Set();
 const descendants = new Set();
-const leftBehind = new Set();
+const shared = { left: new Map(), signalled: new Map() };
 let halting = false;
 let lastRemote = Promise.resolve();
 
@@ -289,17 +290,28 @@ function withFamily(found, table) {
   return others.filter(({ pid }) => found.has(pid));
 }
 
-export async function endProcesses(pick, { graceMs, log, found = new Set() }) {
+export function mirror([name, key, value]) {
+  if (value === undefined) shared[name].delete(key);
+  else shared[name].set(key, value);
+}
+
+function share(...change) {
+  mirror(change);
+  parentPort?.postMessage(change);
+}
+
+export async function endProcesses(pick, { graceMs, log, found = new Set(), signalled = new Map() }) {
   const frozen = halting;
-  const signalled = new Map();
   const look = () => {
     const table = processes();
     for (const { pid } of pick(table)) if (pid > 1 && pid !== process.pid) found.add(pid);
+    for (const pid of signalled.keys()) found.add(pid);
     const now = withFamily(found, table);
     for (const [pid, command] of signalled) {
       if (now.some((entry) => entry.pid === pid)) continue;
-      signalled.delete(pid);
       log(`ended pid ${pid} (${command})`);
+      signalled.delete(pid);
+      share("signalled", pid);
     }
     return now;
   };
@@ -309,6 +321,7 @@ export async function endProcesses(pick, { graceMs, log, found = new Set() }) {
       try {
         process.kill(pid, signal);
         signalled.set(pid, command);
+        share("signalled", pid, command);
       } catch {}
     }
     for (const end = Date.now() + waitMs; left.length > 0 && Date.now() < end; left = look()) {
@@ -318,25 +331,34 @@ export async function endProcesses(pick, { graceMs, log, found = new Set() }) {
   if (!frozen) await freezeIfHalted();
 }
 
+function under(dir, table, { before = new Set(), orphansOnly = false, only } = {}) {
+  return pidsUnder(dir, table).filter(({ pid, ppid, command }) => !before.has(pid) && (!orphansOnly || ppid === 1) && (only === undefined || command === only));
+}
+
+function leftBy({ temp, tree, before, stayed }, table) {
+  const found = [...pidsUnder(temp, table), ...(tree === undefined ? [] : under(tree, table, { before, orphansOnly: true }))];
+  return stayed === undefined ? found : found.filter(({ pid }) => stayed.has(pid));
+}
+
+const allLeft = (table) => [...shared.left.values()].flatMap((one) => leftBy(one, table));
+
 export function leftoversOf(folder, checkout) {
   const temp = realOf(folder);
   const tree = checkout === undefined ? undefined : realOf(checkout);
-  const before = tree === undefined ? new Set() : pidsSnapshot(tree);
-  const pick = (table) => [
-    ...pidsUnder(temp, table),
-    ...(tree === undefined ? [] : pidsUnder(tree, table).filter(({ pid, ppid }) => ppid === 1 && !before.has(pid))),
-  ];
-  leftBehind.add(pick);
+  const entry = { temp, tree, before: tree === undefined ? new Set() : pidsSnapshot(tree) };
+  share("left", temp, entry);
   return {
-    end: (log) => endProcesses(pick, { graceMs: HALT_GRACE_MS, log }),
-    forget: () => leftBehind.delete(pick),
+    end: (log) => endProcesses((table) => leftBy(entry, table), { graceMs: HALT_GRACE_MS, log }),
+    settle: () => {
+      const stayed = new Set(leftBy(entry, processes()).map(({ pid }) => pid));
+      share("left", temp, stayed.size > 0 ? { ...entry, stayed } : undefined);
+    },
   };
 }
 
 export async function halt(log) {
   halting = true;
-  const pick = (table) => [...leftBehind].flatMap((one) => one(table));
-  await endProcesses(pick, { graceMs: HALT_GRACE_MS, log: (line) => log(`${line}, the run was stopped`), found: live });
+  await endProcesses(allLeft, { graceMs: HALT_GRACE_MS, log: (line) => log(`${line}, the run was stopped`), found: live });
 }
 
 export function noteDescendants(table = processes()) {
@@ -344,11 +366,11 @@ export function noteDescendants(table = processes()) {
   return withFamily(descendants, table);
 }
 
-export function endDescendants(log) {
-  return endProcesses(noteDescendants, { graceMs: 0, log: (line) => log(`${line}, still running as the run ended`), found: descendants });
+export function endRest(log) {
+  const pick = (table) => [...noteDescendants(table), ...allLeft(table)];
+  return endProcesses(pick, { graceMs: 0, log: (line) => log(`${line}, still running as the run ended`), found: descendants, signalled: shared.signalled });
 }
 
-export function reapByCwd(dir, log = () => {}, { graceMs = REAP_GRACE_MS, before = new Set(), orphansOnly = false, only } = {}) {
-  const eligible = (table) => pidsUnder(dir, table).filter(({ pid, ppid, command }) => !before.has(pid) && (!orphansOnly || ppid === 1) && (only === undefined || command === only));
-  return endProcesses(eligible, { graceMs, log: (line) => log(`${line}, left behind, cwd under ${dir}`) });
+export function reapByCwd(dir, log = () => {}, { graceMs = REAP_GRACE_MS, ...which } = {}) {
+  return endProcesses((table) => under(dir, table, which), { graceMs, log: (line) => log(`${line}, left behind, cwd under ${dir}`) });
 }

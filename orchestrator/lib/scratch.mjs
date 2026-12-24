@@ -52,7 +52,7 @@ export async function inScratch(config, work) {
     if (config.repo !== undefined) orSay(() => writeFileSync(checkoutOf(dir), realOf(config.repo)));
     return await work(dir, owns, endLeft);
   } finally {
-    left.forget();
+    left.settle();
     remove(dir);
   }
 }

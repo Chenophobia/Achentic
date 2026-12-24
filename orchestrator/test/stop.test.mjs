@@ -626,10 +626,12 @@ const readOnly = (dir) => {
   chmodSync(dir, 0o500);
 };
 const AGENT = [[{ leftover: true, hang: true }], {}, 4];
+const LEAVE = `node --input-type=module -e 'import { leaveStray } from "${pathToFileURL(join(here, "stray.mjs")).href}"; await leaveStray(process.cwd());'\n`;
 const UNUSABLE = [
   ["the state folder is gone", "SIGTERM", "an agent, its child and what it left", gone, ...AGENT],
   ["the state folder cannot be written to", "SIGINT", "an agent, its child and what it left", readOnly, ...AGENT],
   ["the state folder is gone", "SIGINT", "the gates and their child", gone, [GOOD], { env: { ACHENTIC_GATES: HANG } }, 2],
+  ["the state folder is gone", "SIGTERM", "what gates that had already ended left behind", gone, [GOOD, STUCK], { files: { "scripts/gates.sh": LEAVE } }, 4],
 ];
 
 for (const [how, signal, what, spoil, plan, extra, count] of UNUSABLE) {
@@ -637,8 +639,9 @@ for (const [how, signal, what, spoil, plan, extra, count] of UNUSABLE) {
     const app = project(plan, extra);
     const { child, ended } = app.run({ stdio: ["ignore", "pipe", "ignore"] });
     const said = heard(child);
-    await until(() => app.pids().length >= count, "everything the run started is up");
-    const up = app.pids();
+    const started = () => [...app.pids(), ...app.strays()];
+    await until(() => started().length >= count, "everything the run started is up");
+    const up = started();
     assert.equal(up.filter(alive).length, count);
     t.diagnostic(`alive before ${signal}: ${up.join(" ")}`);
     spoil(app.state);
@@ -655,18 +658,32 @@ for (const [how, signal, what, spoil, plan, extra, count] of UNUSABLE) {
 
 test("left 2: the worker ending by an error of its own during a stop still ends the agents first", async () => {
   const preload = pathToFileURL(join(here, "crash-on-stop.mjs")).href;
-  const app = project([STUCK], { env: { NODE_OPTIONS: `--import=${preload}` } });
+  const app = project([{ leftover: "deaf too", hang: true }], { env: { NODE_OPTIONS: `--import=${preload}` } });
   const { child, ended } = app.run({ stdio: ["ignore", "pipe", "pipe"] });
   let said = "";
   for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => (said += chunk));
-  await until(() => app.pids().length >= 2 || child.exitCode !== null, "the stand-in agent and its child are up");
-  assert.equal(app.pids().length, 2, said);
+  await until(() => app.pids().length >= 6 || child.exitCode !== null, "the stand-in agent, its child and what it left are up");
+  assert.equal(app.pids().length, 6, said);
   child.kill("SIGTERM");
   assert.equal(await ended, 1);
   await until(() => app.pids().filter(alive).length === 0, "nothing the run started is alive", 20_000);
   assert.match(app.log().join("\n"), /stand-in error of the worker's own/);
   assertOneLineEach(app.log(), app.pids(), /, still running as the run ended$/);
   assert.ok(!existsSync(app.lock));
+});
+
+test("left 2: a run whose worker cannot answer the stop still ends what an agent left behind", async () => {
+  const app = project({ [BRANCH]: [GOOD, PASS], "agent/T-2": [{ leftover: "deaf too", hang: true }] }, { env: SIDE_BY_SIDE });
+  const hook = join(app.repo, ".git/hooks/pre-commit");
+  mkdirSync(dirname(hook), { recursive: true });
+  writeFileSync(hook, `#!/bin/sh\n[ -d docs/work/${ID}/4-test ] || exit 0\nexec ${HANG}\n`);
+  chmodSync(hook, 0o755);
+  const { child, ended } = app.run();
+  await until(() => app.pids().length >= 8, "the other agent, what it left and the hanging hook are up");
+  child.kill("SIGTERM");
+  assert.equal(await ended, 1);
+  await until(() => app.pids().filter(alive).length === 0, "nothing the run started is alive", 20_000);
+  assertOneLineEach(app.log(), app.pids(), /, still running as the run ended$/);
 });
 
 const LOOK_GATES = 'for p in $(cat "$FAKE_PLAN.strays" 2>/dev/null); do ! kill -0 "$p" 2>/dev/null || echo "$p" >> "$FAKE_PLAN.seen"; done\n';
