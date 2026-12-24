@@ -656,6 +656,51 @@ for (const [how, signal, what, spoil, plan, extra, count] of UNUSABLE) {
   });
 }
 
+for (const signals of [["SIGTERM"], ["SIGINT", "SIGTERM"]]) {
+  test(`left 1: ${signals.join(" then ")} while the state folder is gone and nobody reads the run's output still ends everything`, async () => {
+    const app = project([{ leftover: true, hang: true }]);
+    const { child, ended } = app.run({ stdio: ["ignore", "pipe", "pipe"] });
+    await until(() => app.pids().length >= 4, "the agent, its child and what it left are up");
+    for (const stream of [child.stdout, child.stderr]) stream.destroy();
+    gone(app.state);
+    for (const signal of signals) child.kill(signal);
+    await ended;
+    await until(() => app.pids().filter(alive).length === 0, "nothing the run started is alive", 20_000);
+  });
+}
+
+const BUSY = (branch) => `if [ "$(git branch --show-current)" = "${branch}" ]; then : > "$FAKE_PLAN.inside"; while [ ! -e "$FAKE_PLAN.go" ]; do sleep 0.1; done; fi\n`;
+
+async function assertOwnLives(app) {
+  const { ended } = app.run();
+  await until(() => existsSync(`${app.planFile}.inside`), "the run is checking work of its own");
+  const own = orphanIn(app.repo);
+  await until(() => parentOf(own) === 1, "the owner's program runs on its own");
+  writeFileSync(`${app.planFile}.go`, "");
+  assert.equal(await ended, 0);
+  assert.ok(alive(own), app.log().join("\n"));
+}
+
+test("left 4: a program the owner starts in the project's folder while a merge is checked there is not ended", async () => {
+  const app = project([GOOD, PASS], { env: { ...SIDE_BY_SIDE, ACHENTIC_AUTO_MERGE: "1" }, files: { "scripts/gates.sh": BUSY("main") } });
+  await assertOwnLives(app);
+  assert.equal(app.saved().tickets[ID].status, "merged");
+});
+
+test("left 4: a program the owner starts in the project's folder while a waiting pull request is brought up to date is not ended", async () => {
+  const gh = join(tempDir("stop-gh-"), "gh");
+  const app = project([GOOD, PASS], { env: { ...SIDE_BY_SIDE, ACHENTIC_GH_BIN: gh }, files: { "scripts/gates.sh": BUSY("") } });
+  const answer = JSON.stringify({ number: 7, state: "OPEN", mergeable: "CONFLICTING", statusCheckRollup: [] });
+  writeFileSync(gh, `#!/bin/sh\necho '${answer}'\n`);
+  chmodSync(gh, 0o755);
+  git(app.repo, "branch", "agent/T-2");
+  writeFileSync(join(app.repo, "moved.txt"), "the base moved\n");
+  git(app.repo, "add", "moved.txt");
+  git(app.repo, "commit", "-q", "-m", "the base moved");
+  app.save({ tickets: { "T-2": { status: "merging", branch: "agent/T-2", verdict: "PASS", pr: { number: 7, url: "u" }, updatedAt: new Date().toISOString() } }, days: {} });
+  await assertOwnLives(app);
+});
+
 test("left 2: the worker ending by an error of its own during a stop still ends the agents first", async () => {
   const preload = pathToFileURL(join(here, "crash-on-stop.mjs")).href;
   const app = project([{ leftover: "deaf too", hang: true }], { env: { NODE_OPTIONS: `--import=${preload}` } });

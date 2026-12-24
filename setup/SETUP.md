@@ -39,7 +39,7 @@ To run everything as a separate macOS user instead, with more walls around the a
 ## Keeping a project running
 
 - Start a run, detached so it outlives the session: `nohup setup/bin/run-tickets.sh ~/work/<name> >> ~/.achentic/<name>/run-$(date +%F).log 2>&1 &`. It builds every ready ticket, sandboxed, two side by side, merges `PASS` and `PASS+NOTES`, and waits out the account's usage limit. For a project's first run, set `ACHENTIC_BASE` if its branch is not `main`.
-- Keep it going overnight, also detached: `nohup setup/bin/keep-tickets-running.sh ~/work/<name> >> ~/.achentic/<name>/keeper.log 2>&1 &`. It starts a new run while a ticket can still be built, puts a blocked ticket back once, and ends when nothing is left or after 14 hours (`KEEP_HOURS`). For Achentic's own tickets, set `AFTER=setup/bin/update-running-copy.sh` first, so the checkout mission control runs from comes forward once the tickets are merged.
+- Keep it going overnight, also detached: `nohup setup/bin/keep-tickets-running.sh ~/work/<name> >> ~/.achentic/<name>/keeper.log 2>&1 &`. It starts a new run while a ticket can still be built, puts a blocked ticket back once, keeps looking while a pull request is merging so that what waits for it starts, and ends when nothing is left or after 14 hours (`KEEP_HOURS`). For Achentic's own tickets, set `AFTER=setup/bin/update-running-copy.sh` first, so the checkout mission control runs from comes forward once the tickets are merged.
 - The container keeper starts the containers named in `~/.achentic/keep-running.txt` when Docker leaves them stopped; copy `setup/bin/keep-running.txt.example` there.
 
 | Setting | The launcher uses | Where it is kept |

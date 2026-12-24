@@ -45,7 +45,7 @@ function inUse(dir) {
 export async function inScratch(config, work) {
   const dir = mkdtempSync(join(rootOf(config), prefixOf(config)));
   const owns = (pid) => orSay(() => appendFileSync(ownersOf(dir), `${pid}\n`));
-  const left = leftoversOf(dir, config.repo);
+  const left = leftoversOf(dir, config.attemptHome === undefined ? undefined : config.repo);
   const endLeft = () => left.end((line) => config.log?.(`${line}, left behind by an agent that has ended`));
   try {
     owns(process.pid);

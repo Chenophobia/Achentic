@@ -24,7 +24,9 @@ Keeper: merging tickets count as work; a look with nothing else sleeps as long a
 The worker alone knew what was left and what it had signalled, so both were lost when it died or
 blocked. It now sends both to the main thread (`mirror`), which ends them and logs what the worker did
 not. Every command, not only an agent, records its leftovers when it ends.
-Rejected: logging at the first signal. It logs twice and does not tell the main thread what to end.
+## After the second review
+Only a command of a ticket's try (`attemptHome`) may claim orphans in its folder; the run's own merge
+checks run in the owner's folder. Both output streams are guarded from the start, not only at a signal.
 
 ## Removed or simplified
 - The orphan filter is one function, `under`, for `reapByCwd` and the leftover rule.
@@ -34,4 +36,4 @@ orchestrator.mjs, lib/{proc,scratch,state,agents}.mjs, keep-tickets-running.sh, 
 ## Risks
 - In a main checkout (one ticket at a time) a program the owner detaches there during a try (`nohup`) looks
   like an agent's leftover. One with a living parent, such as a shell's job, is safe. Same rule as ACH-56.
-- One more `lsof` per command and agent.
+- One more `lsof` per command.

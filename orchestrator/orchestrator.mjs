@@ -194,10 +194,10 @@ function watchOver(state, action) {
   });
   worker.on("error", (error) => state.log(`run: ${error.stack}`));
   worker.on("message", mirror);
+  for (const stream of [process.stdout, process.stderr]) stream.on("error", () => {});
   const onSignal = (signal) => {
     if (stopping) return cutShort();
     stopping = true;
-    process.stdout.on("error", () => {});
     setTimeout(cutShort, STOP_LIMIT_MS).unref();
     noteDescendants();
     worker.postMessage(signal);
