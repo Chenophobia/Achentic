@@ -5,8 +5,6 @@
 - A ticket in work has no record of its own, so a dead run leaves a branch that `taken()` blocks.
 - Each agent, gate and check run already writes `[run pid, child pid]` into its scratch folder (`owners`).
   That is a ledger of a dead run's agents; `inUse()` today only keeps such a folder.
-- `lsof` lists pid, parent, group and working folder of every process, and works in the sandbox.
-
 ## Shapes considered
 1. Stop throws through the pipeline and each layer turns it into a pause. Touches every catch, and does nothing for SIGKILL.
 2. Stop freezes the pipeline, ends the processes, then runs the same recovery the next run would run. CHOSEN.
@@ -15,13 +13,14 @@
 
 ## Shape
 - `state.json` gets `working[id]`: what a resume record needs (branch, finished tries, session, finding,
-  verifying, arena plan), or `decision` while a merge or decision is under way. `setTicket`/`forgetTicket` clear it.
-  It also gets `unchecked {before, head}` while a merge on this machine is being checked.
+  verifying, arena plan), or `decision` while a merge or decision is under way. `setTicket`/`forgetTicket` clear it,
+  and `unchecked {before, head}` is set while a merge on this machine is being checked.
 - `recover()`: end agents of dead runs, sweep scratch, then for each `working` entry: commit unfinished work
   (`keepWork`, as a pause does), leave the checkout, write `resume` (or file the decision again), log one line.
 - Signal: halt (SIGTERM, 2 s, SIGKILL for each command and its descendants), `recover()`, unlock, exit 0.
   `git push`, `fetch` and `ls-remote` go through `run()` one at a time, so a stop ends them. The run works in a worker thread;
-  the main thread listens and notes the descendants. A second signal, or 13 s: it ends the worker, SIGKILLs them, unlocks, exits 1.
+  the main thread listens and notes the descendants. A second signal, or 8 s
+  (the ticket allows 10), ends the worker, SIGKILLs them, unlocks and exits 1.
 
 ## Removed or simplified
 - `pidsUnderDarwin`, `pidsUnderLinux`, `parseLsofCwd` and the second `lsof` in `parentOf` become one `processes()` table.
@@ -35,5 +34,6 @@
 ## Risks
 - Ending the wrong process: dead-run agents must match the recorded pid or group AND the recorded checkout, or work in
   the scratch folder. Orphans in the main checkout are ended only by the run that started them (`working[id].run`).
-- A killed git leaves `index.lock`; it is removed only after the processes are ended.
-- A fetch is now a point where a build can take the checkout: `isFree` is asked again after it, before any reset.
+- A run that dies on its own error drops its mark, so the next run blocks the ticket, as before this ticket. Kept, it
+  would be continued again and again, with a paid agent each time and no daily-cap count, while the error lasts.
+- A killed git leaves `index.lock`, removed only after the processes are ended. A fetch is now a point where a build can take the checkout: `isFree` is asked again after it, before any reset.

@@ -161,7 +161,7 @@ test("stop 1: a process the builder left behind in its temporary folder or its c
 });
 
 test("stop 1: while one ticket's commit hook hangs, the other ticket's agent and the hook are still gone within ten seconds", async () => {
-  const app = project({ [BRANCH]: [GOOD, PASS, GOOD, PASS], "agent/T-2": [STUCK, GOOD, PASS] }, { env: SIDE_BY_SIDE });
+  const app = project({ [BRANCH]: [GOOD, PASS, GOOD, PASS], "agent/T-2": [STUCK, GOOD, PASS] }, { env: { ...SIDE_BY_SIDE, ACHENTIC_DAILY_CAP: "10" } });
   const hook = join(app.repo, ".git/hooks/pre-commit");
   mkdirSync(dirname(hook), { recursive: true });
   writeFileSync(hook, `#!/bin/sh\n[ -d docs/work/${ID}/4-test ] || exit 0\nexec ${HANG}\n`);
@@ -174,6 +174,20 @@ test("stop 1: while one ticket's commit hook hangs, the other ticket's agent and
   assert.equal(await app.run().ended, 0);
   assert.deepEqual([app.saved().tickets[ID].status, app.saved().tickets["T-2"].status], ["review", "review"]);
   assertHome(app);
+});
+
+test("a run that dies on its own git error does not try the ticket again by itself", async () => {
+  const app = project([GOOD, PASS]);
+  const hook = join(app.repo, ".git/hooks/pre-commit");
+  mkdirSync(dirname(hook), { recursive: true });
+  writeFileSync(hook, `#!/bin/sh\n[ ! -d docs/work/${ID}/4-test ]\n`);
+  chmodSync(hook, 0o755);
+  assert.equal(await app.run().ended, 1);
+  rmSync(hook);
+  const calls = app.calls().length;
+  assert.equal(await app.run().ended, 0);
+  assert.equal(app.calls().length, calls);
+  assert.equal(app.saved().tickets[ID].status, "blocked");
 });
 
 test("stop 2: the ticket is saved as resume with its branch, its unfinished file is a commit there and nothing is stashed", async () => {

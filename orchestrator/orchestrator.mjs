@@ -10,7 +10,7 @@ import { held, inboxAdditions, inboxIdeas, queue, recover, runAll, runOnce, tidy
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
 import { minFreeGb } from "./lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "./lib/docs.mjs";
-import { halt, killDescendants, noteDescendants } from "./lib/proc.mjs";
+import { GONE_MS, LOOK_MS, halt, killDescendants, noteDescendants } from "./lib/proc.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
 import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
@@ -19,9 +19,7 @@ import { openState } from "./lib/state.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
 
 const MINUTE = 60_000;
-const STOP_LIMIT_MS = 13_000;
-const GONE_MS = 2_000;
-const LOOK_MS = 50;
+const STOP_LIMIT_MS = 8_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
 const USAGE = `usage: orchestrator.mjs <run [--all]|status|decide|review|tidy [--dry-run]|retry <ticket-id> [--keep] [--note <text>]> --repo <path>`;
 

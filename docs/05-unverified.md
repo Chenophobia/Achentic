@@ -1142,6 +1142,8 @@ After a crash the next run ended every parentless process in the main checkout, 
 missed a parentless process in the agent's scratch folder. As a build can now begin during a fetch, the checkout is looked at again
 after it; two tests change a file during the fetch, and without the second look that change was lost.
 After a hard stop, a review repeated in the same words left `close()` with nothing to commit and the next run exited 1; it now skips that commit.
+A non-author then showed that 13 s is too long: with two tickets side by side, a hanging commit hook in one kept the other's agent
+alive past the ten seconds the ticket allows. The run now ends hard after 8 s; the test for it failed with 13.
 
 Not proved: a stop with a real Claude builder; the `/proc` reading on Linux; a machine that went down in the middle of a git
 command; a stop during a real pull request on GitHub, or while a real network connection hangs (a local hook stood in for it).

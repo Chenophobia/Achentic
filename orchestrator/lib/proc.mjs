@@ -4,8 +4,8 @@ import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSy
 const DRAIN_MS = 2000;
 const REAP_GRACE_MS = 5000;
 const HALT_GRACE_MS = 2000;
-const GONE_MS = 2000;
-const LOOK_MS = 50;
+export const GONE_MS = 2000;
+export const LOOK_MS = 50;
 const REMOTE_TIMEOUT_MS = 10 * 60_000;
 
 const live = new Set();
