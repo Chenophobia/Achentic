@@ -1,5 +1,5 @@
 import { mergeKeepingLog } from "./closing.mjs";
-import { git, quietGit, run, tail } from "./proc.mjs";
+import { git, quietGit, quietGitRemote, run, tail } from "./proc.mjs";
 import { shareable } from "./shareable.mjs";
 
 const GH_TIMEOUT_MS = 60_000;
@@ -17,8 +17,8 @@ export async function ghFileAt(config, path, ref) {
   return gh(config, ["api", `repos/{owner}/{repo}/contents/${path}?ref=${ref}`, "-H", "Accept: application/vnd.github.raw"]);
 }
 
-export function defaultBranchOf(config) {
-  const out = quietGit(config.repo, "ls-remote", "--symref", "origin", "HEAD");
+export async function defaultBranchOf(config) {
+  const out = await quietGitRemote(config.repo, "ls-remote", "--symref", "origin", "HEAD");
   return out?.match(/^ref:\s*refs\/heads\/(\S+)/m)?.[1];
 }
 

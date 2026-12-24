@@ -61,7 +61,7 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 
 ## What one run does
 
-1. Takes a lock. A lock whose process is dead is cleared. A program that takes the lock without being a run leaves `lock/errand` in it, so mission control does not show it as a run at work.
+1. Takes a lock. A lock whose process is dead is cleared. A program that takes the lock without being a run leaves `lock/errand` in it, so mission control does not show it as a run at work. Then it cleans up after a run that died (see "Stopping a run").
 2. Skips if the disk is nearly full (see "Room on the disk"), the tree is dirty, the repo is off the base branch, or the daily cap is reached.
 3. Creates `agent/<ticket-id>` from the base branch.
 4. Runs the builder: `claude -p "/pstack:poteto-mode …"` on the ticket.
@@ -73,6 +73,28 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 10. Returns to the base branch and logs what happened. What the builder of a paused or blocked ticket had not committed is kept as a commit on the ticket's branch; anything else left behind is stashed. Nothing here posts anywhere; see "Alerts to Discord" for what does.
 
 It never deploys, and never pushes to the default branch. It merges when `ACHENTIC_AUTO_MERGE=1` and the verdict is a plain PASS, when `ACHENTIC_AUTO_MERGE=notes` and the verdict is PASS or PASS+NOTES, or on a merge decision. Without one of those, a passing ticket waits as `review`. A ticket never reaches the base branch without the verifier's verdict unless a person merges it. With `ACHENTIC_MERGE=pr` the merge is a pull request; see "Shipping each ticket through its own pull request".
+
+## Stopping a run
+
+Stop the keeper first if one runs (`setup/bin/keep-tickets-running.sh`): it starts a new run a minute after one has ended. Then press Ctrl-C in the run's terminal, or send its process SIGINT or SIGTERM:
+
+```sh
+pkill -TERM -f "orchestrator.mjs run --all --repo <app-repo>"
+```
+
+- **Agents and commands.** Every agent, gate run, check, `gh` call, `git push` and `git fetch` of the run gets SIGTERM, with everything it started, and SIGKILL two seconds later if it is still there. So do processes an agent left behind, their parent gone: those in its scratch folder, in a ticket's own worktree, or in the main checkout if they began there after the ticket did.
+- **Tickets.** Each ticket in work is saved as `resume` with the reason "The run was stopped". Unfinished changes become a commit on its branch, as at a pause, also when a reviewer or documentation writer was at work. The try that was cut off is not counted. The log has one line per ticket with its branch and commit. A stop raises no alert and leaves no note for the builder.
+- **Merges.** A merge on this machine whose checks had not passed is undone, and the decision to merge is filed again. Tickets whose pull requests wait for GitHub stay as they are.
+- **Without a stop.** A `git push`, `fetch` or `ls-remote` that hangs for 10 minutes is ended and reported as failed.
+- **The run.** It removes its scratch folders, gives up the lock and exits 0. A git command that works only on this machine is waited for, so that it is not cut off halfway. If one hangs, a commit hook for example, the run ends hard 8 seconds after the signal: it kills everything it started, gives up the lock and exits 1. A second signal does the same at once. The next run then does the rest.
+
+The next run continues every stopped ticket on its branch, with the unfinished changes back in the checkout. If only the review was missing, only the reviewer runs.
+
+A run can also be cut off while its own git command is changing the checkout of the base branch: merging a ticket, rebasing onto GitHub's default branch or committing. The run marks the checkout before every such command. The next run that finds the mark ends the git command if it still runs, aborts the rebase or merge, stashes what was half written (`orchestrator interrupted`, which the tidy step keeps and `status` names), returns to the base branch and does the work again. A file you edit in this checkout after a run was cut off and before the next one is stashed with it, and a merge you have half done there at that moment is aborted. A merge you finish and commit yourself is left alone. After a killed run, `retry --keep` is refused until the next run has saved the ticket's work.
+
+A run that ends with an error of its own, such as a git command that fails, is not a stop. With one ticket at a time the next run blocks that ticket instead of trying it again by itself; `retry --keep` continues it.
+
+A run that was killed or crashed could not do any of this, so the next run (or `decide`) does it before anything else. It ends the dead run's agents, which it knows by their scratch folders: a process working in such a folder, or one whose number or group is noted there and which works in the checkout noted there, each with everything it started. It also ends whatever still runs in a ticket's own worktree. Any other process in the main checkout is left alone after a crash, because nothing says whose it is; a server a dead agent left there has to be ended by hand. Agents of a run that is alive, and of other projects, are left alone too.
 
 ## The decision log
 
@@ -227,11 +249,11 @@ What a run changes in the environment of every process it starts for a ticket �
 - `PORT`, the start of the ticket's own port block. So a server the agent starts by hand stays inside the ports the prompt tells it to use.
 - Everything else, `CLAUDE_CONFIG_DIR` included, is inherited unchanged from the orchestrator's own environment. The builder and verifier are real `claude` processes; an empty or different one logs them out ("Not logged in") and drops the session mission control's Live view reads, so the orchestrator never substitutes its own.
 
-This holds even when `ACHENTIC_PARALLEL` is 1: every ticket now gets a port block from `ACHENTIC_PORT_BASE`, not only tickets built together. When a ticket's attempt ends, the orchestrator ends every process left running whose working directory is inside the repository, that was not there when the attempt started, and whose parent is process 1 — SIGTERM, then SIGKILL five seconds later if it is still there, one log line per process ended, so nothing the build left behind outlives it without also ending an unrelated shell or another session's work in the same clone. In the worktree path, used when `ACHENTIC_PARALLEL` lets more than one ticket build at once, that same cleanup instead ends everything still inside the worktree, right before it is removed, since nothing there belongs to anyone else. See [mission-control/README.md](../mission-control/README.md#nothing-a-ticket-can-shadow-the-live-page) for the other half.
+This holds even when `ACHENTIC_PARALLEL` is 1: every ticket now gets a port block from `ACHENTIC_PORT_BASE`, not only tickets built together. When a ticket's attempt ends, the orchestrator ends every process left running whose working directory is inside the repository, that was not there when the attempt started, and whose parent is process 1 — with everything that process started: SIGTERM, then SIGKILL five seconds later if it is still there, one log line per process ended, so nothing the build left behind outlives it without also ending an unrelated shell or another session's work in the same clone. In the worktree path, used when `ACHENTIC_PARALLEL` lets more than one ticket build at once, that same cleanup instead ends everything still inside the worktree, right before it is removed, since nothing there belongs to anyone else. See [mission-control/README.md](../mission-control/README.md#nothing-a-ticket-can-shadow-the-live-page) for the other half.
 
 ## Room on the disk
 
-- Every Claude program, gate run and check gets a temporary folder of its own, `/tmp/ach-…`, as `TMPDIR`; a Claude program also as `CLAUDE_CODE_TMPDIR`. It is removed when that try ends, whatever the outcome. Folders left by a run that was killed are removed when the project's next run starts, unless a process that owns one is still alive.
+- Every Claude program, gate run and check gets a temporary folder of its own, `/tmp/ach-…`, as `TMPDIR`; a Claude program also as `CLAUDE_CODE_TMPDIR`. It is removed when that try ends, whatever the outcome. Folders left by a run that was killed are removed when the project's next run starts, once the agents that used them are ended.
 - Before a ticket is started or continued, the free space on the disks of the home folder and of the temporary folder is read. Under `ACHENTIC_MIN_FREE_GB` nothing starts: waiting tickets stay as they are, tickets being built finish, and one alert is posted (`alerts/disk-space.txt`). It clears itself at the next run that finds room.
 - At the start and end of every run the tidy step removes what merged tickets left: their checkout, their branches (`agent/<ID>`, `stale/<ID>-…`, `kept/<ID>`), the stashes the orchestrator made for them, the pull request's branch on GitHub, and, `ACHENTIC_KEEP_OUTPUTS_DAYS` days after the merge, their saved outputs under `logs/`. Each removed branch and stash is first written with its commit to `~/.achentic/<app>/restore.tsv`; `git branch <name> <commit>` or `git stash apply <commit>` brings it back for as long as git holds the commit.
 - It also removes preview home folders that no running preview uses and, when Docker answers and `ACHENTIC_TIDY_DOCKER` is not `off`, Docker's build cache older than a day. No image, container or volume is touched.
@@ -327,7 +349,7 @@ The webhook URL is a secret: anyone who has it can post to the channel. Create i
 
 In `$ACHENTIC_HOME/<app>/`:
 
-- `state.json` — ticket status (`review`, `blocked`, `resume`, `merging`, `merged` or `rejected`) and tickets started per day.
+- `state.json` — ticket status (`review`, `blocked`, `resume`, `merging`, `merged` or `rejected`) and tickets started per day. `working` holds what a ticket in work, or a decision being carried out, needs to go on after a stop; `unchecked` a local merge whose checks still run.
 - `runs.jsonl` — one line per agent run: role, the model asked for, the exact models billed (`models`, costliest first), turns, duration, cost. This is the quota record.
 - `orchestrator.log` — what happened, one line per step.
 - `logs/` — raw output of every agent run.
@@ -365,4 +387,4 @@ node orchestrator/orchestrator.mjs retry MA-4 --keep --note "The flow's test rec
 
 The same builder session continues on the same branch with the last finding and your note, and the gates, the project's check and the verifier run again. If the session cannot be resumed, a new one starts on the same branch. Without `--keep`, `retry` sets the branch aside and starts from the base as before.
 
-A ticket that continues, after a pause or through `retry --keep`, has its builder's unfinished work back. When the ticket stopped, whatever the builder had not committed was committed as "unfinished work, kept when the ticket stopped"; the continue undoes that commit, so the changes are uncommitted in the checkout again and the builder is told they are unchecked. A commit made in the middle of a merge stays on the branch. Merging a stopped ticket by hand leaves that work out and keeps it on the branch `kept/<id>`; if the merge does not go through, the continue still brings it back, as conflicts where it clashes with what the base has brought in since, and deletes that branch. After a merge that did go through, or a `retry` without `--keep`, the branch stays until you delete it. What an arena, verifier or documentation writer left behind is not kept this way.
+A ticket that continues, after a pause or through `retry --keep`, has its builder's unfinished work back. When the ticket stopped, whatever the builder had not committed was committed as "unfinished work, kept when the ticket stopped"; the continue undoes that commit, so the changes are uncommitted in the checkout again and the builder is told they are unchecked. A commit made in the middle of a merge stays on the branch. Merging a stopped ticket by hand leaves that work out and keeps it on the branch `kept/<id>`; if the merge does not go through, the continue still brings it back, as conflicts where it clashes with what the base has brought in since, and deletes that branch. After a merge that did go through, or a `retry` without `--keep`, the branch stays until you delete it. What an arena, verifier or documentation writer left behind is kept this way only when the run was stopped.

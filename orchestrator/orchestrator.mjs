@@ -1,14 +1,16 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Worker, isMainThread, parentPort } from "node:worker_threads";
 import { beat } from "./lib/heartbeat.mjs";
 import { billedOn, outputFile } from "./lib/models.mjs";
-import { held, inboxAdditions, inboxIdeas, queue, runAll, runOnce, tidyUp } from "./lib/pipeline.mjs";
+import { held, inboxAdditions, inboxIdeas, queue, recover, runAll, runOnce, tidyUp } from "./lib/pipeline.mjs";
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
 import { minFreeGb } from "./lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "./lib/docs.mjs";
+import { GONE_MS, LOOK_MS, halt, killDescendants, noteDescendants, watchCheckout } from "./lib/proc.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
 import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
@@ -17,6 +19,7 @@ import { openState } from "./lib/state.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
 
 const MINUTE = 60_000;
+const STOP_LIMIT_MS = 8_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
 const USAGE = `usage: orchestrator.mjs <run [--all]|status|decide|review|tidy [--dry-run]|retry <ticket-id> [--keep] [--note <text>]> --repo <path>`;
 
@@ -136,9 +139,70 @@ function retry(config, state, id, rest) {
   console.log(`${id} is back in the queue`);
 }
 
+async function stop(config, state, signal) {
+  state.log(`stop: ${signal} received, ending this run's agents and commands`);
+  await halt();
+  if (!state.holds()) return;
+  await recover(config, state);
+  rmSync(state.changing, { force: true });
+}
+
+function release(state, action) {
+  if (action === "run") state.clearWaiting();
+  if (state.holds()) state.unlock();
+}
+
+function stopWhenTold(config, state, action) {
+  parentPort.once("message", async (signal) => {
+    let code = 0;
+    try {
+      await stop(config, state, signal);
+    } catch (error) {
+      state.log(`stop: ${error.message}`);
+      killDescendants();
+      code = 1;
+    }
+    release(state, action);
+    process.exit(code);
+  });
+  parentPort.unref();
+}
+
+function watchOver(state, action) {
+  const worker = new Worker(new URL(import.meta.url), { argv: process.argv.slice(2) });
+  let working = true;
+  worker.once("exit", (code) => {
+    working = false;
+    process.exitCode = code;
+  });
+  const endNow = async () => {
+    worker.terminate();
+    const limit = Date.now() + GONE_MS;
+    do {
+      killDescendants();
+      await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
+    } while (working && Date.now() < limit);
+    release(state, action);
+    if (working) process.kill(process.pid, "SIGKILL");
+    process.exit(1);
+  };
+  let stopping = false;
+  const onSignal = (signal) => {
+    if (stopping) return endNow();
+    stopping = true;
+    process.stdout.on("error", () => {});
+    setTimeout(endNow, STOP_LIMIT_MS).unref();
+    noteDescendants();
+    worker.postMessage(signal);
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
+}
+
 async function decide(config, state) {
   if (!state.lock()) return console.log("the orchestrator is busy; decisions wait for its next run");
   try {
+    await recover(config, state);
     console.log(`decisions applied: ${await applyDecisions(config, state)}`);
     await tidyUp(config, state);
   } finally {
@@ -169,6 +233,11 @@ async function main() {
   const config = configFor(repo);
   const state = openState(config.home);
   writeFileSync(join(config.home, "repo"), config.repo);
+  if (action === "run" || action === "decide") {
+    if (isMainThread) return watchOver(state, action);
+    stopWhenTold(config, state, action);
+    watchCheckout(config.repo, state.changing);
+  }
   if (action === "run") {
     writeFileSync(join(config.home, "orchestrator.json"), `${JSON.stringify({ base: config.base, gates: config.gates, publish: config.publishRaw, merge: config.merge, check: config.checkRaw }, null, 2)}\n`);
     await syncBase(config, state);
@@ -176,7 +245,7 @@ async function main() {
     state.log(`run: ${result}`);
     if (config.prReview) await review(config, state);
     await publish(config, state);
-    if (config.merge === "pr" && queue(config, state).length === 0) logLeftover(config, state);
+    if (config.merge === "pr" && queue(config, state).length === 0) await logLeftover(config, state);
     await beat(process.env.ACHENTIC_HEARTBEAT_URL, result);
     return;
   }

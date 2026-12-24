@@ -59,6 +59,10 @@ for (const [path, content] of Object.entries(step.write ?? {})) {
   writeFileSync(path, content);
 }
 for (const path of step.remove ?? []) rmSync(path);
+if (step.leftover) {
+  for (const cwd of [process.env.TMPDIR, process.cwd()]) execFileSync("sh", ["-c", 'sleep 300 >/dev/null 2>&1 & echo $! >> "$FAKE_PLAN.pids"'], { cwd, detached: true });
+}
+if (step.hang) await import("./hang.mjs");
 if (step.nest) execFileSync("git", ["init", "-q", step.nest]);
 if (step.snapshot) {
   const held = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null);

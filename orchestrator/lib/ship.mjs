@@ -5,7 +5,7 @@ import { inScratch } from "./scratch.mjs";
 import { prepare } from "./decisions.mjs";
 import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
-import { changedFiles, contains, dropCheckout, finding, git, quietGit, reapByCwd, tail } from "./proc.mjs";
+import { changedFiles, contains, dropCheckout, finding, git, gitRemote, quietGit, quietGitRemote, reapByCwd, tail } from "./proc.mjs";
 import { judgedRef, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -117,29 +117,29 @@ function bodyFor(config, id, branch, htmlUrl) {
   return [`Verdict and the verifier's notes:`, "", verdict.trimEnd(), "", `Ticket files: ${htmlUrl}/tree/${judged}/${workDir(id)}`].join("\n");
 }
 
-function push(repo, branch) {
+async function push(repo, branch) {
   try {
-    git(repo, "push", "origin", `${branch}:${branch}`);
+    await gitRemote(repo, "push", "origin", `${branch}:${branch}`);
   } catch {
-    git(repo, "push", "--force-with-lease", "origin", `${branch}:${branch}`);
+    await gitRemote(repo, "push", "--force-with-lease", "origin", `${branch}:${branch}`);
   }
 }
 
-function numberEntry(config, id, branch, number) {
+async function numberEntry(config, id, branch, number) {
   git(config.repo, "switch", branch);
   try {
     closeOut(config, id, { pr: number });
   } finally {
     git(config.repo, "switch", config.base);
   }
-  push(config.repo, branch);
+  await push(config.repo, branch);
 }
 
 async function openPr(config, state, id, entry) {
   const { repo } = config;
   const branch = entry.branch;
   try {
-    push(repo, branch);
+    await push(repo, branch);
   } catch (error) {
     return blocked(state, id, entry, `Could not push ${branch} to origin: ${tail(String(error.message ?? error), 3)}`);
   }
@@ -157,7 +157,7 @@ async function openPr(config, state, id, entry) {
   let url;
   try {
     if (existing === undefined) {
-      const base = defaultBranchOf(config) ?? config.base;
+      const base = (await defaultBranchOf(config)) ?? config.base;
       url = (await gh(config, ["pr", "create", "--head", branch, "--base", base, "--title", title, "--body", body])).trim();
       number = url.match(/(\d+)\s*$/)?.[1];
     } else {
@@ -165,7 +165,7 @@ async function openPr(config, state, id, entry) {
       url = existing.url;
       await gh(config, ["pr", "edit", number, "--title", title, "--body", body]);
     }
-    numberEntry(config, id, branch, Number(number));
+    await numberEntry(config, id, branch, Number(number));
     await gh(config, ["pr", "merge", number, "--auto", "--squash"]);
   } catch (error) {
     return blocked(state, id, entry, `gh could not open or auto-merge the pull request for ${branch}: ${tail(String(error.message ?? error), 3)}`);
@@ -187,7 +187,7 @@ export async function shipTicket(config, state, id, decision = {}) {
   }
   let update;
   try {
-    update = await bringUpToDate(config, state, id, entry.branch, level(config));
+    update = await bringUpToDate(config, state, id, entry.branch, await level(config));
   } catch (error) {
     return blocked(state, id, entry, `Could not bring ${entry.branch} up to date: ${tail(String(error.message ?? error), 3)}`);
   }
@@ -200,8 +200,10 @@ export async function shipTicket(config, state, id, decision = {}) {
   return openPr(config, state, id, state.tickets[id]);
 }
 
+const isMerging = (state, id) => state.tickets[id]?.status === "merging";
+
 export function merging(state) {
-  return Object.entries(state.tickets).filter(([, entry]) => entry.status === "merging").map(([id]) => id);
+  return Object.keys(state.tickets).filter((id) => isMerging(state, id));
 }
 
 export function pollDelay(config, state) {
@@ -225,18 +227,19 @@ async function failureDetail(config, failed) {
 }
 
 async function settleMerged(config, state, id, entry, pull) {
-  const defaultBranch = defaultBranchOf(config);
+  const defaultBranch = await defaultBranchOf(config);
   if (defaultBranch === undefined) {
     state.log(`ship: could not reach origin to level ${config.base} after ${id} merged; the run stops`);
     return false;
   }
   const since = quietGit(config.repo, "merge-base", `origin/${defaultBranch}`, config.base);
   try {
-    git(config.repo, "fetch", "-q", "origin", defaultBranch);
+    await gitRemote(config.repo, "fetch", "-q", "origin", defaultBranch);
   } catch (error) {
     state.log(`ship: could not fetch origin to level ${config.base} after ${id} merged: ${tail(String(error.message ?? error), 3)}; the run stops`);
     return false;
   }
+  if (!isMerging(state, id) || !isFree(config)) return true;
   const { sha, conflicts } = levelBase(config, defaultBranch, since);
   if (sha === undefined) {
     state.log(`ship: bringing ${config.base} in line with ${defaultBranch} after ${id} merged would conflict; left ${config.base} as it was, the run stops${conflicts?.length ? ` (${conflicts.join(", ")})` : ""}`);
@@ -267,9 +270,9 @@ function filesInConflict(config, branch, target) {
   }
 }
 
-function pushNewer(repo, branch) {
+async function pushNewer(repo, branch) {
   if (quietGit(repo, "rev-parse", branch) === quietGit(repo, "rev-parse", `origin/${branch}`)) return false;
-  push(repo, branch);
+  await push(repo, branch);
   return true;
 }
 
@@ -313,8 +316,8 @@ async function clearConflict(config, state, id, target, conflicting) {
   let trouble;
   try {
     update = await bringUpToDate(config, state, id, branch, target, working);
-    if (state.tickets[id]?.status !== "merging") return undefined;
-    if (!update.conflicts && !update.failure) pushed = pushNewer(config.repo, branch);
+    if (!isMerging(state, id)) return undefined;
+    if (!update.conflicts && !update.failure) pushed = await pushNewer(config.repo, branch);
   } catch (error) {
     trouble = tail(String(error.message ?? error), 3);
   }
@@ -373,18 +376,18 @@ async function reconcile(config, state, id, target) {
   }
   const conflicting = pull.mergeStateStatus === "DIRTY" || pull.mergeable === "CONFLICTING";
   const after = async () => {
-    if (state.tickets[id]?.status !== "merging") return;
+    if (!isMerging(state, id)) return;
     if (conflicting || overlaps(config.repo, entry.branch, target)) await clearConflict(config, state, id, target, conflicting);
     else if (pull.mergeable !== "UNKNOWN") watchChecks(config, state, id, pull);
   };
   return { down: false, stop: false, after };
 }
 
-function level(config) {
-  const name = defaultBranchOf(config);
+async function level(config) {
+  const name = await defaultBranchOf(config);
   if (name === undefined) return undefined;
   const since = quietGit(config.repo, "merge-base", `origin/${name}`, config.base);
-  if (quietGit(config.repo, "fetch", "-q", "origin", name) === undefined) return undefined;
+  if ((await quietGitRemote(config.repo, "fetch", "-q", "origin", name)) === undefined) return undefined;
   const target = `origin/${name}`;
   if (!contains(config.repo, target, config.base) && isFree(config)) levelBase(config, name, since);
   return target;
@@ -396,11 +399,12 @@ export async function syncMerging(config, state) {
     state.ghDown = false;
     return { down: false, stop: false };
   }
-  const target = level(config);
+  const target = await level(config);
   let down = false;
   let stop = false;
   const waiting = [];
   for (const id of ids) {
+    if (!isMerging(state, id)) continue;
     const result = await reconcile(config, state, id, target);
     down = down || result.down;
     stop = stop || result.stop;
@@ -411,11 +415,11 @@ export async function syncMerging(config, state) {
   return { down, stop };
 }
 
-export function logLeftover(config, state) {
+export async function logLeftover(config, state) {
   if (config.publish !== undefined) return;
-  const defaultBranch = defaultBranchOf(config);
+  const defaultBranch = await defaultBranchOf(config);
   if (defaultBranch === undefined) return;
-  quietGit(config.repo, "fetch", "-q", "origin", defaultBranch);
+  await quietGitRemote(config.repo, "fetch", "-q", "origin", defaultBranch);
   const ahead = quietGit(config.repo, "rev-list", "--count", `origin/${defaultBranch}..${config.base}`);
   if (!ahead || ahead === "0") return;
   const subjects = quietGit(config.repo, "log", "--format=%s", `origin/${defaultBranch}..${config.base}`) ?? "";
@@ -427,7 +431,7 @@ export async function closeMerging(config, state, id, decision) {
   const number = entry.pr?.number;
   try {
     if (number !== undefined) await gh(config, ["pr", "close", String(number), "--comment", decision.note || "Rejected in mission control."]);
-    quietGit(config.repo, "push", "origin", "--delete", entry.branch);
+    await quietGitRemote(config.repo, "push", "origin", "--delete", entry.branch);
   } catch (error) {
     state.log(`ship: could not close pull request #${number} for ${id}: ${tail(String(error.message ?? error), 3)}`);
   }

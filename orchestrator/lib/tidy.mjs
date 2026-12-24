@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { logAt, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { kept } from "./closing.mjs";
 import { modelsOf, outputFile } from "./models.mjs";
-import { dropCheckout, git, quietGit, readJson, run, tail } from "./proc.mjs";
+import { dropCheckout, git, gitRemote, quietGit, quietGitRemote, readJson, run, tail } from "./proc.mjs";
 import { alive } from "./state.mjs";
 
 const DAY = 86_400_000;
@@ -93,13 +93,13 @@ function stashItems(config, merged) {
     }));
 }
 
-function remoteItems(config, merged) {
-  const heads = quietGit(config.repo, "ls-remote", "--heads", "origin");
+async function remoteItems(config, merged) {
+  const heads = await quietGitRemote(config.repo, "ls-remote", "--heads", "origin");
   return lines(heads).flatMap((line) => {
     const [sha, ref] = line.split("\t");
     const name = ref.replace("refs/heads/", "");
     if (!name.startsWith("agent/") || !merged.has(name.slice("agent/".length))) return [];
-    return [{ kind: "branch on GitHub", name, sha, remove: () => git(config.repo, "push", "-q", "origin", "--delete", name) }];
+    return [{ kind: "branch on GitHub", name, sha, remove: () => gitRemote(config.repo, "push", "-q", "origin", "--delete", name) }];
   });
 }
 
@@ -205,7 +205,7 @@ export async function tidy(config, state, { dryRun = false } = {}) {
     ...checkouts,
     ...branchItems(config, merged, new Set(checkouts.map((item) => item.tree))),
     ...stashItems(config, merged),
-    ...remoteItems(config, merged),
+    ...(await remoteItems(config, merged)),
     ...outputItems(config, state, merged),
     ...previewItems(config, state),
     ...(await dockerItems(config)),

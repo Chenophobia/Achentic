@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-56: Stopping a run stops its agents, and each ticket carries on from its work at the next run
+
+Merged: 2026-12-24 · Short name: Clean stop · Version: fix · Pull request: #78
+
+When a run is stopped, the agents it started stop with it instead of working and spending on, and the next run continues each ticket from the work it had.
+
+- Stopping a run now ends all its agents within seconds and saves each ticket's work, and the next run carries on from there without counting the interrupted try.
+- A run that was killed or crashed is cleaned up by the next run before it builds, which ends only that run's own agents and undoes only merges whose checks had not passed.
+- A run that fails on an error of its own still blocks its ticket when tickets are built one at a time, so that it does not keep spending on the same error.
+
 ## ACH-53: Tickets built side by side both merge by themselves, and a pull request that cannot merge is never left waiting silently
 
 Merged: 2026-12-23 · Short name: No stuck merges · Version: fix · Pull request: #76

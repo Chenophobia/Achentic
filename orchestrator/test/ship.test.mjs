@@ -558,12 +558,12 @@ test("ACHENTIC_PR_REVIEW posts the checklist on each merging ticket's own pull r
   assert.match(comments[0].body, new RegExp(`### ${ID} Thing: PASS`));
 });
 
-test("a commit the base holds that GitHub lacks, and that ACHENTIC_PUBLISH is not set to carry, is named in one log line", () => {
+test("a commit the base holds that GitHub lacks, and that ACHENTIC_PUBLISH is not set to carry, is named in one log line", async () => {
   const { repo, config, state } = setup([], { config: { merge: "pr" } });
   writeFileSync(join(repo, "tickets/ready/003-filed.md"), "# Filed from mission control\n");
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "003-filed: filed from mission control");
-  logLeftover(config, state);
+  await logLeftover(config, state);
   assert.match(readFileSync(join(state.dir, "orchestrator.log"), "utf8"), /ship: main holds 1 commit\(s\) GitHub lacks and ACHENTIC_PUBLISH is not set: 003-filed: filed from mission control/);
 });
 
@@ -915,4 +915,44 @@ test("an unreachable GitHub is named once for the decision log's pull request, n
   await settleBringOver(config, state);
   await settleBringOver(config, state);
   assert.equal(logOf(state).match(/decision log: could not look at pull request #9/g).length, 1);
+});
+
+function duringRemoteCall({ root, repo }, nth, command) {
+  const calls = join(root, "remote-calls");
+  const script = join(root, "upload-pack.sh");
+  writeFileSync(calls, "");
+  writeFileSync(script, `echo call >> "${calls}"\n[ "$(grep -c call "${calls}")" != ${nth} ] || ${command}\nexec git-upload-pack "$@"\n`);
+  git(repo, "config", "remote.origin.uploadpack", `sh ${script}`);
+}
+
+test("a build that takes the checkout while a merge is being fetched keeps its changes, and the merge settles at the next look", async () => {
+  const setupResult = setup([GOOD, PASS], { config: { merge: "pr" } });
+  const { repo, config, state } = setupResult;
+  assert.equal(await runOnce(config, state), "merging");
+  squashMergeOnGitHub(setupResult, `agent/${ID}`);
+  git(repo, "fetch", "-q", "origin");
+  git(repo, "merge", "-q", "origin/main");
+  duringRemoteCall(setupResult, 4, `echo building > "${join(repo, "package.json")}"`);
+  assert.equal((await syncMerging(config, state)).stop, false);
+  assert.equal(readFileSync(join(repo, "package.json"), "utf8"), "building\n");
+  assert.equal(state.tickets[ID].status, "merging");
+  git(repo, "checkout", "-q", "package.json");
+  await syncMerging(config, state);
+  assert.equal(state.tickets[ID].status, "merged");
+});
+
+test("a build that takes the checkout while the decision log's pull request is being fetched keeps its changes", async () => {
+  const setupResult = setup([], { config: { merge: "pr" } });
+  const { repo, config, state, gh } = setupResult;
+  writeFileSync(join(gh, "prs.json"), JSON.stringify([{ number: 9, state: "MERGED", headRefName: "agent/decision-log" }]));
+  state.setBringOver({ number: 9 });
+  commitOnGitHub(setupResult, { "source.txt": "s\n" });
+  duringRemoteCall(setupResult, 2, `echo building > "${join(repo, "package.json")}"`);
+  await settleBringOver(config, state);
+  assert.equal(readFileSync(join(repo, "package.json"), "utf8"), "building\n");
+  assert.equal(state.getBringOver().number, 9);
+  git(repo, "checkout", "-q", "package.json");
+  await settleBringOver(config, state);
+  assert.equal(state.getBringOver(), undefined);
+  assert.equal(git(repo, "show", "main:source.txt"), "s");
 });

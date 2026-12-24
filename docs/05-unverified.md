@@ -1121,3 +1121,45 @@ no-check watch) its test failed. Mission control's `merging` flow passed at 1440
 Not proved: anything on GitHub itself: how late `mergeable` is recomputed after a push, that auto-merge survives the run's push,
 and that a real `gh pr view` lists no check for a pull request whose workflows did not start. Nothing ran on Linux, with a real
 builder, or on a project whose check needs files that exist only in the main checkout.
+
+## ACH-56: a stopped run stops its agents (2026-12-23)
+
+Run on macOS with the stand-in agent: `stop.test.mjs` starts the real command line and stops it with SIGINT, SIGTERM or SIGKILL
+while a builder, reviewer, documentation writer, gate run or check hangs. Each of them, and a child in a process group of its own,
+ignores SIGTERM. With the signal handler taken out the tests named "stop 1" fail; with `recover()` switched off those named "stop 3", "stop 4"
+and "stop 8" fail. One stand-in run ended 2.4 s after SIGTERM, and the next run finished its ticket. Ctrl-C in a terminal also
+reached the orchestrator's own git command and blocked the ticket, so git now runs outside the terminal's process group.
+The services' `PATH` has no `/usr/sbin`, so `lsof` was not found there: a test with that `PATH` left the agents alive until
+`lsof` was called by its full path. The older clean-up after each attempt had been finding nothing in such a run.
+
+Three faults were then reproduced and fixed, each with a test that failed before. A hanging `git push` held up the stop, the 13 s
+limit and a second signal, because the run waited for it without listening: pushes and fetches now run beside it and are ended.
+A git command on this machine still blocks, so the run works in a second thread and the first one listens; with a commit hook that
+hangs, one signal ended the run after 13 s and two ended it at once, both with exit 1, and the next run finished the ticket. Without
+that thread both tests were still waiting after 60 s. A second signal missed what had lost its parent to the first one; the
+listening thread now notes what the run started when the first signal comes.
+After a crash the next run ended every parentless process in the main checkout, also one that had nothing to do with it; now it ends only what the scratch folders and the tickets' worktrees identify. A clean stop
+missed a parentless process in the agent's scratch folder. As a build can now begin during a fetch, the checkout is looked at again
+after it; two tests change a file during the fetch, and without the second look that change was lost.
+After a hard stop, a review repeated in the same words left `close()` with nothing to commit and the next run exited 1; it now skips that commit.
+A non-author then showed that 13 s is too long: with two tickets side by side, a hanging commit hook in one kept the other's agent
+alive past the ten seconds the ticket allows. The run now ends hard after 8 s; the test for it failed with 13.
+
+A second non-author then cut a run off while its own git command merged or rebased in the main checkout: the checkout stayed
+half done and nothing built again. A slow commit hook was enough, and once a plain kill. 90 random trials (two tickets, auto-merge,
+hooks of 0.15 s, the run killed, stopped or double-signalled after 0.1 to 3.6 s, then three more runs) left 10 unfinished on the
+commit before the fix and none of 90, then none of 180, after it. Git now marks the main checkout before it changes it, and the
+next run puts a marked checkout back. A clean stop first left the mark behind, and the next run stashed a file written there
+in between; a test holds that.
+
+A third non-author then had the next run reset away a merge made by hand: a merge that conflicted left its "unchecked" note
+behind. The note now names the merge's own subject, a refused merge is aborted and drops it, and with publishing on the
+clean-up now runs before the base is synced. The stash of a cut-off merge had the ticket's name, so the tidy step dropped it,
+with any file edited in between. Each has a test that failed before.
+
+Open: `ship.test.mjs`, "a failed check and a closed pull request…", depends on the run's first look at a pull request coming
+within 150 ms of its start. With 4 busy loops it failed 1 time in 16 on master and 6 in 16 on this branch; the trace of a
+failing run shows that first look reading the failure already. The test was not changed.
+
+Not proved: a stop with a real Claude builder; the `/proc` reading on Linux; a machine that went down in the middle of a git
+command; a stop during a real pull request on GitHub, or while a real network connection hangs (a local hook stood in for it).
