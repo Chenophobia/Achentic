@@ -132,6 +132,7 @@ export function openState(dir, { now = () => new Date() } = {}) {
 
   return {
     dir,
+    changing: join(dir, "changing"),
     tickets: data.tickets,
     working: data.working,
     now,

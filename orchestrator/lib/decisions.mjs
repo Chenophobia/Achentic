@@ -92,7 +92,6 @@ async function firstFailure(config, before) {
 }
 
 async function checkBase(config, state, before) {
-  state.setUnchecked({ before, head: git(config.repo, "rev-parse", "HEAD") });
   const failed = await firstFailure(config, before);
   if (failed) git(config.repo, "reset", "-q", "--hard", before);
   state.setUnchecked(undefined);
@@ -137,6 +136,7 @@ async function merge(config, state, id, decision = {}) {
     return stop(state, id, entry, `Could not get ${entry.branch} ready to merge: ${tail(String(error.message ?? error), 3)}`);
   }
   const before = git(repo, "rev-parse", "HEAD");
+  state.setUnchecked(before);
   try {
     mergeKeepingLog(repo, ["--no-ff", "-m", `Merge ${entry.branch}: approved by ${who}`, entry.branch]);
   } catch {
@@ -220,6 +220,7 @@ export function resume(config, state, id, note) {
   const entry = state.tickets[id];
   if (entry === undefined) throw new Error(`no record of ticket ${id}`);
   if (!hasBranch(config.repo, entry.branch)) throw new Error(`branch ${entry.branch} no longer exists; retry without --keep`);
+  if (state.working[id] !== undefined) throw new Error(`${id} was cut off or is still in work; send it back after the next run has saved its work`);
   const finding = [entry.finding ?? entry.reason, note].filter(Boolean).join("\n\n");
   state.setTicket(id, { status: "resume", branch: entry.branch, session: entry.session, attempts: entry.attempts, kept: entry.kept, finding, reason: "Sent back to the builder on the same branch" });
 }
@@ -257,6 +258,7 @@ async function openBringOver(config, state) {
 async function mergeBringOver(config, state) {
   const { repo } = config;
   const before = git(repo, "rev-parse", "HEAD");
+  state.setUnchecked(before);
   mergeKeepingLog(repo, ["-q", "--no-ff", "-m", BRING_TITLE, BRING_OVER]);
   const failed = await checkBase(config, state, before);
   dropBranch(repo);

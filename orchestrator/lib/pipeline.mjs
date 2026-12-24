@@ -374,7 +374,9 @@ function takeBack(repo, id, kept) {
 
 function stashLeftover(repo, id) {
   const changed = git(repo, "status", "--porcelain", "--untracked-files=all").split("\n");
-  if (changed.some((line) => line !== "" && !line.endsWith("/"))) git(repo, "stash", "push", "--include-untracked", "-m", `orchestrator ${id}`);
+  const left = changed.some((line) => line !== "" && !line.endsWith("/"));
+  if (left) git(repo, "stash", "push", "--include-untracked", "-m", `orchestrator ${id}`);
+  return left;
 }
 
 function leaveBranch(config, id) {
@@ -882,12 +884,28 @@ async function recoverTicket(config, state, id, mark) {
   return state.log(`${id}: stopped, its work is on branch ${branch} at ${at}${kept === undefined ? "" : " with the unfinished changes in that commit"}, it continues ${own ? "at the next run" : "from there"}`);
 }
 
-function undoUnchecked(config, state) {
-  const merge = state.getUnchecked();
-  if (merge === undefined) return;
+async function putCheckoutBack(config, state) {
+  if (!existsSync(state.changing)) return;
   const { repo, base } = config;
-  const stands = git(repo, "branch", "--show-current") === base && git(repo, "rev-parse", "HEAD") === merge.head;
-  if (stands && quietGit(repo, "reset", "-q", "--keep", merge.before) === undefined) return state.log(`could not undo the unchecked merge ${merge.head} on ${base}: the checkout has changes in the way`);
+  await reapByCwd(repo, (line) => state.log(line), { graceMs: STOP_GRACE_MS, orphansOnly: true, only: "git" });
+  rmSync(resolve(repo, git(repo, "rev-parse", "--git-path", "index.lock")), { force: true });
+  const marks = Object.entries(state.working);
+  const current = git(repo, "branch", "--show-current");
+  if (marks.some(([, mark]) => mark.decision === undefined && mark.branch === current)) return;
+  quietGit(repo, "rebase", "--abort");
+  quietGit(repo, "merge", "--abort");
+  const name = marks.find(([, mark]) => mark.decision !== undefined)?.[0] ?? "interrupted";
+  const stashed = stashLeftover(repo, name);
+  git(repo, "switch", "-q", base);
+  state.log(`a git command was cut off in the main checkout, which is back on ${base}${stashed ? `; what was half done is in the stash "orchestrator ${name}"` : ""}`);
+}
+
+function undoUnchecked(config, state) {
+  const before = state.getUnchecked();
+  if (before === undefined) return;
+  const { repo, base } = config;
+  const stands = git(repo, "branch", "--show-current") === base && quietGit(repo, "rev-parse", "-q", "--verify", "HEAD^2") !== undefined && git(repo, "rev-parse", "HEAD^1") === before;
+  if (stands && quietGit(repo, "reset", "-q", "--keep", before) === undefined) return state.log(`could not undo the unchecked merge on ${base}: the checkout has changes in the way`);
   state.setUnchecked(undefined);
 }
 
@@ -899,6 +917,7 @@ export async function recover(config, state) {
   const started = new Set([...Object.keys(state.working), ...namesIn(homes)]);
   await endAgentsOfDeadRuns(config, log);
   sweepScratch(config, log);
+  await putCheckoutBack(config, state);
   for (const [id, mark] of Object.entries(state.working)) await recoverTicket(config, state, id, mark);
   rmSync(homes, { recursive: true, force: true });
   const open = [...started].find((id) => git(config.repo, "branch", "--show-current") === `agent/${id}`);
@@ -906,7 +925,6 @@ export async function recover(config, state) {
   undoUnchecked(config, state);
   const trees = join(state.dir, "worktrees");
   for (const id of namesIn(trees)) await dropTree(config, state, { tree: join(trees, id) }, id);
-  git(config.repo, "worktree", "prune");
 }
 
 export async function runOnce(config, state) {

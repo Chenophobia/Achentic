@@ -1145,5 +1145,16 @@ After a hard stop, a review repeated in the same words left `close()` with nothi
 A non-author then showed that 13 s is too long: with two tickets side by side, a hanging commit hook in one kept the other's agent
 alive past the ten seconds the ticket allows. The run now ends hard after 8 s; the test for it failed with 13.
 
+A second non-author then cut a run off while its own git command merged or rebased in the main checkout: the checkout stayed
+half done and nothing built again. A slow commit hook was enough, and once a plain kill. 90 random trials (two tickets, auto-merge,
+hooks of 0.15 s, the run killed, stopped or double-signalled after 0.1 to 3.6 s, then three more runs) left 10 unfinished on the
+commit before the fix and none of 90, then none of 180, after it. Git now marks the main checkout before it changes it, and the
+next run puts a marked checkout back. A clean stop first left the mark behind, and the next run stashed a file written there
+in between; a test holds that.
+
+Open: `ship.test.mjs`, "a failed check and a closed pull request…", depends on the run's first look at a pull request coming
+within 150 ms of its start. With 4 busy loops it failed 1 time in 16 on master and 6 in 16 on this branch; the trace of a
+failing run shows that first look reading the failure already. The test was not changed.
+
 Not proved: a stop with a real Claude builder; the `/proc` reading on Linux; a machine that went down in the middle of a git
 command; a stop during a real pull request on GitHub, or while a real network connection hangs (a local hook stood in for it).

@@ -84,10 +84,13 @@ pkill -TERM -f "orchestrator.mjs run --all --repo <app-repo>"
 
 - **Agents and commands.** Every agent, gate run, check, `gh` call, `git push` and `git fetch` of the run gets SIGTERM, with everything it started, and SIGKILL two seconds later if it is still there. So do processes an agent left behind, their parent gone: those in its scratch folder, in a ticket's own worktree, or in the main checkout if they began there after the ticket did.
 - **Tickets.** Each ticket in work is saved as `resume` with the reason "The run was stopped". Unfinished changes become a commit on its branch, as at a pause, also when a reviewer or documentation writer was at work. The try that was cut off is not counted. The log has one line per ticket with its branch and commit. A stop raises no alert and leaves no note for the builder.
-- **Merges.** A merge on this machine whose checks were still running is undone, and the decision to merge is filed again. Tickets whose pull requests wait for GitHub stay as they are.
+- **Merges.** A merge on this machine whose checks had not passed is undone, and the decision to merge is filed again. Tickets whose pull requests wait for GitHub stay as they are.
+- **Without a stop.** A `git push`, `fetch` or `ls-remote` that hangs for 10 minutes is ended and reported as failed.
 - **The run.** It removes its scratch folders, gives up the lock and exits 0. A git command that works only on this machine is waited for, so that it is not cut off halfway. If one hangs, a commit hook for example, the run ends hard 8 seconds after the signal: it kills everything it started, gives up the lock and exits 1. A second signal does the same at once. The next run then does the rest.
 
 The next run continues every stopped ticket on its branch, with the unfinished changes back in the checkout. If only the review was missing, only the reviewer runs.
+
+A run can also be cut off while its own git command is changing the checkout of the base branch: merging a ticket, rebasing onto GitHub's default branch or committing. The run marks the checkout before every such command. The next run that finds the mark ends the git command if it still runs, aborts the rebase or merge, stashes what was half written (`orchestrator <ticket-id>` for a merge of that ticket, which the tidy step drops once it is merged, else `orchestrator interrupted`), returns to the base branch and does the work again. A file you edit in this checkout after a run was cut off and before the next one is stashed with it, not lost. After a killed run, `retry --keep` is refused until the next run has saved the ticket's work.
 
 A run that ends with an error of its own, such as a git command that fails, is not a stop. With one ticket at a time the next run blocks that ticket instead of trying it again by itself; `retry --keep` continues it.
 

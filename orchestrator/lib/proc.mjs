@@ -1,5 +1,5 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 
 const DRAIN_MS = 2000;
 const REAP_GRACE_MS = 5000;
@@ -75,7 +75,22 @@ export function run(command, args, { cwd, timeoutMs, env = process.env, signal, 
   });
 }
 
+const CHANGES = new Set(["add", "checkout", "cherry-pick", "commit", "merge", "mv", "rebase", "reset", "rm", "stash", "switch"]);
+let watched;
+
+export function watchCheckout(repo, file) {
+  watched = { repo, file };
+}
+
+function markUntilIdle(repo, [verb]) {
+  if (repo !== watched?.repo || !CHANGES.has(verb)) return;
+  const { file } = watched;
+  writeFileSync(file, "");
+  setImmediate(() => rmSync(file, { force: true }));
+}
+
 export function git(repo, ...args) {
+  markUntilIdle(repo, args);
   return execFileSync("git", args, { cwd: repo, encoding: "utf8", detached: true }).trim();
 }
 
@@ -104,6 +119,7 @@ export function changedFiles(repo, ...range) {
 }
 
 export function quietGit(repo, ...args) {
+  markUntilIdle(repo, args);
   try {
     return execFileSync("git", args, { cwd: repo, encoding: "utf8", detached: true, stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
@@ -313,7 +329,7 @@ export function killDescendants() {
   send(noteDescendants(), "SIGKILL");
 }
 
-export function reapByCwd(dir, log = () => {}, { graceMs = REAP_GRACE_MS, before = new Set(), orphansOnly = false } = {}) {
-  const eligible = (table) => pidsUnder(dir, table).filter(({ pid, ppid }) => !before.has(pid) && (!orphansOnly || ppid === 1));
+export function reapByCwd(dir, log = () => {}, { graceMs = REAP_GRACE_MS, before = new Set(), orphansOnly = false, only } = {}) {
+  const eligible = (table) => pidsUnder(dir, table).filter(({ pid, ppid, command }) => !before.has(pid) && (!orphansOnly || ppid === 1) && (only === undefined || command === only));
   return endProcesses(eligible, { graceMs, log: (line) => log(`${line}, cwd under ${dir}`) });
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,7 @@ import { held, inboxAdditions, inboxIdeas, queue, recover, runAll, runOnce, tidy
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
 import { minFreeGb } from "./lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "./lib/docs.mjs";
-import { GONE_MS, LOOK_MS, halt, killDescendants, noteDescendants } from "./lib/proc.mjs";
+import { GONE_MS, LOOK_MS, halt, killDescendants, noteDescendants, watchCheckout } from "./lib/proc.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
 import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
@@ -144,6 +144,7 @@ async function stop(config, state, signal) {
   await halt();
   if (!state.holds()) return;
   await recover(config, state);
+  rmSync(state.changing, { force: true });
 }
 
 function release(state, action) {
@@ -235,6 +236,7 @@ async function main() {
   if (action === "run" || action === "decide") {
     if (isMainThread) return watchOver(state, action);
     stopWhenTold(config, state, action);
+    watchCheckout(config.repo, state.changing);
   }
   if (action === "run") {
     writeFileSync(join(config.home, "orchestrator.json"), `${JSON.stringify({ base: config.base, gates: config.gates, publish: config.publishRaw, merge: config.merge, check: config.checkRaw }, null, 2)}\n`);

@@ -213,6 +213,15 @@ test("stop 2: two tickets built side by side are both saved, each with its own u
   assertHome(app);
 });
 
+test("stop 2: after a clean stop, a file the owner then writes in the checkout is left where it is by the next run", async () => {
+  const app = project([HALF]);
+  await stopped(app);
+  writeFileSync(join(app.repo, "owner.txt"), "mine\n");
+  assert.equal(await app.run().ended, 0);
+  assert.equal(read(join(app.repo, "owner.txt")), "mine\n");
+  assert.equal(git(app.repo, "stash", "list"), "");
+});
+
 test("stop 3: the next run continues on the branch with the kept work, and the try that was cut off is not counted", async () => {
   const bad = { write: { bad: "x" }, commit: true };
   const app = project([bad, HALF, { remove: ["bad"], commit: true }, PASS], { env: { ACHENTIC_MAX_ATTEMPTS: "2" } });
