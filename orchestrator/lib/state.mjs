@@ -174,7 +174,11 @@ export function openState(dir, { now = () => new Date() } = {}) {
     log(message) {
       const line = `${now().toISOString()} ${message}`;
       console.log(line);
-      appendFileSync(join(dir, "orchestrator.log"), `${line}\n`);
+      try {
+        appendFileSync(join(dir, "orchestrator.log"), `${line}\n`);
+      } catch (error) {
+        console.error(`log not written: ${error.message}`);
+      }
     },
     recordRun(run) {
       appendFileSync(

@@ -10,6 +10,7 @@ const REMOTE_TIMEOUT_MS = 10 * 60_000;
 
 const live = new Set();
 const descendants = new Set();
+const leftBehind = new Set();
 let halting = false;
 let lastRemote = Promise.resolve();
 
@@ -249,7 +250,7 @@ function processesOnLinux() {
       const stat = readFileSync(`/proc/${name}/stat`, "utf8");
       const end = stat.lastIndexOf(")");
       const [, ppid, pgid] = stat.slice(end + 2).split(" ");
-      return [{ pid: Number(name), ppid: Number(ppid), pgid: Number(pgid), command: stat.slice(stat.indexOf("(") + 1, end), cwd: readlinkSync(`/proc/${name}/cwd`) }];
+      return [{ pid: Number(name), ppid: Number(ppid), pgid: Number(pgid), command: stat.slice(stat.indexOf("(") + 1, end), cwd: readlinkSync(`/proc/${name}/cwd`).replace(/ \(deleted\)$/, "") }];
     } catch {
       return [];
     }
@@ -288,25 +289,28 @@ function withFamily(found, table) {
   return others.filter(({ pid }) => found.has(pid));
 }
 
-function send(entries, signal, log = () => {}) {
-  for (const { pid, command } of entries) {
-    try {
-      process.kill(pid, signal);
-      log(`ended pid ${pid} (${command}) with ${signal}`);
-    } catch {}
-  }
-}
-
 export async function endProcesses(pick, { graceMs, log, found = new Set() }) {
   const frozen = halting;
+  const signalled = new Map();
   const look = () => {
     const table = processes();
     for (const { pid } of pick(table)) if (pid > 1 && pid !== process.pid) found.add(pid);
-    return withFamily(found, table);
+    const now = withFamily(found, table);
+    for (const [pid, command] of signalled) {
+      if (now.some((entry) => entry.pid === pid)) continue;
+      signalled.delete(pid);
+      log(`ended pid ${pid} (${command})`);
+    }
+    return now;
   };
   let left = look();
   for (const [signal, waitMs] of [["SIGTERM", graceMs], ["SIGKILL", GONE_MS], ["SIGKILL", 0]]) {
-    send(left, signal, log);
+    for (const { pid, command } of left) {
+      try {
+        process.kill(pid, signal);
+        signalled.set(pid, command);
+      } catch {}
+    }
     for (const end = Date.now() + waitMs; left.length > 0 && Date.now() < end; left = look()) {
       await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
     }
@@ -314,22 +318,37 @@ export async function endProcesses(pick, { graceMs, log, found = new Set() }) {
   if (!frozen) await freezeIfHalted();
 }
 
-export async function halt() {
-  halting = true;
-  await endProcesses(() => [], { graceMs: HALT_GRACE_MS, found: live });
+export function leftoversOf(folder, checkout) {
+  const temp = realOf(folder);
+  const tree = checkout === undefined ? undefined : realOf(checkout);
+  const before = tree === undefined ? new Set() : pidsSnapshot(tree);
+  const pick = (table) => [
+    ...pidsUnder(temp, table),
+    ...(tree === undefined ? [] : pidsUnder(tree, table).filter(({ pid, ppid }) => ppid === 1 && !before.has(pid))),
+  ];
+  leftBehind.add(pick);
+  return {
+    end: (log) => endProcesses(pick, { graceMs: HALT_GRACE_MS, log }),
+    forget: () => leftBehind.delete(pick),
+  };
 }
 
-export function noteDescendants() {
-  const table = processes();
+export async function halt(log) {
+  halting = true;
+  const pick = (table) => [...leftBehind].flatMap((one) => one(table));
+  await endProcesses(pick, { graceMs: HALT_GRACE_MS, log: (line) => log(`${line}, the run was stopped`), found: live });
+}
+
+export function noteDescendants(table = processes()) {
   for (const { pid, ppid } of table) if (ppid === process.pid) descendants.add(pid);
   return withFamily(descendants, table);
 }
 
-export function killDescendants() {
-  send(noteDescendants(), "SIGKILL");
+export function endDescendants(log) {
+  return endProcesses(noteDescendants, { graceMs: 0, log: (line) => log(`${line}, still running as the run ended`), found: descendants });
 }
 
 export function reapByCwd(dir, log = () => {}, { graceMs = REAP_GRACE_MS, before = new Set(), orphansOnly = false, only } = {}) {
   const eligible = (table) => pidsUnder(dir, table).filter(({ pid, ppid, command }) => !before.has(pid) && (!orphansOnly || ppid === 1) && (only === undefined || command === only));
-  return endProcesses(eligible, { graceMs, log: (line) => log(`${line}, cwd under ${dir}`) });
+  return endProcesses(eligible, { graceMs, log: (line) => log(`${line}, left behind, cwd under ${dir}`) });
 }

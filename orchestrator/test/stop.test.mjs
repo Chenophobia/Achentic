@@ -3,7 +3,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parentOf } from "../lib/proc.mjs";
 import { alive } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
@@ -79,7 +79,8 @@ function project(plan, { env = {}, files = {}, name = "app", shared = tempDir("s
   };
   const state = join(home, name);
   const pids = () => linesOf(`${planFile}.pids`).flatMap((line) => line.split(" ").map(Number));
-  started.push(pids);
+  const strays = () => linesOf(`${planFile}.strays`).map(Number);
+  started.push(pids, strays);
   const run = (options = {}) => {
     const child = spawn(process.execPath, [CLI, "run", "--repo", repo], { env: settings, stdio: "ignore", ...options });
     started.push(() => (child.exitCode === null && child.signalCode === null ? [child.pid] : []));
@@ -93,7 +94,10 @@ function project(plan, { env = {}, files = {}, name = "app", shared = tempDir("s
     tries,
     planFile,
     pids,
+    strays,
+    seen: () => linesOf(`${planFile}.seen`),
     run,
+    state,
     lock: join(state, "lock"),
     saved: () => JSON.parse(read(join(state, "state.json"))),
     save: (data) => {
@@ -599,3 +603,146 @@ test("a stop while a merge is being checked undoes the merge, and the next run d
   assert.equal(git(app.repo, "show", "main:feature.txt"), "x");
   assert.deepEqual(app.decisions(), []);
 });
+
+function heard(child) {
+  let text = "";
+  child.stdout.on("data", (chunk) => {
+    text += chunk;
+  });
+  return () => text.split("\n");
+}
+
+function assertOneLineEach(lines, pids, why) {
+  for (const pid of pids) {
+    const about = lines.filter((line) => line.includes(`ended pid ${pid} (`));
+    assert.equal(about.length, 1, `pid ${pid}:\n${lines.join("\n")}`);
+    assert.match(about[0], why);
+  }
+}
+
+const gone = (dir) => rmSync(dir, { recursive: true, force: true });
+const readOnly = (dir) => {
+  chmodSync(join(dir, "orchestrator.log"), 0o400);
+  chmodSync(dir, 0o500);
+};
+const AGENT = [[{ leftover: true, hang: true }], {}, 4];
+const UNUSABLE = [
+  ["the state folder is gone", "SIGTERM", "an agent, its child and what it left", gone, ...AGENT],
+  ["the state folder cannot be written to", "SIGINT", "an agent, its child and what it left", readOnly, ...AGENT],
+  ["the state folder is gone", "SIGINT", "the gates and their child", gone, [GOOD], { env: { ACHENTIC_GATES: HANG } }, 2],
+];
+
+for (const [how, signal, what, spoil, plan, extra, count] of UNUSABLE) {
+  test(`left 1: ${signal} while ${how} still ends ${what}`, async (t) => {
+    const app = project(plan, extra);
+    const { child, ended } = app.run({ stdio: ["ignore", "pipe", "ignore"] });
+    const said = heard(child);
+    await until(() => app.pids().length >= count, "everything the run started is up");
+    const up = app.pids();
+    assert.equal(up.filter(alive).length, count);
+    t.diagnostic(`alive before ${signal}: ${up.join(" ")}`);
+    spoil(app.state);
+    t.after(() => existsSync(app.state) && chmodSync(app.state, 0o700));
+    child.kill(signal);
+    await ended;
+    await until(() => up.filter(alive).length === 0, "nothing the run started is alive", 20_000);
+    t.diagnostic(`alive after the run ended: ${up.filter(alive).join(" ") || "none"}`);
+    const lines = said().filter((line) => line.includes("ended pid"));
+    for (const line of lines) t.diagnostic(line);
+    assertOneLineEach(lines, up, /, the run was stopped$/);
+  });
+}
+
+test("left 2: the worker ending by an error of its own during a stop still ends the agents first", async () => {
+  const preload = pathToFileURL(join(here, "crash-on-stop.mjs")).href;
+  const app = project([STUCK], { env: { NODE_OPTIONS: `--import=${preload}` } });
+  const { child, ended } = app.run({ stdio: ["ignore", "pipe", "pipe"] });
+  let said = "";
+  for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => (said += chunk));
+  await until(() => app.pids().length >= 2 || child.exitCode !== null, "the stand-in agent and its child are up");
+  assert.equal(app.pids().length, 2, said);
+  child.kill("SIGTERM");
+  assert.equal(await ended, 1);
+  await until(() => app.pids().filter(alive).length === 0, "nothing the run started is alive", 20_000);
+  assert.match(app.log().join("\n"), /stand-in error of the worker's own/);
+  assertOneLineEach(app.log(), app.pids(), /, still running as the run ended$/);
+  assert.ok(!existsSync(app.lock));
+});
+
+const LOOK_GATES = 'for p in $(cat "$FAKE_PLAN.strays" 2>/dev/null); do ! kill -0 "$p" 2>/dev/null || echo "$p" >> "$FAKE_PLAN.seen"; done\n';
+const noteOf = (text) => ({ write: { [`docs/work/${ID}/4-test/documentation.md`]: text }, commit: true });
+
+test("left 3: what a builder, a documentation writer and a reviewer leave behind is ended before the next step", async (t) => {
+  const plan = [
+    { ...GOOD, stray: ["temp", "checkout"], dropTemp: true },
+    { ...noteOf("one\n"), stray: ["temp", "checkout"] },
+    { result: "no\n\nVERDICT: FAIL", stray: ["temp", "checkout"] },
+    { write: { "feature.txt": "y" }, commit: true },
+    noteOf("two\n"),
+    PASS,
+  ];
+  const app = project(plan, { files: { ...DOCS, "scripts/gates.sh": LOOK_GATES } });
+  assert.equal(await app.run().ended, 0);
+  assert.equal(app.saved().tickets[ID].status, "review");
+  assert.equal(app.strays().length, 12);
+  t.diagnostic(`started by the three agents: ${app.strays().join(" ")}`);
+  assert.deepEqual(app.seen(), [], "a later step still saw them alive");
+  assert.deepEqual(app.strays().filter(alive), []);
+  const lines = app.log().filter((line) => line.includes("ended pid"));
+  for (const line of lines) t.diagnostic(line);
+  assertOneLineEach(lines, app.strays(), /, left behind by an agent that has ended$/);
+});
+
+test("left 4: a process that was in the folder before the try is not ended", async () => {
+  const app = project([GOOD, PASS]);
+  const earlier = orphanIn(app.repo);
+  await until(() => parentOf(earlier) === 1, "the earlier process has lost its parent");
+  assert.equal(await app.run().ended, 0);
+  assert.equal(app.saved().tickets[ID].status, "review");
+  assert.ok(alive(earlier));
+});
+
+test("left 4: a try that ends leaves the processes of a ticket built side by side alone", async () => {
+  const other = [{ leftover: true, hang: true }];
+  const app = project({ [BRANCH]: [{ ...GOOD, until: "plan.json.pids", stray: ["temp"] }, PASS], "agent/T-2": other }, { env: SIDE_BY_SIDE });
+  const { child, ended } = app.run();
+  await until(() => app.pids().length >= 4, "the other ticket's agent and its processes are up");
+  await until(() => existsSync(join(app.state, "state.json")) && app.saved().tickets[ID]?.status === "review", "the first ticket is through");
+  assert.equal(app.pids().filter(alive).length, 4);
+  assert.deepEqual(app.strays().filter(alive), []);
+  child.kill("SIGTERM");
+  assert.equal(await ended, 0);
+});
+
+test("left 4: a run leaves the processes of another project's run alone", async () => {
+  const other = project([{ leftover: true, hang: true }], { name: "other-app" });
+  const app = project([{ ...GOOD, stray: ["temp", "checkout"] }, PASS], { name: "this-app", shared: other.shared });
+  const going = other.run();
+  await until(() => other.pids().length >= 4, "the other project's agent and its processes are up");
+  assert.equal(await app.run().ended, 0);
+  assert.equal(other.pids().filter(alive).length, 4);
+  going.child.kill("SIGTERM");
+  assert.equal(await going.ended, 0);
+});
+
+const OWNERS = [
+  ["from a shell that is still open", {}, (repo) => {
+    const own = spawn("sleep", ["300"], { cwd: repo, stdio: "ignore" });
+    started.push(() => (own.exitCode === null && own.signalCode === null ? [own.pid] : []));
+    return own.pid;
+  }],
+  ["left running on its own, the ticket in a checkout of its own", SIDE_BY_SIDE, orphanIn],
+];
+
+for (const [how, env, open] of OWNERS) {
+  test(`left 4: a program of the owner in the project's folder, started ${how}, is not ended`, async () => {
+    const app = project([{ ...GOOD, until: "go" }, PASS], { env });
+    const { ended } = app.run();
+    await until(() => app.calls().length >= 1, "the builder is at work");
+    const own = open(app.repo);
+    writeFileSync(join(dirname(app.planFile), "go"), "");
+    assert.equal(await ended, 0);
+    assert.equal(app.saved().tickets[ID].status, "review");
+    assert.ok(alive(own));
+  });
+}

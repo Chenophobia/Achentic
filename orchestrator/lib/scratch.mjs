@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { endProcesses, isUnder, readText, realOf } from "./proc.mjs";
+import { endProcesses, isUnder, leftoversOf, readText, realOf } from "./proc.mjs";
 import { alive } from "./state.mjs";
 
 const AGENT_GRACE_MS = 2000;
@@ -45,11 +45,14 @@ function inUse(dir) {
 export async function inScratch(config, work) {
   const dir = mkdtempSync(join(rootOf(config), prefixOf(config)));
   const owns = (pid) => orSay(() => appendFileSync(ownersOf(dir), `${pid}\n`));
+  const left = leftoversOf(dir, config.repo);
+  const endLeft = () => left.end((line) => config.log?.(`${line}, left behind by an agent that has ended`));
   try {
     owns(process.pid);
     if (config.repo !== undefined) orSay(() => writeFileSync(checkoutOf(dir), realOf(config.repo)));
-    return await work(dir, owns);
+    return await work(dir, owns, endLeft);
   } finally {
+    left.forget();
     remove(dir);
   }
 }
