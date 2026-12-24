@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-57: A run that has stopped or ended leaves no process and no waiting ticket behind
 
-Merged: 2026-12-24 · Short name: Nothing left behind · Version: fix
+Merged: 2026-12-24 · Short name: Nothing left behind · Version: fix · Pull request: #79
 
 After a run has stopped or ended, nothing of it keeps running or spending, and a ticket that waits for a merge is still picked up.
 
