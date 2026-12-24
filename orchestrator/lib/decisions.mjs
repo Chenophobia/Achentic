@@ -91,6 +91,19 @@ async function firstFailure(config, before) {
   return undefined;
 }
 
+function mergeUnchecked(config, state, subject, branch) {
+  const before = git(config.repo, "rev-parse", "HEAD");
+  state.setUnchecked({ before, subject });
+  try {
+    mergeKeepingLog(config.repo, ["-q", "--no-ff", "-m", subject, branch]);
+  } catch (error) {
+    quiet(config.repo, "merge", "--abort");
+    state.setUnchecked(undefined);
+    throw error;
+  }
+  return before;
+}
+
 async function checkBase(config, state, before) {
   const failed = await firstFailure(config, before);
   if (failed) git(config.repo, "reset", "-q", "--hard", before);
@@ -135,12 +148,10 @@ async function merge(config, state, id, decision = {}) {
   } catch (error) {
     return stop(state, id, entry, `Could not get ${entry.branch} ready to merge: ${tail(String(error.message ?? error), 3)}`);
   }
-  const before = git(repo, "rev-parse", "HEAD");
-  state.setUnchecked(before);
+  let before;
   try {
-    mergeKeepingLog(repo, ["--no-ff", "-m", `Merge ${entry.branch}: approved by ${who}`, entry.branch]);
+    before = mergeUnchecked(config, state, `Merge ${entry.branch}: approved by ${who}`, entry.branch);
   } catch {
-    quiet(repo, "merge", "--abort");
     return stop(state, id, entry, `Merging ${entry.branch} into ${config.base} had conflicts, so nothing was merged. Send it back so the builder starts again from ${config.base}, or merge it by hand.`);
   }
   const failed = await checkBase(config, state, before);
@@ -256,12 +267,9 @@ async function openBringOver(config, state) {
 }
 
 async function mergeBringOver(config, state) {
-  const { repo } = config;
-  const before = git(repo, "rev-parse", "HEAD");
-  state.setUnchecked(before);
-  mergeKeepingLog(repo, ["-q", "--no-ff", "-m", BRING_TITLE, BRING_OVER]);
+  const before = mergeUnchecked(config, state, BRING_TITLE, BRING_OVER);
   const failed = await checkBase(config, state, before);
-  dropBranch(repo);
+  dropBranch(config.repo);
   if (failed) throw new Error(failed);
 }
 

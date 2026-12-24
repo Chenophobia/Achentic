@@ -894,18 +894,21 @@ async function putCheckoutBack(config, state) {
   if (marks.some(([, mark]) => mark.decision === undefined && mark.branch === current)) return;
   quietGit(repo, "rebase", "--abort");
   quietGit(repo, "merge", "--abort");
-  const name = marks.find(([, mark]) => mark.decision !== undefined)?.[0] ?? "interrupted";
-  const stashed = stashLeftover(repo, name);
+  const stashed = stashLeftover(repo, "interrupted");
   git(repo, "switch", "-q", base);
-  state.log(`a git command was cut off in the main checkout, which is back on ${base}${stashed ? `; what was half done is in the stash "orchestrator ${name}"` : ""}`);
+  state.log(`a git command was cut off in the main checkout, which is back on ${base}${stashed ? `; what was half done is in the stash "orchestrator interrupted"` : ""}`);
 }
 
 function undoUnchecked(config, state) {
-  const before = state.getUnchecked();
-  if (before === undefined) return;
+  const merge = state.getUnchecked();
+  if (merge === undefined) return;
   const { repo, base } = config;
-  const stands = git(repo, "branch", "--show-current") === base && quietGit(repo, "rev-parse", "-q", "--verify", "HEAD^2") !== undefined && git(repo, "rev-parse", "HEAD^1") === before;
-  if (stands && quietGit(repo, "reset", "-q", "--keep", before) === undefined) return state.log(`could not undo the unchecked merge on ${base}: the checkout has changes in the way`);
+  const [parents, subject] = git(repo, "log", "-1", "--format=%P%x09%s").split("\t");
+  const stands = git(repo, "branch", "--show-current") === base && subject === merge.subject && parents.startsWith(`${merge.before} `);
+  if (stands) {
+    if (quietGit(repo, "reset", "-q", "--keep", merge.before) === undefined) return state.log(`could not undo the unchecked merge on ${base}: the checkout has changes in the way`);
+    state.log(`undid "${merge.subject}" on ${base}: its checks had not passed`);
+  }
   state.setUnchecked(undefined);
 }
 

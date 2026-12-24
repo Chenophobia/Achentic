@@ -1,4 +1,4 @@
-import { queue } from "./pipeline.mjs";
+import { queue, recover } from "./pipeline.mjs";
 import { carried, mergeKeepingLog } from "./closing.mjs";
 import { TICKETS_END, TICKETS_START, defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { git, gitRemote, quietGit as quiet, quietGitRemote, tail } from "./proc.mjs";
@@ -172,9 +172,10 @@ export async function publish(config, state) {
 
 export async function syncBase(config, state) {
   if (config.publish === undefined) return;
-  if (git(config.repo, "status", "--porcelain") !== "" || git(config.repo, "branch", "--show-current") !== config.base) return;
   if (!state.lock()) return;
   try {
+    await recover(config, state);
+    if (git(config.repo, "status", "--porcelain") !== "" || git(config.repo, "branch", "--show-current") !== config.base) return;
     await doSync(config, state);
   } finally {
     state.unlock();

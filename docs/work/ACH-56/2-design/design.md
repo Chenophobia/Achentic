@@ -1,5 +1,4 @@
 # ACH-56 design: a stop is a clean stop
-
 ## Found
 - `run()` starts every command detached; nothing listens for SIGINT or SIGTERM, so agents outlive the run.
 - A ticket in work has no record of its own, so a dead run leaves a branch that `taken()` blocks.
@@ -13,7 +12,8 @@
 ## Shape
 - `state.json` gets `working[id]`: what a resume record needs (branch, finished tries, session, finding,
   verifying, arena plan), or `decision` while a merge or decision is under way. `setTicket`/`forgetTicket` clear it,
-  and `unchecked` (the base before a local merge) is set from before the merge until its check passed.
+  and `unchecked` (base and subject of a local merge) is set from before the merge until it passed or was aborted; only
+  a merge commit with that subject on that base is ever undone.
 - `git()`/`quietGit()` leave a `changing` file before a command that changes the main checkout, removed when the run next
   yields. `recover()` then puts a marked checkout back: end the git, abort rebase and merge, stash, switch to the base.
 - `recover()`: end agents of dead runs, sweep scratch, then for each `working` entry: commit unfinished work

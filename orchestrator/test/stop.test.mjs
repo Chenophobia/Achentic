@@ -490,6 +490,17 @@ test("stop 8: a merge the owner makes by hand after a run was killed mid-merge i
   git(app.repo, "merge-base", "--is-ancestor", byHand, "main");
 });
 
+test("stop 8: a file the owner writes after a run was killed mid-merge stays in a stash, also once the ticket is merged", async () => {
+  const app = project([GOOD, PASS], { env: { ACHENTIC_AUTO_MERGE: "1" } });
+  const hook = hangingHook(app.repo, "pre-merge-commit", '[ "$(git branch --show-current)" = main ]');
+  await cutOff(app, ["SIGKILL"], "SIGKILL");
+  rmSync(hook);
+  writeFileSync(join(app.repo, "owner.txt"), "mine\n");
+  assert.equal(await app.run().ended, 0);
+  assert.equal(app.saved().tickets[ID].status, "merged");
+  assert.equal(git(app.repo, "show", "stash@{0}^3:owner.txt"), "mine");
+});
+
 test("stop 8: with publishing on, an unchecked merge is undone before GitHub's work is brought onto main", async () => {
   const gates = `test ! -e bad || exit 1\nif [ "$(git branch --show-current)" = main ] && [ ! -e "$FAKE_PLAN.pids" ]; then exec ${HANG}; fi\n`;
   const gh = join(tempDir("stop-gh-"), "gh");

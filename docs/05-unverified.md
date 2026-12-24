@@ -1152,6 +1152,11 @@ commit before the fix and none of 90, then none of 180, after it. Git now marks 
 next run puts a marked checkout back. A clean stop first left the mark behind, and the next run stashed a file written there
 in between; a test holds that.
 
+A third non-author then had the next run reset away a merge made by hand: a merge that conflicted left its "unchecked" note
+behind. The note now names the merge's own subject, a refused merge is aborted and drops it, and with publishing on the
+clean-up now runs before the base is synced. The stash of a cut-off merge had the ticket's name, so the tidy step dropped it,
+with any file edited in between. Each has a test that failed before.
+
 Open: `ship.test.mjs`, "a failed check and a closed pull request…", depends on the run's first look at a pull request coming
 within 150 ms of its start. With 4 busy loops it failed 1 time in 16 on master and 6 in 16 on this branch; the trace of a
 failing run shows that first look reading the failure already. The test was not changed.
