@@ -1132,5 +1132,16 @@ reached the orchestrator's own git command and blocked the ticket, so git now ru
 The services' `PATH` has no `/usr/sbin`, so `lsof` was not found there: a test with that `PATH` left the agents alive until
 `lsof` was called by its full path. The older clean-up after each attempt had been finding nothing in such a run.
 
+Three faults were then reproduced and fixed, each with a test that failed before. A hanging `git push` held up the stop, the 13 s
+limit and a second signal, because the run waited for it without listening: pushes and fetches now run beside it and are ended.
+A git command on this machine still blocks, so the run works in a second thread and the first one listens; with a commit hook that
+hangs, one signal ended the run after 13 s and two ended it at once, both with exit 1, and the next run finished the ticket. Without
+that thread both tests were still waiting after 60 s. A second signal missed what had lost its parent to the first one; the
+listening thread now notes what the run started when the first signal comes.
+After a crash the next run ended every parentless process in the main checkout, also one that had nothing to do with it; now it ends only what the scratch folders and the tickets' worktrees identify. A clean stop
+missed a parentless process in the agent's scratch folder. As a build can now begin during a fetch, the checkout is looked at again
+after it; two tests change a file during the fetch, and without the second look that change was lost.
+After a hard stop, a review repeated in the same words left `close()` with nothing to commit and the next run exited 1; it now skips that commit.
+
 Not proved: a stop with a real Claude builder; the `/proc` reading on Linux; a machine that went down in the middle of a git
-command; a stop while a `git push` hangs, which waits for that push; a stop during a real pull request on GitHub.
+command; a stop during a real pull request on GitHub, or while a real network connection hangs (a local hook stood in for it).

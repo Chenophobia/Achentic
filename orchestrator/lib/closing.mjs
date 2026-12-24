@@ -134,7 +134,7 @@ function onDisk(repo, id) {
   return { ticket: first(ticketPaths(id)), verdict: first(verdictPaths(id)) };
 }
 
-function commitStaged(repo, message) {
+export function commitStaged(repo, message) {
   if (git(repo, "diff", "--cached", "--name-only") !== "") git(repo, "commit", "-q", "-m", message);
 }
 

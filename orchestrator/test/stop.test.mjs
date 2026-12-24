@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { parentOf } from "../lib/proc.mjs";
 import { alive } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
 
@@ -325,6 +326,38 @@ for (const [signals, code] of [[["SIGTERM"], 0], [["SIGINT", "SIGTERM"], 1]]) {
     assert.ok(!existsSync(app.lock));
   });
 }
+
+for (const signals of [["SIGTERM"], ["SIGINT", "SIGTERM"]]) {
+  test(`stop 7: a commit hook that hangs, which the run itself waits for, is ended too (${signals.join(" then ")}), and the next run does the rest`, async () => {
+    const app = project([GOOD, PASS, GOOD, PASS]);
+    const hook = join(app.repo, ".git/hooks/pre-commit");
+    mkdirSync(dirname(hook), { recursive: true });
+    writeFileSync(hook, `#!/bin/sh\n[ -d docs/work/${ID}/4-test ] || exit 0\nexec ${HANG}\n`);
+    chmodSync(hook, 0o755);
+    const { child, ended } = await app.hanging();
+    for (const signal of signals) child.kill(signal);
+    let result;
+    ended.then((value) => (result = value));
+    await until(() => result !== undefined, "the run ended");
+    assert.equal(result, 1);
+    await until(() => app.pids().filter(alive).length === 0, "the hook and its child are gone");
+    assert.ok(!existsSync(app.lock));
+    rmSync(hook);
+    assert.equal(await app.run().ended, 0);
+    assert.equal(app.saved().tickets[ID].status, "review");
+    assertHome(app);
+  });
+}
+
+test("stop 7: a second signal also ends what lost its parent to the first one", async () => {
+  const app = project([GOOD], { files: { "scripts/gates.sh": `${HANG} &\nwait\n` } });
+  const { child, ended } = await app.hanging();
+  child.kill("SIGINT");
+  await until(() => parentOf(app.pids()[0]) === 1, "the shell of the gates is gone, what it started is not");
+  child.kill("SIGINT");
+  assert.equal(await ended, 1);
+  await until(() => app.pids().filter(alive).length === 0, "nothing the run started is alive", 20_000);
+});
 
 function orphanIn(dir) {
   const pid = Number(execFileSync("sh", ["-c", "sleep 300 >/dev/null 2>&1 & echo $!"], { cwd: dir, encoding: "utf8" }));

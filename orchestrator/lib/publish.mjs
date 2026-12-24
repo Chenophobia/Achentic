@@ -1,7 +1,7 @@
 import { queue } from "./pipeline.mjs";
 import { carried, mergeKeepingLog } from "./closing.mjs";
 import { TICKETS_END, TICKETS_START, defaultBranchOf, gh, levelBase } from "./gh.mjs";
-import { git, quietGit as quiet, tail } from "./proc.mjs";
+import { git, gitRemote, quietGit as quiet, quietGitRemote, tail } from "./proc.mjs";
 import { judgedRef, logAt } from "../../sensors/lib/log.mjs";
 import { titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -45,13 +45,13 @@ function withBlock(body, block) {
 }
 
 async function doPublish(config, state) {
-  const defaultBranch = defaultBranchOf(config);
+  const defaultBranch = await defaultBranchOf(config);
   if (defaultBranch === undefined) {
     state.log("publish: could not reach origin to find its default branch");
     return;
   }
   try {
-    git(config.repo, "fetch", "-q", "origin", defaultBranch);
+    await gitRemote(config.repo, "fetch", "-q", "origin", defaultBranch);
   } catch (error) {
     state.log(`publish: could not fetch origin: ${tail(String(error.message ?? error), 3)}`);
     return;
@@ -60,7 +60,7 @@ async function doPublish(config, state) {
   let sha;
   if (diff) {
     try {
-      git(config.repo, "push", "origin", `${config.base}:${config.publish}`);
+      await gitRemote(config.repo, "push", "origin", `${config.base}:${config.publish}`);
     } catch (error) {
       state.log(`publish: push to ${config.publish} was refused: ${tail(String(error.message ?? error), 3)}`);
       return;
@@ -111,13 +111,13 @@ async function doPublish(config, state) {
 }
 
 async function doSync(config, state) {
-  const defaultBranch = defaultBranchOf(config);
+  const defaultBranch = await defaultBranchOf(config);
   if (defaultBranch === undefined) {
     state.log("publish: could not reach origin to sync");
     return;
   }
   try {
-    git(config.repo, "fetch", "-q", "origin");
+    await gitRemote(config.repo, "fetch", "-q", "origin");
   } catch (error) {
     state.log(`publish: could not fetch origin: ${tail(String(error.message ?? error), 3)}`);
     return;
@@ -138,7 +138,7 @@ async function doSync(config, state) {
       return;
     }
     if (quiet(config.repo, "rev-parse", `origin/${config.publish}`) === since) {
-      quiet(config.repo, "push", "origin", "--delete", config.publish);
+      await quietGitRemote(config.repo, "push", "origin", "--delete", config.publish);
     }
     const { sha, conflicts } = levelBase(config, defaultBranch, since);
     if (sha !== undefined) {

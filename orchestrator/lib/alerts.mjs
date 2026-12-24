@@ -380,7 +380,7 @@ async function checkMerged(apps, seen, liveByApp, baseline, config, send, log) {
       log(`merged: no GitHub remote for ${key}`);
       continue;
     }
-    const branch = defaultBranchOf({ repo: entry.repo });
+    const branch = await defaultBranchOf({ repo: entry.repo });
     if (!branch) {
       log(`merged: no default branch for ${key}`);
       continue;
@@ -448,7 +448,7 @@ function buildNotes(tickets, pull, baseTag, tag, originUrl) {
 }
 
 async function createVersions(state, live, latest, config, app, log) {
-  const branch = defaultBranchOf({ repo: app.repo });
+  const branch = await defaultBranchOf({ repo: app.repo });
   if (!branch) {
     log(`versions: no default branch for ${app.name}`);
     return;

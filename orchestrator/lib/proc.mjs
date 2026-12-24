@@ -6,11 +6,12 @@ const REAP_GRACE_MS = 5000;
 const HALT_GRACE_MS = 2000;
 const GONE_MS = 2000;
 const LOOK_MS = 50;
+const REMOTE_TIMEOUT_MS = 10 * 60_000;
 
 const live = new Set();
+const descendants = new Set();
 let halting = false;
-
-export const halted = () => halting;
+let lastRemote = Promise.resolve();
 
 export function freezeIfHalted() {
   return halting ? new Promise(() => {}) : Promise.resolve();
@@ -76,6 +77,22 @@ export function run(command, args, { cwd, timeoutMs, env = process.env, signal, 
 
 export function git(repo, ...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8", detached: true }).trim();
+}
+
+async function runRemote(repo, args) {
+  const outcome = await run("git", args, { cwd: repo, timeoutMs: REMOTE_TIMEOUT_MS });
+  if (outcome.code === 0 && !outcome.timedOut) return outcome.stdout.trim();
+  throw new Error(`Command failed: git ${args.join(" ")}\n${outcome.timedOut ? "timed out" : outcome.stderr}`);
+}
+
+export function gitRemote(repo, ...args) {
+  const done = lastRemote.then(() => runRemote(repo, args));
+  lastRemote = done.catch(() => {});
+  return done;
+}
+
+export function quietGitRemote(repo, ...args) {
+  return gitRemote(repo, ...args).catch(() => undefined);
 }
 
 export function contains(repo, ref, at) {
@@ -286,9 +303,14 @@ export async function halt() {
   await endProcesses(() => [], { graceMs: HALT_GRACE_MS, found: live });
 }
 
-export function killAll() {
-  halting = true;
-  send(withFamily(live, processes()), "SIGKILL");
+export function noteDescendants() {
+  const table = processes();
+  for (const { pid, ppid } of table) if (ppid === process.pid) descendants.add(pid);
+  return withFamily(descendants, table);
+}
+
+export function killDescendants() {
+  send(noteDescendants(), "SIGKILL");
 }
 
 export function reapByCwd(dir, log = () => {}, { graceMs = REAP_GRACE_MS, before = new Set(), orphansOnly = false } = {}) {
