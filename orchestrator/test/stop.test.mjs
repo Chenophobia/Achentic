@@ -160,6 +160,22 @@ test("stop 1: a process the builder left behind in its temporary folder or its c
   await until(() => app.pids().filter(alive).length === 0, "nothing the run started is alive", 20_000);
 });
 
+test("stop 1: while one ticket's commit hook hangs, the other ticket's agent and the hook are still gone within ten seconds", async () => {
+  const app = project({ [BRANCH]: [GOOD, PASS, GOOD, PASS], "agent/T-2": [STUCK, GOOD, PASS] }, { env: SIDE_BY_SIDE });
+  const hook = join(app.repo, ".git/hooks/pre-commit");
+  mkdirSync(dirname(hook), { recursive: true });
+  writeFileSync(hook, `#!/bin/sh\n[ -d docs/work/${ID}/4-test ] || exit 0\nexec ${HANG}\n`);
+  chmodSync(hook, 0o755);
+  const { child, ended } = await app.hanging(2);
+  child.kill("SIGTERM");
+  await until(() => app.pids().filter(alive).length === 0, "nothing the run started is alive after ten seconds", 10_000);
+  assert.equal(await ended, 1);
+  rmSync(hook);
+  assert.equal(await app.run().ended, 0);
+  assert.deepEqual([app.saved().tickets[ID].status, app.saved().tickets["T-2"].status], ["review", "review"]);
+  assertHome(app);
+});
+
 test("stop 2: the ticket is saved as resume with its branch, its unfinished file is a commit there and nothing is stashed", async () => {
   const app = project([HALF]);
   await stopped(app);
