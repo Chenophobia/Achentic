@@ -150,6 +150,15 @@ test("stop 1: a run started by a service, whose PATH lacks /usr/sbin, ends its a
   await until(() => app.pids().filter(alive).length === 0, "nothing the run started is alive", 20_000);
 });
 
+test("stop 1: a process the builder left behind in its temporary folder or its checkout, its parent gone, ends too", async () => {
+  const app = project([{ leftover: true, hang: true }]);
+  const { child, ended } = app.run();
+  await until(() => app.pids().length >= 4, "the stand-in agent, its child and both leftovers are up");
+  child.kill("SIGTERM");
+  assert.equal(await ended, 0);
+  await until(() => app.pids().filter(alive).length === 0, "nothing the run started is alive", 20_000);
+});
+
 test("stop 2: the ticket is saved as resume with its branch, its unfinished file is a commit there and nothing is stashed", async () => {
   const app = project([HALF]);
   await stopped(app);
@@ -289,6 +298,40 @@ test("stop 7: a second signal ends the run at once, and the next run still conti
   assertHome(app);
 });
 
+for (const [signals, code] of [[["SIGTERM"], 0], [["SIGINT", "SIGTERM"], 1]]) {
+  test(`stop 7: a git push that hangs does not hold the stop back (${signals.join(" then ")})`, async () => {
+    const app = project([GOOD, PASS], { env: { ACHENTIC_PUBLISH: "outbox", ACHENTIC_GH_BIN: join(tempDir("stop-gh-"), "gh") } });
+    const gh = app.settings.ACHENTIC_GH_BIN;
+    writeFileSync(gh, "#!/bin/sh\necho '[]'\n");
+    chmodSync(gh, 0o755);
+    const origin = join(tempDir("stop-origin-"), "origin.git");
+    git(app.repo, "init", "-q", "--bare", "-b", "main", origin);
+    git(app.repo, "remote", "add", "origin", origin);
+    git(app.repo, "push", "-q", "origin", "main");
+    writeFileSync(join(app.repo, "local.txt"), "work GitHub lacks\n");
+    git(app.repo, "add", "local.txt");
+    git(app.repo, "commit", "-q", "-m", "work GitHub lacks");
+    const hook = join(app.repo, ".git/hooks/pre-push");
+    mkdirSync(dirname(hook), { recursive: true });
+    writeFileSync(hook, `#!/bin/sh\nexec ${HANG}\n`);
+    chmodSync(hook, 0o755);
+    const { child, ended } = await app.hanging();
+    for (const signal of signals) child.kill(signal);
+    let result;
+    ended.then((value) => (result = value));
+    await until(() => result !== undefined, "the run ended", 30_000);
+    assert.equal(result, code);
+    await until(() => app.pids().filter(alive).length === 0, "the push and its hook are gone", 20_000);
+    assert.ok(!existsSync(app.lock));
+  });
+}
+
+function orphanIn(dir) {
+  const pid = Number(execFileSync("sh", ["-c", "sleep 300 >/dev/null 2>&1 & echo $!"], { cwd: dir, encoding: "utf8" }));
+  started.push(() => [pid]);
+  return pid;
+}
+
 async function killed(app) {
   const { child, ended } = await app.hanging();
   child.kill("SIGKILL");
@@ -305,7 +348,9 @@ for (const [mode, env] of [["alone", {}], ["side by side", SIDE_BY_SIDE]]) {
     await killed(dead);
     await killed(app);
     const left = app.pids();
+    const bystander = orphanIn(app.repo);
     assert.equal(await app.run().ended, 0);
+    assert.ok(alive(bystander), "a process started in the folder after the crash was ended");
     assert.deepEqual(left.filter(alive), [], "agents of the dead run are still alive");
     const log = app.log();
     const lastEnded = log.findLastIndex((line) => line.includes("ended pid"));
