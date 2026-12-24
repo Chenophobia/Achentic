@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-56: Stopping a run stops its agents, and each ticket carries on from its work at the next run
 
-Merged: 2026-12-24 · Short name: Clean stop · Version: fix
+Merged: 2026-12-24 · Short name: Clean stop · Version: fix · Pull request: #78
 
 When a run is stopped, the agents it started stop with it instead of working and spending on, and the next run continues each ticket from the work it had.
 
