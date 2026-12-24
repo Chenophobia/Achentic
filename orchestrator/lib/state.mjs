@@ -118,6 +118,7 @@ export function openState(dir, { now = () => new Date() } = {}) {
   const data = existsSync(file)
     ? JSON.parse(readFileSync(file, "utf8"))
     : { tickets: {}, days: {} };
+  data.working ??= {};
   const save = () => {
     const next = `${file}.tmp`;
     try {
@@ -132,12 +133,24 @@ export function openState(dir, { now = () => new Date() } = {}) {
   return {
     dir,
     tickets: data.tickets,
+    working: data.working,
     now,
+    note(id, patch) {
+      data.working[id] = { ...data.working[id], ...patch };
+      save();
+    },
+    end(id) {
+      delete data.working[id];
+      save();
+    },
     lock({ run = false } = {}) {
       return takeFree(lock, run) || (removeDead(lock) && takeFree(lock, run));
     },
     unlock() {
       discard(lock);
+    },
+    holds() {
+      return numberIn(pidOf(dir)) === process.pid;
     },
     startedToday() {
       return data.days[today()] ?? 0;
@@ -146,12 +159,15 @@ export function openState(dir, { now = () => new Date() } = {}) {
       data.days[today()] = (data.days[today()] ?? 0) + 1;
       save();
     },
-    setTicket(id, entry) {
+    setTicket(id, entry, stillWorking) {
       data.tickets[id] = { ...entry, updatedAt: now().toISOString() };
+      if (stillWorking === undefined) delete data.working[id];
+      else data.working[id] = stillWorking;
       save();
     },
     forgetTicket(id) {
       delete data.tickets[id];
+      delete data.working[id];
       save();
     },
     log(message) {
@@ -180,6 +196,13 @@ export function openState(dir, { now = () => new Date() } = {}) {
     },
     setBringOver(info) {
       data.bringOver = info;
+      save();
+    },
+    getUnchecked() {
+      return data.unchecked;
+    },
+    setUnchecked(info) {
+      data.unchecked = info;
       save();
     },
     writeWaiting(info) {

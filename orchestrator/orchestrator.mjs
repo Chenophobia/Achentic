@@ -5,18 +5,21 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beat } from "./lib/heartbeat.mjs";
 import { billedOn, outputFile } from "./lib/models.mjs";
-import { held, inboxAdditions, inboxIdeas, queue, runAll, runOnce, tidyUp } from "./lib/pipeline.mjs";
+import { held, inboxAdditions, inboxIdeas, queue, recover, runAll, runOnce, tidyUp } from "./lib/pipeline.mjs";
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
 import { minFreeGb } from "./lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "./lib/docs.mjs";
+import { halt, killAll } from "./lib/proc.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
 import { review } from "./lib/review.mjs";
+import { removeOwnScratch } from "./lib/scratch.mjs";
 import { logLeftover } from "./lib/ship.mjs";
 import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
 
 const MINUTE = 60_000;
+const STOP_LIMIT_MS = 13_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
 const USAGE = `usage: orchestrator.mjs <run [--all]|status|decide|review|tidy [--dry-run]|retry <ticket-id> [--keep] [--note <text>]> --repo <path>`;
 
@@ -136,9 +139,46 @@ function retry(config, state, id, rest) {
   console.log(`${id} is back in the queue`);
 }
 
+async function stop(config, state, signal) {
+  state.log(`stop: ${signal} received, ending this run's agents and commands`);
+  await halt();
+  if (!state.holds()) return;
+  removeOwnScratch();
+  await recover(config, state);
+}
+
+function stopOnSignal(config, state, action) {
+  const end = (code) => {
+    if (action === "run") state.clearWaiting();
+    if (state.holds()) state.unlock();
+    process.exit(code);
+  };
+  const endNow = () => {
+    killAll();
+    end(1);
+  };
+  let stopping = false;
+  const onSignal = async (signal) => {
+    if (stopping) return endNow();
+    stopping = true;
+    process.stdout.on("error", () => {});
+    setTimeout(endNow, STOP_LIMIT_MS).unref();
+    try {
+      await stop(config, state, signal);
+    } catch (error) {
+      state.log(`stop: ${error.message}`);
+      return endNow();
+    }
+    end(0);
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
+}
+
 async function decide(config, state) {
   if (!state.lock()) return console.log("the orchestrator is busy; decisions wait for its next run");
   try {
+    await recover(config, state);
     console.log(`decisions applied: ${await applyDecisions(config, state)}`);
     await tidyUp(config, state);
   } finally {
@@ -169,6 +209,7 @@ async function main() {
   const config = configFor(repo);
   const state = openState(config.home);
   writeFileSync(join(config.home, "repo"), config.repo);
+  if (action === "run" || action === "decide") stopOnSignal(config, state, action);
   if (action === "run") {
     writeFileSync(join(config.home, "orchestrator.json"), `${JSON.stringify({ base: config.base, gates: config.gates, publish: config.publishRaw, merge: config.merge, check: config.checkRaw }, null, 2)}\n`);
     await syncBase(config, state);

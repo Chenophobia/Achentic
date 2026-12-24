@@ -1,8 +1,20 @@
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, readlinkSync, rmSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync } from "node:fs";
 
 const DRAIN_MS = 2000;
 const REAP_GRACE_MS = 5000;
+const HALT_GRACE_MS = 2000;
+const GONE_MS = 2000;
+const LOOK_MS = 50;
+
+const live = new Set();
+let halting = false;
+
+export const halted = () => halting;
+
+export function freezeIfHalted() {
+  return halting ? new Promise(() => {}) : Promise.resolve();
+}
 
 function killGroup(pid, signal) {
   if (pid === undefined) return;
@@ -12,6 +24,7 @@ function killGroup(pid, signal) {
 }
 
 export function run(command, args, { cwd, timeoutMs, env = process.env, signal, onSpawn = () => {} }) {
+  if (halting) return freezeIfHalted();
   return new Promise((resolve) => {
     const child = spawn(command, args, {
       cwd,
@@ -29,8 +42,9 @@ export function run(command, args, { cwd, timeoutMs, env = process.env, signal, 
       else signal.addEventListener("abort", onAbort, { once: true });
     }
     const settle = (code) => {
-      if (settled) return;
+      if (settled || halting) return;
       settled = true;
+      live.delete(child.pid);
       clearTimeout(timer);
       if (signal !== undefined) signal.removeEventListener("abort", onAbort);
       resolve({ code, stdout, stderr, timedOut });
@@ -54,12 +68,14 @@ export function run(command, args, { cwd, timeoutMs, env = process.env, signal, 
       setTimeout(() => settle(code ?? 1), DRAIN_MS).unref();
     });
     child.on("close", (code) => settle(code ?? 1));
-    if (child.pid !== undefined) onSpawn(child.pid);
+    if (child.pid === undefined) return;
+    live.add(child.pid);
+    onSpawn(child.pid);
   });
 }
 
 export function git(repo, ...args) {
-  return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+  return execFileSync("git", args, { cwd: repo, encoding: "utf8", detached: true }).trim();
 }
 
 export function contains(repo, ref, at) {
@@ -72,7 +88,7 @@ export function changedFiles(repo, ...range) {
 
 export function quietGit(repo, ...args) {
   try {
-    return execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return execFileSync("git", args, { cwd: repo, encoding: "utf8", detached: true, stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     return undefined;
   }
@@ -181,88 +197,101 @@ export function finding(raw) {
   return lines.join("\n");
 }
 
-function parseLsofCwd(output) {
+const LSOF_FIELDS = { R: "ppid", g: "pgid", c: "command", n: "cwd" };
+
+function processesOnDarwin() {
+  const lsof = spawnSync("/usr/sbin/lsof",["-w", "-d", "cwd", "-FpRgcn"], { encoding: "utf8", env: { ...process.env, LC_ALL: "en_US.UTF-8" }, maxBuffer: 1 << 26 });
   const found = [];
-  let pid;
-  for (const line of output.split("\n")) {
-    if (line.startsWith("p")) pid = Number(line.slice(1));
-    else if (line.startsWith("c") && pid !== undefined) {
-      found.push({ pid, command: line.slice(1) });
-      pid = undefined;
-    }
+  for (const line of (lsof.stdout ?? "").split("\n")) {
+    const [kind, value] = [line[0], line.slice(1)];
+    if (kind === "p") found.push({ pid: Number(value) });
+    else if (kind in LSOF_FIELDS) found.at(-1)[LSOF_FIELDS[kind]] = "Rg".includes(kind) ? Number(value) : value;
   }
-  return found;
+  return found.filter(({ pid }) => pid !== lsof.pid);
 }
 
-function pidsUnderDarwin(dir) {
-  try {
-    return parseLsofCwd(execFileSync("lsof", ["-a", "-d", "cwd", "+D", dir, "-Fpc"], { encoding: "utf8" }));
-  } catch {
-    return [];
-  }
-}
-
-function pidsUnderLinux(dir) {
-  const found = [];
-  let names;
-  try {
-    names = readdirSync("/proc");
-  } catch {
-    return [];
-  }
-  for (const name of names) {
-    if (!/^\d+$/.test(name)) continue;
+function processesOnLinux() {
+  return readdirSync("/proc").filter((name) => /^\d+$/.test(name)).flatMap((name) => {
     try {
-      const cwd = readlinkSync(`/proc/${name}/cwd`);
-      if (cwd !== dir && !cwd.startsWith(`${dir}/`)) continue;
-      found.push({ pid: Number(name), command: readFileSync(`/proc/${name}/comm`, "utf8").trim() });
-    } catch {}
-  }
-  return found;
-}
-
-function pidsUnder(dir) {
-  return process.platform === "darwin" ? pidsUnderDarwin(dir) : pidsUnderLinux(dir);
-}
-
-export function parentOf(pid) {
-  try {
-    if (process.platform === "darwin") {
-      const match = execFileSync("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-FpR"], { encoding: "utf8" }).match(/^R(\d+)$/m);
-      return match ? Number(match[1]) : undefined;
+      const stat = readFileSync(`/proc/${name}/stat`, "utf8");
+      const end = stat.lastIndexOf(")");
+      const [, ppid, pgid] = stat.slice(end + 2).split(" ");
+      return [{ pid: Number(name), ppid: Number(ppid), pgid: Number(pgid), command: stat.slice(stat.indexOf("(") + 1, end), cwd: readlinkSync(`/proc/${name}/cwd`) }];
+    } catch {
+      return [];
     }
-    const match = readFileSync(`/proc/${pid}/status`, "utf8").match(/^PPid:\s*(\d+)/m);
-    return match ? Number(match[1]) : undefined;
+  });
+}
+
+const processes = process.platform === "darwin" ? processesOnDarwin : processesOnLinux;
+
+export function realOf(path) {
+  try {
+    return realpathSync(path);
   } catch {
-    return undefined;
+    return path;
   }
 }
+
+export const isUnder = (dir, path) => path === dir || path?.startsWith(`${dir}/`) === true;
+
+function pidsUnder(dir, table = processes()) {
+  const real = realOf(dir);
+  return table.filter(({ cwd }) => isUnder(real, cwd));
+}
+
+export const parentOf = (pid) => processes().find((entry) => entry.pid === pid)?.ppid;
 
 export function pidsSnapshot(dir) {
   return new Set(pidsUnder(dir).map((entry) => entry.pid));
 }
 
-export async function reapByCwd(dir, log = () => {}, { graceMs = REAP_GRACE_MS, before, orphansOnly = false } = {}) {
-  const self = process.pid;
-  const eligible = () =>
-    pidsUnder(dir)
-      .filter((entry) => entry.pid !== self)
-      .filter((entry) => before === undefined || !before.has(entry.pid))
-      .filter((entry) => !orphansOnly || parentOf(entry.pid) === 1);
-  const first = eligible();
-  if (first.length === 0) return;
-  for (const { pid, command } of first) {
+function withFamily(found, table) {
+  const others = table.filter(({ pid }) => pid > 1 && pid !== process.pid);
+  for (let size = -1; size !== found.size; ) {
+    size = found.size;
+    for (const { pid, ppid, pgid } of others) if (found.has(ppid) || found.has(pgid)) found.add(pid);
+  }
+  return others.filter(({ pid }) => found.has(pid));
+}
+
+function send(entries, signal, log = () => {}) {
+  for (const { pid, command } of entries) {
     try {
-      process.kill(pid, "SIGTERM");
-      log(`ended pid ${pid} (${command}) with SIGTERM, cwd under ${dir}`);
+      process.kill(pid, signal);
+      log(`ended pid ${pid} (${command}) with ${signal}`);
     } catch {}
   }
-  await new Promise((resolve) => setTimeout(resolve, graceMs));
-  const left = eligible();
-  for (const { pid, command } of left) {
-    try {
-      process.kill(pid, "SIGKILL");
-      log(`ended pid ${pid} (${command}) with SIGKILL, cwd under ${dir}`);
-    } catch {}
+}
+
+export async function endProcesses(pick, { graceMs, log, found = new Set() }) {
+  const frozen = halting;
+  const look = () => {
+    const table = processes();
+    for (const { pid } of pick(table)) if (pid > 1 && pid !== process.pid) found.add(pid);
+    return withFamily(found, table);
+  };
+  let left = look();
+  for (const [signal, waitMs] of [["SIGTERM", graceMs], ["SIGKILL", GONE_MS], ["SIGKILL", 0]]) {
+    send(left, signal, log);
+    for (const end = Date.now() + waitMs; left.length > 0 && Date.now() < end; left = look()) {
+      await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
+    }
   }
+  if (!frozen) await freezeIfHalted();
+}
+
+export async function halt() {
+  halting = true;
+  await endProcesses(() => [], { graceMs: HALT_GRACE_MS, found: live });
+}
+
+export function killAll() {
+  halting = true;
+  send(withFamily(live, processes()), "SIGKILL");
+}
+
+export function reapByCwd(dir, log = () => {}, { graceMs = REAP_GRACE_MS, before = new Set(), orphansOnly = false } = {}) {
+  const eligible = (table) => pidsUnder(dir, table).filter(({ pid, ppid }) => !before.has(pid) && (!orphansOnly || ppid === 1));
+  return endProcesses(eligible, { graceMs, log: (line) => log(`${line}, cwd under ${dir}`) });
 }

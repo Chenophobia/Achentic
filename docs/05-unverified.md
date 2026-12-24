@@ -1121,3 +1121,16 @@ no-check watch) its test failed. Mission control's `merging` flow passed at 1440
 Not proved: anything on GitHub itself: how late `mergeable` is recomputed after a push, that auto-merge survives the run's push,
 and that a real `gh pr view` lists no check for a pull request whose workflows did not start. Nothing ran on Linux, with a real
 builder, or on a project whose check needs files that exist only in the main checkout.
+
+## ACH-56: a stopped run stops its agents (2026-12-23)
+
+Run on macOS with the stand-in agent: `stop.test.mjs` starts the real command line and stops it with SIGINT, SIGTERM or SIGKILL
+while a builder, reviewer, documentation writer, gate run or check hangs. Each of them, and a child in a process group of its own,
+ignores SIGTERM. With the signal handler taken out the tests named "stop 1" fail; with `recover()` switched off those named "stop 3", "stop 4"
+and "stop 8" fail. One stand-in run ended 2.4 s after SIGTERM, and the next run finished its ticket. Ctrl-C in a terminal also
+reached the orchestrator's own git command and blocked the ticket, so git now runs outside the terminal's process group.
+The services' `PATH` has no `/usr/sbin`, so `lsof` was not found there: a test with that `PATH` left the agents alive until
+`lsof` was called by its full path. The older clean-up after each attempt had been finding nothing in such a run.
+
+Not proved: a stop with a real Claude builder; the `/proc` reading on Linux; a machine that went down in the middle of a git
+command; a stop while a `git push` hangs, which waits for that push; a stop during a real pull request on GitHub.

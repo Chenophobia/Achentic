@@ -1,0 +1,338 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { alive } from "../lib/state.mjs";
+import { tempDir } from "./temp.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const CLI = join(here, "../orchestrator.mjs");
+const HANG = `node ${join(here, "hang.mjs")}`;
+const ID = "T-1";
+const BRANCH = `agent/${ID}`;
+const PASS = { result: "looked fine\n\nVERDICT: PASS" };
+const GOOD = { write: { "feature.txt": "x" }, commit: true };
+const STUCK = { hang: true };
+const HALF = { write: { "half.txt": "half done\n" }, hang: true };
+const SIDE_BY_SIDE = { ACHENTIC_PARALLEL: "2" };
+const LIMIT_MS = 60_000;
+
+const started = [];
+
+after(() => {
+  for (const pid of started.flatMap((find) => find())) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {}
+  }
+});
+
+function git(repo, ...args) {
+  return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+}
+
+const read = (file) => (existsSync(file) ? readFileSync(file, "utf8") : "");
+const linesOf = (file) => read(file).split("\n").filter(Boolean);
+
+async function until(holds, what, limitMs = LIMIT_MS) {
+  for (const end = Date.now() + limitMs; !holds(); ) {
+    if (Date.now() > end) assert.fail(`never happened: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+function project(plan, { env = {}, files = {}, name = "app", shared = tempDir("stop-") } = {}) {
+  const root = tempDir("stop-app-");
+  const repo = join(root, name);
+  const home = join(shared, "home");
+  const tries = join(shared, "tries");
+  const planFile = join(root, "plan.json");
+  const plans = Array.isArray(plan) ? { [BRANCH]: plan } : plan;
+  const tickets = Object.fromEntries(Object.keys(plans).map((branch) => [`tickets/ready/${branch.slice(6)}.md`, `# ${branch.slice(6)}\n`]));
+  const content = { "scripts/gates.sh": "test ! -e bad\n", "package.json": '{"scripts":{"gates":"sh scripts/gates.sh"}}\n', ...tickets, ...files };
+  for (const [path, text] of Object.entries(content)) {
+    mkdirSync(dirname(join(repo, path)), { recursive: true });
+    writeFileSync(join(repo, path), text);
+  }
+  mkdirSync(home, { recursive: true });
+  mkdirSync(tries, { recursive: true });
+  git(repo, "init", "-q", "-b", "main");
+  git(repo, "config", "user.name", "test");
+  git(repo, "config", "user.email", "test@localhost");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "init");
+  writeFileSync(planFile, JSON.stringify(plans));
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("ACHENTIC_")));
+  const settings = {
+    ...clean,
+    ACHENTIC_HOME: home,
+    ACHENTIC_BASE: "main",
+    ACHENTIC_CLAUDE_BIN: join(here, "fake-claude.mjs"),
+    ACHENTIC_MIN_FREE_GB: "0.001",
+    ACHENTIC_TIDY_DOCKER: "off",
+    CLAUDE_CODE_TMPDIR: tries,
+    FAKE_PLAN: planFile,
+    ...env,
+  };
+  const state = join(home, name);
+  const pids = () => linesOf(`${planFile}.pids`).flatMap((line) => line.split(" ").map(Number));
+  started.push(pids);
+  const run = (options = {}) => {
+    const child = spawn(process.execPath, [CLI, "run", "--repo", repo], { env: settings, stdio: "ignore", ...options });
+    started.push(() => (child.exitCode === null && child.signalCode === null ? [child.pid] : []));
+    const ended = new Promise((resolve) => child.once("exit", (code, signal) => resolve(code ?? signal)));
+    return { child, ended };
+  };
+  return {
+    shared,
+    settings,
+    repo,
+    tries,
+    planFile,
+    pids,
+    run,
+    lock: join(state, "lock"),
+    saved: () => JSON.parse(read(join(state, "state.json"))),
+    save: (data) => {
+      mkdirSync(state, { recursive: true });
+      writeFileSync(join(state, "state.json"), JSON.stringify(data));
+    },
+    decisions: () => (existsSync(join(state, "decisions")) ? readdirSync(join(state, "decisions")).map((file) => JSON.parse(read(join(state, "decisions", file)))) : []),
+    log: () => linesOf(join(state, "orchestrator.log")),
+    calls: () => linesOf(`${planFile}.calls`).map((line) => JSON.parse(line)),
+    async hanging(count = 1) {
+      const going = run();
+      await until(() => pids().length >= count * 2, "the stand-in agent and its child are up");
+      return going;
+    },
+  };
+}
+
+async function stopped(app, signal = "SIGTERM", count = 1) {
+  const { child, ended } = await app.hanging(count);
+  child.kill(signal);
+  assert.equal(await ended, 0);
+}
+
+function assertHome(app) {
+  assert.equal(git(app.repo, "branch", "--show-current"), "main");
+  assert.equal(git(app.repo, "status", "--porcelain"), "");
+  assert.equal(git(app.repo, "stash", "list"), "");
+  assert.equal(git(app.repo, "worktree", "list").split("\n").length, 1);
+}
+
+const DOCS = { "scripts/docs-standard.json": "{}\n", "scripts/check-docs.mjs": "\n" };
+const COMMANDS = [
+  ["builder", "SIGINT", [STUCK], {}],
+  ["reviewer", "SIGTERM", [GOOD, STUCK], {}],
+  ["documentation writer", "SIGINT", [GOOD, STUCK], { files: DOCS }],
+  ["gates", "SIGTERM", [GOOD], { env: { ACHENTIC_GATES: HANG } }],
+  ["project check", "SIGINT", [GOOD], { env: { ACHENTIC_CHECK: HANG } }],
+];
+
+for (const [name, signal, plan, extra] of COMMANDS) {
+  test(`stop 1: ${signal} ends the ${name} and the detached child it started, though both ignore SIGTERM`, async () => {
+    const app = project(plan, extra);
+    const { child, ended } = await app.hanging();
+    assert.equal(app.pids().filter(alive).length, 2);
+    child.kill(signal);
+    const code = await ended;
+    await until(() => app.pids().filter(alive).length === 0, "nothing the run started is alive", 20_000);
+    assert.equal(code, 0);
+  });
+}
+
+test("stop 1: a run started by a service, whose PATH lacks /usr/sbin, ends its agents all the same", async () => {
+  const app = project([STUCK], { env: { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` } });
+  await stopped(app);
+  await until(() => app.pids().filter(alive).length === 0, "nothing the run started is alive", 20_000);
+});
+
+test("stop 2: the ticket is saved as resume with its branch, its unfinished file is a commit there and nothing is stashed", async () => {
+  const app = project([HALF]);
+  await stopped(app);
+  const { status, branch, reason, kept, attempts } = app.saved().tickets[ID];
+  assert.deepEqual({ status, branch, reason, attempts }, { status: "resume", branch: BRANCH, reason: "The run was stopped", attempts: 0 });
+  assert.equal(kept, git(app.repo, "rev-parse", BRANCH));
+  assert.equal(git(app.repo, "show", `${BRANCH}:half.txt`), "half done");
+  assert.deepEqual(app.saved().working, {});
+  assertHome(app);
+});
+
+test("stop 2: two tickets built side by side are both saved, each with its own unfinished file", async () => {
+  const other = { write: { "other.txt": "also half\n" }, hang: true };
+  const app = project({ [BRANCH]: [HALF], "agent/T-2": [other] }, { env: SIDE_BY_SIDE });
+  await stopped(app, "SIGINT", 2);
+  const { tickets } = app.saved();
+  assert.deepEqual([tickets[ID].status, tickets["T-2"].status], ["resume", "resume"]);
+  assert.equal(git(app.repo, "show", `${BRANCH}:half.txt`), "half done");
+  assert.equal(git(app.repo, "show", "agent/T-2:other.txt"), "also half");
+  assert.deepEqual(app.pids().filter(alive), []);
+  assertHome(app);
+});
+
+test("stop 3: the next run continues on the branch with the kept work, and the try that was cut off is not counted", async () => {
+  const bad = { write: { bad: "x" }, commit: true };
+  const app = project([bad, HALF, { remove: ["bad"], commit: true }, PASS], { env: { ACHENTIC_MAX_ATTEMPTS: "2" } });
+  await stopped(app);
+  const { attempts, session, finding } = app.saved().tickets[ID];
+  assert.deepEqual({ attempts, session }, { attempts: 1, session: "session-1" });
+  assert.match(finding, /^Gates /);
+  assert.equal(await app.run().ended, 0);
+  assert.doesNotMatch(app.log().join("\n"), /Branch already exists/);
+  assert.equal(app.saved().tickets[ID].status, "review");
+  assert.equal(app.saved().tickets[ID].attempts, 2);
+  assert.equal(git(app.repo, "show", `${BRANCH}:half.txt`), "half done");
+  assertHome(app);
+});
+
+for (const [mode, env] of [["alone", {}], ["side by side", SIDE_BY_SIDE]]) {
+  test(`stop 4: a ticket in its first try, which has no record yet, continues at the next run (${mode})`, async () => {
+    const app = project([HALF, GOOD, PASS], { env });
+    const { child, ended } = await app.hanging();
+    assert.equal(app.saved().tickets[ID], undefined);
+    child.kill("SIGTERM");
+    await ended;
+    assert.equal(await app.run().ended, 0);
+    assert.doesNotMatch(app.log().join("\n"), /Branch already exists/);
+    assert.equal(app.saved().tickets[ID].status, "review");
+    assert.equal(app.saved().tickets[ID].attempts, 1);
+    assert.equal(git(app.repo, "show", `${BRANCH}:half.txt`), "half done");
+    assertHome(app);
+  });
+}
+
+function assertNoFailure(app) {
+  assert.doesNotMatch(app.log().join("\n"), /blocked|failed|sent back/i);
+  assert.equal(app.log().filter((line) => line.includes(`${ID}: stopped, its work is on branch ${BRANCH} at `) && line.includes("continues at the next run")).length, 1);
+  assert.equal(app.saved().tickets[ID].finding, undefined);
+}
+
+test("stop 5: a stopped builder is not taken for a failure, and one log line says where its work is", async () => {
+  const app = project([HALF]);
+  await stopped(app);
+  assertNoFailure(app);
+});
+
+test("stop 5: after a stop during the review only the reviewer runs again", async () => {
+  const app = project([GOOD, STUCK, PASS]);
+  await stopped(app, "SIGINT");
+  assertNoFailure(app);
+  assert.equal(app.saved().tickets[ID].verifying, git(app.repo, "rev-parse", BRANCH));
+  assert.equal(await app.run().ended, 0);
+  assert.equal(app.calls().length, 3);
+  assert.match(app.calls()[2].args.join(" "), /You are the independent verifier/);
+  assert.equal(app.saved().tickets[ID].status, "review");
+});
+
+test("stop 5: Ctrl-C while git is working does not break that git command and block the ticket", async () => {
+  const app = project([GOOD, PASS], { env: SIDE_BY_SIDE });
+  const hook = join(app.repo, ".git/hooks/pre-commit");
+  mkdirSync(dirname(hook), { recursive: true });
+  writeFileSync(hook, `#!/bin/sh\n[ -d docs/work/${ID}/4-test ] || exit 0\n: > "$FAKE_PLAN.inside"\nwhile [ ! -e "$FAKE_PLAN.go" ]; do sleep 0.1; done\n`);
+  chmodSync(hook, 0o755);
+  const { child, ended } = app.run({ detached: true });
+  await until(() => existsSync(`${app.planFile}.inside`), "the orchestrator's own commit is under way");
+  process.kill(-child.pid, "SIGINT");
+  writeFileSync(`${app.planFile}.go`, "");
+  assert.equal(await ended, 0);
+  assert.doesNotMatch(app.log().join("\n"), /blocked|failed/i);
+  assert.equal(app.saved().tickets[ID].status, "review");
+  assertHome(app);
+});
+
+test("stop 6: a ticket whose pull request waits for GitHub is left as it is, and the next run asks GitHub again", async () => {
+  const app = project([STUCK, GOOD, PASS], { env: { ACHENTIC_GH_BIN: join(tempDir("stop-gh-"), "gh") } });
+  const asked = join(app.shared, "gh-calls");
+  const gh = app.settings.ACHENTIC_GH_BIN;
+  const answer = JSON.stringify({ number: 7, state: "OPEN", mergeable: "MERGEABLE", statusCheckRollup: [{ name: "gates", conclusion: "" }] });
+  writeFileSync(gh, `#!/bin/sh\necho "$*" >> '${asked}'\necho '${answer}'\n`);
+  chmodSync(gh, 0o755);
+  git(app.repo, "branch", "agent/T-2");
+  const waiting = { status: "merging", branch: "agent/T-2", verdict: "PASS", pr: { number: 7, url: "u" }, updatedAt: new Date().toISOString() };
+  app.save({ tickets: { "T-2": waiting }, days: {} });
+  await stopped(app);
+  assert.deepEqual(app.saved().tickets["T-2"], waiting);
+  assert.ok(!app.log().some((line) => line.includes("T-2")));
+  const before = linesOf(asked).length;
+  assert.equal(await app.run().ended, 0);
+  assert.ok(linesOf(asked).length > before);
+  assert.deepEqual(app.saved().tickets["T-2"], waiting);
+  assert.equal(app.saved().tickets[ID].status, "review");
+});
+
+test("stop 7: a stop gives up the lock and leaves no scratch folder", async () => {
+  const app = project([STUCK]);
+  const { child, ended } = await app.hanging();
+  assert.ok(existsSync(app.lock));
+  assert.equal(readdirSync(app.tries).length, 1);
+  child.kill("SIGTERM");
+  assert.equal(await ended, 0);
+  assert.ok(!existsSync(app.lock));
+  assert.deepEqual(readdirSync(app.tries), []);
+});
+
+test("stop 7: a second signal ends the run at once, and the next run still continues the ticket", async () => {
+  const app = project([HALF, GOOD, PASS]);
+  const { child, ended } = await app.hanging();
+  child.kill("SIGINT");
+  child.kill("SIGTERM");
+  assert.equal(await ended, 1);
+  assert.ok(!existsSync(app.lock));
+  await until(() => app.pids().filter(alive).length === 0, "the agents are gone");
+  assert.equal(app.saved().tickets[ID], undefined);
+  assert.equal(await app.run().ended, 0);
+  assert.equal(app.saved().tickets[ID].status, "review");
+  assert.equal(git(app.repo, "show", `${BRANCH}:half.txt`), "half done");
+  assertHome(app);
+});
+
+async function killed(app) {
+  const { child, ended } = await app.hanging();
+  child.kill("SIGKILL");
+  assert.equal(await ended, "SIGKILL");
+  assert.equal(app.pids().filter(alive).length, 2);
+}
+
+for (const [mode, env] of [["alone", {}], ["side by side", SIDE_BY_SIDE]]) {
+  test(`stop 8: the run after a killed one ends its agents before it builds and continues its ticket, and touches no other project (${mode})`, async () => {
+    const app = project([HALF, GOOD, PASS], { env });
+    const live = project([HALF], { env, name: "live-app", shared: app.shared });
+    const dead = project([HALF], { env, name: "dead-app", shared: app.shared });
+    const going = await live.hanging();
+    await killed(dead);
+    await killed(app);
+    const left = app.pids();
+    assert.equal(await app.run().ended, 0);
+    assert.deepEqual(left.filter(alive), [], "agents of the dead run are still alive");
+    const log = app.log();
+    const lastEnded = log.findLastIndex((line) => line.includes("ended pid"));
+    const continued = log.findIndex((line) => line.includes(": continued"));
+    assert.ok(lastEnded !== -1 && lastEnded < continued, log.join("\n"));
+    assert.doesNotMatch(log.join("\n"), /Branch already exists/);
+    assert.equal(app.saved().tickets[ID].status, "review");
+    assert.equal(git(app.repo, "show", `${BRANCH}:half.txt`), "half done");
+    assertHome(app);
+    assert.equal(live.pids().filter(alive).length, 2);
+    assert.equal(dead.pids().filter(alive).length, 2);
+    going.child.kill("SIGTERM");
+    assert.equal(await going.ended, 0);
+  });
+}
+
+test("a stop while a merge is being checked undoes the merge, and the next run does it again", async () => {
+  const gates = `test ! -e bad || exit 1\nif [ "$(git branch --show-current)" = main ] && [ ! -e "$FAKE_PLAN.pids" ]; then exec ${HANG}; fi\n`;
+  const app = project([GOOD, PASS], { env: { ACHENTIC_AUTO_MERGE: "1" }, files: { "scripts/gates.sh": gates } });
+  const before = git(app.repo, "rev-parse", "main");
+  await stopped(app);
+  assert.equal(git(app.repo, "rev-parse", "main"), before);
+  assert.equal(app.saved().unchecked, undefined);
+  assert.deepEqual(app.decisions().map(({ id, action, by }) => ({ id, action, by })), [{ id: ID, action: "merge", by: "the orchestrator (verdict PASS, auto-merge on)" }]);
+  assertHome(app);
+  assert.equal(await app.run().ended, 0);
+  assert.equal(app.saved().tickets[ID].status, "merged");
+  assert.equal(git(app.repo, "show", "main:feature.txt"), "x");
+  assert.deepEqual(app.decisions(), []);
+});

@@ -18,11 +18,21 @@ function folder(dir) {
   return join(dir, "decisions");
 }
 
+const fileOf = (dir, id) => join(folder(dir), `${id}.json`);
+
+function fileDecision(dir, decision) {
+  mkdirSync(folder(dir), { recursive: true });
+  writeFileSync(fileOf(dir, decision.id), `${JSON.stringify(decision, null, 2)}\n`);
+}
+
+export function fileAgain(dir, decision) {
+  if (!existsSync(fileOf(dir, decision.id))) fileDecision(dir, decision);
+}
+
 export function request(dir, id, action, note = "") {
   if (!ACTIONS.includes(action)) throw new Error(`unknown action ${action}`);
-  mkdirSync(folder(dir), { recursive: true });
   const decision = { id, action, note: String(note).slice(0, NOTE_LIMIT).trim(), at: new Date().toISOString() };
-  writeFileSync(join(folder(dir), `${id}.json`), `${JSON.stringify(decision, null, 2)}\n`);
+  fileDecision(dir, decision);
   return decision;
 }
 
@@ -73,12 +83,20 @@ function checksAfterMerge(config, before) {
   ].filter(Boolean);
 }
 
-async function checkBase(config, before) {
+async function firstFailure(config, before) {
   for (const [label, line] of checksAfterMerge(config, before)) {
     const outcome = await runLine(config, line);
     if (outcome.code !== 0 || outcome.timedOut) return `${label} (${line}) failed:\n${tail(outcome.stdout + outcome.stderr, 40)}`;
   }
   return undefined;
+}
+
+async function checkBase(config, state, before) {
+  state.setUnchecked({ before, head: git(config.repo, "rev-parse", "HEAD") });
+  const failed = await firstFailure(config, before);
+  if (failed) git(config.repo, "reset", "-q", "--hard", before);
+  state.setUnchecked(undefined);
+  return failed;
 }
 
 export function prepare(config, id, entry, decision = {}) {
@@ -125,11 +143,8 @@ async function merge(config, state, id, decision = {}) {
     quiet(repo, "merge", "--abort");
     return stop(state, id, entry, `Merging ${entry.branch} into ${config.base} had conflicts, so nothing was merged. Send it back so the builder starts again from ${config.base}, or merge it by hand.`);
   }
-  const failed = await checkBase(config, before);
-  if (failed) {
-    git(repo, "reset", "--hard", before);
-    return stop(state, id, entry, `Merged into ${config.base}, then undone because a check failed there. ${failed}`);
-  }
+  const failed = await checkBase(config, state, before);
+  if (failed) return stop(state, id, entry, `Merged into ${config.base}, then undone because a check failed there. ${failed}`);
   state.setTicket(id, { ...entry, status: "merged", mergedBy: who, ...kept(ticketTextAt(repo, entry.branch, id)) });
   return { ok: true, text: `merged into ${config.base}, gates green` };
 }
@@ -181,9 +196,16 @@ export async function applyDecisions(config, state) {
   }
   for (const decision of list) {
     if (updating.has(decision.id)) continue;
-    rmSync(join(folder(state.dir), `${decision.id}.json`), { force: true });
+    const building = state.working[decision.id] !== undefined;
+    if (!building) state.note(decision.id, { decision });
+    rmSync(fileOf(state.dir, decision.id), { force: true });
     const known = state.tickets[decision.id] !== undefined || existsSync(join(config.repo, "tickets/ready", `${decision.id}.md`));
-    const result = known ? await APPLY[decision.action](config, state, decision.id, decision) : { ok: false, text: "no such ticket" };
+    let result = { ok: false, text: "no such ticket" };
+    try {
+      if (known) result = await APPLY[decision.action](config, state, decision.id, decision);
+    } finally {
+      if (!building) state.end(decision.id);
+    }
     await notify(config, state, `${decision.id}: ${decision.action} ${result.ok ? "done" : "refused"}`, result.text);
   }
   return list.length;
@@ -232,12 +254,11 @@ async function openBringOver(config, state) {
   state.setBringOver({ number, url });
 }
 
-async function mergeBringOver(config) {
+async function mergeBringOver(config, state) {
   const { repo } = config;
   const before = git(repo, "rev-parse", "HEAD");
   mergeKeepingLog(repo, ["-q", "--no-ff", "-m", BRING_TITLE, BRING_OVER]);
-  const failed = await checkBase(config, before);
-  if (failed) git(repo, "reset", "-q", "--hard", before);
+  const failed = await checkBase(config, state, before);
   dropBranch(repo);
   if (failed) throw new Error(failed);
 }
@@ -249,7 +270,7 @@ export async function bringOverFirst(config, state) {
   try {
     const done = writeBringOver(config, state, ids);
     if (config.merge === "pr") await openBringOver(config, state);
-    else await mergeBringOver(config);
+    else await mergeBringOver(config, state);
     for (const { id, pr, ...keep } of done) state.setTicket(id, { status: "merged", ...keep, ...state.tickets[id], ...(state.tickets[id]?.pr || !pr ? {} : { pr: { number: pr } }) });
     state.log(`decision log: ${ids.length} merged ticket(s) brought over${config.merge === "pr" ? `, pull request #${state.getBringOver().number}` : ""}`);
   } catch (error) {

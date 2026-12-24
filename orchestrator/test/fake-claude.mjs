@@ -59,6 +59,7 @@ for (const [path, content] of Object.entries(step.write ?? {})) {
   writeFileSync(path, content);
 }
 for (const path of step.remove ?? []) rmSync(path);
+if (step.hang) await import("./hang.mjs");
 if (step.nest) execFileSync("git", ["init", "-q", step.nest]);
 if (step.snapshot) {
   const held = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null);
