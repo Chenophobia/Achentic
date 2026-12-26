@@ -1233,3 +1233,8 @@ one go ran out of the runner's time after 45 passing; `needs-you-open`, `merged`
 
 Not proved: a double failure of a real app in Docker; the progress output of real `docker` or `git` against the filter for
 reasons (the test uses made-up lines); a real `pgrep` that fails; the reason on a real Discord card; `disk`, a flow not run.
+
+Later the same day the gates failed on timing tests that this change does not reach. `ship.test.mjs` "two tickets already
+merging" also failed on the base commit (2 of 6 idle, 6 of 6 with 20 busy processes) and `check-request.test.mjs` "outlasts
+the time limit" failed there 1 of 6 with 40. Both race fixed delays of 150 to 600 ms. They were not edited. Open: a ticket
+that makes them wait for the event they mean.

@@ -22,7 +22,12 @@
 - The demo home gained a live command and a failed 1.3.0 so the `overview` flow can show the three states.
 
 ## Gate failures
-- None. The one full `drive all` request timed out in the runner after 45 passing flows; four of the rest were run singly and passed.
+- The orchestrator's gates failed two tests in `ship` and `check-request`. Not caused by this change, and not fixed here: a test is not edited to pass a gate.
+- `ship.test.mjs:150` fails on the base commit 0cc67af too (2 of 6 idle, 6 of 6 under load); `check-request.test.mjs:93` failed there 1 of 6 under heavy load.
+- Cause of `ship`: its 150 ms timer must fire after the run first looks at the pull request. Under load the look came at +202 ms, saw the failed check, and rebuilt that ticket first. Fix for its own ticket: fail the check once the third build has started.
+- Cause of `check-request`: a 300 ms limit must end before a 600 ms builder does; the log says the builder finished first.
+- Two reruns here still exited 1 (693 of 695), on a busy machine: `ship` both times, then `check-request` once and `parallel.test.mjs:283` once (passes alone).
+- One full `drive all` request timed out in the runner after 45 passing flows; four of the rest passed singly.
 
 ## Not verified
 - `disk` flow (request limit). No "before" picture: the ordinary card reads as it did.
