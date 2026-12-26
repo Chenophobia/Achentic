@@ -2,6 +2,7 @@ import { LOG, VERDICT_FILE, parseLog } from "../../sensors/lib/log.mjs";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { developmentSettings } from "./development.mjs";
 import { TICKETS_END, TICKETS_START, defaultBranchOf, gh, ghFileAt } from "./gh.mjs";
 import { quietGit, readJson, readText, repoTitle, run } from "./proc.mjs";
 import { firstSentence, lineValue, oneSentence, ticketNumber, titleOf } from "../../sensors/lib/tickets.mjs";
@@ -163,7 +164,7 @@ function mergedEmbed(m) {
     inlineField("Ticket", m.tickets.map((ticket) => ticket.id).join(", ")),
     ...(m.prNumber ? [inlineField("Pull request", `#${m.prNumber}`)] : []),
     wideField(sentence),
-    wideField(WAITS),
+    wideField(m.development ? `${WAITS} You can try it on the [development copy](${m.development}).` : WAITS),
     ...(m.url ? [wideField(`[See the change](${m.url})`)] : []),
   ];
   return { color: GREEN, title: clip(title, TITLE_LIMIT), fields, timestamp: m.mergedAt };
@@ -340,7 +341,7 @@ async function checkClones(apps, seen, now, baseline, send) {
     if (fresh.length === 0) continue;
     for (const change of changesBetween(app.repo, undefined, baseOf(app)).filter((one) => fresh.includes(one.id))) {
       const ticket = { id: change.id, shortName: clip(change.name, TITLE_LIMIT), sentence: clip(change.sentence, SENTENCE_LIMIT) };
-      if (await send(mergedEmbed({ project: repoTitle(app.repo, app.name), mergedAt: now().toISOString(), tickets: [ticket] }))) known.push(change.id);
+      if (await send(mergedEmbed({ project: repoTitle(app.repo, app.name), development: developmentSettings(app.dir)?.url, mergedAt: now().toISOString(), tickets: [ticket] }))) known.push(change.id);
     }
   }
 }
@@ -348,7 +349,7 @@ async function checkClones(apps, seen, now, baseline, send) {
 async function checkMerged(apps, seen, baseline, config, send, log) {
   const byKey = new Map();
   const entries = [
-    ...apps.filter(onGitHub).map((app) => ({ repo: app.repo, project: repoTitle(app.repo, app.name) })),
+    ...apps.filter(onGitHub).map((app) => ({ repo: app.repo, project: repoTitle(app.repo, app.name), development: developmentSettings(app.dir)?.url })),
     ...config.extraRepos.map((repo) => ({ repo, project: repoTitle(repo, basename(repo)) })),
   ];
   for (const entry of entries) {
@@ -390,6 +391,7 @@ async function checkMerged(apps, seen, baseline, config, send, log) {
       }
       const embed = mergedEmbed({
         project: entry.project,
+        development: entry.development,
         prNumber: pull.number,
         url: pull.url,
         mergedAt: pull.mergedAt,

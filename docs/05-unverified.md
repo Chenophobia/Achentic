@@ -1222,3 +1222,78 @@ The notes of one stand-in release with all three groups:
 Not proved: a release against real GitHub (`gh release create` and `edit` with these flags, the tag starting an app's image
 workflow); a real app in Docker put live and put back; a real launchd restart of mission control and the watcher by the script;
 a release command that is killed while it waits (its version then stays unfinished: no card, and its changes are listed again).
+
+## Development copies (ACH-59), 2026-12-26
+
+What was run:
+
+- `sh scripts/gates.sh`: ok, 701 tests. Done-check steps and their tests: 1, 2, 5 (data kept), 7 (one checkout) "a project with
+  development.json gets a copy"; 2 "a merge made on the remote is followed"; 3 "a new state that does not start" and "never
+  answers"; 4 "several merges close together"; 5 "a data folder that is, holds or lies inside" and "does not start a copy on
+  production data"; 6 "comes back after a crash" and "what a run ends behind its agents"; 7 "with less room" (two) and "the log
+  stays under its limit"; 8 the two release tests; 9 and 11 `mission-control/test/development.test.mjs`; 10 "the Merged card
+  links"; 12 `install-services.test.mjs`.
+- Behaviour switched off on purpose, one at a time, each made its tests fail: the wait for an answer (3), the refusal of
+  production data (5), noticing a crash and ending processes at a stop (6), the refusal of changing requests (11), the release
+  reading the copy (8).
+- `node tools/verify/drive.mjs development` and `view-only` on request: passed at 1440, 1100 and 390.
+- One full run of the gates had one failure in "two tickets already merging", a test with fixed delays; it passed alone and in
+  the next full run.
+- One stand-in project on ports 7163 to 7165, merge APP-2 comes up, merge APP-3 does not:
+
+```
+08:43:48.962Z [merged APP-2]
+08:43:49.538Z starting bf145ab on port 7165
+08:43:49.781Z bf145ab (APP-2) answers; the copy now runs it
+08:43:49.903Z [merged APP-3]
+08:43:49.962Z ended pid 78375 (node)
+08:43:50.540Z starting 992ee01 on port 7164
+cannot start: missing setting
+08:43:50.862Z alert: app-development: app: the development copy did not take APP-3, and the one before it keeps running
+address still answers: ok
+```
+
+Not proved: the service under launchd, including a restart of the machine and whether a stop ends every copy within launchd's
+time limit; a real app behind the private network's web server, and websockets through the forwarder; an app in Docker as a
+copy (stopping ends the processes of the command, not a container it started); Achentic's own view-only copy on the real
+tickets; a fetch from real GitHub; a Discord post to a real webhook; `sh setup/status.sh` with a real copy; a full disk.
+
+## ACH-59 sent back: the gates failed on a timing test, 2026-12-26
+
+The gates failed at `ship.test.mjs:166`, `'merging'` where `'resume'` was expected. The test changes the fake GitHub 150 and
+300 ms after it calls a run and takes the run's first look to be over by then. When the look is later, it already sees the
+failed check, the same run resumes and ships `001-thing` again, and the ticket ends `merging`. A temporary trace showed this.
+
+What was run, with the one-minute load average of a 10-core machine that other tickets were using:
+
+| Code | Load | Result of the full gates |
+|---|---|---|
+| this branch | 7 to 54 | 1 to 3 timing tests failed in each of the runs |
+| base `fe46a51` | 31 to 11 | the same merging test and two other timing tests failed |
+| base `fe46a51` | 6 to 7 | one other timing test failed |
+| base `fe46a51` | 6 to 3 | ok, 683 tests |
+| this branch | 3 | ok, 701 tests |
+
+- On the base, the merging test alone passes, and fails the same way when only the run's first look is made 400 ms later.
+- No file that test runs is changed by this ticket, and the new keeper tests had ended 30 s before it started.
+- A repair of the test (change the fake GitHub once the third build has started, not on a timer) passed three times, and with
+  the later first look. It is not applied, because a ticket's build does not edit a test to get the gates green. It is in
+  `docs/work/ACH-59/3-build/ship-test.patch`.
+
+Not proved: that the gates pass under load. The same is true of the base. The other timing tests that failed, "a requested
+check that outlasts the time limit" and "merges into the base while its slower sibling is still building", were not traced.
+
+## ACH-59 sent back again: the whole browser check outlasted its ten minutes, 2026-12-26
+
+No flow failed. The check was cut off during `development-1100`. From the start and end times in the flow logs, the flows that
+existed before this ticket took about 592 s of the 600 s, and this ticket's `development` and `view-only` added about 29 s.
+The first try's own `all` request had ended in "Timed out." for the same reason, and was wrongly put down to the request.
+
+- `tools/verify/drive.mjs` now has two runs under way at a time. No flow and no assertion changed.
+- "two runs are under way at once" in `verify-cleanup.test.mjs` failed before the change (one browser after 15 s) and passes
+  with it, and shows that a signal still ends both browsers.
+- `drive.mjs all` on request, on the change: 60 of 60 passed; 315 s from first to last flow, 629 s of flow time added up.
+- `sh scripts/gates.sh` after it: ok, 702 tests, at a load of 3 to 4.
+
+Not proved: the check on a heavily loaded machine. It was run once, at a load of 2 to 4; flows that wait for fixed times might
+fail with less processor to share between two browsers.

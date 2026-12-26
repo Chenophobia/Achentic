@@ -508,3 +508,82 @@ test("status and mission control show the live version and what waits, or what i
   assert.deepEqual(card(), { version: "1.0.0", waiting: [{ id: "AP-2", name: "AP-2 name" }] });
   assert.match((await w.command(["status"])).stdout, /version: 1\.0\.0\nwaiting for the next release: AP-2 name \(AP-2\)\n/);
 });
+
+function developmentCopy(w, commit, { up = true } = {}) {
+  writeFileSync(join(w.dir, "development.json"), JSON.stringify({ command: "true", port: 1, data: join(w.base, "data"), url: "https://dev.example" }));
+  writeFileSync(join(w.dir, "development-state.json"), JSON.stringify({ keeper: process.pid, up, commit }));
+}
+
+test("with a development copy a release takes the commit it runs, and newer tickets are named and wait", async () => {
+  const w = world();
+  const first = w.squash("AP-1", "Change: new");
+  const second = w.squash("AP-2", "Change: new");
+  w.squash("AP-3", "Change: new");
+  developmentCopy(w, second);
+
+  const out = await w.ok();
+
+  assert.equal(w.tagged("v1.0.0"), second);
+  assert.equal(w.now(), second);
+  assert.match(out, /not running on the development copy yet, so not in this version: AP-3/);
+  assert.doesNotMatch(out, /You get AP-3/);
+
+  for (const behind of [second, first]) {
+    developmentCopy(w, behind);
+    assert.match(await w.ok(), /the development copy has nothing newer than 1\.0\.0; no version was made/);
+  }
+  assert.deepEqual(w.tags(), ["v1.0.0"]);
+
+  developmentCopy(w, w.head());
+  assert.match(await w.ok(), /You get AP-3/);
+  assert.equal(w.tagged("v1.1.0"), w.head());
+});
+
+test("a development copy that is down releases nothing, and --only takes no ticket the copy does not run", async () => {
+  const w = world();
+  const first = w.squash("AP-1", "Change: new");
+  developmentCopy(w, first, { up: false });
+
+  const down = await w.release();
+  assert.equal(down.code, 1);
+  assert.match(down.stderr, /the development copy is not up.*nothing was released/);
+  assert.deepEqual(w.tags(), []);
+
+  developmentCopy(w, first);
+  await w.ok();
+  w.squash("AP-2", "Change: fixed");
+  const unseen = await w.release("--only", "AP-2");
+  assert.equal(unseen.code, 1);
+  assert.match(unseen.stderr, /AP-2 is not running on the development copy yet; nothing was released/);
+  assert.deepEqual(w.tags(), ["v1.0.0"]);
+});
+
+test("the Merged card links to the development copy and says the change can be tried there", async () => {
+  const bodies = [];
+  const discord = createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      bodies.push(body);
+      res.end("ok");
+    });
+  });
+  await new Promise((resolve) => discord.listen(0, "127.0.0.1", resolve));
+  const w = world({ github: false });
+  const seenFile = join(w.base, "seen.json");
+  writeFileSync(seenFile, JSON.stringify({ initialized: true }));
+  const pass = () => runOnce({ home: w.home, seenFile, extraRepos: [], blockGraceMs: 1000, discordUrl: `http://127.0.0.1:${discord.address().port}/`, log: () => {} });
+  await pass();
+
+  developmentCopy(w, w.head());
+  w.merged("AP-1");
+  await pass();
+  rmSync(join(w.dir, "development.json"));
+  w.merged("AP-2");
+  await pass();
+  discord.close();
+
+  assert.equal(bodies.length, 2);
+  assert.match(bodies[0], /You can try it on the \[development copy\]\(https:\/\/dev\.example\)\./);
+  assert.doesNotMatch(bodies[1], /development copy/);
+});

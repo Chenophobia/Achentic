@@ -1033,6 +1033,71 @@ async function preview({ cdp, setupPreview, mergeTicket, listTargets, closeTarge
   await screenshot("merged-preview-pressed");
 }
 
+async function developmentCopy({ mutateHome, headCommit }, state) {
+  await mutateHome((settings) => Object.assign(settings, { command: "true", port: 1, data: "/nowhere", url: "https://development.example" }), "learn-japanese", "development.json");
+  await mutateHome((record) => Object.assign(record, { keeper: process.pid, up: true, commit: headCommit(), ticket: "LJA-1", note: undefined }, state), "learn-japanese", "development-state.json");
+}
+
+async function development(ctx) {
+  const { cdp, width, appUrl, mutateHome, screenshot } = ctx;
+  await mutateHome((state) => Object.assign(state.tickets["LJA-1"], { preview: "/#/drill" }));
+  await developmentCopy(ctx, {});
+  await waitLoaded(cdp);
+  await cdp.evalExpr("location.hash = '#/overview'");
+
+  const card = () => cdp.evalExpr(`(() => {
+    const section = document.querySelector('#ovcards .ovdev');
+    if (!section) return null;
+    const link = section.querySelector('a[data-development]');
+    section.scrollIntoView({ block: 'center' });
+    const box = link.getBoundingClientRect();
+    return { text: section.innerText, href: link.href, height: box.height, cut: section.scrollWidth > section.clientWidth || box.left < 0 || box.right > innerWidth, cards: document.querySelectorAll('#ovcards .ovdev').length };
+  })()`);
+  const showing = (words, label) => waitFor(async () => {
+    const found = await card();
+    return found?.text.replace(/\s+/g, " ").includes(words) ? found : false;
+  }, { timeoutMs: 15000, label });
+
+  const up = await showing("Up at LJA-1", "the project card showing its development copy up");
+  expect("project cards with a development copy", 1, up.cards);
+  expect("the card's link", "https://development.example/", up.href);
+  expect("the copy's section cut off", false, up.cut);
+  if (width <= 600) expectThat("the link to be 44px tall on a phone", up.height >= 44, `${up.height}px`);
+  await screenshot("card-up");
+
+  await developmentCopy(ctx, { up: false, note: "LJA-4 did not come up, and it is down: it ended before it answered (exit 1)" });
+  const down = await showing("Down at LJA-1", "the card showing the development copy down");
+  expectThat("the card to say why it is down", down.text.includes("LJA-4 did not come up"), down.text);
+  expect("the down section cut off", false, down.cut);
+  await screenshot("card-down");
+
+  await developmentCopy(ctx, {});
+  await cdp.evalExpr("location.hash = '#learn-japanese/LJA-1'");
+  const preview = await waitFor(() => cdp.evalExpr("document.querySelector('#dacts a[data-development]')?.href"), { timeoutMs: 15000, label: "the finished ticket's Preview pointing at the development copy" });
+  expect("the finished ticket's Preview address", "https://development.example/#/drill", preview);
+  expect("a second Preview that would start a preview", 0, await cdp.evalExpr("document.querySelectorAll('#dacts a[data-preview]').length"));
+  expectThat("no notice beside it that no preview is set up", !(await cdp.evalExpr("document.getElementById('dprev').textContent")).includes("No live preview"), "the notice");
+  await screenshot("finished-ticket");
+}
+
+async function viewOnly({ cdp, appUrl, setupPreview, screenshot }) {
+  await setupPreview();
+  await waitLoaded(cdp);
+  const actions = `document.querySelectorAll('[data-act="retry"], [data-preview], #dagainnote').length`;
+  await waitFor(() => cdp.evalExpr("document.querySelectorAll('#nyl .ny').length > 1"), { timeoutMs: 8000, label: "the tickets that wait for the owner" });
+  expect("action buttons on the wall and in Needs you", 0, await cdp.evalExpr(actions));
+  for (const id of ["LJA-5", "LJA-2", "LJA-1"]) {
+    await cdp.evalExpr(`location.hash = '#learn-japanese/${id}'`);
+    await waitFor(() => cdp.evalExpr(`Boolean(document.querySelector('#dhead')?.textContent.includes('${id}') && document.querySelector('#dstats').children.length > 0)`), { timeoutMs: 8000, label: `${id} opening` });
+    expect(`action buttons with ${id} open`, 0, await cdp.evalExpr(actions));
+    await screenshot(id);
+  }
+  const refused = await fetch(`${appUrl}/api/apps/learn-japanese/tickets/LJA-5/decision`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "retry" }) });
+  expect("the server's answer to a request that would change something", 403, refused.status);
+}
+
+viewOnly.viewOnly = true;
+
 async function openLja2({ cdp }, id = "LJA-2") {
   await waitLoaded(cdp);
   await cdp.evalExpr('document.querySelector(\'#tabsin .tab[data-app="learn-japanese"]\').click()');
@@ -2667,6 +2732,8 @@ export const FLOWS = {
   disk,
   merged,
   brand,
+  development,
+  "view-only": viewOnly,
 };
 
 export const WIDTHS = [1440, 1100, 390];

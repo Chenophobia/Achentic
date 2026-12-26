@@ -3,7 +3,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { addTo, changeOf, dependsOn, forecastIds, isJudged, joinReason, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { LOG, judgedRef, logAt, readLog, show, ticketTextAt } from "../../sensors/lib/log.mjs";
-import { releaseStatus, repoWebUrl } from "../../orchestrator/lib/versions.mjs";
+import { releaseStatus, repoWebUrl, ticketsBetween } from "../../orchestrator/lib/versions.mjs";
+import { developmentStatus } from "../../orchestrator/lib/development.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
 import { pending } from "../../orchestrator/lib/decisions.mjs";
 import { limitReset } from "../../orchestrator/lib/limits.mjs";
@@ -336,10 +337,16 @@ function merge(app, id, branch) {
   return { commit, at, subject, branch };
 }
 
+const at = (url, path) => (path ? `${url.replace(/\/$/, "")}${path}` : url);
+
 function withPath(preview, path) {
-  if (!path || !preview?.configured || !preview.url) return { ...preview, path };
-  const base = preview.url.endsWith("/") ? preview.url.slice(0, -1) : preview.url;
-  return { ...preview, path, url: `${base}${path}` };
+  if (!preview?.configured || !preview.url) return { ...preview, path };
+  return { ...preview, path, url: at(preview.url, path) };
+}
+
+function developmentUrlFor(app, id, path) {
+  const status = developmentStatus(app.dir);
+  return status?.up && ticketsBetween(app.repo, undefined, status.commit).includes(id) ? at(status.url, path) : undefined;
 }
 
 export function previewRef(app, id) {
@@ -366,12 +373,14 @@ export async function ticket(app, claudeHome, id) {
   const builders = runs.filter((run) => run.role === "builder");
   const full = json(join(app.dir, "state.json"), { tickets: {} }).tickets[id];
   const merged = summary.status === "merged" ? merge(app, id, summary.branch) : undefined;
+  const path = full?.preview ?? previewPath(text);
+  const developmentUrl = summary.status === "merged" || summary.status === "done" ? developmentUrlFor(app, id, path) : undefined;
   const preview =
     summary.status === "review" || summary.status === "blocked" || merged !== undefined
-      ? withPath(await previewFor(app, id, merged ? merged.commit : summary.branch), full?.preview ?? previewPath(text))
+      ? withPath(await previewFor(app, id, merged ? merged.commit : summary.branch), path)
       : undefined;
   const crew = crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building");
-  if (summary.log) return { ...summary, crew, preview, runs: runs.map(({ role, attempt, round, lens, model, wallMs, costUsd }) => ({ role, attempt, round, lens, model, wallMs, costUsd })) };
+  if (summary.log) return { ...summary, crew, preview, developmentUrl, runs: runs.map(({ role, attempt, round, lens, model, wallMs, costUsd }) => ({ role, attempt, round, lens, model, wallMs, costUsd })) };
   const verdictText = verdictPaths(id).map((path) => read(join(app.repo, path)) || fromBranch(app, id, path)).find(Boolean) ?? "";
   const base = summary.branch ? git(app.repo, "merge-base", "HEAD", summary.branch) : "";
   const gates = saved(app, id, "4-test/gates.txt") || read(join(app.dir, "logs", `${id}-gates.txt`));
@@ -387,6 +396,7 @@ export async function ticket(app, claudeHome, id) {
     prMerge: orchestratorConfig.merge === "pr",
     needsDecision: summary.status === "review" || summary.status === "blocked",
     preview,
+    developmentUrl,
     timeline: mentions(lines, id).map((line) => ({ at: line.at, text: line.text.replace(/^.*?: /, "") })),
     skills: skillsByPhase(usedSkills(runs)),
     phases: {
@@ -518,6 +528,7 @@ export function overview(home, claudeHome) {
       title: app.title,
       repo: app.repo,
       release: releaseStatus(app.repo, app.dir, json(join(app.dir, "orchestrator.json"), {}).base ?? "main"),
+      development: developmentStatus(app.dir),
       now: now(app, claudeHome, lines, list),
       run: runState(app, lines),
       tally,

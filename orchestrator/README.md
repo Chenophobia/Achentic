@@ -320,6 +320,39 @@ The orchestrator does not restrict how pstack works. pstack may hand parts of a 
 
 What that means for usage: a simple ticket has cost $3 to $4 API-equivalent, and the one ticket where pstack ran its arena cost $15 and took 28 minutes. The caps above are set to let that through and stop only a runaway. The daily ticket cap is the brake that protects the weekly limit.
 
+## Development copies
+
+A project can have one copy on the build machine that always shows the newest merged state, so changes can be tried before they are released. It gets one by a file, `<home>/<app>/development.json`; a project without the file has none.
+
+```json
+{
+  "command": "npm ci && DATABASE_FILE=$DEVELOPMENT_DATA/app.db npm start",
+  "port": 4600,
+  "url": "https://<machine>.<tailnet>.ts.net:8445",
+  "data": "/Users/<you>/development-data/my-app",
+  "production": ["/Users/<you>/my-app/data"]
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `command` | Builds and starts the app, run by `sh -c` in a checkout of its own. It gets `PORT`, `HOST=127.0.0.1`, `DEVELOPMENT_DATA` (the data folder) and a temporary folder of its own in `TMPDIR`, and must stay in the foreground, without changing its working folder. No other `ACHENTIC_*` setting is handed to it but `ACHENTIC_HOME` |
+| `port` | The port the copy is reached at on this machine. The two ports after it (`port+1`, `port+2`) are used by the app itself, so keep all three free |
+| `url` | The address you open, for example what `tailscale serve --bg --https=8445 http://127.0.0.1:4600` gives. `http://127.0.0.1:<port>` when left out |
+| `data` | The copy's own data folder, a full path. It is kept between updates and never emptied |
+| `production` | Folders of production data. The copy refuses to start when `data` is, holds or lies inside one |
+| `startWithinMinutes` | How long a new state has to build and answer. 10 when left out |
+
+`orchestrator/development.mjs` keeps the copies, run as a service (`sh setup/bin/install-services.sh`). Every 30 seconds it looks at each project's base branch, in the clone and on its remote, whether or not a run is active.
+
+- **A new tip** is checked out and started beside the running one. Only when it answers at `/` does the address move to it, and the old one is ended. Merges that arrived together are taken in one step.
+- **When it does not come up**, the old one keeps running at the same address and one alert names the project, the ticket and the reason. The same commit is not tried again while something is running; the next merge is, and clears the alert.
+- **It comes back** after a crash and after the machine restarts. Stopping the service ends every copy, and removing `development.json` removes the copy (not its data).
+- **It does not update** while less disk is free than `ACHENTIC_MIN_FREE_GB`, and says so.
+- It leaves one checkout in `<home>/<app>/development/`, its data, its state and `<home>/<app>/development.log`, cut at 1 MB.
+
+`sh setup/status.sh` lists each copy with its state, commit and the free space.
+
 ## Releases
 
 A merge makes no version. Changes collect on the base branch until the owner asks for a release, and a session runs one command:
@@ -334,7 +367,7 @@ A merge makes no version. Changes collect on the base branch until the owner ask
 | "what would a release hold" | `release --dry-run`, with any of the above but `--back` | nothing is changed here or on GitHub |
 
 - **The number** counts on from the highest version tag the project has; a project without one gets 1.0.0. When nothing was merged since the last version, the command says so and makes none.
-- **What is released** is the tip of the base branch: on GitHub the tip of `origin/<base>`. Tickets merged in the clone but not on GitHub yet are named and wait.
+- **What is released** is the tip of the base branch: on GitHub the tip of `origin/<base>`. Tickets merged in the clone but not on GitHub yet are named and wait. A project with a [development copy](#development-copies) releases the commit that copy is running: newer tickets are named and wait, `--only` takes only tickets the copy has, and a copy that is down releases nothing.
 - **The notes** list each ticket merged since the last version once, by its plain sentence, id and pull request, under New, Improved and Fixed, and end with the link that compares the two versions.
 - **On GitHub** the version is a tag and a GitHub release with those notes, a pre-release until it is live and then the latest. When the base is not on GitHub, or `live.json` says `"push": false`, nothing is pushed and `gh` is not called: the tag is in the clone and the notes are in `<home>/<app>/releases/`.
 - **Putting it live** is the project's own, in `<home>/<app>/live.json`:

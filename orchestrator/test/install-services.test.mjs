@@ -9,7 +9,7 @@ import { tempDir } from "./temp.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
 const script = join(repoRoot, "setup", "bin", "install-services.sh");
-const labels = ["com.achentic.mission-control", "com.achentic.notify-tickets", "com.achentic.keep-running", "com.achentic.startup"];
+const labels = ["com.achentic.mission-control", "com.achentic.notify-tickets", "com.achentic.development", "com.achentic.keep-running", "com.achentic.startup"];
 const hasPlutil = (() => {
   try {
     execFileSync("plutil", ["-help"], { stdio: "ignore" });
@@ -48,7 +48,7 @@ function read(dest, label) {
   return readFileSync(plistPath(dest, label), "utf8");
 }
 
-test("a fresh install writes all four plists with every placeholder substituted and prints the launchctl commands", () => {
+test("a fresh install writes all five plists with every placeholder substituted and prints the launchctl commands", () => {
   const ctx = setup();
   const out = run(ctx);
 
@@ -73,6 +73,13 @@ test("a fresh install writes all four plists with every placeholder substituted 
   assert.match(notify, /<key>KeepAlive<\/key>\s*<true\/>/);
   assert.match(notify, /Library\/Logs\/achentic-notify-tickets\.log/);
 
+  const development = read(ctx.dest, "com.achentic.development");
+  assert.match(development, /setup\/bin\/with-env\.sh/);
+  assert.match(development, /orchestrator\/development\.mjs/);
+  assert.match(development, /<key>KeepAlive<\/key>\s*<true\/>/);
+  assert.match(development, /<key>RunAtLoad<\/key>\s*<true\/>/);
+  assert.match(development, /Library\/Logs\/achentic-development\.log/);
+
   const keep = read(ctx.dest, "com.achentic.keep-running");
   assert.match(keep, /keep-running\.sh/);
   assert.match(keep, /<key>StartInterval<\/key>\s*<integer>300<\/integer>/);
@@ -87,7 +94,7 @@ test("a fresh install writes all four plists with every placeholder substituted 
   assert.match(startup, /\.achentic\/achentic-startup\.log/);
 
   const bootstraps = out.split("\n").filter((line) => line.includes("launchctl bootstrap gui/"));
-  assert.equal(bootstraps.length, 4);
+  assert.equal(bootstraps.length, 5);
   for (const label of labels) assert.ok(out.includes(`bootout gui/`) && out.includes(`/${label}`), `missing launchctl lines for ${label}`);
 
   if (hasPlutil) {
@@ -102,7 +109,7 @@ test("running again with nothing to change is idempotent: it says so and does no
 
   const out = run(ctx);
   assert.equal(out.split("\n").filter((line) => line.includes("launchctl bootstrap gui/")).length, 0);
-  assert.equal((out.match(/is already up to date/g) || []).length, 4);
+  assert.equal((out.match(/is already up to date/g) || []).length, 5);
   labels.forEach((label, i) => {
     assert.equal(read(ctx.dest, label), before[i].body, `${label} content changed`);
     assert.equal(statSync(plistPath(ctx.dest, label)).mtimeMs, before[i].mtime, `${label} was rewritten`);

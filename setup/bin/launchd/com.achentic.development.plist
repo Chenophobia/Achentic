@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.achentic.development</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>ACHENTIC_DIR/setup/bin/with-env.sh</string>
+    <string>NODE_BIN</string>
+    <string>ACHENTIC_DIR/orchestrator/development.mjs</string>
+  </array>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>HOME_DIR</string>
+    <key>PATH</key>
+    <string>NODE_DIR:/opt/homebrew/bin:/usr/bin:/bin</string>
+  </dict>
+
+  <key>WorkingDirectory</key>
+  <string>ACHENTIC_DIR</string>
+
+  <key>KeepAlive</key>
+  <true/>
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>HOME_DIR/Library/Logs/achentic-development.log</string>
+  <key>StandardErrorPath</key>
+  <string>HOME_DIR/Library/Logs/achentic-development.log</string>
+</dict>
+</plist>

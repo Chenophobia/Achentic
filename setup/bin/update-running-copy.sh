@@ -46,7 +46,7 @@ echo "$current" > "$home/running-copy-before"
 git checkout -q --detach "$target"
 
 restart() {
-  for label in com.achentic.mission-control com.achentic.notify-tickets; do
+  for label in com.achentic.mission-control com.achentic.notify-tickets com.achentic.development; do
     if launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
       launchctl kickstart -k "gui/$(id -u)/$label"
     fi
