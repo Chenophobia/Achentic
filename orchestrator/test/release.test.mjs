@@ -594,9 +594,13 @@ test("taken back holds after several steps back, and going forward again leaves 
   assert.match(await statusOf(w), /version: 1\.0\.0 is live\nwaiting for the next release: nothing\ntaken back: /);
 });
 
+function losesTrack(w) {
+  put(w.base, "deploy.sh", `[ -f "${w.base}/broken" ] && { echo "error: the machine is gone" >&2; rm -f "${w.running}"; exit 1; }\necho "$2" > "${w.running}"\n`);
+}
+
 function breakable() {
   const w = world();
-  put(w.base, "deploy.sh", `[ -f "${w.base}/broken" ] && { echo "error: the machine is gone" >&2; rm -f "${w.running}"; exit 1; }\necho "$2" > "${w.running}"\n`);
+  losesTrack(w);
   return w;
 }
 
@@ -952,4 +956,172 @@ test("an app that accepts and never answers holds the Overview only briefly and 
   slow.close();
 
   assert.equal(shown.version, undefined);
+});
+
+const idsIn = (line) => [...(line ?? "").matchAll(/\((AP-\d)\)/g)].map((match) => match[1]);
+
+function answersAt(w, address) {
+  const file = join(w.dir, "live.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(read(file)), url: address }));
+}
+
+async function takenBackEverywhere(w) {
+  const status = idsIn((await statusOf(w)).match(/^taken back: .*$/m)?.[0]);
+  const card = (await shownCard(w)).waiting.filter((one) => one.takenBack).map((one) => one.id);
+  const dry = await w.ok("--dry-run");
+  assert.deepEqual({ card, dry: idsIn(dry.match(/^taken back: [^.]*/m)?.[0]) }, { card: status, dry: status });
+  for (const id of status) assert.match(dry.slice(dry.indexOf("live again")), new RegExp(`You get ${id}\\.`));
+  return status;
+}
+
+async function refusesExactly(w, ids) {
+  const plain = await w.release();
+  assert.equal(plain.code, ids.length > 0 ? 1 : 0, plain.stdout + plain.stderr);
+  if (ids.length > 0) assert.deepEqual(idsIn(plain.stderr.match(/bring back what was taken back: [^.]*/)?.[0]), ids);
+}
+
+async function agreedAndBothFail(w, sabotage) {
+  await w.ok("--back");
+  sabotage(w);
+  await bothFail(w, "--with-taken-back");
+  rmSync(join(w.base, "broken"));
+}
+
+const goingBack = async (w) => void (await w.ok("--back"));
+const runsTheNewOne = (w) => runsThoughItFails(w, "1.3.0");
+
+const STATES = [
+  ["nothing was taken back", async () => {}, [], ["AP-3"]],
+  ["a change was taken back", goingBack, ["AP-3"], ["AP-2", "AP-3"]],
+  [
+    "an agreed release failed and the old version came back",
+    async (w) => {
+      await w.ok("--back");
+      writeFileSync(join(w.base, "stuck-1.3.0"), "");
+      assert.equal((await w.release("--with-taken-back")).code, 1);
+      rmSync(join(w.base, "stuck-1.3.0"));
+    },
+    ["AP-3"],
+    ["AP-2", "AP-3"],
+  ],
+  [
+    "both deploys failed and the address is silent",
+    async (w) => {
+      await agreedAndBothFail(w, runsTheNewOne);
+      answersAt(w, "http://127.0.0.1:1/");
+    },
+    ["AP-3"],
+    ["AP-3", "AP-4"],
+  ],
+  ["both deploys failed and the address answers", (w) => agreedAndBothFail(w, runsTheNewOne), ["AP-3"], ["AP-3", "AP-4"]],
+  ["both deploys failed and no commit is named", (w) => agreedAndBothFail(w, losesTrack), ["AP-3"], ["AP-3", "AP-4"]],
+];
+
+async function reached(arrange) {
+  const w = world();
+  for (const id of ["AP-1", "AP-2", "AP-3"]) {
+    w.squash(id, "Change: new");
+    await w.ok();
+  }
+  w.squash("AP-4", "Change: new");
+  await arrange(w);
+  return w;
+}
+
+for (const [name, arrange, before, afterBack] of STATES) {
+  test(`taken back is counted the same everywhere: ${name}`, async () => {
+    const w = await reached(arrange);
+    assert.deepEqual(await takenBackEverywhere(w), before);
+    await refusesExactly(w, before);
+
+    const second = await reached(arrange);
+    answersAt(second, url);
+    await second.ok("--back");
+    assert.deepEqual(await takenBackEverywhere(second), afterBack);
+    await refusesExactly(second, afterBack);
+  });
+}
+
+test("--only does not carry along a taken-back change that a failed release left running", async () => {
+  const w = await reached((made) => agreedAndBothFail(made, runsTheNewOne));
+
+  await w.ok("--only", "AP-4");
+
+  const files = git(w.repo, "ls-tree", "--name-only", "v1.4.0").split("\n").filter((file) => file.startsWith("AP-"));
+  assert.deepEqual(files, ["AP-1.txt", "AP-2.txt", "AP-4.txt"]);
+  assert.deepEqual(await takenBackEverywhere(w), ["AP-3"]);
+});
+
+test("--back names no version as replaced by itself", async () => {
+  const w = breakable();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  w.squash("AP-2", "Change: new");
+  await bothFail(w);
+  rmSync(join(w.base, "broken"));
+
+  const out = await w.ok("--back");
+
+  assert.match(out, /App 1\.0\.0 is live again\./);
+  assert.doesNotMatch(out, /in place of 1\.0\.0/);
+});
+
+test("a check for an active run that is killed refuses a release of Achentic", async () => {
+  const w = world({ deploy: false, files: { "setup/bin/update-running-copy.sh": "exit 0\n" } });
+  w.squash("AP-1", "Change: new");
+  const pgrep = join(w.bin, "pgrep");
+  for (const signal of ["KILL", "SEGV", "TERM"]) {
+    writeFileSync(pgrep, `#!/bin/sh\nkill -${signal} $$\n`);
+    chmodSync(pgrep, 0o755);
+
+    const done = await w.release();
+
+    assert.equal(done.code, 1, signal);
+    assert.match(done.stderr, new RegExp(`could not be made \\(pgrep was ended by SIG${signal}\\), so nothing was released`));
+  }
+  assert.deepEqual(w.tags(), []);
+});
+
+async function reasonOf(script) {
+  const w = world();
+  put(w.base, "deploy.sh", script);
+  w.squash("AP-1", "Change: new");
+  await w.release();
+  return w.records().releases[0].reason.replace("the command that puts it live exited 1: ", "");
+}
+
+test("the reason always ends with the last lines that are not progress, and adds earlier error lines in order", async () => {
+  const said = (...lines) => `${lines.map((line) => `echo '${line}' >&2`).join("\n")}\nexit 1\n`;
+
+  assert.equal(await reasonOf(said("Compiled with 0 errors", "the health check gave 502 for ten minutes")), "Compiled with 0 errors; the health check gave 502 for ten minutes");
+  assert.equal(await reasonOf(said("error: the port is taken", "one", "two", "three", "four")), "error: the port is taken; two; three; four");
+  assert.equal(await reasonOf("echo 'the health check gave 502'\necho 'error: rolled back' >&2\nexit 1\n"), "the health check gave 502; error: rolled back");
+});
+
+test("what a real git pull prints is progress", async () => {
+  const w = world();
+  const source = join(w.base, "source");
+  const copy = join(w.base, "copy");
+  git(w.base, "init", "-q", "-b", "main", source);
+  const saved = (message) => {
+    git(source, "add", "-A");
+    git(source, "-c", "user.name=s", "-c", "user.email=s@localhost", "commit", "-q", "-m", message);
+  };
+  for (const name of ["kept", "gone", "moved"]) put(source, name, `${name}\n`.repeat(20));
+  saved("first");
+  git(w.base, "clone", "-q", source, copy);
+  put(source, "kept", "changed\n");
+  put(source, "added", "added\n");
+  put(source, "tool.sh", "exit 0\n");
+  chmodSync(join(source, "tool.sh"), 0o755);
+  writeFileSync(join(source, "picture.bin"), Buffer.from([0, 1, 2, 0]));
+  rmSync(join(source, "gone"));
+  git(source, "mv", "moved", "renamed");
+  saved("second");
+  put(w.base, "deploy.sh", `git -C "${copy}" pull --no-rebase\necho "the service did not start" >&2\nexit 1\n`);
+  w.squash("AP-1", "Change: new");
+
+  await w.release();
+
+  assert.equal(w.records().releases[0].reason, "the command that puts it live exited 1: the service did not start");
 });
