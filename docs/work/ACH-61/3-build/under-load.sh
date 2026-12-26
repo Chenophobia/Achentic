@@ -12,6 +12,7 @@ while [ "$i" -lt "$cores" ]; do
   pids="$pids $!"
   i=$((i + 1))
 done
+echo "$pids" >"$out/load-pids"
 n=1
 while [ "$n" -le "$2" ]; do
   start=$(date +%s)

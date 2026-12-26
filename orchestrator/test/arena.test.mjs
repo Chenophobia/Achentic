@@ -115,9 +115,10 @@ test("an arena ticket is researched side by side, critiqued, judged, and the bui
 
 test("researchers of one round run at the same time, not one after another", async () => {
   const plan = [research("Minimalist", { meet: 3 }), research("Sceptic", { meet: 3 }), research("Scalability", { meet: 3 }), JUDGE, GOOD, PASS];
-  const { config, state, runs } = setup("Arena: 3", plan, { settings: { arenaCritique: false } });
+  const { config, state, calls, runs } = setup("Arena: 3", plan, { settings: { arenaCritique: false } });
   assert.equal(await runOnce(config, state), "review");
-  assert.equal(runs().filter((run) => run.round === "research").length, 3);
+  const [judge] = prompts(calls, /You are the judge/);
+  for (const proposal of [/minimalist\.md/, /sceptic\.md/, /scalability\.md/]) assert.match(judge?.[1] ?? "", proposal);
   assert.ok(runs().every((run) => run.round !== "critique"));
 });
 

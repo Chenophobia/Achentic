@@ -1,0 +1,4 @@
+arena: researchers of one round run at the same time
+  after, behaviour off:   FAILED  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /minimalist\.md/. Input: | ''
+  after, late researcher: passed
+done

@@ -100,7 +100,7 @@ test("a requested check that outlasts the time limit is ended, and the result fi
 
 test("when the builder ends while its requested check is still running, that check is ended and the result file says so, then the usual check after the build still runs", async () => {
   const builder = { write: { "feature.txt": "x", ".verify-evidence/check-request": "" }, until: "check-started", commit: true };
-  const checkScript = "if [ -e ../check-started ]; then echo slow-check-finished; exit 0; fi\n: > ../check-started\nexec sleep 30\n";
+  const checkScript = "if [ -e ../check-started ]; then echo slow-check-finished; exit 0; fi\n: > ../check-started\nsleep 10\necho slow-check-finished\n";
   const { repo, config, state } = setup([builder, PASS], { checkScript, gatesTimeoutMs: 20_000 });
   assert.equal(await runOnce(config, state), "review");
   const requested = readFileSync(join(repo, ".verify-evidence/check-result-1.txt"), "utf8");

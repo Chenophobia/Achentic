@@ -1,0 +1,50 @@
+ship: a failed check and a closed pull request
+  after, behaviour off:   FAILED  AssertionError [ERR_ASSERTION]: never saw both pull requests handled
+  after, slow git:        passed
+  after, change comes late: passed
+ship: while another ticket's build still runs in its own worktree
+  after, behaviour off:   FAILED  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: | + actual - expected | + 'blocked' | - 'merging'
+  after, slow git:        passed
+ship: a ticket whose dependency merges while a second
+  after, behaviour off:   FAILED  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: | + actual - expected | + 'blocked' | - '2 merging'
+  after, slow git:        passed
+parallel: with auto-merge, the second ticket is brought up to date
+  after, behaviour off:   FAILED  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /T-2 Two: brought up to date with main, checking again/. Input: | '2026-12-26T20:36:27.779Z T-1 One: started: Project app, branch agent/T-1, 
+  after, slow git:        passed
+parallel: a ticket that conflicts with one merged before it
+  after, behaviour off:   FAILED  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: | + actual - expected | + '1 merged, 1 blocked' | - '2 merged'
+  after, slow git:        passed
+parallel: two changelog lines at one place
+  after, behaviour off:   FAILED  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /T-2 Two: brought up to date with main, gates and check skipped/. Input: | '2026-12-26T20:37:22.771Z T-1 One: started: Project app, branch ag
+  after, slow git:        passed
+parallel: a ticket sent back for conflicting with the base
+  after, behaviour off:   FAILED  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: | + actual - expected | + '1 merged, 1 blocked' | - '2 merged'
+  after, slow git:        passed
+parallel: a clean merge that breaks the gates
+  after, behaviour off:   FAILED  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: | + actual - expected | + '1 merged, 1 blocked' | - '2 merged'
+  after, slow git:        passed
+parallel: a free place is filled at once
+  after, behaviour off:   FAILED  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: | + actual - expected | + '1 review, 1 blocked' | - '3 review'
+  after, slow git:        passed
+parallel: the inbox is drained
+  after, behaviour off:   FAILED  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: | + actual - expected | + '1 review, 1 blocked' | - '2 review'
+  after, slow git:        passed
+parallel: a ticket that passes merges into the base while
+  after, behaviour off:   FAILED  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: | + actual - expected | + '1 merged, 1 blocked' | - '2 merged'
+  after, slow git:        passed
+parallel: a ticket that starts in the middle of a run
+  after, behaviour off:   FAILED  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: | + actual - expected | + '1 review, 1 blocked' | - '3 review'
+  after, slow git:        passed
+arena: researchers of one round run at the same time
+  after, behaviour off:   passed
+  after, late researcher: passed
+check-request: a check requested while the builder works
+  after, behaviour off:   FAILED  Error: ENOENT: no such file or directory, open '/private/tmp/ach-ae38-OjTL3i/t-KRD0St/check-request-M6psqK/app/.verify-evidence/check-result-1.txt'
+  after, slow request poll: passed
+check-request: a requested check that outlasts the time limit
+  after, behaviour off:   FAILED  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /^Timed out\./. Input: | '$ sh scripts/check.sh\n\nexit 0\n'
+  after, slow request poll: passed
+check-request: when the builder ends while its requested check
+  after, behaviour off:   FAILED  AssertionError [ERR_ASSERTION]: The input was expected to not match the regular expression /slow-check-finished/. Input: | 'Ended because the builder finished before the check finished.\n' + | '$ sh scripts/check.sh\n' +
+  after, slow request poll: passed
+done

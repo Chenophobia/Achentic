@@ -1,0 +1,19 @@
+parallel: with auto-merge, the second ticket is brought up to date
+  after, slow first ticket: passed
+parallel: a ticket that conflicts with one merged before it
+  after, slow first ticket: passed
+parallel: two changelog lines at one place
+  after, slow first ticket: passed
+parallel: a ticket sent back for conflicting with the base
+  after, slow first ticket: passed
+parallel: a clean merge that breaks the gates
+  after, slow first ticket: passed
+parallel: a free place is filled at once
+  after, slow first ticket: passed
+parallel: the inbox is drained
+  after, late periodic look: passed
+parallel: a ticket that passes merges into the base while
+  after, slow first ticket: passed
+parallel: a ticket that starts in the middle of a run
+  after, slow first ticket: passed
+done
