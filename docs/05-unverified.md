@@ -1177,3 +1177,48 @@ failing run shows that first look reading the failure already. The test was not 
 
 Not proved: a stop with a real Claude builder; the `/proc` reading on Linux; a machine that went down in the middle of a git
 command; a stop during a real pull request on GitHub, or while a real network connection hangs (a local hook stood in for it).
+
+## Releases on request (ACH-58) — 2026-12-26
+
+Run, on the build machine, against the stand-in for GitHub and stand-in apps (a shell script as the deploy command, a local web
+server as the app's address):
+
+- `sh scripts/gates.sh`: exit 0.
+- `node --test orchestrator/test/release.test.mjs orchestrator/test/alerts.test.mjs`: all pass. By done-check step: 1 "a merged
+  pull request gives one Merged card and no version, with and without live.json"; 2 "versions count on from the highest tag";
+  3 "--dry-run prints the number, the commit and the notes, and changes nothing"; 4 and 5 "the notes list every ticket once";
+  6 "on GitHub the release is a pre-release until it is live", "a base that is not on GitHub"; 7 "a backup that fails stops the
+  release", "an address that does not answer"; 8 "a version that does not come up is taken back"; 9 "release --back puts the
+  version before", "--back never returns to a version that was gone back from"; 10 the three "--only" tests; 11 "two releases",
+  "Achentic is not released while a run is active", "a ticket's builder or reviewer"; 12 `update-running-copy.test.mjs`;
+  13 "a live release gives one New version card"; 14 "the first pass of the new watcher posts no card".
+- Behaviour switched off on purpose, one at a time, each made its test fail: the watcher releasing per pull request (step 1), no
+  putting back (8), `--only` releasing the tip and `--only` skipping the gates (10), old pull requests not silenced (14).
+- `node tools/verify/drive.mjs all`, run by the orchestrator on request: 2 of 54 flows failed (the waiting changes carried their
+  ids in a hover-only tooltip), then 54 passed.
+- One full run of the gates had one failure in `ship.test.mjs`, "a failed check and a closed pull request … handled at once",
+  a test with fixed delays; it passed alone, with its whole file, and in the next full run.
+
+The notes of one stand-in release with all three groups:
+
+```
+## New
+
+- You get AP-1. (AP-1, #1)
+- You get AP-2. (AP-2, #2)
+
+## Improved
+
+- You get AP-3. (AP-3, #3)
+
+## Fixed
+
+- You get AP-4. (AP-4, #4)
+- You get AP-5. (AP-5, #5)
+
+**All changes:** https://github.com/me/app/compare/v1.0.0...v1.1.0
+```
+
+Not proved: a release against real GitHub (`gh release create` and `edit` with these flags, the tag starting an app's image
+workflow); a real app in Docker put live and put back; a real launchd restart of mission control and the watcher by the script;
+a release command that is killed while it waits (its version then stays unfinished: no card, and its changes are listed again).

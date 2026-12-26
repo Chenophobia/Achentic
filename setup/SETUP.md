@@ -39,7 +39,7 @@ To run everything as a separate macOS user instead, with more walls around the a
 ## Keeping a project running
 
 - Start a run, detached so it outlives the session: `nohup setup/bin/run-tickets.sh ~/work/<name> >> ~/.achentic/<name>/run-$(date +%F).log 2>&1 &`. It builds every ready ticket, sandboxed, two side by side, merges `PASS` and `PASS+NOTES`, and waits out the account's usage limit. For a project's first run, set `ACHENTIC_BASE` if its branch is not `main`.
-- Keep it going overnight, also detached: `nohup setup/bin/keep-tickets-running.sh ~/work/<name> >> ~/.achentic/<name>/keeper.log 2>&1 &`. It starts a new run while a ticket can still be built, puts a blocked ticket back once, keeps looking while a pull request is merging so that what waits for it starts, and ends when nothing is left or after 14 hours (`KEEP_HOURS`). For Achentic's own tickets, set `AFTER=setup/bin/update-running-copy.sh` first, so the checkout mission control runs from comes forward once the tickets are merged.
+- Keep it going overnight, also detached: `nohup setup/bin/keep-tickets-running.sh ~/work/<name> >> ~/.achentic/<name>/keeper.log 2>&1 &`. It starts a new run while a ticket can still be built, puts a blocked ticket back once, keeps looking while a pull request is merging so that what waits for it starts, and ends when nothing is left or after 14 hours (`KEEP_HOURS`).
 - The container keeper starts the containers named in `~/.achentic/keep-running.txt` when Docker leaves them stopped; copy `setup/bin/keep-running.txt.example` there.
 
 | Setting | The launcher uses | Where it is kept |
@@ -90,18 +90,20 @@ Nothing in this repository deploys an app. The intended layout on a Mac mini:
 - Putting a merged change live (pull, rebuild, restart) is the app's own step.
 - The app gets `ERROR_DSN` in its environment so it reports to GlitchTip.
 
-## Versions
+## Releases
 
-To have a project version itself and let the Discord watcher announce each new version as it goes live, give it two things: changes that arrive as tickets (so every merge carries a `Version:` line), and a `live.json` in its folder under the Achentic home (`~/.achentic/<app>/live.json`) with a command that prints the commit the running app was built from. The watcher then tags each merged pull request as a GitHub release and posts a card once that commit is live. A project without `live.json` is untouched.
-
-The command runs under launchd with `/opt/homebrew/bin:/usr/bin:/bin` as its PATH, so a tool outside those (like `docker` in `/usr/local/bin`) needs its full path. Two examples, one for an app in Docker and one for Achentic itself:
+A merge makes no version. When the owner says "release", a session runs `node orchestrator/orchestrator.mjs release --repo <app>` (`--fix`, `--big`, `--only <id>`, `--back`, `--dry-run`: [what each does](../orchestrator/README.md#releases)). Give each project a `live.json` in its folder under the Achentic home (`~/.achentic/<app>/live.json`) so a release can put it live and check it:
 
 ```
-{"name":"My app","commit":["/usr/local/bin/docker","inspect","--format","{{index .Config.Labels \"org.opencontainers.image.revision\"}}","my-app"],"url":"https://app.example.com","liveWithinMinutes":45}
-{"name":"Achentic","commit":["git","-C","/Users/<you>/work/Achentic","rev-parse","HEAD"],"url":"https://<machine>.<tailnet>.ts.net:8443"}
+{"name":"My app","commit":["/usr/local/bin/docker","inspect","--format","{{index .Config.Labels \"org.opencontainers.image.revision\"}}","my-app"],"url":"https://app.example.com","backup":["sh","/Users/<you>/my-app/backup.sh"],"deploy":["sh","/Users/<you>/my-app/put-live.sh"],"liveWithinMinutes":45}
+{"name":"Achentic","commit":["git","-C","/Users/<you>/work/Achentic","rev-parse","HEAD"],"url":"https://<machine>.<tailnet>.ts.net:8443","deploy":["sh","/Users/<you>/work/Achentic/setup/bin/update-running-copy.sh"]}
 ```
 
-Achentic has no `liveWithinMinutes` because its running copy is updated between runs, sometimes hours after a merge.
+`put-live.sh` and `backup.sh` stand for the app's own scripts; each is given the version and the commit, and `put-live.sh` of an app built by a GitHub workflow waits for the image of the new tag. A command you run without a shell's PATH needs its full path (like `docker` in `/usr/local/bin`). Without `deploy`, a release makes the version and the notes and puts nothing live. `"push": false` keeps a project's versions off GitHub.
+
+A running copy from before releases existed has no `release` command: the first time, bring it forward with `git pull` in that checkout and restart the two services (`launchctl kickstart -k gui/$(id -u)/com.achentic.mission-control`, and the same for `com.achentic.notify-tickets`). From then on a release does both.
+
+Achentic's running copy, after it went back to a version from before releases existed, has the old script and no `release` command: bring it forward with `git checkout master && git pull` in that checkout.
 
 ## A new project later
 
@@ -122,7 +124,7 @@ ACHENTIC_BASE=master ~/work/Achentic/setup/bin/run-tickets.sh ~/work/projects/Ac
 
 The folder must be named `Achentic`: that name is the project in mission control, the folder under `~/.achentic/` and the ticket key, `ACH`. The base branch is remembered. Its gates are `sh scripts/gates.sh`: no comments, and every test.
 
-Set `ACHENTIC_MERGE=pr` in `~/.achentic/env` to have every ticket go through its own pull request ([how](../orchestrator/README.md#shipping-each-ticket-through-its-own-pull-request)). `ACHENTIC_PUBLISH=achentic-tickets` additionally carries to GitHub whatever the clone's base holds that no ticket's pull request does, such as a ticket filed there. Once tickets are merged, `setup/bin/update-running-copy.sh`, run in the checkout that runs mission control, brings it forward and restarts the page.
+Set `ACHENTIC_MERGE=pr` in `~/.achentic/env` to have every ticket go through its own pull request ([how](../orchestrator/README.md#shipping-each-ticket-through-its-own-pull-request)). `ACHENTIC_PUBLISH=achentic-tickets` additionally carries to GitHub whatever the clone's base holds that no ticket's pull request does, such as a ticket filed there. Merged tickets change nothing that runs: the checkout that runs mission control and the orchestrator moves only by a release (see [Releases](#releases)), which runs `setup/bin/update-running-copy.sh <version>` there. That script goes to a released version, forward or back, restarts the page and the Discord watcher, and goes back by itself when the page does not answer.
 
 ## Where to look
 

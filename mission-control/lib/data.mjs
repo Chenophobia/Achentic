@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { addTo, dependsOn, forecastIds, isJudged, joinReason, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
+import { addTo, changeOf, dependsOn, forecastIds, isJudged, joinReason, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { LOG, judgedRef, logAt, readLog, show, ticketTextAt } from "../../sensors/lib/log.mjs";
-import { repoWebUrl } from "../../orchestrator/lib/versions.mjs";
+import { releaseStatus, repoWebUrl } from "../../orchestrator/lib/versions.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
 import { pending } from "../../orchestrator/lib/decisions.mjs";
 import { limitReset } from "../../orchestrator/lib/limits.mjs";
@@ -261,7 +261,7 @@ export function prOf(app, record, logged, subject = "") {
 function mergedFacts(app, record, logged, runs) {
   return {
     log: logged,
-    version: logged.version ?? record?.version,
+    change: changeOf(logged.change, logged.version),
     models: [...new Set(runs.map((run) => billedOn(run, json(outputFile(app.dir, run), {}))).filter(Boolean))],
     pr: prOf(app, record, logged),
   };
@@ -517,6 +517,7 @@ export function overview(home, claudeHome) {
       name: app.name,
       title: app.title,
       repo: app.repo,
+      release: releaseStatus(app.repo, app.dir, json(join(app.dir, "orchestrator.json"), {}).base ?? "main"),
       now: now(app, claudeHome, lines, list),
       run: runState(app, lines),
       tally,

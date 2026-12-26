@@ -74,7 +74,6 @@ before(async () => {
     files: { "tickets/ready/N-1.md": "# Bigger buttons\n\n## Goal\nThe buttons are bigger. They were small.\n" },
     state: { "N-1": { status: "merged", updatedAt: "2026-12-18T09:30:00.000Z", pr: { number: 7, url: "https://github.com/someone/notes/pull/7" } } },
   });
-  put(join(world.home, "alerts.seen.json"), JSON.stringify({ versions: { notes: { waiting: [{ version: "1.4.0", tickets: [{ id: "N-1" }] }] } } }));
   server = createMissionControl({ home: world.home, claudeHome: join(world.root, "claude"), token: "word" });
   server.keepAliveTimeout = 0;
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -89,8 +88,8 @@ test("the ten tickets finished last come newest first over all projects, with se
   assert.deepEqual(body.map((item) => item.id), ["S-10", "N-1", "S-9", "S-8", "S-7", "S-6", "S-5", "S-4", "S-3", "S-2"]);
   assert.deepEqual(body.slice(0, 3), [
     { project: "shop", id: "S-10", title: "Shop 10", sentence: "You can buy thing 10.", at: "2026-12-19T09:00:00.000Z", version: "2.1.0", url: `${ORIGIN}/pull/110` },
-    { project: "notes", id: "N-1", title: "Bigger buttons", sentence: "The buttons are bigger.", at: "2026-12-18T09:30:00.000Z", version: "1.4.0", url: "https://github.com/someone/notes/pull/7" },
-    { project: "shop", id: "S-9", title: "Shop 9", sentence: "You can buy thing 9.", at: "2026-12-18T09:00:00.000Z", url: `${ORIGIN}/pull/109` },
+    { project: "notes", id: "N-1", title: "Bigger buttons", sentence: "The buttons are bigger.", at: "2026-12-18T09:30:00.000Z", url: "https://github.com/someone/notes/pull/7" },
+    { project: "shop", id: "S-9", title: "Shop 9", sentence: "You can buy thing 9.", at: "2026-12-18T09:00:00.000Z", version: "2.1.0", url: `${ORIGIN}/pull/109` },
   ]);
 });
 
@@ -110,7 +109,7 @@ test("a ticket merged with only its decision log entry left is finished at the t
   assert.deepEqual(body.slice(0, 3), [
     { project: "shop", id: "S-12", title: "Shop twelve", sentence: "You can pay later.", at: "2026-12-20T14:00:00.000Z", url: `${ORIGIN}/pull/120` },
     { project: "shop", id: "S-10", title: "Shop ten", sentence: "You can buy ten.", at: "2026-12-19T09:00:00.000Z", version: "2.1.0", url: `${ORIGIN}/pull/110` },
-    { project: "notes", id: "N-1", title: "Bigger buttons", sentence: "The buttons are bigger.", at: "2026-12-18T09:30:00.000Z", version: "1.4.0", url: "https://github.com/someone/notes/pull/7" },
+    { project: "notes", id: "N-1", title: "Bigger buttons", sentence: "The buttons are bigger.", at: "2026-12-18T09:30:00.000Z", url: "https://github.com/someone/notes/pull/7" },
   ]);
 });
 

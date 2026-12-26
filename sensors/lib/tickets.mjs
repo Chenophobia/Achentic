@@ -57,6 +57,18 @@ export function lineValue(text, label) {
   return line?.slice(label.length + 1).trim();
 }
 
+const CHANGES = ["new", "improved", "fixed"];
+const OLD_VERSIONS = { major: "new", minor: "new", fix: "fixed" };
+
+export function changeOf(change, version) {
+  const said = change?.toLowerCase();
+  return CHANGES.includes(said) ? said : (OLD_VERSIONS[version?.toLowerCase()] ?? "improved");
+}
+
+export function ticketChange(text) {
+  return changeOf(lineValue(text, "Change"), lineValue(text, "Version"));
+}
+
 export function firstSentence(text) {
   const flat = String(text ?? "").replace(/\s+/g, " ").trim();
   return flat.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? flat;

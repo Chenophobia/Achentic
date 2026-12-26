@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-58: A version is made only when the owner asks for a release, with release notes
+
+Merged: 2026-12-26 · Short name: Releases on request · Version: minor · Pull request: #81
+
+Merging a ticket no longer makes a version; when you say "release", everything since the last one goes live as one version with release notes, and "go back" puts the version before it live again.
+
+- Merging a ticket no longer makes a version; everything merged collects until you ask for a release, which gets its own release notes.
+- If a release does not come up, the version before it is put back by itself and the changes wait for the next release.
+- After you go back a version, the next full release brings the backed-out changes live again, without listing them in its notes.
+
 ## ACH-57: A run that has stopped or ended leaves no process and no waiting ticket behind
 
 Merged: 2026-12-24 · Short name: Nothing left behind · Version: fix · Pull request: #79

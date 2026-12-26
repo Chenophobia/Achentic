@@ -59,7 +59,7 @@ Would the owner describe both pieces of work as the same result, in one sentence
 
 ## Tickets
 
-Goal, pass/fail done-check, proof wanted, known facts, real constraints. See `tickets/TEMPLATE.md`. The `Version:` line (`major`, `minor` or `fix`) is the ticket writer's call, as defined in Achentic's `orchestrator/README.md`; it sizes the version the merge gives the app.
+Goal, pass/fail done-check, proof wanted, known facts, real constraints. See `tickets/TEMPLATE.md`. The `Change:` line (`new`, `improved` or `fixed`) is the ticket writer's call, as defined in Achentic's `orchestrator/README.md`; it decides the heading the ticket stands under in the release notes. A merge makes no version: the owner asks for a release.
 
 ## Limits
 

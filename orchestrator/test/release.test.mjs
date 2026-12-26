@@ -1,0 +1,510 @@
+import assert from "node:assert/strict";
+import { execFile, execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { dirname, join } from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { overview } from "../../mission-control/lib/data.mjs";
+import { withEntries } from "../../sensors/lib/log.mjs";
+import { runOnce } from "../lib/alerts.mjs";
+import { closeOut, composeEntry } from "../lib/closing.mjs";
+import { tempDir } from "./temp.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const CLI = join(here, "../orchestrator.mjs");
+const FAKE_GH = join(here, "fake-gh.mjs");
+const ADDRESS = "https://github.com/me/app";
+
+let server;
+let url;
+
+before(async () => {
+  server = createServer((_, res) => res.end("ok"));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  url = `http://127.0.0.1:${server.address().port}/`;
+});
+
+after(() => server.close());
+
+const env = () => ({
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("ACHENTIC_"))),
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+});
+
+function git(repo, ...args) {
+  return execFileSync("git", args, { cwd: repo, encoding: "utf8", env: env(), stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+function put(repo, path, text) {
+  mkdirSync(dirname(join(repo, path)), { recursive: true });
+  writeFileSync(join(repo, path), text);
+}
+
+function read(file) {
+  return existsSync(file) ? readFileSync(file, "utf8") : "";
+}
+
+function world({ github = true, live = {}, deploy = true, files = {} } = {}) {
+  const base = tempDir("release-");
+  const repo = join(base, "app");
+  const origin = join(base, "origin.git");
+  const home = join(base, "home");
+  const dir = join(home, "app");
+  const gh = join(base, "gh");
+  const bin = join(base, "bin");
+  for (const folder of [dir, gh, bin]) mkdirSync(folder, { recursive: true });
+  git(base, "init", "-q", "-b", "main", repo);
+  git(repo, "config", "user.name", "test");
+  git(repo, "config", "user.email", "test@localhost");
+  put(repo, "scripts/gates.sh", "test ! -f broken\n");
+  put(repo, "CHANGELOG.md", "# Changelog\n\n## Unreleased\n");
+  for (const [path, text] of Object.entries(files)) put(repo, path, text);
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "init");
+  if (github) {
+    git(base, "init", "-q", "--bare", "-b", "main", origin);
+    git(repo, "config", `url.${origin}.insteadOf`, `${ADDRESS}.git`);
+    git(repo, "remote", "add", "origin", `${ADDRESS}.git`);
+    git(repo, "push", "-q", "origin", "main");
+  }
+
+  const calls = join(base, "calls");
+  const running = join(base, "running");
+  writeFileSync(running, "0000000\n");
+  put(base, "deploy.sh", `echo "deploy $1 $2" >> "${calls}"\n[ -f "${base}/stuck-$1" ] || echo "$2" > "${running}"\n`);
+  put(base, "backup.sh", `echo "backup $1 $2" >> "${calls}"\n[ ! -f "${base}/no-backup" ]\n`);
+  const commands = deploy ? { commit: ["cat", running], url, deploy: ["sh", join(base, "deploy.sh")], backup: ["sh", join(base, "backup.sh")], liveWithinMinutes: 0.05 } : {};
+  writeFileSync(join(dir, "live.json"), JSON.stringify({ name: "App", ...commands, ...live }));
+  writeFileSync(join(dir, "repo"), repo);
+
+  const push = () => github && git(repo, "push", "-q", "origin", "main");
+  let number = 0;
+  const head = () => git(repo, "rev-parse", "HEAD");
+  const commit = (message) => {
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", message);
+    push();
+    return head();
+  };
+  const squash = (id, line, changes = { [`${id}.txt`]: `${id}\n` }) => {
+    number += 1;
+    for (const [path, text] of Object.entries(changes)) put(repo, path, text);
+    const entry = composeEntry({ id, ticket: `# Thing ${id}\n\nShort name: ${id} name\nIn one sentence: You get ${id}.\n${line}\n`, date: "2026-12-26", pr: number });
+    put(repo, "docs/ADR.md", withEntries(read(join(repo, "docs/ADR.md")), [entry]));
+    put(repo, "CHANGELOG.md", read(join(repo, "CHANGELOG.md")).replace("## Unreleased\n", `## Unreleased\n- ${id}\n`));
+    return commit(`${id}: thing (#${number})`);
+  };
+  const merged = (id) => {
+    git(repo, "switch", "-q", "-c", `agent/${id}`);
+    put(repo, `${id}.txt`, `${id}\n`);
+    put(repo, `tickets/ready/${id}.md`, `# Thing ${id}\n\nIn one sentence: You get ${id}.\nChange: fixed\n`);
+    put(repo, `docs/work/${id}/4-test/verdict.md`, "VERDICT: PASS\n");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", `${id} work`);
+    git(repo, "switch", "-q", "main");
+    git(repo, "merge", "-q", "--no-ff", "-m", `Merge agent/${id}`, `agent/${id}`);
+    closeOut({ repo, home }, id);
+    push();
+  };
+
+  const command = (args, extra = {}) =>
+    new Promise((resolve) => {
+      const settings = { ...env(), ACHENTIC_HOME: home, ACHENTIC_GH_BIN: FAKE_GH, FAKE_GH: gh, ACHENTIC_LIVE_POLL_MS: "20", PATH: `${bin}:${process.env.PATH}`, ...extra };
+      execFile(process.execPath, [CLI, ...args, "--repo", repo], { env: settings }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }));
+    });
+  const release = (...args) => command(["release", ...args]);
+  const ok = async (...args) => {
+    const done = await release(...args);
+    assert.equal(done.code, 0, done.stderr);
+    return done.stdout;
+  };
+
+  const tags = () => git(repo, "tag").split("\n").filter(Boolean);
+  const released = () => JSON.parse(read(join(gh, "releases.json")) || "[]");
+  const records = () => JSON.parse(read(join(dir, "releases.json")) || '{"releases":[]}');
+  const tagged = (tag) => git(repo, "rev-parse", `${tag}^{commit}`);
+  return { base, repo, origin, home, dir, gh, bin, calls, running, head, commit, squash, merged, command, release, ok, tags, released, records, tagged, now: () => read(running).trim() };
+}
+
+async function postedCards(w) {
+  const lines = [];
+  const seenFile = join(w.base, "seen.json");
+  writeFileSync(seenFile, JSON.stringify({ initialized: true }));
+  process.env.FAKE_GH = w.gh;
+  await runOnce({ home: w.home, seenFile, extraRepos: [], blockGraceMs: 1000, ghBin: FAKE_GH, log: (line) => lines.push(line) });
+  return lines.filter((line) => line.startsWith("would post: "));
+}
+
+test("versions count on from the highest tag: the middle number, --fix the last, --big the first", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  assert.deepEqual(w.tags(), ["v1.0.0"]);
+
+  const nothing = await w.ok();
+  assert.match(nothing, /nothing has been merged since 1\.0\.0; no version was made/);
+  assert.deepEqual(w.tags(), ["v1.0.0"]);
+
+  w.squash("AP-2", "Change: improved");
+  await w.ok();
+  w.squash("AP-3", "Change: fixed");
+  await w.ok("--fix");
+  w.squash("AP-4", "Change: new");
+  await w.ok("--big");
+
+  assert.deepEqual(w.tags(), ["v1.0.0", "v1.1.0", "v1.1.1", "v2.0.0"]);
+  assert.equal(w.tagged("v2.0.0"), w.head());
+  assert.equal(git(w.origin, "rev-parse", "v2.0.0"), w.head(), "the tag is on GitHub");
+  assert.equal(w.now(), w.head());
+});
+
+test("a version counts on from tags the project already has, and a typo in a flag releases nothing", async () => {
+  const w = world();
+  git(w.repo, "tag", "v2.5.3");
+  w.squash("AP-1", "Change: new");
+
+  for (const args of [["--dryrun"], ["--fix", "--big"], ["--back", "--fix"], ["--only"]]) {
+    assert.equal((await w.release(...args)).code, 1, args.join(" "));
+  }
+  assert.deepEqual(w.tags(), ["v2.5.3"]);
+
+  await w.ok();
+  assert.deepEqual(w.tags(), ["v2.5.3", "v2.6.0"]);
+});
+
+test("--dry-run prints the number, the commit and the notes, and changes nothing", async () => {
+  const w = world();
+  git(w.repo, "tag", "v1.0.0");
+  git(w.repo, "push", "-q", "origin", "v1.0.0");
+  w.squash("AP-1", "Change: new");
+
+  const out = await w.ok("--dry-run");
+
+  assert.match(out, new RegExp(`^Version 1\\.1\\.0 from commit ${w.head().slice(0, 7)} \\(dry run`));
+  assert.match(out, /- You get AP-1\. \(AP-1, #1\)/);
+  assert.deepEqual(w.tags(), ["v1.0.0"]);
+  assert.equal(git(w.origin, "tag"), "v1.0.0");
+  assert.equal(w.released().length, 0);
+  assert.equal(read(w.calls), "");
+  assert.equal(existsSync(join(w.dir, "releases.json")), false);
+});
+
+test("the notes list every ticket once under New, Improved and Fixed, reading old Version lines, with the compare link", async () => {
+  const w = world();
+  git(w.repo, "tag", "v1.0.0");
+  w.squash("AP-1", "Change: new");
+  w.squash("AP-2", "Version: major");
+  w.squash("AP-3", "");
+  w.squash("AP-4", "Version: fix");
+  w.squash("AP-5", "Change: fixed");
+
+  await w.ok();
+
+  const [release] = w.released();
+  assert.equal(
+    release.notes,
+    [
+      "## New\n\n- You get AP-1. (AP-1, #1)\n- You get AP-2. (AP-2, #2)",
+      "## Improved\n\n- You get AP-3. (AP-3, #3)",
+      "## Fixed\n\n- You get AP-4. (AP-4, #4)\n- You get AP-5. (AP-5, #5)",
+      `**All changes:** ${ADDRESS}/compare/v1.0.0...v1.1.0`,
+    ].join("\n\n"),
+  );
+
+  w.squash("AP-6", "Change: fixed");
+  await w.ok();
+  assert.equal(w.released()[1].notes, `## Fixed\n\n- You get AP-6. (AP-6, #6)\n\n**All changes:** ${ADDRESS}/compare/v1.1.0...v1.2.0`, "an empty group is left out");
+  assert.match(read(join(w.repo, "docs/ADR.md")), /· Change: fixed ·/);
+});
+
+test("on GitHub the release is a pre-release until it is live, then the latest, and one New version card follows", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+
+  await w.ok();
+
+  const create = read(join(w.gh, "release-args"));
+  assert.match(create, /"--prerelease"/);
+  const [release] = w.released();
+  assert.deepEqual([release.tagName, release.title, release.prerelease, release.latest], ["v1.0.0", "App 1.0.0", false, true]);
+  assert.equal(read(w.calls), `backup 1.0.0 ${w.head()}\ndeploy 1.0.0 ${w.head()}\n`, "the backup runs first, both get the version and the commit");
+  assert.deepEqual(await postedCards(w), ["would post: New version: App 1.0.0"]);
+});
+
+test("a backup that fails stops the release before anything is made", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  writeFileSync(join(w.base, "no-backup"), "");
+
+  const done = await w.release();
+
+  assert.equal(done.code, 1);
+  assert.match(done.stderr, /the backup exited 1, so nothing was released/);
+  assert.deepEqual(w.tags(), []);
+  assert.equal(w.released().length, 0);
+  assert.doesNotMatch(read(w.calls), /deploy/);
+});
+
+test("a version that does not come up is taken back: the one before is put live, the release says why, no New version card", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  const first = w.head();
+  w.squash("AP-2", "Change: new");
+  writeFileSync(join(w.base, "stuck-1.1.0"), "");
+
+  const done = await w.release();
+
+  assert.equal(done.code, 1);
+  assert.match(done.stderr, /App 1\.1\.0 did not go live: after 0\.05 minutes the app runs/);
+  assert.match(done.stderr, /App 1\.0\.0 is live again\./);
+  assert.equal(w.now(), first);
+  assert.match(read(w.calls), new RegExp(`deploy 1\\.0\\.0 ${first}\n$`));
+  const release = w.released()[1];
+  assert.equal(release.prerelease, true);
+  assert.equal(release.latest, false);
+  assert.match(release.notes, /## Did not go live\n\nafter 0\.05 minutes/);
+  assert.equal(w.records().live, "1.0.0");
+  const cards = await postedCards(w);
+  assert.ok(cards.includes("would post: Not up yet: App 1.1.0"), cards.join());
+  assert.ok(!cards.includes("would post: New version: App 1.1.0"), cards.join());
+
+  rmSync(join(w.base, "stuck-1.1.0"));
+  const next = await w.ok();
+  assert.match(next, /App 1\.2\.0 is live/);
+  assert.match(next, /You get AP-2\./, "what did not go live still waited");
+});
+
+test("an address that does not answer counts as not live", async () => {
+  const w = world({ live: { url: "http://127.0.0.1:1/" } });
+  w.squash("AP-1", "Change: new");
+
+  const done = await w.release();
+
+  assert.equal(done.code, 1);
+  assert.match(done.stderr, /did not answer within 0\.05 minutes/);
+  assert.match(done.stderr, /There is no version before it to put back/);
+});
+
+test("release --back puts the version before the live one live, makes no version and leaves the data", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  const first = w.head();
+  w.squash("AP-2", "Change: new");
+  await w.ok();
+  const before = read(w.calls);
+
+  const out = await w.ok("--back");
+
+  assert.match(out, /App 1\.0\.0 is live again, in place of 1\.1\.0/);
+  assert.equal(w.now(), first);
+  assert.equal(read(w.calls), `${before}deploy 1.0.0 ${first}\n`, "no backup, no restore");
+  assert.deepEqual(w.tags(), ["v1.0.0", "v1.1.0"]);
+  assert.deepEqual(w.released().map((one) => one.latest), [true, false]);
+  assert.equal(w.records().live, "1.0.0");
+
+  const more = await w.release("--back");
+  assert.match(more.stderr, /there is no version before 1\.0\.0/);
+});
+
+test("--back never returns to a version that was gone back from, and repairs an app that runs something else", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  const first = w.head();
+  w.squash("AP-2", "Change: new");
+  await w.ok();
+  await w.ok("--back");
+  w.squash("AP-3", "Change: fixed");
+  await w.ok("--fix", "--only", "AP-3");
+
+  await w.ok("--back");
+  assert.equal(w.now(), first, "1.0.0 and not the 1.1.0 the owner went back from");
+
+  writeFileSync(w.running, `${w.head()}\n`);
+  const out = await w.ok("--back");
+  assert.match(out, /App 1\.0\.0 is live again/);
+  assert.equal(w.now(), first);
+});
+
+test("a release that fails after an app left its version names what really ran", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  const stray = w.squash("AP-2", "Change: new");
+  writeFileSync(w.running, `${stray}\n`);
+  w.squash("AP-3", "Change: new");
+  writeFileSync(join(w.base, "stuck-1.1.0"), "");
+
+  const done = await w.release();
+
+  assert.match(done.stderr, new RegExp(`App ${stray.slice(0, 7)} is live again`));
+  assert.match(read(w.calls), new RegExp(`deploy  ${stray}\n$`), "no version number is handed over for a commit that has none");
+});
+
+test("a release that GitHub refuses leaves no tag and no record", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  writeFileSync(join(w.gh, "release-fail"), "");
+
+  const done = await w.release();
+
+  assert.equal(done.code, 1);
+  assert.deepEqual(w.tags(), []);
+  assert.equal(git(w.origin, "tag"), "");
+  assert.deepEqual(w.records().releases, []);
+});
+
+test("a project with no command to put a version live gets the version and the notes, and is told nothing was put live", async () => {
+  const w = world({ deploy: false });
+  w.squash("AP-1", "Change: new");
+
+  const out = await w.ok();
+
+  assert.match(out, /nothing was put live/);
+  assert.deepEqual([w.released()[0].prerelease, w.released()[0].latest], [false, true]);
+  assert.deepEqual(await postedCards(w), []);
+});
+
+test("a base that is not on GitHub, or a project that says so, is versioned in the clone only", async () => {
+  for (const options of [{ github: false, deploy: false }, { deploy: false, live: { push: false } }]) {
+    const w = world(options);
+    w.squash("AP-1", "Change: new");
+
+    await w.ok();
+
+    assert.deepEqual(w.tags(), ["v1.0.0"]);
+    assert.equal(read(join(w.dir, "releases/v1.0.0.md")), "## New\n\n- You get AP-1. (AP-1, #1)\n");
+    assert.equal(existsSync(join(w.gh, "calls")), false, "gh is not called");
+    if (options.github !== false) assert.equal(git(w.origin, "tag"), "", "nothing is pushed");
+  }
+});
+
+test("--only releases what is live plus those tickets, from squash commits, and the next release lists only the rest", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  w.squash("AP-2", "Change: new");
+  w.squash("AP-3", "Change: fixed");
+  const main = w.head();
+
+  const dry = await w.ok("--fix", "--only", "AP-3", "--dry-run");
+  assert.match(dry, /^Version 1\.0\.1 from commit \w{7} plus AP-3/);
+
+  await w.ok("--fix", "--only", "AP-3");
+
+  assert.equal(w.head(), main, "the base branch is not touched");
+  assert.equal(git(w.repo, "status", "--porcelain"), "");
+  assert.equal(git(w.repo, "worktree", "list").split("\n").length, 1, "its checkout is gone");
+  const files = git(w.repo, "ls-tree", "--name-only", "v1.0.1").split("\n");
+  assert.ok(files.includes("AP-3.txt") && !files.includes("AP-2.txt"), files.join());
+  assert.equal(git(w.repo, "show", "v1.0.1:CHANGELOG.md"), "# Changelog\n\n## Unreleased\n- AP-1\n- AP-3");
+  assert.equal(w.now(), w.tagged("v1.0.1"));
+  assert.match(w.released()[1].notes, /## Fixed\n\n- You get AP-3\./);
+  assert.doesNotMatch(w.released()[1].notes, /AP-2/);
+
+  await w.ok();
+  assert.equal(w.released()[2].tagName, "v1.1.0");
+  assert.match(w.released()[2].notes, /You get AP-2\./);
+  assert.doesNotMatch(w.released()[2].notes, /AP-3/);
+});
+
+test("--only works with local merge commits and their decision log commit", async () => {
+  const w = world({ github: false });
+  w.merged("AP-1");
+  await w.ok();
+  w.merged("AP-2");
+  w.merged("AP-3");
+
+  await w.ok("--fix", "--only", "AP-3");
+
+  const files = git(w.repo, "ls-tree", "-r", "--name-only", "v1.0.1").split("\n");
+  assert.ok(files.includes("AP-3.txt") && !files.includes("AP-2.txt") && !files.some((file) => file.startsWith("docs/work/")), files.join());
+  const out = await w.ok("--dry-run");
+  assert.match(out, /AP-2/);
+  assert.doesNotMatch(out, /AP-3/);
+});
+
+test("--only changes nothing when the ticket needs one that waits, when a check fails, or when it does not wait", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  w.squash("AP-2", "Change: new", { "shared.txt": "from two\n" });
+  w.squash("AP-3", "Change: fixed", { "shared.txt": "from three\n" });
+  w.squash("AP-4", "Change: fixed", { broken: "x\n" });
+  const main = w.head();
+  const before = read(w.calls);
+
+  for (const [id, reason] of [["AP-3", /AP-3 cannot be released alone: it does not apply without the changes that wait \(shared\.txt\)/], ["AP-4", /AP-4 cannot be released alone: the gates \(sh scripts\/gates\.sh\) exited 1/], ["AP-1", /AP-1 does not wait for a release/]]) {
+    const done = await w.release("--fix", "--only", id);
+    assert.equal(done.code, 1);
+    assert.match(done.stderr, reason);
+  }
+
+  assert.deepEqual(w.tags(), ["v1.0.0"]);
+  assert.equal(w.head(), main);
+  assert.equal(w.released().length, 1);
+  assert.equal(read(w.calls), before);
+  assert.equal(git(w.repo, "worktree", "list").split("\n").length, 1);
+});
+
+test("two releases of one project never run at once", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  mkdirSync(join(w.dir, "release/lock"), { recursive: true });
+  writeFileSync(join(w.dir, "release/lock/pid"), String(process.pid));
+
+  const done = await w.release();
+
+  assert.equal(done.code, 1);
+  assert.match(done.stderr, /another release of this project is running/);
+  assert.deepEqual(w.tags(), []);
+});
+
+test("Achentic is not released while a run is active on the machine", async () => {
+  const w = world({ deploy: false, files: { "setup/bin/update-running-copy.sh": "exit 0\n" } });
+  w.squash("AP-1", "Change: new");
+  const pgrep = join(w.bin, "pgrep");
+  writeFileSync(pgrep, "#!/bin/sh\nexit 0\n");
+  chmodSync(pgrep, 0o755);
+
+  const active = await w.release();
+  assert.equal(active.code, 1);
+  assert.match(active.stderr, /a run is active on this machine/);
+  assert.deepEqual(w.tags(), []);
+
+  writeFileSync(pgrep, "#!/bin/sh\nexit 1\n");
+  await w.ok();
+  assert.deepEqual(w.tags(), ["v1.0.0"]);
+});
+
+test("a ticket's builder or reviewer cannot release a project outside the temporary folder", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  const elsewhere = join(w.base, "elsewhere");
+  mkdirSync(elsewhere);
+
+  const done = await w.command(["release"], { ACHENTIC_AGENT: "1", TMPDIR: elsewhere });
+
+  assert.equal(done.code, 1);
+  assert.match(done.stderr, /a ticket's builder or reviewer cannot release a real project/);
+  assert.deepEqual(w.tags(), []);
+});
+
+test("status and mission control show the live version and what waits, or what is merged so far", async () => {
+  const w = world({ github: false, deploy: false });
+  w.squash("AP-1", "Change: new");
+  const card = () => overview(w.home, join(w.base, "claude"))[0].release;
+
+  assert.deepEqual(card(), { version: undefined, waiting: [{ id: "AP-1", name: "AP-1 name" }] });
+  assert.match((await w.command(["status"])).stdout, /version: none yet\nwaiting for the next release: AP-1 name \(AP-1\)\n/);
+
+  await w.ok();
+  w.squash("AP-2", "Change: new");
+
+  assert.deepEqual(card(), { version: "1.0.0", waiting: [{ id: "AP-2", name: "AP-2 name" }] });
+  assert.match((await w.command(["status"])).stdout, /version: 1\.0\.0\nwaiting for the next release: AP-2 name \(AP-2\)\n/);
+});

@@ -200,7 +200,7 @@ test("once GitHub merges the ticket's own pull request, the base catches up, the
   assert.equal(state.tickets[ID].mergedBy, "octocat");
   const main = git(repo, "ls-tree", "-r", "--name-only", "main");
   assert.doesNotMatch(main, /docs\/work\/001-thing|tickets\/ready\/001-thing/);
-  assert.match(git(repo, "show", "main:docs/ADR.md"), /^## 001-thing: .*\n\nMerged: \d{4}-\d\d-\d\d · Pull request: #\d+$/m);
+  assert.match(git(repo, "show", "main:docs/ADR.md"), /^## 001-thing: .*\n\nMerged: \d{4}-\d\d-\d\d · Change: improved · Pull request: #\d+$/m);
   assert.equal(git(repo, "status", "--porcelain"), "");
   assert.equal(git(repo, "branch", "--show-current"), "main");
   assert.ok(!git(origin, "branch", "-a").includes(`agent/${ID}`));
@@ -315,7 +315,7 @@ test("the entry and the record carry the day GitHub merged, and the next ticket 
   squashMergeOnGitHub(setupResult, `agent/${ID}`);
   setPr(state.tickets[ID].pr.number, { mergedAt: "2030-01-05T12:00:00.000Z" });
   await runOnce(config, state);
-  assert.match(git(repo, "show", "main:docs/ADR.md"), /^Merged: 2030-01-05 · Pull request: #\d+$/m);
+  assert.match(git(repo, "show", "main:docs/ADR.md"), /^Merged: 2030-01-05 · Change: improved · Pull request: #\d+$/m);
   assert.equal(state.tickets[ID].mergedAt, "2030-01-05T12:00:00.000Z");
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
   writeFileSync(join(repo, "tickets/ready/002-next.md"), "# Next\n");

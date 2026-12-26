@@ -1,19 +1,22 @@
 #!/bin/sh
-# Brings this checkout's default branch up to date and restarts mission control.
-#   usage: update-running-copy.sh
-# The one step still needed from the owner's old publishing script. It works on the repository it
-# lies in, found from its own path, so no path of one machine is written into it.
-# It refuses while a run is active on this machine or this checkout has changes; it fetches the
-# default branch and, when that is ahead, writes the commit it is on to
-# <home>/running-copy-before, fast-forwards only, restarts the service when one is loaded, and waits
-# up to a minute for the page to answer. If the page never answers it goes back, restarts once more
-# and exits 1. When nothing is new it says so and exits 0.
+# Puts a released version of this checkout live and restarts mission control and the watcher.
+#   usage: update-running-copy.sh <version> [commit]
+# Achentic's live.json names it as the command that puts a version live, which passes both. It works
+# on the repository it lies in, found from its own path, so no path of one machine is written into it.
+# It refuses while a run is active on this machine or this checkout has changes; it fetches the tags,
+# writes the commit it is on to <home>/running-copy-before, checks the version out, forward or back,
+# restarts the services that are loaded, and waits up to a minute for the page to answer. If the
+# page never answers it goes back, restarts once more and exits 1.
 set -eu
+usage="usage: update-running-copy.sh <version> [commit]"
+version="${1-}"
+version="${version#v}"
+commit="${2:-}"
+[ -n "$version$commit" ] || { echo "$usage" >&2; exit 2; }
 here=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$here"
 app=$(basename "$here")
 home="$HOME/.achentic/$app"
-label="com.achentic.mission-control"
 
 if pgrep -f "orchestrator.mjs run" >/dev/null 2>&1; then
   echo "a run is active on this machine; try again once it ends" >&2
@@ -24,32 +27,30 @@ if [ -n "$(git status --porcelain)" ]; then
   exit 3
 fi
 
-git fetch origin
+git fetch origin --tags
 
-default=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)
-default=${default#origin/}
-if [ -z "$default" ]; then
-  git remote set-head origin --auto >/dev/null 2>&1 || true
-  default=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)
-  default=${default#origin/}
+name="${version:-$commit}"
+if ! target=$(git rev-parse --verify -q "${commit:-v$version}^{commit}"); then
+  echo "this checkout has no version $name" >&2
+  exit 2
 fi
-default=${default:-main}
-
 current=$(git rev-parse HEAD)
-target=$(git rev-parse "origin/$default")
 if [ "$current" = "$target" ]; then
-  echo "nothing is new on origin/$default"
+  echo "already on $name"
   exit 0
 fi
+was=$(git symbolic-ref -q --short HEAD || echo "$current")
 
 mkdir -p "$home"
 echo "$current" > "$home/running-copy-before"
-git merge --ff-only "origin/$default"
+git checkout -q --detach "$target"
 
 restart() {
-  if launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
-    launchctl kickstart -k "gui/$(id -u)/$label"
-  fi
+  for label in com.achentic.mission-control com.achentic.notify-tickets; do
+    if launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
+      launchctl kickstart -k "gui/$(id -u)/$label"
+    fi
+  done
 }
 restart
 
@@ -61,11 +62,11 @@ waited=0
 until nc -z "$host" "$port" >/dev/null 2>&1; do
   waited=$((waited + 1))
   if [ "$waited" -ge "$limit" ]; then
-    git reset --hard "$current"
+    git checkout -q "$was"
     restart
-    echo "moved to $target but the page never answered; went back to $current" >&2
+    echo "moved to $name but the page never answered; went back to $current" >&2
     exit 1
   fi
   sleep "$poll"
 done
-echo "moved from $current to $target; the page answers"
+echo "moved from $current to $name; the page answers"

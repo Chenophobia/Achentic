@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { loadPage } from "./support/dom.mjs";
 
 function app(name, title, extra = {}) {
-  return { name, title, now: [], days: [], today: { usd: 0, runs: 0 }, week: { usd: 0, runs: 0 }, total: { usd: 0, runs: 0 }, ...extra };
+  return { release: { waiting: [] }, name, title, now: [], days: [], today: { usd: 0, runs: 0 }, week: { usd: 0, runs: 0 }, total: { usd: 0, runs: 0 }, ...extra };
 }
 
 test("a ticket card shows the project's title, but its key still carries the folder's name", () => {

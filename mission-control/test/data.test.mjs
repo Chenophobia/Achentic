@@ -246,7 +246,7 @@ test("a merged ticket is shown from its decision log entry, its runs and its pul
   assert.equal(listed.status, "merged");
   assert.equal(listed.title, "Kana drill");
   assert.equal(listed.log.decided.length, 3);
-  assert.equal(listed.version, "minor");
+  assert.equal(listed.change, "new");
   assert.equal(listed.pr.url, "https://github.com/demo/Learn-Japanese-Anki/pull/12");
   assert.ok(listed.models.length > 0 && listed.cost > 0 && listed.attempts === 1);
   const full = await ticket(app, claudeHome, "LJA-1");

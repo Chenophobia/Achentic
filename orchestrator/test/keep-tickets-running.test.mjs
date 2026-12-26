@@ -94,24 +94,6 @@ test("keeps trying while the disk is nearly full, so the tickets go on once ther
   assert.equal(readFileSync(join(appHome, "night-done"), "utf8").trim(), "nothing is left to build");
 });
 
-test("runs AFTER once at the end", () => {
-  const { home, path, repo, appHome } = prepare("keep-after");
-  state(home, { statusScript: ["ready: none"], runSleepMs: 5 });
-  const marker = join(appHome, "after-ran");
-  run({ HOME: home, PATH: path, AFTER: `: > "${marker}"`, AFTER_WAIT: "0" }, repo);
-  assert.ok(existsSync(marker));
-});
-
-test("skips AFTER when night-by-hand exists", () => {
-  const { home, path, repo, appHome } = prepare("keep-byhand");
-  const byHand = join(appHome, "night-by-hand");
-  state(home, { statusScript: ["ready: APP-9", "ready: none"], runSleepMs: 5, runWrite: byHand });
-  const marker = join(appHome, "after-ran");
-  run({ HOME: home, PATH: path, AFTER: `: > "${marker}"`, AFTER_WAIT: "0" }, repo);
-  assert.ok(existsSync(byHand));
-  assert.ok(!existsSync(marker));
-});
-
 const MERGING = "ready: none\nAPP-5: waiting for APP-4 to be merged\nAPP-4: merging in pull request #7";
 
 test("keeps going while a ticket is merging, so the ticket that waits for it starts", () => {

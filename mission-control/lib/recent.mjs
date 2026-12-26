@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseSemver } from "../../orchestrator/lib/versions.mjs";
+import { goodVersions, readReleases, versionTags } from "../../orchestrator/lib/versions.mjs";
 import { LOG, VERDICT_FILE, logAt, verdictPaths } from "../../sensors/lib/log.mjs";
 import { oneSentence, titleOf } from "../../sensors/lib/tickets.mjs";
 import { git, json, listApps, prOf, ticketFiles } from "./data.mjs";
@@ -43,11 +43,12 @@ function finishedIn(app, limit) {
   return [...found, ...onlyInState].map((item) => ({ ...item, at: item.entry?.mergedAt ?? item.at ?? item.entry.updatedAt }));
 }
 
-function versionOf(home, { app, id, commit }) {
-  const tag = commit && git(app.repo, "tag", "--points-at", commit).split("\n").find((name) => parseSemver(name));
-  if (tag) return tag.replace(/^v/, "");
-  const waiting = json(join(home, "alerts.seen.json"), {}).versions?.[app.name]?.waiting ?? [];
-  return waiting.find((version) => version.tickets?.some((ticket) => ticket.id === id))?.version;
+function versionOf({ app, id, commit }) {
+  const records = readReleases(app.dir);
+  const recorded = records.releases.find((one) => (one.status === "live" || one.status === "released") && one.changes.includes(id));
+  if (recorded || !commit) return recorded?.version;
+  const holding = new Set(git(app.repo, "tag", "--contains", commit).split("\n"));
+  return goodVersions(versionTags(app.repo), records).findLast((one) => holding.has(one.tag))?.version;
 }
 
 export function finished(home, limit = 10) {
@@ -59,6 +60,6 @@ export function finished(home, limit = 10) {
     const file = ticketFiles(item.app.repo)[item.id]?.file;
     const text = file ? readFileSync(file, "utf8") : "";
     const title = item.logged?.title ?? titleOf(text, item.id);
-    return { project: item.app.title, id: item.id, title, sentence: item.logged?.sentence ?? (oneSentence(text) || title), at: new Date(item.at).toISOString(), version: versionOf(home, item), url: prOf(item.app, item.entry, item.logged, item.subject)?.url };
+    return { project: item.app.title, id: item.id, title, sentence: item.logged?.sentence ?? (oneSentence(text) || title), at: new Date(item.at).toISOString(), version: versionOf(item), url: prOf(item.app, item.entry, item.logged, item.subject)?.url };
   });
 }
