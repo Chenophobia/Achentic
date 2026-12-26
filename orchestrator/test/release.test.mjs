@@ -1143,6 +1143,25 @@ test("the advice of a real git checkout and the tag line of docker pull stay out
   assert.equal(w.records().releases[0].reason, "the command that puts it live exited 1: the service did not start");
 });
 
+test("an unreadable live.json names no version, and says why", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  writeFileSync(join(w.dir, "live.json"), "{ broken");
+
+  assert.match(await statusOf(w), /version: not known what is live: app has an unreadable live\.json\n/);
+  assert.equal((await shownCard(w)).version, undefined);
+});
+
+test("a dry run that already agrees to the taken-back changes does not ask for the option again", async () => {
+  const w = await goneBack();
+
+  const out = await w.ok("--with-taken-back", "--dry-run");
+
+  assert.match(out, /## New, live again\n\n- You get AP-2\./);
+  assert.doesNotMatch(out, /needs --with-taken-back/);
+});
+
 test("--back names no version as replaced by itself", async () => {
   const w = breakable();
   w.squash("AP-1", "Change: new");
