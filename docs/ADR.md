@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-60: A change you took back never comes back unnoticed, and the live version shown is always the real one
+
+Merged: 2026-12-26 · Short name: Honest releases
+
+After "go back", the change you took back stays out until you agree to it, and Achentic always shows the version that is really live.
+
+- A change you took back stays out until you say yes to it, and a full release that would bring it back is refused and names it.
+- Naming a taken-back change in a release of single tickets counts as your yes to that change.
+- When a release and the way back both fail, Achentic says it does not know what is live, and why, instead of naming a version.
+
 ## ACH-59: Every project can have a development copy that always shows the newest merged work
 
 Merged: 2026-12-26 · Short name: Development copies · Version: minor · Pull request: #83
