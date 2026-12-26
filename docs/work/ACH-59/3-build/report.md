@@ -9,11 +9,15 @@
 - `preview.mjs` lost its own read-JSON, git, commit lookup, alive and log tail. The address check of `release.mjs` is now shared.
 
 ## Proof
-- `sh scripts/gates.sh` at load 3: 701 pass, 0 fail, `gates: ok`.
+- `sh scripts/gates.sh`: 702 pass, 0 fail, `gates: ok`. `drive.mjs all` on request: 60 of 60 pass in 315 s.
 - Tests per step, switch-offs for 3, 5, 6, 8, 11 and the stand-in logs: `docs/05-unverified.md`.
-- `drive.mjs development` and `view-only`: PASS at 1440, 1100, 390. Pictures: `.verify-evidence/development-{390,1440}-card-{up,down}.png`.
+- Pictures of the card: `.verify-evidence/development-{390,1440}-card-{up,down}.png`.
 
-## Sent back: the gates failed. Not fixed in code, the owner decides
+## Sent back (2): the whole check timed out
+- No flow failed. Older flows took about 592 s of 600 s; my two added about 29 s. My first `all` request timed out for this reason and I misread it.
+- `tools/verify/drive.mjs` now runs two at a time: no assertion changed, a new test failed before it, 315 s after it. Not tried on a heavily loaded machine.
+
+## Sent back (1): the gates failed. Not fixed in code, the owner decides
 - `ship.test.mjs:166` races its own 150/300 ms timers against the run's first look. It fails on the base commit too: under load, and every time that look is 400 ms later. This ticket changes no file it runs.
 - Two other timing tests also fail under load, one of them or both on the base as well. So a rerun on a busy machine can fail again.
 - A tested repair of the merging test is in `ship-test.patch` beside this report (`git apply`). Not applied: a build does not edit a test to pass the gates.
@@ -29,4 +33,4 @@
 - A keeper killed outright finds orphans only by their working folder.
 
 ## Not verified
-- launchd, a machine restart, the private network's web server, a real app or container, real GitHub and Discord, `status.sh` with a real copy, the full `drive.mjs all` here.
+- launchd, a machine restart, the private network's web server, a real app or container, real GitHub and Discord, `status.sh` with a real copy.

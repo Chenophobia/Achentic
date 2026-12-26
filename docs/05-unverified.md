@@ -1256,8 +1256,7 @@ address still answers: ok
 Not proved: the service under launchd, including a restart of the machine and whether a stop ends every copy within launchd's
 time limit; a real app behind the private network's web server, and websockets through the forwarder; an app in Docker as a
 copy (stopping ends the processes of the command, not a container it started); Achentic's own view-only copy on the real
-tickets; a fetch from real GitHub; a Discord post to a real webhook; `sh setup/status.sh` with a real copy; a full disk; the
-full `drive.mjs all` (the on-request run timed out, the orchestrator's own run is the check).
+tickets; a fetch from real GitHub; a Discord post to a real webhook; `sh setup/status.sh` with a real copy; a full disk.
 
 ## ACH-59 sent back: the gates failed on a timing test, 2026-12-26
 
@@ -1283,3 +1282,18 @@ What was run, with the one-minute load average of a 10-core machine that other t
 
 Not proved: that the gates pass under load. The same is true of the base. The other timing tests that failed, "a requested
 check that outlasts the time limit" and "merges into the base while its slower sibling is still building", were not traced.
+
+## ACH-59 sent back again: the whole browser check outlasted its ten minutes, 2026-12-26
+
+No flow failed. The check was cut off during `development-1100`. From the start and end times in the flow logs, the flows that
+existed before this ticket took about 592 s of the 600 s, and this ticket's `development` and `view-only` added about 29 s.
+The first try's own `all` request had ended in "Timed out." for the same reason, and was wrongly put down to the request.
+
+- `tools/verify/drive.mjs` now has two runs under way at a time. No flow and no assertion changed.
+- "two runs are under way at once" in `verify-cleanup.test.mjs` failed before the change (one browser after 15 s) and passes
+  with it, and shows that a signal still ends both browsers.
+- `drive.mjs all` on request, on the change: 60 of 60 passed; 315 s from first to last flow, 629 s of flow time added up.
+- `sh scripts/gates.sh` after it: ok, 702 tests, at a load of 3 to 4.
+
+Not proved: the check on a heavily loaded machine. It was run once, at a load of 2 to 4; flows that wait for fixed times might
+fail with less processor to share between two browsers.
