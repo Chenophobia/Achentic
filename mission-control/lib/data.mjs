@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { addTo, changeOf, dependsOn, forecastIds, isJudged, joinReason, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { LOG, judgedRef, logAt, readLog, show, ticketTextAt } from "../../sensors/lib/log.mjs";
-import { releaseStatus, repoWebUrl, seenRunning, ticketsBetween } from "../../orchestrator/lib/versions.mjs";
+import { askLive, releaseStatus, repoWebUrl, ticketsBetween } from "../../orchestrator/lib/versions.mjs";
 import { developmentStatus } from "../../orchestrator/lib/development.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
 import { pending } from "../../orchestrator/lib/decisions.mjs";
@@ -517,11 +517,11 @@ function runState(app, lines) {
 }
 
 export async function overviewNow(home, claudeHome) {
-  const running = new Map(await Promise.all(listApps(home).map(async (app) => [app.dir, await seenRunning(app.dir)])));
-  return overview(home, claudeHome, running);
+  const asked = new Map(await Promise.all(listApps(home).map(async (app) => [app.dir, await askLive(app.repo, app.dir)])));
+  return overview(home, claudeHome, asked);
 }
 
-export function overview(home, claudeHome, running = new Map()) {
+export function overview(home, claudeHome, asked = new Map()) {
   return listApps(home).map((app) => {
     const runs = jsonLines(join(app.dir, "runs.jsonl"));
     const lines = logLines(app.dir);
@@ -532,7 +532,7 @@ export function overview(home, claudeHome, running = new Map()) {
       name: app.name,
       title: app.title,
       repo: app.repo,
-      release: releaseStatus(app.repo, app.dir, json(join(app.dir, "orchestrator.json"), {}).base ?? "main", running.get(app.dir)),
+      release: releaseStatus(app.repo, app.dir, json(join(app.dir, "orchestrator.json"), {}).base ?? "main", asked.get(app.dir)),
       development: developmentStatus(app.dir),
       now: now(app, claudeHome, lines, list),
       run: runState(app, lines),

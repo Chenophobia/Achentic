@@ -13,13 +13,14 @@ import {
   compareSemver,
   formatSemver,
   githubOrigin,
+  askLive,
   listed,
-  liveAt,
   loadLiveConfig,
   readReleases,
   repoWebUrl,
   runningCommit,
   sameCommit,
+  ticketsAt,
   ticketsBetween,
   versionTags,
   waitingSince,
@@ -41,6 +42,9 @@ const PROGRESS = [
   /^(?:remote: )?(?:(?:Enumerating|Counting|Compressing|Receiving|Resolving|Writing|Unpacking) (?:objects|deltas)\b|Updating files:|Total \d)/,
   /^(?:(?:From|To) \S+$|[*=t-] \[[^\]]+\]|\+? ?[0-9a-f]{7,}\.\.\.?[0-9a-f]{7,} )/,
   /^(?:HEAD is now at |Previous HEAD position was |Switched to (?:a new )?branch |Already (?:up to date|on )|Updating [0-9a-f]+\.\.|Fast-forward$)/,
+  /^(?:(?:create|delete) mode \d{6} |mode change \d{6} => \d{6} |(?:rename|copy) .+ \(\d+%\)$)/,
+  /^(?:\d+ files? changed(?:, \d+ (?:insertions?\(\+\)|deletions?\(-\)))*|.+\s\|\s+(?:\d+ [+-]+|0|Bin(?: \d+ -> \d+ bytes)?))$/,
+  /^\* branch +\S+ +-> FETCH_HEAD$/,
   /^\[?[=># -]*\]? *\d+(?:\.\d+)?%$/,
 ];
 const WRONG = /error|fatal|fail|cannot|could not|unable|denied|refus|unauthorized|forbidden|invalid|not found|no such|timed out|rejected/i;
@@ -81,13 +85,8 @@ async function project(config) {
   return { live, github, tip, name: live.name ?? repoTitle(repo, "app"), versions: versionTags(repo), records: readReleases(config.home) };
 }
 
-const putBack = (now) => ({ version: now.version && sameCommit(now.version.commit, now.running ?? now.commit) ? now.version.version : "", commit: now.commit });
+const putBack = (now) => ({ version: now.version?.version ?? "", commit: now.commit });
 const named = (one) => one.version || short(one.commit);
-
-async function liveNow(config, app) {
-  const running = app.live.deploy ? await runningCommit(app.live, run) : undefined;
-  return { running, ...liveAt(config.repo, app.records, running) };
-}
 
 function notesFor(changes, compare) {
   const groups = [false, true].flatMap((again) => GROUPS.flatMap(([change, heading]) => {
@@ -98,10 +97,10 @@ function notesFor(changes, compare) {
   return [...groups, ...(compare ? [`**All changes:** ${compare}`] : [])].join("\n\n");
 }
 
-function wentWrong({ stdout, stderr }) {
-  const lines = `${stdout}\n${stderr}`.split(/[\r\n]+/).map((line) => line.trim()).filter((line) => line && !PROGRESS.some((shape) => shape.test(line)));
-  const wrong = lines.filter((line) => WRONG.test(line));
-  return (wrong.length > 0 ? wrong : lines).slice(-3).join("; ");
+function said(output) {
+  const lines = output.split(/[\r\n]+/).map((line) => line.trim()).filter((line) => line && !PROGRESS.some((shape) => shape.test(line)));
+  const wrong = lines.flatMap((line, at) => (WRONG.test(line) ? [at] : [])).slice(-3);
+  return lines.filter((_, at) => at >= lines.length - 3 || wrong.includes(at));
 }
 
 async function putLive(config, live, version, commit) {
@@ -109,7 +108,7 @@ async function putLive(config, live, version, commit) {
   const deadline = Date.now() + minutes * 60_000;
   const outcome = await run(live.deploy[0], [...live.deploy.slice(1), version, commit], { cwd: config.home, timeoutMs: minutes * 60_000 });
   if (outcome.timedOut) return `the command that puts it live did not end within ${minutes} minutes`;
-  if (outcome.code !== 0) return [`the command that puts it live exited ${outcome.code}`, wentWrong(outcome)].filter(Boolean).join(": ");
+  if (outcome.code !== 0) return [`the command that puts it live exited ${outcome.code}`, [...said(outcome.stdout), ...said(outcome.stderr)].join("; ")].filter(Boolean).join(": ");
   for (;;) {
     const running = await runningCommit(live, run);
     const released = sameCommit(commit, running);
@@ -246,10 +245,13 @@ function refuseAgent(config) {
 }
 
 async function refuseDuringRun() {
-  const { code, timedOut, stderr } = await run("pgrep", ["-f", "orchestrator.mjs run"], { timeoutMs: 10_000 });
-  if (code === 1 && !timedOut) return;
-  if (code === 0 && !timedOut) throw new Error("a run is active on this machine; release Achentic once it ends");
-  const why = timedOut ? "pgrep timed out" : [`pgrep exited ${code}`, stderr.trim()].filter(Boolean).join(": ");
+  const { code, killedBy, timedOut, stderr } = await run("pgrep", ["-f", "orchestrator.mjs run"], { timeoutMs: 10_000 });
+  const ended = timedOut || killedBy;
+  if (code === 1 && !ended) return;
+  if (code === 0 && !ended) throw new Error("a run is active on this machine; release Achentic once it ends");
+  let why = [`pgrep exited ${code}`, stderr.trim()].filter(Boolean).join(": ");
+  if (killedBy) why = `pgrep was ended by ${killedBy}`;
+  if (timedOut) why = "pgrep timed out";
   throw new Error(`the check for an active run could not be made (${why}), so nothing was released`);
 }
 
@@ -274,7 +276,7 @@ function developed(config) {
 
 async function planned(config, asked) {
   const app = await project(config);
-  const now = await liveNow(config, app);
+  const now = await askLive(config.repo, config.home);
   const highest = app.versions[0];
   const version = formatSemver(highest ? bumpSemver(highest.semver, asked.level) : { major: 1, minor: 0, patch: 0 });
   const tag = `v${version}`;
@@ -287,17 +289,19 @@ async function planned(config, asked) {
     ...(late.length > 0 ? [`merged but not running on the development copy yet, so not in this version: ${late.join(", ")}`] : []),
   ];
   const plan = { app, now, version, tag, waits, held, only: asked.only.length > 0 };
-  const { base, changes: waiting } = waitingSince(config.repo, app.records, now.commit, taken);
+  const { base, start, changes: waiting } = waitingSince(config.repo, app.records, now.commit, taken);
+  plan.start = start;
   plan.since = base?.version;
+  plan.allTakenBack = waiting.filter((one) => one.takenBack).map((one) => one.id);
   plan.takenBack = waiting.filter((one) => one.takenBack && !asked.only.includes(one.id));
   let from = base?.tag;
   if (plan.only) {
-    if (!now.commit) throw new Error("there is no version yet to add to; release everything first");
+    if (!start) throw new Error("there is no version yet to add to; release everything first");
     const unseen = asked.only.filter((id) => late.includes(id));
     if (unseen.length > 0) throw new Error(`${unseen.join(", ")} is not running on the development copy yet; nothing was released`);
-    plan.picks = commitsFor(config.repo, now.commit, taken, asked.only);
+    plan.picks = commitsFor(config.repo, start, taken, asked.only);
     plan.changes = waiting.filter((one) => asked.only.includes(one.id));
-    from = app.versions.find((one) => one.commit === now.commit)?.tag ?? now.commit;
+    from = app.versions.find((one) => one.commit === start)?.tag ?? start;
   } else {
     plan.commit = taken;
     plan.changes = waiting;
@@ -317,22 +321,33 @@ function nothingNew(plan) {
 async function dryRun(config, asked) {
   const plan = await planned(config, asked);
   if (plan.nothing) return nothingNew(plan);
-  const from = plan.only ? `commit ${short(plan.now.commit)} plus ${asked.only.join(", ")}` : `commit ${short(plan.commit)}`;
+  const from = plan.only ? `commit ${short(plan.start)} plus ${asked.only.join(", ")}` : `commit ${short(plan.commit)}`;
   const takenBack = plan.takenBack.length > 0 ? [`taken back: ${listed(plan.takenBack)}. A full release needs --with-taken-back to bring them live again`] : [];
   return [`Version ${plan.version} from ${from} (dry run: nothing was changed)`, ...plan.waits, ...takenBack, "", plan.notes];
 }
 
+function remember(records, ids) {
+  records.takenBack = [...new Set([...(records.takenBack ?? []), ...ids])];
+}
+
+function carried(config, records, commit) {
+  const held = new Set(ticketsAt(config.repo, commit));
+  records.takenBack = (records.takenBack ?? []).filter((id) => !held.has(id));
+}
+
 function settle(records, { version, commit }) {
   delete records.unknown;
+  delete records.tried;
   delete records.astray;
   if (version) records.live = version;
   else records.astray = commit;
 }
 
-async function restore(config, app, previous, failure) {
+async function restore(config, app, previous, failure, tried) {
   const back = await putLive(config, app.live, previous.version, previous.commit);
   if (back) {
     app.records.unknown = `${failure}; putting ${named(previous)} back failed too: ${back}`;
+    app.records.tried = tried;
     return `Putting ${named(previous)} back failed too: ${back}. Look at the app now.`;
   }
   settle(app.records, previous);
@@ -346,12 +361,13 @@ async function goLive(config, plan, record, previous) {
   if (problem === undefined) {
     record.status = "live";
     settle(records, { version });
+    carried(config, records, record.commit);
     writeReleases(config.home, records);
     await editRelease(config, app, tag, undefined, "--prerelease=false", "--latest");
     return [`${name} ${version} is live at ${live.url}`, ...plan.waits, "", notes];
   }
   Object.assign(record, { status: "failed", reason: problem });
-  const left = previous ? await restore(config, app, previous, `${name} ${version} did not go live: ${problem}`) : "There is no version before it to put back.";
+  const left = previous ? await restore(config, app, previous, `${name} ${version} did not go live: ${problem}`, record.commit) : "There is no version before it to put back.";
   writeReleases(config.home, records);
   await editRelease(config, app, tag, `${notes}\n\n## Did not go live\n\n${problem}`);
   throw new Error(`${name} ${version} did not go live: ${problem}\n${left}`);
@@ -364,7 +380,7 @@ async function make(config, asked) {
   if (!plan.only && !asked.withTakenBack && plan.takenBack.length > 0) {
     throw new Error(`this release would bring back what was taken back: ${listed(plan.takenBack)}. Nothing was changed.\nTo agree to that, release again with --with-taken-back; or release only named tickets with --only <ticket-id>.`);
   }
-  const commit = plan.only ? await provedAlone(config, now.commit, plan.picks, asked.only) : plan.commit;
+  const commit = plan.only ? await provedAlone(config, plan.start, plan.picks, asked.only) : plan.commit;
   if (app.live.deploy) await backUp(config, app.live, version, commit);
   const record = {
     version,
@@ -377,6 +393,7 @@ async function make(config, asked) {
     at: new Date().toISOString(),
   };
   app.records.releases.push(record);
+  remember(app.records, plan.allTakenBack);
   writeReleases(config.home, app.records);
   const published = await publishVersion(config, app, { tag, version, commit, notes }).catch((error) => {
     app.records.releases.pop();
@@ -387,6 +404,7 @@ async function make(config, asked) {
   if (!app.live.deploy) {
     record.status = "released";
     settle(app.records, { version });
+    carried(config, app.records, commit);
   }
   writeReleases(config.home, app.records);
   config.log(`release: ${app.name} ${version} made from ${short(commit)}`);
@@ -399,7 +417,7 @@ async function goBack(config) {
   const app = await project(config);
   const { live, records, name } = app;
   if (!live.deploy) throw new Error("this project has no command that puts a version live; nothing was changed");
-  const now = await liveNow(config, app);
+  const now = await askLive(config.repo, config.home);
   const from = now.version ?? now.settled;
   if (!from) throw new Error("there is no version yet; nothing was changed");
   const unconfirmed = now.running === undefined ? records.unknown !== undefined : !sameCommit(from.commit, now.running);
@@ -408,19 +426,19 @@ async function goBack(config) {
   const target = !now.version || unconfirmed ? from : earlier;
   if (!target) throw new Error(`there is no version before ${from.version}; nothing was changed`);
   const current = putBack(now);
-  records.takenOut = [...new Set([...(records.takenOut ?? []), now.commit])];
-  writeReleases(config.home, records);
+  const gone = [now.said ?? now.commit, records.tried].filter(Boolean);
   const problem = await putLive(config, live, target.version, target.commit);
-  if (problem !== undefined) {
-    const failure = `${name} ${target.version} did not come up: ${problem}`;
-    const left = await restore(config, app, current, failure);
-    writeReleases(config.home, records);
-    throw new Error(`${failure}\n${left}`);
-  }
-  settle(records, target);
+  const failure = `${name} ${target.version} did not come up: ${problem}`;
+  const left = problem === undefined ? undefined : await restore(config, app, current, failure, target.commit);
+  const stays = problem !== undefined && !records.unknown ? current.commit : target.commit;
+  remember(records, gone.flatMap((commit) => ticketsBetween(config.repo, stays, commit)));
+  if (problem === undefined) settle(records, target);
   writeReleases(config.home, records);
+  if (problem !== undefined) throw new Error(`${failure}\n${left}`);
   await editRelease(config, app, target.tag, undefined, "--latest");
-  return [`${name} ${target.version} is live again, in place of ${named(current)}. No version was made and the data is as it was.`];
+  const out = now.said ?? now.commit;
+  const replaced = sameCommit(target.commit, out) ? "" : `, in place of ${app.versions.find((one) => sameCommit(one.commit, out))?.version ?? short(out)}`;
+  return [`${name} ${target.version} is live again${replaced}. No version was made and the data is as it was.`];
 }
 
 export function release(config, asked) {

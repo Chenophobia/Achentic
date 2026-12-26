@@ -8,17 +8,17 @@
 - The active-run check treats any `pgrep` answer but 0 as "no run". The Discord card carries no reason at all.
 
 ## Shapes
-- A stored list of taken-back ids, written by `--back` and cleared by releases: a second truth that drifts over several steps back.
-- Derived (chosen): `liveAt` answers "what is live" for every reader. Waiting = tickets not in the newest good version the live commit contains; taken back = not in the live commit, and held by a good version outside its history or by a commit `--back` took out (`records.takenOut`: a failed version can still be running, so its mark does not say whether it was live).
-- Unknown live: one stored reason, `records.unknown`, cleared by any confirmed deploy. Readers always ask the app its commit; while set, it is known again only when its address answers too. Readers never write.
-- `releaseStatus` stays synchronous and takes the running commit; only the CLI and the server ask for it.
+- Working "taken back" out from the versions and the running commit: tried first, and wrong. A failed agreed release can leave its commit running, and then the ticket looked live.
+- Remembered (chosen): `records.takenBack` gets what `--back` takes out, and whatever counts as taken back when a release is attempted; only a confirmed release carrying a ticket removes it. A version live by its tag but not in the running commit still counts too (moved by hand).
+- Unknown live: one stored reason, `records.unknown`, cleared by any confirmed deploy; `records.tried` is the commit that may be running.
+- `askLive` is the one question about what is live, for every reader, release and `--back` included.
 
 ## Removed or simplified
-- `planned`'s separate `last` version goes: the live version is the one base for changes, notes, compare link and "nothing new".
-- One `answers` (ACH-59's). No stored taken-back state. `records.live` is always a version; `records.astray` holds a put-back commit that has none.
+- `planned`'s separate `last` version, `seenRunning`, release's own `liveNow` and `takenOut` are gone.
+- One `answers` (ACH-59's). `records.live` is always a version; `records.astray` holds a put-back commit that has none.
 
 ## Files
-`orchestrator/lib/{versions,release,alerts}.mjs`, `orchestrator.mjs`, `mission-control/{server.mjs,lib/data.mjs,public/index.html}`, demo home and the `overview` flow (pictures), release tests, the two READMEs, SETUP.md, `docs/05-unverified.md`.
+`orchestrator/lib/{versions,release,alerts,proc}.mjs`, `orchestrator.mjs`, `mission-control/{server.mjs,lib/data.mjs,public/index.html}`, demo home and the `overview` flow (pictures), release tests, the two READMEs, SETUP.md, `docs/05-unverified.md`.
 
 ## Decisions
 - Option name: `--with-taken-back`. Naming a taken-back ticket in `--only` is agreeing to it; its notes mark it live again.

@@ -7,7 +7,7 @@ import { changeOf, lineValue, oneSentence, ticketChange, ticketNumber, titleOf }
 
 const OLD_VERDICT = /^docs\/verdicts\/verdict-(.+)\.md$/;
 const RECORDS_FILE = "releases.json";
-const SEEN_WITHIN_MS = 2_000;
+const ASKED_WITHIN_MS = 2_000;
 
 function parseSemver(tag) {
   const match = String(tag ?? "").match(/^v?(\d+)\.(\d+)\.(\d+)$/);
@@ -98,16 +98,16 @@ export function goodVersions(versions, records) {
   return versions.filter((one) => !bad.has(one.version));
 }
 
-function ticketsAt(repo, ref) {
-  if (ref === undefined) return new Set();
+export function ticketsAt(repo, ref) {
+  if (ref === undefined) return [];
   const files = (quietGit(repo, "ls-tree", "-r", "--name-only", ref, "--", "docs/work", "docs/verdicts") ?? "").split("\n");
   const judged = files.flatMap((file) => (file.match(VERDICT_FILE) ?? file.match(OLD_VERDICT))?.[1] ?? []);
-  return new Set([...logAt(repo, ref).map((entry) => entry.id), ...judged]);
+  return [...new Set([...logAt(repo, ref).map((entry) => entry.id), ...judged])];
 }
 
 export function ticketsBetween(repo, from, to) {
-  const before = ticketsAt(repo, from);
-  return [...ticketsAt(repo, to)].filter((id) => !before.has(id)).sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
+  const before = new Set(ticketsAt(repo, from));
+  return ticketsAt(repo, to).filter((id) => !before.has(id)).sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
 }
 
 export function changesBetween(repo, from, to) {
@@ -130,41 +130,50 @@ export function releaseRef(repo, live, base) {
 
 export const sameCommit = (commit, running) => running !== undefined && commit.startsWith(running);
 
-export function liveAt(repo, records, running) {
+function liveAt(repo, home, said) {
+  const records = readReleases(home);
   const versions = versionTags(repo);
   const good = goodVersions(versions, records);
   const settled = good.find((one) => one.version === records.live) ?? good[0];
   const resolved = (ref) => (ref === undefined ? undefined : quietGit(repo, "rev-parse", "--verify", "-q", `${ref}^{commit}`));
+  const running = said?.trusted ? said.commit : undefined;
   const seen = resolved(running);
   const commit = seen ?? resolved(records.astray) ?? settled?.commit;
   const on = (list) => list.find((one) => one.commit === commit && one.version === records.live) ?? list.find((one) => one.commit === commit);
   const version = on(good);
   const name = running !== undefined && seen === undefined ? running.slice(0, 7) : ((version ?? on(versions))?.version ?? commit?.slice(0, 7));
-  return { good, settled, commit, version, name };
+  return { good, settled, commit, version, name, running, said: said?.commit, unknown: running === undefined ? records.unknown : undefined };
+}
+
+export async function askLive(repo, home) {
+  const live = loadLiveConfig(home);
+  const commit = live.deploy ? await runningCommit(live, run, ASKED_WITHIN_MS) : undefined;
+  const trusted = commit !== undefined && (!readReleases(home).unknown || (await answers(live.url, ASKED_WITHIN_MS)));
+  return liveAt(repo, home, { commit, trusted });
 }
 
 export function waitingSince(repo, records, from, to) {
+  const held = records.takenBack ?? [];
   const merged = from === undefined ? [] : goodVersions(versionTags(repo, `--merged=${from}`), records);
-  const outside = from === undefined ? [] : goodVersions(versionTags(repo, `--no-merged=${from}`), records).map((one) => one.commit);
-  const [wasLive, live] = [new Set([...outside, ...(records.takenOut ?? [])].flatMap((commit) => [...ticketsAt(repo, commit)])), ticketsAt(repo, from)];
-  const base = merged[0];
-  return { base, changes: changesBetween(repo, base?.commit, to).map((change) => ({ ...change, live: live.has(change.id), takenBack: wasLive.has(change.id) && !live.has(change.id) })) };
+  const outside = from === undefined ? [] : goodVersions(versionTags(repo, `--no-merged=${from}`), records);
+  const wasLive = new Set(outside.flatMap((one) => ticketsAt(repo, one.commit)));
+  const live = new Set(ticketsAt(repo, from));
+  const base = merged.find((one) => {
+    const holds = ticketsAt(repo, one.commit);
+    return !held.some((id) => holds.includes(id));
+  });
+  const start = held.some((id) => live.has(id)) ? base?.commit : from;
+  const changes = changesBetween(repo, base?.commit, to).map((change) => ({
+    ...change,
+    live: live.has(change.id),
+    takenBack: held.includes(change.id) || (wasLive.has(change.id) && !live.has(change.id)),
+  }));
+  return { base, start, changes };
 }
 
-export async function seenRunning(home) {
-  const live = loadLiveConfig(home);
-  if (!live.deploy) return undefined;
-  const commit = await runningCommit(live, run, SEEN_WITHIN_MS);
-  if (!commit || !readReleases(home).unknown) return commit;
-  return (await answers(live.url, SEEN_WITHIN_MS)) ? commit : undefined;
-}
-
-export function releaseStatus(repo, home, base, running) {
-  const records = readReleases(home);
+export function releaseStatus(repo, home, base, now = liveAt(repo, home)) {
   const config = loadLiveConfig(home);
-  const live = liveAt(repo, records, running);
-  const unknown = running === undefined ? records.unknown : undefined;
-  const { changes } = waitingSince(repo, records, live.commit, releaseRef(repo, config, base));
-  const waiting = changes.filter((one) => !one.live).map(({ id, name, takenBack }) => ({ id, name, takenBack }));
-  return { version: unknown ? undefined : live.name, deploys: Boolean(config.deploy), unknown, waiting };
+  const { changes } = waitingSince(repo, readReleases(home), now.commit, releaseRef(repo, config, base));
+  const waiting = changes.filter((one) => one.takenBack || !one.live).map(({ id, name, takenBack }) => ({ id, name, takenBack }));
+  return { version: now.unknown ? undefined : now.name, deploys: Boolean(config.deploy), unknown: now.unknown, waiting };
 }

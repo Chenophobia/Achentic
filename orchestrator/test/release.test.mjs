@@ -1052,6 +1052,23 @@ test("--only does not carry along a taken-back change that a failed release left
   assert.deepEqual(await takenBackEverywhere(w), ["AP-3"]);
 });
 
+test("a change taken out by hand stays taken back when the agreed release fails and keeps running", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  const first = w.head();
+  w.squash("AP-2", "Change: new");
+  await w.ok();
+  writeFileSync(w.running, `${first}\n`);
+  w.squash("AP-3", "Change: new");
+  runsThoughItFails(w, "1.2.0");
+  await bothFail(w, "--with-taken-back");
+  rmSync(join(w.base, "broken"));
+
+  assert.deepEqual(await takenBackEverywhere(w), ["AP-2"]);
+  await refusesExactly(w, ["AP-2"]);
+});
+
 test("--back names no version as replaced by itself", async () => {
   const w = breakable();
   w.squash("AP-1", "Change: new");
@@ -1096,6 +1113,7 @@ test("the reason always ends with the last lines that are not progress, and adds
   assert.equal(await reasonOf(said("Compiled with 0 errors", "the health check gave 502 for ten minutes")), "Compiled with 0 errors; the health check gave 502 for ten minutes");
   assert.equal(await reasonOf(said("error: the port is taken", "one", "two", "three", "four")), "error: the port is taken; two; three; four");
   assert.equal(await reasonOf("echo 'the health check gave 502'\necho 'error: rolled back' >&2\nexit 1\n"), "the health check gave 502; error: rolled back");
+  assert.equal(await reasonOf(said("status | 502")), "status | 502");
 });
 
 test("what a real git pull prints is progress", async () => {

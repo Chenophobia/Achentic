@@ -1334,3 +1334,9 @@ put back by hand, `deploy` removed while it was not known what is live, and six 
 first. Then `sh scripts/gates.sh` ok, 724 tests; `drive.mjs all` 60 of 60; and a real `git fetch --tags` that refused a tag
 showed its `! [rejected]` line in the reason. Not proved: real Compose output; `--back` while the app names no commit after a
 double failure does not mark the failed version as taken back.
+
+After a third non-author FAIL (ACH-60): a table of six states (nothing taken back, taken back, an agreed release failed and
+put back, both deploys failed with the address silent, answering, or no commit named), each also after a second `--back`;
+`pgrep` ended by SIGKILL, SIGSEGV and SIGTERM; reasons with an early or a stray error word; and a real `git pull`. All seen
+failing first, except the table's three states that already held. Then `sh scripts/gates.sh` ok, 736 tests, and
+`drive.mjs all` 60 of 60. Not proved: real Compose output; a `commit` command slower than two seconds.
