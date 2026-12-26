@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-60: A change you took back never comes back unnoticed, and the live version shown is always the real one
 
-Merged: 2026-12-26 · Short name: Honest releases
+Merged: 2026-12-26 · Short name: Honest releases · Pull request: #84
 
 After "go back", the change you took back stays out until you agree to it, and Achentic always shows the version that is really live.
 
