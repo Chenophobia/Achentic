@@ -31,7 +31,6 @@
 - `sh scripts/gates.sh` ok, 741 tests. `drive.mjs all` on request: 60 of 60 flows. Each finding had a test seen failing first.
 - `tests.txt`: the release tests, and steps 1, 2, 5, 6 and 9 failing when switched off. `stand-in.txt`: release, back, merge, refused, agreed, notes.
 - Pictures in `.verify-evidence/`: `overview-{390,1100,1440}-{taken-back,unknown-live,no-live-command}.png`.
-
 ## Gate failures
 - Earlier tries: timing tests this change does not reach, mostly `ship.test.mjs:150`, which also fails on base 0cc67af. Not edited; `ship-race.patch` (not applied) is for its own ticket.
 
