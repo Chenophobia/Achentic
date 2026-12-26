@@ -1323,3 +1323,8 @@ After ACH-59 was merged into the branch: `sh scripts/gates.sh` ok, 715 tests, lo
 60 flows. A test that a release with a development copy refuses a taken-back change failed against ACH-59's "nothing newer"
 check and passes now. Not proved: the race above is unchanged, so a busy machine can fail the gates again; no release was run
 against a real development copy.
+
+After a non-author FAIL (ACH-60): three stand-in runs where a failed deploy puts back a commit with no version, Compose-style
+progress around an error, and an app that accepts and never answers, each a test seen failing first. Then `sh
+scripts/gates.sh` ok, 720 tests, and `drive.mjs all` on request, 60 of 60. Not proved: real Compose output; a commit command
+that hangs (the Overview still waits up to 10 s); a release while it is not known what is live and the app names no commit.

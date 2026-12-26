@@ -13,14 +13,13 @@ import {
   compareSemver,
   formatSemver,
   githubOrigin,
-  goodVersions,
+  liveAt,
   loadLiveConfig,
   readReleases,
   repoWebUrl,
   runningCommit,
   sameCommit,
   ticketsBetween,
-  versionRunning,
   versionTags,
   waitingSince,
   writeReleases,
@@ -31,9 +30,14 @@ const CHANGELOG = "CHANGELOG.md";
 const GROUPS = [["new", "New"], ["improved", "Improved"], ["fixed", "Fixed"]];
 const LIVE_WITHIN_MINUTES = 10;
 const LEVELS = { "--fix": "fix", "--big": "big" };
-const REF_LINE = /^(?:From |To |\* \[)/;
-const PROGRESS = /\d+%|\s->\s|\.\.\.(?: done\.?)?$|^remote:|Pulling /;
-const WRONG = /error|fatal|fail|cannot|could not|denied|refus|not found|no such|timed out/i;
+const PROGRESS = [
+  /^(?:\S )?(?:Container|Network|Volume|Image) \S+ +[A-Z][a-z]+(?: +[\d.]+s)?$/,
+  /^(?:\S )?\S+ +(?:Pulling|Pulled|Building|Built)(?: +[\d.]+s)?$/,
+  /^(?:\[\+\]|#\d+ |=> |remote:|From |To |\* \[|Status: |Digest: |HEAD is now at |Previous HEAD |Switched to |Already |Updating |Fast-forward)/,
+  /^[0-9a-f]{6,}: /,
+  /\d+%|\s->\s|\.\.\.(?: done\.?)?$|: Pulling from /,
+];
+const WRONG = /error|fatal|fail|cannot|could not|unable|denied|refus|unauthorized|forbidden|invalid|not found|no such|timed out/i;
 export const RELEASE_USAGE = "release [--fix|--big] [--only <ticket-id>...] [--with-taken-back] [--dry-run] | release --back";
 
 export function releaseArgs(args) {
@@ -75,10 +79,8 @@ const putBack = (now) => ({ version: now.version && sameCommit(now.version.commi
 const named = (one) => one.version || short(one.commit);
 
 async function liveNow(config, app) {
-  const good = goodVersions(app.versions, app.records);
   const running = app.live.deploy ? await runningCommit(app.live, run) : undefined;
-  const version = versionRunning(good, app.records, running) ?? good.find((one) => one.version === app.records.live) ?? good[0];
-  return { good, running, version, commit: (running && quietGit(config.repo, "rev-parse", "--verify", "-q", `${running}^{commit}`)) || version?.commit };
+  return { running, ...liveAt(config.repo, app.records, running) };
 }
 
 function notesFor(changes, compare) {
@@ -91,9 +93,9 @@ function notesFor(changes, compare) {
 }
 
 function wentWrong({ stdout, stderr }) {
-  const lines = `${stdout}\n${stderr}`.split(/[\r\n]+/).map((line) => line.trim()).filter((line) => line && !REF_LINE.test(line) && (WRONG.test(line) || !PROGRESS.test(line)));
+  const lines = `${stdout}\n${stderr}`.split(/[\r\n]+/).map((line) => line.trim()).filter((line) => line && !PROGRESS.some((shape) => shape.test(line)));
   const wrong = lines.filter((line) => WRONG.test(line));
-  return (wrong.length > 0 ? wrong.slice(-3) : lines.slice(-1)).join("; ");
+  return (wrong.length > 0 ? wrong : lines).slice(-3).join("; ");
 }
 
 async function putLive(config, live, version, commit) {
@@ -279,9 +281,10 @@ async function planned(config, asked) {
     ...(late.length > 0 ? [`merged but not running on the development copy yet, so not in this version: ${late.join(", ")}`] : []),
   ];
   const plan = { app, now, version, tag, waits, held, only: asked.only.length > 0 };
-  const waiting = waitingSince(config.repo, app.records, plan.only ? now.commit : now.version?.commit, taken);
+  const { base, changes: waiting } = waitingSince(config.repo, app.records, now.commit, taken);
+  plan.since = base?.version;
   plan.takenBack = waiting.filter((one) => one.takenBack && !asked.only.includes(one.id));
-  let from = now.version?.tag;
+  let from = base?.tag;
   if (plan.only) {
     if (!now.commit) throw new Error("there is no version yet to add to; release everything first");
     const unseen = asked.only.filter((id) => late.includes(id));
@@ -292,8 +295,8 @@ async function planned(config, asked) {
   } else {
     plan.commit = taken;
     plan.changes = waiting;
-    const behind = held !== undefined && now.version !== undefined && contains(config.repo, taken, now.version.commit);
-    plan.nothing = behind || (now.version !== undefined && waiting.length === 0 && onlyRecords(changedFiles(config.repo, now.version.commit, taken)));
+    const behind = held !== undefined && base !== undefined && contains(config.repo, taken, base.commit);
+    plan.nothing = behind || (base !== undefined && waiting.length === 0 && onlyRecords(changedFiles(config.repo, base.commit, taken)));
   }
   plan.notes = notesFor(plan.changes, app.github && from ? `${app.github}/compare/${from}...${tag}` : undefined);
   return plan;
@@ -302,7 +305,7 @@ async function planned(config, asked) {
 const listed = (changes) => changes.map((one) => `${one.name} (${one.id})`).join(", ");
 
 function nothingNew(plan) {
-  const last = plan.now.version.version;
+  const last = plan.since;
   const why = plan.held ? `the development copy has nothing newer than ${last}` : `nothing has been merged since ${last}`;
   return [`${why}; no version was made`, ...plan.waits];
 }
@@ -315,26 +318,38 @@ async function dryRun(config, asked) {
   return [`Version ${plan.version} from ${from} (dry run: nothing was changed)`, ...plan.waits, ...takenBack, "", plan.notes];
 }
 
+function settle(records, { version, commit }) {
+  delete records.unknown;
+  delete records.astray;
+  if (version) records.live = version;
+  else records.astray = commit;
+}
+
+async function restore(config, app, previous, failure) {
+  const back = await putLive(config, app.live, previous.version, previous.commit);
+  if (back) {
+    app.records.unknown = `${failure}; putting ${named(previous)} back failed too: ${back}`;
+    return `Putting ${named(previous)} back failed too: ${back}. Look at the app now.`;
+  }
+  settle(app.records, previous);
+  return `${app.name} ${named(previous)} is live again.`;
+}
+
 async function goLive(config, plan, record, previous) {
   const { app, version, tag, notes } = plan;
   const { live, records, name } = app;
   const problem = await putLive(config, live, version, record.commit);
-  delete records.unknown;
   if (problem === undefined) {
     record.status = "live";
-    records.live = version;
+    settle(records, { version });
     writeReleases(config.home, records);
     await editRelease(config, app, tag, undefined, "--prerelease=false", "--latest");
     return [`${name} ${version} is live at ${live.url}`, ...plan.waits, "", notes];
   }
-  const back = previous && (await putLive(config, live, previous.version, previous.commit));
   Object.assign(record, { status: "failed", reason: problem });
-  if (back) records.unknown = `${name} ${version} did not go live: ${problem}; putting ${named(previous)} back failed too: ${back}`;
-  else if (previous) records.live = named(previous);
+  const left = previous ? await restore(config, app, previous, `${name} ${version} did not go live: ${problem}`) : "There is no version before it to put back.";
   writeReleases(config.home, records);
   await editRelease(config, app, tag, `${notes}\n\n## Did not go live\n\n${problem}`);
-  let left = "There is no version before it to put back.";
-  if (previous) left = back ? `Putting ${named(previous)} back failed too: ${back}. Look at the app now.` : `${name} ${named(previous)} is live again.`;
   throw new Error(`${name} ${version} did not go live: ${problem}\n${left}`);
 }
 
@@ -350,7 +365,7 @@ async function make(config, asked) {
   const record = {
     version,
     commit,
-    before: now.version?.version,
+    before: (now.version ?? now.settled)?.version,
     changes: changes.map((one) => one.id),
     name: app.name,
     url: app.live.url,
@@ -381,25 +396,22 @@ async function goBack(config) {
   const { live, records, name } = app;
   if (!live.deploy) throw new Error("this project has no command that puts a version live; nothing was changed");
   const now = await liveNow(config, app);
-  if (!now.version) throw new Error("there is no version yet; nothing was changed");
-  const astray = now.running === undefined ? records.unknown !== undefined : !sameCommit(now.version.commit, now.running);
-  const before = records.releases.findLast((one) => one.version === now.version.version && one.status === "live")?.before;
-  const earlier = now.good.find((one) => one.version === before) ?? now.good.find((one) => compareSemver(one.semver, now.version.semver) < 0);
-  const target = astray ? now.version : earlier;
-  if (!target) throw new Error(`there is no version before ${now.version.version}; nothing was changed`);
+  const from = now.version ?? now.settled;
+  if (!from) throw new Error("there is no version yet; nothing was changed");
+  const unconfirmed = now.running === undefined ? records.unknown !== undefined : !sameCommit(from.commit, now.running);
+  const before = records.releases.findLast((one) => one.version === from.version && one.status === "live")?.before;
+  const earlier = now.good.find((one) => one.version === before) ?? now.good.find((one) => compareSemver(one.semver, from.semver) < 0);
+  const target = !now.version || unconfirmed ? from : earlier;
+  if (!target) throw new Error(`there is no version before ${from.version}; nothing was changed`);
   const current = putBack(now);
   const problem = await putLive(config, live, target.version, target.commit);
   if (problem !== undefined) {
-    const back = await putLive(config, live, current.version, current.commit);
-    const left = back ? `Putting ${named(current)} back failed too: ${back}. Look at the app now.` : `${name} ${named(current)} is live again.`;
-    delete records.unknown;
-    if (back) records.unknown = `${name} ${target.version} did not come up: ${problem}; putting ${named(current)} back failed too: ${back}`;
-    else records.live = named(current);
+    const failure = `${name} ${target.version} did not come up: ${problem}`;
+    const left = await restore(config, app, current, failure);
     writeReleases(config.home, records);
-    throw new Error(`${name} ${target.version} did not come up: ${problem}\n${left}`);
+    throw new Error(`${failure}\n${left}`);
   }
-  records.live = target.version;
-  delete records.unknown;
+  settle(records, target);
   writeReleases(config.home, records);
   await editRelease(config, app, target.tag, undefined, "--latest");
   return [`${name} ${target.version} is live again, in place of ${named(current)}. No version was made and the data is as it was.`];

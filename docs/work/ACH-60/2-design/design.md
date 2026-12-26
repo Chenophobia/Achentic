@@ -9,13 +9,13 @@
 
 ## Shapes
 - A stored list of taken-back ids, written by `--back` and cleared by releases: a second truth that drifts over several steps back.
-- Derived (chosen): waiting = tickets in the base and not in the live version; taken back = a waiting ticket some good version outside the live one's history holds. No new state.
+- Derived (chosen): `liveAt` answers "what is live" for every reader. Waiting = tickets not in the newest good version the live commit contains; taken back = waiting, held by a good version outside its history, and not in the live commit.
 - Unknown live: one stored reason, `records.unknown`, cleared by any confirmed deploy. While set, readers ask the app; it is known again when it names its commit and its address answers (the release's own test of "live"). Readers never write.
 - `releaseStatus` stays synchronous and takes the running commit; only the CLI and the server ask for it.
 
 ## Removed or simplified
 - `planned`'s separate `last` version goes: the live version is the one base for changes, notes, compare link and "nothing new".
-- `answers` moves beside `runningCommit`, so one module says what "live" means. No stored taken-back state is added.
+- One `answers` (ACH-59's). No stored taken-back state. `records.live` is always a version; `records.astray` holds a put-back commit that has none.
 
 ## Files
 `orchestrator/lib/{versions,release,alerts}.mjs`, `orchestrator.mjs`, `mission-control/{server.mjs,lib/data.mjs,public/index.html}`, demo home and the `overview` flow (pictures), release tests, the two READMEs, SETUP.md, `docs/05-unverified.md`.
