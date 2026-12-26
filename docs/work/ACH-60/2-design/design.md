@@ -9,8 +9,8 @@
 
 ## Shapes
 - A stored list of taken-back ids, written by `--back` and cleared by releases: a second truth that drifts over several steps back.
-- Derived (chosen): `liveAt` answers "what is live" for every reader. Waiting = tickets not in the newest good version the live commit contains; taken back = waiting, held by a good version outside its history, and not in the live commit.
-- Unknown live: one stored reason, `records.unknown`, cleared by any confirmed deploy. While set, readers ask the app; it is known again when it names its commit and its address answers (the release's own test of "live"). Readers never write.
+- Derived (chosen): `liveAt` answers "what is live" for every reader. Waiting = tickets not in the newest good version the live commit contains; taken back = not in the live commit, and held by a good version outside its history or by a commit `--back` took out (`records.takenOut`: a failed version can still be running, so its mark does not say whether it was live).
+- Unknown live: one stored reason, `records.unknown`, cleared by any confirmed deploy. Readers always ask the app its commit; while set, it is known again only when its address answers too. Readers never write.
 - `releaseStatus` stays synchronous and takes the running commit; only the CLI and the server ask for it.
 
 ## Removed or simplified

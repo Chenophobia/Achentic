@@ -1328,3 +1328,9 @@ After a non-author FAIL (ACH-60): three stand-in runs where a failed deploy puts
 progress around an error, and an app that accepts and never answers, each a test seen failing first. Then `sh
 scripts/gates.sh` ok, 720 tests, and `drive.mjs all` on request, 60 of 60. Not proved: real Compose output; a commit command
 that hangs (the Overview still waits up to 10 s); a release while it is not known what is live and the app names no commit.
+
+After a second non-author FAIL (ACH-60): tests for a failed version that still ran and was then taken out with `--back`, an app
+put back by hand, `deploy` removed while it was not known what is live, and six error lines among progress, each seen failing
+first. Then `sh scripts/gates.sh` ok, 724 tests; `drive.mjs all` 60 of 60; and a real `git fetch --tags` that refused a tag
+showed its `! [rejected]` line in the reason. Not proved: real Compose output; `--back` while the app names no commit after a
+double failure does not mark the failed version as taken back.

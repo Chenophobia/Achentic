@@ -47,9 +47,9 @@ export function loadLiveConfig(dir) {
   return parsed;
 }
 
-export async function runningCommit(live, run) {
+export async function runningCommit(live, run, timeoutMs = 10_000) {
   if (!isCommand(live.commit)) return undefined;
-  const outcome = await run(live.commit[0], live.commit.slice(1), { timeoutMs: 10_000 });
+  const outcome = await run(live.commit[0], live.commit.slice(1), { timeoutMs });
   if (outcome.code !== 0 || outcome.timedOut) return undefined;
   const commit = outcome.stdout.trim().toLowerCase();
   return /^[0-9a-f]{7,40}$/.test(commit) ? commit : undefined;
@@ -121,6 +121,8 @@ export function changesBetween(repo, from, to) {
   });
 }
 
+export const listed = (changes) => changes.map((one) => `${one.name} (${one.id})`).join(", ");
+
 export function releaseRef(repo, live, base) {
   const remote = `origin/${base}`;
   return live.push !== false && githubOrigin(repo) && quietGit(repo, "rev-parse", "--verify", "-q", remote) ? remote : base;
@@ -143,17 +145,18 @@ export function liveAt(repo, records, running) {
 
 export function waitingSince(repo, records, from, to) {
   const merged = from === undefined ? [] : goodVersions(versionTags(repo, `--merged=${from}`), records);
-  const left = from === undefined ? [] : goodVersions(versionTags(repo, `--no-merged=${from}`), records);
-  const [wasLive, live] = [new Set(left.flatMap((one) => [...ticketsAt(repo, one.commit)])), ticketsAt(repo, from)];
+  const outside = from === undefined ? [] : goodVersions(versionTags(repo, `--no-merged=${from}`), records).map((one) => one.commit);
+  const [wasLive, live] = [new Set([...outside, ...(records.takenOut ?? [])].flatMap((commit) => [...ticketsAt(repo, commit)])), ticketsAt(repo, from)];
   const base = merged[0];
-  return { base, changes: changesBetween(repo, base?.commit, to).map((change) => ({ ...change, takenBack: wasLive.has(change.id) && !live.has(change.id) })) };
+  return { base, changes: changesBetween(repo, base?.commit, to).map((change) => ({ ...change, live: live.has(change.id), takenBack: wasLive.has(change.id) && !live.has(change.id) })) };
 }
 
 export async function seenRunning(home) {
-  if (!readReleases(home).unknown) return undefined;
   const live = loadLiveConfig(home);
-  const commit = await runningCommit(live, run);
-  return commit && (await answers(live.url, SEEN_WITHIN_MS)) ? commit : undefined;
+  if (!live.deploy) return undefined;
+  const commit = await runningCommit(live, run, SEEN_WITHIN_MS);
+  if (!commit || !readReleases(home).unknown) return commit;
+  return (await answers(live.url, SEEN_WITHIN_MS)) ? commit : undefined;
 }
 
 export function releaseStatus(repo, home, base, running) {
@@ -161,6 +164,7 @@ export function releaseStatus(repo, home, base, running) {
   const config = loadLiveConfig(home);
   const live = liveAt(repo, records, running);
   const unknown = running === undefined ? records.unknown : undefined;
-  const waiting = waitingSince(repo, records, live.commit, releaseRef(repo, config, base)).changes.map(({ id, name, takenBack }) => ({ id, name, takenBack }));
+  const { changes } = waitingSince(repo, records, live.commit, releaseRef(repo, config, base));
+  const waiting = changes.filter((one) => !one.live).map(({ id, name, takenBack }) => ({ id, name, takenBack }));
   return { version: unknown ? undefined : live.name, deploys: Boolean(config.deploy), unknown, waiting };
 }

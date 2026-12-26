@@ -846,10 +846,9 @@ test("a failed version that still ran counts as taken back once --back has taken
       put(w.base, "deploy.sh", `[ "$1" = 1.0.0 ] && echo "$2" > "${w.running}"\nexit 1\n`);
       assert.equal((await w.release("--back")).code, 1);
       runsThoughItFails(w, "1.1.0");
-    }
+    } else assert.match(await w.ok("--back"), /App 1\.0\.0 is live again/);
 
-    assert.match(await w.ok("--back"), /App 1\.0\.0 is live again/);
-
+    assert.equal(w.now(), w.tagged("v1.0.0"));
     await refusedFor(w, ["AP-2"]);
     assert.match(await w.ok("--with-taken-back"), /## New, live again\n\n- You get AP-2\./);
     assert.doesNotMatch(await statusOf(w), /taken back/);

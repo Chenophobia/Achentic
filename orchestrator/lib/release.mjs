@@ -13,6 +13,7 @@ import {
   compareSemver,
   formatSemver,
   githubOrigin,
+  listed,
   liveAt,
   loadLiveConfig,
   readReleases,
@@ -31,13 +32,18 @@ const GROUPS = [["new", "New"], ["improved", "Improved"], ["fixed", "Fixed"]];
 const LIVE_WITHIN_MINUTES = 10;
 const LEVELS = { "--fix": "fix", "--big": "big" };
 const PROGRESS = [
-  /^(?:\S )?(?:Container|Network|Volume|Image) \S+ +[A-Z][a-z]+(?: +[\d.]+s)?$/,
+  /^(?:\S )?(?:Container|Network|Volume|Image) \S+ +(?:Creating|Created|Starting|Started|Stopping|Stopped|Removing|Removed|Recreate|Recreated|Running|Waiting|Healthy|Pulling|Pulled|Building|Built)(?: +[\d.]+s)?$/,
   /^(?:\S )?\S+ +(?:Pulling|Pulled|Building|Built)(?: +[\d.]+s)?$/,
-  /^(?:\[\+\]|#\d+ |=> |remote:|From |To |\* \[|Status: |Digest: |HEAD is now at |Previous HEAD |Switched to |Already |Updating |Fast-forward)/,
-  /^[0-9a-f]{6,}: /,
-  /\d+%|\s->\s|\.\.\.(?: done\.?)?$|: Pulling from /,
+  /^(?:Pulling|Stopping|Starting|Creating|Recreating|Removing|Building) \S+ +\.\.\.(?: done)?$/,
+  /^[0-9a-f]+:? +(?:Pulling fs layer|Pull complete|Download complete|Downloading|Extracting|Verifying Checksum|Waiting|Already exists|Layer already exists|Preparing|Pushing|Pushed)\b/,
+  /^(?:\[\+\] |(?:#\d+|=>) (?:\[|DONE\b|CACHED\b|sha256:|resolve |transferring |extracting |exporting |writing |naming ))/,
+  /^(?:Status: (?:Downloaded|Image is up to date)|Digest: sha256:|\S+: Pulling from )/,
+  /^(?:remote: )?(?:(?:Enumerating|Counting|Compressing|Receiving|Resolving|Writing|Unpacking) (?:objects|deltas)\b|Updating files:|Total \d)/,
+  /^(?:(?:From|To) \S+$|[*=t-] \[[^\]]+\]|\+? ?[0-9a-f]{7,}\.\.\.?[0-9a-f]{7,} )/,
+  /^(?:HEAD is now at |Previous HEAD position was |Switched to (?:a new )?branch |Already (?:up to date|on )|Updating [0-9a-f]+\.\.|Fast-forward$)/,
+  /^\[?[=># -]*\]? *\d+(?:\.\d+)?%$/,
 ];
-const WRONG = /error|fatal|fail|cannot|could not|unable|denied|refus|unauthorized|forbidden|invalid|not found|no such|timed out/i;
+const WRONG = /error|fatal|fail|cannot|could not|unable|denied|refus|unauthorized|forbidden|invalid|not found|no such|timed out|rejected/i;
 export const RELEASE_USAGE = "release [--fix|--big] [--only <ticket-id>...] [--with-taken-back] [--dry-run] | release --back";
 
 export function releaseArgs(args) {
@@ -302,8 +308,6 @@ async function planned(config, asked) {
   return plan;
 }
 
-const listed = (changes) => changes.map((one) => `${one.name} (${one.id})`).join(", ");
-
 function nothingNew(plan) {
   const last = plan.since;
   const why = plan.held ? `the development copy has nothing newer than ${last}` : `nothing has been merged since ${last}`;
@@ -382,7 +386,7 @@ async function make(config, asked) {
   if (app.github) record.notesUrl = published;
   if (!app.live.deploy) {
     record.status = "released";
-    app.records.live = version;
+    settle(app.records, { version });
   }
   writeReleases(config.home, app.records);
   config.log(`release: ${app.name} ${version} made from ${short(commit)}`);
@@ -404,6 +408,8 @@ async function goBack(config) {
   const target = !now.version || unconfirmed ? from : earlier;
   if (!target) throw new Error(`there is no version before ${from.version}; nothing was changed`);
   const current = putBack(now);
+  records.takenOut = [...new Set([...(records.takenOut ?? []), now.commit])];
+  writeReleases(config.home, records);
   const problem = await putLive(config, live, target.version, target.commit);
   if (problem !== undefined) {
     const failure = `${name} ${target.version} did not come up: ${problem}`;
