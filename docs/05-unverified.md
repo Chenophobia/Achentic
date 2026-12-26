@@ -1340,3 +1340,9 @@ put back, both deploys failed with the address silent, answering, or no commit n
 `pgrep` ended by SIGKILL, SIGSEGV and SIGTERM; reasons with an early or a stray error word; and a real `git pull`. All seen
 failing first, except the table's three states that already held. Then `sh scripts/gates.sh` ok, 736 tests, and
 `drive.mjs all` 60 of 60. Not proved: real Compose output; a `commit` command slower than two seconds.
+
+After a fourth non-author FAIL (ACH-60): tests for a release and a `--back` that failed both ways without the app moving, a
+project with no version yet, and git's detached-head advice, each seen failing first. Then `sh scripts/gates.sh` ok, 741
+tests; `drive.mjs all` 60 of 60; and both of the verifier's walks on a stand-in with the real `update-running-copy.sh`
+(`launchctl`, `nc` and `pgrep` faked). Not proved: a double failure where the app names no commit still counts the failed
+version as possibly run, whether or not it did.

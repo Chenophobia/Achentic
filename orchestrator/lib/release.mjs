@@ -38,7 +38,7 @@ const PROGRESS = [
   /^(?:Pulling|Stopping|Starting|Creating|Recreating|Removing|Building) \S+ +\.\.\.(?: done)?$/,
   /^[0-9a-f]+:? +(?:Pulling fs layer|Pull complete|Download complete|Downloading|Extracting|Verifying Checksum|Waiting|Already exists|Layer already exists|Preparing|Pushing|Pushed)\b/,
   /^(?:\[\+\] |(?:#\d+|=>) (?:\[|DONE\b|CACHED\b|sha256:|resolve |transferring |extracting |exporting |writing |naming ))/,
-  /^(?:Status: (?:Downloaded|Image is up to date)|Digest: sha256:|\S+: Pulling from )/,
+  /^(?:Status: (?:Downloaded|Image is up to date)|Digest: sha256:|Using default tag: |\S+: Pulling from )/,
   /^(?:remote: )?(?:(?:Enumerating|Counting|Compressing|Receiving|Resolving|Writing|Unpacking) (?:objects|deltas)\b|Updating files:|Total \d)/,
   /^(?:(?:From|To) \S+$|[*=t-] \[[^\]]+\]|\+? ?[0-9a-f]{7,}\.\.\.?[0-9a-f]{7,} )/,
   /^(?:HEAD is now at |Previous HEAD position was |Switched to (?:a new )?branch |Already (?:up to date|on )|Updating [0-9a-f]+\.\.|Fast-forward$)/,
@@ -47,6 +47,7 @@ const PROGRESS = [
   /^\* branch +\S+ +-> FETCH_HEAD$/,
   /^\[?[=># -]*\]? *\d+(?:\.\d+)?%$/,
 ];
+const ADVICE = /^Note: (?:switching to|checking out) [\s\S]*?advice\.detachedHead to false$/gm;
 const WRONG = /error|fatal|fail|cannot|could not|unable|denied|refus|unauthorized|forbidden|invalid|not found|no such|timed out|rejected/i;
 export const RELEASE_USAGE = "release [--fix|--big] [--only <ticket-id>...] [--with-taken-back] [--dry-run] | release --back";
 
@@ -98,7 +99,7 @@ function notesFor(changes, compare) {
 }
 
 function said(output) {
-  const lines = output.split(/[\r\n]+/).map((line) => line.trim()).filter((line) => line && !PROGRESS.some((shape) => shape.test(line)));
+  const lines = output.replace(ADVICE, "").split(/[\r\n]+/).map((line) => line.trim()).filter((line) => line && !PROGRESS.some((shape) => shape.test(line)));
   const wrong = lines.flatMap((line, at) => (WRONG.test(line) ? [at] : [])).slice(-3);
   return lines.filter((_, at) => at >= lines.length - 3 || wrong.includes(at));
 }
@@ -347,7 +348,8 @@ async function restore(config, app, previous, failure, tried) {
   const back = await putLive(config, app.live, previous.version, previous.commit);
   if (back) {
     app.records.unknown = `${failure}; putting ${named(previous)} back failed too: ${back}`;
-    app.records.tried = tried;
+    const running = await runningCommit(app.live, run);
+    app.records.tried = running && !sameCommit(tried, running) ? undefined : tried;
     return `Putting ${named(previous)} back failed too: ${back}. Look at the app now.`;
   }
   settle(app.records, previous);
@@ -426,11 +428,11 @@ async function goBack(config) {
   const target = !now.version || unconfirmed ? from : earlier;
   if (!target) throw new Error(`there is no version before ${from.version}; nothing was changed`);
   const current = putBack(now);
-  const gone = [now.said ?? now.commit, records.tried].filter(Boolean);
+  const gone = now.said ? [now.said] : [now.commit, records.tried].filter(Boolean);
   const problem = await putLive(config, live, target.version, target.commit);
   const failure = `${name} ${target.version} did not come up: ${problem}`;
   const left = problem === undefined ? undefined : await restore(config, app, current, failure, target.commit);
-  const stays = problem !== undefined && !records.unknown ? current.commit : target.commit;
+  const stays = (problem === undefined ? undefined : await runningCommit(live, run)) ?? target.commit;
   remember(records, gone.flatMap((commit) => ticketsBetween(config.repo, stays, commit)));
   if (problem === undefined) settle(records, target);
   writeReleases(config.home, records);

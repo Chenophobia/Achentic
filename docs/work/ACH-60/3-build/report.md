@@ -13,18 +13,23 @@
 - 3: the last three non-progress lines of each output are always kept, error lines are added. Git pull's lines are progress.
 - `--back` no longer says a version replaced itself.
 
+## Fourth verdict
+- A version that was only attempted was counted as having run. Now the running commit decides what `--back` takes out, also after a `--back` that failed.
+- With no version yet the app's commit is no longer shown as one. Git's detached-head advice and docker's default-tag line are progress.
+- Left as is: two default arguments that only tests use; removing them means rewriting mission control tests.
+
 ## Judgement calls
 - Naming a taken-back ticket with `--only` counts as agreeing to it.
 - A failed release whose commit answers shows as that version, with its earlier taken-back tickets still listed as taken back.
-- After a double failure, `--back` counts the commit that was tried as possibly running, so its tickets become taken back.
+- After a double failure where the app names no commit, `--back` cannot rule out the failed version, so its tickets become taken back. When the app names a commit, that alone decides.
 - Release now gives the `commit` and address the same two seconds as `status`.
 
 ## Removed or simplified
 - `seenRunning`, release's `liveNow`, `versionRunning`, the "last version" base and the second `answers` are gone.
 
 ## Proof
-- `sh scripts/gates.sh` ok, 736 tests. `drive.mjs all` on request: 60 of 60 flows. Each finding had a test seen failing first.
-- `tests.txt`: the release tests, and steps 1, 2, 6 and 9 failing when switched off. `stand-in.txt`: release, back, merge, refused, agreed, notes.
+- `sh scripts/gates.sh` ok, 741 tests. `drive.mjs all` on request: 60 of 60 flows. Each finding had a test seen failing first.
+- `tests.txt`: the release tests, and steps 1, 2, 5, 6 and 9 failing when switched off. `stand-in.txt`: release, back, merge, refused, agreed, notes.
 - Pictures in `.verify-evidence/`: `overview-{390,1100,1440}-{taken-back,unknown-live,no-live-command}.png`.
 
 ## Gate failures

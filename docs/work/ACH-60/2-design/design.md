@@ -9,8 +9,8 @@
 
 ## Shapes
 - Working "taken back" out from the versions and the running commit: tried first, and wrong. A failed agreed release can leave its commit running, and then the ticket looked live.
-- Remembered (chosen): `records.takenBack` gets what `--back` takes out, and whatever counts as taken back when a release is attempted; only a confirmed release carrying a ticket removes it. A version live by its tag but not in the running commit still counts too (moved by hand).
-- Unknown live: one stored reason, `records.unknown`, cleared by any confirmed deploy; `records.tried` is the commit that may be running.
+- Remembered (chosen): `records.takenBack` gets what `--back` took out of production, and whatever already counts as taken back when a release is attempted; only a confirmed release carrying a ticket removes it. A version live by its tag but not in the running commit still counts too (moved by hand).
+- Unknown live: one stored reason, `records.unknown`, cleared by any confirmed deploy. What was live is what the app names; only when it names nothing does `records.tried`, a failed version not ruled out, count as possibly running.
 - `askLive` is the one question about what is live, for every reader, release and `--back` included.
 
 ## Removed or simplified
