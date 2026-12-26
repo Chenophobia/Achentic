@@ -25,7 +25,7 @@ The scripts in `setup/bin/` run everything under your own account. The machine m
 | # | Who | Step | Done when |
 |---|---|---|---|
 | 1 | You | Put the settings in `~/.achentic/env`, one `NAME=value` per line (below) | The file exists, readable by you alone |
-| 2 | Claude | `sh setup/bin/install-services.sh`, then the `launchctl` commands it prints. It installs mission control, the Discord watcher, the container keeper and the login step (`--replace` overwrites ones that differ) | http://localhost:4400 answers |
+| 2 | Claude | `sh setup/bin/install-services.sh`, then the `launchctl` commands it prints. It installs mission control, the Discord watcher, the keeper of the development copies, the container keeper and the login step (`--replace` overwrites ones that differ) | http://localhost:4400 answers |
 | 3 | You | To have each ticket merge through its own pull request: on GitHub turn on "Allow auto-merge" and require status checks on the default branch. Without required checks GitHub merges a pull request as soon as it opens | A direct push to the default branch is refused |
 | 4 | Claude | Start a run, detached (below) | The log shows a ticket being built |
 | 5 | You | Deploy the app so it has an address (see "Hosting") | The address answers |
@@ -101,6 +101,14 @@ A merge makes no version. When the owner says "release", a session runs `node or
 
 `put-live.sh` and `backup.sh` stand for the app's own scripts; each is given the version and the commit, and `put-live.sh` of an app built by a GitHub workflow waits for the image of the new tag. A command you run without a shell's PATH needs its full path (like `docker` in `/usr/local/bin`). Without `deploy`, a release makes the version and the notes and puts nothing live. `"push": false` keeps a project's versions off GitHub.
 
+To try merged changes before they are released, give the project a development copy: `~/.achentic/<app>/development.json` with the command that builds and starts it, a port, its own data folder and the production folders it must never touch.
+
+```
+{"command":"npm ci && DATABASE_FILE=$DEVELOPMENT_DATA/app.db npm start","port":4600,"url":"https://<machine>.<tailnet>.ts.net:8445","data":"/Users/<you>/development-data/my-app","production":["/Users/<you>/my-app/data"]}
+```
+
+The service installed by `setup/bin/install-services.sh` picks the file up by itself, and a release then takes what that copy is running ([every key](../orchestrator/README.md#development-copies), [Achentic's own](../mission-control/README.md#development-copies)). The private network's address in front of the port is set up by you.
+
 A running copy from before releases existed has no `release` command: the first time, bring it forward with `git pull` in that checkout and restart the two services (`launchctl kickstart -k gui/$(id -u)/com.achentic.mission-control`, and the same for `com.achentic.notify-tickets`). From then on a release does both.
 
 Achentic's running copy, after it went back to a version from before releases existed, has the old script and no `release` command: bring it forward with `git checkout master && git pull` in that checkout.
@@ -124,7 +132,7 @@ ACHENTIC_BASE=master ~/work/Achentic/setup/bin/run-tickets.sh ~/work/projects/Ac
 
 The folder must be named `Achentic`: that name is the project in mission control, the folder under `~/.achentic/` and the ticket key, `ACH`. The base branch is remembered. Its gates are `sh scripts/gates.sh`: no comments, and every test.
 
-Set `ACHENTIC_MERGE=pr` in `~/.achentic/env` to have every ticket go through its own pull request ([how](../orchestrator/README.md#shipping-each-ticket-through-its-own-pull-request)). `ACHENTIC_PUBLISH=achentic-tickets` additionally carries to GitHub whatever the clone's base holds that no ticket's pull request does, such as a ticket filed there. Merged tickets change nothing that runs: the checkout that runs mission control and the orchestrator moves only by a release (see [Releases](#releases)), which runs `setup/bin/update-running-copy.sh <version>` there. That script goes to a released version, forward or back, restarts the page and the Discord watcher, and goes back by itself when the page does not answer.
+Set `ACHENTIC_MERGE=pr` in `~/.achentic/env` to have every ticket go through its own pull request ([how](../orchestrator/README.md#shipping-each-ticket-through-its-own-pull-request)). `ACHENTIC_PUBLISH=achentic-tickets` additionally carries to GitHub whatever the clone's base holds that no ticket's pull request does, such as a ticket filed there. Merged tickets change nothing that runs: the checkout that runs mission control and the orchestrator moves only by a release (see [Releases](#releases)), which runs `setup/bin/update-running-copy.sh <version>` there. That script goes to a released version, forward or back, restarts the page, the Discord watcher and the keeper of the development copies (each copy is down while it is built again), and goes back by itself when the page does not answer.
 
 ## Where to look
 
@@ -138,6 +146,7 @@ Set `ACHENTIC_MERGE=pr` in `~/.achentic/env` to have every ticket go through its
 | What an agent actually said | `~/.achentic/<app>/logs/<ticket>-builder-1.json`, `…-verifier-1.json` |
 | What it cost | `~/.achentic/<app>/runs.jsonl` |
 | The Discord watcher's output | `~/Library/Logs/achentic-notify-tickets.log` |
+| A development copy's output | `~/.achentic/<app>/development.log` |
 | The live check's output | `~/Library/Logs/achentic-sensor-<app>.log` |
 | Jobs of the separate agent user | `/Users/agent/.achentic/<job>-<app>.log` |
 | Browser evidence of the last check | `<app>/.verify-evidence/` |

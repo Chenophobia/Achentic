@@ -142,6 +142,24 @@ Set it up once per project in `~/.achentic/<app>/preview.json`:
 
 Output goes to `~/.achentic/<app>/preview.log`, shown on the page while the preview starts.
 
+## Development copies
+
+A project with a [development copy](../orchestrator/README.md#development-copies) shows on its Overview card whether the copy is up, which ticket it is at and why it is down, with a link that opens it. On a finished ticket, Preview opens the copy at the ticket's `Preview:` path once the copy has that ticket; until then, and without a copy, it starts a preview as above.
+
+Mission control can run so that it only shows: with `ACHENTIC_MC_VIEW_ONLY=1` the server refuses every request that would change something and the page has no button for one. That is how Achentic's own development copy runs, `<home>/Achentic/development.json`:
+
+```json
+{
+  "command": "set -a; . \"$HOME/.achentic/env\"; set +a; ACHENTIC_MC_VIEW_ONLY=1 ACHENTIC_MC_HOST=$HOST ACHENTIC_MC_PORT=$PORT node mission-control/server.mjs",
+  "port": 4600,
+  "url": "https://<machine>.<tailnet>.ts.net:8446",
+  "data": "/Users/<you>/development-data/Achentic",
+  "production": ["/Users/<you>/.achentic"]
+}
+```
+
+It reads the real tickets from the Achentic home. Sourcing `~/.achentic/env` gives it the same access word as the live page.
+
 ## Reaching it from anywhere, safely
 
 Whoever can open this page can read your tickets and agent reports, and can queue work that spends your quota and becomes an agent's task. So:
@@ -163,6 +181,7 @@ Started on a wildcard host (`ACHENTIC_MC_HOST=0.0.0.0` or `::`, for a tailnet ad
 | `ACHENTIC_MC_PORT` | `4400` | Port |
 | `ACHENTIC_MC_HOST` | `127.0.0.1` | Address to listen on. Change only if you know why |
 | `ACHENTIC_MC_TOKEN` | unset | Access word. Unset means anyone who reaches the page is in |
+| `ACHENTIC_MC_VIEW_ONLY` | unset | `1` shows everything and changes nothing |
 | `ACHENTIC_HOME` | `~/.achentic` | Where the orchestrator keeps its state |
 | `ACHENTIC_MIN_FREE_GB` | `10` | Free space in GB under which the page shows the notice; the same setting the orchestrator reads |
 | `ACHENTIC_GLITCHTIP_TOKEN` | unset | Lets Overview read GlitchTip. Same token as the errors sensor |

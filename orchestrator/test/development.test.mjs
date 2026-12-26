@@ -16,21 +16,31 @@ import { createServer } from "node:http";
 if (existsSync("broken")) { console.error("cannot start: the new state is broken"); process.exit(3); }
 const version = readFileSync("version", "utf8").trim();
 if (existsSync("noisy")) process.stdout.write("x".repeat(3_000_000));
-appendFileSync(process.env.ACHENTIC_DATA + "/starts", version + "\\n");
-writeFileSync(process.env.ACHENTIC_DATA + "/pid", String(process.pid));
+appendFileSync(process.env.DEVELOPMENT_DATA + "/starts", version + "\\n");
+writeFileSync(process.env.DEVELOPMENT_DATA + "/pid", String(process.pid));
 createServer((_, res) => res.end(version)).listen(Number(process.env.PORT), process.env.HOST);
 `;
 
 let port;
 const running = new Set();
 
-before(async () => {
-  port = Number(process.env.PORT) || (await new Promise((resolve) => {
-    const probe = createServer().listen(0, "127.0.0.1", () => {
+const free = (wanted) =>
+  new Promise((resolve) => {
+    const probe = createServer();
+    probe.once("error", () => resolve(undefined));
+    probe.listen(wanted, "127.0.0.1", () => {
       const found = probe.address().port;
       probe.close(() => resolve(found));
     });
-  }));
+  });
+
+before(async () => {
+  const given = Number(process.env.PORT);
+  if (!given) port = await free(0);
+  for (let at = given; given && !port && at < given + 8; at += 3) {
+    if ((await free(at)) && (await free(at + 1)) && (await free(at + 2))) port = at;
+  }
+  assert.ok(port, "three free ports in a row");
 });
 
 afterEach(async () => {
@@ -281,6 +291,16 @@ test("with less room than tickets need the copy stays where it is and says so", 
   await sleep(1000);
 
   assert.equal(await served(), "one");
+});
+
+test("with less room than tickets need a restarted copy still comes back at what it had", async () => {
+  const app = world();
+  const first = keep(app);
+  await serves("one");
+  await first.stop();
+
+  keep(app, { ACHENTIC_MIN_FREE_GB: "1000000000" });
+  await serves("one");
 });
 
 test("the log stays under its limit, and removing development.json takes the copy away", async () => {

@@ -1151,7 +1151,7 @@ function renderDetail() {
   setH($('#dagainwrap'), blocked && !VIEW_ONLY ? '<textarea id="dagainnote" aria-label="Note" placeholder="Optional note for the builder."></textarea>' : '');
   setH($('#dchosen'), t.decision ? `You chose <b>${esc((CHOSEN[t.decision.action] ?? t.decision.action).toLowerCase())}</b> at ${esc(clock(t.decision.at))}.${t.decision.note ? ` Note: ${esc(t.decision.note)}` : ''} The orchestrator carries it out when it is not busy. You can change your mind until then.` : '');
   let prev = '';
-  if (preview && !VIEW_ONLY) {
+  if (preview && !VIEW_ONLY && !t.developmentUrl) {
     if (!preview.configured) prev = `No live preview is set up for this project. See "Previews" in mission-control/README.md, then add <span class="tag">${esc(preview.file)}</span>.`;
     else if (preview.showing && preview.showing !== t.id) prev = `The preview is showing ${esc(preview.showing)} now. Starting this one replaces it.`;
     if (!t.log) prev += `<div style="margin-top:6px">${t.prMerge ? 'This ticket gets its own pull request. GitHub merges it when its checks pass.' : `Merging happens on this machine only, into ${esc(t.base ?? 'the base branch')}. ${t.publish ? `The end of a run pushes it to ${esc(t.publish)} and opens the pull request.` : 'Nothing is pushed.'}`}</div>`;

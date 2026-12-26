@@ -28,8 +28,12 @@ const short = (commit) => commit.slice(0, 7);
 
 function logTo(copy, text) {
   const file = join(copy.dir, "development.log");
-  appendFileSync(file, text);
-  if (statSync(file).size > LOG_LIMIT) writeFileSync(file, readFileSync(file).subarray(-LOG_LIMIT / 2));
+  try {
+    appendFileSync(file, text);
+    if (statSync(file).size > LOG_LIMIT) writeFileSync(file, readFileSync(file).subarray(-LOG_LIMIT / 2));
+  } catch (error) {
+    console.error(`${file}: ${error.message}`);
+  }
 }
 
 const say = (copy, line) => logTo(copy, `${new Date().toISOString()} ${line}\n`);
@@ -103,7 +107,7 @@ async function clear(copy, slot, child) {
 
 function childEnv(settings, port, temp) {
   const inherited = Object.entries(process.env).filter(([name]) => name === "ACHENTIC_HOME" || !name.startsWith("ACHENTIC_"));
-  return { ...Object.fromEntries(inherited), HOST: "127.0.0.1", PORT: String(port), ACHENTIC_DATA: settings.data, TMPDIR: temp };
+  return { ...Object.fromEntries(inherited), HOST: "127.0.0.1", PORT: String(port), DEVELOPMENT_DATA: settings.data, TMPDIR: temp };
 }
 
 function launch(copy, settings, tree, port) {
@@ -142,13 +146,14 @@ async function start(copy, settings, commit) {
   const slot = copy.instance?.slot === 1 ? 2 : 1;
   const port = settings.port + slot;
   const tree = join(checkoutsOf(copy.dir), String(slot));
+  if (copy.instance === undefined) await halt(copy);
   await clear(copy, slot);
   if (await listening(port)) return `port ${port} is taken by another program`;
   say(copy, `starting ${short(commit)} on port ${port}`);
   try {
     mkdirSync(`${tree}.tmp`, { recursive: true });
     mkdirSync(settings.data, { recursive: true });
-    git(copy.repo, "worktree", "add", "-q", "--force", "--detach", tree, commit);
+    git(copy.repo, "worktree", "add", "-q", "--force", "--force", "--detach", tree, commit);
   } catch (error) {
     return error.message;
   }
@@ -244,7 +249,7 @@ async function update(copy) {
   }
   const tip = await newestTip(copy);
   const last = readJson(join(copy.dir, STATE_FILE))?.commit;
-  if (copy.instance === undefined && last !== undefined && last !== tip && !waitsToRetry(copy, last)) await take(copy, settings, last);
+  if (copy.instance === undefined && last !== undefined && !waitsToRetry(copy, last)) await take(copy, settings, last);
   if (tip === undefined || stopping) return;
   if (tip === copy.instance?.commit) {
     clearAlert(alertState(copy), alertKey(copy));
@@ -285,11 +290,13 @@ function look() {
 async function stop() {
   if (stopping) return;
   stopping = true;
-  for (const copy of copies.values()) {
-    if (copy.server === undefined) continue;
-    await halt(copy);
-    record(copy, { up: false });
-  }
+  const claimed = [...copies.values()].filter((copy) => copy.server !== undefined);
+  await Promise.all(
+    claimed.map(async (copy) => {
+      await halt(copy);
+      record(copy, { up: false });
+    }),
+  );
   process.exit(0);
 }
 

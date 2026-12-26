@@ -91,7 +91,7 @@ async function runOne(slug, name, width, height, touch) {
   let tab;
   let cdp;
   try {
-    server = await startServer({ port: appPort, home, claudeHome, repoRoot, buildFile, glitchtipToken: FLOWS[slug].needsTrackers ? "verify-token" : undefined, minFreeGb: FLOWS[slug].minFreeGb ?? 0.001 });
+    server = await startServer({ port: appPort, home, claudeHome, repoRoot, buildFile, glitchtipToken: FLOWS[slug].needsTrackers ? "verify-token" : undefined, minFreeGb: FLOWS[slug].minFreeGb ?? 0.001, viewOnly: FLOWS[slug].viewOnly });
     await log("server ready");
 
     chrome = await startChrome(cdpPort);
@@ -126,6 +126,7 @@ async function runOne(slug, name, width, height, touch) {
         await mkdir(dir, { recursive: true });
         await writeFile(join(dir, `${id}.json`), JSON.stringify({ id, action, note, at: new Date().toISOString() }));
       },
+      headCommit: () => execFileSync("git", ["rev-parse", "HEAD"], { cwd: join(root, "work/learn-japanese"), encoding: "utf8" }).trim(),
       setRemoteName: (name) => {
         execFileSync("git", ["remote", "set-url", "origin", `git@github.com:demo/${name}.git`], {
           cwd: join(root, "work/learn-japanese"),

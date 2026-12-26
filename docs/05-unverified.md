@@ -1222,3 +1222,38 @@ The notes of one stand-in release with all three groups:
 Not proved: a release against real GitHub (`gh release create` and `edit` with these flags, the tag starting an app's image
 workflow); a real app in Docker put live and put back; a real launchd restart of mission control and the watcher by the script;
 a release command that is killed while it waits (its version then stays unfinished: no card, and its changes are listed again).
+
+## Development copies (ACH-59), 2026-12-26
+
+What was run:
+
+- `sh scripts/gates.sh`: ok, 701 tests. Done-check steps and their tests: 1, 2, 5 (data kept), 7 (one checkout) "a project with
+  development.json gets a copy"; 2 "a merge made on the remote is followed"; 3 "a new state that does not start" and "never
+  answers"; 4 "several merges close together"; 5 "a data folder that is, holds or lies inside" and "does not start a copy on
+  production data"; 6 "comes back after a crash" and "what a run ends behind its agents"; 7 "with less room" (two) and "the log
+  stays under its limit"; 8 the two release tests; 9 and 11 `mission-control/test/development.test.mjs`; 10 "the Merged card
+  links"; 12 `install-services.test.mjs`.
+- Behaviour switched off on purpose, one at a time, each made its tests fail: the wait for an answer (3), the refusal of
+  production data (5), noticing a crash and ending processes at a stop (6), the refusal of changing requests (11), the release
+  reading the copy (8).
+- `node tools/verify/drive.mjs development` and `view-only` on request: passed at 1440, 1100 and 390.
+- One full run of the gates had one failure in "two tickets already merging", a test with fixed delays; it passed alone and in
+  the next full run.
+- One stand-in project on ports 7163 to 7165, merge APP-2 comes up, merge APP-3 does not:
+
+```
+08:43:49.538Z starting bf145ab on port 7165
+08:43:49.781Z bf145ab (APP-2) answers; the copy now runs it
+08:43:49.962Z ended pid 78375 (node)
+merged APP-3 at 08:43:49.903Z
+08:43:50.540Z starting 992ee01 on port 7164
+cannot start: missing setting
+08:43:50.862Z alert: app-development: app: the development copy did not take APP-3, and the one before it keeps running
+address still answers: ok
+```
+
+Not proved: the service under launchd, including a restart of the machine and whether a stop ends every copy within launchd's
+time limit; a real app behind the private network's web server, and websockets through the forwarder; an app in Docker as a
+copy (stopping ends the processes of the command, not a container it started); Achentic's own view-only copy on the real
+tickets; a fetch from real GitHub; a Discord post to a real webhook; `sh setup/status.sh` with a real copy; a full disk; the
+full `drive.mjs all` (the on-request run timed out, the orchestrator's own run is the check).
