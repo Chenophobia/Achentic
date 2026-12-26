@@ -1069,6 +1069,80 @@ test("a change taken out by hand stays taken back when the agreed release fails 
   await refusesExactly(w, ["AP-2"]);
 });
 
+function refusesToAct(w) {
+  put(w.base, "deploy.sh", `[ -f "${w.base}/broken" ] && { echo "error: this checkout has changes" >&2; exit 3; }\necho "$2" > "${w.running}"\n`);
+}
+
+async function twoLive() {
+  const w = world();
+  refusesToAct(w);
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  w.squash("AP-2", "Change: new");
+  await w.ok();
+  return w;
+}
+
+test("a release that failed both ways without ever running marks nothing it carried as taken back", async () => {
+  const w = await twoLive();
+  w.squash("AP-3", "Change: new");
+  await bothFail(w);
+  rmSync(join(w.base, "broken"));
+
+  await w.ok("--back");
+
+  assert.match(await statusOf(w), /version: 1\.0\.0 is live\nwaiting for the next release: AP-3 name \(AP-3\)\ntaken back: AP-2 name \(AP-2\)\n/);
+  assert.deepEqual(await takenBackEverywhere(w), ["AP-2"]);
+});
+
+test("a --back that failed both ways without moving the app marks nothing as taken back", async () => {
+  const w = await twoLive();
+  w.squash("AP-3", "Change: new");
+
+  await bothFail(w, "--back");
+  rmSync(join(w.base, "broken"));
+
+  assert.match(await statusOf(w), /version: 1\.1\.0 is live\nwaiting for the next release: AP-3 name \(AP-3\)\n/);
+  assert.deepEqual(await takenBackEverywhere(w), []);
+  await refusesExactly(w, []);
+});
+
+test("a failed version that ran and then stopped naming its commit is still taken back by --back", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  w.squash("AP-2", "Change: new");
+  runsThoughItFails(w, "1.1.0");
+  await bothFail(w);
+  rmSync(join(w.base, "broken"));
+  rmSync(w.running);
+
+  await w.ok("--back");
+
+  assert.deepEqual(await takenBackEverywhere(w), ["AP-2"]);
+});
+
+test("an app with a live command and no version yet is shown with no version and everything merged", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  writeFileSync(w.running, `${w.head()}\n`);
+
+  assert.match(await statusOf(w), /version: none yet\nwaiting for the next release: AP-1 name \(AP-1\)\n/);
+  assert.equal((await shownCard(w)).version, undefined);
+});
+
+test("the advice of a real git checkout and the tag line of docker pull stay out of a reason", async () => {
+  const w = world();
+  const copy = join(w.base, "copy");
+  git(w.base, "clone", "-q", w.repo, copy);
+  put(w.base, "deploy.sh", `echo "Using default tag: latest"\necho "the service did not start" >&2\ngit -C "${copy}" -c advice.detachedHead=true checkout "$(git -C "${copy}" rev-parse HEAD)"\nexit 1\n`);
+  w.squash("AP-1", "Change: new");
+
+  await w.release();
+
+  assert.equal(w.records().releases[0].reason, "the command that puts it live exited 1: the service did not start");
+});
+
 test("--back names no version as replaced by itself", async () => {
   const w = breakable();
   w.squash("AP-1", "Change: new");
