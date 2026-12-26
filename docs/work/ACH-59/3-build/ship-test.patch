@@ -1,0 +1,28 @@
+diff --git a/orchestrator/test/ship.test.mjs b/orchestrator/test/ship.test.mjs
+index 8edba68..13ef75d 100644
+--- a/orchestrator/test/ship.test.mjs
++++ b/orchestrator/test/ship.test.mjs
+@@ -151,17 +151,19 @@ test("a failed check and a closed pull request, on two tickets already merging,
+   const tickets = { "002-e": "# E\n", "003-other": "# Other\n" };
+   const plan = [GOOD, PASS, { write: { "e.txt": "e" }, commit: true }, PASS, { write: { "other.txt": "o" }, commit: true, waitMs: 600 }, PASS];
+   const setupResult = setup(plan, { tickets, config: { merge: "pr", prPollMs: 40 } });
+-  const { config, state, gh, setPr } = setupResult;
++  const { config, state, gh, setPr, calls } = setupResult;
+   assert.equal(await runOnce(config, state), "merging");
+   const failedNumber = state.tickets[ID].pr.number;
+   assert.equal(await runOnce(config, state), "merging");
+   const closedNumber = state.tickets["002-e"].pr.number;
+-  setTimeout(() => {
++  const third = setInterval(() => {
++    if (calls().length < 5) return;
++    clearInterval(third);
+     mkdirSync(join(gh, "runs"), { recursive: true });
+     writeFileSync(join(gh, "runs", "555.log"), "boom: the button overlaps on mobile\n");
+     setPr(failedNumber, { statusCheckRollup: [{ name: "lint", conclusion: "FAILURE", detailsUrl: "https://github.test/me/app/actions/runs/555/job/1" }] });
+-  }, 150);
+-  setTimeout(() => setPr(closedNumber, { state: "CLOSED" }), 300);
++    setPr(closedNumber, { state: "CLOSED" });
++  }, 20);
+   assert.equal(await runOnce(config, state), "merging");
+   assert.equal(state.tickets[ID].status, "resume");
+   assert.match(state.tickets[ID].finding, /button overlaps on mobile/);

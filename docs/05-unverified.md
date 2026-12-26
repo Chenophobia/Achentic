@@ -1258,3 +1258,28 @@ time limit; a real app behind the private network's web server, and websockets t
 copy (stopping ends the processes of the command, not a container it started); Achentic's own view-only copy on the real
 tickets; a fetch from real GitHub; a Discord post to a real webhook; `sh setup/status.sh` with a real copy; a full disk; the
 full `drive.mjs all` (the on-request run timed out, the orchestrator's own run is the check).
+
+## ACH-59 sent back: the gates failed on a timing test, 2026-12-26
+
+The gates failed at `ship.test.mjs:166`, `'merging'` where `'resume'` was expected. The test changes the fake GitHub 150 and
+300 ms after it calls a run and takes the run's first look to be over by then. When the look is later, it already sees the
+failed check, the same run resumes and ships `001-thing` again, and the ticket ends `merging`. A temporary trace showed this.
+
+What was run, with the one-minute load average of a 10-core machine that other tickets were using:
+
+| Code | Load | Result of the full gates |
+|---|---|---|
+| this branch | 7 to 54 | 1 to 3 timing tests failed in each of the runs |
+| base `fe46a51` | 31 to 11 | the same merging test and two other timing tests failed |
+| base `fe46a51` | 6 to 7 | one other timing test failed |
+| base `fe46a51` | 6 to 3 | ok, 683 tests |
+| this branch | 3 | ok, 701 tests |
+
+- On the base, the merging test alone passes, and fails the same way when only the run's first look is made 400 ms later.
+- No file that test runs is changed by this ticket, and the new keeper tests had ended 30 s before it started.
+- A repair of the test (change the fake GitHub once the third build has started, not on a timer) passed three times, and with
+  the later first look. It is not applied, because a ticket's build does not edit a test to get the gates green. It is in
+  `docs/work/ACH-59/3-build/ship-test.patch`.
+
+Not proved: that the gates pass under load. The same is true of the base. The other timing tests that failed, "a requested
+check that outlasts the time limit" and "merges into the base while its slower sibling is still building", were not traced.
