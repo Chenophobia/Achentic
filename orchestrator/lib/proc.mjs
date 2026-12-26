@@ -44,13 +44,13 @@ export function run(command, args, { cwd, timeoutMs, env = process.env, signal, 
       if (signal.aborted) onAbort();
       else signal.addEventListener("abort", onAbort, { once: true });
     }
-    const settle = (code) => {
+    const settle = (code, killedBy) => {
       if (settled || halting) return;
       settled = true;
       live.delete(child.pid);
       clearTimeout(timer);
       if (signal !== undefined) signal.removeEventListener("abort", onAbort);
-      resolve({ code, stdout, stderr, timedOut });
+      resolve({ code, killedBy, stdout, stderr, timedOut });
     };
     const timer = setTimeout(() => {
       timedOut = true;
@@ -66,11 +66,11 @@ export function run(command, args, { cwd, timeoutMs, env = process.env, signal, 
       stderr += String(error);
       settle(127);
     });
-    child.on("exit", (code) => {
+    child.on("exit", (code, killedBy) => {
       killGroup(child.pid, "SIGTERM");
-      setTimeout(() => settle(code ?? 1), DRAIN_MS).unref();
+      setTimeout(() => settle(code ?? 1, killedBy ?? undefined), DRAIN_MS).unref();
     });
-    child.on("close", (code) => settle(code ?? 1));
+    child.on("close", (code, killedBy) => settle(code ?? 1, killedBy ?? undefined));
     if (child.pid === undefined) return;
     live.add(child.pid);
     onSpawn(child.pid);

@@ -334,7 +334,7 @@ async function done({ cdp, width, appUrl, setRemoteName, screenshot }) {
   await screenshot("books");
 }
 
-async function overview({ cdp, width, screenshot }) {
+async function overview({ cdp, width, screenshot, mutateHome }) {
   await waitLoaded(cdp);
   await cdp.evalExpr("document.getElementById('bover').click()");
   await waitFor(() => cdp.evalExpr("document.body.classList.contains('overview')"), {
@@ -367,6 +367,26 @@ async function overview({ cdp, width, screenshot }) {
   expect("Version sections wider than their card", 0, await cdp.evalExpr("[...document.querySelectorAll('.ovrel')].filter((section) => section.scrollWidth > section.clientWidth).length"));
   await cdp.evalExpr("[...document.querySelectorAll('.ovrel')].find((section) => section.innerText.includes('is live')).scrollIntoView({ block: 'center' })");
   await screenshot("releases");
+
+  const cardShows = async (label, parts, absent) => {
+    const card = "[...document.querySelectorAll('#ovcards .ovrel')].find((section) => section.innerText.includes('Export deck as PDF'))";
+    const shown = `(${card})?.innerText.replace(/\\s+/g, ' ') ?? ''`;
+    const text = await waitFor(async () => {
+      const now = await cdp.evalExpr(shown);
+      return parts.every((part) => now.includes(part)) && now;
+    }, { timeoutMs: 20000, label });
+    expectThat(`${label}: no "${absent}"`, !text.includes(absent), text);
+    expect(`${label}: nothing wider than its card`, true, await cdp.evalExpr(`(${card}).scrollWidth <= (${card}).clientWidth`));
+    await cdp.evalExpr(`(${card}).scrollIntoView({ block: 'center' })`);
+    await screenshot(label);
+  };
+  await mutateHome((records) => Object.assign(records, { releases: [], live: "1.2.0" }), "learn-japanese", "releases.json");
+  await cardShows("taken-back", ["1.2.0 is live", "1 change waiting for the next release", "1 change taken back", "Keyboard shortcuts"], "not known");
+  await mutateHome((records) => Object.assign(records, { unknown: "Learn Japanese 1.3.0 did not go live: the command that puts it live exited 1: Error response from daemon: manifest unknown; putting 1.2.0 back failed too: after 10 minutes the app runs a commit it does not name, not 4f2a9c1" }), "learn-japanese", "releases.json");
+  await cardShows("unknown-live", ["It is not known what is live", "manifest unknown"], "1.2.0 is live");
+  await mutateHome((records) => Object.assign(records, { releases: [{ version: "1.3.0", status: "failed", changes: [] }], unknown: undefined, live: undefined }), "learn-japanese", "releases.json");
+  await mutateHome((live) => delete live.deploy, "learn-japanese", "live.json");
+  await cardShows("no-live-command", ["1.2.0 released", "2 changes waiting for the next release"], "is live");
   await cdp.evalExpr("document.getElementById('overview').scrollTop = 0");
 
   if (width === 390) {

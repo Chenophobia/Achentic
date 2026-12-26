@@ -144,6 +144,9 @@ function learnJapanese(root, home, claudeHome) {
   branchWith(repo, "LJA-9", { "2-design/design.md": "One setting, read by the card face; no schema change.\n" });
   const { "LJA-6": _, "LJA-15": __, ...released } = merged;
   releasedAt(repo, "v1.2.0", decisionLog(released));
+  releasedAt(repo, "v1.3.0", decisionLog({ ...released, "LJA-6": merged["LJA-6"] }));
+  put(join(dir, "releases.json"), JSON.stringify({ releases: [{ version: "1.3.0", status: "failed", changes: ["LJA-6"] }] }));
+  put(join(dir, "live.json"), JSON.stringify({ name: "Learn Japanese", commit: ["false"], url: "http://127.0.0.1:9/", deploy: ["false"] }));
   git(repo, "remote", "add", "origin", "git@github.com:demo/Learn-Japanese-Anki.git");
 
   put(join(dir, "repo"), repo);

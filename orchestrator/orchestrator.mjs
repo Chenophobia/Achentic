@@ -17,7 +17,7 @@ import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
 import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
-import { releaseStatus } from "./lib/versions.mjs";
+import { askLive, listed, releaseStatus } from "./lib/versions.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
 
 const MINUTE = 60_000;
@@ -108,14 +108,22 @@ function lastRuns(dir) {
   });
 }
 
-function status(config, state) {
+function versionLine({ unknown, version, deploys }) {
+  if (unknown) return `not known what is live: ${unknown}`;
+  if (!version) return "none yet";
+  return `${version} ${deploys ? "is live" : "released"}`;
+}
+
+async function status(config, state) {
   console.log(`repo: ${config.repo}`);
   console.log(`started today: ${state.startedToday()} of ${config.dailyCap}`);
   console.log(`ready: ${queue(config, state).join(", ") || "none"}`);
   console.log(`at a time: ${config.parallel}`);
-  const released = releaseStatus(config.repo, config.home, config.base);
-  console.log(`version: ${released.version ?? "none yet"}`);
-  console.log(`waiting for the next release: ${released.waiting.map((one) => `${one.name} (${one.id})`).join(", ") || "nothing"}`);
+  const released = releaseStatus(config.repo, config.home, config.base, await askLive(config.repo, config.home));
+  const [takenBack, waiting] = [true, false].map((back) => released.waiting.filter((one) => one.takenBack === back)).map(listed);
+  console.log(`version: ${versionLine(released)}`);
+  console.log(`waiting for the next release: ${waiting || "nothing"}`);
+  if (takenBack) console.log(`taken back: ${takenBack}`);
   if (rejectsLog(config.repo)) console.log(`needs you: ${ALLOW_LOG}`);
   for (const line of lastRuns(state.dir)) console.log(line);
   for (const line of tidyReport(config, state)) console.log(line);

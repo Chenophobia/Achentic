@@ -967,7 +967,7 @@ test("a live release gives one New version card, a failed one the Not up yet car
   await runOnce(config);
   assert.equal(hub.posts.length, 0, "nothing while it is being put live");
 
-  writeReleases(w.dir, { releases: [{ ...record, status: "live" }, { ...record, version: "1.2.0", before: "1.1.0", status: "failed", at: "b" }, { ...record, version: "1.3.0", status: "released", at: "c" }] });
+  writeReleases(w.dir, { releases: [{ ...record, status: "live" }, { ...record, version: "1.2.0", before: "1.1.0", status: "failed", reason: "the app did not answer", at: "b" }, { ...record, version: "1.3.0", status: "released", at: "c" }] });
   await runOnce(config);
   await runOnce(config);
 
@@ -977,6 +977,26 @@ test("a live release gives one New version card, a failed one the Not up yet car
   assert.deepEqual(wideFieldsOf(hub.posts[0]), ["[Open the app](https://app.test) · [Release notes](https://github.test/me/app/releases/tag/v1.1.0)"]);
   assertCardShape(hub.posts[1], { color: RED });
   assert.deepEqual(fieldsOf(hub.posts[1]), { Project: "App", Before: "1.1.0", Changes: "2" });
+  assert.equal(wideFieldsOf(hub.posts[1])[0], "It was released, but it did not go live: the app did not answer");
+});
+
+test("a long reason on the Not up yet card keeps what was said last, which is where the error is", async () => {
+  const w = liveWorld("v-long-", { live: null });
+  const { config } = baseConfig(w.home, w.seenFile, clock("2026-12-21T09:00:00.000Z"));
+  const exited = "the command that puts it live exited 1: ";
+  const ordinary = `${"Changing the service to the new image and waiting for it; ".repeat(30)}Error response from daemon: manifest unknown`;
+  const port = `docker: Error response from daemon: driver failed programming external connectivity on endpoint shop (${"9f".repeat(600)}): Bind for 0.0.0.0:80 failed: port is already allocated.`;
+  const failed = (reason, at) => ({ version: "1.1.0", changes: [], name: "App", url: "https://app.test", status: "failed", reason: `${exited}${reason}`, at });
+  writeReleases(w.dir, { releases: [failed(ordinary, "a"), failed(port, "b")] });
+
+  await runOnce(config);
+
+  const shown = hub.posts.map((post) => wideFieldsOf(post)[0]);
+  for (const [value, end] of [[shown[0], "; Error response from daemon: manifest unknown"], [shown[1], "Bind for 0.0.0.0:80 failed: port is already allocated."]]) {
+    assert.ok(value.startsWith("It was released, but it did not go live: …"), value);
+    assert.ok(value.endsWith(end), value);
+    assert.ok(value.length <= 1024, `${value.length} is more than Discord allows in a field`);
+  }
 });
 
 test("repoWebUrl turns an https or a git@ remote into a web url", () => {

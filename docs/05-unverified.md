@@ -1297,3 +1297,56 @@ The first try's own `all` request had ended in "Timed out." for the same reason,
 
 Not proved: the check on a heavily loaded machine. It was run once, at a load of 2 to 4; flows that wait for fixed times might
 fail with less processor to share between two browsers.
+
+## Taken-back changes and what is really live (ACH-60) — 2026-12-26
+
+Run: `sh scripts/gates.sh` (exit 0, 695 tests); the release tests (33 pass; the tests for the refusal, the not-known state and
+the failed active-run check each fail with that behaviour switched off); the `overview` flow at 390, 1100 and 1440 wide; and a
+stand-in project with a live command: release, release, `--back`, merge, `status`, release (refused, nothing changed), release
+`--with-taken-back`, `status`. Its notes read "New: order history" and "New, live again: one-tap buy". The run of every flow in
+one go ran out of the runner's time after 45 passing; `needs-you-open`, `merged`, `guard` and `brand` then passed one by one.
+
+Not proved: a double failure of a real app in Docker; the progress output of real `docker` or `git` against the filter for
+reasons (the test uses made-up lines); a real `pgrep` that fails; the reason on a real Discord card; `disk`, a flow not run.
+
+Later the same day the gates failed on timing tests that this change does not reach. `ship.test.mjs` "two tickets already
+merging" also failed on the base commit (2 of 6 idle, 6 of 6 with 20 busy processes) and `check-request.test.mjs` "outlasts
+the time limit" failed there 1 of 6 with 40. Both race fixed delays of 150 to 600 ms. They were not edited. Open: a ticket
+that makes them wait for the event they mean.
+
+The `ship.test.mjs` race, second look: with its two timers set to 0 and 1 ms (a late first look, no load) the test fails 3 of
+3; a version whose third builder waits until both pull requests are handled passed 5 of 5, and 3 of 3 with every `gh` call
+1 s slow. Run on a copy; the test on this branch is unchanged, and the gates still exit 1 on it (694 of 695). Not proved:
+the changed version inside the full suite.
+
+After ACH-59 was merged into the branch: `sh scripts/gates.sh` ok, 715 tests, load 3 to 4; `drive.mjs all` on request, 60 of
+60 flows. A test that a release with a development copy refuses a taken-back change failed against ACH-59's "nothing newer"
+check and passes now. Not proved: the race above is unchanged, so a busy machine can fail the gates again; no release was run
+against a real development copy.
+
+After a non-author FAIL (ACH-60): three stand-in runs where a failed deploy puts back a commit with no version, Compose-style
+progress around an error, and an app that accepts and never answers, each a test seen failing first. Then `sh
+scripts/gates.sh` ok, 720 tests, and `drive.mjs all` on request, 60 of 60. Not proved: real Compose output; a commit command
+that hangs (the Overview still waits up to 10 s); a release while it is not known what is live and the app names no commit.
+
+After a second non-author FAIL (ACH-60): tests for a failed version that still ran and was then taken out with `--back`, an app
+put back by hand, `deploy` removed while it was not known what is live, and six error lines among progress, each seen failing
+first. Then `sh scripts/gates.sh` ok, 724 tests; `drive.mjs all` 60 of 60; and a real `git fetch --tags` that refused a tag
+showed its `! [rejected]` line in the reason. Not proved: real Compose output; `--back` while the app names no commit after a
+double failure does not mark the failed version as taken back.
+
+After a third non-author FAIL (ACH-60): a table of six states (nothing taken back, taken back, an agreed release failed and
+put back, both deploys failed with the address silent, answering, or no commit named), each also after a second `--back`;
+`pgrep` ended by SIGKILL, SIGSEGV and SIGTERM; reasons with an early or a stray error word; and a real `git pull`. All seen
+failing first, except the table's three states that already held. Then `sh scripts/gates.sh` ok, 736 tests, and
+`drive.mjs all` 60 of 60. Not proved: real Compose output; a `commit` command slower than two seconds.
+
+After a fourth non-author FAIL (ACH-60): tests for a release and a `--back` that failed both ways without the app moving, a
+project with no version yet, and git's detached-head advice, each seen failing first. Then `sh scripts/gates.sh` ok, 741
+tests; `drive.mjs all` 60 of 60; and both of the verifier's walks on a stand-in with the real `update-running-copy.sh`
+(`launchctl`, `nc` and `pgrep` faked). Not proved: a double failure where the app names no commit still counts the failed
+version as possibly run, whether or not it did.
+
+After a fifth non-author FAIL (ACH-60): two long reasons on the "Not up yet" card, an unreadable `live.json` and a dry run with
+`--with-taken-back`, each seen failing first. Then `sh scripts/gates.sh` ok, 744 tests, and `drive.mjs all` 60 of 60. The card
+was posted to a local stand-in for the webhook. Not proved: how real Discord shows it.

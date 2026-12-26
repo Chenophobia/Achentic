@@ -10,7 +10,7 @@ import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
 import { freeOf, minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "../orchestrator/lib/docs.mjs";
 import { runHolds } from "../orchestrator/lib/state.mjs";
-import { listApps, overview, previewRef, ticket, ticketLog, tickets } from "./lib/data.mjs";
+import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./lib/data.mjs";
 import { createMachines } from "./lib/machines.mjs";
 import { monitoring, settings } from "./lib/monitoring.mjs";
 import { startPreview, stopPreview } from "./lib/preview.mjs";
@@ -166,7 +166,7 @@ function buildInfo(config, startedAt) {
 }
 
 async function api(config, machines, history, startedAt, req, res, path, query) {
-  if (path === "/api/overview") return send(res, 200, withRunCommand(config, overview(config.home, config.claudeHome)));
+  if (path === "/api/overview") return send(res, 200, withRunCommand(config, await overviewNow(config.home, config.claudeHome)));
   if (path === "/api/recent" && req.method === "GET") return send(res, 200, finished(config.home));
   if (path === "/api/workforce" && req.method === "GET") return send(res, 200, workforce(config, machines, history, startedAt));
   if (path === "/api/machines" && req.method === "GET") return send(res, 200, machines.list());

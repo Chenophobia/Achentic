@@ -92,12 +92,14 @@ Nothing in this repository deploys an app. The intended layout on a Mac mini:
 
 ## Releases
 
-A merge makes no version. When the owner says "release", a session runs `node orchestrator/orchestrator.mjs release --repo <app>` (`--fix`, `--big`, `--only <id>`, `--back`, `--dry-run`: [what each does](../orchestrator/README.md#releases)). Give each project a `live.json` in its folder under the Achentic home (`~/.achentic/<app>/live.json`) so a release can put it live and check it:
+A merge makes no version. When the owner says "release", a session runs `node orchestrator/orchestrator.mjs release --repo <app>` (`--fix`, `--big`, `--only <id>`, `--back`, `--with-taken-back`, `--dry-run`: [what each does](../orchestrator/README.md#releases)). Give each project a `live.json` in its folder under the Achentic home (`~/.achentic/<app>/live.json`) so a release can put it live and check it:
 
 ```
 {"name":"My app","commit":["/usr/local/bin/docker","inspect","--format","{{index .Config.Labels \"org.opencontainers.image.revision\"}}","my-app"],"url":"https://app.example.com","backup":["sh","/Users/<you>/my-app/backup.sh"],"deploy":["sh","/Users/<you>/my-app/put-live.sh"],"liveWithinMinutes":45}
 {"name":"Achentic","commit":["git","-C","/Users/<you>/work/Achentic","rev-parse","HEAD"],"url":"https://<machine>.<tailnet>.ts.net:8443","deploy":["sh","/Users/<you>/work/Achentic/setup/bin/update-running-copy.sh"]}
 ```
+
+Before a session brings a taken-back change live again, it tells the owner in plain words which changes were taken back (by their short names), that this release would put them live again, and that the other way is to release only named tickets. It asks once, and uses `--with-taken-back` or names such a ticket with `--only` only after the owner said yes.
 
 `put-live.sh` and `backup.sh` stand for the app's own scripts; each is given the version and the commit, and `put-live.sh` of an app built by a GitHub workflow waits for the image of the new tag. A command you run without a shell's PATH needs its full path (like `docker` in `/usr/local/bin`). Without `deploy`, a release makes the version and the notes and puts nothing live. `"push": false` keeps a project's versions off GitHub.
 
