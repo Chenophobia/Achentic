@@ -28,6 +28,7 @@
 - Cause of `check-request`: a 300 ms limit must end before a 600 ms builder does; the log says the builder finished first.
 - Two reruns here still exited 1 (693 of 695), on a busy machine: `ship` both times, then `check-request` once and `parallel.test.mjs:283` once (passes alone).
 - One full `drive all` request timed out in the runner after 45 passing flows; four of the rest passed singly.
+- Second rejection: `ship` alone, and again here at load 3 to 14 (694 of 695). With the check failing before the first look it fails 3 of 3, no load needed. `ship-race.patch` (not applied) waits for the events instead: 8 of 8 passed, 3 of them with every `gh` call 1 s slow. It needs its own ticket, merged before this one is tried again.
 
 ## Not verified
 - `disk` flow (request limit). No "before" picture: the ordinary card reads as it did.

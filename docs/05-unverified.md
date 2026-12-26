@@ -1238,3 +1238,8 @@ Later the same day the gates failed on timing tests that this change does not re
 merging" also failed on the base commit (2 of 6 idle, 6 of 6 with 20 busy processes) and `check-request.test.mjs` "outlasts
 the time limit" failed there 1 of 6 with 40. Both race fixed delays of 150 to 600 ms. They were not edited. Open: a ticket
 that makes them wait for the event they mean.
+
+The `ship.test.mjs` race, second look: with its two timers set to 0 and 1 ms (a late first look, no load) the test fails 3 of
+3; a version whose third builder waits until both pull requests are handled passed 5 of 5, and 3 of 3 with every `gh` call
+1 s slow. Run on a copy; the test on this branch is unchanged, and the gates still exit 1 on it (694 of 695). Not proved:
+the changed version inside the full suite.
