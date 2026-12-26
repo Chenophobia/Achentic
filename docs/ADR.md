@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-59: Every project can have a development copy that always shows the newest merged work
 
-Merged: 2026-12-26 · Short name: Development copies · Version: minor
+Merged: 2026-12-26 · Short name: Development copies · Version: minor · Pull request: #83
 
 Each project has a development copy that moves to every merged ticket by itself, with its own data, so you can try the changes that wait before you release them.
 
