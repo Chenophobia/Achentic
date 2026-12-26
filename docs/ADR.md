@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-61: The test run no longer fails because the machine is busy
 
-Merged: 2026-12-26 · Short name: Steady tests · Change: fixed
+Merged: 2026-12-26 · Short name: Steady tests · Change: fixed · Pull request: #86
 
 Finished work is no longer sent back because a test ran at an unlucky moment while the machine was busy.
 
