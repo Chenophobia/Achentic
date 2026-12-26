@@ -527,10 +527,10 @@ test("after going back, status, the Overview and a dry run show the change as ta
   const w = await goneBack();
   w.squash("AP-3", "Change: fixed");
 
-  assert.match(await statusOf(w), /version: 1\.0\.0 is live\nwaiting for the next release: AP-3 name \(AP-3\)\ntaken back, not live: AP-2 name \(AP-2\)\n/);
+  assert.match(await statusOf(w), /version: 1\.0\.0 is live\nwaiting for the next release: AP-3 name \(AP-3\)\ntaken back: AP-2 name \(AP-2\)\n/);
   assert.deepEqual(waitingOf(await shownCard(w)), ["AP-2 taken back", "AP-3"]);
   const dry = await w.ok("--dry-run");
-  assert.match(dry, /taken back, not live: AP-2 name \(AP-2\)\. A full release needs --with-taken-back/);
+  assert.match(dry, /taken back: AP-2 name \(AP-2\)\. A full release needs --with-taken-back/);
   assert.match(dry, /## Fixed\n\n- You get AP-3\..*\n\n## New, live again\n\n- You get AP-2\./);
 });
 
@@ -591,7 +591,7 @@ test("taken back holds after several steps back, and going forward again leaves 
   assert.deepEqual(waitingOf(await shownCard(w)), []);
   await w.ok("--back");
   assert.deepEqual(waitingOf(await shownCard(w)), ["AP-2 taken back", "AP-3 taken back"]);
-  assert.match(await statusOf(w), /version: 1\.0\.0 is live\nwaiting for the next release: nothing\ntaken back, not live: /);
+  assert.match(await statusOf(w), /version: 1\.0\.0 is live\nwaiting for the next release: nothing\ntaken back: /);
 });
 
 function breakable() {
@@ -629,7 +629,7 @@ test("when a version and the way back both fail, no version is named live until 
 });
 
 for (const [args, version] of [[[], "1.2.0"], [["--back"], "1.0.0"]]) {
-  test(`a later release ${args.join(" ")} that succeeds ends the not-known state`, async () => {
+  test(`a later ${["release", ...args].join(" ")} that succeeds ends the not-known state`, async () => {
     const w = breakable();
     w.squash("AP-1", "Change: new");
     await w.ok();

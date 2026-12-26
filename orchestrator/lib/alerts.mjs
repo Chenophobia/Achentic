@@ -149,7 +149,7 @@ function releasedEmbed(release, now) {
 }
 
 function notLiveEmbed(release, { project, now }) {
-  const fields = [inlineField("Project", project), ...changeFields(release), wideField("It was released, but it did not go live.")];
+  const fields = [inlineField("Project", project), ...changeFields(release), wideField(release.reason ? `It was released, but it did not go live: ${release.reason}` : "It was released, but it did not go live.")];
   if (release.notesUrl) fields.push(wideField(`[Why, in the release notes](${release.notesUrl})`));
   return { color: RED, title: clip(`Not up yet: ${release.name} ${release.version}`, TITLE_LIMIT), fields, timestamp: now.toISOString() };
 }

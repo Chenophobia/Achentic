@@ -1,0 +1,60 @@
+
+(merged SH-1 "Basket")
+
+$ orchestrator.mjs release   (exit 0)
+2026-12-26T08:27:58.338Z release: Shop 1.0.0 made from 69daaf7
+Shop 1.0.0 is live at http://127.0.0.1:7170/
+
+## New
+
+- You can put things in a basket. (SH-1)
+
+(merged SH-2 "One-tap buy")
+
+$ orchestrator.mjs release   (exit 0)
+2026-12-26T08:27:58.518Z release: Shop 1.1.0 made from 04e3a06
+Shop 1.1.0 is live at http://127.0.0.1:7170/
+
+## New
+
+- You can buy with one tap. (SH-2)
+
+$ orchestrator.mjs release --back   (exit 0)
+Shop 1.0.0 is live again, in place of 1.1.0. No version was made and the data is as it was.
+
+(merged SH-3 "Order history")
+
+$ orchestrator.mjs status   (exit 0)
+version: 1.0.0 is live
+waiting for the next release: Order history (SH-3)
+taken back: One-tap buy (SH-2)
+
+$ orchestrator.mjs release   (exit 1)
+this release would bring back what was taken back: One-tap buy (SH-2). Nothing was changed.
+To agree to that, release again with --with-taken-back; or release only named tickets with --only <ticket-id>.
+
+$ orchestrator.mjs release --with-taken-back   (exit 0)
+2026-12-26T08:27:59.097Z release: Shop 1.2.0 made from 58c5752
+Shop 1.2.0 is live at http://127.0.0.1:7170/
+
+## New
+
+- You can see your earlier orders. (SH-3)
+
+## New, live again
+
+- You can buy with one tap. (SH-2)
+
+$ orchestrator.mjs status   (exit 0)
+version: 1.2.0 is live
+waiting for the next release: nothing
+
+notes file of the last release:
+## New
+
+- You can see your earlier orders. (SH-3)
+
+## New, live again
+
+- You can buy with one tap. (SH-2)
+

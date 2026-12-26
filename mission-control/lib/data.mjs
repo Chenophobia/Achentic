@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { addTo, changeOf, dependsOn, forecastIds, isJudged, joinReason, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { LOG, judgedRef, logAt, readLog, show, ticketTextAt } from "../../sensors/lib/log.mjs";
-import { releaseStatus, repoWebUrl } from "../../orchestrator/lib/versions.mjs";
+import { releaseStatus, repoWebUrl, seenRunning } from "../../orchestrator/lib/versions.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
 import { pending } from "../../orchestrator/lib/decisions.mjs";
 import { limitReset } from "../../orchestrator/lib/limits.mjs";
@@ -506,7 +506,12 @@ function runState(app, lines) {
   return { state: "stopped", ready, endedAt: last?.at, endedReason: last?.text.slice("run: ".length) };
 }
 
-export function overview(home, claudeHome) {
+export async function overviewNow(home, claudeHome) {
+  const running = new Map(await Promise.all(listApps(home).map(async (app) => [app.dir, await seenRunning(app.dir)])));
+  return overview(home, claudeHome, running);
+}
+
+export function overview(home, claudeHome, running = new Map()) {
   return listApps(home).map((app) => {
     const runs = jsonLines(join(app.dir, "runs.jsonl"));
     const lines = logLines(app.dir);
@@ -517,7 +522,7 @@ export function overview(home, claudeHome) {
       name: app.name,
       title: app.title,
       repo: app.repo,
-      release: releaseStatus(app.repo, app.dir, json(join(app.dir, "orchestrator.json"), {}).base ?? "main"),
+      release: releaseStatus(app.repo, app.dir, json(join(app.dir, "orchestrator.json"), {}).base ?? "main", running.get(app.dir)),
       now: now(app, claudeHome, lines, list),
       run: runState(app, lines),
       tally,

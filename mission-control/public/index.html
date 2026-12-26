@@ -264,7 +264,8 @@ body.overview #overview{display:block}
 .ovname{font-size:16px;font-weight:700;color:var(--gold2);text-align:left}
 .ovname:hover{text-decoration:underline}
 .ovsec{margin-top:12px}
-.ovrel ul{margin:4px 0 0;padding-left:18px;font-size:13px;overflow-wrap:anywhere}
+.ovrel{overflow-wrap:anywhere}
+.ovrel ul{margin:4px 0 0;padding-left:18px;font-size:13px}
 .ovsec>.lab{display:block;margin-bottom:5px}
 #overview p{font-size:13px;color:var(--mute);margin:4px 0;overflow-wrap:anywhere}
 #overview p b{color:var(--txt);font-weight:600}
@@ -1000,10 +1001,12 @@ function sessionRow(one) {
   const busy = one.helpers.filter((helper) => helper.state === 'working');
   return `<div class="se">${one.state === 'working' ? '<span class="dot"></span>' : ''}<b>${esc(one.project || 'Unknown folder')}</b> <span class="sub">${one.state === 'working' ? 'working' : `idle, last active ${esc(since(one.lastAt))}`}${one.model ? ` · ${esc(one.model)}` : ''}</span>${one.title ? `<div>${esc(one.title)}</div>` : ''}${one.last ? `<div class="la" title="${esc(`${one.last.tool} ${one.last.text}`)}">${esc(since(one.last.at))} › ${esc(one.last.tool)} ${esc(one.last.text)}</div>` : ''}${busy.map((helper) => `<div class="la" title="${esc(helper.description)}">helper · ${esc(helper.kind)}: ${esc(helper.description)}${helper.last ? ` › ${esc(helper.last.tool)} ${esc(helper.last.text)}` : ''}</div>`).join('')}</div>`;
 }
-function releaseBlock({ version, waiting }) {
-  const count = waiting.length;
-  const head = version ? `<p><b class="num">${esc(version)}</b> is live</p><p>${count ? `${plural(count, 'change')} waiting for the next release` : 'Nothing waits for the next release'}</p>` : `<p>No version yet</p><p>${count ? `${plural(count, 'change')} merged so far` : 'Nothing merged yet'}</p>`;
-  return `${head}${count ? `<ul>${waiting.map((one) => `<li>${esc(one.name)}</li>`).join('')}</ul>` : ''}`;
+function releaseBlock({ version, deploys, unknown, waiting }) {
+  const takenBack = waiting.filter((one) => one.takenBack), fresh = waiting.filter((one) => !one.takenBack), count = fresh.length;
+  const names = (list) => list.length ? `<ul>${list.map((one) => `<li>${esc(one.name)}</li>`).join('')}</ul>` : '';
+  const head = unknown ? `<p><b class="need">It is not known what is live</b></p><p>${esc(unknown)}</p>` : version ? `<p><b class="num">${esc(version)}</b> ${deploys ? 'is live' : 'released'}</p>` : '<p>No version yet</p>';
+  const waits = version || unknown ? (count ? `${plural(count, 'change')} waiting for the next release` : `Nothing ${takenBack.length ? 'new ' : ''}waits for the next release`) : (count ? `${plural(count, 'change')} merged so far` : 'Nothing merged yet');
+  return `${head}<p>${waits}</p>${names(fresh)}${takenBack.length ? `<p><b>${plural(takenBack.length, 'change')} taken back</b></p>${names(takenBack)}` : ''}`;
 }
 function overviewCard(app) {
   const report = S.watch[app.name];

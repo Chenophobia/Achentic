@@ -1222,3 +1222,14 @@ The notes of one stand-in release with all three groups:
 Not proved: a release against real GitHub (`gh release create` and `edit` with these flags, the tag starting an app's image
 workflow); a real app in Docker put live and put back; a real launchd restart of mission control and the watcher by the script;
 a release command that is killed while it waits (its version then stays unfinished: no card, and its changes are listed again).
+
+## Taken-back changes and what is really live (ACH-60) — 2026-12-26
+
+Run: `sh scripts/gates.sh` (exit 0, 695 tests); the release tests (33 pass; the tests for the refusal, the not-known state and
+the failed active-run check each fail with that behaviour switched off); the `overview` flow at 390, 1100 and 1440 wide; and a
+stand-in project with a live command: release, release, `--back`, merge, `status`, release (refused, nothing changed), release
+`--with-taken-back`, `status`. Its notes read "New: order history" and "New, live again: one-tap buy". The run of every flow in
+one go ran out of the runner's time after 45 passing; `needs-you-open`, `merged`, `guard` and `brand` then passed one by one.
+
+Not proved: a double failure of a real app in Docker; the progress output of real `docker` or `git` against the filter for
+reasons (the test uses made-up lines); a real `pgrep` that fails; the reason on a real Discord card; `disk`, a flow not run.

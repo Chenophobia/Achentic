@@ -331,11 +331,13 @@ A merge makes no version. Changes collect on the base branch until the owner ask
 | "release this as a big one" | `release --big` | the first number |
 | "release only this fix" | `release --fix --only AB-12` (several ids allowed) | the last number |
 | "go back" | `release --back` | none is made |
+| "yes, bring back what I took back" | `release --with-taken-back`, with `--fix` or `--big` as asked | as asked |
 | "what would a release hold" | `release --dry-run`, with any of the above but `--back` | nothing is changed here or on GitHub |
 
 - **The number** counts on from the highest version tag the project has; a project without one gets 1.0.0. When nothing was merged since the last version, the command says so and makes none.
 - **What is released** is the tip of the base branch: on GitHub the tip of `origin/<base>`. Tickets merged in the clone but not on GitHub yet are named and wait.
-- **The notes** list each ticket merged since the last version once, by its plain sentence, id and pull request, under New, Improved and Fixed, and end with the link that compares the two versions.
+- **The notes** list each ticket that is not in the live version once, by its plain sentence, id and pull request, under New, Improved and Fixed, and end with the link that compares the two versions.
+- **A taken-back change** is one that left production with `--back`: merged, not in the live version, and in a version that was live. `status`, the Overview and `--dry-run` list it apart from what waits for the first time, however many steps back were taken. A full release that would bring it live again is refused, naming it, and changes nothing; `--with-taken-back` agrees, and the notes then list it under "New, live again", "Improved, live again" or "Fixed, live again". `--only` leaves it out unless it is named, and naming it agrees to it.
 - **On GitHub** the version is a tag and a GitHub release with those notes, a pre-release until it is live and then the latest. When the base is not on GitHub, or `live.json` says `"push": false`, nothing is pushed and `gh` is not called: the tag is in the clone and the notes are in `<home>/<app>/releases/`.
 - **Putting it live** is the project's own, in `<home>/<app>/live.json`:
 
@@ -356,12 +358,14 @@ An app in Docker, whose images a GitHub workflow builds from the version tag (`p
 {"name":"Achentic","commit":["git","-C","/Users/<you>/work/Achentic","rev-parse","HEAD"],"url":"https://<machine>.<tailnet>.ts.net:8443","deploy":["sh","/Users/<you>/work/Achentic/setup/bin/update-running-copy.sh"]}
 ```
 
-- **When it does not come up**, the version before is put live with the same command, the release stays a pre-release whose notes say why, the command ends with an error that names what is live, and its changes wait for the next release. Without `deploy`, the version and the notes are made and nothing is put live.
+- **When it does not come up**, the version before is put live with the same command, the release stays a pre-release whose notes say why, the command ends with an error that names what is live, and its changes wait for the next release. The reason is the lines of the failing command that say what went wrong, or its last line, never its progress output.
+- **When putting the old one back fails too** (in a release or in `--back`), no version is named as live: `status` and the Overview say it is not known what is live, and why, until the app names its commit and its address answers, or a later release or `--back` succeeds.
+- **A project without `deploy`** shows its version as "released", never as "is live". Without `deploy`, the version and the notes are made and nothing is put live.
 - **`--back`** puts the version before the live one live (the one it replaced, when the release is on record), checked the same way. When the app runs something that is no good version, it puts the recorded live version back. It leaves the data as it is.
 - **`--only`** builds what is live plus those tickets in a checkout of its own, runs the gates and the project's check there, and leaves the base branch alone. When a ticket does not apply without the ones that wait, or a check fails, the reason is named and nothing changes. The next full release lists only the tickets that still waited.
-- **One at a time.** A second release of the same project is refused, a release of Achentic is refused while a run is active on the machine, and a ticket's builder or reviewer cannot release a real project.
+- **One at a time.** A second release of the same project is refused, a release of Achentic is refused while a run is active on the machine, or when that cannot be checked (`pgrep` fails), and a ticket's builder or reviewer cannot release a real project.
 
-`status` and mission control's Overview card show the live version and the changes that wait, by their short names.
+`status` and mission control's Overview card show the live version, the changes that wait and the ones taken back, by their short names.
 
 ## Alerts to Discord
 
@@ -370,7 +374,7 @@ Nothing above posts anywhere; it only logs. One long-running watcher, `orchestra
 - **Blocked** — title `Blocked: <ticket's short name>`; fields Project, Ticket, Tries, Stuck since; sentence is why it's stuck; link opens the ticket's project in mission control, at `<folder under ~/.achentic>`, never the GitHub name.
 - **Merged** — title `Merged: <short name>` or `Merged: <n> tickets` for a pull request carrying several; fields Project, Ticket (one id or a comma list), Pull request; sentence is what changed for the user (one line per ticket for a multi-ticket PR); link opens the pull request. Every merged ticket gives one, in every project, saying that it waits for the next release.
 - **New version** — title `New version: <name> 1.3.0`; fields Before (the version that ran until now) and Changes (how many the version carries); links open the app and the release notes. Posted once, when a release is live.
-- **Not up yet** — title `Not up yet: <name> 1.3.0`; fields Project, Before, Changes; sentence is "It was released, but it did not go live."; link opens the notes, which say why. Posted once, only for a release that did not go live, never for a merge.
+- **Not up yet** — title `Not up yet: <name> 1.3.0`; fields Project, Before, Changes; sentence is "It was released, but it did not go live:" and the reason; link opens the notes, which say why. Posted once, only for a release that did not go live, never for a merge.
 - **Down** — title `Down: <monitor's or alert file's subject>`; fields Project, Since; sentence is what is wrong; link opens the status page, when there is one.
 - **Back up** — title `Back up: <subject>`; fields Project, Down for, Since (when it went down); sentence is always "Answering again."; link opens the status page, when there is one.
 

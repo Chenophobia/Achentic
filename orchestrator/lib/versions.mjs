@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { quietGit } from "./proc.mjs";
+import { quietGit, run } from "./proc.mjs";
 import { VERDICT_FILE, logAt, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { changeOf, lineValue, oneSentence, ticketChange, ticketNumber, titleOf } from "../../sensors/lib/tickets.mjs";
 
@@ -67,8 +67,8 @@ export function githubOrigin(repo) {
   return url !== undefined && /github\.com[:/]/.test(url) ? url : undefined;
 }
 
-export function versionTags(repo) {
-  const out = quietGit(repo, "for-each-ref", "refs/tags", "--format=%(refname:short) %(objectname) %(*objectname)") ?? "";
+export function versionTags(repo, ...only) {
+  const out = quietGit(repo, "for-each-ref", ...only, "--format=%(refname:short) %(objectname) %(*objectname)", "refs/tags") ?? "";
   return out
     .split("\n")
     .flatMap((line) => {
@@ -124,9 +124,42 @@ export function releaseRef(repo, live, base) {
   return live.push !== false && githubOrigin(repo) && quietGit(repo, "rev-parse", "--verify", "-q", remote) ? remote : base;
 }
 
-export function releaseStatus(repo, home, base) {
+export const sameCommit = (commit, running) => running !== undefined && commit.startsWith(running);
+
+export function versionRunning(versions, records, running) {
+  const holding = versions.filter((one) => sameCommit(one.commit, running));
+  return holding.find((one) => one.version === records.live) ?? holding[0];
+}
+
+export function waitingSince(repo, records, from, to) {
+  const left = from === undefined ? [] : goodVersions(versionTags(repo, `--no-merged=${from}`), records);
+  const wasLive = new Set(left.flatMap((one) => [...ticketsAt(repo, one.commit)]));
+  return changesBetween(repo, from, to).map((change) => ({ ...change, takenBack: wasLive.has(change.id) }));
+}
+
+export async function answers(url) {
+  try {
+    return (await fetch(url, { signal: AbortSignal.timeout(10_000) })).status < 500;
+  } catch {
+    return false;
+  }
+}
+
+export async function seenRunning(home) {
+  if (!readReleases(home).unknown) return undefined;
+  const live = loadLiveConfig(home);
+  const commit = await runningCommit(live, run);
+  return commit && (await answers(live.url)) ? commit : undefined;
+}
+
+export function releaseStatus(repo, home, base, running) {
   const records = readReleases(home);
-  const last = goodVersions(versionTags(repo), records)[0];
-  const ref = releaseRef(repo, loadLiveConfig(home), base);
-  return { version: records.live ?? last?.version, waiting: changesBetween(repo, last?.commit, ref).map(({ id, name }) => ({ id, name })) };
+  const config = loadLiveConfig(home);
+  const versions = versionTags(repo);
+  const found = versionRunning(versions, records, running);
+  const shown = found?.version ?? running?.slice(0, 7) ?? (records.live || goodVersions(versions, records)[0]?.version);
+  const at = found?.commit ?? versions.find((one) => one.version === shown)?.commit ?? (shown && quietGit(repo, "rev-parse", "--verify", "-q", `${shown}^{commit}`));
+  const unknown = running === undefined ? records.unknown : undefined;
+  const waiting = waitingSince(repo, records, at, releaseRef(repo, config, base)).map(({ id, name, takenBack }) => ({ id, name, takenBack }));
+  return { version: unknown ? undefined : shown, deploys: Boolean(config.deploy), unknown, waiting };
 }
