@@ -967,7 +967,7 @@ test("a live release gives one New version card, a failed one the Not up yet car
   await runOnce(config);
   assert.equal(hub.posts.length, 0, "nothing while it is being put live");
 
-  writeReleases(w.dir, { releases: [{ ...record, status: "live" }, { ...record, version: "1.2.0", before: "1.1.0", status: "failed", at: "b" }, { ...record, version: "1.3.0", status: "released", at: "c" }] });
+  writeReleases(w.dir, { releases: [{ ...record, status: "live" }, { ...record, version: "1.2.0", before: "1.1.0", status: "failed", reason: "the app did not answer", at: "b" }, { ...record, version: "1.3.0", status: "released", at: "c" }] });
   await runOnce(config);
   await runOnce(config);
 
@@ -977,6 +977,7 @@ test("a live release gives one New version card, a failed one the Not up yet car
   assert.deepEqual(wideFieldsOf(hub.posts[0]), ["[Open the app](https://app.test) · [Release notes](https://github.test/me/app/releases/tag/v1.1.0)"]);
   assertCardShape(hub.posts[1], { color: RED });
   assert.deepEqual(fieldsOf(hub.posts[1]), { Project: "App", Before: "1.1.0", Changes: "2" });
+  assert.equal(wideFieldsOf(hub.posts[1])[0], "It was released, but it did not go live: the app did not answer");
 });
 
 test("repoWebUrl turns an https or a git@ remote into a web url", () => {

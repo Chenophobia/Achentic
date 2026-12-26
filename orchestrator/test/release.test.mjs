@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { overview } from "../../mission-control/lib/data.mjs";
+import { overview, overviewNow } from "../../mission-control/lib/data.mjs";
 import { withEntries } from "../../sensors/lib/log.mjs";
 import { runOnce } from "../lib/alerts.mjs";
 import { closeOut, composeEntry } from "../lib/closing.mjs";
@@ -499,12 +499,202 @@ test("status and mission control show the live version and what waits, or what i
   w.squash("AP-1", "Change: new");
   const card = () => overview(w.home, join(w.base, "claude"))[0].release;
 
-  assert.deepEqual(card(), { version: undefined, waiting: [{ id: "AP-1", name: "AP-1 name" }] });
+  assert.deepEqual(card(), { version: undefined, deploys: false, unknown: undefined, waiting: [{ id: "AP-1", name: "AP-1 name", takenBack: false }] });
   assert.match((await w.command(["status"])).stdout, /version: none yet\nwaiting for the next release: AP-1 name \(AP-1\)\n/);
 
   await w.ok();
   w.squash("AP-2", "Change: new");
 
-  assert.deepEqual(card(), { version: "1.0.0", waiting: [{ id: "AP-2", name: "AP-2 name" }] });
-  assert.match((await w.command(["status"])).stdout, /version: 1\.0\.0\nwaiting for the next release: AP-2 name \(AP-2\)\n/);
+  assert.deepEqual(card(), { version: "1.0.0", deploys: false, unknown: undefined, waiting: [{ id: "AP-2", name: "AP-2 name", takenBack: false }] });
+  assert.match((await w.command(["status"])).stdout, /version: 1\.0\.0 released\nwaiting for the next release: AP-2 name \(AP-2\)\n/);
+});
+
+async function goneBack() {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  w.squash("AP-2", "Change: new");
+  await w.ok();
+  await w.ok("--back");
+  return w;
+}
+
+const shownCard = async (w) => (await overviewNow(w.home, join(w.base, "claude")))[0].release;
+const statusOf = async (w) => (await w.command(["status"])).stdout;
+const waitingOf = (release) => release.waiting.map((one) => `${one.id}${one.takenBack ? " taken back" : ""}`);
+
+test("after going back, status, the Overview and a dry run show the change as taken back, apart from what waits", async () => {
+  const w = await goneBack();
+  w.squash("AP-3", "Change: fixed");
+
+  assert.match(await statusOf(w), /version: 1\.0\.0 is live\nwaiting for the next release: AP-3 name \(AP-3\)\ntaken back, not live: AP-2 name \(AP-2\)\n/);
+  assert.deepEqual(waitingOf(await shownCard(w)), ["AP-2 taken back", "AP-3"]);
+  const dry = await w.ok("--dry-run");
+  assert.match(dry, /taken back, not live: AP-2 name \(AP-2\)\. A full release needs --with-taken-back/);
+  assert.match(dry, /## Fixed\n\n- You get AP-3\..*\n\n## New, live again\n\n- You get AP-2\./);
+});
+
+test("a release that would bring a taken-back ticket live again is refused and changes nothing", async () => {
+  const w = await goneBack();
+  const state = () => [w.tags(), w.released(), w.records(), read(w.calls), w.now()];
+  const before = state();
+
+  for (const args of [[], ["--fix"]]) {
+    const done = await w.release(...args);
+    assert.equal(done.code, 1);
+    assert.match(done.stderr, /AP-2 name \(AP-2\)/);
+    assert.match(done.stderr, /--with-taken-back/);
+    assert.match(done.stderr, /--only <ticket-id>/);
+  }
+  assert.deepEqual(state(), before);
+});
+
+test("agreed, the release goes ahead, its notes mark the change live again and it no longer counts as taken back", async () => {
+  const w = await goneBack();
+  w.squash("AP-3", "Change: fixed");
+
+  const out = await w.ok("--with-taken-back");
+
+  assert.match(out, /App 1\.2\.0 is live/);
+  assert.equal(w.released()[2].notes, `## Fixed\n\n- You get AP-3. (AP-3, #3)\n\n## New, live again\n\n- You get AP-2. (AP-2, #2)\n\n**All changes:** ${ADDRESS}/compare/v1.0.0...v1.2.0`);
+  assert.deepEqual(waitingOf(await shownCard(w)), []);
+  assert.doesNotMatch(await statusOf(w), /taken back/);
+});
+
+test("--only releases a ticket alone while another is taken back, and naming the taken-back one agrees to it", async () => {
+  const w = await goneBack();
+  w.squash("AP-3", "Change: fixed");
+
+  await w.ok("--fix", "--only", "AP-3");
+
+  const files = git(w.repo, "ls-tree", "--name-only", "v1.1.1").split("\n").filter((file) => file.startsWith("AP-"));
+  assert.deepEqual(files, ["AP-1.txt", "AP-3.txt"]);
+  assert.doesNotMatch(w.released()[2].notes, /AP-2/);
+  assert.deepEqual(waitingOf(await shownCard(w)), ["AP-2 taken back"]);
+
+  await w.ok("--fix", "--only", "AP-2");
+  assert.match(w.released()[3].notes, /## New, live again\n\n- You get AP-2\./);
+  assert.deepEqual(waitingOf(await shownCard(w)), []);
+});
+
+test("taken back holds after several steps back, and going forward again leaves nothing marked", async () => {
+  const w = world();
+  for (const id of ["AP-1", "AP-2", "AP-3"]) {
+    w.squash(id, "Change: new");
+    await w.ok();
+  }
+  await w.ok("--back");
+  await w.ok("--back");
+  assert.deepEqual(waitingOf(await shownCard(w)), ["AP-2 taken back", "AP-3 taken back"]);
+
+  await w.ok("--with-taken-back");
+  assert.deepEqual(waitingOf(await shownCard(w)), []);
+  await w.ok("--back");
+  assert.deepEqual(waitingOf(await shownCard(w)), ["AP-2 taken back", "AP-3 taken back"]);
+  assert.match(await statusOf(w), /version: 1\.0\.0 is live\nwaiting for the next release: nothing\ntaken back, not live: /);
+});
+
+function breakable() {
+  const w = world();
+  put(w.base, "deploy.sh", `[ -f "${w.base}/broken" ] && { echo "error: the machine is gone" >&2; rm -f "${w.running}"; exit 1; }\necho "$2" > "${w.running}"\n`);
+  return w;
+}
+
+async function bothFail(w, ...args) {
+  writeFileSync(join(w.base, "broken"), "");
+  const done = await w.release(...args);
+  assert.equal(done.code, 1);
+  assert.match(done.stderr, /Putting .* back failed too/);
+}
+
+test("when a version and the way back both fail, no version is named live until the app names its commit again", async () => {
+  const w = breakable();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  const first = w.head();
+  w.squash("AP-2", "Change: new");
+
+  await bothFail(w);
+
+  const unknown = await statusOf(w);
+  assert.match(unknown, /version: not known what is live: App 1\.1\.0 did not go live: .*the machine is gone/);
+  assert.doesNotMatch(unknown, /version: 1\./);
+  const shown = await shownCard(w);
+  assert.equal(shown.version, undefined);
+  assert.match(shown.unknown, /the machine is gone/);
+
+  writeFileSync(w.running, `${first}\n`);
+  assert.match(await statusOf(w), /version: 1\.0\.0 is live\n/);
+  assert.equal((await shownCard(w)).version, "1.0.0");
+});
+
+for (const [args, version] of [[[], "1.2.0"], [["--back"], "1.0.0"]]) {
+  test(`a later release ${args.join(" ")} that succeeds ends the not-known state`, async () => {
+    const w = breakable();
+    w.squash("AP-1", "Change: new");
+    await w.ok();
+    w.squash("AP-2", "Change: new");
+    await bothFail(w);
+    rmSync(join(w.base, "broken"));
+    writeFileSync(w.running, "0000000\n");
+
+    await w.ok(...args);
+
+    assert.equal(w.records().unknown, undefined);
+    assert.equal((await shownCard(w)).version, version);
+  });
+}
+
+test("a --back whose way back fails too leaves it not known what is live", async () => {
+  const w = breakable();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  w.squash("AP-2", "Change: new");
+  await w.ok();
+
+  await bothFail(w, "--back");
+
+  assert.match((await shownCard(w)).unknown, /1\.0\.0 did not come up/);
+});
+
+test("a project with no command that puts a version live shows its version as released, never as is live", async () => {
+  const w = world({ deploy: false });
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+
+  const shown = await statusOf(w);
+  assert.match(shown, /version: 1\.0\.0 released\n/);
+  assert.doesNotMatch(shown, /is live/);
+  assert.equal((await shownCard(w)).deploys, false);
+});
+
+test("the reason a version did not go live holds the error and none of the tools' progress output", async () => {
+  for (const github of [true, false]) {
+    const w = world({ github });
+    put(w.base, "deploy.sh", `printf 'From github.com:me/app\\n * [new tag] v1.0.0 -> v1.0.0\\nReceiving objects:  40%%\\rReceiving objects: 100%%, done.\\nb2: Pulling fs layer\\n' >&2\necho "Error response from daemon: manifest unknown" >&2\necho "Pulling app ... done"\nexit 1\n`);
+    w.squash("AP-1", "Change: new");
+
+    const done = await w.release();
+
+    const reason = "the command that puts it live exited 1: Error response from daemon: manifest unknown";
+    const notes = github ? w.released()[0].notes : read(join(w.dir, "releases/v1.0.0.md"));
+    assert.equal(w.records().releases[0].reason, reason);
+    assert.match(notes, new RegExp(`## Did not go live\n\n${reason}(\n|$)`));
+    assert.match(done.stderr, new RegExp(`did not go live: ${reason}\n`));
+    assert.doesNotMatch(done.stderr + notes, /Receiving|Pulling|new tag/);
+  }
+});
+
+test("Achentic is not released when the check for an active run cannot be made", async () => {
+  const w = world({ deploy: false, files: { "setup/bin/update-running-copy.sh": "exit 0\n" } });
+  w.squash("AP-1", "Change: new");
+  const pgrep = join(w.bin, "pgrep");
+  writeFileSync(pgrep, "#!/bin/sh\necho 'cannot get process list' >&2\nexit 3\n");
+  chmodSync(pgrep, 0o755);
+
+  const done = await w.release();
+
+  assert.equal(done.code, 1);
+  assert.match(done.stderr, /the check for an active run could not be made \(pgrep exited 3: cannot get process list\), so nothing was released/);
+  assert.deepEqual(w.tags(), []);
 });
