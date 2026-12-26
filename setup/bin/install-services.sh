@@ -1,6 +1,6 @@
 #!/bin/sh
-# Writes the four LaunchAgents the owner keeps running for Achentic itself: mission control, the
-# alerts watcher, the container keeper and the login step. Each points at this repository's own
+# Writes the five LaunchAgents the owner keeps running for Achentic itself: mission control, the
+# alerts watcher, the keeper of the development copies, the container keeper and the login step. Each points at this repository's own
 # scripts, so it still works after a `git pull`.
 #   usage: install-services.sh [--replace]
 # The node found on PATH at install time is carried on each plist's PATH. No address is written into
@@ -51,5 +51,6 @@ write() {
 
 write com.achentic.mission-control
 write com.achentic.notify-tickets
+write com.achentic.development
 write com.achentic.keep-running
 write com.achentic.startup

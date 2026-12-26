@@ -23,6 +23,7 @@ const REPORT_LIMIT = 400_000;
 const MACHINE_NAME = /^[\w.-]{1,60}$/;
 const RUN_COMMAND_DEFAULT = "node orchestrator/orchestrator.mjs run --all --repo {repo}";
 const JSON_TYPE = "application/json; charset=utf-8";
+const VIEW_ONLY = "This copy of mission control only shows. Nothing can be changed here.";
 const PUBLIC_FILES = new Map([
   ["/", { file: "index.html", type: "text/html; charset=utf-8" }],
   ["/icon.svg", { file: "icon.svg", type: "image/svg+xml" }],
@@ -185,6 +186,11 @@ async function login(config, req, res) {
   return send(res, 200, { ok: true });
 }
 
+function publicFile(config, file) {
+  const content = readFileSync(join(here, "public", file));
+  return config.viewOnly && file === "index.html" ? content.toString().replace("<body>", '<body class="viewonly">') : content;
+}
+
 export function createMissionControl(config) {
   const machines = createMachines();
   const history = createHistory({ everyMs: config.workforceSampleMs });
@@ -195,9 +201,10 @@ export function createMissionControl(config) {
       const path = url.pathname;
       if (req.method === "POST" && path === "/login" && config.token) return await login(config, req, res);
       const open = PUBLIC_FILES.get(req.url.split("?")[0]);
-      if (open) return send(res, 200, readFileSync(join(here, "public", open.file)), open.type);
+      if (open) return send(res, 200, publicFile(config, open.file), open.type);
       if (!path.startsWith("/api/")) return send(res, 404, { error: "Nothing here." });
       if (config.token && !same(cookie(req, "mc"), config.token) && !same(bearer(req), config.token)) return send(res, 401, { error: "Sign in first." });
+      if (config.viewOnly && req.method !== "GET") return send(res, 403, { error: VIEW_ONLY });
       return await api(config, machines, history, startedAt, req, res, path, url.searchParams);
     } catch (error) {
       if (!res.headersSent) send(res, 400, { error: error.message });
@@ -279,6 +286,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     runCommand: env.ACHENTIC_MC_RUN_COMMAND ?? RUN_COMMAND_DEFAULT,
     buildFile: env.ACHENTIC_MC_BUILD_FILE || undefined,
     minFreeGb: minFreeGb(),
+    viewOnly: env.ACHENTIC_MC_VIEW_ONLY === "1",
   };
   const host = env.ACHENTIC_MC_HOST ?? "127.0.0.1";
   const port = Number(env.ACHENTIC_MC_PORT ?? 4400);
