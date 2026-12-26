@@ -14,11 +14,12 @@ createServer((req, res) => res.end("ok")).listen(Number(process.env.ACHENTIC_MC_
 `;
 
 const chrome = (hangs) => `#!${process.execPath}
-import { writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 const flag = (name) => process.argv.find((arg) => arg.startsWith(name + "=")).slice(name.length + 1);
 writeFileSync(process.argv[1] + ".pid", String(process.pid));
+appendFileSync(process.argv[1] + ".pids", process.pid + "\\n");
 writeFileSync(join(flag("--user-data-dir"), "profile"), "x");
 writeFileSync(join(process.env.MAC_CHROMIUM_TMPDIR, "socket"), "x");
 createServer((req, res) => {
@@ -28,14 +29,14 @@ createServer((req, res) => {
 }).listen(Number(flag("--remote-debugging-port")), "127.0.0.1");
 `;
 
-function start(hangs) {
+function start(hangs, flow = "disk") {
   const cwd = tempDir("drive-");
   const TMPDIR = tempDir("given-");
   const CHROME_BIN = join(cwd, "chrome.mjs");
   mkdirSync(join(cwd, "mission-control"));
   writeFileSync(join(cwd, "mission-control/server.mjs"), SERVER);
   writeFileSync(CHROME_BIN, chrome(hangs), { mode: 0o755 });
-  const child = spawn(process.execPath, [drive, "disk"], { cwd, env: { ...process.env, TMPDIR, CHROME_BIN }, stdio: ["ignore", "pipe", "inherit"] });
+  const child = spawn(process.execPath, [drive, flow], { cwd, env: { ...process.env, TMPDIR, CHROME_BIN }, stdio: ["ignore", "pipe", "inherit"] });
   let out = "";
   child.stdout.on("data", (chunk) => { out += chunk; });
   const ended = new Promise((resolve) => child.once("close", (code) => resolve({ code, out })));
@@ -74,4 +75,15 @@ test("a check run ended by a signal leaves neither a folder nor its browser", as
   assert.equal((await ended).code, 1);
   assert.deepEqual(readdirSync(TMPDIR), []);
   await until(() => gone(Number(readFileSync(`${CHROME_BIN}.pid`, "utf8"))));
+});
+
+test("two runs are under way at once, so the whole check fits its time limit, and a signal ends both browsers", async (t) => {
+  const { child, ended, TMPDIR, CHROME_BIN } = start(true, "done");
+  t.after(() => child.kill("SIGTERM"));
+  const browsers = () => (existsSync(`${CHROME_BIN}.pids`) ? readFileSync(`${CHROME_BIN}.pids`, "utf8").trim().split("\n").map(Number) : []);
+  await until(() => browsers().length === 2);
+  child.kill("SIGTERM");
+  assert.equal((await ended).code, 1);
+  assert.deepEqual(readdirSync(TMPDIR), []);
+  await until(() => browsers().every(gone));
 });

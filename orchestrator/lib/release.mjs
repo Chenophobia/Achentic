@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkLine, runLine, setupLine } from "./check.mjs";
 import { carryChangelog, onlyRecords } from "./closing.mjs";
+import { answers, developmentSettings, developmentStatus } from "./development.mjs";
 import { gh } from "./gh.mjs";
-import { changedFiles, dropCheckout, git, gitRemote, isUnder, quietGit, quietGitRemote, realOf, repoTitle, run, tail } from "./proc.mjs";
+import { changedFiles, contains, dropCheckout, git, gitRemote, isUnder, quietGit, quietGitRemote, realOf, repoTitle, run, tail } from "./proc.mjs";
 import { writeShared } from "./shareable.mjs";
 import { openState } from "./state.mjs";
 import {
-  answers,
   bumpSemver,
   compareSemver,
   formatSemver,
@@ -257,34 +257,55 @@ async function locked(config, work) {
   }
 }
 
+function developed(config) {
+  if (developmentSettings(config.home) === undefined) return undefined;
+  const { up, commit, note } = developmentStatus(config.home);
+  if (!up || !commit) throw new Error(`the development copy is not up${note ? ` (${note})` : ""}; nothing was released`);
+  return commit;
+}
+
 async function planned(config, asked) {
   const app = await project(config);
   const now = await liveNow(config, app);
   const highest = app.versions[0];
   const version = formatSemver(highest ? bumpSemver(highest.semver, asked.level) : { major: 1, minor: 0, patch: 0 });
   const tag = `v${version}`;
-  const unpushed = app.github ? ticketsBetween(config.repo, app.tip, config.base) : [];
-  const waits = unpushed.length > 0 ? [`merged in the clone but not on GitHub yet, so not in this version: ${unpushed.join(", ")}`] : [];
-  const plan = { app, now, version, tag, waits, only: asked.only.length > 0 };
-  const waiting = waitingSince(config.repo, app.records, plan.only ? now.commit : now.version?.commit, app.tip);
+  const held = developed(config);
+  const taken = held ?? app.tip;
+  const unpushed = app.github && !held ? ticketsBetween(config.repo, app.tip, config.base) : [];
+  const late = held ? ticketsBetween(config.repo, held, app.tip) : [];
+  const waits = [
+    ...(unpushed.length > 0 ? [`merged in the clone but not on GitHub yet, so not in this version: ${unpushed.join(", ")}`] : []),
+    ...(late.length > 0 ? [`merged but not running on the development copy yet, so not in this version: ${late.join(", ")}`] : []),
+  ];
+  const plan = { app, now, version, tag, waits, held, only: asked.only.length > 0 };
+  const waiting = waitingSince(config.repo, app.records, plan.only ? now.commit : now.version?.commit, taken);
   plan.takenBack = waiting.filter((one) => one.takenBack && !asked.only.includes(one.id));
   let from = now.version?.tag;
   if (plan.only) {
     if (!now.commit) throw new Error("there is no version yet to add to; release everything first");
-    plan.picks = commitsFor(config.repo, now.commit, app.tip, asked.only);
+    const unseen = asked.only.filter((id) => late.includes(id));
+    if (unseen.length > 0) throw new Error(`${unseen.join(", ")} is not running on the development copy yet; nothing was released`);
+    plan.picks = commitsFor(config.repo, now.commit, taken, asked.only);
     plan.changes = waiting.filter((one) => asked.only.includes(one.id));
     from = app.versions.find((one) => one.commit === now.commit)?.tag ?? now.commit;
   } else {
-    plan.commit = app.tip;
+    plan.commit = taken;
     plan.changes = waiting;
-    plan.nothing = now.version !== undefined && waiting.length === 0 && onlyRecords(changedFiles(config.repo, now.version.commit, app.tip));
+    const behind = held !== undefined && now.version !== undefined && contains(config.repo, taken, now.version.commit);
+    plan.nothing = behind || (now.version !== undefined && waiting.length === 0 && onlyRecords(changedFiles(config.repo, now.version.commit, taken)));
   }
   plan.notes = notesFor(plan.changes, app.github && from ? `${app.github}/compare/${from}...${tag}` : undefined);
   return plan;
 }
 
-const nothingNew = (plan) => [`nothing has been merged since ${plan.now.version.version}; no version was made`, ...plan.waits];
 const listed = (changes) => changes.map((one) => `${one.name} (${one.id})`).join(", ");
+
+function nothingNew(plan) {
+  const last = plan.now.version.version;
+  const why = plan.held ? `the development copy has nothing newer than ${last}` : `nothing has been merged since ${last}`;
+  return [`${why}; no version was made`, ...plan.waits];
+}
 
 async function dryRun(config, asked) {
   const plan = await planned(config, asked);

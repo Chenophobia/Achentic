@@ -69,6 +69,13 @@ done
 if [ "$any" -eq 0 ]; then echo "  no app has run yet (looked in $home)"; fi
 
 echo
+echo "== Development copies"
+(
+  if [ -f "$home/env" ]; then set -a; . "$home/env" >/dev/null 2>&1; set +a; fi
+  ACHENTIC_HOME="$home" node "$here/orchestrator/development.mjs" status | sed 's/^/  /'
+) || echo "  $home/env could not be read"
+
+echo
 echo "== Containers"
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   out=$(docker ps -a --filter name=achentic --format '  {{.Names}}   {{.Status}}')

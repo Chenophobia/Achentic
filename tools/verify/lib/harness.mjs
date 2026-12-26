@@ -40,9 +40,10 @@ export async function findFreePort() {
   });
 }
 
-export async function startServer({ port, home, claudeHome, repoRoot, buildFile, glitchtipToken, minFreeGb }) {
+export async function startServer({ port, home, claudeHome, repoRoot, buildFile, glitchtipToken, minFreeGb, viewOnly }) {
   const env = { ...process.env, ACHENTIC_HOME: home, CLAUDE_CONFIG_DIR: claudeHome, ACHENTIC_MC_PORT: String(port), ACHENTIC_MC_HOST: "127.0.0.1", ACHENTIC_MIN_FREE_GB: String(minFreeGb) };
   env.ACHENTIC_MC_TOKEN = "";
+  env.ACHENTIC_MC_VIEW_ONLY = viewOnly ? "1" : "";
   if (glitchtipToken) env.ACHENTIC_GLITCHTIP_TOKEN = glitchtipToken;
   else delete env.ACHENTIC_GLITCHTIP_TOKEN;
   if (buildFile) env.ACHENTIC_MC_BUILD_FILE = buildFile;

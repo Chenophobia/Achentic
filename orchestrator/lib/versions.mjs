@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { answers } from "./development.mjs";
 import { quietGit, run } from "./proc.mjs";
 import { VERDICT_FILE, logAt, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { changeOf, lineValue, oneSentence, ticketChange, ticketNumber, titleOf } from "../../sensors/lib/tickets.mjs";
@@ -135,14 +136,6 @@ export function waitingSince(repo, records, from, to) {
   const left = from === undefined ? [] : goodVersions(versionTags(repo, `--no-merged=${from}`), records);
   const wasLive = new Set(left.flatMap((one) => [...ticketsAt(repo, one.commit)]));
   return changesBetween(repo, from, to).map((change) => ({ ...change, takenBack: wasLive.has(change.id) }));
-}
-
-export async function answers(url) {
-  try {
-    return (await fetch(url, { signal: AbortSignal.timeout(10_000) })).status < 500;
-  } catch {
-    return false;
-  }
 }
 
 export async function seenRunning(home) {

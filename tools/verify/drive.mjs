@@ -11,8 +11,10 @@
 // nothing is left behind. Most flows run once per entry in WIDTHS, each its
 // own run at that width and height 900; a flow that names its own `sizes`
 // (and optionally `touch: true`) on the exported function instead runs once,
-// starting at its first size, and changes size itself as it goes. Each result
-// prints one line, `[<name>] PASS` or `[<name>] FAIL: <detail>`, flush left,
+// starting at its first size, and changes size itself as it goes. Two runs are
+// under way at a time, because one after another takes longer than the ten
+// minutes the orchestrator gives the whole check. Each result
+// prints one line as it ends, `[<name>] PASS` or `[<name>] FAIL: <detail>`, flush left,
 // which orchestrator/lib/checklist.mjs parses; a summary line follows. Exit is
 // 0 only when every result passed.
 
@@ -36,6 +38,7 @@ import {
 } from "./lib/harness.mjs";
 import { FLOWS, WIDTHS } from "./flows.mjs";
 
+const LANES = 2;
 const slugs = Object.keys(FLOWS);
 const arg = process.argv[2];
 
@@ -91,7 +94,7 @@ async function runOne(slug, name, width, height, touch) {
   let tab;
   let cdp;
   try {
-    server = await startServer({ port: appPort, home, claudeHome, repoRoot, buildFile, glitchtipToken: FLOWS[slug].needsTrackers ? "verify-token" : undefined, minFreeGb: FLOWS[slug].minFreeGb ?? 0.001 });
+    server = await startServer({ port: appPort, home, claudeHome, repoRoot, buildFile, glitchtipToken: FLOWS[slug].needsTrackers ? "verify-token" : undefined, minFreeGb: FLOWS[slug].minFreeGb ?? 0.001, viewOnly: FLOWS[slug].viewOnly });
     await log("server ready");
 
     chrome = await startChrome(cdpPort);
@@ -126,6 +129,7 @@ async function runOne(slug, name, width, height, touch) {
         await mkdir(dir, { recursive: true });
         await writeFile(join(dir, `${id}.json`), JSON.stringify({ id, action, note, at: new Date().toISOString() }));
       },
+      headCommit: () => execFileSync("git", ["rev-parse", "HEAD"], { cwd: join(root, "work/learn-japanese"), encoding: "utf8" }).trim(),
       setRemoteName: (name) => {
         execFileSync("git", ["remote", "set-url", "origin", `git@github.com:demo/${name}.git`], {
           cwd: join(root, "work/learn-japanese"),
@@ -233,18 +237,24 @@ async function runOne(slug, name, width, height, touch) {
   }
 }
 
-const toRun = arg === "all" ? slugs : [arg];
-const results = [];
-for (const slug of toRun) {
+const waiting = (arg === "all" ? slugs : [arg]).flatMap((slug) => {
   const ownSizes = FLOWS[slug].sizes;
-  const runs = ownSizes ? [{ name: slug, width: ownSizes[0][0], height: ownSizes[0][1], touch: Boolean(FLOWS[slug].touch) }] : WIDTHS.map((width) => ({ name: `${slug}-${width}`, width, height: 900, touch: false }));
-  for (const run of runs) {
-    const result = await runOne(slug, run.name, run.width, run.height, run.touch);
+  return ownSizes
+    ? [{ slug, name: slug, width: ownSizes[0][0], height: ownSizes[0][1], touch: Boolean(FLOWS[slug].touch) }]
+    : WIDTHS.map((width) => ({ slug, name: `${slug}-${width}`, width, height: 900, touch: false }));
+});
+const results = [];
+
+async function lane() {
+  for (let run = waiting.shift(); run; run = waiting.shift()) {
+    const result = await runOne(run.slug, run.name, run.width, run.height, run.touch);
     results.push(result);
     if (result.ok) console.log(`[${result.name}] PASS`);
     else console.log(`[${result.name}] FAIL: ${result.reason}`);
   }
 }
+
+await Promise.all(Array.from({ length: LANES }, lane));
 
 const failed = results.filter((result) => !result.ok).length;
 if (failed === 0) console.log(`drive: ${results.length} flow(s) passed`);

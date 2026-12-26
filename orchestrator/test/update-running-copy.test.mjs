@@ -157,7 +157,7 @@ test("goes to the released version and not to the default branch's tip, restarts
   assert.match(stdout, /the page answers/);
   assert.equal(git(s.work, "rev-parse", "HEAD"), released);
   assert.equal(readFileSync(s.runningCopyBefore, "utf8").trim(), before);
-  assert.equal(s.kickstartCount(), 2, "mission control and the watcher");
+  assert.equal(s.kickstartCount(), 3, "mission control, the watcher and the keeper of the development copies");
 
   const back = s.run({}, ["1.0.0", before]);
   assert.equal(back.status, 0);
@@ -193,5 +193,5 @@ test("rolls back, restarts once more and exits 1 when the page stays silent", ()
   assert.equal(git(s.work, "rev-parse", "HEAD"), before);
   assert.equal(git(s.work, "branch", "--show-current"), "main");
   assert.equal(readFileSync(s.runningCopyBefore, "utf8").trim(), before);
-  assert.equal(s.kickstartCount(), 4);
+  assert.equal(s.kickstartCount(), 6);
 });

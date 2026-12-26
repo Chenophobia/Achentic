@@ -1,36 +1,13 @@
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, openSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { git, quietGit, readJson, readText, tail } from "../../orchestrator/lib/proc.mjs";
+import { alive } from "../../orchestrator/lib/state.mjs";
 
 const TAIL_LINES = 30;
 
-function read(file) {
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return undefined;
-  }
-}
-
-function git(cwd, ...args) {
-  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-}
-
 function commitOf(repo, ref) {
-  try {
-    return git(repo, "rev-parse", "--short", "--verify", "--quiet", `${ref}^{commit}`);
-  } catch {
-    return undefined;
-  }
-}
-
-function alive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
+  return quietGit(repo, "rev-parse", "--short", "--verify", "--quiet", `${ref}^{commit}`);
 }
 
 function paths(app) {
@@ -38,7 +15,7 @@ function paths(app) {
 }
 
 export function previewSettings(app) {
-  const found = read(paths(app).settings);
+  const found = readJson(paths(app).settings);
   if (!found?.command || !Number.isInteger(found.port)) return undefined;
   return { command: String(found.command), port: found.port, url: found.url ? String(found.url) : `http://127.0.0.1:${found.port}` };
 }
@@ -52,15 +29,10 @@ async function answering(port) {
   }
 }
 
-function logTail(file) {
-  if (!existsSync(file)) return "";
-  return readFileSync(file, "utf8").trimEnd().split("\n").slice(-TAIL_LINES).join("\n");
-}
-
 export async function previewFor(app, id, ref) {
   const settings = previewSettings(app);
   if (settings === undefined) return { configured: false, file: paths(app).settings };
-  const now = read(paths(app).running);
+  const now = readJson(paths(app).running);
   const running = now !== undefined && alive(now.pid);
   const mine = running && now.ticket === id;
   return {
@@ -71,12 +43,12 @@ export async function previewFor(app, id, ref) {
     commit: mine ? now.commit : undefined,
     current: mine && now.commit === commitOf(app.repo, ref),
     answering: mine ? await answering(settings.port) : false,
-    log: mine || now?.ticket === id ? logTail(paths(app).log) : "",
+    log: mine || now?.ticket === id ? tail(readText(paths(app).log) ?? "", TAIL_LINES) : "",
   };
 }
 
 export function stopPreview(app) {
-  const now = read(paths(app).running);
+  const now = readJson(paths(app).running);
   if (now === undefined || !alive(now.pid)) return false;
   try {
     process.kill(-now.pid, "SIGTERM");

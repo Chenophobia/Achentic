@@ -21,15 +21,17 @@
 - Pictures in `.verify-evidence/`: `overview-{390,1100,1440}-{taken-back,unknown-live,no-live-command}.png`. I read the 390 and 1440 ones; they showed "not live" under "not known", which I removed (flows re-run after).
 - The demo home gained a live command and a failed 1.3.0 so the `overview` flow can show the three states.
 
+## ACH-59 merged in (cf9d41d)
+- Five conflicts. A release takes what the development copy runs and counts it from the live version. One `answers`.
+- ACH-59 compared "nothing newer" with the highest version, so after `--back` it would have said so instead of refusing. New test, seen failing, then fixed.
+
 ## Gate failures
-- The orchestrator's gates failed two tests in `ship` and `check-request`. Not caused by this change, and not fixed here: a test is not edited to pass a gate.
-- `ship.test.mjs:150` fails on the base commit 0cc67af too (2 of 6 idle, 6 of 6 under load); `check-request.test.mjs:93` failed there 1 of 6 under heavy load.
-- Cause of `ship`: its 150 ms timer must fire after the run first looks at the pull request. Under load the look came at +202 ms, saw the failed check, and rebuilt that ticket first. Fix for its own ticket: fail the check once the third build has started.
-- Cause of `check-request`: a 300 ms limit must end before a 600 ms builder does; the log says the builder finished first.
-- Two reruns here still exited 1 (693 of 695), on a busy machine: `ship` both times, then `check-request` once and `parallel.test.mjs:283` once (passes alone).
-- One full `drive all` request timed out in the runner after 45 passing flows; four of the rest passed singly.
-- Second rejection: `ship` alone, and again here at load 3 to 14 (694 of 695). With the check failing before the first look it fails 3 of 3, no load needed. `ship-race.patch` (not applied) waits for the events instead: 8 of 8 passed, 3 of them with every `gh` call 1 s slow. It needs its own ticket, merged before this one is tried again.
+- Three rejections, all on timing tests this change does not reach; `ship.test.mjs:150` in every one. No test was edited for it.
+- `ship`: its 150 ms timer must fire after the run first looks at the pull request. It fails on base 0cc67af too, and 3 of 3 with the check failing before the first look. ACH-59 hit and recorded the same.
+- `check-request.test.mjs:93` (300 ms limit against a 600 ms builder) and `parallel.test.mjs:283` also failed once or more when busy.
+- After the merge: `sh scripts/gates.sh` ok, 715 tests, load 3 to 4. The race is still there, so a busy machine can fail it again. `ship-race.patch` (not applied, 8 of 8 alone) repairs `ship` in its own ticket.
 
 ## Not verified
-- `disk` flow (request limit). No "before" picture: the ordinary card reads as it did.
-- A real Docker app, real `docker`/`git` progress text, a real failing `pgrep`, a real Discord post.
+- That the gates pass on a busy machine. No "before" picture: the ordinary card reads as it did.
+- A real Docker app, real `docker`/`git` progress text, a real failing `pgrep`, a real Discord post, a real development copy with a release.
+- `drive.mjs all` after the merge: 60 of 60 flows passed.
