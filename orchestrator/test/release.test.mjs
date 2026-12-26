@@ -828,10 +828,65 @@ test("after a failed deploy put back a commit with no version, --back never puts
   assert.equal(w.now(), w.tagged("v1.0.0"));
 });
 
+function runsThoughItFails(w, version) {
+  put(w.base, "deploy.sh", `if [ -f "${w.base}/broken" ]; then [ "$1" = ${version} ] && echo "$2" > "${w.running}"; echo "error: the machine is gone" >&2; exit 1; fi\n[ -f "${w.base}/stuck-$1" ] || echo "$2" > "${w.running}"\n`);
+}
+
+test("a failed version that still ran counts as taken back once --back has taken it out", async () => {
+  for (const firstBackFails of [false, true]) {
+    const w = world();
+    w.squash("AP-1", "Change: new");
+    await w.ok();
+    w.squash("AP-2", "Change: new");
+    runsThoughItFails(w, "1.1.0");
+    await bothFail(w);
+    assert.match(await statusOf(w), /version: 1\.1\.0 is live\nwaiting for the next release: nothing\n/);
+    rmSync(join(w.base, "broken"));
+    if (firstBackFails) {
+      put(w.base, "deploy.sh", `[ "$1" = 1.0.0 ] && echo "$2" > "${w.running}"\nexit 1\n`);
+      assert.equal((await w.release("--back")).code, 1);
+      runsThoughItFails(w, "1.1.0");
+    }
+
+    assert.match(await w.ok("--back"), /App 1\.0\.0 is live again/);
+
+    await refusedFor(w, ["AP-2"]);
+    assert.match(await w.ok("--with-taken-back"), /## New, live again\n\n- You get AP-2\./);
+    assert.doesNotMatch(await statusOf(w), /taken back/);
+  }
+});
+
+test("an app put back by hand shows the version it runs, in status and on the Overview as release sees it", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  const first = w.head();
+  w.squash("AP-2", "Change: new");
+  await w.ok();
+
+  writeFileSync(w.running, `${first}\n`);
+
+  assert.match(await statusOf(w), /version: 1\.0\.0 is live\nwaiting for the next release: nothing\ntaken back: AP-2 name \(AP-2\)\n/);
+  assert.equal((await shownCard(w)).version, "1.0.0");
+});
+
+test("a release of a project that no longer puts anything live ends the not-known state", async () => {
+  const w = breakable();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  w.squash("AP-2", "Change: new");
+  await bothFail(w);
+  writeFileSync(join(w.dir, "live.json"), JSON.stringify({ name: "App" }));
+
+  await w.ok();
+
+  assert.match(await statusOf(w), /version: 1\.2\.0 released\n/);
+});
+
 test("when a failed version is what still runs, a later failed release does not bring a taken-back change back unnoticed", async () => {
   const w = await goneBack();
   w.squash("AP-3", "Change: fixed");
-  put(w.base, "deploy.sh", `if [ -f "${w.base}/broken" ]; then [ "$1" = 1.2.0 ] && echo "$2" > "${w.running}"; echo "error: the machine is gone" >&2; exit 1; fi\n[ -f "${w.base}/stuck-$1" ] || echo "$2" > "${w.running}"\n`);
+  runsThoughItFails(w, "1.2.0");
   await bothFail(w, "--only", "AP-3");
   rmSync(join(w.base, "broken"));
   w.squash("AP-4", "Change: fixed");
@@ -856,6 +911,27 @@ test("the reason keeps the error and drops the progress lines of Docker and git,
     await w.release();
 
     assert.equal(w.records().releases[0].reason, `the command that puts it live exited 1: ${error}`);
+  }
+});
+
+test("the reason never loses the line that says what went wrong, whatever marks it carries", async () => {
+  const progress = ["From github.com:me/app", " * [new tag]         v1.0.0     -> v1.0.0", "4abcf2066143 Pull complete", "#5 DONE 0.4s", "remote: Counting objects: 100% (5/5), done."];
+  const errors = [
+    " ! [rejected]        nightly    -> nightly  (would clobber existing tag)",
+    "the disk is 100% full",
+    "Error: could not reach the registry, giving up...",
+    "remote: Repository not found.",
+    " Container shop-db-1  Error",
+    "#8 ERROR: process did not complete successfully: exit code: 1",
+  ];
+  for (const error of errors) {
+    const w = world();
+    put(w.base, "deploy.sh", `${[...progress, error].map((line) => `echo '${line}' >&2`).join("\n")}\nexit 1\n`);
+    w.squash("AP-1", "Change: new");
+
+    await w.release();
+
+    assert.equal(w.records().releases[0].reason, `the command that puts it live exited 1: ${error.trim()}`);
   }
 });
 
