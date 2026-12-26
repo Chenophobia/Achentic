@@ -7,7 +7,7 @@ import { changeOf, lineValue, oneSentence, ticketChange, ticketNumber, titleOf }
 const OLD_VERDICT = /^docs\/verdicts\/verdict-(.+)\.md$/;
 const RECORDS_FILE = "releases.json";
 
-export function parseSemver(tag) {
+function parseSemver(tag) {
   const match = String(tag ?? "").match(/^v?(\d+)\.(\d+)\.(\d+)$/);
   if (!match) return undefined;
   return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) };

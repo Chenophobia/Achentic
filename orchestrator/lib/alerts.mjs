@@ -1,11 +1,11 @@
-import { LOG, VERDICT_FILE, logAt, parseLog } from "../../sensors/lib/log.mjs";
+import { LOG, VERDICT_FILE, parseLog } from "../../sensors/lib/log.mjs";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { TICKETS_END, TICKETS_START, defaultBranchOf, gh, ghFileAt } from "./gh.mjs";
 import { quietGit, readJson, readText, repoTitle, run } from "./proc.mjs";
 import { firstSentence, lineValue, oneSentence, ticketNumber, titleOf } from "../../sensors/lib/tickets.mjs";
-import { githubOrigin, loadLiveConfig, readReleases } from "./versions.mjs";
+import { changesBetween, loadLiveConfig, readReleases, releaseRef, ticketsBetween } from "./versions.mjs";
 
 const GH_INTERVAL_MS = 5 * 60_000;
 const FIELD_LIMIT = 300;
@@ -298,10 +298,6 @@ function ticketInfoFrom(text, pull, id) {
   return { id, shortName: cutWords(name), sentence: name };
 }
 
-function cardTicket(entry) {
-  return { id: entry.id, shortName: entry.shortName ? clip(entry.shortName, TITLE_LIMIT) : cutWords(entry.title), sentence: clip(entry.sentence, SENTENCE_LIMIT) };
-}
-
 async function loggedInfo(config, repo, pull, id) {
   const oid = pull.mergeCommit?.oid;
   if (!oid) return undefined;
@@ -311,7 +307,7 @@ async function loggedInfo(config, repo, pull, id) {
   } catch {
     return undefined;
   }
-  return entry && cardTicket(entry);
+  return entry && { id, shortName: entry.shortName ? clip(entry.shortName, TITLE_LIMIT) : cutWords(entry.title), sentence: clip(entry.sentence, SENTENCE_LIMIT) };
 }
 
 async function mergedTicketInfo(config, repo, pull, id) {
@@ -326,21 +322,25 @@ async function mergedTicketInfo(config, repo, pull, id) {
   return ticketInfoFrom(text, pull, id);
 }
 
+const baseOf = (app) => readJson(join(app.dir, "orchestrator.json"))?.base ?? "main";
+
 function onGitHub(app) {
-  return githubOrigin(app.repo) !== undefined && loadLiveConfig(app.dir).push !== false;
+  return releaseRef(app.repo, loadLiveConfig(app.dir), baseOf(app)) !== baseOf(app);
 }
 
-async function checkClones(apps, seen, baseline, send) {
+async function checkClones(apps, seen, now, baseline, send) {
   for (const app of apps.filter((one) => !onGitHub(one))) {
-    const entries = logAt(app.repo, readJson(join(app.dir, "orchestrator.json"))?.base ?? "main");
+    const ids = ticketsBetween(app.repo, undefined, baseOf(app));
     const known = seen.logged[app.name];
     if (known === undefined || baseline) {
-      seen.logged[app.name] = entries.map((entry) => entry.id);
+      seen.logged[app.name] = ids;
       continue;
     }
-    for (const entry of entries.filter((one) => !known.includes(one.id)).reverse()) {
-      const embed = mergedEmbed({ project: repoTitle(app.repo, app.name), mergedAt: new Date(`${entry.date}T00:00:00Z`).toISOString(), tickets: [cardTicket(entry)] });
-      if (await send(embed)) known.push(entry.id);
+    const fresh = ids.filter((id) => !known.includes(id));
+    if (fresh.length === 0) continue;
+    for (const change of changesBetween(app.repo, undefined, baseOf(app)).filter((one) => fresh.includes(one.id))) {
+      const ticket = { id: change.id, shortName: clip(change.name, TITLE_LIMIT), sentence: clip(change.sentence, SENTENCE_LIMIT) };
+      if (await send(mergedEmbed({ project: repoTitle(app.repo, app.name), mergedAt: now().toISOString(), tickets: [ticket] }))) known.push(change.id);
     }
   }
 }
@@ -578,7 +578,7 @@ export async function runOnce(config) {
     seen.ghCheckedAt = at.toISOString();
   }
 
-  await checkClones(apps, seen, baseline, send);
+  await checkClones(apps, seen, now, baseline, send);
   await checkReleases(apps, seen, now, baseline, send);
   await checkUptime(apps, seen, now, baseline, config, send, log);
   await checkAlertFiles(apps, seen, now, baseline, config, send);

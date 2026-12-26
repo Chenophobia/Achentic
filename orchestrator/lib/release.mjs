@@ -65,6 +65,9 @@ async function project(config) {
   return { live, github, tip, name: live.name ?? repoTitle(repo, "app"), versions: versionTags(repo), records: readReleases(config.home) };
 }
 
+const putBack = (now) => ({ version: now.version && sameCommit(now.version.commit, now.running ?? now.commit) ? now.version.version : "", commit: now.commit });
+const named = (one) => one.version || short(one.commit);
+
 async function liveNow(config, app) {
   const good = goodVersions(app.versions, app.records);
   const running = app.live.deploy ? await runningCommit(app.live, run) : undefined;
@@ -295,9 +298,8 @@ async function goLive(config, plan, record, previous) {
   if (previous && !back) records.live = previous.version;
   writeReleases(config.home, records);
   await editRelease(config, app, tag, `${notes}\n\n## Did not go live\n\n${problem}`);
-  const label = previous && (previous.version || short(previous.commit));
   let left = "There is no version before it to put back.";
-  if (previous) left = back ? `Putting ${label} back failed too: ${back}. Look at the app now.` : `${name} ${label} is live again.`;
+  if (previous) left = back ? `Putting ${named(previous)} back failed too: ${back}. Look at the app now.` : `${name} ${named(previous)} is live again.`;
   throw new Error(`${name} ${version} did not go live: ${problem}\n${left}`);
 }
 
@@ -307,7 +309,6 @@ async function make(config, asked) {
   const { app, now, version, tag, notes, changes } = plan;
   const commit = plan.only ? await provedAlone(config, now.commit, plan.picks, asked.only) : plan.commit;
   if (app.live.deploy) await backUp(config, app.live, version, commit);
-  const published = await publishVersion(config, app, { tag, version, commit, notes });
   const record = {
     version,
     commit,
@@ -315,15 +316,24 @@ async function make(config, asked) {
     changes: changes.map((one) => one.id),
     name: app.name,
     url: app.live.url,
-    notesUrl: app.github ? published : undefined,
-    status: app.live.deploy ? "deploying" : "released",
+    status: "deploying",
     at: new Date().toISOString(),
   };
   app.records.releases.push(record);
-  if (!app.live.deploy) app.records.live = version;
+  writeReleases(config.home, app.records);
+  const published = await publishVersion(config, app, { tag, version, commit, notes }).catch((error) => {
+    app.records.releases.pop();
+    writeReleases(config.home, app.records);
+    throw error;
+  });
+  if (app.github) record.notesUrl = published;
+  if (!app.live.deploy) {
+    record.status = "released";
+    app.records.live = version;
+  }
   writeReleases(config.home, app.records);
   config.log(`release: ${app.name} ${version} made from ${short(commit)}`);
-  if (app.live.deploy) return goLive(config, plan, record, now.commit && { version: now.version?.version ?? "", commit: now.commit });
+  if (app.live.deploy) return goLive(config, plan, record, now.commit && putBack(now));
   const where = app.github ? published : `the notes are in ${published}`;
   return [`${app.name} ${version} is released: ${where}`, "nothing was put live: this project has no command that puts a version live", ...plan.waits, "", notes];
 }
@@ -334,18 +344,22 @@ async function goBack(config) {
   if (!live.deploy) throw new Error("this project has no command that puts a version live; nothing was changed");
   const now = await liveNow(config, app);
   if (!now.version) throw new Error("there is no version yet; nothing was changed");
-  const target = now.good.find((one) => compareSemver(one.semver, now.version.semver) < 0);
+  const astray = now.running !== undefined && !sameCommit(now.version.commit, now.running);
+  const before = records.releases.findLast((one) => one.version === now.version.version && one.status === "live")?.before;
+  const earlier = now.good.find((one) => one.version === before) ?? now.good.find((one) => compareSemver(one.semver, now.version.semver) < 0);
+  const target = astray ? now.version : earlier;
   if (!target) throw new Error(`there is no version before ${now.version.version}; nothing was changed`);
+  const current = putBack(now);
   const problem = await putLive(config, live, target.version, target.commit);
   if (problem !== undefined) {
-    const back = await putLive(config, live, now.version.version, now.commit);
-    const left = back ? `Putting ${now.version.version} back failed too: ${back}. Look at the app now.` : `${name} ${now.version.version} is live again.`;
+    const back = await putLive(config, live, current.version, current.commit);
+    const left = back ? `Putting ${named(current)} back failed too: ${back}. Look at the app now.` : `${name} ${named(current)} is live again.`;
     throw new Error(`${name} ${target.version} did not come up: ${problem}\n${left}`);
   }
   records.live = target.version;
   writeReleases(config.home, records);
   await editRelease(config, app, target.tag, undefined, "--latest");
-  return [`${name} ${target.version} is live again, in place of ${now.version.version}. No version was made and the data is as it was.`];
+  return [`${name} ${target.version} is live again, in place of ${named(current)}. No version was made and the data is as it was.`];
 }
 
 export function release(config, asked) {

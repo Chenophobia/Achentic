@@ -357,7 +357,7 @@ An app in Docker, whose images a GitHub workflow builds from the version tag (`p
 ```
 
 - **When it does not come up**, the version before is put live with the same command, the release stays a pre-release whose notes say why, the command ends with an error that names what is live, and its changes wait for the next release. Without `deploy`, the version and the notes are made and nothing is put live.
-- **`--back`** puts the version before the live one live, checked the same way. It leaves the data as it is.
+- **`--back`** puts the version before the live one live (the one it replaced, when the release is on record), checked the same way. When the app runs something that is no good version, it puts the recorded live version back. It leaves the data as it is.
 - **`--only`** builds what is live plus those tickets in a checkout of its own, runs the gates and the project's check there, and leaves the base branch alone. When a ticket does not apply without the ones that wait, or a check fails, the reason is named and nothing changes. The next full release lists only the tickets that still waited.
 - **One at a time.** A second release of the same project is refused, a release of Achentic is refused while a run is active on the machine, and a ticket's builder or reviewer cannot release a real project.
 

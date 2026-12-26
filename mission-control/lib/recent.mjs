@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseSemver } from "../../orchestrator/lib/versions.mjs";
+import { goodVersions, readReleases, versionTags } from "../../orchestrator/lib/versions.mjs";
 import { LOG, VERDICT_FILE, logAt, verdictPaths } from "../../sensors/lib/log.mjs";
 import { oneSentence, titleOf } from "../../sensors/lib/tickets.mjs";
 import { git, json, listApps, prOf, ticketFiles } from "./data.mjs";
@@ -43,9 +43,12 @@ function finishedIn(app, limit) {
   return [...found, ...onlyInState].map((item) => ({ ...item, at: item.entry?.mergedAt ?? item.at ?? item.entry.updatedAt }));
 }
 
-function versionOf({ app, commit }) {
-  const tags = commit ? git(app.repo, "tag", "--contains", commit, "--sort=version:refname").split("\n") : [];
-  return tags.find((name) => parseSemver(name))?.replace(/^v/, "");
+function versionOf({ app, id, commit }) {
+  const records = readReleases(app.dir);
+  const recorded = records.releases.find((one) => (one.status === "live" || one.status === "released") && one.changes.includes(id));
+  if (recorded || !commit) return recorded?.version;
+  const holding = new Set(git(app.repo, "tag", "--contains", commit).split("\n"));
+  return goodVersions(versionTags(app.repo), records).findLast((one) => holding.has(one.tag))?.version;
 }
 
 export function finished(home, limit = 10) {

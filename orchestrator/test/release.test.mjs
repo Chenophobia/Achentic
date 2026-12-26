@@ -310,6 +310,54 @@ test("release --back puts the version before the live one live, makes no version
   assert.match(more.stderr, /there is no version before 1\.0\.0/);
 });
 
+test("--back never returns to a version that was gone back from, and repairs an app that runs something else", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  const first = w.head();
+  w.squash("AP-2", "Change: new");
+  await w.ok();
+  await w.ok("--back");
+  w.squash("AP-3", "Change: fixed");
+  await w.ok("--fix", "--only", "AP-3");
+
+  await w.ok("--back");
+  assert.equal(w.now(), first, "1.0.0 and not the 1.1.0 the owner went back from");
+
+  writeFileSync(w.running, `${w.head()}\n`);
+  const out = await w.ok("--back");
+  assert.match(out, /App 1\.0\.0 is live again/);
+  assert.equal(w.now(), first);
+});
+
+test("a release that fails after an app left its version names what really ran", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  const stray = w.squash("AP-2", "Change: new");
+  writeFileSync(w.running, `${stray}\n`);
+  w.squash("AP-3", "Change: new");
+  writeFileSync(join(w.base, "stuck-1.1.0"), "");
+
+  const done = await w.release();
+
+  assert.match(done.stderr, new RegExp(`App ${stray.slice(0, 7)} is live again`));
+  assert.match(read(w.calls), new RegExp(`deploy  ${stray}\n$`), "no version number is handed over for a commit that has none");
+});
+
+test("a release that GitHub refuses leaves no tag and no record", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  writeFileSync(join(w.gh, "release-fail"), "");
+
+  const done = await w.release();
+
+  assert.equal(done.code, 1);
+  assert.deepEqual(w.tags(), []);
+  assert.equal(git(w.origin, "tag"), "");
+  assert.deepEqual(w.records().releases, []);
+});
+
 test("a project with no command to put a version live gets the version and the notes, and is told nothing was put live", async () => {
   const w = world({ deploy: false });
   w.squash("AP-1", "Change: new");
