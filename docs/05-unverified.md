@@ -1242,10 +1242,11 @@ What was run:
 - One stand-in project on ports 7163 to 7165, merge APP-2 comes up, merge APP-3 does not:
 
 ```
+08:43:48.962Z [merged APP-2]
 08:43:49.538Z starting bf145ab on port 7165
 08:43:49.781Z bf145ab (APP-2) answers; the copy now runs it
+08:43:49.903Z [merged APP-3]
 08:43:49.962Z ended pid 78375 (node)
-merged APP-3 at 08:43:49.903Z
 08:43:50.540Z starting 992ee01 on port 7164
 cannot start: missing setting
 08:43:50.862Z alert: app-development: app: the development copy did not take APP-3, and the one before it keeps running
