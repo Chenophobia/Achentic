@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-61: The test run no longer fails because the machine is busy
+
+Merged: 2026-12-26 · Short name: Steady tests · Change: fixed
+
+Finished work is no longer sent back because a test ran at an unlucky moment while the machine was busy.
+
+- Tests that depended on lucky timing now wait for the thing they are about to happen, so a busy machine should no longer send finished work back.
+- Only the tests changed; how Achentic builds, checks and merges tickets stays exactly as it was.
+- A few short time limits inside other tests stay as they are, because they passed every run on a fully busy machine.
+
 ## ACH-60: A change you took back never comes back unnoticed, and the live version shown is always the real one
 
 Merged: 2026-12-26 · Short name: Honest releases · Pull request: #84
