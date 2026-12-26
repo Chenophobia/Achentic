@@ -1350,3 +1350,11 @@ version as possibly run, whether or not it did.
 After a fifth non-author FAIL (ACH-60): two long reasons on the "Not up yet" card, an unreadable `live.json` and a dry run with
 `--with-taken-back`, each seen failing first. Then `sh scripts/gates.sh` ok, 744 tests, and `drive.mjs all` 60 of 60. The card
 was posted to a local stand-in for the webhook. Not proved: how real Discord shows it.
+
+## Tests that wait for events (ACH-61), 2026-12-26
+
+16 tests that relied on a fixed wait now end the fake build on the event they are about. On the unchanged code with all 10
+cores busy, 2 of 2 runs failed the same two tests; after the change 10 of 10 passed, 744 tests each, 381 to 386 s. All 16 fail
+with their behaviour switched off; 15 of the old ones failed under forced timing and all new ones passed. One quiet run took
+254.4 s before and 254.7 s after. Not proved: a machine busier than that one or Linux; the short time limits that remain
+(200 ms to 3 s) can still be exceeded in principle.
