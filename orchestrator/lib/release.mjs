@@ -323,7 +323,7 @@ async function dryRun(config, asked) {
   const plan = await planned(config, asked);
   if (plan.nothing) return nothingNew(plan);
   const from = plan.only ? `commit ${short(plan.start)} plus ${asked.only.join(", ")}` : `commit ${short(plan.commit)}`;
-  const takenBack = plan.takenBack.length > 0 ? [`taken back: ${listed(plan.takenBack)}. A full release needs --with-taken-back to bring them live again`] : [];
+  const takenBack = plan.takenBack.length > 0 && !asked.withTakenBack ? [`taken back: ${listed(plan.takenBack)}. A full release needs --with-taken-back to bring them live again`] : [];
   return [`Version ${plan.version} from ${from} (dry run: nothing was changed)`, ...plan.waits, ...takenBack, "", plan.notes];
 }
 

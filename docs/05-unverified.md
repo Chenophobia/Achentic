@@ -1346,3 +1346,7 @@ project with no version yet, and git's detached-head advice, each seen failing f
 tests; `drive.mjs all` 60 of 60; and both of the verifier's walks on a stand-in with the real `update-running-copy.sh`
 (`launchctl`, `nc` and `pgrep` faked). Not proved: a double failure where the app names no commit still counts the failed
 version as possibly run, whether or not it did.
+
+After a fifth non-author FAIL (ACH-60): two long reasons on the "Not up yet" card, an unreadable `live.json` and a dry run with
+`--with-taken-back`, each seen failing first. Then `sh scripts/gates.sh` ok, 744 tests, and `drive.mjs all` 60 of 60. The card
+was posted to a local stand-in for the webhook. Not proved: how real Discord shows it.

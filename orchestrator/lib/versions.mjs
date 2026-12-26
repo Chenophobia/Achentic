@@ -175,5 +175,6 @@ export function releaseStatus(repo, home, base, now = liveAt(repo, home)) {
   const config = loadLiveConfig(home);
   const { changes } = waitingSince(repo, readReleases(home), now.settled && now.commit, releaseRef(repo, config, base));
   const waiting = changes.filter((one) => one.takenBack || !one.live).map(({ id, name, takenBack }) => ({ id, name, takenBack }));
-  return { version: now.unknown || !now.settled ? undefined : now.name, deploys: Boolean(config.deploy), unknown: now.unknown, waiting };
+  const unknown = config.problem ?? now.unknown;
+  return { version: unknown || !now.settled ? undefined : now.name, deploys: Boolean(config.deploy), unknown, waiting };
 }

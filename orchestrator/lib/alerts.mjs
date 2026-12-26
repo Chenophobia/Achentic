@@ -10,6 +10,7 @@ import { changesBetween, loadLiveConfig, readReleases, releaseRef, ticketsBetwee
 
 const GH_INTERVAL_MS = 5 * 60_000;
 const FIELD_LIMIT = 300;
+const DISCORD_FIELD_LIMIT = 1024;
 const TITLE_LIMIT = 256;
 const SHORT_LIMIT = 40;
 const SENTENCE_LIMIT = 200;
@@ -149,8 +150,15 @@ function releasedEmbed(release, now) {
   return { color: BLUE, title: clip(`New version: ${release.name} ${release.version}`, TITLE_LIMIT), fields, timestamp: now.toISOString() };
 }
 
+function notLiveWhy(reason) {
+  const said = "It was released, but it did not go live";
+  if (!reason) return `${said}.`;
+  const room = DISCORD_FIELD_LIMIT - said.length - 2;
+  return `${said}: ${reason.length > room ? `…${reason.slice(1 - room)}` : reason}`;
+}
+
 function notLiveEmbed(release, { project, now }) {
-  const fields = [inlineField("Project", project), ...changeFields(release), wideField(release.reason ? `It was released, but it did not go live: ${release.reason}` : "It was released, but it did not go live.")];
+  const fields = [inlineField("Project", project), ...changeFields(release), wideField(notLiveWhy(release.reason), DISCORD_FIELD_LIMIT)];
   if (release.notesUrl) fields.push(wideField(`[Why, in the release notes](${release.notesUrl})`));
   return { color: RED, title: clip(`Not up yet: ${release.name} ${release.version}`, TITLE_LIMIT), fields, timestamp: now.toISOString() };
 }
