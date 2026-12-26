@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-59: Every project can have a development copy that always shows the newest merged work
+
+Merged: 2026-12-26 · Short name: Development copies · Version: minor
+
+Each project has a development copy that moves to every merged ticket by itself, with its own data, so you can try the changes that wait before you release them.
+
+- Each project can have a development copy that moves to the newest merged work by itself, on its own data, and keeps the last good state when a new one does not start.
+- A release takes exactly what the development copy is running, and names the newer tickets that have to wait.
+- Achentic's own development copy is a mission control that shows the real tickets but cannot change anything.
+
 ## ACH-58: A version is made only when the owner asks for a release, with release notes
 
 Merged: 2026-12-26 · Short name: Releases on request · Version: minor · Pull request: #81
