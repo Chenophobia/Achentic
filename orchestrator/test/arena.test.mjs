@@ -71,7 +71,7 @@ const flag = (call, name) => call[call.indexOf(name) + 1];
 const prompts = (calls, pattern) => calls().filter((call) => pattern.test(call[1]));
 
 test("an arena ticket is researched side by side, critiqued, judged, and the builder is given the decision", async () => {
-  const plan = [research("Sceptic", { waitMs: 300 }), research("Speed", { waitMs: 300 }), critique("Sceptic"), critique("Speed"), JUDGE, GOOD, PASS];
+  const plan = [research("Sceptic"), research("Speed"), critique("Sceptic"), critique("Speed"), JUDGE, GOOD, PASS];
   const { repo, config, state, calls, runs, saved } = setup("Arena: sceptic, speed", plan);
   const said = [];
   assert.equal(await runOnce(config, { ...state, log: (line) => said.push(line) }), "review");
@@ -114,14 +114,10 @@ test("an arena ticket is researched side by side, critiqued, judged, and the bui
 });
 
 test("researchers of one round run at the same time, not one after another", async () => {
-  const plan = [research("Minimalist", { waitMs: 1500 }), research("Sceptic", { waitMs: 1500 }), research("Scalability", { waitMs: 1500 }), JUDGE, GOOD, PASS];
+  const plan = [research("Minimalist", { meet: 3 }), research("Sceptic", { meet: 3 }), research("Scalability", { meet: 3 }), JUDGE, GOOD, PASS];
   const { config, state, runs } = setup("Arena: 3", plan, { settings: { arenaCritique: false } });
   assert.equal(await runOnce(config, state), "review");
-  const walls = runs().filter((run) => run.round === "research").map((run) => run.wallMs);
-  const span = Date.parse(runs().findLast((run) => run.round === "research").at) - Date.parse(runs().find((run) => run.round === "research").at);
-  assert.equal(walls.length, 3);
-  assert.ok(walls.every((wall) => wall >= 1500));
-  assert.ok(span < 1500, `the three ended ${span} ms apart`);
+  assert.equal(runs().filter((run) => run.round === "research").length, 3);
   assert.ok(runs().every((run) => run.round !== "critique"));
 });
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { applyDecisions, pending, request, sendBack, settleBringOver } from "../lib/decisions.mjs";
@@ -13,6 +13,7 @@ import { today } from "../../sensors/lib/tickets.mjs";
 import { logLeftover, pollDelay, syncMerging, updating } from "../lib/ship.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
+import { waitFor } from "./wait-for.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const GOOD = { write: { "feature.txt": "x" }, commit: true };
@@ -73,9 +74,14 @@ function setup(plan, extra = {}) {
   };
   const state = openState(join(root, "state"), extra.now ? { now: extra.now } : {});
   const prs = () => JSON.parse(readFileSync(join(gh, "prs.json"), "utf8"));
-  const setPr = (number, patch) => writeFileSync(join(gh, "prs.json"), JSON.stringify(prs().map((pull) => (pull.number === number ? { ...pull, ...patch } : pull))));
+  const setPr = (number, patch) => savePrs(gh, prs().map((pull) => (pull.number === number ? { ...pull, ...patch } : pull)));
   const calls = () => readFileSync(`${planFile}.calls`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
   return { root, origin, repo, config, state, gh, prs, setPr, calls };
+}
+
+function savePrs(gh, list) {
+  writeFileSync(join(gh, "prs.next"), JSON.stringify(list));
+  renameSync(join(gh, "prs.next"), join(gh, "prs.json"));
 }
 
 function squashMergeOnGitHub(setupResult, branch, mergedBy = "octocat") {
@@ -89,7 +95,7 @@ function squashMergeOnGitHub(setupResult, branch, mergedBy = "octocat") {
   git(work, "commit", "-q", "-m", `squash of ${branch}`);
   git(work, "push", "-q", "origin", "main");
   const prs = JSON.parse(readFileSync(join(gh, "prs.json"), "utf8"));
-  writeFileSync(join(gh, "prs.json"), JSON.stringify(prs.map((pull) => (pull.headRefName === branch ? { ...pull, state: "MERGED", mergedBy } : pull))));
+  savePrs(gh, prs.map((pull) => (pull.headRefName === branch ? { ...pull, state: "MERGED", mergedBy } : pull)));
 }
 
 test("without the setting, or with it set to local, auto-merge still merges on the machine as before", async () => {
@@ -149,20 +155,25 @@ function prViewCalls(gh, number) {
 
 test("a failed check and a closed pull request, on two tickets already merging, are both handled at once while a third ticket's build still runs, even though the repository is busy with it", async () => {
   const tickets = { "002-e": "# E\n", "003-other": "# Other\n" };
-  const plan = [GOOD, PASS, { write: { "e.txt": "e" }, commit: true }, PASS, { write: { "other.txt": "o" }, commit: true, waitMs: 600 }, PASS];
+  const plan = [GOOD, PASS, { write: { "e.txt": "e" }, commit: true }, PASS, { write: { "other.txt": "o" }, commit: true, until: "release" }, PASS];
   const setupResult = setup(plan, { tickets, config: { merge: "pr", prPollMs: 40 } });
-  const { config, state, gh, setPr } = setupResult;
+  const { root, config, state, gh, setPr } = setupResult;
   assert.equal(await runOnce(config, state), "merging");
   const failedNumber = state.tickets[ID].pr.number;
   assert.equal(await runOnce(config, state), "merging");
   const closedNumber = state.tickets["002-e"].pr.number;
-  setTimeout(() => {
+  const round = runOnce(config, state);
+  try {
+    await waitFor(() => /003-other Other: attempt 1 · building/.test(logOf(state)), "the third build");
     mkdirSync(join(gh, "runs"), { recursive: true });
     writeFileSync(join(gh, "runs", "555.log"), "boom: the button overlaps on mobile\n");
     setPr(failedNumber, { statusCheckRollup: [{ name: "lint", conclusion: "FAILURE", detailsUrl: "https://github.test/me/app/actions/runs/555/job/1" }] });
-  }, 150);
-  setTimeout(() => setPr(closedNumber, { state: "CLOSED" }), 300);
-  assert.equal(await runOnce(config, state), "merging");
+    setPr(closedNumber, { state: "CLOSED" });
+    await waitFor(() => state.tickets[ID].status === "resume" && state.tickets["002-e"].status === "blocked", "both pull requests handled");
+  } finally {
+    writeFileSync(join(root, "release"), "");
+  }
+  assert.equal(await round, "merging");
   assert.equal(state.tickets[ID].status, "resume");
   assert.match(state.tickets[ID].finding, /button overlaps on mobile/);
   assert.equal(state.tickets["002-e"].status, "blocked");
@@ -171,7 +182,8 @@ test("a failed check and a closed pull request, on two tickets already merging, 
 });
 
 test("while another ticket's build still runs in its own worktree, a pull request that GitHub merges in the meantime settles at once because the main checkout stays free", async () => {
-  const plan = [GOOD, PASS, { write: { "other.txt": "o" }, commit: true, waitMs: 600 }, PASS];
+  const merged = { file: "state/orchestrator.log", has: "001-thing: merged by" };
+  const plan = [GOOD, PASS, { write: { "other.txt": "o" }, commit: true, until: merged }, PASS];
   const setupResult = setup(plan, { config: { merge: "pr", parallel: 2, portBase: 4600, prPollMs: 40 } });
   const { repo, config, state, gh } = setupResult;
   assert.equal(await runOnce(config, state), "merging");
@@ -179,8 +191,10 @@ test("while another ticket's build still runs in its own worktree, a pull reques
   writeFileSync(join(repo, "tickets/ready/002-other.md"), "# Other\n");
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "002-other: filed while 001-thing's pull request was open");
-  setTimeout(() => squashMergeOnGitHub(setupResult, `agent/${ID}`), 200);
-  assert.equal(await runOnce(config, state), "merging");
+  const round = runOnce(config, state);
+  await waitFor(() => /002-other Other: attempt 1 · building/.test(logOf(state)), "the build");
+  squashMergeOnGitHub(setupResult, `agent/${ID}`);
+  assert.equal(await round, "merging");
   assert.equal(state.tickets[ID].status, "merged");
   assert.equal(state.tickets["002-other"].status, "merging");
   assert.equal(git(repo, "status", "--porcelain"), "");
@@ -364,9 +378,10 @@ test("a ticket filed while another's pull request is open is still on the base a
 
 test("a ticket whose dependency merges while a second, independent ticket is still building becomes ready and starts beside it", async () => {
   const tickets = { "003-next": "# Next\n\nDepends on: 001-thing\n" };
+  const nextStarted = { file: "state/orchestrator.log", has: "003-next Next: started" };
   const plan = {
     [`agent/${ID}`]: [GOOD, PASS],
-    "agent/002-other": [{ write: { "other.txt": "o" }, commit: true, waitMs: 600 }, PASS],
+    "agent/002-other": [{ write: { "other.txt": "o" }, commit: true, until: nextStarted }, PASS],
     "agent/003-next": [{ write: { "next.txt": "n" }, commit: true }, PASS],
   };
   const setupResult = setup(plan, { tickets, config: { merge: "pr", parallel: 2, portBase: 4600, prPollMs: 40 } });
@@ -375,8 +390,10 @@ test("a ticket whose dependency merges while a second, independent ticket is sti
   writeFileSync(join(repo, "tickets/ready/002-other.md"), "# Other\n");
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "002-other: filed while 001-thing's pull request was open");
-  setTimeout(() => squashMergeOnGitHub(setupResult, `agent/${ID}`), 200);
-  assert.equal(await runOnce(config, state), "2 merging");
+  const round = runOnce(config, state);
+  await waitFor(() => /002-other Other: attempt 1 · building/.test(logOf(state)), "the slower build");
+  squashMergeOnGitHub(setupResult, `agent/${ID}`);
+  assert.equal(await round, "2 merging");
   assert.equal(state.tickets[ID].status, "merged");
   assert.equal(state.tickets["002-other"].status, "merging");
   assert.equal(state.tickets["003-next"].status, "merging");
@@ -626,14 +643,6 @@ function countGates(setupResult) {
 }
 
 const otherEntry = () => withEntries(undefined, [composeEntry({ id: "000-old", date: today() })]);
-
-async function waitFor(seen, label) {
-  const end = Date.now() + 30_000;
-  while (!seen()) {
-    assert.ok(Date.now() < end, `never saw ${label}`);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-}
 
 async function sideBySide(changelog) {
   const plan = Object.fromEntries([ID, "002-other"].map((id) => {

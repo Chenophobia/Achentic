@@ -56,7 +56,7 @@ function setup(plan, { checkScript, ...extra } = {}) {
 }
 
 test("a check requested while the builder works gets its own numbered result, in the live log, before the builder is done", async () => {
-  const builder = { write: { ".verify-evidence/check-request": "", "feature.txt": "x" }, waitMs: 1500, commit: true };
+  const builder = { write: { "feature.txt": "x" }, requests: [""], commit: true };
   const { repo, config, state, log } = setup([builder, PASS], { checkScript: "echo check-ran\nexit 0\n" });
   assert.equal(await runOnce(config, state), "review");
   const result = readFileSync(join(repo, ".verify-evidence/check-result-1.txt"), "utf8");
@@ -91,7 +91,7 @@ test("at most six requests are answered in a try; a seventh is refused for the l
 });
 
 test("a requested check that outlasts the time limit is ended, and the result file says it timed out", async () => {
-  const builder = { write: { "feature.txt": "x", ".verify-evidence/check-request": "" }, waitMs: 600, commit: true };
+  const builder = { write: { "feature.txt": "x" }, requests: [""], commit: true };
   const { repo, config, state } = setup([builder, PASS], { checkScript: "sleep 5\nexit 0\n", gatesTimeoutMs: 300 });
   assert.equal(await runOnce(config, state), "blocked");
   const result = readFileSync(join(repo, ".verify-evidence/check-result-1.txt"), "utf8");
@@ -99,8 +99,8 @@ test("a requested check that outlasts the time limit is ended, and the result fi
 });
 
 test("when the builder ends while its requested check is still running, that check is ended and the result file says so, then the usual check after the build still runs", async () => {
-  const builder = { write: { "feature.txt": "x", ".verify-evidence/check-request": "" }, waitMs: 500, commit: true };
-  const checkScript = "sleep 3\necho slow-check-finished\nexit 0\n";
+  const builder = { write: { "feature.txt": "x", ".verify-evidence/check-request": "" }, until: "check-started", commit: true };
+  const checkScript = "if [ -e ../check-started ]; then echo slow-check-finished; exit 0; fi\n: > ../check-started\nexec sleep 30\n";
   const { repo, config, state } = setup([builder, PASS], { checkScript, gatesTimeoutMs: 20_000 });
   assert.equal(await runOnce(config, state), "review");
   const requested = readFileSync(join(repo, ".verify-evidence/check-result-1.txt"), "utf8");

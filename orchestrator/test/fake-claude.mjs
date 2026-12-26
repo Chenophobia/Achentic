@@ -48,15 +48,11 @@ appendFileSync(`${planFile}.folders`, `${process.env.CLAUDE_CODE_TMPDIR}\n`);
 
 const step = matched ?? inOrder[index] ?? { result: "no step planned", error: true };
 if (step.meet) {
-  writeFileSync(`${planFile}.here.${branch.replace("/", "-")}`, "");
+  writeFileSync(`${planFile}.here.${process.pid}`, "");
   const others = () => readdirSync(dirname(planFile)).filter((name) => name.includes(".here.")).length;
   const end = Date.now() + 10_000;
   while (others() < step.meet && Date.now() < end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
   if (others() < step.meet) step.error = true;
-}
-if (step.until) {
-  const end = Date.now() + 30_000;
-  while (!existsSync(join(dirname(planFile), step.until)) && Date.now() < end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
 }
 if (step.merge) {
   try {
@@ -91,6 +87,13 @@ if (step.requests) {
     const end = Date.now() + 10_000;
     while (!existsSync(`.verify-evidence/check-result-${n}.txt`) && Date.now() < end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
   });
+}
+if (step.until) {
+  const { file, has = "" } = typeof step.until === "string" ? { file: step.until } : step.until;
+  const path = join(dirname(planFile), file);
+  const seen = () => existsSync(path) && readFileSync(path, "utf8").includes(has);
+  const end = Date.now() + 30_000;
+  while (!seen() && Date.now() < end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
 }
 if (step.waitMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, step.waitMs);
 if (step.commit && !step.noNotes) {

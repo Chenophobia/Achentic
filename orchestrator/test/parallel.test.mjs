@@ -8,6 +8,7 @@ import { held, queue, runOnce } from "../lib/pipeline.mjs";
 import { judgedRef } from "../../sensors/lib/log.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
+import { waitFor } from "./wait-for.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PASS = { result: "looked fine\n\nVERDICT: PASS" };
@@ -16,9 +17,12 @@ const B = "agent/T-2";
 const C = "agent/T-3";
 const LIMIT = { result: "You've hit your session limit · resets 1am (Europe/Lisbon)", error: true };
 
-function said(state) {
-  const lines = [];
-  return { lines, state: { ...state, log: (line) => lines.push(line) } };
+const logged = (has) => ({ file: "state/orchestrator.log", has });
+const FIRST_MERGED = logged("T-1: merged");
+const THIRD_STARTED = logged("T-3 Three: started");
+
+function logLines(state) {
+  return readFileSync(join(state.dir, "orchestrator.log"), "utf8").split("\n");
 }
 
 function git(repo, ...args) {
@@ -124,7 +128,7 @@ test("two tickets are built at the same moment, each in its own checkout with it
 test("with auto-merge, the second ticket is brought up to date, rechecked and merged", async () => {
   const plan = {
     [A]: [{ write: { "one.txt": "1" }, commit: true }, PASS],
-    [B]: [{ write: { "two.txt": "2" }, commit: true, waitMs: 200 }, PASS],
+    [B]: [{ write: { "two.txt": "2" }, commit: true, until: FIRST_MERGED }, PASS],
   };
   const { repo, config, state, calls } = setup(plan, undefined, { autoMerge: true });
   assert.equal(await runOnce(config, state), "2 merged");
@@ -140,7 +144,7 @@ test("with auto-merge, the second ticket is brought up to date, rechecked and me
 test("a ticket that conflicts with one merged before it goes back to its builder, then merges", async () => {
   const plan = {
     [A]: [{ write: { "shared.txt": "from one\n" }, commit: true }, PASS],
-    [B]: [{ write: { "shared.txt": "from two\n" }, commit: true, waitMs: 200 }, PASS, { merge: "main", write: { "shared.txt": "from one\nfrom two\n" }, commit: true }, PASS],
+    [B]: [{ write: { "shared.txt": "from two\n" }, commit: true, until: FIRST_MERGED }, PASS, { merge: "main", write: { "shared.txt": "from one\nfrom two\n" }, commit: true }, PASS],
   };
   const { repo, config, state, calls } = setup(plan, undefined, { autoMerge: true });
   assert.equal(await runOnce(config, state), "2 merged");
@@ -160,7 +164,7 @@ test("two changelog lines at one place are joined without the builder, and a bas
   const line = (id) => changelog.replace("## Unreleased\n", `## Unreleased\n\n- ${id}\n`);
   const plan = {
     [A]: [{ write: { "CHANGELOG.md": line("T-1") }, commit: true }, PASS],
-    [B]: [{ write: { "CHANGELOG.md": line("T-2"), "two.txt": "2" }, commit: true, waitMs: 1500 }, PASS],
+    [B]: [{ write: { "CHANGELOG.md": line("T-2"), "two.txt": "2" }, commit: true, until: FIRST_MERGED }, PASS],
   };
   const { repo, config, state, calls } = setup(plan, undefined, { autoMerge: true });
   writeFileSync(join(repo, "CHANGELOG.md"), changelog);
@@ -176,7 +180,7 @@ test("two changelog lines at one place are joined without the builder, and a bas
 test("a ticket sent back for conflicting with the base branch is told the same check-on-request instructions as the first message", async () => {
   const plan = {
     [A]: [{ write: { "shared.txt": "from one\n" }, commit: true }, PASS],
-    [B]: [{ write: { "shared.txt": "from two\n" }, commit: true, waitMs: 200 }, PASS, { merge: "main", write: { "shared.txt": "from one\nfrom two\n" }, commit: true }, PASS],
+    [B]: [{ write: { "shared.txt": "from two\n" }, commit: true, until: FIRST_MERGED }, PASS, { merge: "main", write: { "shared.txt": "from one\nfrom two\n" }, commit: true }, PASS],
   };
   const { config, state, calls } = setup(plan, undefined, { autoMerge: true, checkScript: "exit 0\n", checkRaw: "sh scripts/check.sh" });
   assert.equal(await runOnce(config, state), "2 merged");
@@ -189,7 +193,7 @@ test("a ticket sent back for conflicting with the base branch is told the same c
 test("a clean merge that breaks the gates goes back to the builder with the gate output", async () => {
   const plan = {
     [A]: [{ write: { "bad": "" }, commit: true }, PASS],
-    [B]: [{ write: { "two.txt": "2" }, commit: true, waitMs: 200 }, PASS, { remove: ["bad"], commit: true }, PASS],
+    [B]: [{ write: { "two.txt": "2" }, commit: true, until: FIRST_MERGED }, PASS, { remove: ["bad"], commit: true }, PASS],
   };
   const { repo, config, state, calls } = setup(plan, undefined, { autoMerge: true });
   writeFileSync(join(repo, "scripts/gates.sh"), "test ! -e bad || test ! -e two.txt\n");
@@ -238,13 +242,13 @@ test("a checkout that cannot be set up blocks its ticket and leaves nothing behi
 test("a free place is filled at once: a third ticket starts beside the second while it still builds", async () => {
   const plan = {
     [A]: [{ write: { "one.txt": "1" }, commit: true }, PASS],
-    [B]: [{ write: { "two.txt": "2" }, commit: true, waitMs: 500 }, PASS],
+    [B]: [{ write: { "two.txt": "2" }, commit: true, until: THIRD_STARTED }, PASS],
     [C]: [{ write: { "three.txt": "3" }, commit: true }, PASS],
   };
   const tickets = { "T-1": "# One\n", "T-2": "# Two\n", "T-3": "# Three\n" };
   const { repo, config, state } = setup(plan, tickets, { parallel: 2 });
-  const { lines, state: watched } = said(state);
-  assert.equal(await runOnce(config, watched), "3 review");
+  assert.equal(await runOnce(config, state), "3 review");
+  const lines = logLines(state);
   const startedThree = lines.findIndex((line) => line.includes("T-3 Three: started"));
   const verdictTwo = lines.findIndex((line) => line.includes("T-2 Two: attempt 1 · verdict"));
   assert.ok(startedThree !== -1 && verdictTwo !== -1, "both lines must be present");
@@ -254,14 +258,16 @@ test("a free place is filled at once: a third ticket starts beside the second wh
 
 test("the inbox is drained at least once a minute while a build runs, even before any place frees", async () => {
   const plan = {
-    [A]: [{ write: { "one.txt": "1" }, commit: true, waitMs: 400 }, PASS],
+    [A]: [{ write: { "one.txt": "1" }, commit: true, until: logged("Idea: started") }, PASS],
     "agent/APP-2": [{ write: { "idea.txt": "i" }, commit: true }, PASS],
   };
   const { repo, config, state } = setup(plan, { "T-1": "# One\n" }, { parallel: 2, poolPollMs: 50 });
   mkdirSync(join(state.dir, "inbox"), { recursive: true });
-  setTimeout(() => writeFileSync(join(state.dir, "inbox/1700000000000-idea.md"), "# Idea\n"), 80);
-  const { lines, state: watched } = said(state);
-  assert.equal(await runOnce(config, watched), "2 review");
+  const round = runOnce(config, state);
+  await waitFor(() => existsSync(join(dirname(state.dir), "plan.json.calls")), "the first build");
+  writeFileSync(join(state.dir, "inbox/1700000000000-idea.md"), "# Idea\n");
+  assert.equal(await round, "2 review");
+  const lines = logLines(state);
   const startedIdea = lines.findIndex((line) => line.includes("started") && line.includes("Idea"));
   const verdictOne = lines.findIndex((line) => line.includes("T-1 One: attempt 1 · verdict"));
   assert.ok(startedIdea !== -1 && verdictOne !== -1, "both lines must be present");
@@ -272,11 +278,11 @@ test("the inbox is drained at least once a minute while a build runs, even befor
 test("a ticket that passes merges into the base while its slower sibling is still building", async () => {
   const plan = {
     [A]: [{ write: { "one.txt": "1" }, commit: true }, PASS],
-    [B]: [{ write: { "two.txt": "2" }, commit: true, waitMs: 500 }, PASS],
+    [B]: [{ write: { "two.txt": "2" }, commit: true, until: FIRST_MERGED }, PASS],
   };
   const { repo, config, state } = setup(plan, undefined, { autoMerge: true, parallel: 2 });
-  const { lines, state: watched } = said(state);
-  assert.equal(await runOnce(config, watched), "2 merged");
+  assert.equal(await runOnce(config, state), "2 merged");
+  const lines = logLines(state);
   const mergedOne = lines.findIndex((line) => line.includes("T-1: merged"));
   const verdictTwo = lines.findIndex((line) => line.includes("T-2 Two: attempt 1 · verdict"));
   assert.ok(mergedOne !== -1 && verdictTwo !== -1, "both lines must be present");
@@ -317,12 +323,11 @@ test("when the disk runs short after the first ticket, nothing more starts, one 
   };
   const { config, state } = setup(plan, undefined, { minFreeGb: 10 });
   const freeGb = () => (state.tickets["T-1"] === undefined && state.startedToday() === 0 ? 50 : 4);
-  const heard = said(state);
-  assert.equal(await runOnce({ ...config, freeGb }, heard.state), "review");
+  assert.equal(await runOnce({ ...config, freeGb }, state), "review");
   assert.equal(state.tickets["T-1"].status, "review");
   assert.equal(state.tickets["T-2"], undefined);
   assert.equal(state.startedToday(), 1);
-  assert.equal(heard.lines.filter((line) => line.includes("Only 4 GB is free")).length, 1);
+  assert.equal(logLines(state).filter((line) => line.includes("Only 4 GB is free")).length, 1);
 });
 
 test("every builder that started is landed and its checkout cleaned up, even when they finish in the opposite order they started", async () => {
@@ -342,7 +347,7 @@ test("every builder that started is landed and its checkout cleaned up, even whe
 test("a ticket that starts in the middle of a run gets a port range no building ticket holds", async () => {
   const plan = {
     [A]: [{ write: { "one.txt": "1" }, commit: true }, PASS],
-    [B]: [{ write: { "two.txt": "2" }, commit: true, waitMs: 500 }, PASS],
+    [B]: [{ write: { "two.txt": "2" }, commit: true, until: THIRD_STARTED }, PASS],
     [C]: [{ write: { "three.txt": "3" }, commit: true }, PASS],
   };
   const tickets = { "T-1": "# One\n", "T-2": "# Two\n", "T-3": "# Three\n" };
