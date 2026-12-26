@@ -355,6 +355,20 @@ async function overview({ cdp, width, screenshot }) {
   expect("the Activity section (#ovactivity)", true, content.activity);
   await screenshot("open");
 
+  const versions = await cdp.evalExpr("[...document.querySelectorAll('#ovcards .ovrel')].map((section) => section.innerText.replace(/\\s+/g, ' '))");
+  expect("every card has a Version section", content.cards, versions.length);
+  expectThat(
+    "a released project to show its live version and the changes that wait, by name",
+    versions.some((text) => ["1.2.0 is live", "2 changes waiting for the next release", "Keyboard shortcuts", "Export deck as PDF"].every((part) => text.includes(part))),
+    versions.join(" | "),
+  );
+  expectThat("a project without a version to say so", versions.some((text) => text.includes("No version yet")), versions.join(" | "));
+  expect("nothing in a Version section can be pressed, so nothing releases from the page", 0, await cdp.evalExpr("document.querySelectorAll('.ovrel button, .ovrel a, .ovrel input').length"));
+  expect("Version sections wider than their card", 0, await cdp.evalExpr("[...document.querySelectorAll('.ovrel')].filter((section) => section.scrollWidth > section.clientWidth).length"));
+  await cdp.evalExpr("[...document.querySelectorAll('.ovrel')].find((section) => section.innerText.includes('is live')).scrollIntoView({ block: 'center' })");
+  await screenshot("releases");
+  await cdp.evalExpr("document.getElementById('overview').scrollTop = 0");
+
   if (width === 390) {
     const geo = await cdp.evalExpr(`(() => {
       const h3 = document.querySelector('#overview h3').getBoundingClientRect();
@@ -2510,7 +2524,7 @@ async function merged({ cdp, sizes, screenshot, mutateHome }) {
     await cdp.evalExpr(`document.querySelector('${width > 600 ? "#bbooks" : "#pbooks"}').click()`);
     await waitFor(() => cdp.evalExpr(`Boolean(document.querySelector('${row}'))`), { timeoutMs: 6000, label: `the merged row at ${size}` });
     const listed = await textOf(row);
-    for (const part of ["Kana drill", "now works in the app", "A round runs against the clock.", "Version step: minor", "Opus 5.6", "Pull request #12"]) expectThat(`the All tickets row to show ${part} at ${size}`, listed.includes(part), listed);
+    for (const part of ["Kana drill", "now works in the app", "A round runs against the clock.", "Release notes: New", "Opus 5.6", "Pull request #12"]) expectThat(`the All tickets row to show ${part} at ${size}`, listed.includes(part), listed);
     expect(`links in the row under 44px at ${size}`, 0, touch ? await small(`${row} a`) : 0);
     await cdp.evalExpr(`document.querySelector('${row}').scrollIntoView({ block: 'center' })`);
     expect(`title cells squeezed to a sliver at ${size}`, 0, await cdp.evalExpr(`[...document.querySelectorAll('#books tr.r td.tt')].filter((cell) => cell.querySelector('.sub') && cell.firstElementChild.getBoundingClientRect().width < 200).length`));
@@ -2519,7 +2533,7 @@ async function merged({ cdp, sizes, screenshot, mutateHome }) {
     await cdp.evalExpr(`document.querySelector('${row} td.tt').click()`);
     await waitFor(() => cdp.evalExpr("Boolean(document.querySelector('#dverd .entry'))"), { timeoutMs: 6000, label: `the finished ticket opening at ${size}` });
     const shown = await textOf("#detail");
-    for (const part of ["Kana drill", "A round runs against the clock.", "Pull request #12", "minor", "$4.30", "Opus 5.6"]) expectThat(`the finished ticket to show ${part} at ${size}`, shown.includes(part), shown);
+    for (const part of ["Kana drill", "A round runs against the clock.", "Pull request #12", "New", "$4.30", "Opus 5.6"]) expectThat(`the finished ticket to show ${part} at ${size}`, shown.includes(part), shown);
     expectThat(`no hole in the text at ${size}`, !/undefined|NaN|null/.test(shown), shown);
     expect(`phase story blocks on a merged ticket at ${size}`, 0, await cdp.evalExpr("document.querySelectorAll('#dwork .ph, #dwork details').length"));
     expect(`things to tap under 44px in the finished ticket at ${size}`, 0, touch ? await small("#detail a, #detail button, #detail summary") : 0);
@@ -2538,7 +2552,7 @@ async function merged({ cdp, sizes, screenshot, mutateHome }) {
       await cdp.evalExpr(`document.querySelector('.tl.bar[data-key="${key}"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
       await waitFor(() => cdp.evalExpr("document.getElementById('tip').innerText.includes('Kana drill')"), { timeoutMs: 6000, label: "the finished ticket's card on the wall" });
       const tip = await textOf("#tip");
-      for (const part of ["now works in the app", "A round runs against the clock.", "Version step: minor", "Opus 5.6", "Pull request #12", "$4.30", "attempt 1"]) expectThat(`the wall's card to show ${part}`, tip.includes(part), tip);
+      for (const part of ["now works in the app", "A round runs against the clock.", "Release notes: New", "Opus 5.6", "Pull request #12", "$4.30", "attempt 1"]) expectThat(`the wall's card to show ${part}`, tip.includes(part), tip);
       await screenshot(`wall-card-${size}`);
       await cdp.evalExpr("document.getElementById('cols').dispatchEvent(new MouseEvent('mouseleave'))");
     }

@@ -35,11 +35,13 @@ To queue work, commit a ticket to `tickets/ready/` on the base branch. The lowes
 
 A ticket is `tickets/ready/<ID>.md`, where the id is the project's initials (the first three letters of a one-word name) and a number (`TN-6`). The orchestrator numbers tickets that come from the inbox; name one you write by hand the same way, with the next free number. Its title is the first heading in the file. Everything the ticket produces is saved by phase under `docs/work/<ID>/` on its branch. See [docs/08-phases.md](../docs/08-phases.md).
 
-A ticket may carry a `Version:` line, one of three words, which sizes the version its merge gives the app (see "Alerts to Discord"):
+A ticket says which heading of the release notes it stands under with a line `Change:`, one of three words:
 
-- `major`: the owner has to get used to it. The app works or looks different throughout, something they used is gone, or their data or settings need a change by hand.
-- `minor`: something new they can do or see.
-- `fix`: something broken or awkward now works, or work nobody sees. A missing or unrecognised `Version:` line counts as `fix`.
+- `new`: something new a person can do or see.
+- `improved`: something that was there works or looks better. A ticket without the line counts as this.
+- `fixed`: something broken now works.
+
+The line sizes no version: the owner does that when asking for a release (see "Releases"). An old `Version:` line, in a ticket or in a decision log entry, is still read: `major` and `minor` as `new`, `fix` as `fixed`.
 
 ## The inbox
 
@@ -100,7 +102,7 @@ A run that was killed or crashed could not do any of this, so the next run (or `
 
 ## The decision log
 
-`docs/ADR.md` on the base branch holds one entry per merged ticket, newest first: id and title, the day it merged, the ticket's short name when it has one, the version step and pull request number when there are any, the ticket's "In one sentence" line, and at most three sentences on what was decided. Those come from `DECIDED:` lines in the reviewer's verdict; without any, the entry says how the review went.
+`docs/ADR.md` on the base branch holds one entry per merged ticket, newest first: id and title, the day it merged, the ticket's short name when it has one, the release notes group (`Change:`; older entries carry `Version:`) and the pull request number when there is one, the ticket's "In one sentence" line, and at most three sentences on what was decided. Those come from `DECIDED:` lines in the reviewer's verdict; without any, the entry says how the review went.
 
 The work files stay in the branch until the review has passed. They remain readable afterwards in the branch's commits and in the pull request. A ticket that is sent back gets them back before its builder continues. Two open ticket branches both add to the log, and in a project with a `CHANGELOG.md` often a line at the same place in it. Every merge the orchestrator makes joins both by itself, so neither ticket goes back to its builder: the log's entries are put in order, and each changelog line stays in the section it was written into. The changelog is joined only when both sides added lines and neither changed or removed one; anything else is a real conflict. A merge by hand reports a conflict, resolved by keeping both.
 
@@ -273,6 +275,7 @@ Environment variables, all optional.
 | `ACHENTIC_PUBLISH` | unset | Branch on `origin` the base is pushed to and a pull request kept up on; `off` turns it off. See "Publishing to GitHub by itself" |
 | `ACHENTIC_MERGE` | `local` | `pr` ships every would-be merge as the ticket's own pull request with GitHub auto-merge instead of merging on the machine; remembered like the base and the gates. See "Shipping each ticket through its own pull request" |
 | `ACHENTIC_CHECK` | unset | Command run after the gates to check the running app; remembered like the base and gates. Unset falls back to `scripts/check.sh`, then `tools/verify/drive.mjs all`, then no check. `off` turns it off |
+| `ACHENTIC_LIVE_POLL_MS` | `5000` | How often `release` asks whether the released commit is running, in milliseconds |
 | `ACHENTIC_DAILY_CAP` | `3` | Tickets started per day; continuing a ticket paused at the account's usage limit does not count. The launcher in `setup/bin/` raises it to 8, the keeper to 80 |
 | `ACHENTIC_MIN_FREE_GB` | `10` | Free space in GB under which no ticket is started or continued. See "Room on the disk" |
 | `ACHENTIC_KEEP_OUTPUTS_DAYS` | `7` | Days after the merge for which a ticket's saved outputs are kept. See "Room on the disk" |
@@ -317,23 +320,67 @@ The orchestrator does not restrict how pstack works. pstack may hand parts of a 
 
 What that means for usage: a simple ticket has cost $3 to $4 API-equivalent, and the one ticket where pstack ran its arena cost $15 and took 28 minutes. The caps above are set to let that through and stop only a runaway. The daily ticket cap is the brake that protects the weekly limit.
 
+## Releases
+
+A merge makes no version. Changes collect on the base branch until the owner asks for a release, and a session runs one command:
+
+| The owner says | Command (`node orchestrator/orchestrator.mjs … --repo <app>`) | Version |
+|---|---|---|
+| "release" | `release` | the middle number goes up |
+| "release this as a fix" | `release --fix` | the last number |
+| "release this as a big one" | `release --big` | the first number |
+| "release only this fix" | `release --fix --only AB-12` (several ids allowed) | the last number |
+| "go back" | `release --back` | none is made |
+| "what would a release hold" | `release --dry-run`, with any of the above but `--back` | nothing is changed here or on GitHub |
+
+- **The number** counts on from the highest version tag the project has; a project without one gets 1.0.0. When nothing was merged since the last version, the command says so and makes none.
+- **What is released** is the tip of the base branch: on GitHub the tip of `origin/<base>`. Tickets merged in the clone but not on GitHub yet are named and wait.
+- **The notes** list each ticket merged since the last version once, by its plain sentence, id and pull request, under New, Improved and Fixed, and end with the link that compares the two versions.
+- **On GitHub** the version is a tag and a GitHub release with those notes, a pre-release until it is live and then the latest. When the base is not on GitHub, or `live.json` says `"push": false`, nothing is pushed and `gh` is not called: the tag is in the clone and the notes are in `<home>/<app>/releases/`.
+- **Putting it live** is the project's own, in `<home>/<app>/live.json`:
+
+| Key | Meaning |
+|---|---|
+| `name` | What the owner calls the app |
+| `commit` | A command, as a list of words, that prints the commit the running app was built from |
+| `url` | Where the app opens |
+| `deploy` | A command that puts a version live; the version and the commit are added as its last two words. Needs `name`, `commit` and `url` |
+| `backup` | Optional. A command that backs up the app's data, run first with the same two words; if it fails, nothing is released |
+| `liveWithinMinutes` | How long the release waits for the released commit to run and the address to answer. 10 when unset |
+| `push` | `false` keeps the project's versions off GitHub |
+
+An app in Docker, whose images a GitHub workflow builds from the version tag (`put-live.sh` is the app's own script; it waits for the image), and Achentic itself:
+
+```
+{"name":"My app","commit":["/usr/local/bin/docker","inspect","--format","{{index .Config.Labels \"org.opencontainers.image.revision\"}}","my-app"],"url":"https://app.example.com","backup":["sh","/Users/<you>/my-app/backup.sh"],"deploy":["sh","/Users/<you>/my-app/put-live.sh"],"liveWithinMinutes":45}
+{"name":"Achentic","commit":["git","-C","/Users/<you>/work/Achentic","rev-parse","HEAD"],"url":"https://<machine>.<tailnet>.ts.net:8443","deploy":["sh","/Users/<you>/work/Achentic/setup/bin/update-running-copy.sh"]}
+```
+
+- **When it does not come up**, the version before is put live with the same command, the release stays a pre-release whose notes say why, the command ends with an error that names what is live, and its changes wait for the next release. Without `deploy`, the version and the notes are made and nothing is put live.
+- **`--back`** puts the version before the live one live, checked the same way. It leaves the data as it is.
+- **`--only`** builds what is live plus those tickets in a checkout of its own, runs the gates and the project's check there, and leaves the base branch alone. When a ticket does not apply without the ones that wait, or a check fails, the reason is named and nothing changes. The next full release lists only the tickets that still waited.
+- **One at a time.** A second release of the same project is refused, a release of Achentic is refused while a run is active on the machine, and a ticket's builder or reviewer cannot release a real project.
+
+`status` and mission control's Overview card show the live version and the changes that wait, by their short names.
+
 ## Alerts to Discord
 
 Nothing above posts anywhere; it only logs. One long-running watcher, `orchestrator/alerts.mjs`, is the only thing in this repository that posts to Discord, and it posts six kinds of card, each a single Discord embed (coloured red for Blocked/Down/Not up yet, green for Merged/Back up, blue for New version) with a title, a row of fact fields, a plain-language sentence and a link:
 
 - **Blocked** — title `Blocked: <ticket's short name>`; fields Project, Ticket, Tries, Stuck since; sentence is why it's stuck; link opens the ticket's project in mission control, at `<folder under ~/.achentic>`, never the GitHub name.
-- **Merged** — title `Merged: <short name>` or `Merged: <n> tickets` for a pull request carrying several; fields Project, Ticket (one id or a comma list), Pull request; sentence is what changed for the user (one line per ticket for a multi-ticket PR); link opens the pull request. A project with a `live.json` (see below) never gets a Merged card; the New version card takes its place, so each merge there gives at most one card.
-- **New version** — title `New version: <name> 1.3.0`; fields Type (`Big change`, `New feature` or `Bug fix`), Before (the version that ran until now), Ticket; sentence is the one plain sentence of each ticket the version carries; links open the app and the release's list of changes. Several versions reaching the running app together give one card, for the newest, with the biggest Type among them and every ticket listed.
-- **Not up yet** — title `Not up yet: <name> 1.3.0`; fields Project, Merged, Still running; sentence is "It was merged, but the app has not picked it up."; link opens the release. Posted once per version, only when `liveWithinMinutes` is set and that many minutes have passed since the merge while the running-commit command still answers.
+- **Merged** — title `Merged: <short name>` or `Merged: <n> tickets` for a pull request carrying several; fields Project, Ticket (one id or a comma list), Pull request; sentence is what changed for the user (one line per ticket for a multi-ticket PR); link opens the pull request. Every merged ticket gives one, in every project, saying that it waits for the next release.
+- **New version** — title `New version: <name> 1.3.0`; fields Before (the version that ran until now) and Changes (how many the version carries); links open the app and the release notes. Posted once, when a release is live.
+- **Not up yet** — title `Not up yet: <name> 1.3.0`; fields Project, Before, Changes; sentence is "It was released, but it did not go live."; link opens the notes, which say why. Posted once, only for a release that did not go live, never for a merge.
 - **Down** — title `Down: <monitor's or alert file's subject>`; fields Project, Since; sentence is what is wrong; link opens the status page, when there is one.
 - **Back up** — title `Back up: <subject>`; fields Project, Down for, Since (when it went down); sentence is always "Answering again."; link opens the status page, when there is one.
 
-A ticket's `Short name:` and `In one sentence:` lines, when present, are read for the short name and the Merged sentence; otherwise they fall back to the ticket's heading and the first sentence of its `## Goal`, read from GitHub at the pull request's merge commit (never from a local checkout, which can lag): from the ticket's entry in the decision log, or from the ticket file where there is no entry. Every time shown in a field is a Discord timestamp (`<t:unix:t>`, or `<t:unix:f>` once it is not today); the embed's own `timestamp` carries the moment of the event, rendered in the reader's own zone. Every field value is capped at 300 characters, except the New version card's ticket sentences, capped at 1000 and never cut mid-sentence.
+A ticket's `Short name:` and `In one sentence:` lines, when present, are read for the short name and the Merged sentence; otherwise they fall back to the ticket's heading and the first sentence of its `## Goal`, read from GitHub at the pull request's merge commit (never from a local checkout, which can lag): from the ticket's entry in the decision log, or from the ticket file where there is no entry. Every time shown in a field is a Discord timestamp (`<t:unix:t>`, or `<t:unix:f>` once it is not today); the embed's own `timestamp` carries the moment of the event, rendered in the reader's own zone. Every field value is capped at 300 characters.
 
 - **Blocked**: a ticket whose status has stayed `blocked` with the same reason for ten minutes (`ACHENTIC_ALERT_BLOCK_GRACE`, seconds). A block that clears within that time, or repeats with the exact reason already posted, is never posted again; the same ticket blocked again later for a different reason posts again.
-- **Merged**: a pull request merged into a watched repository's default branch on GitHub, when its head branch is `agent/<ID>` or the orchestrator's ticket list in its description names them, or it brings their verdict (`docs/work/<ID>/4-test/verdict.md`) among its changed files. A pull request that only names a ticket in its title or branch, with none of these, carries nothing. Checked every five minutes.
+- **Merged**: a pull request merged, after the watcher's first pass, into a watched repository's default branch on GitHub, when its head branch is `agent/<ID>` or the orchestrator's ticket list in its description names them, or it brings their verdict (`docs/work/<ID>/4-test/verdict.md`) among its changed files. A pull request that only names a ticket in its title or branch, with none of these, carries nothing. Checked every five minutes.
 - **Down and Back up**: a project's Uptime Kuma status page (`uptime.url`/`uptime.statusPage` in `~/.achentic/<app>/monitoring.json`), checked every minute, two failed heartbeats in a row (heartbeat times with no zone are read as UTC); and the shared alert files the two sensors below write and clear (`~/.achentic/alerts/<key>.txt`), present for two checks in a row. An alert file's key is `<project>-<what>`: the project shows once, in the Project field; a key that names no project shows `Mac mini` there instead.
-- **New version and Not up yet**: only for a project with `live.json` in its folder under the Achentic home (`<home>/<app>/live.json`), a JSON object of `name` (what the owner calls the app), `commit` (a command as a list of words that prints the commit the running app was built from), `url` (where the app opens) and, optionally, `liveWithinMinutes`. A file that cannot be read, or that lacks `name`, `commit` or `url`, is logged once a pass and otherwise treated as absent. Each merged pull request that carries tickets gets the next version by its biggest ticket's `Version:` line, as a GitHub release tagged `v1.3.0` on that pull request's merge commit, worked out from GitHub alone so a lost memory file or a stopped watcher never makes two. The release is announced with a New version card once the running commit reaches it (asked once a minute), and, with `liveWithinMinutes`, a Not up yet card if it has not reached it in time. A repository with no release yet gets `1.0.0` on the commit running now, with no card.
+- **New version and Not up yet**: from the record each `release` leaves in the project's folder (`releases.json`).
+- A project whose base is not on GitHub, or whose `live.json` says `"push": false`, has no pull requests to watch: its Merged cards come from new entries in the clone's decision log.
 
 Run it with `node orchestrator/alerts.mjs` (long-running; stop it with Ctrl-C) or `--once` for a single pass, the same way mission control runs long-lived. Settings:
 

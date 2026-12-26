@@ -42,7 +42,7 @@ function project(files = {}) {
   return { root, repo, state, config: { repo, base: "main", gates: "sh scripts/gates.sh", gatesTimeoutMs: 20_000, dailyCap: 3 } };
 }
 
-const ENTRY = /^## [^\s:]+: .+\n\nMerged: \d{4}-\d{2}-\d{2}( · Short name: [^·\n]+)?( · Version: (major|minor|fix))?( · Pull request: #\d+)?\n\n.+(\n\n(- .+\n?){1,3})?$/;
+const ENTRY = /^## [^\s:]+: .+\n\nMerged: \d{4}-\d{2}-\d{2}( · Short name: [^·\n]+)?( · (Change: (new|improved|fixed)|Version: (major|minor|fix)))?( · Pull request: #\d+)?\n\n.+(\n\n(- .+\n?){1,3})?$/;
 
 function assertLog(text) {
   const blocks = text.split(/^(?=## )/m).slice(1).map((block) => block.trimEnd());
@@ -53,14 +53,14 @@ function assertLog(text) {
 }
 
 test("an entry holds the id, title, day, version, pull request, one sentence and at most three decisions", () => {
-  const ticket = "# Dark mode\n\nIn one sentence: The app can be dark.\nVersion: minor\n\n## Goal\nGoal.\n";
+  const ticket = "# Dark mode\n\nIn one sentence: The app can be dark.\nChange: new\n\n## Goal\nGoal.\n";
   const verdict = "DECIDED: One.\nDECIDED: Two.\nDECIDED: Three.\nDECIDED: Four.\nVERDICT: PASS\n";
   const entry = composeEntry({ id: "A-2", ticket, verdict, date: "2026-02-02", pr: 7 });
-  assert.deepEqual(entry, { id: "A-2", title: "Dark mode", date: "2026-02-02", version: "minor", pr: 7, sentence: "The app can be dark.", decided: ["Two.", "Three.", "Four."] });
+  assert.deepEqual(entry, { id: "A-2", title: "Dark mode", date: "2026-02-02", change: "new", pr: 7, sentence: "The app can be dark.", decided: ["Two.", "Three.", "Four."] });
   const older = composeEntry({ id: "A-1", ticket: "# Old\n\n## Goal\nFirst sentence. Second.\n", verdict: "VERDICT: PASS+NOTES\n", date: "2026-01-01" });
   const text = withEntries(withEntries(undefined, [entry]), [older]);
   assert.equal(assertLog(text), 2);
-  assert.deepEqual(parseLog(text).entries, [entry, { ...older, version: undefined, pr: undefined }]);
+  assert.deepEqual(parseLog(text).entries, [entry, { ...older, pr: undefined }]);
   assert.equal(older.sentence, "First sentence.");
   assert.deepEqual(older.decided, ["It passed its review, with minor notes."]);
 });
@@ -92,8 +92,7 @@ test("the tickets merged before are brought over once, before the next ticket st
   assert.ok(existsSync(join(repo, "tickets/ready/T-2.md")));
   assert.deepEqual(parseLog(readFileSync(join(repo, "docs/ADR.md"), "utf8")).entries.map((entry) => entry.id), ["T-1"]);
   assert.equal(state.tickets["T-1"].preview, "/one");
-  assert.equal(state.tickets["T-1"].version, "minor");
-  const count = git(repo, "rev-list", "--count", "main");
+    const count = git(repo, "rev-list", "--count", "main");
   await runOnce(config, state);
   assert.equal(git(repo, "rev-list", "--count", "main"), count);
 });

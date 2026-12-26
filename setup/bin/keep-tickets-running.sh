@@ -8,7 +8,6 @@
 # While a pull request is merging it keeps looking, so the merge is noticed and what waits for it starts.
 # It ends when nothing is left to build, when runs keep ending at once, or after KEEP_HOURS
 # (default 14). Then it writes <home>/night-done. It never pushes and never merges anything itself.
-# If AFTER is set, that command is run once at the end, unless <home>/night-by-hand exists by then.
 # Start it detached:
 #   nohup setup/bin/keep-tickets-running.sh ~/work/projects/Achentic >> ~/.achentic/Achentic/keeper.log 2>&1 &
 set -u
@@ -23,7 +22,7 @@ limited="$home/night-limit-retried.txt"
 mkdir -p "$home"
 : > "$retried"
 : > "$limited"
-rm -f "$home/night-done" "$home/night-by-hand"
+rm -f "$home/night-done"
 
 say() { echo "$(date -u +%FT%TZ) keeper: $*"; }
 orch() {
@@ -78,7 +77,3 @@ done
 say "stopping: $why"
 orch status 2>&1 | sed 's/^/  /'
 echo "$why" > "$home/night-done"
-if [ -n "${AFTER:-}" ]; then
-  sleep "${AFTER_WAIT:-2700}"
-  if [ -e "$home/night-by-hand" ]; then say "left to a person: night-by-hand exists"; else say "running: $AFTER"; sh -c "$AFTER"; fi
-fi

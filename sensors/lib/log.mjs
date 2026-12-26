@@ -4,7 +4,7 @@ import { quietGit, readText } from "../../orchestrator/lib/proc.mjs";
 export const LOG = "docs/ADR.md";
 const PREAMBLE = "# Decision log\n\nWhat each merged ticket did, newest first.";
 const HEADING = /^## (?=[^\s:]+: .+\n\nMerged: \d{4}-\d{2}-\d{2})/m;
-const META = /^Merged: (\d{4}-\d{2}-\d{2})(?: · Short name: (.+?))?(?: · Version: (major|minor|fix))?(?: · Pull request: #(\d+))?$/;
+const META = /^Merged: (\d{4}-\d{2}-\d{2})(?: · Short name: (.+?))?(?: · (Change|Version): (new|improved|fixed|major|minor|fix))?(?: · Pull request: #(\d+))?$/;
 
 export const VERDICT_FILE = /^docs\/work\/([^/]+)\/4-test\/verdict\.md$/;
 
@@ -23,7 +23,7 @@ export function verdictPaths(id) {
 function parseEntry(block) {
   const [heading, , meta, , sentence, ...rest] = block.split("\n");
   const at = heading.indexOf(": ");
-  const [, date, shortName, version, pr] = meta.match(META) ?? [];
+  const [, date, shortName, key, said, pr] = meta.match(META) ?? [];
   const start = rest[0] === "" ? 1 : 0;
   const stop = rest.findIndex((line, index) => index >= start && !line.startsWith("- "));
   const end = stop === -1 ? rest.length : stop;
@@ -33,7 +33,7 @@ function parseEntry(block) {
     title: heading.slice(at + 2),
     date,
     ...(shortName ? { shortName } : {}),
-    version,
+    ...(key ? { [key.toLowerCase()]: said } : {}),
     pr: pr === undefined ? undefined : Number(pr),
     sentence,
     decided: rest.slice(start, end).map((line) => line.slice(2)),
@@ -46,8 +46,8 @@ export function parseLog(text = "") {
   return { preamble: preamble.trimEnd() || PREAMBLE, entries: blocks.map(parseEntry) };
 }
 
-function formatEntry({ id, title, date, shortName, version, pr, sentence, decided, more }) {
-  const meta = [`Merged: ${date}`, shortName && `Short name: ${shortName}`, version && `Version: ${version}`, pr && `Pull request: #${pr}`].filter(Boolean).join(" · ");
+function formatEntry({ id, title, date, shortName, change, version, pr, sentence, decided, more }) {
+  const meta = [`Merged: ${date}`, shortName && `Short name: ${shortName}`, change && `Change: ${change}`, version && `Version: ${version}`, pr && `Pull request: #${pr}`].filter(Boolean).join(" · ");
   const lines = [`## ${id}: ${title}`, "", meta, "", sentence];
   if (decided.length > 0) lines.push("", ...decided.map((line) => `- ${line}`));
   if (more) lines.push("", more);

@@ -264,6 +264,7 @@ body.overview #overview{display:block}
 .ovname{font-size:16px;font-weight:700;color:var(--gold2);text-align:left}
 .ovname:hover{text-decoration:underline}
 .ovsec{margin-top:12px}
+.ovrel ul{margin:4px 0 0;padding-left:18px;font-size:13px;overflow-wrap:anywhere}
 .ovsec>.lab{display:block;margin-bottom:5px}
 #overview p{font-size:13px;color:var(--mute);margin:4px 0;overflow-wrap:anywhere}
 #overview p b{color:var(--txt);font-weight:600}
@@ -999,6 +1000,11 @@ function sessionRow(one) {
   const busy = one.helpers.filter((helper) => helper.state === 'working');
   return `<div class="se">${one.state === 'working' ? '<span class="dot"></span>' : ''}<b>${esc(one.project || 'Unknown folder')}</b> <span class="sub">${one.state === 'working' ? 'working' : `idle, last active ${esc(since(one.lastAt))}`}${one.model ? ` · ${esc(one.model)}` : ''}</span>${one.title ? `<div>${esc(one.title)}</div>` : ''}${one.last ? `<div class="la" title="${esc(`${one.last.tool} ${one.last.text}`)}">${esc(since(one.last.at))} › ${esc(one.last.tool)} ${esc(one.last.text)}</div>` : ''}${busy.map((helper) => `<div class="la" title="${esc(helper.description)}">helper · ${esc(helper.kind)}: ${esc(helper.description)}${helper.last ? ` › ${esc(helper.last.tool)} ${esc(helper.last.text)}` : ''}</div>`).join('')}</div>`;
 }
+function releaseBlock({ version, waiting }) {
+  const count = waiting.length;
+  const head = version ? `<p><b class="num">${esc(version)}</b> is live</p><p>${count ? `${plural(count, 'change')} waiting for the next release` : 'Nothing waits for the next release'}</p>` : `<p>No version yet</p><p>${count ? `${plural(count, 'change')} merged so far` : 'Nothing merged yet'}</p>`;
+  return `${head}${count ? `<ul>${waiting.map((one) => `<li>${esc(one.name)}</li>`).join('')}</ul>` : ''}`;
+}
 function overviewCard(app) {
   const report = S.watch[app.name];
   const drawn = report && report.uptime.state === 'ok' && report.uptime.monitors.length > 0;
@@ -1020,7 +1026,7 @@ function overviewCard(app) {
     const shown = expanded ? sorted : sorted.slice(0, 3);
     errors = `<div class="ovsec"><span class="lab">Errors</span>${errorsNote(report)}<p><b class="num">${openCount}</b> open</p>${bugRows(shown, app.name)}${sorted.length > 3 ? `<button class="lnk" data-ov-err="${esc(app.name)}">${expanded ? 'Show fewer' : 'All errors'}</button>` : ''}</div>`;
   }
-  return `<div class="ovcard"><button class="ovname" data-app="${esc(app.name)}">${esc(app.title ?? app.name)}</button><div class="ovsec"><span class="lab">App status</span>${status}</div><div class="ovsec"><span class="lab">Money</span>${money}</div><div class="ovsec"><span class="lab">Tickets</span>${tickets}</div>${errors}</div>`;
+  return `<div class="ovcard"><button class="ovname" data-app="${esc(app.name)}">${esc(app.title ?? app.name)}</button><div class="ovsec"><span class="lab">App status</span>${status}</div><div class="ovsec ovrel"><span class="lab">Version</span>${releaseBlock(app.release)}</div><div class="ovsec"><span class="lab">Money</span>${money}</div><div class="ovsec"><span class="lab">Tickets</span>${tickets}</div>${errors}</div>`;
 }
 function activityRow(app, now) {
   const t = S.tickets.find((one) => one.app === app.name && one.id === now.ticket);
@@ -1109,7 +1115,8 @@ function story(t) {
   return out.join('');
 }
 const prRef = (pr) => (pr ? (pr.url ? `<a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">Pull request #${esc(pr.number)}</a>` : `Pull request #${esc(pr.number)}`) : '');
-const factLine = (t) => [t.version ? `Version step: ${t.version}` : '', t.models?.length ? t.models.join('; ') : ''].filter(Boolean).map(esc).join(' · ');
+const GROUP = { new: 'New', improved: 'Improved', fixed: 'Fixed' };
+const factLine = (t) => [t.change ? `Release notes: ${GROUP[t.change]}` : '', t.models?.length ? t.models.join('; ') : ''].filter(Boolean).map(esc).join(' · ');
 const entryText = (log) => [log.sentence, ...log.decided.map((line) => `• ${line}`)].map(esc).join('<br>');
 const entryBlock = (t) => `<div class="verdict entry"><b>Decision log</b>\n${entryText(t.log)}${t.pr ? `<br>${prRef(t.pr)}` : ''}</div>`;
 function mergedWork(t) {
@@ -1144,7 +1151,7 @@ function renderDetail() {
   }
   setH($('#dprev'), prev);
   const now = t.status === 'building' ? nowOf({ app: d.app, id: t.id }) : undefined;
-  setH($('#dstats'), t.log ? `<div><span class="lab">Version</span><span class="num">${esc(t.version ?? '–')}</span></div><div><span class="lab">Merged</span><span class="num">${esc(t.log.date)}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>` : `<div><span class="lab">Phase</span><span class="num">${t.status === 'rejected' ? 'Rejected' : `${PH[t.phase]} · ${t.phase + 1}/6`}</span></div><div><span class="lab">${now?.since ? 'Running' : 'Updated'}</span><span class="num">${esc(now?.since ? ago(now.since) : t.updatedAt ? ago(t.updatedAt) : '–')}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>`);
+  setH($('#dstats'), t.log ? `<div><span class="lab">Group</span><span class="num">${esc(GROUP[t.change] ?? '–')}</span></div><div><span class="lab">Merged</span><span class="num">${esc(t.log.date)}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>` : `<div><span class="lab">Phase</span><span class="num">${t.status === 'rejected' ? 'Rejected' : `${PH[t.phase]} · ${t.phase + 1}/6`}</span></div><div><span class="lab">${now?.since ? 'Running' : 'Updated'}</span><span class="num">${esc(now?.since ? ago(now.since) : t.updatedAt ? ago(t.updatedAt) : '–')}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>`);
   const crew = t.crew ?? [], at = crew.filter((member) => member.state === 'working');
   setH($('#dearlier'), !t.log && crew.length > at.length ? `<span class="lab">Worked on it earlier</span><div class="crewl">${crew.filter((one) => one.state !== 'working').map(memberRow).join('')}</div>` : '');
   const live = t.status === 'building' ? `<span class="lab live"><span class="dot"></span>Live</span><div id="dlive" class="loglist">${stepList([])}</div><button id="djump" class="btn sm" hidden>Jump to newest ↓</button>` : '';

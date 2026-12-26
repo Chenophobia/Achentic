@@ -1,11 +1,10 @@
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LOG, VERDICT_FILE, judgedRef, logAt, readLog, show, ticketPaths, unionLog, verdictPaths, withEntries, withoutEntry, workDir } from "../../sensors/lib/log.mjs";
-import { lineValue, oneSentence, previewPath, ticketNumber, titleOf, today } from "../../sensors/lib/tickets.mjs";
+import { lineValue, oneSentence, previewPath, ticketChange, ticketNumber, titleOf, today } from "../../sensors/lib/tickets.mjs";
 import { rejectsLog } from "./docs.mjs";
 import { changedFiles, git, quietGit, readText } from "./proc.mjs";
 import { writeShared } from "./shareable.mjs";
-import { versionLevelOf } from "./versions.mjs";
 
 const CHANGELOG = "CHANGELOG.md";
 const RECORDS = [/^docs\/ADR\.md$/, /^CHANGELOG\.md$/, /^tickets\/(ready|rejected)\/[^/]+\.md$/, /^docs\/work\//, /^docs\/verdicts\/verdict-[^/]+\.md$/];
@@ -71,12 +70,19 @@ function placed(sections, { key, parent, lines }) {
   sections.splice(next === -1 ? sections.length : next, 0, added);
 }
 
-export function joinChangelog(base, ours, theirs) {
-  const added = addedTo(base, ours);
-  if (added === undefined || addedTo(base, theirs) === undefined) return undefined;
-  const joined = sectionsOf(theirs);
+function placedIn(text, added) {
+  const joined = sectionsOf(text);
   for (const section of added) placed(joined, section);
   return `${joined.flatMap((section) => section.lines).join("\n").trimEnd()}\n`;
+}
+
+export function carryChangelog(was, now, onto) {
+  const added = addedTo(was, now);
+  return added && placedIn(onto, added);
+}
+
+export function joinChangelog(base, ours, theirs) {
+  return addedTo(base, theirs) === undefined ? undefined : carryChangelog(base, ours, theirs);
 }
 
 function stage(repo, number, path) {
@@ -107,10 +113,6 @@ const REVIEWED = {
 
 const workPaths = (id) => [workDir(id), `tickets/ready/${id}.md`, `docs/verdicts/verdict-${id}.md`];
 
-function versionOf(text) {
-  return /^Version:/m.test(text) ? versionLevelOf(text) : undefined;
-}
-
 export function composeEntry({ id, ticket = "", verdict = "", date, pr }) {
   const title = titleOf(ticket, id);
   const sentence = oneSentence(ticket) || title;
@@ -118,13 +120,12 @@ export function composeEntry({ id, ticket = "", verdict = "", date, pr }) {
   const decided = [...verdict.matchAll(/^DECIDED:[ \t]*(.+?)\s*$/gm)].map((match) => match[1]).slice(-3);
   const word = [...verdict.matchAll(/^VERDICT: (\S+)\s*$/gm)].at(-1)?.[1];
   if (decided.length === 0 && REVIEWED[word]) decided.push(REVIEWED[word]);
-  return { id, title, date, ...(shortName ? { shortName } : {}), version: versionOf(ticket), pr, sentence, decided };
+  return { id, title, date, ...(shortName ? { shortName } : {}), change: ticketChange(ticket), pr, sentence, decided };
 }
 
 export function kept(ticket, at = new Date()) {
   return {
     preview: ticket === undefined ? undefined : previewPath(ticket),
-    version: ticket === undefined ? undefined : versionOf(ticket),
     mergedAt: new Date(at).toISOString(),
   };
 }

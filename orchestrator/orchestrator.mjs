@@ -12,16 +12,18 @@ import { minFreeGb } from "./lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "./lib/docs.mjs";
 import { GONE_MS, endRest, halt, mirror, noteDescendants, watchCheckout } from "./lib/proc.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
+import { RELEASE_USAGE, release as releaseVersion, releaseArgs } from "./lib/release.mjs";
 import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
 import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
+import { releaseStatus } from "./lib/versions.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
 
 const MINUTE = 60_000;
 const STOP_LIMIT_MS = 8_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
-const USAGE = `usage: orchestrator.mjs <run [--all]|status|decide|review|tidy [--dry-run]|retry <ticket-id> [--keep] [--note <text>]> --repo <path>`;
+const USAGE = `usage: orchestrator.mjs <run [--all]|status|decide|review|tidy [--dry-run]|retry <ticket-id> [--keep] [--note <text>]|${RELEASE_USAGE}> --repo <path>`;
 
 function number(name, fallback) {
   const value = Number(process.env[name]);
@@ -86,6 +88,7 @@ function configFor(repo) {
     parallel: Math.floor(number("ACHENTIC_PARALLEL", 1)),
     portBase: Math.floor(number("ACHENTIC_PORT_BASE", 4510)),
     portBlock: 10,
+    livePollMs: number("ACHENTIC_LIVE_POLL_MS", 5000),
     treeSetup: env.ACHENTIC_TREE_SETUP,
     dailyCap: number("ACHENTIC_DAILY_CAP", 3),
     buildMaxUsd: number("ACHENTIC_BUILD_MAX_USD", 25),
@@ -110,6 +113,9 @@ function status(config, state) {
   console.log(`started today: ${state.startedToday()} of ${config.dailyCap}`);
   console.log(`ready: ${queue(config, state).join(", ") || "none"}`);
   console.log(`at a time: ${config.parallel}`);
+  const released = releaseStatus(config.repo, config.home, config.base);
+  console.log(`version: ${released.version ?? "none yet"}`);
+  console.log(`waiting for the next release: ${released.waiting.map((one) => `${one.name} (${one.id})`).join(", ") || "nothing"}`);
   if (rejectsLog(config.repo)) console.log(`needs you: ${ALLOW_LOG}`);
   for (const line of lastRuns(state.dir)) console.log(line);
   for (const line of tidyReport(config, state)) console.log(line);
@@ -259,6 +265,7 @@ async function main() {
   }
   if (action === "status") return status(config, state);
   if (action === "decide") return decide(config, state);
+  if (action === "release") return console.log((await releaseVersion(config, releaseArgs(rest.toSpliced(flag, 2)))).join("\n"));
   if (action === "tidy") return tidyByHand(config, state, rest.includes("--dry-run"));
   if (action === "review") return review(config, state);
   if (action === "retry" && rest[0] !== "--repo") return retry(config, state, rest[0], rest);

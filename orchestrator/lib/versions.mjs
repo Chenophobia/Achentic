@@ -1,8 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { gh } from "./gh.mjs";
+import { quietGit } from "./proc.mjs";
+import { VERDICT_FILE, logAt, ticketTextAt } from "../../sensors/lib/log.mjs";
+import { changeOf, lineValue, oneSentence, ticketChange, ticketNumber, titleOf } from "../../sensors/lib/tickets.mjs";
 
-const RANK = { fix: 0, minor: 1, major: 2 };
+const OLD_VERDICT = /^docs\/verdicts\/verdict-(.+)\.md$/;
+const RECORDS_FILE = "releases.json";
 
 export function parseSemver(tag) {
   const match = String(tag ?? "").match(/^v?(\d+)\.(\d+)\.(\d+)$/);
@@ -19,53 +22,31 @@ export function compareSemver(a, b) {
 }
 
 export function bumpSemver(v, level) {
-  if (level === "major") return { major: v.major + 1, minor: 0, patch: 0 };
-  if (level === "minor") return { major: v.major, minor: v.minor + 1, patch: 0 };
-  return { major: v.major, minor: v.minor, patch: v.patch + 1 };
+  if (level === "big") return { major: v.major + 1, minor: 0, patch: 0 };
+  if (level === "fix") return { major: v.major, minor: v.minor, patch: v.patch + 1 };
+  return { major: v.major, minor: v.minor + 1, patch: 0 };
 }
 
-export function versionLevelOf(text) {
-  for (const raw of String(text ?? "").split("\n")) {
-    const line = raw.trim();
-    if (line.startsWith("Version:")) {
-      const value = line.slice("Version:".length).trim().toLowerCase();
-      return value === "major" || value === "minor" ? value : "fix";
-    }
-  }
-  return "fix";
-}
+const isCommand = (value) => Array.isArray(value) && value.length > 0;
 
-export function biggestLevel(levels) {
-  let best = "fix";
-  for (const level of levels) if (RANK[level] > RANK[best]) best = level;
-  return best;
-}
-
-export function typeLabel(level) {
-  if (level === "major") return "Big change";
-  if (level === "minor") return "New feature";
-  return "Bug fix";
-}
-
-export function loadLiveConfig(dir, log) {
+export function loadLiveConfig(dir) {
   const file = join(dir, "live.json");
-  if (!existsSync(file)) return undefined;
+  if (!existsSync(file)) return {};
   let parsed;
   try {
-    parsed = JSON.parse(readFileSync(file, "utf8"));
+    parsed = JSON.parse(readFileSync(file, "utf8")) ?? {};
   } catch {
-    log(`versions: ${basename(dir)} has an unreadable live.json`);
-    return undefined;
+    return { problem: `${basename(dir)} has an unreadable live.json` };
   }
-  const { name, commit, url, liveWithinMinutes } = parsed ?? {};
-  if (!name || !Array.isArray(commit) || commit.length === 0 || !url) {
-    log(`versions: ${basename(dir)} live.json is missing name, commit or url`);
-    return undefined;
-  }
-  return { name, commit, url, liveWithinMinutes };
+  const { name, commit, url, deploy, backup } = parsed;
+  const wrong = [["deploy", deploy], ["backup", backup]].filter(([, value]) => value !== undefined && !isCommand(value)).map(([key]) => key);
+  if (wrong.length > 0) return { ...parsed, problem: `${basename(dir)} live.json: ${wrong.join(" and ")} must be a list of words` };
+  if (deploy !== undefined && (!name || !isCommand(commit) || !url)) return { ...parsed, problem: `${basename(dir)} live.json is missing name, commit or url` };
+  return parsed;
 }
 
 export async function runningCommit(live, run) {
+  if (!isCommand(live.commit)) return undefined;
   const outcome = await run(live.commit[0], live.commit.slice(1), { timeoutMs: 10_000 });
   if (outcome.code !== 0 || outcome.timedOut) return undefined;
   const commit = outcome.stdout.trim().toLowerCase();
@@ -81,28 +62,71 @@ export function repoWebUrl(originUrl) {
   return `https://github.com/${slug}`;
 }
 
-export async function listReleases(config, repo) {
-  const out = await gh({ ghBin: config.ghBin, repo }, ["api", "repos/{owner}/{repo}/releases?per_page=100"]);
-  const releases = [];
-  for (const entry of JSON.parse(out)) {
-    const version = parseSemver(entry.tag_name);
-    if (version) releases.push({ tag: entry.tag_name, version, commit: entry.target_commitish });
-  }
-  return releases;
+export function githubOrigin(repo) {
+  const url = quietGit(repo, "config", "--get", "remote.origin.url");
+  return url !== undefined && /github\.com[:/]/.test(url) ? url : undefined;
 }
 
-export function highestSemver(releases) {
-  let best;
-  for (const release of releases) if (best === undefined || compareSemver(release.version, best.version) > 0) best = release;
-  return best;
+export function versionTags(repo) {
+  const out = quietGit(repo, "for-each-ref", "refs/tags", "--format=%(refname:short) %(objectname) %(*objectname)") ?? "";
+  return out
+    .split("\n")
+    .flatMap((line) => {
+      const [tag, object, peeled] = line.split(" ");
+      const semver = parseSemver(tag);
+      return semver ? [{ tag, semver, version: formatSemver(semver), commit: peeled || object }] : [];
+    })
+    .sort((a, b) => compareSemver(b.semver, a.semver));
 }
 
-export async function createRelease(config, repo, tag, commit, title, notes) {
-  const out = await gh({ ghBin: config.ghBin, repo }, ["release", "create", tag, "--target", commit, "--title", title, "--notes", notes]);
-  return out.trim();
+export function readReleases(home) {
+  const file = join(home, RECORDS_FILE);
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { releases: [] };
 }
 
-export async function compareCommits(config, repo, base, head) {
-  const out = await gh({ ghBin: config.ghBin, repo }, ["api", `repos/{owner}/{repo}/compare/${base}...${head}`, "--jq", ".status"]);
-  return out.trim();
+export function writeReleases(home, records) {
+  mkdirSync(home, { recursive: true });
+  const file = join(home, RECORDS_FILE);
+  writeFileSync(`${file}.tmp`, `${JSON.stringify(records, null, 2)}\n`);
+  renameSync(`${file}.tmp`, file);
+}
+
+export function goodVersions(versions, records) {
+  const bad = new Set(records.releases.filter((one) => one.status === "failed" || one.status === "deploying").map((one) => one.version));
+  return versions.filter((one) => !bad.has(one.version));
+}
+
+function ticketsAt(repo, ref) {
+  if (ref === undefined) return new Set();
+  const files = (quietGit(repo, "ls-tree", "-r", "--name-only", ref, "--", "docs/work", "docs/verdicts") ?? "").split("\n");
+  const judged = files.flatMap((file) => (file.match(VERDICT_FILE) ?? file.match(OLD_VERDICT))?.[1] ?? []);
+  return new Set([...logAt(repo, ref).map((entry) => entry.id), ...judged]);
+}
+
+export function ticketsBetween(repo, from, to) {
+  const before = ticketsAt(repo, from);
+  return [...ticketsAt(repo, to)].filter((id) => !before.has(id)).sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
+}
+
+export function changesBetween(repo, from, to) {
+  const log = new Map(logAt(repo, to).map((entry) => [entry.id, entry]));
+  return ticketsBetween(repo, from, to).map((id) => {
+    const entry = log.get(id);
+    if (entry) return { id, name: entry.shortName ?? entry.title, sentence: entry.sentence, change: changeOf(entry.change, entry.version), pr: entry.pr };
+    const text = ticketTextAt(repo, to, id) ?? "";
+    const name = lineValue(text, "Short name") || titleOf(text, id);
+    return { id, name, sentence: oneSentence(text) || name, change: ticketChange(text), pr: undefined };
+  });
+}
+
+export function releaseRef(repo, live, base) {
+  const remote = `origin/${base}`;
+  return live.push !== false && githubOrigin(repo) && quietGit(repo, "rev-parse", "--verify", "-q", remote) ? remote : base;
+}
+
+export function releaseStatus(repo, home, base) {
+  const records = readReleases(home);
+  const last = goodVersions(versionTags(repo), records)[0];
+  const ref = releaseRef(repo, loadLiveConfig(home), base);
+  return { version: records.live ?? last?.version, waiting: changesBetween(repo, last?.commit, ref).map(({ id, name }) => ({ id, name })) };
 }

@@ -61,7 +61,8 @@ function setup() {
   writeFileSync(join(seed, "README.md"), "init\n");
   git(seed, "add", "-A");
   git(seed, "commit", "-q", "-m", "init");
-  git(seed, "push", "-q", "origin", "main");
+  git(seed, "tag", "v1.0.0");
+  git(seed, "push", "-q", "origin", "main", "v1.0.0");
 
   git(root, "clone", "-q", origin, work);
   git(work, "config", "user.name", "test");
@@ -78,9 +79,9 @@ function setup() {
     ...extra,
   });
 
-  const run = (extra = {}) => {
+  const run = (extra = {}, args = ["1.1.0"]) => {
     try {
-      const stdout = execFileSync("sh", [join(work, "setup/bin/update-running-copy.sh")], {
+      const stdout = execFileSync("sh", [join(work, "setup/bin/update-running-copy.sh"), ...args], {
         cwd: work,
         encoding: "utf8",
         env: env(extra),
@@ -95,7 +96,8 @@ function setup() {
     writeFileSync(join(seed, "ahead.txt"), text);
     git(seed, "add", "-A");
     git(seed, "commit", "-q", "-m", "ahead");
-    git(seed, "push", "-q", "origin", "main");
+    git(seed, "tag", "v1.1.0");
+    git(seed, "push", "-q", "origin", "main", "v1.1.0");
   };
 
   const touch = (name) => writeFileSync(join(state, name), "");
@@ -129,30 +131,37 @@ test("refuses with exit 3 when the working tree has changes", () => {
   assert.equal(existsSync(s.runningCopyBefore), false);
 });
 
-test("says so and exits 0 when already up to date with origin's default branch", () => {
+test("says so and exits 0 when already on the version", () => {
   const s = setup();
   s.touch("service-loaded");
-  s.touch("page-answers");
-  const { status, stdout } = s.run();
+  const { status, stdout } = s.run({}, ["1.0.0"]);
   assert.equal(status, 0);
-  assert.match(stdout, /nothing is new on origin\/main/);
+  assert.match(stdout, /already on 1\.0\.0/);
   assert.equal(existsSync(s.runningCopyBefore), false);
   assert.equal(s.kickstartCount(), 0);
 });
 
-test("fast-forwards, restarts the loaded service, waits for the page and succeeds when it answers", () => {
+test("goes to the released version and not to the default branch's tip, restarts and waits for the page", () => {
   const s = setup();
   const before = git(s.work, "rev-parse", "HEAD");
   s.pushAhead("x");
-  const target = git(s.seed, "rev-parse", "HEAD");
+  const released = git(s.seed, "rev-parse", "HEAD");
+  writeFileSync(join(s.seed, "later.txt"), "merged after the release");
+  git(s.seed, "add", "-A");
+  git(s.seed, "commit", "-q", "-m", "later");
+  git(s.seed, "push", "-q", "origin", "main");
   s.touch("service-loaded");
   s.touch("page-answers");
   const { status, stdout } = s.run();
   assert.equal(status, 0);
   assert.match(stdout, /the page answers/);
-  assert.equal(git(s.work, "rev-parse", "HEAD"), target);
+  assert.equal(git(s.work, "rev-parse", "HEAD"), released);
   assert.equal(readFileSync(s.runningCopyBefore, "utf8").trim(), before);
-  assert.equal(s.kickstartCount(), 1);
+  assert.equal(s.kickstartCount(), 2, "mission control and the watcher");
+
+  const back = s.run({}, ["1.0.0", before]);
+  assert.equal(back.status, 0);
+  assert.equal(git(s.work, "rev-parse", "HEAD"), before);
 });
 
 test("does not restart the service when none is loaded, and still succeeds", () => {
@@ -166,6 +175,13 @@ test("does not restart the service when none is loaded, and still succeeds", () 
   assert.equal(s.kickstartCount(), 0);
 });
 
+test("refuses a version it does not have, and a call without one", () => {
+  const s = setup();
+  assert.equal(s.run({}, ["9.9.9"]).status, 2);
+  assert.equal(s.run({}, []).status, 2);
+  assert.equal(existsSync(s.runningCopyBefore), false);
+});
+
 test("rolls back, restarts once more and exits 1 when the page stays silent", () => {
   const s = setup();
   const before = git(s.work, "rev-parse", "HEAD");
@@ -175,6 +191,7 @@ test("rolls back, restarts once more and exits 1 when the page stays silent", ()
   assert.equal(status, 1);
   assert.match(stderr, /the page never answered; went back/);
   assert.equal(git(s.work, "rev-parse", "HEAD"), before);
+  assert.equal(git(s.work, "branch", "--show-current"), "main");
   assert.equal(readFileSync(s.runningCopyBefore, "utf8").trim(), before);
-  assert.equal(s.kickstartCount(), 2);
+  assert.equal(s.kickstartCount(), 4);
 });

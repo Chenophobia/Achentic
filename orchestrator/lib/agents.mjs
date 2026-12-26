@@ -262,7 +262,7 @@ async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, m
   const started = Date.now();
   const env = portEnv(config);
   const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
-    const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir)], { cwd: config.repo, timeoutMs, env: { ...env, ...modelEnv(env), TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn });
+    const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir)], { cwd: config.repo, timeoutMs, env: { ...env, ...modelEnv(env), ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn });
     await endLeft();
     return ran;
   });

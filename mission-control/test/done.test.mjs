@@ -83,7 +83,7 @@ test("the sixth chamber's story section and an overview card's phase bar say Don
   assert.doesNotMatch(storyHtml, /Maintain/);
 
   S.tickets = [{ app: "demo", status: "merged", phase: 5 }];
-  const cardHtml = sandbox.overviewCard({ name: "demo", now: [], days: [], today: { usd: 0, runs: 0 }, week: { usd: 0, runs: 0 }, total: { usd: 12.5, runs: 3 } });
+  const cardHtml = sandbox.overviewCard({ name: "demo", release: { waiting: [] }, now: [], days: [], today: { usd: 0, runs: 0 }, week: { usd: 0, runs: 0 }, total: { usd: 12.5, runs: 3 } });
   assert.match(cardHtml, /title="Done: 1"/);
   assert.doesNotMatch(cardHtml, /Maintain/);
   assert.match(cardHtml, /in total/);

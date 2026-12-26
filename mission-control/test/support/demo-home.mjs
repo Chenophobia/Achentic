@@ -71,11 +71,18 @@ function decisionLog(merged) {
     id,
     title,
     date: ago(days[id] * DAY).slice(0, 10),
-    version: id === "LJA-1" ? "minor" : "fix",
+    change: id === "LJA-1" ? "new" : "fixed",
     pr: id === "LJA-1" ? 12 : undefined,
     sentence: `${title} now works in the app, for the person using it.`,
     decided: id === "LJA-1" ? ["A round runs against the clock.", "Every missed character is named at the end.", "Closing the app keeps the round."] : ["It passed its review."],
   })));
+}
+
+function releasedAt(repo, tag, log) {
+  put(join(repo, "docs/ADR.md"), log);
+  git(repo, "add", "docs/ADR.md");
+  git(repo, "tag", tag, git(repo, "commit-tree", git(repo, "write-tree"), "-m", tag));
+  git(repo, "reset", "-q", "--hard");
 }
 
 function learnJapanese(root, home, claudeHome) {
@@ -135,6 +142,8 @@ function learnJapanese(root, home, claudeHome) {
     ].join("\n"),
   });
   branchWith(repo, "LJA-9", { "2-design/design.md": "One setting, read by the card face; no schema change.\n" });
+  const { "LJA-6": _, "LJA-15": __, ...released } = merged;
+  releasedAt(repo, "v1.2.0", decisionLog(released));
   git(repo, "remote", "add", "origin", "git@github.com:demo/Learn-Japanese-Anki.git");
 
   put(join(dir, "repo"), repo);

@@ -54,19 +54,6 @@ function saveReleases(list) {
   writeFileSync(releasesFile(), JSON.stringify(list));
 }
 
-function compareStatus(base, head) {
-  if (base === head) return "identical";
-  try {
-    execFileSync("git", ["merge-base", "--is-ancestor", base, head], { cwd: repo });
-    return "ahead";
-  } catch {}
-  try {
-    execFileSync("git", ["merge-base", "--is-ancestor", head, base], { cwd: repo });
-    return "behind";
-  } catch {}
-  return "diverged";
-}
-
 function contentsOverrides() {
   const file = join(dir, "contents.json");
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
@@ -85,13 +72,7 @@ if (args[0] === "api") {
   }
   const commentsFile = join(dir, "comments.json");
   const comments = existsSync(commentsFile) ? JSON.parse(readFileSync(commentsFile, "utf8")) : [];
-  if (path.includes("/compare/")) {
-    const [base, head] = path.split("/compare/")[1].split("...");
-    const status = compareStatus(base, head);
-    console.log(jq === ".status" ? status : JSON.stringify({ status }));
-  } else if (path.includes("/releases?")) {
-    console.log(JSON.stringify(loadReleases().map((release) => ({ tag_name: release.tagName, target_commitish: release.targetCommitish }))));
-  } else if (path.includes("/contents/")) {
+  if (path.includes("/contents/")) {
     const [filePath, ref] = path.split("/contents/")[1].split("?ref=");
     const overrides = contentsOverrides();
     const key = `${ref}:${filePath}`;
@@ -185,17 +166,14 @@ if (args[0] === "api") {
     }
     const tag = args[2];
     appendFileSync(join(dir, "release-args"), `${JSON.stringify(args)}\n`);
-    saveReleases([...loadReleases(), { tagName: tag, targetCommitish: option("--target"), title: option("--title"), notes: option("--notes") }]);
+    saveReleases([...loadReleases(), { tagName: tag, targetCommitish: option("--target"), title: option("--title"), notes: option("--notes"), prerelease: args.includes("--prerelease"), latest: args.includes("--latest") }]);
     console.log(`https://github.test/me/app/releases/tag/${tag}`);
-  } else if (args[0] === "release" && args[1] === "list") {
-    const allowed = ["createdAt", "isDraft", "isImmutable", "isLatest", "isPrerelease", "name", "publishedAt", "tagName"];
-    const requested = (option("--json") ?? "").split(",").filter(Boolean);
-    const bad = requested.find((field) => !allowed.includes(field));
-    if (bad) {
-      console.error(`Unknown JSON field: "${bad}"`);
-      process.exit(1);
-    }
-    console.log(JSON.stringify(loadReleases().map((release) => Object.fromEntries(requested.map((field) => [field, field === "tagName" ? release.tagName : undefined])))));
+  } else if (args[0] === "release" && args[1] === "edit") {
+    const latest = args.includes("--latest");
+    saveReleases(loadReleases().map((release) => {
+      if (release.tagName !== args[2]) return latest ? { ...release, latest: false } : release;
+      return { ...release, notes: option("--notes") ?? release.notes, prerelease: args.includes("--prerelease=false") ? false : release.prerelease, latest: latest || release.latest };
+    }));
   } else if (args[0] === "run" && args[1] === "view") {
     const runId = args[2];
     const file = join(dir, "runs", `${runId}.log`);

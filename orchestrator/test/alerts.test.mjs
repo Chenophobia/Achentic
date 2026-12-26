@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { runOnce } from "../lib/alerts.mjs";
 import { composeEntry } from "../lib/closing.mjs";
 import { withEntries } from "../../sensors/lib/log.mjs";
-import { compareSemver, parseSemver, repoWebUrl } from "../lib/versions.mjs";
+import { repoWebUrl, writeReleases } from "../lib/versions.mjs";
 import { notify } from "../lib/notify.mjs";
 import { collect } from "../../sensors/lib/errors.mjs";
 import { intake } from "../../intake/lib/issues.mjs";
@@ -93,7 +93,9 @@ function originRepo(base, name, originName) {
   git(base, "init", "-q", "-b", "main", repo);
   git(repo, "config", "user.name", "test");
   git(repo, "config", "user.email", "test@localhost");
-  git(repo, "remote", "add", "origin", origin);
+  const address = `https://github.com/me/${originName}.git`;
+  git(repo, "config", `url.${origin}.insteadOf`, address);
+  git(repo, "remote", "add", "origin", address);
   mkdirSync(join(repo, "tickets", "ready"), { recursive: true });
   writeFileSync(join(repo, "README.md"), "init\n");
   git(repo, "add", "-A");
@@ -169,20 +171,11 @@ function assertCardShape(post, { color }) {
 const RED = 15026253;
 const GREEN = 3187820;
 const BLUE = 37119;
-
-function setReleases(gh, list) {
-  writeFileSync(join(gh, "releases.json"), JSON.stringify(list));
-}
+const WAITS = "Merged. It waits for the next release.";
 
 function readReleases(gh) {
   const file = join(gh, "releases.json");
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
-}
-
-function releaseArgs(gh) {
-  const file = join(gh, "release-args");
-  if (!existsSync(file)) return [];
-  return readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
 }
 
 function addCommit(repo, id, body) {
@@ -203,17 +196,6 @@ function setContents(gh, entries) {
   const map = {};
   for (const entry of entries) map[`${entry.ref}:${entry.path}`] = entry.body ?? null;
   writeFileSync(join(gh, "contents.json"), JSON.stringify(map));
-}
-
-function apiCalls(gh, pathIncludes) {
-  const file = join(gh, "calls");
-  if (!existsSync(file)) return [];
-  return readFileSync(file, "utf8")
-    .trim()
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line))
-    .filter((entry) => typeof entry.path === "string" && entry.path.startsWith("repos/") && entry.path.includes(pathIncludes));
 }
 
 function mergedPr(number, headId, oid, title, mergedAt = "2026-12-21T09:05:00.000Z", files) {
@@ -237,12 +219,10 @@ function liveWorld(prefix, { live, initialized = true } = {}) {
   const gh = ghDir(base);
   const seenFile = join(base, "seen.json");
   if (initialized) writeFileSync(seenFile, JSON.stringify({ initialized: true }));
-  const running = { sha: git(repo, "rev-parse", "HEAD") };
-  const runCommit = () => ({ code: 0, stdout: `${running.sha}\n`, timedOut: false });
-  return { base, home, repo, origin, dir, gh, seenFile, running, runCommit };
+  return { base, home, repo, origin, dir, gh, seenFile };
 }
 
-function versionCards(title) {
+function cards(title) {
   return hub.posts.filter((post) => embedOf(post).title.startsWith(title));
 }
 
@@ -418,7 +398,7 @@ test("a merged pull request carrying one ticket is posted once, a PR that only n
   assert.equal(embedOf(post8).title, "Merged: Talk tab: typed conversation partner");
   assert.equal(embedOf(post8).timestamp, "2026-12-21T09:05:00.000Z");
   assert.deepEqual(fieldsOf(post8), { Project: "Learn-Japanese-Anki", Ticket: "LJA-19", "Pull request": "#8" });
-  assert.deepEqual(wideFieldsOf(post8), ["Talk tab: typed conversation partner", "[See the change](https://github.com/me/app/pull/8)"]);
+  assert.deepEqual(wideFieldsOf(post8), ["Talk tab: typed conversation partner", WAITS, "[See the change](https://github.com/me/app/pull/8)"]);
 
   assert.equal(byPr(9), undefined, "a PR that only names a ticket in its title, with no verdict file and no agent/<id> branch, carries nothing");
   assert.equal(byPr(10), undefined, "a PR with no ticket id is not posted");
@@ -897,26 +877,31 @@ test("an extra repo is watched for merges and two clones of one remote are asked
   assert.equal(fieldsOf(extraPost)["Pull request"], "#4");
 });
 
-test("a project without live.json versions nothing and keeps its Merged card", async () => {
-  const w = liveWorld("v-nolive-", { live: null });
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const oid = addCommit(w.repo, "AP-1", "# A thing\nIn one sentence: It does a thing.\nVersion: minor\n");
-  setPrs(w.gh, [mergedPr(2, "AP-1", oid, "AP-1: thing")]);
+test("a merged pull request gives one Merged card and no version, with and without live.json", async () => {
+  for (const live of [null, undefined, { name: "App" }]) {
+    hub.posts.length = 0;
+    const w = liveWorld("v-merged-", { live });
+    const c = clock("2026-12-21T09:00:00.000Z");
+    const { config } = baseConfig(w.home, w.seenFile, c);
+    const oid = addCommit(w.repo, "AP-1", "# A thing\nIn one sentence: It does a thing.\nVersion: minor\n");
+    setPrs(w.gh, [mergedPr(2, "AP-1", oid, "AP-1: thing")]);
 
-  await runOnce(config);
+    await runOnce(config);
+    c.t = new Date(c.t.getTime() + 6 * 60_000);
+    await runOnce(config);
 
-  assert.equal(versionCards("New version").length, 0, "no version card");
-  assert.equal(readReleases(w.gh).length, 0, "no release was created");
-  const merged = versionCards("Merged");
-  assert.equal(merged.length, 1, "the Merged card still posts");
-  assert.equal(fieldsOf(merged[0]).Project, "App");
+    assert.equal(readReleases(w.gh).length, 0, "no release was created");
+    assert.equal(git(w.repo, "tag"), "", "no version tag was made");
+    assert.equal(cards("New version").length, 0);
+    assert.equal(cards("Merged").length, 1);
+    assert.deepEqual(wideFieldsOf(cards("Merged")[0]).slice(0, 2), ["It does a thing.", WAITS]);
+  }
 });
 
 test("a Merged card keeps the ticket's short name and sentence once only its decision log entry is left", async () => {
   const w = liveWorld("v-shortname-", { live: null });
   const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
+  const { config } = baseConfig(w.home, w.seenFile, c);
   const ticket = "# Ticket work never fills the machine's disk\n\nShort name: Disk stays free\n\n## Goal\nTest runs clean up\nafter themselves. More.\n";
   const oid = addPlainCommit(w.repo, "merge AP-1");
   setContents(w.gh, [{ ref: oid, path: "docs/ADR.md", body: withEntries(undefined, [composeEntry({ id: "AP-1", ticket, date: "2026-12-21" })]) }]);
@@ -924,485 +909,74 @@ test("a Merged card keeps the ticket's short name and sentence once only its dec
 
   await runOnce(config);
 
-  const [merged] = versionCards("Merged");
+  const [merged] = cards("Merged");
   assert.equal(embedOf(merged).title, "Merged: Disk stays free");
   assert.ok(wideFieldsOf(merged).includes("Test runs clean up after themselves."));
 });
 
-test("an invalid live.json is treated as missing, logged once, and the Merged card still posts", async () => {
-  const w = liveWorld("v-badlive-", { live: { name: "App" } });
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config, logs } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const oid = addCommit(w.repo, "AP-1", "# A thing\nIn one sentence: It does a thing.\n");
-  setPrs(w.gh, [mergedPr(2, "AP-1", oid, "AP-1: thing")]);
+test("the first pass of the new watcher posts no card for a pull request merged before it started, also with live.json", async () => {
+  const w = liveWorld("v-upgrade-", { initialized: false });
+  writeFileSync(w.seenFile, JSON.stringify({ initialized: true, merged: {}, versions: { app: { waiting: [] } } }));
+  const c = clock("2026-12-22T09:00:00.000Z");
+  const { config } = baseConfig(w.home, w.seenFile, c);
+  const oid = addCommit(w.repo, "AP-1", "# Old\n");
+  const old = mergedPr(2, "AP-1", oid, "AP-1: old", "2026-12-21T09:05:00.000Z");
+  setPrs(w.gh, [old]);
 
   await runOnce(config);
+  assert.equal(hub.posts.length, 0, "what was merged before the watcher started is silent");
 
-  assert.equal(readReleases(w.gh).length, 0, "no release while live.json is invalid");
-  assert.equal(versionCards("Merged").length, 1, "the Merged card posts because the app is not treated as live");
-  assert.equal(logs.filter((line) => line.includes("live.json is missing")).length, 1, "logged exactly once in the pass");
-});
-
-test("a live project with no release yet gets v1.0.0 on the running commit, with no card", async () => {
-  const w = liveWorld("v-bootstrap-");
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-
-  await runOnce(config);
-
-  const releases = readReleases(w.gh);
-  assert.equal(releases.length, 1);
-  assert.equal(releases[0].tagName, "v1.0.0");
-  assert.equal(releases[0].targetCommitish, w.running.sha);
-  assert.equal(hub.posts.length, 0, "no card for the bootstrap version");
-  const args = releaseArgs(w.gh);
-  assert.equal(args.length, 1);
-  assert.deepEqual(args[0], ["release", "create", "v1.0.0", "--target", w.running.sha, "--title", "App 1.0.0", "--notes", "Initial version."]);
-});
-
-test("the stand-in refuses a release list field the real gh 2.95 refuses, and the watcher never asks for it", async () => {
-  const w = liveWorld("v-strict-");
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: c0 }]);
-  const oid = addCommit(w.repo, "AP-1", "# A thing\nIn one sentence: It does a thing.\nVersion: fix\n");
-  setPrs(w.gh, [mergedPr(2, "AP-1", oid, "AP-1: thing")]);
-
-  await runOnce(config);
-  assert.deepEqual(readReleases(w.gh).map((r) => r.tagName).sort(), ["v1.0.0", "v1.0.1"], "the watcher still finds and makes versions with the stricter stand-in");
-
-  const direct = spawnSync(process.execPath, [FAKE_GH, "release", "list", "--json", "tagName,targetCommitish", "-L", "100"], { cwd: w.repo, env: { ...process.env, FAKE_GH: w.gh }, encoding: "utf8" });
-  assert.equal(direct.status, 1, "the stand-in itself would refuse the old call if the watcher ever made it again");
-  assert.match(direct.stderr, /targetCommitish/);
-});
-
-test("versions are compared as numbers, so 1.10.0 is newer than 1.9.0", async () => {
-  assert.ok(compareSemver(parseSemver("1.10.0"), parseSemver("1.9.0")) > 0);
-  const w = liveWorld("v-numeric-");
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  setReleases(w.gh, [{ tagName: "v1.9.0", targetCommitish: c0 }, { tagName: "v1.10.0", targetCommitish: c0 }]);
-  const oid = addCommit(w.repo, "AP-1", "# A thing\nIn one sentence: It does a thing.\nVersion: fix\n");
-  setPrs(w.gh, [mergedPr(2, "AP-1", oid, "AP-1: thing")]);
-
-  await runOnce(config);
-
-  const created = readReleases(w.gh).filter((r) => r.tagName !== "v1.9.0" && r.tagName !== "v1.10.0");
-  assert.deepEqual(created.map((r) => r.tagName), ["v1.10.1"], "bumped from 1.10.0, not 1.9.0");
-
-  const compares = apiCalls(w.gh, "/compare/");
-  assert.ok(compares.length > 0, "at least one comparison was made");
-  for (const call of compares) {
-    const jqAt = call.args.indexOf("--jq");
-    assert.ok(jqAt !== -1 && call.args[jqAt + 1] === ".status", "every compare asks GitHub for the status only, not the whole comparison");
-  }
-});
-
-async function bumpWith(prefix, levels) {
-  const w = liveWorld(prefix);
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  setReleases(w.gh, [{ tagName: "v1.2.3", targetCommitish: c0 }]);
-  const ids = levels.map((_, i) => `AP-${i + 1}`);
-  let oid = c0;
-  ids.forEach((id, i) => {
-    const line = levels[i] ? `Version: ${levels[i]}\n` : "";
-    oid = addCommit(w.repo, id, `# ${id}\nIn one sentence: Does ${id}.\n${line}`);
-  });
-  const single = ids.length === 1;
-  setPrs(w.gh, [mergedPr(2, single ? ids[0] : "multi", oid, single ? `${ids[0]}: thing` : `Tickets ${ids.join(", ")}`, undefined, single ? undefined : verdictFiles(ids))]);
-  await runOnce(config);
-  return readReleases(w.gh).filter((r) => r.tagName !== "v1.2.3").map((r) => r.tagName);
-}
-
-test("a merged PR bumps the version by its biggest ticket, defaulting to fix", async () => {
-  assert.deepEqual(await bumpWith("v-fix-", [undefined]), ["v1.2.4"], "no Version line counts as fix");
-  assert.deepEqual(await bumpWith("v-unrec-", ["banana"]), ["v1.2.4"], "an unrecognised word counts as fix");
-  assert.deepEqual(await bumpWith("v-minor-", ["minor"]), ["v1.3.0"]);
-  assert.deepEqual(await bumpWith("v-major-", ["major"]), ["v2.0.0"]);
-  assert.deepEqual(await bumpWith("v-biggest-", ["fix", "minor", "major"]), ["v2.0.0"], "several tickets take the biggest");
-});
-
-test("the ticket text comes from GitHub at the merge commit, even when the checkout's tree does not have it", async () => {
-  const w = liveWorld("v-ghtext-");
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: c0 }]);
-  const oid = addPlainCommit(w.repo, "merge AP-1");
-  setContents(w.gh, [{ ref: oid, path: "tickets/ready/AP-1.md", body: "# A thing\nIn one sentence: It does a thing.\nVersion: minor\n" }]);
-  setPrs(w.gh, [mergedPr(2, "AP-1", oid, "AP-1: thing")]);
-
-  await runOnce(config);
-
-  assert.deepEqual(readReleases(w.gh).map((r) => r.tagName), ["v1.0.0", "v1.1.0"], "a minor version was made from GitHub's copy of the ticket, not a guess");
-});
-
-test("a merged ticket's version comes from its decision log entry once its files are gone, and the bring-over pull request makes none", async () => {
-  const w = liveWorld("v-log-");
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: w.running.sha }]);
-  const oid1 = addPlainCommit(w.repo, "merge AP-1");
-  const oid2 = addPlainCommit(w.repo, "bring over AP-0");
-  const oid3 = addPlainCommit(w.repo, "publish AP-2");
-  const entry = (id, version) => `## ${id}: A thing\n\nMerged: 2026-12-21 · Version: ${version}\n\nIt does a thing.\n`;
-  const log = `# Decision log\n\n${entry("AP-2", "major")}\n${entry("AP-1", "minor")}\n${entry("AP-0", "major")}`;
-  setContents(w.gh, [oid1, oid2, oid3].map((ref) => ({ ref, path: "docs/ADR.md", body: log })));
-  const listed = "<!-- achentic:tickets -->\n- AP-2: A thing — PASS\n<!-- /achentic:tickets -->";
-  setPrs(w.gh, [
-    mergedPr(2, "AP-1", oid1, "AP-1: thing", "2026-12-21T09:01:00.000Z"),
-    { ...mergedPr(3, "decision-log", oid2, "Decision log", "2026-12-21T09:02:00.000Z", verdictFiles(["AP-0"])) },
-    { ...mergedPr(4, "x", oid3, "publish", "2026-12-21T09:03:00.000Z"), headRefName: "tickets", body: listed },
-  ]);
-
-  await runOnce(config);
-
-  assert.deepEqual(readReleases(w.gh).map((release) => release.tagName), ["v1.0.0", "v1.1.0", "v2.0.0"]);
-});
-
-test("when GitHub cannot give the ticket text, no version is made that pass and a later pull request gets no number ahead of it", async () => {
-  const w = liveWorld("v-ghtextfail-");
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config, logs } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: c0 }]);
-  const oid1 = addPlainCommit(w.repo, "merge AP-1");
-  const oid2 = addPlainCommit(w.repo, "merge AP-2");
-  setContents(w.gh, [{ ref: oid2, path: "tickets/ready/AP-2.md", body: "# Second\nIn one sentence: Second thing.\nVersion: fix\n" }]);
-  setPrs(w.gh, [
-    mergedPr(2, "AP-1", oid1, "AP-1: thing", "2026-12-21T09:01:00.000Z"),
-    mergedPr(3, "AP-2", oid2, "AP-2: thing", "2026-12-21T09:02:00.000Z"),
-  ]);
-
-  await runOnce(config);
-  assert.deepEqual(readReleases(w.gh).map((r) => r.tagName), ["v1.0.0"], "neither pull request got a version, even though the second one's text was available");
-  assert.ok(logs.some((line) => line.includes("ticket text")), "the failed read is logged");
-
-  setContents(w.gh, [
-    { ref: oid1, path: "tickets/ready/AP-1.md", body: "# First\nIn one sentence: First thing.\nVersion: minor\n" },
-    { ref: oid2, path: "tickets/ready/AP-2.md", body: "# Second\nIn one sentence: Second thing.\nVersion: fix\n" },
-  ]);
+  const next = addCommit(w.repo, "AP-2", "# New\n");
+  setPrs(w.gh, [old, mergedPr(3, "AP-2", next, "AP-2: new", "2026-12-22T09:03:00.000Z")]);
   c.t = new Date(c.t.getTime() + 6 * 60_000);
   await runOnce(config);
-  assert.deepEqual(readReleases(w.gh).map((r) => r.tagName).sort(), ["v1.0.0", "v1.1.0", "v1.1.1"], "both are made in order once GitHub can give both");
+  assert.deepEqual(hub.posts.map((post) => fieldsOf(post).Ticket), ["AP-2"]);
 });
 
-test("a merged PR without any ticket id makes no version", async () => {
-  const w = liveWorld("v-noticket-");
+test("a project whose base is not on GitHub gets its Merged cards from the decision log in the clone", async () => {
+  const w = liveWorld("v-local-", { live: { push: false } });
   const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: c0 }]);
-  const oid = addCommit(w.repo, "note", "# note\n");
-  setPrs(w.gh, [mergedPr(2, "dependabot/npm/foo", oid, "Bump foo from 1 to 2")]);
+  const { config } = baseConfig(w.home, w.seenFile, c);
+  const entry = (id) => composeEntry({ id, ticket: `# Thing ${id}\nIn one sentence: It does ${id}.\n`, date: "2026-12-21" });
+  const log = (...ids) => {
+    mkdirSync(join(w.repo, "docs"), { recursive: true });
+    writeFileSync(join(w.repo, "docs/ADR.md"), withEntries(undefined, ids.map(entry)));
+    git(w.repo, "add", "-A");
+    git(w.repo, "commit", "-q", "-m", ids.join(" "));
+  };
+  log("AP-1");
+  await runOnce(config);
+  assert.equal(hub.posts.length, 0, "what the log already held is silent");
 
+  log("AP-1", "AP-2");
+  await runOnce(config);
   await runOnce(config);
 
-  assert.deepEqual(readReleases(w.gh).map((r) => r.tagName), ["v1.0.0"], "no new release");
-  assert.equal(hub.posts.length, 0);
+  assert.equal(hub.posts.length, 1);
+  assert.deepEqual(fieldsOf(hub.posts[0]), { Project: "App", Ticket: "AP-2" });
+  assert.deepEqual(wideFieldsOf(hub.posts[0]), ["It does AP-2.", WAITS]);
+  assert.equal(prListCalls(w.gh).length, 0, "gh is not asked about a project that is not on GitHub");
 });
 
-test("the same PR never gets two versions, across a double run and a lost memory file", async () => {
-  const w = liveWorld("v-dedup-");
+test("a live release gives one New version card, a failed one the Not up yet card, and neither twice", async () => {
+  const w = liveWorld("v-cards-", { live: null });
   const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: c0 }]);
-  const c1 = addCommit(w.repo, "AP-1", "# A thing\nIn one sentence: It does a thing.\nVersion: fix\n");
-  setPrs(w.gh, [mergedPr(2, "AP-1", c1, "AP-1: thing")]);
-
+  const { config } = baseConfig(w.home, w.seenFile, c);
+  const record = { version: "1.1.0", before: "1.0.0", changes: ["AP-1", "AP-2"], name: "App", url: "https://app.test", notesUrl: "https://github.test/me/app/releases/tag/v1.1.0", at: "a" };
+  writeReleases(w.dir, { releases: [{ ...record, status: "deploying" }] });
   await runOnce(config);
-  assert.deepEqual(readReleases(w.gh).map((r) => r.tagName).sort(), ["v1.0.0", "v1.0.1"], "one version created");
+  assert.equal(hub.posts.length, 0, "nothing while it is being put live");
 
-  c.t = new Date(c.t.getTime() + 6 * 60_000);
+  writeReleases(w.dir, { releases: [{ ...record, status: "live" }, { ...record, version: "1.2.0", before: "1.1.0", status: "failed", at: "b" }, { ...record, version: "1.3.0", status: "released", at: "c" }] });
   await runOnce(config);
-  assert.equal(readReleases(w.gh).length, 2, "running again right after makes no second version");
-
-  writeFileSync(w.seenFile, JSON.stringify({ initialized: true }));
-  c.t = new Date(c.t.getTime() + 6 * 60_000);
-  await runOnce(config);
-  assert.equal(readReleases(w.gh).length, 2, "a lost memory file still makes no second version (dedup is from GitHub)");
-});
-
-test("when gh release create fails, nothing is created and a later PR gets no number ahead of it", async () => {
-  const w = liveWorld("v-createfail-");
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config, logs } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: c0 }]);
-  const c1 = addCommit(w.repo, "AP-1", "# First\nIn one sentence: First thing.\nVersion: fix\n");
-  const c2 = addCommit(w.repo, "AP-2", "# Second\nIn one sentence: Second thing.\nVersion: fix\n");
-  setPrs(w.gh, [
-    mergedPr(2, "AP-1", c1, "AP-1: thing", "2026-12-21T09:01:00.000Z"),
-    mergedPr(3, "AP-2", c2, "AP-2: thing", "2026-12-21T09:02:00.000Z"),
-  ]);
-  writeFileSync(join(w.gh, "release-fail"), "");
-
-  await runOnce(config);
-  assert.deepEqual(readReleases(w.gh).map((r) => r.tagName), ["v1.0.0"], "neither PR got a version");
-  assert.ok(logs.some((line) => line.includes("release v1.0.1 failed")));
-
-  rmSync(join(w.gh, "release-fail"));
-  c.t = new Date(c.t.getTime() + 6 * 60_000);
-  await runOnce(config);
-  assert.deepEqual(readReleases(w.gh).map((r) => r.tagName).sort(), ["v1.0.0", "v1.0.1", "v1.0.2"], "both are made in order on the next pass");
-});
-
-test("a version becomes up and posts one blue card with the right fields and link", async () => {
-  const w = liveWorld("v-up-", { initialized: false });
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: c0 }]);
-  w.running.sha = c0;
   await runOnce(config);
 
-  const c1 = addCommit(w.repo, "AP-1", "# Talk tab\nIn one sentence: You can chat with a typed partner.\nVersion: minor\n");
-  setPrs(w.gh, [mergedPr(2, "AP-1", c1, "AP-1: thing")]);
-  c.t = new Date(c.t.getTime() + 6 * 60_000);
-  await runOnce(config);
-  assert.equal(versionCards("New version").length, 0, "not up while the old commit still runs");
-
-  w.running.sha = c1;
-  c.t = new Date(c.t.getTime() + 60_000);
-  await runOnce(config);
-
-  const cards = versionCards("New version");
-  assert.equal(cards.length, 1);
-  const post = cards[0];
-  assertCardShape(post, { color: BLUE });
-  assert.equal(embedOf(post).title, "New version: App 1.1.0");
-  assert.equal(embedOf(post).timestamp, new Date(c.t.getTime()).toISOString());
-  assert.deepEqual(fieldsOf(post), { Type: "New feature", Before: "1.0.0", Ticket: "AP-1" });
-  assert.deepEqual(wideFieldsOf(post), [
-    "You can chat with a typed partner.",
-    "[Open the app](https://app.test) · [All that changed](https://github.test/me/app/releases/tag/v1.1.0)",
-  ]);
-});
-
-test("several versions going up together give one card for the newest", async () => {
-  const w = liveWorld("v-batch-", { initialized: false });
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: c0 }]);
-  w.running.sha = c0;
-  await runOnce(config);
-
-  const levelFor = (n) => (n === 12 ? "major" : n % 3 === 0 ? "minor" : "fix");
-  let oid = c0;
-  const prs = [];
-  for (let group = 0; group < 3; group += 1) {
-    const ids = [];
-    for (let k = 1; k <= 4; k += 1) {
-      const n = group * 4 + k;
-      const id = `BIG-${n}`;
-      ids.push(id);
-      oid = addCommit(w.repo, id, `# ${id}\nIn one sentence: Ticket ${id} shipped.\nVersion: ${levelFor(n)}\n`);
-    }
-    prs.push(mergedPr(2 + group, "multi", oid, `Tickets ${ids.join(", ")}`, `2026-12-21T09:0${group + 1}:00.000Z`, verdictFiles(ids)));
-  }
-  setPrs(w.gh, prs);
-  c.t = new Date(c.t.getTime() + 6 * 60_000);
-  await runOnce(config);
-  assert.equal(versionCards("New version").length, 0, "nothing up yet");
-
-  w.running.sha = oid;
-  c.t = new Date(c.t.getTime() + 60_000);
-  await runOnce(config);
-
-  const cards = versionCards("New version");
-  assert.equal(cards.length, 1, "one card for all three versions");
-  const post = cards[0];
-  assert.equal(embedOf(post).title, "New version: App 2.0.0", "newest version in the title");
-  assert.equal(fieldsOf(post).Before, "1.0.0", "the version that ran before any of them");
-  assert.equal(fieldsOf(post).Type, "Big change", "the biggest type among them");
-  const sentences = wideFieldsOf(post)[0].split("\n");
-  assert.equal(sentences.length, 11, "ten ticket lines then a summary line");
-  assert.equal(sentences[10], "and 2 more");
-  const embed = embedOf(post);
-  assert.ok(embed.title.length <= 256);
-  for (const field of embed.fields) assert.ok(field.value.length <= 300, `${field.name || "field"} is ${field.value.length} chars`);
-  assert.ok(embed.fields.length <= 25);
-  assert.ok(JSON.stringify(embed).length < 6000);
-});
-
-test("a New version card lists whole sentences only, as many as fit in 1000 characters, then and N more", async () => {
-  const w = liveWorld("v-long-", { initialized: false });
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: c0 }]);
-  w.running.sha = c0;
-  await runOnce(config);
-
-  const ids = Array.from({ length: 12 }, (_, i) => `BIG-${i + 1}`);
-  const sentence = `${"A".repeat(199)}.`;
-  let oid = c0;
-  for (const id of ids) oid = addCommit(w.repo, id, `# ${id}\nIn one sentence: ${sentence}\nVersion: fix\n`);
-  setPrs(w.gh, [{
-    number: 50,
-    state: "MERGED",
-    headRefName: "big-batch",
-    baseRefName: "main",
-    title: `${ids[0]} to ${ids.at(-1)}: 12 tickets`,
-    url: "https://github.com/me/app/pull/50",
-    mergeCommit: { oid },
-    mergedAt: "2026-12-21T09:05:00.000Z",
-    files: verdictFiles(ids),
-  }]);
-  c.t = new Date(c.t.getTime() + 6 * 60_000);
-  await runOnce(config);
-  w.running.sha = oid;
-  c.t = new Date(c.t.getTime() + 60_000);
-  await runOnce(config);
-
-  const cards = versionCards("New version");
-  assert.equal(cards.length, 1);
-  const value = wideFieldsOf(cards[0])[0];
-  const lines = value.split("\n");
-  assert.equal(lines.length, 5, "four whole 200-character sentences fit in the 1000-character budget, then a summary line");
-  for (const line of lines.slice(0, 4)) assert.equal(line, sentence, "never cut mid-sentence");
-  assert.equal(lines[4], "and 8 more");
-  assert.ok(value.length <= 1000);
-});
-
-test("in a live project a merge posts the version card path only, never a Merged card", async () => {
-  const w = liveWorld("v-replace-", { initialized: false });
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: c0 }]);
-  await runOnce(config);
-
-  const c1 = addCommit(w.repo, "AP-1", "# A thing\nIn one sentence: It does a thing.\nVersion: fix\n");
-  setPrs(w.gh, [mergedPr(2, "AP-1", c1, "AP-1: thing")]);
-  c.t = new Date(c.t.getTime() + 6 * 60_000);
-  await runOnce(config);
-  w.running.sha = c1;
-  c.t = new Date(c.t.getTime() + 60_000);
-  await runOnce(config);
-
-  assert.equal(versionCards("Merged").length, 0, "no Merged card in a live project");
-  assert.equal(versionCards("New version").length, 1, "at most one card per merge, the version card");
-});
-
-test("a version is announced once, and nothing re-posts after a restart", async () => {
-  const w = liveWorld("v-once-", { initialized: false });
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: c0 }]);
-  await runOnce(config);
-  const c1 = addCommit(w.repo, "AP-1", "# A thing\nIn one sentence: It does a thing.\nVersion: minor\n");
-  setPrs(w.gh, [mergedPr(2, "AP-1", c1, "AP-1: thing")]);
-  c.t = new Date(c.t.getTime() + 6 * 60_000);
-  await runOnce(config);
-  w.running.sha = c1;
-  c.t = new Date(c.t.getTime() + 60_000);
-  await runOnce(config);
-  assert.equal(versionCards("New version").length, 1, "announced once");
-
-  const { config: restarted } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  c.t = new Date(c.t.getTime() + 6 * 60_000);
-  await runOnce(restarted);
-  assert.equal(versionCards("New version").length, 1, "a restart re-posts nothing");
-});
-
-test("with a lost memory file the running version is taken as announced, and a newer one still catches up", async () => {
-  const w = liveWorld("v-lost-", { initialized: false });
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  const c1 = addCommit(w.repo, "AP-1", "# A thing\nIn one sentence: It does a thing.\nVersion: minor\n");
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: c0 }, { tagName: "v1.1.0", targetCommitish: c1 }]);
-  w.running.sha = c0;
-
-  await runOnce(config);
-  assert.equal(hub.posts.length, 0, "the running version is silently taken as announced, no card");
-
-  w.running.sha = c1;
-  c.t = new Date(c.t.getTime() + 60_000);
-  await runOnce(config);
-  const cards = versionCards("New version");
-  assert.equal(cards.length, 1, "the newer version catches up and posts once");
-  assert.equal(embedOf(cards[0]).title, "New version: App 1.1.0");
-  assert.equal(fieldsOf(cards[0]).Before, "1.0.0");
-});
-
-test("an app that goes back to an older running commit posts nothing", async () => {
-  const w = liveWorld("v-regress-", { initialized: false });
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  const c1 = addCommit(w.repo, "AP-1", "# A thing\nIn one sentence: It does a thing.\nVersion: minor\n");
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: c0 }, { tagName: "v1.1.0", targetCommitish: c1 }]);
-  w.running.sha = c1;
-  await runOnce(config);
-  assert.equal(hub.posts.length, 0, "baseline seeds v1.1.0 as announced");
-
-  w.running.sha = c0;
-  c.t = new Date(c.t.getTime() + 60_000);
-  await runOnce(config);
-  assert.equal(hub.posts.length, 0, "going back to an older commit posts nothing");
-});
-
-test("with liveWithinMinutes set, a late version posts one red card then the normal card once it is up", async () => {
-  const w = liveWorld("v-late-", { live: { name: "App", commit: ["printcommit"], url: "https://app.test", liveWithinMinutes: 45 }, initialized: false });
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: c0 }]);
-  await runOnce(config);
-
-  const c1 = addCommit(w.repo, "AP-1", "# A thing\nIn one sentence: It does a thing.\nVersion: minor\n");
-  setPrs(w.gh, [mergedPr(2, "AP-1", c1, "AP-1: thing", "2026-12-21T09:00:00.000Z")]);
-  c.t = new Date(c.t.getTime() + 6 * 60_000);
-  await runOnce(config);
-  assert.equal(hub.posts.length, 0, "inside the window nothing is said");
-
-  c.t = new Date("2026-12-21T09:50:00.000Z");
-  await runOnce(config);
-  const late = versionCards("Not up yet");
-  assert.equal(late.length, 1, "one red late card");
-  const post = late[0];
-  assertCardShape(post, { color: RED });
-  assert.equal(embedOf(post).title, "Not up yet: App 1.1.0");
-  assert.deepEqual(fieldsOf(post), { Project: "App", Merged: stamp("2026-12-21T09:00:00.000Z"), "Still running": "1.0.0" });
-  assert.deepEqual(wideFieldsOf(post), [
-    "It was merged, but the app has not picked it up.",
-    "[See the change](https://github.test/me/app/releases/tag/v1.1.0)",
-  ]);
-
-  c.t = new Date("2026-12-21T09:51:00.000Z");
-  await runOnce(config);
-  assert.equal(versionCards("Not up yet").length, 1, "the late card is not repeated");
-
-  w.running.sha = c1;
-  c.t = new Date("2026-12-21T09:52:00.000Z");
-  await runOnce(config);
-  assert.equal(versionCards("New version").length, 1, "the normal card follows once it is up");
-});
-
-test("with liveWithinMinutes unset, no late card is ever posted", async () => {
-  const w = liveWorld("v-nolate-");
-  const c = clock("2026-12-21T09:00:00.000Z");
-  const { config } = baseConfig(w.home, w.seenFile, c, { runCommit: w.runCommit });
-  const c0 = w.running.sha;
-  setReleases(w.gh, [{ tagName: "v1.0.0", targetCommitish: c0 }]);
-  await runOnce(config);
-  const c1 = addCommit(w.repo, "AP-1", "# A thing\nIn one sentence: It does a thing.\nVersion: minor\n");
-  setPrs(w.gh, [mergedPr(2, "AP-1", c1, "AP-1: thing", "2026-12-21T09:00:00.000Z")]);
-  c.t = new Date(c.t.getTime() + 6 * 60_000);
-  await runOnce(config);
-
-  c.t = new Date("2026-12-21T15:00:00.000Z");
-  await runOnce(config);
-  assert.equal(versionCards("Not up yet").length, 0, "however long it waits, no late card");
+  assert.deepEqual(hub.posts.map((post) => embedOf(post).title), ["New version: App 1.1.0", "Not up yet: App 1.2.0"]);
+  assertCardShape(hub.posts[0], { color: BLUE });
+  assert.deepEqual(fieldsOf(hub.posts[0]), { Before: "1.0.0", Changes: "2" });
+  assert.deepEqual(wideFieldsOf(hub.posts[0]), ["[Open the app](https://app.test) · [Release notes](https://github.test/me/app/releases/tag/v1.1.0)"]);
+  assertCardShape(hub.posts[1], { color: RED });
+  assert.deepEqual(fieldsOf(hub.posts[1]), { Project: "App", Before: "1.1.0", Changes: "2" });
 });
 
 test("repoWebUrl turns an https or a git@ remote into a web url", () => {
