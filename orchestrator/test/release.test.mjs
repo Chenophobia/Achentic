@@ -789,3 +789,92 @@ test("with a development copy, a taken-back change is refused and not reported a
   assert.match(await w.ok("--with-taken-back"), /## New, live again\n\n- You get AP-2\./);
   assert.equal(w.tagged("v1.2.0"), w.head());
 });
+
+async function driftedAndFailed() {
+  const w = await goneBack();
+  const init = git(w.repo, "rev-list", "--max-parents=0", "HEAD");
+  w.squash("AP-3", "Change: fixed");
+  writeFileSync(w.running, `${init}\n`);
+  writeFileSync(join(w.base, "stuck-1.2.0"), "");
+  const done = await w.release("--only", "AP-3");
+  assert.equal(done.code, 1);
+  assert.match(done.stderr, new RegExp(`App ${init.slice(0, 7)} is live again`));
+  return w;
+}
+
+async function refusedFor(w, ids) {
+  const listed = ids.map((id) => `${id} name \\(${id}\\)`).join(", ");
+  assert.match(await statusOf(w), new RegExp(`taken back: ${listed}\n`));
+  assert.match(await w.ok("--dry-run"), new RegExp(`taken back: ${listed}\\. A full release needs --with-taken-back`));
+  const done = await w.release();
+  assert.equal(done.code, 1, done.stdout);
+  assert.match(done.stderr, new RegExp(`bring back what was taken back: ${listed}\\.`));
+}
+
+test("after a failed deploy put back a commit with no version, a taken-back change is still refused and listed", async () => {
+  const w = await driftedAndFailed();
+
+  await refusedFor(w, ["AP-1", "AP-2"]);
+});
+
+test("after a failed deploy put back a commit with no version, --back never puts the taken-back version live", async () => {
+  const w = await driftedAndFailed();
+  writeFileSync(join(w.base, "stuck-1.0.0"), "");
+  assert.equal((await w.release("--back")).code, 1);
+  rmSync(join(w.base, "stuck-1.0.0"));
+
+  assert.match(await w.ok("--back"), /App 1\.0\.0 is live again/);
+
+  assert.equal(w.now(), w.tagged("v1.0.0"));
+});
+
+test("when a failed version is what still runs, a later failed release does not bring a taken-back change back unnoticed", async () => {
+  const w = await goneBack();
+  w.squash("AP-3", "Change: fixed");
+  put(w.base, "deploy.sh", `if [ -f "${w.base}/broken" ]; then [ "$1" = 1.2.0 ] && echo "$2" > "${w.running}"; echo "error: the machine is gone" >&2; exit 1; fi\n[ -f "${w.base}/stuck-$1" ] || echo "$2" > "${w.running}"\n`);
+  await bothFail(w, "--only", "AP-3");
+  rmSync(join(w.base, "broken"));
+  w.squash("AP-4", "Change: fixed");
+  writeFileSync(join(w.base, "stuck-1.3.0"), "");
+  assert.equal((await w.release("--only", "AP-4")).code, 1);
+
+  await refusedFor(w, ["AP-2"]);
+
+  const out = await w.ok("--with-taken-back");
+  assert.match(out, /## Fixed\n\n- You get AP-3\..*\n- You get AP-4\./);
+  assert.match(out, /## New, live again\n\n- You get AP-2\./);
+});
+
+test("the reason keeps the error and drops the progress lines of Docker and git, whatever the services are called", async () => {
+  const progress = [" Container shop-error-page-1  Starting", " Container shop-error-page-1  Started", " ✔ Container shop-web-1  Stopped  0.3s", " Network shop_default  Created", " web Pulling ", "[+] Running 2/2", "a1b2c3: Download complete", "Status: Downloaded newer image for shop:1", "HEAD is now at 1a2b3c4 failing test"];
+  for (const error of ["unauthorized: authentication required", "Error response from daemon: manifest unknown"]) {
+    const w = world();
+    const lines = [...progress.slice(0, 3), error, ...progress.slice(3)].map((line) => `echo '${line}' >&2`).join("\n");
+    put(w.base, "deploy.sh", `${lines}\nexit 1\n`);
+    w.squash("AP-1", "Change: new");
+
+    await w.release();
+
+    assert.equal(w.records().releases[0].reason, `the command that puts it live exited 1: ${error}`);
+  }
+});
+
+test("an app that accepts and never answers holds the Overview only briefly and stays not known", async () => {
+  const w = breakable();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  const first = w.head();
+  w.squash("AP-2", "Change: new");
+  await bothFail(w);
+  const slow = createServer((_, res) => setTimeout(() => res.end("ok"), 6000));
+  await new Promise((resolve) => slow.listen(0, "127.0.0.1", resolve));
+  const file = join(w.dir, "live.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(read(file)), url: `http://127.0.0.1:${slow.address().port}/` }));
+  writeFileSync(w.running, `${first}\n`);
+
+  const shown = await shownCard(w);
+  slow.closeAllConnections();
+  slow.close();
+
+  assert.equal(shown.version, undefined);
+});
