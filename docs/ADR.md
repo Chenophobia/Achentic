@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-62: The ticket board is always one click away
 
-Merged: 2026-12-30 · Short name: Board always reachable · Change: fixed
+Merged: 2026-12-30 · Short name: Board always reachable · Change: fixed · Pull request: #92
 
 You get back to the ticket board with one click from anywhere, also by clicking the logo, and a ticket opened from a link can be closed again.
 
