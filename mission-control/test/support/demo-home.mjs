@@ -85,6 +85,13 @@ function releasedAt(repo, tag, log) {
   git(repo, "reset", "-q", "--hard");
 }
 
+const AUDIO_WAITS = `
+Depends on: LJA-7, LJA-10
+Needs from LJA-7: the cards of an imported deck, because the sound files come with them.
+Needs from LJA-10: the colours of the dark screen, for the play button.
+Not waiting for LJA-9: the furigana setting and the play button are two separate parts of a card.
+`;
+
 function learnJapanese(root, home, claudeHome) {
   const repo = join(root, "work/learn-japanese");
   const dir = join(home, "learn-japanese");
@@ -101,7 +108,7 @@ function learnJapanese(root, home, claudeHome) {
   put(join(repo, "docs/ADR.md"), decisionLog(merged));
   put(join(repo, "scripts/docs-standard.json"), JSON.stringify({ pages: [], ignore: ["docs/ADR.md"] }));
   for (const [id, title] of Object.entries(ready)) put(join(repo, "tickets/ready", `${id}.md`), ticketText(title));
-  put(join(repo, "tickets/ready/LJA-11.md"), ticketText("Audio for vocabulary cards", "\nDepends on: LJA-7\n"));
+  put(join(repo, "tickets/ready/LJA-11.md"), ticketText("Audio for vocabulary cards", AUDIO_WAITS));
   put(join(repo, "tickets/rejected/LJA-12.md"), ticketText("Leaderboard"));
   put(join(repo, "tickets/LJA-13.md"), ticketText("First prototype"));
   initRepo(repo);
@@ -161,7 +168,7 @@ function learnJapanese(root, home, claudeHome) {
     },
     days: {},
   }));
-  put(join(dir, "inbox", `${Date.now() - 20 * MIN}-export-progress-as-csv.md`), ticketText("Export progress as CSV", "\nDepends on: LJA-11\n"));
+  put(join(dir, "inbox", `${Date.now() - 20 * MIN}-export-progress-as-csv.md`), ticketText("Export progress as CSV", "\nDepends on: LJA-11\nNeeds from LJA-11: the number of times a card's sound was played, for the last column.\n"));
 
   const runs = [];
   const run = (msAgo, ticket, role, attempt, costUsd, extra = {}) => runs.push({ at: ago(msAgo), ticket, role, attempt, model: role === "verifier" ? "opus" : "sonnet", ok: true, costUsd, wallMs: 14 * MIN, ...extra });
