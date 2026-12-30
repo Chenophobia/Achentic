@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-62: The ticket board is always one click away
+
+Merged: 2026-12-30 · Short name: Board always reachable · Change: fixed · Pull request: #92
+
+You get back to the ticket board with one click from anywhere, also by clicking the logo, and a ticket opened from a link can be closed again.
+
+- Closing the Overview, All tickets or a ticket always shows the ticket board of the chosen project, also for a ticket that was opened from one of those lists.
+- The logo is now a link to the board, and an open ticket starts below the top strip so that the logo can always be clicked, which means a ticket no longer fills the whole phone screen.
+- Until the first data has arrived the page says that it is loading instead of showing that nothing is running.
+
 ## ACH-61: The test run no longer fails because the machine is busy
 
 Merged: 2026-12-26 · Short name: Steady tests · Change: fixed · Pull request: #86

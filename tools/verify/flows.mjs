@@ -1234,7 +1234,8 @@ async function popupGeometry(cdp) {
     const d = document.getElementById('detail').getBoundingClientRect();
     const db = document.getElementById('db');
     const cols = getComputedStyle(document.getElementById('dbody')).gridTemplateColumns.trim().split(/\\s+/).length;
-    return { left: d.left, top: d.top, right: d.right, bottom: d.bottom, width: d.width, height: d.height, innerWidth, innerHeight, scrollsSideways: db.scrollWidth > db.clientWidth + 1, cols };
+    const strip = document.getElementById('top').getBoundingClientRect().bottom;
+    return { strip, left: d.left, top: d.top, right: d.right, bottom: d.bottom, width: d.width, height: d.height, innerWidth, innerHeight, scrollsSideways: db.scrollWidth > db.clientWidth + 1, cols };
   })()`);
 }
 
@@ -1473,7 +1474,7 @@ async function everyControl({ cdp, mutateHome, setRun, appendLiveStep, screensho
         after: async () => {
           await run("document.querySelector('.checks').scrollIntoView({ block: 'end' }), document.querySelector('.checks').click()");
           await screenshot(`${tag}-strip-tip`);
-          await run("document.getElementById('brand').click()");
+          await run("document.getElementById('top').click()");
           await click(place("#bover", "#pover"));
         },
       },
@@ -1637,7 +1638,7 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
       if (geo) {
         await soft(label, () => {
           if (phone) {
-            expectThat(`${label}: the pop-up fills the phone screen`, geo.left <= 0.5 && geo.top <= 0.5 && geo.right >= geo.innerWidth - 0.5 && geo.bottom >= geo.innerHeight - 0.5, JSON.stringify(geo));
+            expectThat(`${label}: the pop-up fills the phone screen below the top strip`, geo.left <= 0.5 && Math.abs(geo.top - geo.strip) <= 1 &&geo.right >= geo.innerWidth - 0.5 && geo.bottom >= geo.innerHeight - 0.5, JSON.stringify(geo));
           } else {
             expectThat(`${label}: the pop-up keeps a margin of at least 24px on every side`, geo.left >= 23 && geo.top >= 23 && geo.innerWidth - geo.right >= 23 && geo.innerHeight - geo.bottom >= 23, JSON.stringify(geo));
             expectThat(`${label}: the pop-up never exceeds 1120x920`, geo.width <= 1121 && geo.height <= 921, JSON.stringify(geo));
@@ -2257,7 +2258,7 @@ async function tapsExplain(cdp) {
   expect("the tip still showing after a second tap on the mark", false, after.shown);
   const title = await cdp.evalExpr("(() => { const el = document.querySelector('.dfig[title]'); el.click(); return el.getAttribute('title'); })()");
   const explained = await cdp.evalExpr(tip);
-  await cdp.evalExpr("document.getElementById('brand').click()");
+  await cdp.evalExpr("document.getElementById('top').click()");
   expectThat("a tap on a figure in Done to show its title", explained.shown && explained.text === title, JSON.stringify(explained));
   await cdp.evalExpr("document.querySelector('.tl.card[data-key]').click()");
   await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), { timeoutMs: 6000, label: "a pop-up opening to tap a title inside it" });
@@ -2294,7 +2295,7 @@ async function pausedTabExplains({ cdp, setRun, screenshot }) {
   })()`);
   await screenshot("paused-tab");
   await setRun({ waiting: null });
-  await run('document.getElementById("brand").click(), document.querySelector(\'#tabsin .tab[data-app=""]\').click()');
+  await run('document.getElementById("top").click(), document.querySelector(\'#tabsin .tab[data-app=""]\').click()');
   expectThat(
     "a tap on Paused to choose the tab and show its title just under it",
     tapped.shown && tapped.text === tapped.title && Math.abs(tapped.underBy - 6) <= 4 && Math.abs(tapped.leftOf) <= 4 && tapped.chosen !== "",
@@ -2624,9 +2625,7 @@ async function merged({ cdp, sizes, screenshot, mutateHome }) {
     expect(`things to tap under 44px in the finished ticket at ${size}`, 0, touch ? await small("#detail a, #detail button, #detail summary") : 0);
     await screenshot(`ticket-${size}`);
     await cdp.evalExpr("document.getElementById('dx').click()");
-    await waitFor(() => cdp.evalExpr("!S.sel"), { timeoutMs: 6000, label: `the finished ticket closing at ${size}` });
-    await cdp.evalExpr("history.back()");
-    await waitFor(() => cdp.evalExpr("!document.body.classList.contains('books')"), { timeoutMs: 6000, label: `back to the wall at ${size}` });
+    await waitFor(() => cdp.evalExpr("!S.sel && !document.body.classList.contains('books')"), { timeoutMs: 6000, label: `the finished ticket closing to the wall at ${size}` });
     if (width <= 600) await cdp.evalExpr("document.getElementById('pover').click()");
     const free = await textOf(strip);
     expectThat(`the free disk space to be named at ${size}`, /Disk [\d.]+ GB free/.test(free), free);
@@ -2729,7 +2728,253 @@ brand.sizes = [
   [844, 390, true],
 ];
 
+const BOARD_STATE = `(() => {
+  const open = (name) => document.body.classList.contains(name);
+  const heads = [...document.querySelectorAll('.phd')].filter((head) => head.checkVisibility() && head.getBoundingClientRect().width > 0);
+  const { left, top, width, height } = document.getElementById('phd0').getBoundingClientRect();
+  return {
+    view: document.getElementById('detail').open ? 'ticket' : open('overview') ? 'overview' : open('books') ? 'books' : 'board',
+    onTop: ['needs', 'legend'].filter(open),
+    phases: heads.length,
+    firstPhaseClear: document.getElementById('phd0').contains(document.elementFromPoint(left + width / 2, top + height / 2)),
+    address: location.pathname + location.search + location.hash,
+  };
+})()`;
+
+const viewAt = (address) => (address.endsWith("/overview") ? "overview" : address.endsWith("/tickets") ? "books" : address.includes("/") ? "ticket" : "board");
+
+async function board({ cdp, sizes, appUrl, setBuild, screenshot }) {
+  const failures = [];
+  const soft = softly(failures);
+  const run = (script) => cdp.evalExpr(script);
+  const press = (selector) => run(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const tapAt = async (x, y) => {
+    for (const type of ["mousePressed", "mouseReleased"]) await cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  };
+  const frame = () => cdp.send("Page.captureScreenshot");
+  const tap = async (selector) => {
+    await frame();
+    const box = await run(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`);
+    expectThat(`${selector} to be drawn`, box.width > 0 && box.height > 0, JSON.stringify(box));
+    await tapAt(box.left + box.width / 2, box.top + box.height / 2);
+  };
+  const escape = () => pressKey(cdp, "Escape", 27);
+  const shows = async (what, wanted, timeoutMs = 2500) => {
+    let found = null;
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      await frame().catch(() => null);
+      found = await run(BOARD_STATE).catch(() => null);
+      if (found && wanted(found)) return;
+      await sleep(60);
+    }
+    throw new FlowFailure(`expected ${what}, found ${JSON.stringify(found)}`);
+  };
+  const showsView = (view) => shows(`${view} to be open`, (found) => found.view === view, 6000);
+  const goTo = async (address) => {
+    await cdp.navigate("about:blank");
+    await cdp.navigate(`${appUrl}/${address}`);
+  };
+  const reloaded = async () => {
+    const loaded = cdp.waitForEvent("Page.loadEventFired");
+    await cdp.send("Page.reload");
+    await loaded;
+    await waitLoaded(cdp);
+    await showsView("overview");
+  };
+
+  for (const [width, height, touch] of sizes) {
+    const tag = `${width}x${height}`;
+    const onPhone = width <= 600;
+    const overviewButton = onPhone ? "#pover" : "#bover";
+    const booksButton = onPhone ? "#pbooks" : "#bbooks";
+    const needsButton = onPhone ? "#pneeds" : "#bneeds";
+    const ticketCard = '.tl.card[data-key="learn-japanese/LJA-2"]';
+    await cdp.setViewport(width, height, { touch });
+
+    const cases = [
+      { name: "Overview, its button", at: "#/overview", board: "/", act: async () => {
+        await screenshot(`overview-direct-${width}`);
+        await tap(overviewButton);
+      } },
+      { name: "Overview, Escape", at: "#learn-japanese/overview", act: escape },
+      { name: "Overview, reload, its button", at: "#learn-japanese/overview", act: async () => {
+        await reloaded();
+        await tap(overviewButton);
+      } },
+      { name: "Overview opened from the board, reload, its button", at: "", board: "/", act: async () => {
+        await tap(overviewButton);
+        await showsView("overview");
+        await reloaded();
+        await tap(overviewButton);
+      } },
+      { name: "Overview, the update bar's Reload, its button", at: "#learn-japanese/overview", act: async () => {
+        await run("sessionStorage.setItem('mcReloadAt', String(Date.now()))");
+        await setBuild(`board-${tag}`);
+        await waitFor(() => run("document.getElementById('updatebar').classList.contains('on')"), { timeoutMs: 12000, label: "the update bar offering a reload" });
+        await tap("#ureload");
+        await waitForBuild(cdp, `board-${tag}`, 12000, "the page reloading onto the new build");
+        await showsView("overview");
+        await tap(overviewButton);
+      } },
+      { name: "All tickets, its button", at: "#learn-japanese/tickets", act: () => tap(booksButton) },
+      { name: "All tickets, Escape", at: "#/tickets", board: "/", act: escape },
+      { name: "a ticket, Close", at: "#learn-japanese/LJA-2", act: () => tap("#dx") },
+      { name: "a ticket, Escape", at: "#learn-japanese/LJA-2", act: escape },
+      { name: "a ticket, then All tickets, its button", at: "#learn-japanese/LJA-2", act: async () => {
+        await press(booksButton);
+        await showsView("books");
+        await tap(booksButton);
+      } },
+      { name: "Overview, then All tickets, its button", at: "#/overview", board: "/", act: async () => {
+        await tap(booksButton);
+        await showsView("books");
+        await tap(booksButton);
+      } },
+      { name: "a ticket opened from All tickets, Close", at: "#learn-japanese/tickets", act: async () => {
+        await press('tr.r[data-key="learn-japanese/LJA-2"]');
+        await showsView("ticket");
+        await tap("#dx");
+      } },
+      { name: "Overview, another project's tab, its button", at: "", act: async () => {
+        await tap(overviewButton);
+        await showsView("overview");
+        await press('#tabsin .tab[data-app="learn-japanese"]');
+        await shows("the Overview to stay open on the chosen project", (found) => found.view === "overview" && found.address === "/#learn-japanese/overview");
+        await tap(overviewButton);
+      } },
+      { name: "a ticket opened from the board of All, Close", at: "", board: "/", act: async () => {
+        await press(ticketCard);
+        await showsView("ticket");
+        await tap("#dx");
+      } },
+      { name: "Overview, the logo", at: "#learn-japanese/overview", act: async () => {
+        await tap("#brand");
+        await sleep(200);
+        await screenshot(`after-logo-${width}`);
+      } },
+      { name: "All tickets, the logo", at: "#/tickets", board: "/", act: () => tap("#brand") },
+      { name: "a ticket, the logo", at: "#learn-japanese/LJA-2", act: async () => {
+        expect("the cursor over the logo while a ticket is open", "pointer", await run("getComputedStyle(document.getElementById('detail'), '::backdrop').cursor"));
+        await tap("#brand");
+      } },
+      { name: "Overview with Needs you open, the logo", at: "#learn-japanese/overview", act: async () => {
+        await tap(needsButton);
+        await shows("Needs you to be open", (found) => found.onTop.includes("needs"));
+        await tap("#brand");
+      } },
+      { name: "Overview with the Legend open, the logo", at: "#learn-japanese/overview", act: async () => {
+        await tap("#bleg");
+        await shows("the Legend to be open", (found) => found.onTop.includes("legend"));
+        await tap("#brand");
+      } },
+      { name: "Overview, the logo with the keyboard", at: "#learn-japanese/overview", act: async () => {
+        const logo = await run(`(() => {
+          const el = document.getElementById('brand');
+          el.focus();
+          return { focused: document.activeElement === el, inTabOrder: el.tabIndex === 0, link: el.matches('a[href]'), label: el.getAttribute('aria-label'), cursor: getComputedStyle(el).cursor };
+        })()`);
+        expectThat("a logo the keyboard reaches, that names the board and shows a link's pointer", logo.focused && logo.inTabOrder && logo.link && /board/.test(logo.label) && logo.cursor === "pointer", JSON.stringify(logo));
+        await pressKey(cdp, "Enter", 13);
+      } },
+      { name: "board, Overview, Back", at: "", board: "/", act: async () => {
+        await tap(overviewButton);
+        await showsView("overview");
+        await run("history.back()");
+      } },
+      { name: "board, Overview, Back, another project's tab, Forward, the logo", at: "#learn-japanese", act: async () => {
+        await tap(overviewButton);
+        await showsView("overview");
+        await run("history.back()");
+        await showsView("board");
+        await press('#tabsin .tab[data-app="achentic-tools"]');
+        await run("history.forward()");
+        await showsView("overview");
+        await tap("#brand");
+      } },
+      { name: "board, a ticket, Back", at: "", board: "/", act: async () => {
+        await press(ticketCard);
+        await showsView("ticket");
+        await run("history.back()");
+      } },
+      ...(onPhone
+        ? [
+            { name: "Overview, Wall", at: "#/overview", board: "/", act: () => tap("#pwall") },
+            { name: "Overview with Needs you open, Wall", at: "#learn-japanese/overview", act: async () => {
+              await tap(needsButton);
+              await shows("Needs you to be open", (found) => found.onTop.includes("needs"));
+              await tap("#pwall");
+            } },
+            { name: "All tickets, Wall", at: "#learn-japanese/tickets", act: () => tap("#pwall") },
+            { name: "a ticket, Wall", at: "#learn-japanese/LJA-2", act: () => press("#pwall") },
+            { name: "a ticket, then All tickets, Wall", at: "#learn-japanese/LJA-2", act: async () => {
+              await press("#pbooks");
+              await showsView("books");
+              await tap("#pwall");
+            } },
+          ]
+        : [{ name: "a ticket, the dimmed page beside it", at: "#learn-japanese/LJA-2", act: () => tapAt(10, height / 2) }]),
+    ];
+
+    for (const { name, at, act, board: address = "/#learn-japanese" } of cases) {
+      await soft(`${tag} ${name}`, async () => {
+        await goTo(at);
+        await waitLoaded(cdp);
+        await cdp.send("Page.resetNavigationHistory");
+        await showsView(viewAt(at));
+        await act();
+        await shows(`the board at ${address}`, (found) => found.view === "board" && found.onTop.length === 0 && found.phases === 6 && found.firstPhaseClear && found.address === address);
+      });
+    }
+
+    const answering = async (answer, check) => {
+      const { identifier } = await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `(() => { const real = window.fetch; window.fetch = (url, ...rest) => (String(url).startsWith('/api/') ? ${answer} : real(url, ...rest)); })()`,
+      });
+      try {
+        await check();
+      } finally {
+        await cdp.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+      }
+    };
+    const views = [["board", "", "#empty"], ["Overview", "#/overview", "#overview"], ["All tickets", "#/tickets", "#books"]];
+    const reads = (selector) => run(`(() => {
+      const el = document.querySelector('${selector}');
+      return { drawn: el.getClientRects().length > 0, text: el.innerText, page: document.body.innerText };
+    })()`);
+    await answering("new Promise(() => {})", async () => {
+      for (const [name, at, selector] of views) {
+        await soft(`${tag} ${name} before the server has answered`, async () => {
+          await goTo(at);
+          const seen = await reads(selector);
+          await screenshot(`loading-${name.toLowerCase().replace(" ", "-")}-${width}`);
+          expectThat("it to say that it is loading", seen.drawn && /Loading/.test(seen.text), JSON.stringify(seen.text));
+          const untrue = seen.page.match(/\b0\s+working|No project has run yet|No tickets yet/);
+          expectThat("nothing on the page to say that there is none", !untrue, JSON.stringify(untrue?.[0]));
+        });
+      }
+    });
+    await answering("Promise.resolve(new Response(JSON.stringify({ error: 'a made-up mistake' }), { status: 500 }))", async () => {
+      for (const [name, at] of views) {
+        await soft(`${tag} ${name} when the server answers with a mistake`, async () => {
+          await goTo(at);
+          await waitFor(() => run("(() => { const el = document.getElementById('banner'); return el.getClientRects().length > 0 && el.innerText.includes('Mission control is not answering: a made-up mistake'); })()"), { timeoutMs: 4000, label: "the notice naming the mistake" });
+        });
+      }
+    });
+  }
+
+  failAll(failures);
+}
+
+board.sizes = [
+  [1280, 900, false],
+  [820, 1180, true],
+  [390, 844, true],
+];
+
 export const FLOWS = {
+  board,
   loading,
   "needs-you": needsYou,
   arrival,
