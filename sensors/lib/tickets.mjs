@@ -84,6 +84,16 @@ export function dependsOn(text) {
   return line.split(/[\s,]+/).map((id) => id.replace(/[.;]$/, "")).filter((id) => ticketNumber(id) !== undefined);
 }
 
+export function needsFrom(text) {
+  const said = [...text.matchAll(/^Needs from[ \t]+([^\s:]+)[ \t]*:[ \t]*(\S.*)$/gim)].map(([, id, need]) => [id, need.trim()]);
+  return Object.fromEntries(said.filter(([id]) => ticketNumber(id) !== undefined));
+}
+
+export function notWaitingFor(text) {
+  const said = [...text.matchAll(/^Not waiting for[ \t]+([^\s:,]+)(?:,[ \t]*covered by[ \t]+([^\s:]+))?[ \t]*:[ \t]*(\S.*)$/gim)];
+  return said.map(([, on, by, reason]) => ({ on, by, reason: reason.trim() })).filter(({ on }) => ticketNumber(on) !== undefined);
+}
+
 export function addTo(text) {
   const id = text.match(/^Add to:[ \t]*(\S+)/im)?.[1]?.replace(/[.,;]$/, "");
   return id !== undefined && ticketNumber(id) !== undefined ? id : undefined;
