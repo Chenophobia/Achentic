@@ -1386,3 +1386,6 @@ findings, the rule that a ready ticket does not wait for the check, or the error
 tests of `waits.test.mjs` fail. `drive.mjs all` passed 61 of 61, with the new `waits` flow at phone, tablet and computer widths.
 Not proved: no real agent was asked, so how well it judges a wait is unknown. Check after the merge with
 `node orchestrator/orchestrator.mjs waits --repo <app checkout>` on a project whose tickets wait; it changes no ticket.
+
+After merging the board change (ACH-62): `sh scripts/gates.sh` ok, 780 tests; `drive.mjs all`, run by the orchestrator,
+62 flows passed, `board` and `waits` among them.
