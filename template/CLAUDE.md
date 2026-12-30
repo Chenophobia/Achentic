@@ -57,6 +57,8 @@ The orchestrator names two files in its prompt, under `docs/work/<ticket>/`. Wri
 
 Would the owner describe both pieces of work as the same result, in one sentence? If yes, they are one ticket, even across several screens — "the app works on iPhone and iPad" is one ticket, every screen included. If no, they are separate tickets that build side by side. Never group by what happens to be waiting, by which files are touched, or by who asked when. See Achentic's `orchestrator/README.md`, "How big a ticket is", for the rest of the rule, including how a follow-up joins a ticket that is still open.
 
+A ticket waits for another one (`Depends on:`) only when it cannot be finished, with its own done-check passing, before the other one is merged. Say what it needs with one line `Needs from <id>: <what>` for each. When only a part is needed, put that part into the ticket that is built first, or let the later ticket bring it itself, so that the wait can go. Two tickets that change the same place are no reason to wait. Before filing, run `node orchestrator/orchestrator.mjs waits --repo <this checkout>` from Achentic's checkout; it checks every wait and changes nothing. A line `Not waiting for <id>: <reason>` in your ticket means that wait was checked and taken out: that ticket is built beside yours, so do not count on its result.
+
 ## Tickets
 
 Goal, pass/fail done-check, proof wanted, known facts, real constraints. See `tickets/TEMPLATE.md`. The `Change:` line (`new`, `improved` or `fixed`) is the ticket writer's call, as defined in Achentic's `orchestrator/README.md`; it decides the heading the ticket stands under in the release notes. A merge makes no version: the owner asks for a release.
