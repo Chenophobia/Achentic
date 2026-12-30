@@ -21,6 +21,7 @@ function autoMock() {
 
 function fakeNode() {
   const classes = new Set();
+  const listeners = [];
   const node = {
     parent: null,
     children: [],
@@ -38,7 +39,14 @@ function fakeNode() {
       toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)),
       contains: (name) => classes.has(name),
     },
-    addEventListener() {},
+    addEventListener: (type, run, options) => listeners.push({ type, run, once: options?.once }),
+    dispatch(type, details) {
+      const event = { type, target: node, preventDefault() {}, stopPropagation() {}, ...details };
+      for (const listener of listeners.filter((one) => one.type === type)) {
+        if (listener.once) listeners.splice(listeners.indexOf(listener), 1);
+        listener.run(event);
+      }
+    },
     removeEventListener() {},
     setAttribute() {},
     getAttribute: () => null,
@@ -89,19 +97,38 @@ function fakeStorage() {
   };
 }
 
+function fakeHistory(hash, onMove) {
+  const entry = (state, url) => ({ state, hash: url.startsWith("#") ? url.slice(1) : "" });
+  const all = [entry(null, hash)];
+  let at = 0;
+  const move = (to) => {
+    if (to < 0 || to >= all.length) return;
+    at = to;
+    onMove();
+  };
+  return {
+    get entries() { return all.slice(0, at + 1); },
+    get currentHash() { return all[at].hash; },
+    get state() { return all[at].state; },
+    pushState: (state, title, url) => { all.splice(++at, Infinity, entry(state, url)); },
+    replaceState: (state, title, url) => { all[at] = entry(state, url); },
+    back: () => move(at - 1),
+    forward: () => move(at + 1),
+  };
+}
+
 export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}) {
   const reloads = [];
-  const history = { calls: [] };
+  const nodes = {};
+  const view = fakeNode();
+  const history = fakeHistory(hash, () => view.dispatch("popstate"));
   const location = {
-    get hash() { return history.currentHash ?? hash; },
+    get hash() { return history.currentHash && `#${history.currentHash}`; },
+    pathname: "/",
     search,
     replace() {},
     reload: () => reloads.push(Date.now()),
   };
-  history.currentHash = hash;
-  history.pushState = (state, title, url) => { history.calls.push(["pushState", url]); if (typeof url === "string") history.currentHash = url.startsWith("#") ? url.slice(1) : url; };
-  history.replaceState = (state, title, url) => { history.calls.push(["replaceState", url]); if (typeof url === "string") history.currentHash = url.startsWith("#") ? url.slice(1) : url; };
-  history.back = () => history.calls.push(["back"]);
   const sandbox = {
     document: {
       body: fakeNode(),
@@ -109,10 +136,10 @@ export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}
       activeElement: null,
       hidden: false,
       createElement: () => fakeNode(),
-      querySelector: () => fakeNode(),
+      querySelector: (selector) => (nodes[selector] ??= fakeNode()),
       addEventListener() {},
     },
-    window: { addEventListener() {}, devicePixelRatio: 1, confirm: () => true },
+    window: { addEventListener: view.addEventListener, devicePixelRatio: 1, confirm: () => true },
     location,
     history,
     sessionStorage: fakeStorage(),

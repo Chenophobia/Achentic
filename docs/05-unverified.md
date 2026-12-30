@@ -1359,6 +1359,25 @@ with their behaviour switched off; 15 of the old ones failed under forced timing
 254.4 s before and 254.7 s after. Not proved: a machine busier than that one or Linux; the short time limits that remain
 (200 ms to 3 s) can still be exceeded in principle.
 
+## The board is always one click away (ACH-62), 2026-12-30
+
+Run: `sh scripts/gates.sh` ok, 758 tests. 13 of the 14 tests in `board.test.mjs` were seen failing on the page as it was
+before; all pass on the changed one. They run the page's script against a stand-in for the browser, so they prove which view and address follow a
+click, not what is drawn. The new `board` flow opens each view in a tab with nothing to go back to and presses every way out
+with a real mouse press or key, at 1280, 820 and 390 wide.
+`drive.mjs all`, run by the orchestrator outside the sandbox: 61 of 61 flows pass. Against the page as it was before, `board`
+fails on points 1 to 5 and 7 at all three widths.
+
+After a non-author FAIL: a tab chosen on the board below an open view, then Forward and the logo, showed that tab's board. A
+unit test and a `board` case failed first, at all three widths, and pass with the fix; then `drive.mjs all` 61 of 61.
+
+The headless tab with touch emulation runs no ResizeObserver until a frame is drawn, so the page's chrome heights stayed at
+their first values and `board` draws one before it reads or presses. That a browser on screen needs no such help is inferred.
+
+Not proved: a real iPhone or iPad; a tab the browser restored by itself, or one that comes back from signing in; a screen
+reader reading the logo; a server that is slow rather than silent. While a ticket is open the keyboard cannot reach the logo;
+Escape and × close the ticket.
+
 ## A ticket waits only when it needs the result (ACH-63), 2026-12-30
 
 Tickets with waits were built with stand-in agents, among them one project with six waiting tickets (needed, not needed, a

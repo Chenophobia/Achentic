@@ -62,11 +62,12 @@ const PAGE_SCRIPT = `(() => {
   // wrong question; only two things meant to share the *same* layer - two
   // cards in one list, two lines in one panel - can really be a mistake.
   const VIEW_ROOTS = ['#cols', '#detail', '#nypanel', '#overview', '#books', '#nynotice', '#tip', '#legendp', '#pbar', '#top', '#tabs', '#census-m', '#census'];
-  const viewRoot = (el) => VIEW_ROOTS.find((sel) => el.closest(sel)) ?? null;
+  const pinned = (el) => { const row = el.closest('#dacts'); return Boolean(row) && getComputedStyle(row).position === 'fixed'; };
+  const viewRoot = (el) => (pinned(el) ? '#dacts' : VIEW_ROOTS.find((sel) => el.closest(sel)) ?? null);
   // <pre> carries its own scroll and max-height (see index.html), so it is
   // never the side at fault if something outside it seems to overlap; drop
   // it from this comparison rather than guess at its own wrapped layout.
-  const textRects = textish.filter(reachable).filter((el) => el.tagName !== 'PRE').map((el) => ({ el, root: viewRoot(el), lines: [...el.getClientRects()] }));
+  const textRects = textish.filter(reachable).filter((el) => el.tagName !== 'PRE').map((el) => ({ el, root: viewRoot(el), lines: [...el.getClientRects()].map((line) => shownRect(el, line)).filter((line) => line.width > 0 && line.height > 0) }));
   const textOverlap = [];
   for (let i = 0; i < textRects.length; i++) {
     for (let j = i + 1; j < textRects.length; j++) {
@@ -93,8 +94,8 @@ const PAGE_SCRIPT = `(() => {
   // last row of a scrolled list, for instance): its layout rect still
   // reaches past that edge even though nothing of that part is shown. Clip
   // to every scrolling ancestor's own box before comparing two controls.
-  const shownRect = (el) => {
-    let rect = el.getBoundingClientRect();
+  function shownRect(el, box = el.getBoundingClientRect()) {
+    let rect = box;
     for (let node = el.parentElement; node; node = node.parentElement) {
       const style = getComputedStyle(node);
       if (!/(auto|scroll)/.test(style.overflowX) && !/(auto|scroll)/.test(style.overflowY)) continue;
@@ -107,7 +108,7 @@ const PAGE_SCRIPT = `(() => {
       };
     }
     return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.right - rect.left, height: rect.bottom - rect.top };
-  };
+  }
   const describe = (el) => {
     const id = el.id ? \`#\${el.id}\` : '';
     const cls = el.className ? \`.\${String(el.className).trim().split(/\\s+/).join('.')}\` : '';
@@ -317,7 +318,7 @@ export async function stripsTell(cdp, view) {
     const tip = document.getElementById('tip'), box = tip.getBoundingClientRect(), text = tip.innerText;
     const missing = [...strip.querySelectorAll('[title]')].filter((el) => !text.includes(el.title)).length;
     const onScreen = box.height > 0 && box.top >= 0 && box.bottom <= innerHeight + 1;
-    document.getElementById('brand').click();
+    document.getElementById('top').click();
     return { strip: strip.id || strip.className, missing, onScreen, top: Math.round(box.top), bottom: Math.round(box.bottom), screen: innerHeight };
   }).filter((one) => one.missing || !one.onScreen)`);
   const failures = [];
