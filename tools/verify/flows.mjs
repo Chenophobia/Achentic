@@ -2172,7 +2172,7 @@ async function chamberFill(cdp, tag, failures) {
     const cols = [...document.querySelectorAll('#cols > .col')];
     const widths = cols.map((c) => Math.round(c.getBoundingClientRect().width));
     const frame = document.getElementById('frame').getBoundingClientRect();
-    const tabsBottom = document.getElementById('tabs').getBoundingClientRect().bottom;
+    const tabsBottom = Math.max(document.getElementById('tabs').getBoundingClientRect().bottom, document.getElementById('waits').getBoundingClientRect().bottom);
     const barTop = document.getElementById('status').getBoundingClientRect().top;
     return {
       count: cols.length,
@@ -2190,7 +2190,7 @@ async function chamberFill(cdp, tag, failures) {
   assert("all six chambers present", geo.count === 6);
   assert("the five non-Done chambers to share the width evenly", geo.othersEqual);
   assert("Done to be at least as wide as the others", geo.doneWiderOrEqual);
-  assert("the wall to reach from under the tabs to the strip with no empty band", Math.abs(geo.frameTop - geo.tabsBottom) <= 1 && Math.abs(geo.frameBottom - geo.barTop) <= 1);
+  assert("the wall to reach from under the tabs and the line about waits to the strip with no empty band", Math.abs(geo.frameTop - geo.tabsBottom) <= 1 && Math.abs(geo.frameBottom - geo.barTop) <= 1);
   assert("the page itself not to scroll", !geo.pageScrolls);
 }
 

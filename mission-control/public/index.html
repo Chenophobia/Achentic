@@ -10,7 +10,7 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <style>
-:root{--bg:#0a0806;--panel:#100d0a;--panel2:#18140f;--line:rgba(217,177,95,.16);--line2:rgba(217,177,95,.4);--gold:#d9b15f;--gold2:#f0d391;--txt:#f1ebde;--mute:#a89f8c;--dim:#7d7566;--amber:#ffb020;--red:#ff5a44;--fw:min(1480px,100vw);--fl:calc((100vw - var(--fw))/2);--top:72px;--bot:34px;--cx:15px;--tabsh:0px;--barh:0px;--bannerh:0px}
+:root{--bg:#0a0806;--panel:#100d0a;--panel2:#18140f;--line:rgba(217,177,95,.16);--line2:rgba(217,177,95,.4);--gold:#d9b15f;--gold2:#f0d391;--txt:#f1ebde;--mute:#a89f8c;--dim:#7d7566;--amber:#ffb020;--red:#ff5a44;--fw:min(1480px,100vw);--fl:calc((100vw - var(--fw))/2);--top:72px;--bot:34px;--cx:15px;--tabsh:0px;--barh:0px;--bannerh:0px;--waitsh:0px}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font:13px/1.4 "Avenir Next","Segoe UI","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -58,6 +58,10 @@ a{color:var(--gold2)}
 .lnk:hover{color:var(--txt);background:rgba(255,226,160,.07)}
 #banner{position:fixed;left:0;right:0;top:calc(var(--top) + var(--tabsh) + var(--barh));z-index:28;display:none;background:#3a1611;color:#ffd9d2;border-bottom:1px solid var(--red);padding:7px 20px;text-align:center}
 #banner.on{display:block}
+#waits{position:fixed;left:0;right:0;top:calc(var(--top) + var(--tabsh) + var(--barh) + var(--bannerh));z-index:21;background:var(--panel);color:var(--mute);border-bottom:1px solid var(--line);padding:6px 20px;font-size:12px;overflow-wrap:break-word}
+#waits:empty{display:none}
+#waits b{color:var(--txt)}
+#waits span,.waits b{white-space:nowrap}
 #updatebar{position:fixed;left:0;right:0;top:calc(var(--top) + var(--tabsh));z-index:27;display:none;align-items:center;justify-content:center;gap:12px;background:#241b0a;color:var(--gold2);border-bottom:1px solid var(--line2);padding:7px 20px;text-align:center}
 #updatebar.on{display:flex}
 #updatebar #ureload{background:var(--gold);color:#1a140b;border:0;border-radius:5px;padding:4px 12px;font:inherit;font-weight:600;cursor:pointer}
@@ -75,7 +79,7 @@ a{color:var(--gold2)}
 .tab .num.need{background:var(--amber);color:#201400;border-radius:9px;padding:0 5px;font-size:10px}
 .tab.cur .num.need{background:#201400;color:var(--amber)}
 
-#frame{position:fixed;left:var(--fl);width:var(--fw);top:calc(var(--top) + var(--tabsh) + var(--bannerh));bottom:var(--bot);display:flex;z-index:20}
+#frame{position:fixed;left:var(--fl);width:var(--fw);top:calc(var(--top) + var(--tabsh) + var(--bannerh) + var(--waitsh));bottom:var(--bot);display:flex;z-index:20}
 #nyl{display:flex;flex-direction:column;gap:10px}
 .ny{flex:none;background:var(--panel2);border-left:3px solid var(--amber);border-radius:6px;padding:12px 12px 10px 13px;cursor:pointer}
 .ny.blk{border-left-color:var(--red)}
@@ -132,6 +136,13 @@ a{color:var(--gold2)}
 .tl .prev{display:block;margin-top:6px;min-height:32px;line-height:30px;padding:0 8px;border:1px solid var(--line2);border-radius:5px;text-align:center;font-size:12px;font-weight:600;color:var(--gold2);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tl .prev:hover{background:rgba(255,226,160,.07);border-color:var(--gold2)}
 .tl.k-raw{opacity:.6;background:rgba(27,23,17,.6)}
+.tl.k-raw:has(.waits):not(.dim){opacity:1}
+.tl .waits{margin-top:6px;font-size:12px;line-height:1.4;color:var(--mute);overflow-wrap:break-word}
+.waits div{margin-top:6px}
+.waits div b{color:var(--gold2)}
+.waits i{display:block;font-style:normal;font-weight:600;color:var(--txt)}
+.waits div span{display:block}
+.waits .never{color:#ffb3a7}
 .tl.k-ready{border-color:rgba(255,176,32,.55)}
 .tl.k-ready .h{position:relative}
 .tl.k-ready .h:before{content:"";position:absolute;left:-12px;top:-11px;width:44px;height:44px;background:radial-gradient(closest-side,rgba(255,236,170,.55),rgba(255,214,120,.14) 55%,rgba(255,214,120,0));pointer-events:none}
@@ -397,6 +408,7 @@ html,body{overflow:auto;height:auto}
 #tabs{position:sticky;top:var(--top)}
 #tabs .in{padding:0 12px}
 #banner{position:sticky;top:calc(var(--top) + var(--tabsh))}
+#waits{position:static;padding:8px 12px}
 #updatebar{position:sticky;top:calc(var(--top) + var(--tabsh))}
 #frame{position:static;width:auto;flex-direction:column;padding-bottom:calc(var(--pbarh) + env(safe-area-inset-bottom));padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
 #stage{flex:none;height:auto;overflow:visible;position:static}
@@ -467,6 +479,7 @@ ol.steps time,ol.tline time,pre{font-size:12px}
 <div id="census-m" aria-label="Agents at work by role"></div>
 <div id="updatebar" role="status"><span>Mission control was updated.</span><button type="button" id="ureload">Reload</button></div>
 <div id="banner" role="alert"></div>
+<div id="waits"></div>
 <div id="pwait" aria-live="polite"></div>
 <div id="frame">
   <section id="stage" aria-label="Tickets by phase">
@@ -800,8 +813,8 @@ function crewMarks(t) {
   return `<span class="crew">${roles.slice(0, shown).map((role) => glyph(role, 12)).join('')}${roles.length > shown ? `<i class="num">+${roles.length - shown}</i>` : ''}</span>`;
 }
 function metaOf(t) {
-  if (t.status === 'waiting') return t.waitsFor?.length ? `Waiting for ${t.waitsFor.join(', ')}` : 'Idea, not yet a ticket';
-  if (t.status === 'queued') return t.waitsFor?.length ? `Waiting for ${t.waitsFor.join(', ')}` : queuedText(t);
+  if (t.status === 'waiting') return 'Idea, not yet a ticket';
+  if (t.status === 'queued') return queuedText(t);
   if (t.status === 'paused') return pausedText(t);
   const cost = t.cost > 0 ? usd(t.cost) : '';
   const started = t.status === 'building' ? nowOf(t)?.since : undefined;
@@ -811,6 +824,30 @@ function metaOf(t) {
 }
 const waitsOn = (stuck) => (stuck ? `${esc(stuck.text)} · since ${esc(clock(stuck.since))}` : "waiting for GitHub's checks");
 const prLine = (pr, stuck) => (pr ? `Pull request <a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">#${esc(pr.number)}</a> · ${waitsOn(stuck)}` : "Waiting for GitHub's checks");
+const WAIT_WORDS = { needed: () => 'Whole result needed', part: (w) => `Only a part needed: ${w.part}`, 'not needed': () => 'Not needed, it is taken out at the next run' };
+const waitWord = (w) => (w.coveredBy ? `Not needed, ${w.coveredBy} waits for it already` : (WAIT_WORDS[w.checked]?.(w) ?? 'Not checked yet'));
+const waitRow = (w, why) => `<div><b>${esc(w.on)}</b>: ${esc(w.needs ?? 'the ticket does not say what it needs.')}<i>${esc(waitWord(w))}</i>${why && w.reason ? `<span>${esc(w.reason)}</span>` : ''}</div>`;
+const neverRow = (t) => (t.neverStarts ? `<div class="never">Can never start: ${esc(t.neverStarts)}</div>` : '');
+const waitsOnCard = (t) => (t.waits?.length ? `<div class="waits">${neverRow(t) || `<span>Waits for</span>${t.waits.map((w) => waitRow(w)).join('')}`}</div>` : '');
+const waitsOnScreen = (t) => (t.waits?.length ? `<div class="verdict waits"><b>Waits for</b>${neverRow(t)}${t.waits.map((w) => waitRow(w, true)).join('')}</div>` : '');
+const removedWaits = (t) => (t.removed?.length ? `<div class="verdict waits"><b>No longer waits for</b>${t.removed.map((w) => `<div><b>${esc(w.on)}</b>: ${esc(w.reason)}</div>`).join('')}</div>` : '');
+function longestChain(list) {
+  const waits = new Map(list.map((t) => [label(t), t.waitsFor ?? []])), known = new Map();
+  const longest = (chains) => chains.reduce((a, b) => (b.length > a.length ? b : a), []);
+  const upTo = (id) => {
+    if (!known.has(id)) {
+      known.set(id, []);
+      known.set(id, [...longest((waits.get(id) ?? []).map(upTo)), id]);
+    }
+    return known.get(id);
+  };
+  return longest([...waits.keys()].map(upTo));
+}
+function waitsLine(app) {
+  const list = S.tickets.filter((t) => t.app === app.name), open = list.filter((t) => t.status === 'queued' || t.status === 'waiting');
+  const held = open.filter((t) => t.waitsFor?.length).length;
+  return held ? `<div><b>${esc(titleFor(app.name))}</b>: ${open.length - held} can start now · ${held} wait · longest chain ${longestChain(list).map((id) => `<span>${esc(id)}</span>`).join(' → ')}</div>` : '';
+}
 function cardItem(t, dimKeys) {
   const k = kind(t), key = keyOf(t), merging = t.status === 'merging';
   const tag = k === 'ready' ? '<span class="tg need">Needs you</span>' : k === 'blocked' ? '<span class="tg blk">Blocked</span>' : merging ? '<span class="tg wait">In pull request</span>' : '';
@@ -818,7 +855,7 @@ function cardItem(t, dimKeys) {
   if (S.sel === key || S.hover === key) cls += ' sel';
   if (dimKeys && !dimKeys.has(key)) cls += ' dim';
   const metaHtml = merging ? `<span class="tm${t.stuck ? ' stuck' : ''}">${prLine(t.pr, t.stuck)}</span>` : `<span class="tm num"></span>${crewMarks(t)}`;
-  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow && !merging ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}<div class="m">${merging ? metaHtml : G.narrow && tag ? tag : metaHtml}</div>${t.previewable ? previewLink(t.app, t.id, 'prev', 'Preview') : ''}`;
+  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow && !merging ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}${waitsOnCard(t) || `<div class="m">${merging ? metaHtml : G.narrow && tag ? tag : metaHtml}</div>`}${t.previewable ? previewLink(t.app, t.id, 'prev', 'Preview') : ''}`;
   return { k: key, cls, html, attrs: { role: 'button', tabindex: '0', 'data-key': key }, after: merging ? undefined : (node) => { const tm = node.querySelector('.tm'); if (tm) { const meta = metaOf(t); if (tm.textContent !== meta) tm.textContent = meta; } } };
 }
 const MAX_BARS = 12;
@@ -1145,7 +1182,7 @@ function renderDetail() {
   const t = d.ticket, call = Boolean(t.needsDecision), blocked = t.status === 'blocked', finished = t.status === 'merged' || t.status === 'done', merging = t.status === 'merging', preview = t.preview;
   setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(titleFor(d.app))}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
   const verdictText = t.phases?.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
-  setH($('#dverd'), t.log ? entryBlock(t) : merging ? `<div class="verdict">${prLine(t.pr, t.stuck)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : t.status === 'queued' ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`);
+  setH($('#dverd'), (t.log ? entryBlock(t) : merging ? `<div class="verdict">${prLine(t.pr, t.stuck)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : waitsOnScreen(t) || (t.status === 'queued' ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '')) : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`) + removedWaits(t));
   let action = '';
   if (blocked && !VIEW_ONLY) action = `<button class="btn gold" data-act="retry">Try again</button>`;
   else if (finished && t.developmentUrl) action = `<a class="btn gold" data-development target="_blank" rel="noopener noreferrer" href="${esc(t.developmentUrl)}">Preview</a>`;
@@ -1307,6 +1344,7 @@ function renderTabs() {
 }
 function renderAll() {
   renderTabs(); renderCensus(); renderRail(); renderChambers(); renderStatus(); renderBooks(); renderOverview(); renderBanner();
+  setH($('#waits'), shownApps().map(waitsLine).join(''));
 }
 function renderBanner() {
   const banner = $('#banner'), text = S.error || S.wf?.disk || S.wf?.ask || '';
@@ -1638,18 +1676,20 @@ function boot() {
   syncPlaces();
   new ResizeObserver(measure).observe(stage);
   measure();
-  const topEl = $('#top'), tabsEl = $('#tabs'), barEl = $('#updatebar'), bannerEl = $('#banner');
+  const topEl = $('#top'), tabsEl = $('#tabs'), barEl = $('#updatebar'), bannerEl = $('#banner'), waitsEl = $('#waits');
   const syncChrome = () => {
     document.documentElement.style.setProperty('--top', `${Math.round(topEl.getBoundingClientRect().height)}px`);
     document.documentElement.style.setProperty('--tabsh', `${Math.round(tabsEl.getBoundingClientRect().height)}px`);
     document.documentElement.style.setProperty('--barh', `${Math.round(barEl.getBoundingClientRect().height)}px`);
     document.documentElement.style.setProperty('--bannerh', `${Math.round(bannerEl.getBoundingClientRect().height)}px`);
+    document.documentElement.style.setProperty('--waitsh', `${Math.round(waitsEl.getBoundingClientRect().height)}px`);
   };
   const chromeObserver = new ResizeObserver(syncChrome);
   chromeObserver.observe(topEl);
   chromeObserver.observe(tabsEl);
   chromeObserver.observe(barEl);
   chromeObserver.observe(bannerEl);
+  chromeObserver.observe(waitsEl);
   syncChrome();
   applyRoute();
   refresh();

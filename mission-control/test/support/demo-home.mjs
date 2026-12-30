@@ -4,7 +4,9 @@ import { mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSy
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { waitKey } from "../../../orchestrator/lib/waits.mjs";
 import { withEntries } from "../../../sensors/lib/log.mjs";
+import { needsFrom } from "../../../sensors/lib/tickets.mjs";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -108,7 +110,13 @@ function learnJapanese(root, home, claudeHome) {
   put(join(repo, "docs/ADR.md"), decisionLog(merged));
   put(join(repo, "scripts/docs-standard.json"), JSON.stringify({ pages: [], ignore: ["docs/ADR.md"] }));
   for (const [id, title] of Object.entries(ready)) put(join(repo, "tickets/ready", `${id}.md`), ticketText(title));
-  put(join(repo, "tickets/ready/LJA-11.md"), ticketText("Audio for vocabulary cards", AUDIO_WAITS));
+  const audio = ticketText("Audio for vocabulary cards", AUDIO_WAITS);
+  const key = (on) => waitKey(audio, ticketText(ready[on]), needsFrom(audio)[on]);
+  put(join(repo, "tickets/ready/LJA-11.md"), audio);
+  put(join(dir, "waits.json"), JSON.stringify({
+    "LJA-11>LJA-7": { key: key("LJA-7"), answer: "needed", reason: "Without an imported deck there is no sound to play." },
+    "LJA-11>LJA-10": { key: key("LJA-10"), answer: "part", part: "the names of the colours", reason: "The button only has to know what the colours are called." },
+  }));
   put(join(repo, "tickets/rejected/LJA-12.md"), ticketText("Leaderboard"));
   put(join(repo, "tickets/LJA-13.md"), ticketText("First prototype"));
   initRepo(repo);
