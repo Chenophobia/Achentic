@@ -21,6 +21,7 @@ function autoMock() {
 
 function fakeNode() {
   const classes = new Set();
+  const listeners = [];
   const node = {
     parent: null,
     children: [],
@@ -38,7 +39,11 @@ function fakeNode() {
       toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)),
       contains: (name) => classes.has(name),
     },
-    addEventListener() {},
+    addEventListener: (type, run) => listeners.push({ type, run }),
+    dispatch(type, details) {
+      const event = { type, target: node, preventDefault() {}, stopPropagation() {}, ...details };
+      for (const listener of listeners) if (listener.type === type) listener.run(event);
+    },
     removeEventListener() {},
     setAttribute() {},
     getAttribute: () => null,
@@ -89,19 +94,31 @@ function fakeStorage() {
   };
 }
 
+function fakeHistory(hash, onBack) {
+  const entry = (state, url) => ({ state, hash: url.startsWith("#") ? url.slice(1) : "" });
+  const entries = [entry(null, hash)];
+  return {
+    entries,
+    get currentHash() { return entries.at(-1).hash; },
+    get state() { return entries.at(-1).state; },
+    pushState: (state, title, url) => { entries.push(entry(state, url)); },
+    replaceState: (state, title, url) => { entries[entries.length - 1] = entry(state, url); },
+    back: () => { if (entries.length > 1) { entries.pop(); onBack(); } },
+  };
+}
+
 export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}) {
   const reloads = [];
-  const history = { calls: [] };
+  const nodes = {};
+  const view = fakeNode();
+  const history = fakeHistory(hash, () => view.dispatch("popstate"));
   const location = {
-    get hash() { return history.currentHash ?? hash; },
+    get hash() { return history.currentHash && `#${history.currentHash}`; },
+    pathname: "/",
     search,
     replace() {},
     reload: () => reloads.push(Date.now()),
   };
-  history.currentHash = hash;
-  history.pushState = (state, title, url) => { history.calls.push(["pushState", url]); if (typeof url === "string") history.currentHash = url.startsWith("#") ? url.slice(1) : url; };
-  history.replaceState = (state, title, url) => { history.calls.push(["replaceState", url]); if (typeof url === "string") history.currentHash = url.startsWith("#") ? url.slice(1) : url; };
-  history.back = () => history.calls.push(["back"]);
   const sandbox = {
     document: {
       body: fakeNode(),
@@ -109,10 +126,10 @@ export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}
       activeElement: null,
       hidden: false,
       createElement: () => fakeNode(),
-      querySelector: () => fakeNode(),
+      querySelector: (selector) => (nodes[selector] ??= fakeNode()),
       addEventListener() {},
     },
-    window: { addEventListener() {}, devicePixelRatio: 1, confirm: () => true },
+    window: { addEventListener: view.addEventListener, devicePixelRatio: 1, confirm: () => true },
     location,
     history,
     sessionStorage: fakeStorage(),
