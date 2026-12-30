@@ -67,6 +67,19 @@ test("closing All tickets shows the board, not the ticket that was open before i
   assert.equal(page.addresses().at(-1), "learn-japanese");
 });
 
+test("closing shows the board of the project on screen, also when another tab was chosen underneath", () => {
+  const page = loadPage({ hash: "#learn-japanese" });
+  const $ = page.sandbox.document.querySelector;
+  page.sandbox.openOverview();
+  page.history.back();
+  page.sandbox.switchApp("achentic-tools");
+  page.history.forward();
+  assert.equal(page.S.app, "learn-japanese");
+  $("#brand").dispatch("click");
+  assert.equal(page.S.app, "learn-japanese");
+  assert.deepEqual(page.history.entries.map((entry) => entry.hash), ["learn-japanese"]);
+});
+
 test("until the first data has arrived every view says that it is loading, and nothing says that there is none", () => {
   const { sandbox, S } = loadPage();
   const html = (selector) => sandbox.document.querySelector(selector).innerHTML;

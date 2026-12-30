@@ -2,7 +2,7 @@
 // Drives mission control's page end to end in a real headless browser and
 // writes evidence under .verify-evidence/. Run from the repository root:
 //
-//   node tools/verify/drive.mjs <board|loading|needs-you|arrival|tabs|done|overview|ticket|all>
+//   node tools/verify/drive.mjs <loading|needs-you|arrival|tabs|done|overview|ticket|all>
 //
 // Every run is fully isolated: its own made-up home (a fresh mkdtemp'd demo
 // home, built with mission-control/test/support/demo-home.mjs), its own free

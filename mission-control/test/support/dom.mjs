@@ -39,10 +39,13 @@ function fakeNode() {
       toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)),
       contains: (name) => classes.has(name),
     },
-    addEventListener: (type, run) => listeners.push({ type, run }),
+    addEventListener: (type, run, options) => listeners.push({ type, run, once: options?.once }),
     dispatch(type, details) {
       const event = { type, target: node, preventDefault() {}, stopPropagation() {}, ...details };
-      for (const listener of listeners) if (listener.type === type) listener.run(event);
+      for (const listener of listeners.filter((one) => one.type === type)) {
+        if (listener.once) listeners.splice(listeners.indexOf(listener), 1);
+        listener.run(event);
+      }
     },
     removeEventListener() {},
     setAttribute() {},
@@ -94,16 +97,23 @@ function fakeStorage() {
   };
 }
 
-function fakeHistory(hash, onBack) {
+function fakeHistory(hash, onMove) {
   const entry = (state, url) => ({ state, hash: url.startsWith("#") ? url.slice(1) : "" });
-  const entries = [entry(null, hash)];
+  const all = [entry(null, hash)];
+  let at = 0;
+  const move = (to) => {
+    if (to < 0 || to >= all.length) return;
+    at = to;
+    onMove();
+  };
   return {
-    entries,
-    get currentHash() { return entries.at(-1).hash; },
-    get state() { return entries.at(-1).state; },
-    pushState: (state, title, url) => { entries.push(entry(state, url)); },
-    replaceState: (state, title, url) => { entries[entries.length - 1] = entry(state, url); },
-    back: () => { if (entries.length > 1) { entries.pop(); onBack(); } },
+    get entries() { return all.slice(0, at + 1); },
+    get currentHash() { return all[at].hash; },
+    get state() { return all[at].state; },
+    pushState: (state, title, url) => { all.splice(++at, Infinity, entry(state, url)); },
+    replaceState: (state, title, url) => { all[at] = entry(state, url); },
+    back: () => move(at - 1),
+    forward: () => move(at + 1),
   };
 }
 

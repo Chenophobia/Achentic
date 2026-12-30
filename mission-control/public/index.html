@@ -1298,12 +1298,14 @@ function replaceRoute() {
   history.replaceState(null, '', hashFor(S.app, currentSeg()));
 }
 function visit(url) {
-  history.pushState(location.hash.slice(1) === encodeURIComponent(S.app) ? { over: S.app } : null, '', url);
+  history.pushState(location.hash.slice(1) === encodeURIComponent(S.app), '', url);
 }
 function showBoard() {
-  if (history.state?.over === S.app) return history.back();
-  history.replaceState(null, '', hashFor(S.app));
-  applyRoute();
+  const board = hashFor(S.app);
+  const put = () => { history.replaceState(null, '', board); applyRoute(); };
+  if (!history.state) return put();
+  window.addEventListener('popstate', put, { once: true });
+  history.back();
 }
 function toggle(name, open) {
   if (document.body.classList.contains(name)) showBoard();

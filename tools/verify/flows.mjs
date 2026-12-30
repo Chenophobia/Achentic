@@ -21,7 +21,7 @@
 // watchLoaded, S.app) are read, never set.
 //
 // Selectors used here, named for the next person who adds a flow:
-//   #brand (the link to the board in the top strip, around the Achentic logo), #bneeds/#nyc (Needs you button + count), #bover (Overview), #bbooks (All
+//   #brand svg (the Achentic logo in the top strip), #bneeds/#nyc (Needs you button + count), #bover (Overview), #bbooks (All
 //   tickets), #bleg (help), #banner (error and low-disk notice), #nynotice (arrival notice),
 //   #nypanel/.ny (needs panel + cards), #tabsin .tab[data-app] (project tabs,
 //   .cur = current), .tl[data-key] (ticket cards, key is `${app}/${id}`),
@@ -2743,12 +2743,6 @@ const BOARD_STATE = `(() => {
 
 const viewAt = (address) => (address.endsWith("/overview") ? "overview" : address.endsWith("/tickets") ? "books" : address.includes("/") ? "ticket" : "board");
 
-// Every way back to the board, each from a tab of its own that has nothing to
-// go back to (Page.resetNavigationHistory). `tap` is a real mouse press at the
-// element's centre, so something lying over it is noticed; `press` calls
-// click() and is only for what opens a view, or lies under the ticket's modal
-// pop-up by design. `at` is the address the tab is opened at, `board` the
-// address the board must have afterwards.
 async function board({ cdp, sizes, appUrl, setBuild, screenshot }) {
   const failures = [];
   const soft = softly(failures);
@@ -2757,8 +2751,6 @@ async function board({ cdp, sizes, appUrl, setBuild, screenshot }) {
   const tapAt = async (x, y) => {
     for (const type of ["mousePressed", "mouseReleased"]) await cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
   };
-  // Without a drawn frame a headless tab with touch emulation runs no ResizeObserver,
-  // so the page's own chrome heights stay at their first values.
   const frame = () => cdp.send("Page.captureScreenshot");
   const tap = async (selector) => {
     await frame();
@@ -2817,8 +2809,6 @@ async function board({ cdp, sizes, appUrl, setBuild, screenshot }) {
         await tap(overviewButton);
       } },
       { name: "Overview, the update bar's Reload, its button", at: "#learn-japanese/overview", act: async () => {
-        // A reload less than a minute ago keeps the page from reloading by
-        // itself, so the bar offers it.
         await run("sessionStorage.setItem('mcReloadAt', String(Date.now()))");
         await setBuild(`board-${tag}`);
         await waitFor(() => run("document.getElementById('updatebar').classList.contains('on')"), { timeoutMs: 12000, label: "the update bar offering a reload" });
@@ -2892,6 +2882,16 @@ async function board({ cdp, sizes, appUrl, setBuild, screenshot }) {
         await showsView("overview");
         await run("history.back()");
       } },
+      { name: "board, Overview, Back, another project's tab, Forward, the logo", at: "#learn-japanese", act: async () => {
+        await tap(overviewButton);
+        await showsView("overview");
+        await run("history.back()");
+        await showsView("board");
+        await press('#tabsin .tab[data-app="achentic-tools"]');
+        await run("history.forward()");
+        await showsView("overview");
+        await tap("#brand");
+      } },
       { name: "board, a ticket, Back", at: "", board: "/", act: async () => {
         await press(ticketCard);
         await showsView("ticket");
@@ -2927,8 +2927,6 @@ async function board({ cdp, sizes, appUrl, setBuild, screenshot }) {
       });
     }
 
-    // The page's own requests are answered here, before its script runs: never,
-    // or with a mistake. No request leaves the page, so none fails in the console.
     const answering = async (answer, check) => {
       const { identifier } = await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
         source: `(() => { const real = window.fetch; window.fetch = (url, ...rest) => (String(url).startsWith('/api/') ? ${answer} : real(url, ...rest)); })()`,

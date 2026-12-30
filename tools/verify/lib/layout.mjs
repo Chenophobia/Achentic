@@ -53,25 +53,6 @@ const PAGE_SCRIPT = `(() => {
     }
   }
 
-  // A control or a line of text can end up partly under a scrolling
-  // ancestor's own edge (the last row of a scrolled list, for instance): its layout rect still
-  // reaches past that edge even though nothing of that part is shown. Clip
-  // to every scrolling ancestor's own box before comparing two of them.
-  const shownRect = (el, box = el.getBoundingClientRect()) => {
-    let rect = box;
-    for (let node = el.parentElement; node; node = node.parentElement) {
-      const style = getComputedStyle(node);
-      if (!/(auto|scroll)/.test(style.overflowX) && !/(auto|scroll)/.test(style.overflowY)) continue;
-      const bound = node.getBoundingClientRect();
-      rect = {
-        left: Math.max(rect.left, bound.left),
-        right: Math.min(rect.right, bound.right),
-        top: Math.max(rect.top, bound.top),
-        bottom: Math.min(rect.bottom, bound.bottom),
-      };
-    }
-    return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.right - rect.left, height: rect.bottom - rect.top };
-  };
   // The wall's own text stays in the DOM, visible by CSS, while a small
   // floating piece of chrome (the toast, the legend popup, the bottom bar,
   // the pinned top bar) sits over *part* of it - reachable() only checks
@@ -81,8 +62,6 @@ const PAGE_SCRIPT = `(() => {
   // wrong question; only two things meant to share the *same* layer - two
   // cards in one list, two lines in one panel - can really be a mistake.
   const VIEW_ROOTS = ['#cols', '#detail', '#nypanel', '#overview', '#books', '#nynotice', '#tip', '#legendp', '#pbar', '#top', '#tabs', '#census-m', '#census'];
-  // The pop-up's action row is such a chrome too while it is pinned over the
-  // text that scrolls under it, as it is on a phone.
   const pinned = (el) => { const row = el.closest('#dacts'); return Boolean(row) && getComputedStyle(row).position === 'fixed'; };
   const viewRoot = (el) => (pinned(el) ? '#dacts' : VIEW_ROOTS.find((sel) => el.closest(sel)) ?? null);
   // <pre> carries its own scroll and max-height (see index.html), so it is
@@ -111,6 +90,25 @@ const PAGE_SCRIPT = `(() => {
     if (style.overflowWrap === 'anywhere' || style.wordBreak === 'break-all') wordBreakBad.push(el.className || el.tagName);
   }
 
+  // A control can end up partly under a scrolling ancestor's own edge (the
+  // last row of a scrolled list, for instance): its layout rect still
+  // reaches past that edge even though nothing of that part is shown. Clip
+  // to every scrolling ancestor's own box before comparing two controls.
+  function shownRect(el, box = el.getBoundingClientRect()) {
+    let rect = box;
+    for (let node = el.parentElement; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (!/(auto|scroll)/.test(style.overflowX) && !/(auto|scroll)/.test(style.overflowY)) continue;
+      const bound = node.getBoundingClientRect();
+      rect = {
+        left: Math.max(rect.left, bound.left),
+        right: Math.min(rect.right, bound.right),
+        top: Math.max(rect.top, bound.top),
+        bottom: Math.min(rect.bottom, bound.bottom),
+      };
+    }
+    return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.right - rect.left, height: rect.bottom - rect.top };
+  }
   const describe = (el) => {
     const id = el.id ? \`#\${el.id}\` : '';
     const cls = el.className ? \`.\${String(el.className).trim().split(/\\s+/).join('.')}\` : '';
