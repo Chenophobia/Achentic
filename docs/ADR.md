@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-63: A ticket waits for another only when it really needs its result, and Achentic checks that itself
+
+Merged: 2026-12-30 · Short name: Only needed waits · Change: improved
+
+Tickets no longer wait on each other without a real need, and mission control shows what each waiting ticket still needs and why.
+
+- A ticket now waits for another only after an agent that did not write it has checked that it needs the other one's result, and a wait that is not needed is taken out with the reason kept in the ticket.
+- When the check is unsure or cannot be made, the wait stays, because starting too early costs a whole build and waiting costs only time.
+- Mission control and the status command show what each waiting ticket needs and why, and name tickets that could never start.
+
 ## ACH-61: The test run no longer fails because the machine is busy
 
 Merged: 2026-12-26 · Short name: Steady tests · Change: fixed · Pull request: #86
