@@ -1,0 +1,14 @@
+$ sh scripts/gates.sh
+gate: no comments
+gate: tests
+ℹ tests 766
+ℹ suites 0
+ℹ pass 766
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 396497.237
+gates: ok
+
+exit 0
