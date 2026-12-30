@@ -186,11 +186,11 @@ function applyAnswers(config, state) {
   }
 }
 
-function waitsPrompt(nodes, questions, unstarted) {
+function waitsPrompt(repo, nodes, questions, unstarted) {
   const involved = new Set([...questions.flatMap(({ id, on }) => [id, on]), ...unstarted]);
   const lines = [
     "You check whether the tickets of a project really have to wait for each other. You did not write these tickets.",
-    "Work through it alone and change nothing: no file, no commit, no ticket. You may read the project's code in this folder.",
+    `Work through it alone and change nothing: no file, no commit, no ticket. You may read the project's code in ${repo}.`,
     "",
   ];
   if (questions.length > 0) {
@@ -256,13 +256,14 @@ const togetherKey = (nodes, unstarted) => hashOf(...unstarted.map((id) => [id, w
 
 async function askAbout(config, state, nodes, { questions, unstarted = [], signal }) {
   const result = await ask(config, {
-    prompt: waitsPrompt(nodes, questions, unstarted),
+    prompt: waitsPrompt(config.repo, nodes, questions, unstarted),
     model: config.verifierModel,
     mode: "default",
     tools: READ_ONLY_TOOLS,
     timeoutMs: config.verdictTimeoutMs,
     maxUsd: config.verdictMaxUsd,
     signal,
+    apart: true,
   });
   const log = `waits-${Date.now()}.json`;
   state.saveOutput(log, result.raw);

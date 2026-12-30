@@ -14,13 +14,13 @@ if (existsSync(`${planFile}.strays`)) {
   }
 }
 const whole = JSON.parse(readFileSync(planFile, "utf8"));
-const branch = execFileSync("git", ["branch", "--show-current"], { encoding: "utf8" }).trim();
-const plan = Array.isArray(whole) ? whole : (whole[branch] ?? []);
-const counter = Array.isArray(whole) ? `${planFile}.n` : `${planFile}.n.${branch.replace("/", "-")}`;
 const args = process.argv.slice(2);
 const prompt = args[args.indexOf("-p") + 1] ?? "";
-const matched = plan.find((entry) => entry.when !== undefined && new RegExp(entry.when).test(prompt));
 const aboutWaits = prompt.startsWith("You check whether the tickets of a project really have to wait for each other.");
+const branch = aboutWaits ? "waits" : execFileSync("git", ["branch", "--show-current"], { encoding: "utf8" }).trim();
+const plan = Array.isArray(whole) ? whole : (whole[branch] ?? []);
+const counter = Array.isArray(whole) ? `${planFile}.n` : `${planFile}.n.${branch.replace("/", "-")}`;
+const matched = plan.find((entry) => entry.when !== undefined && new RegExp(entry.when).test(prompt));
 const inOrder = aboutWaits ? [] : plan.filter((entry) => entry.when === undefined);
 const index = existsSync(counter) ? Number(readFileSync(counter, "utf8")) : 0;
 if (matched === undefined && !aboutWaits) writeFileSync(counter, String(index + 1));

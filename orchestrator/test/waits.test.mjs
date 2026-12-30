@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { queue, runAll, runOnce } from "../lib/pipeline.mjs";
-import { openState } from "../lib/state.mjs";
+import { alive, openState } from "../lib/state.mjs";
 import { waitsOf } from "../lib/waits.mjs";
 import { judgedRef } from "../../sensors/lib/log.mjs";
 import { needsFrom, notWaitingFor } from "../../sensors/lib/tickets.mjs";
@@ -107,7 +107,7 @@ test("a ticket says in one sentence per ticket what it needs, and an old ticket 
 
 test("every open wait of a project goes into one question to an agent that did not write the tickets, however the ticket was made", async () => {
   const { config, home, state, questions, view } = setup(
-    { main: [answers([said("T-2", "T-1", "needed"), said("T-3", "T-2", "needed"), said("APP-4", "T-1", "needed")])], "agent/T-1": builds("one") },
+    { waits: [answers([said("T-2", "T-1", "needed"), said("T-3", "T-2", "needed"), said("APP-4", "T-1", "needed")])], "agent/T-1": builds("one") },
     { "T-1": "# One\n\n## Goal\nWrites the export file.\n", "T-2": waiting("Two", ["T-1"], "the export file"), "T-3": waiting("Three", ["T-2"]) },
   );
   mkdirSync(join(home, "inbox"), { recursive: true });
@@ -129,7 +129,7 @@ test("every open wait of a project goes into one question to an agent that did n
 test("a wait that is not needed is taken out in one commit that keeps the reason, and the ticket starts beside the other one in the same run", async () => {
   const { repo, config, state, questions, text, subjects, log } = setup(
     {
-      main: [answers([said("T-2", "T-1", "not needed", "the button\nworks without the file.")])],
+      waits: [answers([said("T-2", "T-1", "not needed", "the button\nworks without the file.")])],
       "agent/T-1": builds("one", { until: { file: LOG, has: "T-2 Two: started" } }),
       "agent/T-2": builds("two"),
     },
@@ -146,7 +146,7 @@ test("a wait that is not needed is taken out in one commit that keeps the reason
 
 test("with one ticket at a time, or with nothing ready, a freed ticket still starts in the same run", async () => {
   const check = answers([said("T-2", "T-9", "not needed")]);
-  const plan = { main: [check], "agent/T-1": [check, ...builds("one")], "agent/T-2": builds("two") };
+  const plan = { waits: [check], "agent/T-1": builds("one"), "agent/T-2": builds("two") };
   const tickets = { "T-2": waiting("Two", ["T-9"]), "T-9": "# Nine\n" };
   const blocked = { status: "blocked", branch: "agent/T-9", reason: "stopped" };
 
@@ -163,7 +163,7 @@ test("with one ticket at a time, or with nothing ready, a freed ticket still sta
 
 test("a wait that is needed, or needed for a part, stays, and its reason is kept", async () => {
   const { config, state, view, text, subjects, cli } = setup(
-    { main: [answers([said("T-2", "T-1", "needed", "there is no file to read before it."), said("T-3", "T-1", "part", "the rest stands alone.", "the name of the file")])], "agent/T-1": builds("one") },
+    { waits: [answers([said("T-2", "T-1", "needed", "there is no file to read before it."), said("T-3", "T-1", "part", "the rest stands alone.", "the name of the file")])], "agent/T-1": builds("one") },
     { "T-1": "# One\n", "T-2": waiting("Two", ["T-1"]), "T-3": waiting("Three", ["T-1"]) },
   );
   const before = [text("T-2"), text("T-3")];
@@ -187,7 +187,7 @@ test("an unclear answer keeps the wait and leaves it unchecked", async () => {
     "no list": "not needed",
   };
   for (const [name, waits] of Object.entries(unclear)) {
-    const { config, state, view, subjects } = setup({ main: [answers(waits)] }, { "T-1": "# One\n", "T-2": waiting("Two", ["T-1"]) });
+    const { config, state, view, subjects } = setup({ waits: [answers(waits)] }, { "T-1": "# One\n", "T-2": waiting("Two", ["T-1"]) });
     state.setTicket("T-1", { status: "review", branch: "agent/T-1" });
     assert.equal(await runOnce(config, state), "idle", name);
     assert.deepEqual(subjects(), ["init"], name);
@@ -197,7 +197,7 @@ test("an unclear answer keeps the wait and leaves it unchecked", async () => {
 
 test("a wait that another wait already covers is taken out without an agent, and comes back when the other one is gone", async () => {
   const { repo, config, state, write, text, subjects, questions } = setup(
-    { main: [answers([said("T-2", "T-1", "needed"), said("T-3", "T-2", "needed"), said("T-3", "T-1", "needed")])] },
+    { waits: [answers([said("T-2", "T-1", "needed"), said("T-3", "T-2", "needed"), said("T-3", "T-1", "needed")])] },
     { "T-1": "# One\n", "T-2": waiting("Two", ["T-1"]), "T-3": waiting("Three", ["T-1", "T-2"]) },
   );
   state.setTicket("T-1", { status: "review", branch: "agent/T-1" });
@@ -245,9 +245,9 @@ test("tickets that can never start are named with the reason: a circle, itself, 
   assert.deepEqual(state.tickets, {});
 });
 
-test("a ticket that waits for nothing starts while the check still runs, and a check that hangs is ended by its time limit", async () => {
-  const { config, state, log, view } = setup(
-    { main: [{ when: ABOUT_WAITS, hang: true }], "agent/T-1": builds("one") },
+test("a ticket that waits for nothing starts while the check still runs, and a check that hangs is ended by its time limit with everything it started", async () => {
+  const { repo, config, state, log, view } = setup(
+    { waits: [{ when: ABOUT_WAITS, hang: true }], "agent/T-1": builds("one") },
     { "T-1": "# One\n", "T-2": waiting("Two", ["T-1"]) },
     { verdictTimeoutMs: 8000 },
   );
@@ -255,12 +255,13 @@ test("a ticket that waits for nothing starts while the check still runs, and a c
   assert.ok(lineOf(log(), "T-1 One: started") < lineOf(log(), "waits: 0 of 1 checked"), log());
   assert.match(log(), /waits: 0 of 1 checked, the others stay and are asked about again later: timed out/);
   assert.equal(view("T-2").waits[0].checked, undefined);
+  const pids = readFileSync(join(dirname(repo), "plan.json.pids"), "utf8").split(/\s+/).filter(Boolean).map(Number);
+  assert.deepEqual(pids.filter(alive), []);
 });
 
 test("with one ticket at a time, the next ready ticket does not wait for a check that hangs", async () => {
-  const check = { when: ABOUT_WAITS, hang: true };
   const { config, state, log } = setup(
-    { main: [check], "agent/T-1": [check, ...builds("one")], "agent/T-2": [check, ...builds("two")] },
+    { waits: [{ when: ABOUT_WAITS, hang: true }], "agent/T-1": builds("one") },
     { "T-1": "# One\n", "T-2": "# Two\n", "T-3": waiting("Three", ["T-9"]), "T-9": waiting("Nine", ["T-3"]) },
     { parallel: 1, autoMerge: true },
   );
@@ -271,7 +272,7 @@ test("with one ticket at a time, the next ready ticket does not wait for a check
 
 test("when the check cannot be made the waits stay as they are written, and it is asked again after the next ticket and in the next run, not at every look", async () => {
   const { config, state, answer, questions, text, view, subjects } = setup(
-    { main: [LIMIT], "agent/T-1": builds("one", { waitMs: 1000 }) },
+    { waits: [LIMIT], "agent/T-1": builds("one", { waitMs: 1000 }) },
     { "T-1": "# One\n", "T-2": waiting("Two", ["T-1"]) },
     { poolPollMs: 50 },
   );
@@ -282,7 +283,7 @@ test("when the check cannot be made the waits stay as they are written, and it i
   assert.deepEqual(subjects(), ["init"]);
   assert.equal(view("T-2").waits[0].checked, undefined);
 
-  answer({ main: [answers([said("T-2", "T-1", "not needed")])], "agent/T-2": builds("two") });
+  answer({ waits: [answers([said("T-2", "T-1", "not needed")])], "agent/T-2": builds("two") });
   assert.equal(await runOnce(config, state), "review");
   assert.equal(questions().length, 3);
   assert.equal(state.tickets["T-2"].status, "review");
@@ -290,7 +291,7 @@ test("when the check cannot be made the waits stay as they are written, and it i
 
 test("the same text is asked about once: a changed ticket is asked about again, and taking one wait out asks nothing about the others", async () => {
   const { repo, config, state, questions, write, text } = setup(
-    { main: [answers([said("T-3", "T-1", "not needed"), said("T-3", "T-2", "needed"), said("T-4", "T-2", "needed")])] },
+    { waits: [answers([said("T-3", "T-1", "not needed"), said("T-3", "T-2", "needed"), said("T-4", "T-2", "needed")])] },
     { "T-1": "# One\n", "T-2": "# Two\n", "T-3": waiting("Three", ["T-1", "T-2"]), "T-4": waiting("Four", ["T-2"]) },
   );
   for (const id of ["T-1", "T-2"]) state.setTicket(id, { status: "review", branch: `agent/${id}` });
@@ -310,7 +311,7 @@ test("the same text is asked about once: a changed ticket is asked about again, 
 test("the command checks waiting tickets as they lie in the checkout, prints every answer, changes nothing and ends with an error", () => {
   const { repo, home, write, cli, questions } = setup(
     {
-      main: [{
+      waits: [{
         when: ABOUT_WAITS,
         result: JSON.stringify({
           waits: [said("T-2", "T-1", "not needed", "the two are apart."), said("T-3", "T-2", "part", "one name is enough.", "the name of the file"), said("T-4", "T-3", "needed", "there is nothing to show before it.")],
@@ -342,7 +343,7 @@ test("the command checks waiting tickets as they lie in the checkout, prints eve
 });
 
 test("the command ends well only when every wait is needed, says why and can end", () => {
-  const good = { main: [answers([said("T-2", "T-1", "needed")])] };
+  const good = { waits: [answers([said("T-2", "T-1", "needed")])] };
   const tickets = { "T-1": "# One\n", "T-2": waiting("Two", ["T-1"]) };
   const outcome = (plan, changed = {}) => {
     const { status, stdout } = setup(plan, { ...tickets, ...changed }).cli("waits");
@@ -351,10 +352,10 @@ test("the command ends well only when every wait is needed, says why and can end
   assert.equal(outcome(good)[0], 0);
   assert.equal(outcome(good, { "T-2": "# Two\n" })[1], "no ticket waits for another\n");
   assert.equal(outcome(good, { "T-2": "# Two\n\nDepends on: T-1\n" })[0], 1, "no reason given");
-  assert.equal(outcome({ main: [answers([said("T-2", "T-1", "not needed")])] })[0], 1, "not needed");
-  assert.equal(outcome({ main: [answers([said("T-2", "T-1", "part", "why.", "a name")])] })[0], 1, "a part");
+  assert.equal(outcome({ waits: [answers([said("T-2", "T-1", "not needed")])] })[0], 1, "not needed");
+  assert.equal(outcome({ waits: [answers([said("T-2", "T-1", "part", "why.", "a name")])] })[0], 1, "a part");
   assert.equal(outcome(good, { "T-2": waiting("Two", ["T-7"]) })[0], 1, "never ends");
-  const [status, stdout] = outcome({ main: [LIMIT] });
+  const [status, stdout] = outcome({ waits: [LIMIT] });
   assert.equal(status, 1);
   assert.match(stdout, /^T-2: needs from T-1: its result\. · not checked yet$/m);
   assert.match(stdout, /^not everything could be checked: You've hit your session limit/m);
@@ -364,7 +365,7 @@ test("a stand-in project with six waiting tickets: only what is needed still wai
   const file = "the list of columns";
   const { config, state, text, subjects, cli, questions, repo } = setup(
     {
-      main: [answers([
+      waits: [answers([
         said("T-2", "T-1", "needed", "without the export there is no file to send."),
         said("T-3", "T-1", "not needed", "the dark screen has nothing to do with the export."),
         said("T-4", "T-2", "part", "the preview only shows who gets the mail.", "the list of addresses"),
@@ -407,7 +408,7 @@ test("a stand-in project with six waiting tickets: only what is needed still wai
 });
 
 test("a run that fails while the check runs ends the check too", async () => {
-  const { config, state, log } = setup({ main: [{ when: ABOUT_WAITS, hang: true }] }, { "T-1": "# One\n", "T-2": waiting("Two", ["T-1"]) }, { parallel: 1 });
+  const { config, state, log } = setup({ waits: [{ when: ABOUT_WAITS, hang: true }] }, { "T-1": "# One\n", "T-2": waiting("Two", ["T-1"]) }, { parallel: 1 });
   const broken = { ...state, countStart: () => { throw new Error("the disk is gone"); } };
   await assert.rejects(runOnce(config, broken), /the disk is gone/);
   assert.match(log(), /waits: 0 of 1 checked/);
