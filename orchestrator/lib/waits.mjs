@@ -176,7 +176,7 @@ function applyAnswers(config, state) {
   const written = readyTexts(repo, state.tickets);
   const texts = new Map(written);
   const answers = readAnswers(state.dir);
-  const next =() => nextEdit(graphOf(repo, state.tickets, texts), answers);
+  const next = () => nextEdit(graphOf(repo, state.tickets, texts), answers);
   for (let edit = next(); edit !== undefined; edit = next()) texts.set(...edit);
   for (const [id, text] of texts) {
     if (text === written.get(id)) continue;

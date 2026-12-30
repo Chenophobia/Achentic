@@ -1358,3 +1358,12 @@ cores busy, 2 of 2 runs failed the same two tests; after the change 10 of 10 pas
 with their behaviour switched off; 15 of the old ones failed under forced timing and all new ones passed. One quiet run took
 254.4 s before and 254.7 s after. Not proved: a machine busier than that one or Linux; the short time limits that remain
 (200 ms to 3 s) can still be exceeded in principle.
+
+## A ticket waits only when it needs the result (ACH-63), 2026-12-30
+
+Tickets with waits were built with stand-in agents, among them one project with six waiting tickets (needed, not needed, a
+part, covered, a circle, an answer that cannot be read). `sh scripts/gates.sh` ok, 766 tests. With the removal, the no-agent
+findings, the rule that a ready ticket does not wait for the check, or the error of the `waits` command switched off, 2 to 7
+tests of `waits.test.mjs` fail. `drive.mjs all` passed 61 of 61, with the new `waits` flow at phone, tablet and computer widths.
+Not proved: no real agent was asked, so how well it judges a wait is unknown. Check after the merge with
+`node orchestrator/orchestrator.mjs waits --repo <app checkout>` on a project whose tickets wait; it changes no ticket.
