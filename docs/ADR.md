@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-66: A new ticket is on the board the moment it is filed
+
+Merged: 2026-12-31 · Short name: Tickets show at once · Change: improved
+
+A new ticket is on the board within a minute of being created, however it was filed, and two tickets can no longer get the same number.
+
+- A ticket filed by pull request appears on the board about a minute after the pull request is opened, and becomes an ordinary queued ticket by itself once that is merged.
+- Mission control asks GitHub at most once a minute for each project, however many pages are open, and ignores pull requests from strangers' copies of the repository.
+- New ticket numbers count the tickets in open pull requests, and if two still get the same number the board says so on the cards and under Needs you.
+
 ## ACH-65: Mission control answers at once, however many pages are open
 
 Merged: 2026-12-31 · Short name: Fast loading · Change: fixed · Pull request: #94
