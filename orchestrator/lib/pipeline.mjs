@@ -746,6 +746,7 @@ async function fleetBuild(config, state, checker) {
   let filling;
   let checking;
   let pending = false;
+  let added = () => {};
 
   const carry = async (job, local) => {
     let result = await buildInTree(local, state, job);
@@ -781,6 +782,7 @@ async function fleetBuild(config, state, checker) {
     if (before === undefined) state.countStart();
     await notify(config, state, `${job.label}: ${before === undefined ? "started" : "continued"}`, `Project ${basename(config.repo)}, branch ${job.branch}, alongside ${pool.size} other(s), ports from ${local.port}`);
     pool.set(id, carry(job, local));
+    added();
   };
 
   const writeBase = async () => {
@@ -844,7 +846,10 @@ async function fleetBuild(config, state, checker) {
         await freezeIfHalted();
         continue;
       }
-      const finished = await Promise.race([...pool.values(), checking].filter(Boolean));
+      const grown = new Promise((resolve) => {
+        added = resolve;
+      });
+      const finished = await Promise.race([...pool.values(), checking, grown].filter(Boolean));
       if (finished === undefined) continue;
       pool.delete(finished.id);
       outcomes.push(finished.outcome);
