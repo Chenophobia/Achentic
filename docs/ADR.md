@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-64: Set in mission control how much is worked on at once: one total for all workers, and a cap per project
 
-Merged: 2026-12-31 · Short name: Worker limits · Change: new
+Merged: 2026-12-31 · Short name: Worker limits · Change: new · Pull request: #96
 
 You set in mission control how many workers may run in total and how many tickets each project may work on at once, and a change counts right away.
 
