@@ -309,6 +309,46 @@ test("two projects, one total: raised, lowered, paused, continued and one run ki
   assert.ok(peak >= 5, `peak ${peak}`);
 });
 
+const seats = (home) => JSON.parse(readFileSync(join(home, "workers/seats.json"), "utf8"));
+
+test("the port a run sets aside is not given to another project's ticket", { timeout: 60_000 }, async () => {
+  const box = machine();
+  const b = project(box.folder, "b", 1);
+  setLimit(box.home, "total", 0);
+  const child = spawn(process.execPath, [orchestrator, "run", "--all", "--repo", b], { env: { ...box.env, ACHENTIC_MC_PORT: "7179" }, stdio: "ignore" });
+  const ended = new Promise((resolve) => child.once("exit", resolve));
+  try {
+    await waitFor(() => existsSync(join(box.home, "workers/seats.json")) && Object.values(seats(box.home).claims).some((claim) => claim.app === "b"), "the run of b asking");
+    assert.equal(portFor(box.home, { ...who("a", "A-9"), base: 7170, size: 10 }), 7180);
+  } finally {
+    child.kill("SIGKILL");
+    await ended;
+  }
+});
+
+for (const [kind, started] of [
+  ["agent", (home, group) => {
+    takeWorker(home, "seat", who("a", "A-1"));
+    workerStarted(home, "seat", group);
+  }],
+]) {
+  test(`a ticket keeps its ports after its run is killed, as long as its ${kind} lives`, async () => {
+    const home = root();
+    const port = (app, ticket) => portFor(home, { ...who(app, ticket), base: 7160, size: 10 });
+    const program = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+    assert.equal(port("a", "A-1"), 7160);
+    started(home, program.pid);
+    const ledger = seats(home);
+    const dead = deadPid();
+    for (const claim of Object.values(ledger.claims)) claim.pid = dead;
+    writeFileSync(join(home, "workers/seats.json"), JSON.stringify(ledger));
+    assert.equal(port("b", "B-1"), 7170);
+    process.kill(-program.pid, "SIGKILL");
+    await waitFor(() => !alive(-program.pid), "the program ending");
+    assert.equal(port("c", "C-1"), 7160);
+  });
+}
+
 test("the command shows the numbers, sets them and refuses what makes no sense", () => {
   const box = machine();
   mkdirSync(join(box.home, "a"), { recursive: true });
