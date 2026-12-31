@@ -1,6 +1,6 @@
 $ node tools/verify/drive.mjs all
-[headcount-1440] PASS
 [headcount-1100] PASS
+[headcount-1440] PASS
 [workers-1440] PASS
 [headcount-390] PASS
 [workers-1100] PASS
@@ -24,11 +24,11 @@ $ node tools/verify/drive.mjs all
 [done-1100] PASS
 [done-390] PASS
 [overview-1440] PASS
-[board] PASS
 [overview-1100] PASS
+[board] PASS
 [ticket-1440] PASS
-[ticket-1100] PASS
 [overview-390] PASS
+[ticket-1100] PASS
 [ticket-390] PASS
 [idea-1440] PASS
 [idea-1100] PASS
@@ -54,18 +54,18 @@ $ node tools/verify/drive.mjs all
 [phone] PASS
 [ticket-popup] PASS
 [needs-you-open-1440] PASS
-[tablet] PASS
 [needs-you-open-1100] PASS
-2026-12-31T16:44:46.402Z LJA-5: retry done, asked 16:44:46 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
+[tablet] PASS
+2026-12-31T17:46:32.453Z LJA-5: retry done, asked 17:46:32 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
 [needs-you-open-390] PASS
-2026-12-31T16:44:55.143Z LJA-5: retry done, asked 16:44:55 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
-2026-12-31T16:44:55.967Z LJA-5: restart done, asked 16:44:55 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798735495955
+2026-12-31T17:46:41.103Z LJA-5: retry done, asked 17:46:40 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
+2026-12-31T17:46:41.970Z LJA-5: restart done, asked 17:46:41 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798739201959
 [try-again-1440] PASS
-2026-12-31T16:45:02.528Z LJA-5: retry done, asked 16:45:02 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
-2026-12-31T16:45:04.718Z LJA-5: restart done, asked 16:45:04 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798735504707
+2026-12-31T17:46:48.990Z LJA-5: retry done, asked 17:46:48 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
+2026-12-31T17:46:50.601Z LJA-5: restart done, asked 17:46:50 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798739210584
 [try-again-1100] PASS
 [guard-1440] PASS
-2026-12-31T16:45:12.157Z LJA-5: restart done, asked 16:45:12 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798735512146
+2026-12-31T17:46:58.406Z LJA-5: restart done, asked 17:46:58 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798739218394
 [guard-1100] PASS
 [guard-390] PASS
 [disk] PASS
