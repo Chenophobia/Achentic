@@ -145,3 +145,57 @@ test("with --replace, the differing plist is kept as a dated copy and the new on
   assert.equal(backups.length, 1);
   assert.equal(readFileSync(join(ctx.dest, backups[0]), "utf8"), altered);
 });
+
+function processType(body) {
+  return body.match(/<key>ProcessType<\/key>\s*<string>([^<]*)<\/string>/)?.[1];
+}
+
+test("the page's service is not held back as a background job, and the services nobody waits for still are", () => {
+  const classOf = (label) => processType(readFileSync(join(repoRoot, "setup", "bin", "launchd", `${label}.plist`), "utf8"));
+  assert.deepEqual(Object.fromEntries(labels.map((label) => [label, classOf(label)])), {
+    "com.achentic.mission-control": "Interactive",
+    "com.achentic.notify-tickets": "Background",
+    "com.achentic.development": undefined,
+    "com.achentic.keep-running": "Background",
+    "com.achentic.startup": "Background",
+  });
+});
+
+function statusWith(processClass) {
+  const ctx = setup();
+  const agents = join(ctx.home, "Library", "LaunchAgents");
+  mkdirSync(agents, { recursive: true });
+  const line = processClass ? `\n  <key>ProcessType</key>\n  <string>${processClass}</string>` : "";
+  const installed = `<plist version="1.0">\n<dict>${line}\n</dict>\n</plist>\n`;
+  for (const label of ["com.achentic.mission-control", "com.achentic.startup"]) writeFileSync(plistPath(agents, label), installed);
+  writeFileSync(join(ctx.fakeBin, "docker"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const out = execFileSync("sh", [join(repoRoot, "setup", "status.sh")], {
+    encoding: "utf8",
+    env: { HOME: ctx.home, ACHENTIC_HOME: join(ctx.home, ".achentic"), PATH: `${ctx.fakeBin}:${dirname(process.execPath)}:/usr/bin:/bin` },
+  });
+  assert.equal(readFileSync(plistPath(agents, "com.achentic.mission-control"), "utf8"), installed);
+  assert.match(readFileSync(ctx.launchctlLog, "utf8"), /^(print \S+\n)+$/);
+  return { out, plist: plistPath(agents, "com.achentic.mission-control") };
+}
+
+test("status says a background page service will be slow and prints the commands that change it", () => {
+  const { out, plist } = statusWith("Background");
+  const domain = `gui/${process.getuid()}`;
+  assert.equal(out.match(/ProcessType: /g).length, 1);
+  assert.match(out, /ProcessType: Background/);
+  assert.equal(out.match(/page will be slow while builders work/g).length, 1);
+  const commands = [
+    "sh setup/bin/install-services.sh --replace",
+    `launchctl bootout ${domain}/com.achentic.mission-control`,
+    `launchctl bootstrap ${domain} ${plist}`,
+  ];
+  assert.deepEqual(out.split("\n").map((line) => line.trim()).filter((line) => commands.includes(line)), commands);
+});
+
+test("status names the class of a page service that is set right and adds no warning", () => {
+  for (const [processClass, named] of [["Interactive", "Interactive"], [undefined, "none"]]) {
+    const { out } = statusWith(processClass);
+    assert.match(out, new RegExp(`ProcessType: ${named}$`, "m"));
+    assert.doesNotMatch(out, /will be slow|install-services|bootout|bootstrap/);
+  }
+});
