@@ -1434,8 +1434,9 @@ a real device.
 
 ## No waiting behind a clash (ACH-69), 2026-12-31
 
-Ran `sh scripts/gates.sh` (842 tests, 0 failed) and the nine `ticket step` tests with the stand-in agent and stand-in
-`gh`; eight fail on the code before the change, the stop test passed already. `drive.mjs all` had 67 of 68 flows:
-`workers-1440` logged a 400 in the console once and passed when its flow ran again. Not proved: a real run with real
-agents and GitHub; an owner's merge decision landing between a ticket's last check and its merge (the local merge's own
-check on the base still covers it).
+Ran `sh scripts/gates.sh` (846 tests, 0 failed) and the `ticket step` tests with the stand-in agent and stand-in
+`gh`; eight of the first nine fail on the code before the change, the stop test passed already. The reviewer then showed
+that an owner's merge overlapped another and was lost; three tests for that failed before the fix. `drive.mjs all`
+had 67 of 68 flows twice: `workers-1440` logged a 400 in the console and passed each time its flow ran alone. Not proved: a real run with real
+agents and GitHub; owner decisions during a merge with pull requests; a ticket that starts or merges main while a
+merge is being checked there can pick up a merge that is then undone.

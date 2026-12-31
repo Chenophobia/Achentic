@@ -583,6 +583,16 @@ test("ticket step 3: a main branch that moves while a ticket is checked is merge
   assert.equal(logLines(state).filter((line) => line.includes(HOLDING)).length, 2);
 });
 
+test("ticket step 3: two tickets that finish together are never merged at the same time", async () => {
+  const plan = { [A]: [commits({ "one.txt": "1" }, { meet: 2 }), PASS], [B]: [commits({ "two.txt": "2" }, { meet: 2 }), PASS] };
+  const { repo, config, state } = setup(plan, undefined, { autoMerge: true });
+  const checks = join(dirname(repo), "checks-on-main");
+  writeFileSync(join(repo, "scripts/gates.sh"), `[ "$(git branch --show-current)" = main ] || exit 0\necho start >> '${checks}'\nsleep 1\necho end >> '${checks}'\n`);
+  git(repo, "commit", "-qam", "gates: note each check on main");
+  assert.equal(await runOnce(config, state), "2 merged");
+  assert.equal(readFileSync(checks, "utf8"), "start\nend\nstart\nend\n");
+});
+
 const NOTES = { result: "looked fine\n\nVERDICT: PASS+NOTES" };
 
 function ownersTurn(blocksWhen, exit, secondBuildsUntil) {

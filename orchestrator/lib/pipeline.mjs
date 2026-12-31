@@ -6,7 +6,7 @@ import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { arena } from "./arena.mjs";
 import { CHECK_FAILURE_LABEL, checkLine, runLine, setupLine } from "./check.mjs";
 import { changesResult, closeOut, commitStaged, mergeKeepingLog, reopen } from "./closing.mjs";
-import { applyDecisions, autoMerges, bringOverFirst, fileAgain, settleBringOver, shipOrMerge } from "./decisions.mjs";
+import { applyDecisions, autoMerges, bringOverFirst, fileAgain, pending as pendingDecisions, settleBringOver, shipOrMerge } from "./decisions.mjs";
 import { shortage } from "./disk.mjs";
 import { tidy } from "./tidy.mjs";
 import { ALLOW_LOG, document, documented, rejectsLog } from "./docs.mjs";
@@ -651,7 +651,7 @@ async function landFromTree(config, state, { job, local, result }) {
 function mergeTurns(state) {
   let ahead;
   let free = Promise.resolve();
-  return (job, merge) => {
+  const turn = (job, merge) => {
     const behind = ahead;
     ahead = job.id;
     if (behind !== undefined) {
@@ -664,12 +664,14 @@ function mergeTurns(state) {
         state.log(`${job.label}: its turn to merge has come, going on`);
       }
       return merge();
-    });
-    free = mine.catch(() => {}).then(() => {
+    }).finally(() => {
       if (ahead === job.id) ahead = undefined;
     });
+    free = mine.catch(() => {});
     return mine;
   };
+  turn.isFree = () => ahead === undefined;
+  return turn;
 }
 
 function ticker(nextDelayMs, task) {
@@ -773,14 +775,23 @@ async function fleetBuild(config, state, checker) {
     pool.set(id, carry(job, local));
   };
 
+  const writeBase = async () => {
+    if (!turn.isFree()) return;
+    await drainInbox(config, state);
+    const merging = pendingDecisions(state.dir).find((decision) => decision.action === "merge");
+    const apply = async () => {
+      await applyDecisions(config, state);
+      checker.apply();
+    };
+    await (merging === undefined ? apply() : turn({ id: merging.id, label: merging.id }, apply));
+  };
+
   const fill = async () => {
     try {
       do {
         pending = false;
-        await drainInbox(config, state);
-        await applyDecisions(config, state);
+        await writeBase();
         dropStarts(rootOf(state), appOf(state));
-        checker.apply();
         if (paused) return;
         for (const id of queue(config, state)) {
           if (pool.has(id)) continue;
