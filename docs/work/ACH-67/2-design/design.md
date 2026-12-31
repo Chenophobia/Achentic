@@ -15,6 +15,7 @@
 ## Shape
 - `lib/memory.mjs`: `createProbe()` gives `{level,total,used,swapped,cpu,processes}` from async `sysctl`, `vm_stat`, `ps`.
   `createMemory()` turns a probe result into `{at,level,since,...,builds,programs,rest}` every 8 s and keeps it.
+- A reading must not call anything blocking: it uses `appFolders`, not `listApps`, whose titles cost a `git` run each.
 - Sampling starts when the server listens and only when `config.probe` is given, so other tests spawn nothing.
 - History: spans `{level,from,to,tickets}` in `<home>/machine-history.json`, 24 h. The view-only copy only reads it.
 - Page: its own 5 s fetch (8 + 5 < 15 s), age = server age + time since arrival, a chip in the top strip, a `<dialog>`.

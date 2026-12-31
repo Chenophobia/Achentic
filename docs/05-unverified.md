@@ -1400,3 +1400,7 @@ fine while `sysctl` said 1, memory in use was 0.3% to 2% off `vm_stat` read just
 stale limit, the single sampler or the pause between readings switched off, the matching test in `memory.test.mjs` fails.
 Not proved: tight and critical on a real machine, a real build in the list, the CPU cost over ten minutes of a running server,
 and a real phone over the private network. Check after the merge by opening the chip while a build runs.
+
+After a non-author FAIL on ACH-67: every reading ran a blocking `git config` per project. A test with a slow `git` failed
+at 3272 ms, then passed; over HTTP with six projects the slowest requests went from 48 ms to the level without readings.
+`sh scripts/gates.sh` ok, 795 tests; `drive.mjs all` 64 of 64.

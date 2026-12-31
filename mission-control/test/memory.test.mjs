@@ -69,11 +69,11 @@ test("builds, programs and the rest add up to the memory in use", () => {
     { pid: 102, ppid: 101, bytes: 1 * GIB, command: "/usr/local/bin/node" },
     { pid: 200, ppid: 1, bytes: 3 * GIB, command: "/Applications/Mail.app/Contents/MacOS/Mail" },
   ];
-  const found = parts(10 * GIB, processes, [{ app: "a", title: "A", pid: 100 }]);
-  assert.deepEqual(found.builds, [{ app: "a", title: "A", bytes: 4 * GIB }]);
+  const found = parts(10 * GIB, processes, [{ app: "a", pid: 100 }]);
+  assert.deepEqual(found.builds, [{ app: "a", bytes: 4 * GIB }]);
   assert.deepEqual(found.programs, [{ name: "Mail", bytes: 3 * GIB }]);
   assert.equal(found.rest, 3 * GIB);
-  const crowded = parts(3.5 * GIB, processes, [{ app: "a", title: "A", pid: 100 }]);
+  const crowded = parts(3.5 * GIB, processes, [{ app: "a", pid: 100 }]);
   const sum = crowded.builds[0].bytes + crowded.programs[0].bytes + crowded.rest;
   assert.equal(sum, 3.5 * GIB);
   assert.ok(crowded.rest >= 0 && crowded.rest < 4);

@@ -1408,7 +1408,7 @@ function macDetails(data, fresh) {
   if (!data?.at) return '<p>No reading has arrived yet.</p>';
   const facts = [['Memory in use', `${gb(data.used)} of ${gb(data.total)}`], ['Moved to the disk', data.swapped == null ? 'not known' : gb(data.swapped)], ['Processor busy', data.cpu == null ? 'not known' : `${data.cpu}%`], ['Free on the disk', `${data.disk} GB`]];
   if (fresh && data.since) facts.push([`${capital(data.level)} since`, when(data.since)]);
-  const builds = data.builds.map((build) => [`Building ${build.title} · ${plural(macAgents(build.app), 'agent')} at work`, gb(build.bytes)]);
+  const builds = data.builds.map((build) => [`Building ${titleFor(build.app)} · ${plural(macAgents(build.app), 'agent')} at work`, gb(build.bytes)]);
   const uses = [...builds, ...data.programs.map((program) => [program.name, gb(program.bytes)]), ['The rest: system, compressed and smaller programs', gb(data.rest)], ['Total in use', gb(data.used)]];
   const past = [...data.history].reverse().map((one) => [`${capital(one.level)} from ${when(one.from)} · ${plural(one.tickets, 'ticket')} being built`, lasted(Date.parse(one.to) - Date.parse(one.from))]);
   return `${fresh ? '' : `<p><b>No reading since ${esc(clock(data.at))}.</b> What follows is what was read then.</p>`}${macRows(facts)}<h4>What uses the memory</h4>${data.programs.length ? '' : '<p>The list of programs could not be read.</p>'}${macRows(uses)}<h4>Tight or critical in the last 24 hours</h4>${past.length ? macRows(past) : `<p>${data.level === null ? 'This system gives no judgement, so none is recorded.' : 'Never.'}</p>`}`;

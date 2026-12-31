@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { runHolds } from "../../orchestrator/lib/state.mjs";
 import { freeOf } from "../../orchestrator/lib/disk.mjs";
-import { json, listApps } from "./data.mjs";
+import { appFolders, json } from "./data.mjs";
 
 const EVERY_MS = 8000;
 const COMMAND_MS = 5000;
@@ -105,16 +105,16 @@ function descendants(processes, root) {
 }
 
 function runningBuilds(home) {
-  return listApps(home).filter((app) => runHolds(app.dir)).map((app) => {
+  return appFolders(home).filter((app) => runHolds(app.dir)).map((app) => {
     const pid = Number(readFileSync(join(app.dir, "lock", "pid"), "utf8"));
     const working = Object.values(json(join(app.dir, "state.json"), {}).working ?? {});
-    return { app: app.name, title: app.title, pid, tickets: working.filter((entry) => entry.run === pid).length };
+    return { app: app.name, pid,tickets: working.filter((entry) => entry.run === pid).length };
   });
 }
 
 export function parts(used, processes, builds) {
   const taken = new Set();
-  const built = builds.map(({ app, title, pid }) => {
+  const built = builds.map(({ app, pid }) => {
     const mine = descendants(processes, pid);
     let bytes = 0;
     for (const one of processes) {
@@ -122,7 +122,7 @@ export function parts(used, processes, builds) {
       taken.add(one.pid);
       bytes += one.bytes;
     }
-    return { app, title, bytes };
+    return { app, bytes };
   });
   const byName = new Map();
   for (const one of processes) {

@@ -27,7 +27,11 @@ The two `sysctl` calls per reading became one.
 2. `memory` at 390: details 110 px too wide, from the page-wide `td{white-space:nowrap}`. Dialog cells now wrap.
 3. Sent back: `private-names.test.mjs` failed on a made-up home folder in `memory.test.mjs`, now `/Users/agent`.
    My gate runs came before the file was tracked, and that test reads only tracked files.
-4. A first sampler figure of 0.91% included starting Node; the flow now subtracts a zero-reading baseline.
+4. Sent back, done-check 6: each reading ran a blocking `git config` per project for its title, and my test had no
+   projects. The sampler now reads only the folders (`appFolders`) and the page names builds from its own titles.
+   With a 1 s `git` the new test measured 3272 ms held, then passed. Over HTTP, six projects, slowest five:
+   48 46 46 44 42 ms before, 20 4 3 3 3 ms after (readings off: 21 3 3 2 2). Sampler now 0.31% of one core.
+5. A first sampler figure of 0.91% included starting Node; the flow now subtracts a zero-reading baseline.
 
 ## Not verified
 - CPU is projected from 30 back-to-back readings, not watched for ten minutes, and leaves out serving requests.
@@ -35,4 +39,6 @@ The two `sysctl` calls per reading became one.
 - A real running build was not in the real reading; the build row is proved with a made-up process list.
 - No real phone over the private network. The "No reading since" text was not checked at 375 or 320 px.
 - Another operating system is covered by a unit test only.
+- A laptop waking from sleep may show the old colour until the next reading, if the browser's clock paused.
+- A hand-damaged history file holding `[null]` stops readings until removed. Mission control never writes one.
 - If `sysctl` or `vm_stat` fails, the whole reading fails and the page says it has none.

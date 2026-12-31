@@ -212,15 +212,19 @@ function runningTickets(app, lines) {
   return found.filter((id) => !finished(id));
 }
 
-export function listApps(home) {
+export function appFolders(home) {
   if (!existsSync(home)) return [];
   return readdirSync(home, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(home, entry.name, "repo")))
     .map((entry) => {
       const repo = read(join(home, entry.name, "repo")).trim();
-      return { name: entry.name, dir: join(home, entry.name), repo, title: repoTitle(repo, entry.name) };
+      return { name: entry.name, dir: join(home, entry.name), repo };
     })
     .filter((app) => existsSync(app.repo));
+}
+
+export function listApps(home) {
+  return appFolders(home).map((app) => ({ ...app, title: repoTitle(app.repo, app.name) }));
 }
 
 function runDetail(app, claudeHome, run) {
