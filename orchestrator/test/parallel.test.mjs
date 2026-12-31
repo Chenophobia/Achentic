@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { held, queue, runOnce } from "../lib/pipeline.mjs";
 import { judgedRef } from "../../sensors/lib/log.mjs";
+import { request } from "../lib/decisions.mjs";
 import { openState } from "../lib/state.mjs";
 import { setLimit } from "../lib/workers.mjs";
 import { tickets } from "../../mission-control/lib/data.mjs";
@@ -580,4 +581,58 @@ test("ticket step 3: a main branch that moves while a ticket is checked is merge
   });
   assert.equal(outcome, "2 merged");
   assert.equal(logLines(state).filter((line) => line.includes(HOLDING)).length, 2);
+});
+
+const NOTES = { result: "looked fine\n\nVERDICT: PASS+NOTES" };
+
+function ownersTurn(blocksWhen, exit, secondBuildsUntil) {
+  const plan = {
+    [A]: [commits({ "one.txt": "1" }), NOTES],
+    [B]: [commits({ "two.txt": "2" }, { until: secondBuildsUntil }), PASS],
+  };
+  const made = setup(plan, undefined, { autoMerge: true, poolPollMs: 50, gatesTimeoutMs: 60_000 });
+  const root = dirname(made.repo);
+  const gate = `[ "$(git branch --show-current)" = main ] && ${blocksWhen} || exit 0\ntouch '${root}/checking'\nwhile [ ! -e '${root}/release' ]; do sleep 0.05; done\nexit ${exit}\n`;
+  writeFileSync(join(made.repo, "scripts/gates.sh"), gate);
+  git(made.repo, "commit", "-qam", "gates: one check on main takes a while");
+  return made;
+}
+
+async function decideDuringFailingCheck(action) {
+  const { repo, config, state } = ownersTurn("[ -e two.txt ] && [ ! -e one.txt ]", 1, logged("T-1 One: ready to merge"));
+  await whileRunning(repo, config, state, async () => {
+    await waitFor(() => existsSync(join(dirname(repo), "checking")), "a check on main");
+    request(state.dir, "T-1", action);
+    await aWhile();
+    assert.equal(lineAt(state, `T-1: ${action} done`), -1, "the decision must wait until the merge is checked");
+  });
+  assertHome(repo, state);
+  assert.equal(state.tickets["T-2"].status, "blocked");
+  return { repo, state };
+}
+
+test("ticket step 3: an owner's merge waits for the merge being checked, and survives when that one is undone", async () => {
+  const { repo, state } = await decideDuringFailingCheck("merge");
+  assert.equal(state.tickets["T-1"].status, "merged");
+  assert.equal(git(repo, "show", "main:one.txt"), "1");
+});
+
+test("ticket step 3: an owner's rejection made during a merge check survives when that merge is undone", async () => {
+  const { repo, state } = await decideDuringFailingCheck("reject");
+  assert.equal(state.tickets["T-1"].status, "rejected");
+  assert.match(git(repo, "show", "main:tickets/rejected/T-1.md"), /^# One/);
+});
+
+test("ticket steps 3 and 8: a finished ticket waits for an owner's merge and says so", async () => {
+  const { repo, config, state } = ownersTurn("[ ! -e two.txt ]", 0, { file: "checking" });
+  const outcome = await whileRunning(repo, config, state, async () => {
+    await waitFor(() => state.tickets["T-1"]?.status === "review", "T-1 waiting for the owner");
+    request(state.dir, "T-1", "merge");
+    await waitFor(() => lineAt(state, "T-2 Two: Waiting for its turn to merge, behind T-1") !== -1, "T-2 saying why it waits");
+    assert.equal(lineAt(state, "T-2: merged"), -1);
+  });
+  assert.equal(outcome, "1 merged, 1 review");
+  assertHome(repo, state);
+  assert.equal(state.tickets["T-1"].status, "merged");
+  assert.ok(existsSync(join(repo, "one.txt")) && existsSync(join(repo, "two.txt")));
 });
