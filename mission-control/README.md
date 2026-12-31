@@ -47,6 +47,30 @@ On a phone the six chambers stack from top to bottom, and a bar at the bottom sw
 
 The headcount covers all projects whatever tab is chosen.
 
+### Memory of the computer that builds
+
+The top strip says how the computer mission control runs on is doing for memory. A press on it opens the details. The word is the judgement of macOS itself, in the same colour as the memory pressure graph in Activity Monitor:
+
+| Word | Colour | macOS says | Means |
+|---|---|---|---|
+| fine | green | 1, normal | There is enough memory |
+| tight | yellow | 2, warning | macOS is working to make room |
+| critical | red | 4, critical | There is not enough memory, and the computer gets slow |
+
+| Shown | Comes from |
+|---|---|
+| The word | `sysctl -n kern.memorystatus_vm_pressure_level` |
+| Memory in use | `vm_stat`: app memory, wired and compressed. The total is what is built into the computer |
+| Moved to the disk | `sysctl -n vm.swapusage` |
+| Processor busy | All cores together, since the reading before |
+| Free on the disk | The home folder's disk or the temporary folder's, whichever has less |
+| What uses the memory | `ps`. A build is a running orchestrator with everything it started, one row per project, with the number of agents at work. Then the five largest other programs, then the rest. When the programs' own figures add up to more than is in use, they are scaled down to fit |
+| Tight or critical in the last 24 hours | `~/.achentic/machine-history.json`, kept by mission control, so it is still there after a restart. It only holds what was read while mission control ran |
+
+A reading is taken every eight seconds, once for all open pages. When none has arrived for fifteen seconds, the page says since when and drops the colour. On a system other than macOS there is no such judgement: the page shows the memory in use without a colour. The view-only copy shows the same, and does not write the history.
+
+This only shows. Nothing sends an alert about it, and no build is held back or stopped because of it.
+
 ### An address for something you build
 
 `GET /api/recent` gives the ten tickets finished last over all projects, newest first, under the same access word as the other addresses. Each has `project`, `id`, `title`, `sentence` and `at`, and `version` (the first version tag that holds it) and `url` when there are any. The page does not use it.
@@ -185,6 +209,7 @@ Started on a wildcard host (`ACHENTIC_MC_HOST=0.0.0.0` or `::`, for a tailnet ad
 | `ACHENTIC_HOME` | `~/.achentic` | Where the orchestrator keeps its state |
 | `ACHENTIC_MIN_FREE_GB` | `10` | Free space in GB under which the page shows the notice; the same setting the orchestrator reads |
 | `ACHENTIC_GLITCHTIP_TOKEN` | unset | Lets Overview read GlitchTip. Same token as the errors sensor |
+| `ACHENTIC_MC_MEMORY_FILE` | unset | For the browser check: a file with a made-up reading, read instead of the computer |
 
 ## Keep it running
 

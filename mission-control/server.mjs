@@ -12,6 +12,7 @@ import { ALLOW_LOG, rejectsLog } from "../orchestrator/lib/docs.mjs";
 import { runHolds } from "../orchestrator/lib/state.mjs";
 import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./lib/data.mjs";
 import { createMachines } from "./lib/machines.mjs";
+import { createMemory, createProbe } from "./lib/memory.mjs";
 import { monitoring, settings } from "./lib/monitoring.mjs";
 import { startPreview, stopPreview } from "./lib/preview.mjs";
 import { finished } from "./lib/recent.mjs";
@@ -165,7 +166,8 @@ function buildInfo(config, startedAt) {
   return { hash, startedAt };
 }
 
-async function api(config, machines, history, startedAt, req, res, path, query) {
+async function api(config, machines, history, startedAt, memory, req, res, path, query) {
+  if (path === "/api/memory" && req.method === "GET") return send(res, 200, memory.current());
   if (path === "/api/overview") return send(res, 200, withRunCommand(config, await overviewNow(config.home, config.claudeHome)));
   if (path === "/api/recent" && req.method === "GET") return send(res, 200, finished(config.home));
   if (path === "/api/workforce" && req.method === "GET") return send(res, 200, workforce(config, machines, history, startedAt));
@@ -195,7 +197,8 @@ export function createMissionControl(config) {
   const machines = createMachines();
   const history = createHistory({ everyMs: config.workforceSampleMs });
   const startedAt = new Date().toISOString();
-  return createServer(async (req, res) => {
+  const memory = createMemory({ home: config.home, probe: config.probe, config, readOnly: config.viewOnly, everyMs: config.memoryEveryMs });
+  const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", "http://localhost");
       const path = url.pathname;
@@ -205,11 +208,13 @@ export function createMissionControl(config) {
       if (!path.startsWith("/api/")) return send(res, 404, { error: "Nothing here." });
       if (config.token && !same(cookie(req, "mc"), config.token) && !same(bearer(req), config.token)) return send(res, 401, { error: "Sign in first." });
       if (config.viewOnly && req.method !== "GET") return send(res, 403, { error: VIEW_ONLY });
-      return await api(config, machines, history, startedAt, req, res, path, url.searchParams);
+      return await api(config, machines, history, startedAt, memory, req, res, path, url.searchParams);
     } catch (error) {
       if (!res.headersSent) send(res, 400, { error: error.message });
     }
   });
+  if (config.probe) server.once("listening", () => memory.start()).once("close", () => memory.stop());
+  return server;
 }
 
 function wildcardHost(host) {
@@ -287,6 +292,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     buildFile: env.ACHENTIC_MC_BUILD_FILE || undefined,
     minFreeGb: minFreeGb(),
     viewOnly: env.ACHENTIC_MC_VIEW_ONLY === "1",
+    probe: env.ACHENTIC_MC_MEMORY_FILE ? async () => JSON.parse(readFileSync(env.ACHENTIC_MC_MEMORY_FILE, "utf8")) : createProbe(),
+    memoryEveryMs: env.ACHENTIC_MC_MEMORY_FILE ? 1000 : undefined,
   };
   const host = env.ACHENTIC_MC_HOST ?? "127.0.0.1";
   const port = Number(env.ACHENTIC_MC_PORT ?? 4400);

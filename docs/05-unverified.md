@@ -1392,3 +1392,11 @@ After merging the board change (ACH-62): `sh scripts/gates.sh` ok, 780 tests; `d
 
 After a non-author FAIL: a run waiting for the check took no new work. Two tests in `waits.test.mjs` failed, then passed;
 `sh scripts/gates.sh` ok, 782 tests. Not proved: the wait with the real one-minute interval and a real agent.
+
+## Mission control shows the memory of its machine (ACH-67), 2026-12-31
+
+`sh scripts/gates.sh` ok, 794 tests; `drive.mjs all` 64 of 64, with `memory` and `memory-real`. On the build machine the page said
+fine while `sysctl` said 1, memory in use was 0.3% to 2% off `vm_stat` read just after, and the sampler took 0.45% and 0.66% of one core. With the
+stale limit, the single sampler or the pause between readings switched off, the matching test in `memory.test.mjs` fails.
+Not proved: tight and critical on a real machine, a real build in the list, the CPU cost over ten minutes of a running server,
+and a real phone over the private network. Check after the merge by opening the chip while a build runs.

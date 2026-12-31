@@ -40,7 +40,7 @@ export async function findFreePort() {
   });
 }
 
-export async function startServer({ port, home, claudeHome, repoRoot, buildFile, glitchtipToken, minFreeGb, viewOnly }) {
+export async function startServer({ port, home, claudeHome, repoRoot, buildFile, glitchtipToken, minFreeGb, viewOnly, memoryFile }) {
   const env = { ...process.env, ACHENTIC_HOME: home, CLAUDE_CONFIG_DIR: claudeHome, ACHENTIC_MC_PORT: String(port), ACHENTIC_MC_HOST: "127.0.0.1", ACHENTIC_MIN_FREE_GB: String(minFreeGb) };
   env.ACHENTIC_MC_TOKEN = "";
   env.ACHENTIC_MC_VIEW_ONLY = viewOnly ? "1" : "";
@@ -48,6 +48,8 @@ export async function startServer({ port, home, claudeHome, repoRoot, buildFile,
   else delete env.ACHENTIC_GLITCHTIP_TOKEN;
   if (buildFile) env.ACHENTIC_MC_BUILD_FILE = buildFile;
   else delete env.ACHENTIC_MC_BUILD_FILE;
+  if (memoryFile) env.ACHENTIC_MC_MEMORY_FILE = memoryFile;
+  else delete env.ACHENTIC_MC_MEMORY_FILE;
   const proc = start(process.execPath, ["mission-control/server.mjs"], {
     cwd: repoRoot,
     env,
