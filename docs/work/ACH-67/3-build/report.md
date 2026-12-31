@@ -25,7 +25,9 @@ The two `sysctl` calls per reading became one.
 ## Gate and check failures
 1. `memory` at 1100: the chip's second line was cut. `#acts .btn` overrode its padding and line height was tight.
 2. `memory` at 390: details 110 px too wide, from the page-wide `td{white-space:nowrap}`. Dialog cells now wrap.
-3. A first sampler figure of 0.91% included starting Node; the flow now subtracts a zero-reading baseline.
+3. Sent back: `private-names.test.mjs` failed on a made-up home folder in `memory.test.mjs`, now `/Users/agent`.
+   My gate runs came before the file was tracked, and that test reads only tracked files.
+4. A first sampler figure of 0.91% included starting Node; the flow now subtracts a zero-reading baseline.
 
 ## Not verified
 - CPU is projected from 30 back-to-back readings, not watched for ten minutes, and leaves out serving requests.

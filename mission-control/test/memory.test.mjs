@@ -46,7 +46,7 @@ test("memory in use, swap and programs come from the system's tools", async () =
   assert.equal(swapUsed("used = 4096.00M"), 4 * GIB);
   assert.deepEqual(processList(" 5 1 3 /bin/a b\nnoise\n"), [{ pid: 5, ppid: 1, bytes: 3072, command: "/bin/a b" }]);
   assert.equal(programName("/Applications/Google Chrome.app/Contents/Frameworks/x/Helpers/Helper.app/Contents/MacOS/Helper"), "Google Chrome");
-  assert.equal(programName("/Users/a/.local/share/claude/versions/2.1.0"), "Claude Code");
+  assert.equal(programName("/Users/agent/.local/share/claude/versions/2.1.0"), "Claude Code");
   assert.equal(programName("/usr/local/bin/node"), "Node.js");
 });
 
