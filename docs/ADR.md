@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-74: A new ticket is never lost while a merge is being checked
+
+Merged: 2026-12-31 · Short name: No lost tickets · Change: fixed · Pull request: #105
+
+A ticket filed at the moment another one is being merged stays in the queue, even when that merge is taken back.
+
+- While filed tickets, notes and rejections are being taken in, no merge can start, so taking a merge back can no longer remove them.
+- A finished ticket may wait while new work is taken in, usually for seconds, even when GitHub is slow to answer.
+- That wait is not announced in the log or in mission control, and a merge you ask for at that same moment is not named to the tickets behind it.
+
 ## ACH-72: Try again carries on from the work that is there, and the log says where a request came from
 
 Merged: 2026-12-31 · Short name: Try again keeps the work · Change: fixed · Pull request: #104
