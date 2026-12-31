@@ -33,9 +33,8 @@
 - A run's `ACHENTIC_MC_PORT` is now a claim in the ledger (and moves if a ticket holds it); a ticket claim lives while its agent, gates or check lives. `portFor` lost its `spare` argument.
 - Tests failed before the fix (7170 for 7180, 7160 given twice), committed first. Now 767 of 767, `gates: ok`, 63 browser flows.
 - One gate failure on the way: `runLine` read `config.home`, unset in test configs; guarded.
-- Not covered: a server that leaves its agent's process group and outlives a killed run; its ports count as free until the next run of that project ends it.
-- Left as noted by the verifier: reused process numbers, the short unclear reason, `null` posted to the API, conflicts with `master`.
+- Not covered: a server that leaves its agent's process group and outlives a killed run; its ports count as free.
+- Left as noted: reused process numbers, the short unclear reason, `null` posted to the API, conflicts with `master`.
 
 ## To know
-- A plain `run` (no `--all`) with nothing set keeps its one place until the ticket under way ends.
-- Highest cap 20, highest total 100. The `Workflow` tool is now off for ticket agents.
+- A plain `run` with nothing set keeps its one place. Cap up to 20, total up to 100. `Workflow` is off for agents.
