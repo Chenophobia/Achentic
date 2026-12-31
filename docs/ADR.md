@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-66: A new ticket is on the board the moment it is filed
 
-Merged: 2026-12-31 · Short name: Tickets show at once · Change: improved
+Merged: 2026-12-31 · Short name: Tickets show at once · Change: improved · Pull request: #95
 
 A new ticket is on the board within a minute of being created, however it was filed, and two tickets can no longer get the same number.
 
