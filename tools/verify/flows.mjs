@@ -2949,7 +2949,7 @@ const BOARD_STATE = `(() => {
 
 const viewAt = (address) => (address.endsWith("/overview") ? "overview" : address.endsWith("/tickets") ? "books" : address.includes("/") ? "ticket" : "board");
 
-async function board({ cdp, sizes, appUrl, setBuild, screenshot }) {
+async function board({ cdp, sizes, appUrl, setBuild, setRun, screenshot }) {
   const failures = [];
   const soft = softly(failures);
   const run = (script) => cdp.evalExpr(script);
@@ -3036,11 +3036,6 @@ async function board({ cdp, sizes, appUrl, setBuild, screenshot }) {
         await tap(booksButton);
         await showsView("books");
         await tap(booksButton);
-      } },
-      { name: "a ticket opened from All tickets, Close", at: "#learn-japanese/tickets", act: async () => {
-        await press('tr.r[data-key="learn-japanese/LJA-2"]');
-        await showsView("ticket");
-        await tap("#dx");
       } },
       { name: "Overview, another project's tab, its button", at: "", act: async () => {
         await tap(overviewButton);
@@ -3168,6 +3163,93 @@ async function board({ cdp, sizes, appUrl, setBuild, screenshot }) {
         });
       }
     });
+
+    await cdp.setViewport(width, onPhone ? 700 : 600, { touch });
+    const lists = [
+      { view: "books", at: "#learn-japanese/tickets", button: booksButton, rows: "#books tr.r" },
+      { view: "overview", at: "#/overview", button: overviewButton, rows: "#overview [data-open]" },
+    ];
+    const placed = (list, index) => run(`(() => {
+      const row = document.querySelectorAll('${list.rows}')[${index}];
+      const at = row.getBoundingClientRect();
+      return { scrolled: Math.round(document.getElementById('${list.view}').scrollTop), key: row.dataset.key ?? row.dataset.open, top: Math.round(at.top), x: at.left + Math.min(at.width / 2, 60), y: at.top + at.height / 2 };
+    })()`);
+    const scrolledDown = async (list, back = 0) => {
+      await showsView(list.view);
+      const count = await waitFor(() => run(`document.querySelectorAll('${list.rows}').length`), { timeoutMs: 6000, label: `a ticket to open in ${list.view}` });
+      const index = Math.max(0, count - 1 - back);
+      await run(`document.querySelectorAll('${list.rows}')[${index}].scrollIntoView({ block: 'center' })`);
+      await frame();
+      const before = await placed(list, index);
+      expectThat(`${list.view} to be scrolled down`, before.scrolled > 0, JSON.stringify(before));
+      return { ...before, index, address: await run("location.pathname + location.search + location.hash") };
+    };
+    const openRow = async (row) => {
+      await tapAt(row.x, row.y);
+      await showsView("ticket");
+    };
+    const backAt = async (list, row) => {
+      await shows(`${list.view} at ${row.address}`, (found) => found.view === list.view && found.onTop.length === 0 && found.address === row.address);
+      const after = await placed(list, row.index);
+      expectThat(`${row.key} where it was`, after.key === row.key && after.scrolled === row.scrolled && Math.abs(after.top - row.top) <= 2, JSON.stringify({ before: row, after }));
+    };
+    const beside = () => (onPhone ? tap("#total") : tapAt(10, height / 2));
+    const fresh = async (at) => {
+      await goTo(at);
+      await waitLoaded(cdp);
+      await cdp.send("Page.resetNavigationHistory");
+    };
+    await setRun({ lock: process.pid });
+    for (const list of lists) {
+      const listCase = (name, fn) => soft(`${tag} ${list.view}, ${name}`, async () => {
+        await fresh(list.at);
+        await fn(await scrolledDown(list));
+      });
+      for (const [closer, close] of [["Close", () => tap("#dx")], ["Escape", escape], ["a click beside", beside]]) {
+        await listCase(`a ticket, ${closer}`, async (row) => {
+          await openRow(row);
+          await close();
+          await backAt(list, row);
+          await screenshot(`${list.view}-closed-${width}`);
+        });
+      }
+      await listCase("a ticket through Needs you, Close", async (row) => {
+        await tap(needsButton);
+        await shows("Needs you to be open", (found) => found.onTop.includes("needs"));
+        await press("#nyl .ny[data-key]:not([data-err]):not([data-stopped]) .t");
+        await showsView("ticket");
+        await tap("#dx");
+        await backAt(list, row);
+      });
+      await listCase("a ticket, the logo", async (row) => {
+        await openRow(row);
+        await tap("#brand");
+        await showsView("board");
+      });
+      await listCase("a ticket, reload, Close", async (row) => {
+        await openRow(row);
+        const loaded = cdp.waitForEvent("Page.loadEventFired");
+        await cdp.send("Page.reload");
+        await loaded;
+        await waitLoaded(cdp);
+        await showsView("ticket");
+        await tap("#dx");
+        await showsView(list.view);
+      });
+      await soft(`${tag} ${list.view}, two tickets in a row, then Back`, async () => {
+        await fresh("");
+        await tap(list.button);
+        for (const back of [0, 1]) {
+          const row = await scrolledDown(list, back);
+          await openRow(row);
+          await tap("#dx");
+          await backAt(list, row);
+        }
+        await run("history.back()");
+        await shows("the board, which was shown before the list", (found) => found.view === "board" && found.address === "/");
+      });
+    }
+    await setRun({ lock: 0 });
   }
 
   failAll(failures);
