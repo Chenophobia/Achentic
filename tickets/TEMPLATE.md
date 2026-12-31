@@ -40,6 +40,8 @@ In one sentence: <what the owner can do now, in plain words, read by the Discord
 
 Change: <new, improved or fixed; the heading this ticket stands under in the release notes>
 
+Effort: <low, medium, high or xhigh; medium is normal, so delete this line for it. xhigh is for work that needs it, such as architecture or security: give the reason in one sentence under Known>
+
 Arena: <two to five lenses, for example "scalability, speed, sceptic", or a number, or "auto"; researchers propose and criticise designs and a judge decides before the build. It costs several times more, so delete this line for ordinary tickets>
 
 ## Constraints

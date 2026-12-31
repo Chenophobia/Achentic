@@ -325,7 +325,10 @@ Environment variables, all optional.
 | `ACHENTIC_DOCS_MODEL` | the builder's model | Model for the documentation writer, unless its role file names one |
 | `ACHENTIC_BUILDER_MODEL` | `sonnet` | Model for the builder |
 | `ACHENTIC_VERIFIER_MODEL` | `opus` | Model for the verifier |
-| `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL` | set by the repository in `lib/models.mjs` | The models `sonnet` and `opus` mean for every agent and helper. See [setup/SETUP.md](../setup/SETUP.md#which-models-the-builds-use) |
+| `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` | set by the repository in `lib/models.mjs` | The models `sonnet`, `opus` and `haiku` mean for every agent and helper. See [setup/SETUP.md](../setup/SETUP.md#which-models-the-builds-use) |
+| `ACHENTIC_BUILDER_EFFORT`, `ACHENTIC_VERIFIER_EFFORT`, `ACHENTIC_DOCS_EFFORT`, `ACHENTIC_ARENA_EFFORT` | `medium` | Effort level for the builder, the verifier (and the wait checker), the documentation writer and the researchers. See "How hard each agent thinks" |
+| `ACHENTIC_JUDGE_EFFORT` | `xhigh` | Effort level for the arena judge |
+| `ACHENTIC_ROUTER_EFFORT` | `low` | Effort level for the routing call |
 | `ACHENTIC_PR_STUCK_MINUTES` | 10 | How long a pull request may stay in a conflict the run cannot clear before its ticket goes back to the builder or is blocked, and how long one may show no check before it is named. See "When two tickets meet" |
 | `ACHENTIC_PR_REVIEW` | unset | `1` ends every run with `review`, which covers only pull requests still open then |
 | `ACHENTIC_BUILD_MINUTES` | `60` | Builder timeout |
@@ -347,6 +350,16 @@ Environment variables, all optional.
 | `ACHENTIC_GH_BIN` | `gh` | Used by the tests to substitute a fake |
 | `ACHENTIC_HEARTBEAT_URL` | unset | Pinged with the result after every run. See [sensors/uptime-kuma](../sensors/uptime-kuma/README.md) |
 | `ACHENTIC_CLAUDE_BIN` | `claude` | Used by the tests to substitute a fake |
+
+## How hard each agent thinks
+
+Every agent is started with an effort level: `low`, `medium`, `high` or `xhigh`. The helpers it starts work at the same level. The level is chosen in this order, the first that says something wins:
+
+1. The ticket's `Effort:` line, for every role that works on the ticket except the documentation writer.
+2. The role's `ACHENTIC_<ROLE>_EFFORT` setting on the machine. An empty one counts as not set.
+3. The repository's level for the role: `medium`, but `xhigh` for the arena judge and `low` for the routing call.
+
+A setting that is not a level ends `run` and `waits` at the start with a sentence that names it. A ticket whose `Effort:` line says anything else is blocked when it is taken up, before an agent has started. The level replaces what the orchestrator's own environment and the Claude settings files say, so `CLAUDE_CODE_EFFORT_LEVEL` is no longer used. Every record in `runs.jsonl` has the level in `effort`.
 
 ## pstack runs at its defaults
 

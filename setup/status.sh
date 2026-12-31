@@ -30,7 +30,10 @@ echo "== Models"
 (
   if [ -f "$home/env" ]; then set -a; . "$home/env" >/dev/null 2>&1; set +a; fi
   echo "  Claude program: $("${ACHENTIC_CLAUDE_BIN:-claude}" --version 2>/dev/null || echo "not found")"
-  node -e 'import(process.argv[1]).then(({ shortNames }) => { for (const line of shortNames(process.env)) console.log("  " + line); });' "$here/orchestrator/lib/models.mjs"
+  node -e 'import(process.argv[1]).then(({ effortLines, shortNames }) => { for (const line of [...shortNames(process.env), ...effortLines(process.env)]) console.log("  " + line); });' "$here/orchestrator/lib/models.mjs"
+  if grep -Eqs '^[[:space:]]*(export[[:space:]]+)?CLAUDE_CODE_EFFORT_LEVEL=' "$home/env"; then
+    echo "  CLAUDE_CODE_EFFORT_LEVEL in $home/env is not used any more and can be taken out of that file"
+  fi
 ) || echo "  $home/env could not be read"
 
 echo

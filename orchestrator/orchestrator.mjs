@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker, isMainThread, parentPort } from "node:worker_threads";
 import { beat } from "./lib/heartbeat.mjs";
-import { billedOn, outputFile } from "./lib/models.mjs";
+import { billedOn, effortProblem, outputFile, roleEfforts } from "./lib/models.mjs";
 import { held, inboxAdditions, inboxIdeas, queue, recover, runAll, runOnce, tidyUp } from "./lib/pipeline.mjs";
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
 import { minFreeGb } from "./lib/disk.mjs";
@@ -78,6 +78,7 @@ function configFor(repo) {
     judgeModel: env.ACHENTIC_JUDGE_MODEL,
     arenaLenses: env.ACHENTIC_ARENA_LENSES?.split(",").map((name) => name.trim()).filter(Boolean),
     routerModel: env.ACHENTIC_ROUTER_MODEL,
+    effort: roleEfforts(env),
     arenaAuto: env.ACHENTIC_ARENA_AUTO === "1",
     lessons: join(ROOT(), "lessons.md"),
     arenaCritique: env.ACHENTIC_ARENA_CRITIQUE !== "0",
@@ -294,6 +295,8 @@ async function main() {
   if (action !== "waits" && existsSync(repo) && realpathSync(repo) === OWN_CHECKOUT) {
     throw new Error(`${repo} is the checkout this orchestrator runs from, and it must not change under a run. Work on Achentic's own tickets in a second clone: see setup/SETUP.md, "Achentic as a project".`);
   }
+  const problem = action === "run" || action === "waits" ? effortProblem(process.env) : undefined;
+  if (problem) throw new Error(problem);
   const config = configFor(repo);
   const state = openState(config.home);
   config.log = (line) => state.log(line);

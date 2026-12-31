@@ -12,6 +12,7 @@ import { tidy } from "./tidy.mjs";
 import { ALLOW_LOG, document, documented, rejectsLog } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
+import { EFFORTS, notALevel } from "./models.mjs";
 import { notify } from "./notify.mjs";
 import { changedFiles, contains, dropCheckout, finding, freezeIfHalted, git, pidsSnapshot, quietGit, reapByCwd, tail, readText } from "./proc.mjs";
 import { endAgentsOfDeadRuns, sweepScratch } from "./scratch.mjs";
@@ -19,7 +20,7 @@ import { writeShared } from "./shareable.mjs";
 import { admit, capOf, dropStarts, endTicket, isSet, portFor, readLimits } from "./workers.mjs";
 import { hasBranch, merging, pollDelay, syncMerging } from "./ship.mjs";
 import { openWaits, waitChecker } from "./waits.mjs";
-import { addTo, arenaOf, commitTicket, forecastIds, inboxEntries, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
+import { addTo, arenaOf, commitTicket, effortOf, forecastIds, inboxEntries, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 import { askFiled } from "./filed.mjs";
 
 const PROTECTED = [
@@ -456,14 +457,20 @@ function jobFor(config, id) {
   const title = titleOf(text, id);
   const asked = arenaOf(text) ?? (config.arenaAuto ? { auto: true } : undefined);
   const { lenses, unknown } = lensesFor(config, asked);
-  return { id, title, ticket, lenses, routed: asked?.auto === true, unknownLenses: unknown, branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
+  return { id, title, ticket, effort: effortOf(text), lenses, routed: asked?.auto === true, unknownLenses: unknown, branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
+}
+
+function refusal(config, state, job) {
+  if (job.effort !== undefined && !EFFORTS.includes(job.effort)) return notALevel("Its Effort line says", job.effort, "delete the line");
+  if (git(config.repo, "branch", "--list", job.branch) === "" || earlier(state, job.id) !== undefined) return undefined;
+  return "Branch already exists";
 }
 
 async function taken(config, state, job) {
-  if (git(config.repo, "branch", "--list", job.branch) === "") return false;
-  if (earlier(state, job.id) !== undefined) return false;
-  state.setTicket(job.id, { status: "blocked", branch: job.branch, reason: "Branch already exists" });
-  await notify(config, state, `${job.label}: blocked`, "Branch already exists");
+  const reason = refusal(config, state, job);
+  if (reason === undefined) return false;
+  state.setTicket(job.id, { ...state.tickets[job.id], status: "blocked", branch: job.branch, reason });
+  await notify(config, state, `${job.label}: blocked`, reason);
   return true;
 }
 

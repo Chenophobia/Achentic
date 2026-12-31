@@ -1431,3 +1431,7 @@ ignored by a running run, the total ignored for steps or helpers, or dead claims
 installed Claude Code (2.1.212) runs the plugin's hooks for a real helper, refuses on `deny` and reports the end of a
 background helper (`claude plugin validate` accepts the plugin, no real agent was run); a restart of the machine; touch on
 a real device.
+
+## Effort per role (ACH-68) — 2026-12-31
+
+Ran: all test folders (810 pass), `sh scripts/gates.sh` (ok), the `ticket` and `ticket-popup` browser flows, and Claude Code 2.1.212 against a local stand-in for the service: agents and an Opus helper worked at the level Achentic gave, over `max` in the environment, `high` in the personal settings and `xhigh` in the project's. Not proved: anything against the real service, including whether it runs `claude-haiku-5-5` for this account.

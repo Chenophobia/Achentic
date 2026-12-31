@@ -35,7 +35,7 @@ test("the model that was asked for is the run's own, even when a helper's model 
 
 test("an empty model setting is shown as the repository's model, not as the machine's own", () => {
   const lines = shortNames({ ANTHROPIC_DEFAULT_SONNET_MODEL: "", ANTHROPIC_DEFAULT_OPUS_MODEL: "claude-opus-9" });
-  assert.deepEqual(lines, ["sonnet: claude-sonnet-5-6 (from the repository)", "opus: claude-opus-9 (from this machine)"]);
+  assert.deepEqual(lines, ["sonnet: claude-sonnet-5-6 (from the repository)", "opus: claude-opus-9 (from this machine)", "haiku: claude-haiku-5-5 (from the repository)"]);
 });
 
 test("the models of a run are listed by what they cost, largest first", () => {
