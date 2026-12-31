@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-72: Try again carries on from the work that is there, and the log says where a request came from
 
-Merged: 2026-12-31 · Short name: Try again keeps the work · Change: fixed
+Merged: 2026-12-31 · Short name: Try again keeps the work · Change: fixed · Pull request: #104
 
 Try again on a blocked ticket carries on from the work that is already there instead of starting from zero, and the log shows when and from what kind of device each request came.
 
