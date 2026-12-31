@@ -184,9 +184,10 @@ function holdsOf(app, state) {
   const base = { total: limits.total, busy: busyWorkers(root) };
   const dailyCap = json(join(app.dir, "orchestrator.json"), {}).dailyCap;
   const stepping = waitingSteps(root, app.name);
+  const cap = capOf(limits, app.name, defaultCap(app.dir));
   const queued = holding({
     ...base,
-    cap: capOf(limits, app.name, defaultCap(app.dir)),
+    cap,
     underWay: ticketsUnderWay(app.dir),
     disk: shortage(app.dir, { minFreeGb: minFreeGb() }),
     usageLimit: json(join(app.dir, "waiting.json"), {}).reason === "account limit",
@@ -194,7 +195,7 @@ function holdsOf(app, state) {
   });
   return (id, status) => {
     if (status === "queued") return queued === FREE_TO_START ? undefined : queued;
-    return stepping.includes(id) ? holding({ ...base, cap: 1, underWay: 0 }) : undefined;
+    return stepping.includes(id) ? holding({ ...base, cap, underWay: 0 }) : undefined;
   };
 }
 

@@ -8,8 +8,10 @@ function deny(reason) {
 }
 
 function asked(input) {
-  const { granted, total } = takeHelper(root, seat, input.tool_use_id);
-  if (!granted) deny(`No worker is free for a helper: the owner's total of ${total} is used up. Do not wait and do not try again; do this work yourself.`);
+  const { granted, total, paused } = takeHelper(root, seat, input.tool_use_id);
+  if (granted) return;
+  const why = paused ? "the owner paused this project (its cap is 0)" : `the owner's total of ${total} is used up`;
+  deny(`No worker is free for a helper: ${why}. Do not wait and do not try again; do this work yourself.`);
 }
 
 const ON = {

@@ -91,6 +91,8 @@ function change(root, work) {
 
 const entries = (ledger, ...kinds) => Object.entries(ledger.claims).filter(([, claim]) => kinds.includes(claim.kind));
 const atWork = (ledger) => entries(ledger, "agent", "helper").length;
+const paused = (limits, app) => limits.projects[app] === 0;
+const wanting = (ledger, limits, kind) => entries(ledger, kind).filter(([, claim]) => !paused(limits, claim.app));
 
 export function busyWorkers(root) {
   return atWork(readLedger(root));
@@ -100,9 +102,9 @@ export function waitingSteps(root, app) {
   return entries(readLedger(root), "step").filter(([, claim]) => claim.app === app).map(([, claim]) => claim.ticket);
 }
 
-function inTurn(ledger, kind) {
+function inTurn(ledger, limits, kind) {
   const place = {};
-  return entries(ledger, kind)
+  return wanting(ledger, limits, kind)
     .sort(([, a], [, b]) => a.order - b.order)
     .map(([id, claim]) => ({ id, served: ledger.served[claim.app] ?? 0, order: claim.order, round: (place[claim.app] = (place[claim.app] ?? 0) + 1) }))
     .sort((a, b) => a.round - b.round || a.served - b.served || a.order - b.order)
@@ -121,13 +123,14 @@ const ticketKey = (app, ticket) => `ticket:${app}:${ticket}`;
 const startKey = (app, ticket) => `start:${app}:${ticket}`;
 
 export function admit(root, { app, ticket, pid }) {
-  return change(root, (ledger, { total }) => {
+  return change(root, (ledger, limits) => {
+    const { total } = limits;
     const wanted = startKey(app, ticket);
     queued(ledger, wanted, { kind: "start", app, ticket, pid });
     if (total !== undefined) {
-      const starting = entries(ledger, "ticket").filter(([, claim]) => !claim.began).length;
-      const free = total - atWork(ledger) - entries(ledger, "step").length - starting;
-      const turn = inTurn(ledger, "start").indexOf(wanted);
+      const starting = wanting(ledger, limits, "ticket").filter(([, claim]) => !claim.began).length;
+      const free = total - atWork(ledger) - wanting(ledger, limits, "step").length - starting;
+      const turn = inTurn(ledger, limits, "start").indexOf(wanted);
       if (turn >= free) return false;
     }
     delete ledger.claims[wanted];
@@ -178,10 +181,11 @@ export function endTicket(root, app, ticket) {
 }
 
 export function takeWorker(root, id, { app, ticket, pid }) {
-  return change(root, (ledger, { total }) => {
+  return change(root, (ledger, limits) => {
+    const { total } = limits;
     const wanted = `step:${id}`;
     queued(ledger, wanted, { kind: "step", app, ticket, pid });
-    if (total !== undefined && inTurn(ledger, "step").indexOf(wanted) >= total - atWork(ledger)) return false;
+    if (paused(limits, app) || (total !== undefined && inTurn(ledger, limits, "step").indexOf(wanted) >= total - atWork(ledger))) return false;
     delete ledger.claims[wanted];
     queued(ledger, id, { kind: "agent", app, ticket, pid });
     const under = ledger.claims[ticketKey(app, ticket)];
@@ -211,10 +215,12 @@ export function freeWorker(root, id) {
 }
 
 export function takeHelper(root, parent, call) {
-  return change(root, (ledger, { total }) => {
+  return change(root, (ledger, limits) => {
+    const { total } = limits;
     const owner = ledger.claims[parent];
     if (owner === undefined) return { granted: false, total };
-    if (total !== undefined && atWork(ledger) + entries(ledger, "step").length >= total) return { granted: false, total };
+    if (paused(limits, owner.app)) return { granted: false, total, paused: true };
+    if (total !== undefined && atWork(ledger) + wanting(ledger, limits, "step").length >= total) return { granted: false, total };
     queued(ledger, `helper:${parent}:${call}`, { kind: "helper", app: owner.app, parent, call });
     return { granted: true, total };
   });

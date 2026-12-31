@@ -17,7 +17,7 @@ import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
 import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
-import { busyWorkers, reservePort, setLimit, workerBoard } from "./lib/workers.mjs";
+import { reservePort,setLimit, workerBoard } from "./lib/workers.mjs";
 import { listApps } from "../mission-control/lib/data.mjs";
 import { askLive, listed, releaseStatus } from "./lib/versions.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
@@ -119,7 +119,7 @@ function reserveOwnPort(config) {
 
 function limitLines(root, apps) {
   const { total, projects } = workerBoard(root, apps);
-  const workers = total.set ? `${total.busy} of ${total.value} workers in use` : `not set, ${busyWorkers(root)} workers in use`;
+  const workers = total.set ? `${total.busy} of ${total.value} workers in use` : `not set, ${total.busy} workers in use`;
   const paused = (value) => (value === 0 ? ", paused" : "");
   return [
     `total: ${workers}${total.set ? paused(total.value) : ""}`,
