@@ -2824,6 +2824,7 @@ async function workers({ cdp, width, mutateHome, setRun, screenshot }) {
     await toWall();
     await waitFor(() => cdp.evalExpr(`${card}?.querySelector('.tm')?.textContent === ${JSON.stringify(text)}`), { timeoutMs: 20000, label: `LJA-10 saying ${text}` });
     await cdp.evalExpr(`${card}.scrollIntoView({ block: 'center' })`);
+    expect(`${label}: the ticket in view, with nothing over it`, true, await cdp.evalExpr(`(() => { const tm = ${card}.querySelector('.tm'), box = tm.getBoundingClientRect(); return ${card}.contains(document.elementFromPoint(box.left + 2, box.top + box.height / 2)); })()`));
     expect(`${label}: the reason cut short`, false, await cdp.evalExpr(`(() => { const tm = ${card}.querySelector('.tm'); return tm.scrollWidth > tm.clientWidth + 1; })()`));
     await screenshot(label);
     await sound(label);

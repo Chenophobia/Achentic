@@ -153,6 +153,17 @@ test("a ticket held by the daily limit says so while others still build, also wi
   }
 });
 
+test("no agent can start or wake a helper by a way that is not counted", async () => {
+  const { config, state, calls } = setup({ [A]: [{ write: { "one.txt": "1" }, commit: true }, PASS] }, { "T-1": "# One\n" });
+  await runOnce(config, state);
+  for (const { args } of calls()) {
+    const from = args.indexOf("--disallowedTools") + 1;
+    const off = args.slice(from, args.findIndex((arg, at) => at >= from && arg.startsWith("--")));
+    assert.deepEqual(off, ["Workflow", "SendMessage"]);
+  }
+  assert.equal(calls().length, 2);
+});
+
 test("two tickets are built at the same moment, each in its own checkout with its own ports", async () => {
   const plan = {
     [A]: [{ write: { "one.txt": "1" }, commit: true, meet: 2 }, PASS],
