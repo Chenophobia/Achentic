@@ -150,12 +150,81 @@ test("a merge with conflicts changes nothing on the base branch", async () => {
   assert.equal(git(repo, "rev-parse", "HEAD"), byHand);
 });
 
-test("sending a ticket back adds the note to it, keeps the old work and builds again", async () => {
-  const again = { write: { "feature.txt": "y" }, commit: true };
-  const { repo, config, state } = setup([GOOD, NOTES, again, PASS]);
+const AGAIN = { write: { "feature.txt": "y" }, commit: true };
+const logOf = (state) => readFileSync(join(state.dir, "orchestrator.log"), "utf8");
+const lastBuild = () => readFileSync(`${process.env.FAKE_PLAN}.calls`, "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((args) => args[args.indexOf("--model") + 1] === "sonnet").at(-1).join("\n");
+
+for (const [verdict, status] of [[FAIL, "blocked"], [NOTES, "review"]]) {
+  test(`trying a ticket that is ${status} again carries on from the work that is there`, async () => {
+    const { repo, config, state } = setup([GOOD, verdict, AGAIN, PASS]);
+    assert.equal(await runOnce(config, state), status);
+    const before = state.tickets[ID];
+    const head = git(repo, "rev-parse", before.branch);
+    request(state.dir, ID, "retry", "The button is off screen on a phone.", "another device, Safari on a phone");
+    await applyDecisions(config, state);
+    const after = state.tickets[ID];
+    assert.equal(after.status, "resume");
+    assert.deepEqual([after.branch, after.attempts, after.session], [before.branch, before.attempts, before.session]);
+    assert.equal(git(repo, "rev-parse", after.branch), head);
+    assert.equal(git(repo, "branch", "--list", "stale/*"), "");
+    assert.equal(after.session, "session-1");
+    assert.match(after.finding, /off screen on a phone/);
+    assert.match(after.finding, status === "blocked" ? /crashes on empty input/ : /fine, one rough edge/);
+    assert.match(onMain(repo, `tickets/ready/${ID}.md`), /## Notes from your review[^\n]*\nThe button is off screen on a phone\./);
+    assert.match(logOf(state), new RegExp(`${ID}: retry done, asked \\d\\d:\\d\\d:\\d\\d from another device, Safari on a phone: carries on`));
+    assert.equal(await runOnce(config, state), "review");
+    assert.match(logOf(state), /: continued/);
+    assert.match(lastBuild(), /--resume\nsession-1/);
+    assert.match(lastBuild(), status === "blocked" ? /crashes on empty input/ : /fine, one rough edge/);
+    assert.match(lastBuild(), /off screen on a phone/);
+    assert.equal(git(repo, "show", `agent/${ID}:feature.txt`), "y");
+  });
+}
+
+test("trying again after a merge that failed hands over that failure, not the passing verdict", async () => {
+  const { repo, config, state } = setup([GOOD, NOTES]);
   assert.equal(await runOnce(config, state), "review");
-  request(state.dir, ID, "retry", "The button is off screen on a phone.");
+  writeFileSync(join(repo, "feature.txt"), "other");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "main moved");
+  request(state.dir, ID, "merge");
+  await applyDecisions(config, state);
+  assert.match(state.tickets[ID].reason, /conflicts/);
+  request(state.dir, ID, "retry");
+  await applyDecisions(config, state);
+  assert.match(state.tickets[ID].finding, /conflicts/);
+  assert.equal(state.tickets[ID].session, "session-1");
+});
+
+test("trying again starts fresh and says why when the branch is gone", async () => {
+  const { repo, config, state } = setup([GOOD, FAIL]);
+  assert.equal(await runOnce(config, state), "blocked");
+  git(repo, "branch", "-D", `agent/${ID}`);
+  request(state.dir, ID, "retry");
+  await applyDecisions(config, state);
+  assert.equal(state.tickets[ID], undefined);
+  assert.match(logOf(state), /retry done, asked \S+ by a request file that did not come through the page: started fresh, because branch agent\/001-thing no longer exists/);
+});
+
+test("a request to try again stays filed while the ticket's work is not saved yet", async () => {
+  const { repo, config, state } = setup([GOOD, FAIL]);
+  assert.equal(await runOnce(config, state), "blocked");
+  state.note(ID, { branch: `agent/${ID}` });
+  for (const action of ["retry", "restart"]) {
+    request(state.dir, ID, action);
+    assert.equal(await applyDecisions(config, state), 0);
+    assert.equal(pending(state.dir)[0].action, action);
+    assert.equal(state.tickets[ID].status, "blocked");
+    assert.equal(git(repo, "branch", "--list", "stale/*"), "");
+  }
+});
+
+test("starting a ticket over adds the note to it, keeps the old work and builds again", async () => {
+  const { repo, config, state } = setup([GOOD, NOTES, AGAIN, PASS]);
   assert.equal(await runOnce(config, state), "review");
+  request(state.dir, ID, "restart", "The button is off screen on a phone.");
+  assert.equal(await runOnce(config, state), "review");
+  assert.match(logOf(state), /restart done, [^\n]*starts over, the old work is kept as stale\//);
   assert.match(onMain(repo, `tickets/ready/${ID}.md`), /## Notes from your review[^\n]*\nThe button is off screen on a phone\./);
   assert.match(git(repo, "branch", "--list", "stale/*"), /stale\/001-thing-\d+/);
   assert.equal(git(repo, "show", `agent/${ID}:feature.txt`), "y");

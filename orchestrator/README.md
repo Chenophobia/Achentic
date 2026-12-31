@@ -123,7 +123,7 @@ node orchestrator/orchestrator.mjs review --repo <app-repo>
 
 `review` finds the open pull request whose head is the published branch (`ACHENTIC_PUBLISH`), or the base branch (`ACHENTIC_BASE`) when nothing is published, takes every ticket whose verdict that pull request adds, and posts one comment per ticket with its checklist and the verifier's report folded underneath. It uses the `gh` login already on the machine. Running it again edits a comment only if its checklist changed, so it is safe to run after every push. With `ACHENTIC_PR_REVIEW=1` every `run` ends with it. It only describes commits that have been pushed, never pushes itself, and a failure is logged and does not fail the run.
 
-At the start of every run, before taking a ticket, it applies the decisions waiting in `~/.achentic/<app>/decisions/`: merge, retry or reject. `decide` does only that and is what mission control starts when the orchestrator is idle. See [mission-control/README.md](../mission-control/README.md#try-again). A merge runs `npm ci` if the lock file changed, the gates and the project's check on the base branch, and is undone if any fails. Each `run` saves its base branch and gate command in `~/.achentic/<app>/orchestrator.json`, which `decide` uses when the variables are not set.
+At the start of every run, before taking a ticket, it applies the decisions waiting in `~/.achentic/<app>/decisions/`: merge, retry, restart or reject. `decide` does only that and is what mission control starts when the orchestrator is idle. See [mission-control/README.md](../mission-control/README.md#try-again). A merge runs `npm ci` if the lock file changed, the gates and the project's check on the base branch, and is undone if any fails. Each `run` saves its base branch and gate command in `~/.achentic/<app>/orchestrator.json`, which `decide` uses when the variables are not set.
 
 ## Publishing to GitHub by itself
 
@@ -276,7 +276,7 @@ Every ticket, with or without an arena: the builder is told to look first for wh
 - An arena researcher, judge or routing call that changed the repository.
 - A branch for the ticket that already exists.
 
-A blocked ticket stays out of the queue until `retry` (or Try again in mission control), which keeps the old branch as `stale/<ticket-id>-<time>`. A rejected ticket moves to `tickets/rejected/` and never runs again.
+A blocked ticket stays out of the queue until `retry`, which keeps the old branch as `stale/<ticket-id>-<time>`, or Try again in mission control, which continues on its branch (Start over there does what `retry` does). A rejected ticket moves to `tickets/rejected/` and never runs again.
 
 ## Nothing a ticket's build can touch the live mission control
 

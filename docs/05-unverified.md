@@ -1471,6 +1471,12 @@ overflowed at 1180 to 1440 wide with the Workers button. Both fixed; `sh scripts
 
 Ran: all test folders (810 pass), `sh scripts/gates.sh` (ok), the `ticket` and `ticket-popup` browser flows, and Claude Code 2.1.212 against a local stand-in for the service: agents and an Opus helper worked at the level Achentic gave, over `max` in the environment, `high` in the personal settings and `xhigh` in the project's. Not proved: anything against the real service, including whether it runs `claude-haiku-5-5` for this account.
 
+## Try again carries on (ACH-72) — 2026-12-31
+
+Ran: all test folders (876 pass), `drive.mjs all` (73 of 73, with the new `try-again` flow at 1440, 1100 and 390), `sh scripts/gates.sh`.
+Six new tests fail on the code before the change. Not proved: the words for a real phone or tablet over the private network
+(only made-up name lines were read), and a real builder continuing after a press.
+
 ## The page's service is no longer a background job (ACH-71), 2026-12-31
 
 Ran: the three new tests in `install-services.test.mjs` before the change (3 fail) and after (7 of 7 in the file pass), and
