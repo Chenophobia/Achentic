@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-65: Mission control answers at once, however many pages are open
 
-Merged: 2026-12-31 · Short name: Fast loading · Change: fixed
+Merged: 2026-12-31 · Short name: Fast loading · Change: fixed · Pull request: #94
 
 Mission control fills its board in about a second instead of twelve, and stays that quick with several pages open and as finished tickets pile up.
 
