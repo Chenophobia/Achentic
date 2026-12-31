@@ -137,6 +137,29 @@ test("one sampler serves every page and no request waits for a reading", async (
   release();
 });
 
+test("a reading of a home with projects holds nothing else up", async () => {
+  const home = tempDir("mc-home-");
+  for (const name of ["one", "two", "three"]) {
+    const app = join(home, name);
+    mkdirSync(join(app, "lock"), { recursive: true });
+    writeFileSync(join(app, "repo"), tempDir("mc-repo-"));
+    writeFileSync(join(app, "lock", "pid"), String(process.pid));
+  }
+  const bin = tempDir("slow-git-");
+  writeFileSync(join(bin, "git"), "#!/bin/sh\nsleep 1\n", { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  try {
+    const memory = createMemory({ home, probe: async () => reading() });
+    const asked = performance.now();
+    await memory.sample();
+    assert.ok(performance.now() - asked < 500, `held for ${Math.round(performance.now() - asked)} ms`);
+    assert.deepEqual(memory.current().builds.map((build) => build.app).sort(), ["one", "three", "two"]);
+  } finally {
+    process.env.PATH = path;
+  }
+});
+
 test("readings repeat on their own, never faster than asked, and stop with the server", async () => {
   let taken = 0;
   const memory = createMemory({ home: tempDir("mc-home-"), probe: async () => (++taken, reading()), everyMs: 40 });
