@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-69: A finished ticket no longer waits while another one is worked on again
 
-Merged: 2026-12-31 · Short name: No waiting behind a clash · Change: improved
+Merged: 2026-12-31 · Short name: No waiting behind a clash · Change: improved · Pull request: #101
 
 When one finished ticket clashes with work merged before it, the other finished tickets merge in the meantime instead of standing still.
 
