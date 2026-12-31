@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-69: A finished ticket no longer waits while another one is worked on again
+
+Merged: 2026-12-31 · Short name: No waiting behind a clash · Change: improved · Pull request: #101
+
+When one finished ticket clashes with work merged before it, the other finished tickets merge in the meantime instead of standing still.
+
+- A finished ticket that has to be worked on again gives up its turn to merge, so the other finished tickets merge in the meantime.
+- A ticket that keeps clashing gets one shared set of further attempts after its first lost turn, and is then blocked with the reason.
+- A merge you decide on yourself takes a turn like any other, so it never runs at the same time as another merge.
+
 ## ACH-67: Mission control shows how the computer it runs on is doing
 
 Merged: 2026-12-31 · Short name: Machine state · Change: new · Pull request: #100

@@ -84,7 +84,7 @@ test("a ticket's column follows the step really running: back with the builder w
   assert.deepEqual(seen["NOT-8"], { status: "building", phase: 1, working: ["Builder:dev"] });
   assert.deepEqual(seen["NOT-9"], { status: "building", phase: 3, working: ["Verifier:review"] });
   const now = overview(join(root, "home"), join(root, "claude"))[0].now;
-  assert.match(now.find((entry) => entry.ticket === "NOT-7").step, /^passed review; lands once/);
+  assert.equal(now.find((entry) => entry.ticket === "NOT-7").step, "attempt 1 · verdict PASS+NOTES");
   assert.equal(now.find((entry) => entry.ticket === "NOT-8").step, "attempt 2 · building");
 });
 
