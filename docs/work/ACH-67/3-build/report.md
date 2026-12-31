@@ -5,9 +5,7 @@
   A press opens the figures, what uses the memory and the last 24 hours. No alert, no build held back.
 - `lib/memory.mjs` (new), `/api/memory`, the chip and dialog, a README section, `memory` and `memory-real` flows.
 - Below 360 px the strip now hides the "tickets running" line to make room for the chip.
-
-## Removed or simplified
-The two `sysctl` calls per reading became one.
+- Removed or simplified: the two `sysctl` calls per reading became one.
 
 ## Proof
 - `sh scripts/gates.sh`: ok, 795 tests, 0 failed. `drive.mjs all`: 64 runs passed.
