@@ -1427,10 +1427,10 @@ At load 22 three pages took up to 2.4 s, over the ticket's one second.
 
 Ran `node --test orchestrator/test/workers.test.mjs mission-control/test/limits.test.mjs` and mission control's `workers`
 browser check. The two-project test uses a stand-in agent that counts itself and calls the helper hook. With the numbers
-ignored by a running run, the total ignored for steps or helpers, or dead claims kept, its tests fail. Not proved: that the
-installed Claude Code (2.1.212) runs the plugin's hooks for a real helper, refuses on `deny` and reports the end of a
-background helper (`claude plugin validate` accepts the plugin, no real agent was run); a restart of the machine; touch on
-a real device.
+ignored by a running run, the total ignored for steps or helpers, or dead claims kept, its tests fail. Seen later, in a trial
+with real agents on 2026-12-31: the installed Claude Code (2.1.212) runs the plugin's hooks for a real helper and refuses on
+`deny` (with a total of 2, one of two helpers ran and the builder did the other one's work itself). Not proved: that it
+reports the end of a background helper; a restart of the machine; touch on a real device.
 
 ## No waiting behind a clash (ACH-69), 2026-12-31
 

@@ -8,7 +8,7 @@ import { runLine } from "../lib/check.mjs";
 import { alive } from "../lib/state.mjs";
 import {
   MAX_CAP, admit, busyWorkers, dropStarts, endTicket, freeWorker, holding, isSet, portFor, readLimits, reservePort,
-  setLimit, takeHelper, takeWorker, waitingSteps, workerBoard, workerStarted,
+  setLimit, takeHelper, takeWorker, ticketSeats, workerBoard, workerStarted,
 } from "../lib/workers.mjs";
 import { tempDir } from "./temp.mjs";
 import { waitFor } from "./wait-for.mjs";
@@ -69,7 +69,7 @@ test("a waiting step of a ticket under way comes before a new ticket", () => {
   setLimit(home, "total", 1);
   assert.equal(takeWorker(home, "one", who("a")), true);
   assert.equal(takeWorker(home, "next", who("a", "T-1")), false);
-  assert.deepEqual(waitingSteps(home, "a"), ["T-1"]);
+  assert.deepEqual(ticketSeats(home, "a").filter((seat) => seat.waiting).map((seat) => seat.ticket), ["T-1"]);
   freeWorker(home, "one");
   assert.equal(admit(home, who("b", "B-1")), false);
   assert.equal(takeWorker(home, "next", who("a", "T-1")), true);
@@ -178,10 +178,32 @@ test("a helper is counted, refused at once when the total is used up, and freed 
   assert.equal(takeHelper(home, "seat", "six").granted, false);
 });
 
+test("a skill that runs as an agent of its own is a helper, and any other skill is not", () => {
+  const home = root();
+  const project = tempDir("skills-");
+  for (const [name, head] of [["forked", "context: fork"], ["plain", "description: x"]]) {
+    mkdirSync(join(project, ".claude/skills", name), { recursive: true });
+    writeFileSync(join(project, ".claude/skills", name, "SKILL.md"), `---\nname: ${name}\n${head}\n---\nbody\n`);
+  }
+  setLimit(home, "total", 2);
+  takeWorker(home, "seat", who("a"));
+  const skill = (event, id, name, tool_response) => callHook("seat", home, { hook_event_name: event, tool_name: "Skill", tool_input: { skill: name }, cwd: project, tool_use_id: id, tool_response });
+  assert.equal(skill("PreToolUse", "p", "plain"), "");
+  assert.equal(busyWorkers(home), 1);
+  assert.equal(skill("PreToolUse", "one", "forked"), "");
+  assert.equal(busyWorkers(home), 2);
+  const refusal = JSON.parse(skill("PreToolUse", "two", "forked")).hookSpecificOutput;
+  assert.match(refusal.permissionDecisionReason, /total of 2 is used up.*do this work yourself/);
+  assert.equal(skill("PreToolUse", "three", "plain"), "");
+  skill("PostToolUse", "one", "forked", { status: "forked", agentId: "x" });
+  assert.equal(busyWorkers(home), 1);
+});
+
 test("the plugin handed to every agent runs that hook when a helper starts and ends", () => {
   const { hooks } = JSON.parse(readFileSync(join(here, "../worker-plugin/hooks/hooks.json"), "utf8"));
   assert.deepEqual(Object.keys(hooks), ["PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStop"]);
   for (const [entry] of Object.values(hooks)) assert.match(entry.hooks[0].command, /helper-hook\.mjs/);
+  assert.equal(hooks.PreToolUse[0].matcher, "Agent|Task|Skill");
 });
 
 test("a waiting ticket says which number or which other thing holds it", () => {
@@ -318,7 +340,7 @@ test("a cap of 0 holds the next step of a ticket under way, and raising it goes 
   try {
     await waitFor(() => box.working().some((name) => name.startsWith("agent-")), "the builder at work");
     setLimit(box.home, "a", 0);
-    await waitFor(() => waitingSteps(box.home, "a").length === 1 || box.merged(a) === 1, "the next step asking for a worker");
+    await waitFor(() => ticketSeats(box.home, "a").filter((seat) => seat.waiting).length === 1 || box.merged(a) === 1, "the next step asking for a worker");
     assert.deepEqual([box.working().length, box.merged(a), child.exitCode], [0, 0, null]);
     setLimit(box.home, "a", 1);
     await ended;

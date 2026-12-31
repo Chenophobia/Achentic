@@ -149,9 +149,10 @@ a{color:var(--gold2)}
 .tl.k-ready .h:before{content:"";position:absolute;left:-12px;top:-11px;width:44px;height:44px;background:radial-gradient(closest-side,rgba(255,236,170,.55),rgba(255,214,120,.14) 55%,rgba(255,214,120,0));pointer-events:none}
 .tl.k-blocked{border-color:rgba(255,90,68,.5)}
 .tl.k-work .gem{animation:pulse 3.6s ease-in-out infinite}
-.tl.k-work .crew svg{animation:bob 3.2s ease-in-out infinite}
-.tl.k-work .crew svg:nth-child(2n){animation-delay:-1.1s}
-.tl.k-work .crew svg:nth-child(3n){animation-delay:-2s}
+.crew.next svg{opacity:.45}
+.tl.k-work .crew:not(.next) svg{animation:bob 3.2s ease-in-out infinite}
+.tl.k-work .crew:not(.next) svg:nth-child(2n){animation-delay:-1.1s}
+.tl.k-work .crew:not(.next) svg:nth-child(3n){animation-delay:-2s}
 @keyframes pulse{50%{opacity:.72}}
 @keyframes bob{50%{transform:translateY(-1.5px)}}
 .tl.sel,.tl:hover{border-color:var(--gold2);background:#231d15;opacity:1}
@@ -693,7 +694,7 @@ const roleName = (id) => S.wf?.roles.find((role) => role.id === id)?.name ?? id;
 const chip = (t) => `<span class="chip ${esc(t.status)}">${esc(WORDS[t.status] ?? t.status)}</span>`;
 const stepRow = (step) => `<li><time>${esc(clock(step.at))}</time><span class="sb"><b class="who">${esc(step.who)}</b> ${esc(step.text)}</span></li>`;
 const stepList = (steps) => (steps?.length ? `<ol class="steps">${steps.map(stepRow).join('')}</ol>` : '<div class="logempty">No steps yet.</div>');
-const memberRow = (one) => `<div class="${one.state === 'working' ? '' : 'left'}">${glyph(memberRole(one), 13)}<em title="${esc(one.task ?? one.name)}">${esc(one.name)}${one.task ? ` › ${esc(one.task)}` : ''}</em><span>${esc(roleName(memberRole(one)))}${one.model ? ` · ${esc(one.model)}` : ''}${one.state === 'working' ? '' : ' · left'}</span></div>`;
+const memberRow = (one) => `<div class="${one.state === 'working' ? '' : 'left'}">${glyph(memberRole(one), 13)}<em title="${esc(one.task ?? one.name)}">${esc(one.name)}${one.task ? ` › ${esc(one.task)}` : ''}</em><span>${esc(roleName(memberRole(one)))}${one.model ? ` · ${esc(one.model)}` : ''}${one.state === 'working' ? '' : ` · ${one.state}`}</span></div>`;
 
 const visible = () => (S.app ? S.tickets.filter((t) => t.app === S.app) : S.tickets);
 const shownApps = () => (S.app ? S.apps.filter((app) => app.name === S.app) : S.apps);
@@ -703,8 +704,8 @@ const many = () => !S.app && S.apps.length > 1;
 function nowOf(t) {
   return S.apps.find((app) => app.name === t.app)?.now.find((now) => now.ticket === t.id);
 }
-function working(t) {
-  return (t.crew ?? []).filter((member) => member.state === 'working').map(memberRole).sort((a, b) => ROLE_IDS.indexOf(a) - ROLE_IDS.indexOf(b));
+function working(t, state = 'working') {
+  return (t.crew ?? []).filter((member) => member.state === state).map(memberRole).sort((a, b) => ROLE_IDS.indexOf(a) - ROLE_IDS.indexOf(b));
 }
 function newErrors() {
   return shownApps().flatMap((app) => (S.watch[app.name]?.bugs ?? []).filter((bug) => bug.source === 'errors' && bug.status === 'unresolved' && bug.tickets.length === 0).map((bug) => ({ app: app.name, bug })));
@@ -848,10 +849,10 @@ function updateLegendHint() {
 NOHOVER_MQ.addEventListener?.('change', updateLegendHint);
 
 function crewMarks(t) {
-  const roles = working(t);
+  const atWork = working(t), next = atWork.length ? [] : working(t, 'next'), roles = atWork.length ? atWork : next;
   if (!roles.length) return '';
   const room = G.cardW - 28 - (G.narrow ? 40 : 74), most = clamp(Math.floor(room / 14), 1, 4), shown = roles.length > most ? clamp(Math.floor((room - 20) / 14), 1, 4) : roles.length;
-  return `<span class="crew">${roles.slice(0, shown).map((role) => glyph(role, 12)).join('')}${roles.length > shown ? `<i class="num">+${roles.length - shown}</i>` : ''}</span>`;
+  return `<span class="crew${next.length ? ' next' : ''}">${next.length ? '<i>next</i>' : ''}${roles.slice(0, shown).map((role) => glyph(role, 12)).join('')}${roles.length > shown ? `<i class="num">+${roles.length - shown}</i>` : ''}</span>`;
 }
 function metaOf(t) {
   if (t.status === 'waiting') return 'Idea, not yet a ticket';
@@ -1246,10 +1247,10 @@ function renderDetail() {
   setH($('#dprev'), prev);
   const now = t.status === 'building' ? nowOf({ app: d.app, id: t.id }) : undefined;
   setH($('#dstats'), t.log ? `<div><span class="lab">Group</span><span class="num">${esc(GROUP[t.change] ?? '–')}</span></div><div><span class="lab">Merged</span><span class="num">${esc(t.log.date)}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>` : `<div><span class="lab">Phase</span><span class="num">${t.status === 'rejected' ? 'Rejected' : `${PH[t.phase]} · ${t.phase + 1}/6`}</span></div><div><span class="lab">${now?.since ? 'Running' : 'Updated'}</span><span class="num">${esc(now?.since ? ago(now.since) : t.updatedAt ? ago(t.updatedAt) : '–')}</span></div><div><span class="lab">Cost</span><span class="num">${t.cost > 0 ? usd(t.cost) : '–'}</span></div><div><span class="lab">Attempts</span><span class="num">${t.attempts || '–'}</span></div>`);
-  const crew = t.crew ?? [], at = crew.filter((member) => member.state === 'working');
-  setH($('#dearlier'), !t.log && crew.length > at.length ? `<span class="lab">Worked on it earlier</span><div class="crewl">${crew.filter((one) => one.state !== 'working').map(memberRow).join('')}</div>` : '');
+  const crew = t.crew ?? [], at = crew.filter((member) => member.state === 'working'), next = crew.filter((member) => member.state === 'next'), earlier = crew.filter((member) => member.state === 'left');
+  setH($('#dearlier'), !t.log && earlier.length ? `<span class="lab">Worked on it earlier</span><div class="crewl">${earlier.map(memberRow).join('')}</div>` : '');
   const live = t.status === 'building' ? `<span class="lab live"><span class="dot"></span>Live</span><div id="dlive" class="loglist">${stepList([])}</div><button id="djump" class="btn sm" hidden>Jump to newest ↓</button>` : '';
-  const work = t.log ? '' : `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(memberRow).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${live}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
+  const work = t.log ? '' : `<span class="lab">Working on it now</span><div class="crewl">${at.length ? at.map(memberRow).join('') : '<div style="color:var(--dim)">No one</div>'}</div>${next.length ? `<span class="lab">Next, when a worker is free</span><div class="crewl">${next.map(memberRow).join('')}</div>` : ''}${now ? `<div class="kv" style="margin:-8px 0 14px">${esc(now.step)}${now.action ? ` · last action ${esc(since(now.action.at))}: <span class="tag">${esc(`${now.action.tool} ${now.action.text}`)}</span>` : ''}</div>` : ''}${live}<span class="lab">Phase story</span><div style="height:10px"></div>${story(t)}${t.timeline?.length ? `<span class="lab">Every step, in order</span><ol class="tline">${t.timeline.map((event) => `<li><time>${esc(when(event.at))}</time><span>${esc(event.text)}</span></li>`).join('')}</ol>` : ''}`;
   setH($('#dwork'), t.log ? mergedWork(t) : work);
   renderLive();
   if (S.scrollLive && t.status === 'building') { S.scrollLive = false; requestAnimationFrame(() => { document.getElementById('dlive')?.scrollIntoView({ block: 'nearest' }); S.dbScroll = $('#db').scrollTop; S.dbRestored = null; }); }

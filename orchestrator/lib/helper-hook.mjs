@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { forks } from "./skills.mjs";
 import { freeHelper, helperLaunched, takeHelper } from "./workers.mjs";
 
 const { ACHENTIC_SEAT: seat, ACHENTIC_SEAT_ROOT: root } = process.env;
@@ -8,6 +9,7 @@ function deny(reason) {
 }
 
 function asked(input) {
+  if (input.tool_name === "Skill" && !forks(String(input.tool_input?.skill ?? ""), input.cwd)) return;
   const { granted, total, paused } = takeHelper(root, seat, input.tool_use_id);
   if (granted) return;
   const why = paused ? "the owner paused this project (its cap is 0)" : `the owner's total of ${total} is used up`;

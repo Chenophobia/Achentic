@@ -24,7 +24,7 @@ function describe(use) {
 }
 
 function fresh() {
-  return { startedAt: undefined, endedAt: undefined, opening: undefined, models: new Set(), tools: {}, skills: new Set(), edited: new Set(), commands: [], asked: [], answered: new Set(), useLines: [], saidLines: [], last: undefined };
+  return { startedAt: undefined, endedAt: undefined, opening: undefined, models: new Set(), tools: {}, skills: new Set(), edited: new Set(), commands: [], asked: [], skillUses: [], answered: new Set(), useLines: [], saidLines: [], last: undefined };
 }
 
 function promptOf(content) {
@@ -41,6 +41,7 @@ function addUse(digest, use) {
   if (use.name === "Edit" || use.name === "Write") digest.edited.add(String(use.input?.file_path ?? ""));
   if (use.name === "Bash") digest.commands.push({ at: use.at, text: describe(use) });
   if (use.name === "Agent" || use.name === "Task") digest.asked.push(use);
+  if (use.name === "Skill") digest.skillUses.push(use);
   digest.useLines.push({ at: use.at, text: short(`${use.name} ${describe(use)}`.trim(), 160) });
   digest.last = { at: use.at, tool: use.name, text: describe(use) };
 }
@@ -147,8 +148,10 @@ function subagents(main, helpers, root) {
     return { ...summarise(digest, root), description: meta.description, kind: meta.agentType };
   });
   ran.sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt)));
-  return main.asked.map((use, index) => {
+  const taken = new Set();
+  const asked = main.asked.map((use, index) => {
     const match = ran.find((item) => item.description === use.input?.description) ?? ran[index] ?? {};
+    taken.add(match);
     return {
       description: short(use.input?.description, 120),
       kind: use.input?.subagent_type ?? match.kind ?? "agent",
@@ -163,6 +166,10 @@ function subagents(main, helpers, root) {
       done: use.id === undefined ? undefined : main.answered.has(use.id),
     };
   });
+  const running = main.skillUses.filter((use) => !main.answered.has(use.id));
+  const spare = running.length > 0 ? ran.filter((item) => !taken.has(item)).slice(-running.length) : [];
+  const forked = spare.map((item, index) => ({ ...item, description: short(running[index].input?.skill, 120), kind: "skill", done: false }));
+  return [...asked, ...forked];
 }
 
 function namesIn(folder) {

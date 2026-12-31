@@ -10,7 +10,7 @@ import { limitReset } from "../../orchestrator/lib/limits.mjs";
 import { billedOn, outputFile } from "../../orchestrator/lib/models.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
 import { runHolds } from "../../orchestrator/lib/state.mjs";
-import { FREE_TO_START, USAGE_LIMIT, busyWorkers, capOf, defaultCap, holding, readLimits, ticketsUnderWay, turnWait, waitingSteps } from "../../orchestrator/lib/workers.mjs";
+import { FREE_TO_START, USAGE_LIMIT, busyWorkers, capOf, defaultCap, holding, readLimits, ticketsUnderWay, turnWait, ticketSeats } from "../../orchestrator/lib/workers.mjs";
 import { minFreeGb, shortage } from "../../orchestrator/lib/disk.mjs";
 import { waitsOf } from "../../orchestrator/lib/waits.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
@@ -162,12 +162,12 @@ function reasonOf(status, entry) {
   return entry?.reason?.split("\n")[0];
 }
 
-function holdsOf(app, state) {
+function holdsOf(app, state, seats) {
   const root = dirname(app.dir);
   const limits = readLimits(root);
   const base = { total: limits.total, busy: busyWorkers(root) };
   const dailyCap = json(join(app.dir, "orchestrator.json"), {}).dailyCap;
-  const stepping = waitingSteps(root, app.name);
+  const stepping = seats.filter((seat) => seat.waiting).map((seat) => seat.ticket);
   const cap = capOf(limits, app.name, defaultCap(app.dir));
   const waiting = json(join(app.dir, "waiting.json"), {});
   const usageLimit = waiting.reason === "account limit";
@@ -207,14 +207,15 @@ function onBase(app, id) {
 
 function runningTickets(app, lines) {
   if (!runHolds(app.dir)) return [];
-  const records = json(join(app.dir, "state.json"), {}).tickets ?? {};
+  const { tickets: records = {}, working = {} } = json(join(app.dir, "state.json"), {});
+  const setDown = (id) => records[id]?.status === "resume" && working[id] === undefined;
   const trees = join(app.dir, "worktrees");
   const together = existsSync(trees) ? readdirSync(trees).sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0)) : [];
   const branch = together.length > 0 ? "" : git(app.repo, "branch", "--show-current");
   const own = branch.startsWith("agent/") ? branch.slice("agent/".length) : undefined;
   const last = lines.findLast((line) => /: started/.test(line.text))?.text.match(/^([\w-]+) .*: started/)?.[1];
   const found = together.length > 0 ? together : [own ?? last].filter(Boolean);
-  const finished = (id) => ["merged", "rejected"].includes(records[id]?.status) || (id === own ? onBase(app, id) : isJudged(app.repo, id));
+  const finished = (id) => ["merged", "rejected"].includes(records[id]?.status) || setDown(id) || (id === own ? onBase(app, id) : isJudged(app.repo, id));
   return found.filter((id) => !finished(id));
 }
 
@@ -284,9 +285,9 @@ function mergedFacts(app, record, logged, runs) {
   };
 }
 
-function crewFor(app, claudeHome, id, runs, said, running) {
+function crewFor(app, claudeHome, id, runs, said, running, seats) {
   const tree = treeOf(app, id);
-  return crewOf({ runs, said, running, live: running ? liveSession(claudeHome, existsSync(tree) ? tree : app.repo) : undefined });
+  return crewOf({ runs, said, running, seats: seats.filter((seat) => seat.ticket === id), live: running ? liveSession(claudeHome, existsSync(tree) ? tree : app.repo) : undefined });
 }
 
 function filedTickets(app, list) {
@@ -323,7 +324,8 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
   const ids = [...new Set([...Object.keys(files), ...Object.keys(state.tickets), ...logged.keys()])].sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
   const configured = previewSettings(app) !== undefined;
   const additions = additionsByTarget(app, state.tickets);
-  const heldBy = holdsOf(app, state);
+  const seats = ticketSeats(dirname(app.dir), app.name);
+  const heldBy = holdsOf(app, state, seats);
   const { inbox, views } = inboxAndWaits(app, state.tickets);
   const list = ids.map((id) => {
     const entry = state.tickets[id];
@@ -349,7 +351,7 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
       cost: mine.reduce((total, run) => total + (run.costUsd ?? 0), 0),
       updatedAt: status === "merged" ? (entry?.mergedAt ?? said.at(-1)?.at ?? entry?.updatedAt ?? logged.get(id)?.date) : (said.at(-1)?.at ?? entry?.updatedAt),
       decision: decided[id],
-      crew: claudeHome === undefined ? undefined : crewFor(app, claudeHome, id, mine.map((run) => runDetail(app, claudeHome, run)), said, status === "building"),
+      crew: claudeHome === undefined ? undefined : crewFor(app, claudeHome, id, mine.map((run) => runDetail(app, claudeHome, run)), said, status === "building", seats),
       ...waitFields(status === "queued" ? views.get(id) : undefined),
       additions: additions[id],
       ...(status === "merged" && logged.has(id) ? mergedFacts(app, entry, logged.get(id), mine) : {}),
@@ -422,7 +424,7 @@ export async function ticket(app, claudeHome, id) {
     summary.status === "review" || summary.status === "blocked" || merged !== undefined
       ? withPath(await previewFor(app, id, merged ? merged.commit : summary.branch), path)
       : undefined;
-  const crew = crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building");
+  const crew = crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building", ticketSeats(dirname(app.dir), app.name));
   if (summary.log) return { ...summary, crew, preview, developmentUrl, runs: runs.map(({ role, attempt, round, lens, model, effort, wallMs, costUsd }) => ({ role, attempt, round, lens, model, effort, wallMs, costUsd })) };
   const verdictText = verdictPaths(id).map((path) => read(join(app.repo, path)) || fromBranch(app, id, path)).find(Boolean) ?? "";
   const base = summary.branch ? git(app.repo, "merge-base", "HEAD", summary.branch) : "";
