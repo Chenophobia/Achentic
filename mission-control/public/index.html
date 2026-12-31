@@ -182,7 +182,7 @@ a{color:var(--gold2)}
 #detail[open]{display:flex;flex-direction:column}
 #detail::backdrop{background:rgba(5,4,3,.72)}
 @media (prefers-reduced-motion:no-preference){#detail{animation:dpop .18s ease-out}}
-@keyframes dpop{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:scale(1)}}
+@keyframes dpop{from{opacity:0}}
 #dh{flex:none;padding:20px 20px 16px;border-bottom:1px solid var(--line);position:relative}
 #dx{position:absolute;right:10px;top:8px;width:30px;height:30px;font-size:20px;color:var(--mute);border-radius:6px}
 #dx:hover{background:#241e16;color:var(--txt)}
@@ -269,15 +269,22 @@ ol.steps .who{font-weight:700;color:var(--gold2)}
 .lab.live{display:flex;align-items:center;gap:7px}
 .lab.live .dot{width:7px;height:7px;margin:0}
 
-#books,#overview{position:absolute;inset:0;z-index:6;background:rgba(13,11,8,.98);display:none;padding:24px 28px;overflow:auto}
+#workers,#books,#overview{position:absolute;inset:0;z-index:6;background:rgba(13,11,8,.98);display:none;padding:24px 28px;overflow:auto}
 body.books #books{display:block}
 body.overview #overview{display:block}
-#books h3,#overview h3{font-size:16px;font-weight:600;margin-bottom:10px}
+body.workers #workers{display:block}
+#books h3,#overview h3,#workers h3{font-size:16px;font-weight:600;margin-bottom:10px}
 #ovcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
 .ovcard{background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:16px 16px 14px;min-width:0}
 .ovname{font-size:16px;font-weight:700;color:var(--gold2);text-align:left}
 .ovname:hover{text-decoration:underline}
 .ovsec{margin-top:12px}
+.wk{display:flex;align-items:center;gap:8px;max-width:560px;margin-bottom:10px}
+.wk>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.wk .num,.wk em{display:block}
+.wk .num{font-size:16px}
+.wk em{font-style:normal;color:var(--amber)}
+.wk .btn{min-width:44px;font-size:18px}
 .ovdev p{overflow-wrap:anywhere}.ovdev a{display:inline-flex;align-items:center;text-decoration:none;margin-top:4px}
 .ovrel{overflow-wrap:anywhere}
 .ovrel ul{margin:4px 0 0;padding-left:18px;font-size:13px}
@@ -389,12 +396,12 @@ body.pwait #pwait{display:flex}
 @media (min-width:601px) and (min-height:501px) and (max-width:799px){#books th:nth-child(4),#books td:nth-child(4){display:none}}
 @media (pointer:coarse),(max-width:600px),(max-height:500px){:root{--bot:44px}summary{line-height:44px}.tl .prev{line-height:42px}.btn,.lnk,#ureload,#brand{min-height:44px}.btn.sm{height:44px}.lnk{display:inline-flex;align-items:center;padding:0 10px;margin:3px 0}#dx{width:44px;height:44px}#bleg{width:44px}#dh h2,#dh .meta{margin-right:58px}.cell{min-height:44px;min-width:44px}.tab{height:44px;min-width:44px}.morebars{min-height:44px;display:flex;align-items:center}.tl.bar{height:44px}tr.r{min-height:44px}#books td{padding:13px 8px}.tm a,td a,#dverd a,.err a,.ph p a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 6px}td a{justify-content:flex-start}.ovname{min-height:44px;display:inline-flex;align-items:center}#l-token,#dagainnote{font-size:16px}#l-token{min-height:44px}button,a,summary,.tl,.tab,.cell,tr.r,.ny,#status,input,textarea,.days,.checks,.phbar,#total{touch-action:manipulation}.days{height:44px}.checks{min-height:44px;align-items:center}.phbar{height:44px;padding:15px 0;background-clip:content-box}.crewl em,.mach .la{white-space:normal;overflow-wrap:anywhere}#tip{pointer-events:auto}#total{min-height:44px}}
 @media (pointer:coarse) and (min-width:601px) and (min-height:501px){.tl .m:has(a){height:auto}.tl .tm:has(a){white-space:normal}}
-@media (min-width:601px) and (min-height:501px) and (max-width:1150px){#top{height:auto}#top .in{flex-wrap:wrap;gap:6px 0;padding:8px 14px 0}#acts{margin-left:auto}#census{order:1;flex:0 0 100%}.cell{padding:8px 0 8px 6px}}
+@media (min-width:601px) and (min-height:501px) and (max-width:1400px){#top{height:auto}#top .in{flex-wrap:wrap;gap:6px 0;padding:8px 14px 0}#acts{margin-left:auto}#census{order:1;flex:0 0 100%}.cell{padding:8px 0 8px 6px}}
 #bmac{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:44px;height:auto}
 #acts #bmac{padding-block:2px}
 #bmac span{display:flex;flex-direction:column;align-items:flex-start;max-width:110px;white-space:normal;text-align:left;font-size:12px;line-height:1.2}
 #bmac .mw{color:var(--mute);font-weight:500}
-@media (min-width:1401px) and (max-width:1600px){#census .cell{padding-left:6px}}
+@media (min-width:1401px) and (max-width:1600px){#census .cell{padding-left:6px}#bmac .mw{display:none}}
 #bmac i,#mtitle i{width:10px;height:10px;border-radius:50%;background:var(--dim);flex:none;display:inline-block}
 [data-level=fine] i{background:#54e38e!important}
 [data-level=tight] i{background:var(--amber)!important}
@@ -432,7 +439,7 @@ html,body{overflow:auto;height:auto}
 #total span{line-height:1.2}
 #census{display:none}
 #acts{margin-left:auto;padding-left:0;gap:8px}
-#bneeds,#bover,#bbooks{display:none}
+#bneeds,#bover,#bbooks,#bworkers{display:none}
 #census-m{display:flex;overflow-x:auto;align-items:stretch;gap:2px;padding:4px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
 #census-m .cell{min-width:60px;min-height:44px;flex:none;padding:6px 8px 4px}
 #tabs{position:sticky;top:var(--top)}
@@ -469,7 +476,7 @@ html,body{overflow:auto;height:auto}
 .dacts .btn{height:44px;font-size:14px;flex:1 1 auto;max-width:none}
 #status{display:none}
 #ovstatus{display:flex}
-#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));bottom:calc(var(--pbarh) + env(safe-area-inset-bottom));z-index:16;overflow:auto;padding-bottom:16px}
+#workers,#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));bottom:calc(var(--pbarh) + env(safe-area-inset-bottom));z-index:16;overflow:auto;padding-bottom:16px}
 #books table{display:block}
 #books table tbody{display:block}
 #books table tr:not(.r){display:none}
@@ -503,7 +510,7 @@ ol.steps time,ol.tline time,pre{font-size:12px}
   <a id="brand" href="/" aria-label="Achentic: show the ticket board"><svg role="img" aria-label="Achentic" viewBox="0 0 1097.91 184.8"><g transform="scale(1.0267) translate(-9.2 -30)"><path fill="#d9b15f" d="M42.8 210L9.2 126L53.2 126L64.8 155L114.8 30L158.8 30L86.8 210Z"/><path fill="#f1ebde" d="M164.8 45L230.8 210L186.8 210L142.8 100Z"/></g><path fill="#f1ebde" transform="translate(286.51 162.4)" d="M25.4 0L-0.2 0L57.4-140L86.2-140L143.4 0L116.6 0L101.2-39L40.8-39L25.4 0M71.2-116L48.8-59.2L93.6-59.2M196.6 1.8Q181.6 1.8 169.5-5.2Q157.4-12.2 150.3-24.3Q143.2-36.4 143.2-51.4Q143.2-66.6 150.3-78.6Q157.4-90.6 169.5-97.8Q181.6-105 196.6-105Q208.6-105 219.6-100.4Q230.6-95.8 238.6-87.2L224.2-71.6Q218.4-78 211.6-81.1Q204.8-84.2 197.2-84.2Q188.6-84.2 181.6-79.9Q174.6-75.6 170.5-68.2Q166.4-60.8 166.4-51.4Q166.4-42.2 170.5-34.7Q174.6-27.2 181.8-22.9Q189-18.6 197.6-18.6Q205-18.6 211.5-21.6Q218-24.6 223.8-30.6L238-15.8Q230-7.4 219.2-2.8Q208.4 1.8 196.6 1.8M275.6 0L252.2 0L252.2-140L275.6-145.2L275.6-93.4Q287.4-105 305.6-105Q317.4-105 326.5-99.8Q335.6-94.6 340.8-85.5Q346-76.4 346-64.2L346 0L322.6 0L322.6-60.6Q322.6-71.8 316.2-78.2Q309.8-84.6 299-84.6Q291.4-84.6 285.5-81.5Q279.6-78.4 275.6-72.8M416.8 1.8Q401.4 1.8 389.1-5.2Q376.8-12.2 369.5-24.3Q362.2-36.4 362.2-51.4Q362.2-66.4 369.2-78.4Q376.2-90.4 388-97.5Q399.8-104.6 414.4-104.6Q429-104.6 440.3-97.4Q451.6-90.2 458.2-77.9Q464.8-65.6 464.8-50L464.8-43.8L386-43.8Q387.6-36.2 392-30.4Q396.4-24.6 403.2-21.3Q410-18 417.8-18Q425-18 431.5-20.2Q438-22.4 442.4-26.6L457.6-12.2Q448.4-5 438.6-1.6Q428.8 1.8 416.8 1.8M385.8-60.8L441.6-60.8Q440.2-68 436.2-73.4Q432.2-78.8 426.5-81.9Q420.8-85 414-85Q407-85 401.1-82Q395.2-79 391.3-73.6Q387.4-68.2 385.8-60.8M505.2 0L481.8 0L481.8-103L505.2-103L505.2-93.4Q517-105 535.2-105Q547-105 556.1-99.8Q565.2-94.6 570.4-85.5Q575.6-76.4 575.6-64.2L575.6 0L552.2 0L552.2-60.6Q552.2-71.8 545.8-78.2Q539.4-84.6 528.6-84.6Q521-84.6 515.1-81.5Q509.2-78.4 505.2-72.8M639.8 1.8Q623.8 1.8 615.5-5.6Q607.2-13 607.2-27.2L607.2-83.2L585.6-83.2L585.6-103L607.2-103L607.2-129.2L630.6-134.6L630.6-103L660.4-103L660.4-83.2L630.6-83.2L630.6-32.2Q630.6-24.6 633.9-21.4Q637.2-18.2 645.2-18.2Q649.4-18.2 652.7-18.8Q656-19.4 659.8-20.6L659.8-1.2Q655.8 0.2 650 1Q644.2 1.8 639.8 1.8M699.2 0L675.8 0L675.8-103L699.2-103L699.2 0M687.4-117.6Q681.8-117.6 677.7-121.6Q673.6-125.6 673.6-131.4Q673.6-137.2 677.7-141.2Q681.8-145.2 687.4-145.2Q693.2-145.2 697.2-141.2Q701.2-137.2 701.2-131.4Q701.2-125.6 697.2-121.6Q693.2-117.6 687.4-117.6M769.4 1.8Q754.4 1.8 742.3-5.2Q730.2-12.2 723.1-24.3Q716-36.4 716-51.4Q716-66.6 723.1-78.6Q730.2-90.6 742.3-97.8Q754.4-105 769.4-105Q781.4-105 792.4-100.4Q803.4-95.8 811.4-87.2L797-71.6Q791.2-78 784.4-81.1Q777.6-84.2 770-84.2Q761.4-84.2 754.4-79.9Q747.4-75.6 743.3-68.2Q739.2-60.8 739.2-51.4Q739.2-42.2 743.3-34.7Q747.4-27.2 754.6-22.9Q761.8-18.6 770.4-18.6Q777.8-18.6 784.3-21.6Q790.8-24.6 796.6-30.6L810.8-15.8Q802.8-7.4 792-2.8Q781.2 1.8 769.4 1.8"/></svg></a>
   <div id="total"><b class="num" id="totn"></b><span><b>working</b><span id="tots" class="num"></span></span></div>
   <div id="census" aria-label="Agents at work by role"></div>
-  <div id="acts"><button class="btn" id="bmac" aria-haspopup="dialog"></button><button class="btn zero" id="bneeds" aria-haspopup="true" aria-expanded="false">Needs you <b class="num" id="nyc">0</b></button><button class="btn" id="bover">Overview</button><button class="btn" id="bbooks">All tickets</button><button class="btn" id="bleg" aria-label="Legend">?</button></div>
+  <div id="acts"><button class="btn" id="bmac" aria-haspopup="dialog"></button><button class="btn zero" id="bneeds" aria-haspopup="true" aria-expanded="false">Needs you <b class="num" id="nyc">0</b></button><button class="btn" id="bover">Overview</button><button class="btn" id="bbooks">All tickets</button><button class="btn" id="bworkers">Workers</button><button class="btn" id="bleg" aria-label="Legend">?</button></div>
 </div></header>
 <nav id="tabs" aria-label="Projects"><div class="in" id="tabsin"></div></nav>
 <div id="census-m" aria-label="Agents at work by role"></div>
@@ -519,6 +526,7 @@ ol.steps time,ol.tline time,pre{font-size:12px}
     <div id="empty"></div>
     <section id="books"></section>
     <section id="overview"><h3>Overview</h3><div id="ovstatus"></div><div id="ovcards"></div><div id="ovmachines"></div><div id="ovactivity"></div></section>
+    <section id="workers"><h3>Workers</h3><div id="wlist"></div></section>
   </section>
   <dialog id="detail" aria-label="Ticket">
     <div id="dh">
@@ -548,6 +556,7 @@ ol.steps time,ol.tline time,pre{font-size:12px}
   <button id="pneeds" class="pb" data-place="needs">Needs you <b class="num" id="pnyc">0</b></button>
   <button id="pover" class="pb" data-place="overview">Overview</button>
   <button id="pbooks" class="pb" data-place="books">All tickets</button>
+  <button id="pworkers" class="pb" data-place="workers">Workers</button>
 </nav>
 <dialog id="mac" aria-label="Memory of the computer that builds"><div class="mhd"><h3 id="mtitle"></h3><button id="mx" aria-label="Close">×</button></div><div id="mbody"></div></dialog>
 <div id="legendp"></div>
@@ -564,13 +573,13 @@ ol.steps time,ol.tline time,pre{font-size:12px}
 'use strict';
 const $ = (selector) => document.querySelector(selector);
 const PH = ['Plan', 'Design', 'Build', 'Test', 'Deploy', 'Done'];
-const WORDS = { waiting: 'Idea', queued: 'Queued', paused: 'Paused', building: 'In progress', merging: 'In pull request', review: 'Ready to merge', blocked: 'Blocked', merged: 'Merged', done: 'Done earlier', rejected: 'Rejected' };
+const WORDS = { waiting: 'Idea', queued: 'Queued', paused: 'Paused', building: 'In progress', merging: 'In pull request', proposed: 'Waits for its pull request', review: 'Ready to merge', blocked: 'Blocked', merged: 'Merged', done: 'Done earlier', rejected: 'Rejected' };
 const CHOSEN = { merge: 'Merge', retry: 'Try again', reject: 'Reject' };
-const ORDER = { review: 0, blocked: 1, merging: 2, paused: 3, building: 4, queued: 5, waiting: 6, merged: 7, done: 8, rejected: 9 };
+const ORDER = { review: 0, blocked: 1, merging: 2, paused: 3, building: 4, queued: 5, proposed: 6, waiting: 7, merged: 8, done: 9, rejected: 10 };
 const RC = { dev: '#5a90ff', research: '#3fd4ff', design: '#ff7ac8', frontend: '#54e38e', backend: '#a78bff', qa: '#c3ee3a', review: '#f1f4fb', docs: '#ffb454', gates: '#e25cff', logistics: '#93a4bd', sensors: '#1fd6b6' };
 const TAU = Math.PI * 2;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const S = { mac: null, loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, dbScroll: 0, dbHeight: 0, dbRestored: null };
+const S = { mac: null, loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, limits: null, limitsSeq: 0, dbScroll: 0, dbHeight: 0, dbRestored: null };
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -582,7 +591,7 @@ const when = (iso) => (iso ? `${day(iso)} ${clock(iso)}` : '');
 const waitPhrase = (run) => (run.reason === 'daily cap' ? `Daily cap reached, goes on at ${clock(run.until)}` : `Paused until ${clock(run.until)}, ${run.reason}`);
 const pausedText = (t) => (t.heldUntil ? `Held until ${clock(t.heldUntil)}, tries again ${clock(t.resumesAt)}` : `Continues ${clock(t.resumesAt)}`);
 const lowerFirst = (text) => text.charAt(0).toLowerCase() + text.slice(1);
-const queuedText = (t) => (t.reason ? 'Continues its earlier work' : 'Waiting for a free place');
+const queuedText = (t) => (t.held ? t.held + (t.continuesAt ? `, continues ${clock(t.continuesAt)}` : '') : t.reason ? 'Continues its earlier work' : 'Waiting for a free place');
 function totsHtml(wf) {
   const waiting = shownApps().filter((app) => app.run?.state === 'waiting');
   if (waiting.length) {
@@ -702,13 +711,14 @@ function newErrors() {
 }
 function needs() {
   const list = visible().filter((t) => t.status === 'review' || t.status === 'blocked').map((t) => ({ k: t.status === 'review' ? 'ready' : 'blk', t, at: t.updatedAt ?? '' }));
+  for (const t of visible().filter((one) => one.twice)) list.push({ k: 'twice', t, at: '' });
   for (const { app, bug } of newErrors()) list.push({ k: 'err', app, bug, at: bug.firstSeen ?? bug.lastSeen ?? '' });
   for (const app of shownApps().filter((one) => one.run?.state === 'stopped')) list.push({ k: 'stopped', app: app.name, run: app.run, at: app.run.endedAt ?? '' });
   return list.sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
 const needKey = (x) => (x.k === 'err' ? `err:${x.app}:${x.bug.id}` : x.k === 'stopped' ? `stopped:${x.app}` : keyOf(x.t));
 function needsCountFor(appName) {
-  const tickets = S.tickets.filter((t) => t.app === appName && (t.status === 'review' || t.status === 'blocked')).length;
+  const tickets = S.tickets.filter((t) => t.app === appName && (t.status === 'review' || t.status === 'blocked' || t.twice)).length;
   const errs = (S.watch[appName]?.bugs ?? []).filter((bug) => bug.source === 'errors' && bug.status === 'unresolved' && bug.tickets.length === 0).length;
   const stopped = S.apps.find((app) => app.name === appName)?.run?.state === 'stopped' ? 1 : 0;
   return tickets + errs + stopped;
@@ -812,7 +822,7 @@ let seenNeeds = null, ticketsLoaded = false, watchLoaded = false;
 function noteMoves() {
   const next = new Map();
   for (const t of S.tickets) {
-    if (t.status === 'rejected' || t.status === 'done' || t.status === 'waiting') continue;
+    if (['rejected', 'done', 'waiting', 'proposed'].includes(t.status)) continue;
     const k = keyOf(t), before = seenPhase.get(k);
     next.set(k, t.phase);
     if (REDUCED || G.phone || before === undefined || before === t.phase || rides.length > 3 || (S.app && t.app !== S.app)) continue;
@@ -847,6 +857,7 @@ function metaOf(t) {
   if (t.status === 'waiting') return 'Idea, not yet a ticket';
   if (t.status === 'queued') return queuedText(t);
   if (t.status === 'paused') return pausedText(t);
+  if (t.held) return queuedText(t);
   const cost = t.cost > 0 ? usd(t.cost) : '';
   const started = t.status === 'building' ? nowOf(t)?.since : undefined;
   const time = started ? fmtT((Date.now() - Date.parse(started)) / 1000) : t.updatedAt ? since(t.updatedAt) : '';
@@ -855,6 +866,9 @@ function metaOf(t) {
 }
 const waitsOn = (stuck) => (stuck ? `${esc(stuck.text)} · since ${esc(clock(stuck.since))}` : "waiting for GitHub's checks");
 const prLine = (pr, stuck) => (pr ? `Pull request <a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">#${esc(pr.number)}</a> · ${waitsOn(stuck)}` : "Waiting for GitHub's checks");
+const prLink = (pr) => `<a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">#${esc(pr.number)}</a>`;
+const twiceText = (t) => (t.twice.length ? `Same number as pull request ${t.twice.map((n) => `#${n}`).join(', ')}` : 'Number already used by another ticket');
+const filedLine = (t) => `<div>Waits for pull request ${prLink(t.pr)}</div>${t.twice ? `<div class="never">${esc(twiceText(t))}</div>` : ''}`;
 const WAIT_WORDS = { needed: () => 'Whole result needed', part: (w) => `Only a part needed: ${w.part}`, 'not needed': () => 'Not needed, it is taken out at the next run' };
 const waitWord = (w) => (w.coveredBy ? `Not needed, ${w.coveredBy} waits for it already` : (WAIT_WORDS[w.checked]?.(w) ?? 'Not checked yet'));
 const waitRow = (w, why) => `<div><b>${esc(w.on)}</b>: ${esc(w.needs ?? 'the ticket does not say what it needs.')}<i>${esc(waitWord(w))}</i>${why && w.reason ? `<span>${esc(w.reason)}</span>` : ''}</div>`;
@@ -881,12 +895,12 @@ function waitsLine(app) {
 }
 function cardItem(t, dimKeys) {
   const k = kind(t), key = keyOf(t), merging = t.status === 'merging';
-  const tag = k === 'ready' ? '<span class="tg need">Needs you</span>' : k === 'blocked' ? '<span class="tg blk">Blocked</span>' : merging ? '<span class="tg wait">In pull request</span>' : '';
+  const tag = k === 'ready' ? '<span class="tg need">Needs you</span>' : k === 'blocked' ? '<span class="tg blk">Blocked</span>' : merging || t.status === 'proposed' ? '<span class="tg wait">In pull request</span>' : '';
   let cls = `tl card k-${k}`;
   if (S.sel === key || S.hover === key) cls += ' sel';
   if (dimKeys && !dimKeys.has(key)) cls += ' dim';
-  const metaHtml = merging ? `<span class="tm${t.stuck ? ' stuck' : ''}">${prLine(t.pr, t.stuck)}</span>` : `<span class="tm num"></span>${crewMarks(t)}`;
-  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow && !merging ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}${waitsOnCard(t) || `<div class="m">${merging ? metaHtml : G.narrow && tag ? tag : metaHtml}</div>`}${t.previewable ? previewLink(t.app, t.id, 'prev', 'Preview') : ''}`;
+  const metaHtml = merging ? `<span class="tm${t.stuck ? ' stuck' : ''}">${prLine(t.pr, t.stuck)}</span>` : `<span class="tm num${t.held ? ' stuck' : ''}"></span>${crewMarks(t)}`;
+  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow && !merging ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}${t.status === 'proposed' ? `<div class="waits">${filedLine(t)}</div>` : waitsOnCard(t)}${(t.status === 'proposed' || waitsOnCard(t)) && !t.held ? '' : `<div class="m">${merging ? metaHtml : G.narrow && tag ? tag : metaHtml}</div>`}${t.previewable ? previewLink(t.app, t.id, 'prev', 'Preview') : ''}`;
   return { k: key, cls, html, attrs: { role: 'button', tabindex: '0', 'data-key': key }, after: merging ? undefined : (node) => { const tm = node.querySelector('.tm'); if (tm) { const meta = metaOf(t); if (tm.textContent !== meta) tm.textContent = meta; } } };
 }
 const MAX_BARS = 12;
@@ -916,7 +930,7 @@ function renderChambers() {
   const role = S.pin || S.hoverRole || null, dimKeys = role ? roleKeys(role) : null;
   const list = visible();
   for (let p = 0; p < 5; p++) {
-    const here = list.filter((t) => t.phase === p && ['building', 'review', 'merging', 'blocked', 'paused', 'queued', 'waiting'].includes(t.status)).sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.number ?? 1e9) - (b.number ?? 1e9));
+    const here = list.filter((t) => t.phase === p && ['building', 'review', 'merging', 'blocked', 'paused', 'queued', 'proposed', 'waiting'].includes(t.status)).sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.number ?? 1e9) - (b.number ?? 1e9));
     sync($(`#chb${p}`), here.map((t) => cardItem(t, dimKeys)));
     const head = $(`#phd${p}`); setH(head, `<span class="lamp" aria-hidden="true"></span>${PH[p]}<b class="num">${here.length}</b>`); head.classList.toggle('z', !here.length);
   }
@@ -989,6 +1003,7 @@ function renderRail(fromWatch) {
       return { k: key, cls: 'ny blk', attrs: { 'data-stopped': '1', 'data-app-scope': x.app }, html: `<div class="k">Run stopped<span class="num">${x.run.endedAt ? esc(since(x.run.endedAt)) : ''}</span></div><div class="t">${esc(titleFor(x.app))}</div><div class="r">${esc(x.run.endedReason ?? 'No reason recorded')} · ${plural(x.run.ready, 'ticket')} waiting</div><div class="b"><code>${esc(x.run.command ?? '')}</code></div>` };
     }
     const t = x.t, key = keyOf(t), hl = S.hover === key || S.sel === key ? ' hl' : '';
+    if (x.k === 'twice') return { k: key, cls: `ny blk${hl}`, attrs: { 'data-key': key }, html: `<div class="k">Number filed twice<span class="num">${esc(many() ? titleFor(t.app) : '')}</span></div><div class="t">${esc(label(t))} · ${esc(t.title)}</div><div class="r">Pull request #${esc(t.pr.number)}. ${esc(twiceText(t))}.</div><div class="b">${lnk('open', 'Open')}</div>` };
     const right = [many() ? titleFor(t.app) : '', t.updatedAt ? ago(t.updatedAt) : ''].filter(Boolean).join(' · ');
     const reason = x.k === 'ready' ? [t.verdict ? `Verdict ${t.verdict}` : 'Passed review', t.cost > 0 ? usd(t.cost) : ''].filter(Boolean).join(' · ') : [t.reason || 'No reason recorded', t.attempts ? `attempt ${t.attempts}` : ''].filter(Boolean).join(' · ');
     const buttons = t.decision
@@ -1214,7 +1229,7 @@ function renderDetail() {
   const t = d.ticket, call = Boolean(t.needsDecision), blocked = t.status === 'blocked', finished = t.status === 'merged' || t.status === 'done', merging = t.status === 'merging', preview = t.preview;
   setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(titleFor(d.app))}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
   const verdictText = t.phases?.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
-  setH($('#dverd'), (t.log ? entryBlock(t) : merging ? `<div class="verdict">${prLine(t.pr, t.stuck)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : waitsOnScreen(t) || (t.status === 'queued' ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '')) : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`) + removedWaits(t));
+  setH($('#dverd'), (t.log ? entryBlock(t) : t.status === 'proposed' ? `<div class="verdict">${filedLine(t)}</div>` : merging ? `<div class="verdict">${prLine(t.pr, t.stuck)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : (t.held || (t.status === 'queued' && !t.waits?.length) ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') + waitsOnScreen(t)) : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`) + removedWaits(t));
   let action = '';
   if (blocked && !VIEW_ONLY) action = `<button class="btn gold" data-act="retry">Try again</button>`;
   else if (finished && t.developmentUrl) action = `<a class="btn gold" data-development target="_blank" rel="noopener noreferrer" href="${esc(t.developmentUrl)}">Preview</a>`;
@@ -1315,7 +1330,7 @@ let returnFocus = null;
 function openDetail(key, { push = true } = {}) {
   hideTip();
   setNeeds(false);
-  if (push) { setOverviewUI(false); setBooksUI(false); }
+  if (push) setPlace();
   if (S.sel !== key) { said(''); $('#db').scrollTop = 0; S.dbScroll = 0; S.live = null; S.runLog = {}; if (S.detail?.key !== key) S.detail = null; }
   S.sel = key;
   S.selNumber = find(key)?.number ?? null;
@@ -1357,7 +1372,7 @@ function hashFor(app, seg) {
   return hash ? `#${hash}` : location.pathname + location.search;
 }
 function currentSeg() {
-  return S.sel ? S.sel.slice(S.sel.indexOf('/') + 1) : document.body.classList.contains('overview') ? 'overview' : document.body.classList.contains('books') ? 'tickets' : '';
+  return S.sel ? S.sel.slice(S.sel.indexOf('/') + 1) : SEGS[placeNow()] ?? '';
 }
 function replaceRoute() {
   history.replaceState(null, '', hashFor(S.app, currentSeg()));
@@ -1475,6 +1490,7 @@ async function refresh() {
     noteMoves();
     applyBuild(wf.build);
     renderAll();
+    if (placeNow() === 'workers') loadLimits();
     if (S.sel) {
       if (!find(S.sel) && S.selNumber != null) {
         const app = S.sel.slice(0, S.sel.indexOf('/'));
@@ -1511,7 +1527,7 @@ function ticketTip(t) {
   for (const role of working(t)) counts[role] = (counts[role] ?? 0) + 1;
   const head = `<b>${esc(label(t))}</b> ${esc(t.title)}`;
   if (t.status === 'merged') return `${head}<div class="tr">Merged${t.updatedAt ? ` · ${esc(when(t.updatedAt))}` : ''}${t.cost > 0 ? ` · ${usd(t.cost)}` : ''}${t.attempts ? ` · attempt ${t.attempts}` : ''}${many() ? ` · ${esc(titleFor(t.app))}` : ''}</div>${t.log ? `<div class="tr">${entryText(t.log)}</div><div class="tr">${factLine(t)}${t.pr ? ` · Pull request #${esc(t.pr.number)}` : ''}</div>` : ''}`;
-  return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? titleFor(t.app) : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${t.status === 'paused' ? `<div class="tr">${esc(pausedText(t))}${t.reason ? ` · ${esc(t.reason)}` : ''}</div>` : ''}${t.status === 'queued' && !t.waitsFor?.length ? `<div class="tr">${esc(queuedText(t))}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
+  return `${head}<div class="tr">${[PH[t.phase], WORDS[t.status], t.attempts ? `attempt ${t.attempts}` : '', t.cost > 0 ? usd(t.cost) : '', many() ? titleFor(t.app) : ''].filter(Boolean).map(esc).join(' · ')}</div>${t.decision ? `<div class="tr">${esc(CHOSEN[t.decision.action] ?? '')} requested, waiting for the orchestrator</div>` : ''}${now ? `<div class="tr">${esc(now.step)}</div>` : ''}${now?.action ? `<div class="mono">› ${esc(now.action.tool)} ${esc(now.action.text)}</div>` : ''}${t.status === 'blocked' && t.reason ? `<div class="tr">${esc(t.reason)}</div>` : ''}${t.status === 'paused' ? `<div class="tr">${esc(pausedText(t))}${t.reason ? ` · ${esc(t.reason)}` : ''}</div>` : ''}${(t.status === 'queued' && !t.waitsFor?.length) || t.held ? `<div class="tr">${esc(queuedText(t))}</div>` : ''}${Object.keys(counts).length ? `<div class="tr">${Object.entries(counts).map(([role, n]) => `${glyph(role, 11)} ${n > 1 ? `${n} × ` : ''}${esc(roleName(role))}`).join(' &nbsp; ')}</div>` : ''}`;
 }
 
 function needsAnchor() {
@@ -1520,7 +1536,8 @@ function needsAnchor() {
 }
 function positionNeeds() {
   const anchor = needsAnchor(), rect = anchor.getBoundingClientRect(), panel = $('#nypanel'), below = anchor.id === 'bneeds';
-  panel.style.left = `${Math.round(clamp(rect.left, 8, innerWidth - panel.offsetWidth - 8))}px`;
+  const right = innerWidth - panel.offsetWidth - 8;
+  panel.style.left = `${Math.round(below ? right : clamp(rect.left, 8, right))}px`;
   panel.style.top = below ? `${Math.round(rect.bottom + 6)}px` : `${Math.round(rect.top - panel.offsetHeight - 6)}px`;
 }
 function setNeeds(on) {
@@ -1552,31 +1569,73 @@ function checkNeedsNotice(list, fromWatch) {
   seenNeeds = keys;
   if (fresh.length) showNeedsNotice(fresh);
 }
-function setOverviewUI(on) {
-  document.body.classList.toggle('overview', on);
-  if (on) { document.body.classList.remove('books'); $('#bbooks').classList.remove('on'); }
-  $('#bover').classList.toggle('on', on);
-  renderOverview(); renderStatus();
+const PLACES = { overview: '#bover', books: '#bbooks', workers: '#bworkers' };
+const SEGS = { overview: 'overview', books: 'tickets', workers: 'workers' };
+const placeNow = () => Object.keys(PLACES).find((name) => document.body.classList.contains(name));
+function setPlace(place) {
+  for (const [name, button] of Object.entries(PLACES)) {
+    document.body.classList.toggle(name, name === place);
+    $(button).classList.toggle('on', name === place);
+  }
+  renderOverview(); renderStatus(); renderBooks(); renderChambers(); renderWorkers();
+  if (place === 'workers') loadLimits();
 }
-function setBooksUI(on) {
-  document.body.classList.toggle('books', on);
-  if (on) { document.body.classList.remove('overview'); $('#bover').classList.remove('on'); }
-  $('#bbooks').classList.toggle('on', on);
-  renderBooks(); renderChambers();
+function openPlace(place) {
+  if (S.sel) closeDetailUI();
+  setPlace(place);
+  renderAll();
+  visit(hashFor(S.app, SEGS[place]));
 }
 function openOverview(app) {
-  if (S.sel) closeDetailUI();
-  setBooksUI(false);
   if (app !== undefined) S.app = app;
-  setOverviewUI(true);
-  renderAll();
-  visit(hashFor(S.app, 'overview'));
+  openPlace('overview');
 }
 function openBooks() {
-  if (S.sel) closeDetailUI();
-  setOverviewUI(false);
-  setBooksUI(true);
-  visit(hashFor(S.app, 'tickets'));
+  openPlace('books');
+}
+function openWorkers() {
+  openPlace('workers');
+}
+const counted = (used, most, word, set) => `${used} of ${plural(most, word)}${set ? '' : ', not set'}`;
+function limitRow(name, title, text, paused, value, highest) {
+  const press = (step, sign, word, off) => `<button class="btn" data-limit="${esc(name)}" data-step="${step}" aria-label="${word}: ${esc(title)}"${off ? ' disabled' : ''}>${sign}</button>`;
+  return `<div class="ovcard wk" data-row="${esc(name)}"><div><b>${esc(title)}</b><span class="num">${esc(text)}</span>${paused ? `<em>Paused: ${paused} is 0</em>` : ''}</div>${VIEW_ONLY ? '' : press(-1, '−', 'Fewer', value <= 0) + press(1, '+', 'More', value >= highest)}</div>`;
+}
+function renderWorkers() {
+  if (!S.limits || placeNow() !== 'workers') return;
+  const { total, projects, highest } = S.limits;
+  const none = total.set && total.value === 0 ? 'the total' : '';
+  const all = total.set ? counted(total.busy, total.value, 'worker', true) : `${plural(total.busy, 'worker')}, not set`;
+  const rows = [limitRow('total', 'All projects', all, none, total.value, highest.total), ...projects.map((one) => limitRow(one.name, one.title, counted(one.underWay, one.cap, 'ticket', one.set), one.cap === 0 ? "this project's cap" : none, one.cap, highest.cap))];
+  const focused = document.activeElement?.dataset;
+  const again = focused?.limit ? `#wlist [data-limit="${CSS.escape(focused.limit)}"][data-step="${focused.step}"]` : '';
+  if (setH($('#wlist'), rows.join('')) && again) $(again)?.focus();
+}
+async function loadLimits() {
+  const seq = ++S.limitsSeq;
+  try {
+    const limits = await call('/api/limits');
+    if (seq !== S.limitsSeq) return;
+    S.limits = limits;
+    renderWorkers();
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+async function pressLimit(name, step) {
+  const line = name === 'total' ? S.limits.total : S.limits.projects.find((one) => one.name === name);
+  const key = name === 'total' ? 'value' : 'cap';
+  line[key] += step;
+  line.set = true;
+  S.limitsSeq++;
+  renderWorkers();
+  try {
+    await call('/api/limits', { name, value: line[key] });
+  } catch (error) {
+    toast(error.message, true);
+  }
+  await loadLimits();
+  refresh();
 }
 function switchApp(app) {
   if (S.sel && app && !S.sel.startsWith(`${app}/`)) closeDetailUI();
@@ -1590,7 +1649,7 @@ cols.addEventListener('click', (event) => {
   const moreBtn = event.target.closest('.morebars');
   if (moreBtn) {
     if (moreBtn.dataset.moreApp) switchApp(moreBtn.dataset.moreApp);
-    return openBooks();
+    return openPlace('books');
   }
   const card = event.target.closest('.tl');
   if (event.target.closest('a')) return;
@@ -1701,8 +1760,10 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { re
 $('#bleg').addEventListener('click', (event) => { event.stopPropagation(); $('#bleg').classList.toggle('on', document.body.classList.toggle('legend')); });
 $('#pwall').addEventListener('click', showBoard);
 $('#pneeds').addEventListener('click', (event) => { event.stopPropagation(); setNeeds(!S.needsOpen); });
+for (const id of ['#bworkers', '#pworkers']) $(id).addEventListener('click', () => toggle('workers', openWorkers));
+$('#wlist').addEventListener('click', (event) => { const button = event.target.closest('[data-limit]'); if (button) pressLimit(button.dataset.limit, Number(button.dataset.step)); });
 function syncPlaces() {
-  const place = document.body.classList.contains('needs') ? 'needs' : document.body.classList.contains('overview') ? 'overview' : document.body.classList.contains('books') ? 'books' : 'wall';
+  const place = document.body.classList.contains('needs') ? 'needs' : placeNow() ?? 'wall';
   for (const button of $('#pbar').querySelectorAll('.pb')) button.classList.toggle('cur', button.dataset.place === place);
 }
 new MutationObserver(syncPlaces).observe(document.body, { attributes: true, attributeFilter: ['class'] });
@@ -1738,7 +1799,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || $('#login').classList.contains('on') || $('#mac').open || S.sel) return;
   if (document.body.classList.contains('legend')) $('#bleg').click();
   else if (S.needsOpen) setNeeds(false);
-  else if (document.body.classList.contains('overview') || document.body.classList.contains('books')) showBoard();
+  else if (placeNow()) showBoard();
 });
 
 window.addEventListener('hashchange', applyRoute);
@@ -1746,10 +1807,9 @@ window.addEventListener('popstate', applyRoute);
 function applyRoute() {
   const [appSeg, seg] = decodeURIComponent(location.hash.slice(1)).split('/');
   S.app = appSeg || '';
-  if (seg === 'overview') { if (S.sel) closeDetailUI(); setBooksUI(false); setOverviewUI(true); }
-  else if (seg === 'tickets') { if (S.sel) closeDetailUI(); setOverviewUI(false); setBooksUI(true); }
-  else if (seg) { setOverviewUI(false); setBooksUI(false); openDetail(`${S.app}/${seg}`, { push: false }); }
-  else { if (S.sel) closeDetailUI(); setOverviewUI(false); setBooksUI(false); }
+  const place = Object.keys(SEGS).find((name) => SEGS[name] === seg);
+  if (seg && !place) { setPlace(); openDetail(`${S.app}/${seg}`, { push: false }); }
+  else { if (S.sel) closeDetailUI(); setPlace(place); }
   renderAll();
 }
 function boot() {

@@ -1,6 +1,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { parentPort } from "node:worker_threads";
+import { gitKept, kept } from "./kept.mjs";
 
 const DRAIN_MS = 2000;
 const REAP_GRACE_MS = 5000;
@@ -120,7 +121,7 @@ export function changedFiles(repo, ...range) {
   return git(repo, "diff", "--no-renames", "--name-only", ...range).split("\n").filter(Boolean);
 }
 
-export function quietGit(repo, ...args) {
+function askGit(repo, args) {
   markUntilIdle(repo, args);
   try {
     return execFileSync("git", args, { cwd: repo, encoding: "utf8", detached: true, stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -129,13 +130,17 @@ export function quietGit(repo, ...args) {
   }
 }
 
+export function quietGit(repo, ...args) {
+  return gitKept(repo, args.join("\0"), () => askGit(repo, args));
+}
+
 export function readText(file) {
-  return existsSync(file) ? readFileSync(file, "utf8") : undefined;
+  return kept(file);
 }
 
 export function readJson(file) {
   try {
-    return JSON.parse(readFileSync(file, "utf8"));
+    return kept(file, JSON.parse);
   } catch {
     return undefined;
   }
@@ -148,11 +153,7 @@ export function dropCheckout(repo, path) {
 }
 
 export function repoTitle(repo, fallback) {
-  let url = "";
-  try {
-    url = execFileSync("git", ["config", "--get", "remote.origin.url"], { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-  } catch {}
-  const last = url.split(/[/:]/).pop();
+  const last = (quietGit(repo, "config", "--get", "remote.origin.url") ?? "").split(/[/:]/).pop();
   return last ? last.replace(/\.git$/, "") : fallback;
 }
 

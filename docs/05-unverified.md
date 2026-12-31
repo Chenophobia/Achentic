@@ -1393,6 +1393,45 @@ After merging the board change (ACH-62): `sh scripts/gates.sh` ok, 780 tests; `d
 After a non-author FAIL: a run waiting for the check took no new work. Two tests in `waits.test.mjs` failed, then passed;
 `sh scripts/gates.sh` ok, 782 tests. Not proved: the wait with the real one-minute interval and a real agent.
 
+## Tickets filed by pull request show at once (ACH-66), 2026-12-31
+
+`sh scripts/gates.sh` ok, 794 tests, 12 of them in `filed.test.mjs` against the stand-in for GitHub. `drive.mjs all` passed
+65 of 65, with the new `filed` flow at phone and computer widths. A second agent read the change and found levelling starved
+by a view-only copy, a failed levelling that said nothing, hidden number collisions, forks filing tickets and levelling over
+an unrecovered merge; each was fixed. Not proved: nothing was asked of the real GitHub, so the fields `gh pr list` returns
+(`files`, `isCrossRepository`, `mergeCommit`) are as the stand-in has them. A pull request opened less than a minute before
+the inbox is drained can still get the same number; the board then says so. Check after the release by opening a pull request
+that adds a ticket and watching the board for a minute.
+
+After merging ACH-65 (the server answers from a worker thread, and the watcher has a thread of its own): a merged ticket
+that could not be fetched was not said. Its new test in `filed.test.mjs` failed, then passed. `sh scripts/gates.sh` ok,
+802 tests; `drive.mjs all` passed 65 of 65. Not proved: a fetch that fails while `ls-remote` still answers; the test
+takes the whole remote away.
+
+## ACH-65: mission control keeps what it read — 2026-12-31
+
+`node --test mission-control/test/fast.test.mjs`: 6 pass; on the code before, 5 fail (the sixth, a change showing at once,
+already held). `docs/work/ACH-65/3-build/compare.mjs`: 294 answers equal between the two, ten ticket states.
+`measure.mjs` against this machine's state (70, 30 and 14 tickets, load about 4): board filled in 1347–1453 ms before and
+245–253 ms after with one page, 2809–4463 ms and 545–726 ms with three; first round 3798 ms and 1795 ms.
+
+Not proved: a browser against the changed server; the live version's load; Linux; a live app deployed by hand with no
+release record (it may show up to 5 s late); a git object that arrives without any ref, HEAD or config change.
+
+After merging ACH-63: `waits.mjs` re-read every queued ticket on each request; the new assertion in `fast.test.mjs` failed,
+then passed once it read through the kept reader. `sh scripts/gates.sh` ok, 788 tests; `drive.mjs all` 62 of 62;
+`compare.mjs` against master 294 answers equal; `measure.mjs` at load 7 to 13: 275–406 ms one page, 594–847 ms three.
+At load 22 three pages took up to 2.4 s, over the ticket's one second.
+
+## Worker limits (ACH-64), 2026-12-30
+
+Ran `node --test orchestrator/test/workers.test.mjs mission-control/test/limits.test.mjs` and mission control's `workers`
+browser check. The two-project test uses a stand-in agent that counts itself and calls the helper hook. With the numbers
+ignored by a running run, the total ignored for steps or helpers, or dead claims kept, its tests fail. Not proved: that the
+installed Claude Code (2.1.212) runs the plugin's hooks for a real helper, refuses on `deny` and reports the end of a
+background helper (`claude plugin validate` accepts the plugin, no real agent was run); a restart of the machine; touch on
+a real device.
+
 ## Mission control shows the memory of its machine (ACH-67), 2026-12-31
 
 `sh scripts/gates.sh` ok, 794 tests; `drive.mjs all` 64 of 64, with `memory` and `memory-real`. On the build machine the page said

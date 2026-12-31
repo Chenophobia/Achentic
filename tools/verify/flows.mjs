@@ -3,11 +3,7 @@
 //   { cdp, width, height, sizes, appUrl, log, screenshot(label), mutateHome(fn), setRun({waiting, appendLog, lock}), appendLiveStep(text),
 //     setupPreview() -> { port } (writes the project's preview.json), listTargets() (every open tab/target), closeTarget(id),
 //     setRemoteName(name) (points learn-japanese's git remote at <name>, so its displayed title becomes <name> on the next load),
-//     setBuild(value) (writes the server's build-override file so /api/workforce reports a new build hash, with no restart),
-//     setMemory(changes) (rewrites the made-up reading of this computer's memory that every run starts with, as fine; null
-//     makes the readings fail), home (the made-up home), evidence(file, text) (writes to .verify-evidence/) }
-// A flow that sets `.realMemory` true gets no made-up reading, so the server reads the real machine.
-// #bmac is the memory chip (data-level fine, tight, critical or none), #mac its details and #mx their close button.
+//     setBuild(value) (writes the server's build-override file so /api/workforce reports a new build hash, with no restart) }
 // Most flows get one run per entry in WIDTHS, at height 900. A flow that sets
 // `.sizes` (an array of [width, height] pairs) and, optionally, `.touch`
 // true on the exported function (see `phone` below) instead gets one run,
@@ -43,8 +39,9 @@
 //   #chb4 (the Deploy chamber; its cards carry .tg.wait/".m a" for a merging
 //   ticket's badge and pull-request link), [data-act="retry"] (the pop-up's
 //   or a Needs-you card's Try again button), tr.r[data-key] (an All tickets row).
-//   #pbar .pb (the phone bottom bar's four places; #pwall/#pneeds/#pover/
-//   #pbooks), #census-m (the phone census, same roles as #census but not
+//   #pbar .pb (the phone bottom bar's five places; #pwall/#pneeds/#pover/
+//   #pbooks/#pworkers), #wlist .wk[data-row] (a line of the Workers place,
+//   its presses are [data-limit][data-step]), #census-m (the phone census, same roles as #census but not
 //   pinned), layoutSound (tools/verify/lib/layout.mjs) for the geometry
 //   checks a phone size needs on every view.
 
@@ -1113,6 +1110,10 @@ async function viewOnly({ cdp, appUrl, setupPreview, screenshot }) {
   await setupPreview();
   await waitLoaded(cdp);
   const actions = `document.querySelectorAll('[data-act="retry"], [data-preview], #dagainnote').length`;
+  await cdp.evalExpr("document.getElementById('bworkers').click()");
+  await waitFor(() => cdp.evalExpr("document.querySelectorAll('#wlist .wk').length === 3"), { timeoutMs: 8000, label: "the numbers in the view-only copy" });
+  expect("presses beside the numbers", 0, await cdp.evalExpr("document.querySelectorAll('#workers button').length"));
+  await screenshot("workers");
   await waitFor(() => cdp.evalExpr("document.querySelectorAll('#nyl .ny').length > 1"), { timeoutMs: 8000, label: "the tickets that wait for the owner" });
   expect("action buttons on the wall and in Needs you", 0, await cdp.evalExpr(actions));
   for (const id of ["LJA-5", "LJA-2", "LJA-1"]) {
@@ -2743,6 +2744,124 @@ brand.sizes = [
   [844, 390, true],
 ];
 
+async function realClick(cdp, selector) {
+  const at = await waitFor(() => cdp.evalExpr(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el || el.disabled) return null;
+    el.scrollIntoView({ block: 'nearest' });
+    const box = el.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
+    return el.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+  })()`), { timeoutMs: 10000, label: `${selector} being there to click` });
+  for (const type of ["mousePressed", "mouseReleased"]) await cdp.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+}
+
+async function everySize({ cdp, screenshot }) {
+  for (const [w, h] of [...phone.sizes, ...tablet.sizes]) {
+    await cdp.setViewport(w, h, { touch: true });
+    await waitFor(() => cdp.evalExpr(`innerWidth === ${w} && innerHeight === ${h}`), { timeoutMs: 4000, label: `the viewport reporting ${w}x${h}` });
+    const found = await cdp.evalExpr(`(() => {
+      const presses = [...document.querySelectorAll('#wlist [data-limit]')].map((b) => b.getBoundingClientRect());
+      const open = ['bworkers', 'pworkers'].map((id) => document.getElementById(id)).filter((b) => b && b.getClientRects().length);
+      return {
+        presses: presses.length > 0 && presses.every((r) => r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth),
+        ways: open.length,
+        sideways: document.documentElement.scrollWidth > innerWidth,
+      };
+    })()`);
+    expect(`${w}x${h}: the Workers place`, JSON.stringify({ presses: true, ways: 1, sideways: false }), JSON.stringify(found));
+    await screenshot(`numbers-${w}x${h}`);
+  }
+  await cdp.setViewport(1440, 900);
+}
+
+async function workers({ cdp, width, mutateHome, setRun, screenshot }) {
+  await mutateHome((config) => { config.parallel = 3; }, "learn-japanese", "orchestrator.json");
+  await mutateHome((config) => { config.parallel = 5; }, "achentic-tools", "orchestrator.json");
+  await mutateHome((state) => { state.working = { "LJA-6": {}, "LJA-7": {}, "LJA-9": {} }; });
+  await setRun({ lock: process.pid });
+  await waitLoaded(cdp);
+
+  const shows = (name, parts) => waitFor(async () => {
+    const text = await cdp.evalExpr(`document.querySelector('#wlist [data-row="${name}"]')?.innerText.replace(/\\s+/g, ' ') ?? ''`);
+    return parts.every((part) => text.includes(part)) && text;
+  }, { timeoutMs: 20000, label: `the ${name} line saying ${parts.join(" and ")}` });
+  const press = (name, step) => realClick(cdp, `#wlist [data-limit="${name}"][data-step="${step}"]`);
+  const sound = async (view) => {
+    if (width !== 390) return;
+    const failures = await layoutSound(cdp, view);
+    expect(`${view}: layout faults`, "", failures.join("; "));
+  };
+  const saved = (name, value) => {
+    const read = name === "total" ? "l.total.value" : `l.projects.find((p) => p.name === '${name}').cap`;
+    return waitFor(() => cdp.evalExpr(`fetch('/api/limits').then((r) => r.json()).then((l) => ${read} === ${value})`), { timeoutMs: 8000, label: `${name} saved as ${value}` });
+  };
+  const toWorkers = () => realClick(cdp, width === 390 ? "#pworkers" : "#bworkers");
+  const toWall = () => realClick(cdp, width === 390 ? "#pwall" : "#brand");
+
+  await toWorkers();
+  await shows("total", ["0 workers, not set"]);
+  await shows("learn-japanese", ["3 of 3 tickets, not set"]);
+  await shows("achentic-tools", ["0 of 5 tickets, not set"]);
+  expect("the address of the place", "#/workers", await cdp.evalExpr("location.hash"));
+
+  await press("total", 1);
+  await shows("total", ["0 of 9 workers"]);
+  await saved("total", 9);
+  const seats = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`verify-${n}`, { kind: "agent", app: "learn-japanese", ticket: "LJA-7", pid: process.pid }]));
+  await mutateHome((ledger) => { ledger.claims = seats; }, "workers", "seats.json");
+  await shows("total", ["5 of 9 workers"]);
+  await press("total", -1);
+  await shows("total", ["5 of 8 workers"]);
+  await saved("total", 8);
+
+  await press("learn-japanese", 1);
+  await shows("learn-japanese", ["3 of 4 tickets"]);
+  await saved("learn-japanese", 4);
+  await press("learn-japanese", -1);
+  await shows("learn-japanese", ["3 of 3 tickets"]);
+  await saved("learn-japanese", 3);
+  await cdp.evalExpr("location.reload()");
+  await sleep(500);
+  await waitLoaded(cdp);
+  await shows("total", ["5 of 8 workers"]);
+  const kept = await shows("learn-japanese", ["3 of 3 tickets"]);
+  expectThat("a number that was set to no longer say not set", !kept.includes("not set"), kept);
+  await screenshot("numbers");
+  await sound("numbers");
+  if (width === 1440) await everySize({ cdp, screenshot });
+
+  const card = `document.querySelector('.tl[data-key="learn-japanese/LJA-10"]')`;
+  const waiting = async (label, text) => {
+    await toWall();
+    await waitFor(() => cdp.evalExpr(`${card}?.querySelector('.tm')?.textContent === ${JSON.stringify(text)}`), { timeoutMs: 20000, label: `LJA-10 saying ${text}` });
+    await cdp.evalExpr(`${card}.scrollIntoView({ block: 'center' })`);
+    expect(`${label}: the ticket in view, with nothing over it`, true, await cdp.evalExpr(`(() => { const tm = ${card}.querySelector('.tm'), box = tm.getBoundingClientRect(); return ${card}.contains(document.elementFromPoint(box.left + 2, box.top + box.height / 2)); })()`));
+    expect(`${label}: the reason cut short`, false, await cdp.evalExpr(`(() => { const tm = ${card}.querySelector('.tm'); return tm.scrollWidth > tm.clientWidth + 1; })()`));
+    await screenshot(label);
+    await sound(label);
+    await cdp.evalExpr("scrollTo(0, 0)");
+  };
+  await waiting("waiting-cap", "Waiting: its project's cap is 3 at once");
+  await toWorkers();
+
+  for (const left of [2, 1, 0]) {
+    await press("learn-japanese", -1);
+    await saved("learn-japanese", left);
+  }
+  await shows("learn-japanese", ["3 of 0 tickets", "Paused: this project's cap is 0"]);
+  expect("the press for fewer at zero being off", true, await cdp.evalExpr(`document.querySelector('#wlist [data-limit="learn-japanese"][data-step="-1"]').disabled`));
+  await screenshot("paused");
+  await sound("paused");
+  await waiting("waiting-paused", "Paused: this project's cap is 0");
+  const both = await cdp.evalExpr(`document.querySelector('${WAITING_CARD}').innerText.replace(/\\s+/g, ' ')`);
+  expectThat("a held ticket that also waits for another to say both", both.includes("Paused: this project's cap is 0") && /waits for/i.test(both), both);
+  if (width !== 1440) return;
+  const [w, h] = tablet.sizes[2];
+  await cdp.setViewport(w, h, { touch: true });
+  await waitFor(() => cdp.evalExpr(`innerWidth === ${w} && innerHeight === ${h}`), { timeoutMs: 4000, label: `the viewport reporting ${w}x${h}` });
+  await waiting(`waiting-${w}x${h}`, "Paused: this project's cap is 0");
+}
+
 const WAITING_CARD = '.tl.card[data-key="learn-japanese/LJA-11"]';
 const WAITS_SHOWN = `(() => {
   const line = document.getElementById('waits'), frame = document.getElementById('frame').getBoundingClientRect();
@@ -3246,7 +3365,30 @@ async function memoryReal({ cdp, appUrl, home, evidence, screenshot }) {
 memoryReal.sizes = [[1440, 900]];
 memoryReal.realMemory = true;
 
+async function filed({ cdp, screenshot }) {
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr("S.tickets.some((t) => t.status === 'proposed')"), { timeoutMs: 15000, label: "the filed tickets on the board" });
+  const card = "document.querySelector('.tl[data-key=\"learn-japanese/LJA-20\"]')";
+  await cdp.evalExpr(`${card}.scrollIntoView({ block: 'center' })`);
+  const shown = await cdp.evalExpr(`(() => ({ text: ${card}.textContent, link: ${card}.querySelector('a')?.href, needs: document.getElementById('nypanel').textContent }))()`);
+  expectThat("the card names its ticket and title", shown.text, (text) => text.includes("LJA-20") && text.includes("Hear every word"));
+  expectThat("the card says it waits for its pull request", shown.text, (text) => text.includes("Waits for pull request #31"));
+  expect("the card links to the pull request", "https://github.com/demo/Learn-Japanese-Anki/pull/31", shown.link);
+  expectThat("Needs you says a number filed twice", shown.needs, (text) => text.includes("Number filed twice") && text.includes("#33"));
+  await screenshot("card");
+  await cdp.evalExpr(`${card}.click()`);
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').textContent.includes('filed from another machine')"), { timeoutMs: 8000, label: "the ticket's text in its pop-up" });
+  await screenshot("popup");
+}
+filed.pulls = [
+  { number: 31, id: "LJA-20", title: "Hear every word" },
+  { number: 32, id: "LJA-21", title: "Practise on the train" },
+  { number: 33, id: "LJA-21", title: "A darker screen at night" },
+];
+
 export const FLOWS = {
+  workers,
+  filed,
   board,
   loading,
   "needs-you": needsYou,

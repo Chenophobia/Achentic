@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { kept } from "./kept.mjs";
 
 const FILE = new URL("../review/checklist.json", import.meta.url);
 const CHECK_LINE = /^CHECK ([a-z][a-z0-9-]*)(?: ([^:\n]+))?: (PASS|FAIL|N\/A)\b[ \t]*(?:[-–—:][ \t]*)?(.*)$/gm;
@@ -9,7 +9,7 @@ const MARKS = { pass: "✅ pass", fail: "❌ fail", na: "➖ n.a.", missing: "�
 const REPORT_LIMIT = 20_000;
 
 export function checklistItems() {
-  return JSON.parse(readFileSync(FILE, "utf8"));
+  return kept(FILE, JSON.parse);
 }
 
 export function verifierAsk(items) {

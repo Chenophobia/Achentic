@@ -70,6 +70,15 @@ function makeLogger(name) {
   };
 }
 
+async function openPulls(github, pulls) {
+  const oid = (number) => String(number).padStart(40, "0");
+  const path = (id) => `tickets/ready/${id}.md`;
+  const list = pulls.map(({ number, id }) => ({ number, state: "OPEN", url: `https://github.com/demo/Learn-Japanese-Anki/pull/${number}`, baseRefName: "main", headRefOid: oid(number), files: [{ path: path(id), additions: 8, deletions: 0 }] }));
+  const contents = Object.fromEntries(pulls.map(({ number, id, title }) => [`${oid(number)}:${path(id)}`, `# ${title}\n\n## Goal\n${title}, filed from another machine.\n`]));
+  await writeFile(join(github, "prs.json"), JSON.stringify(list));
+  await writeFile(join(github, "contents.json"), JSON.stringify(contents));
+}
+
 async function runOne(slug, name, width, height, touch) {
   const { log, reset } = makeLogger(name);
   await reset();
@@ -84,6 +93,9 @@ async function runOne(slug, name, width, height, touch) {
   await writeFile(join(lockDir, "pid"), "0");
   if (FLOWS[slug].errorMemory) await writeFile(join(home, "learn-japanese", "sensor-errors.json"), JSON.stringify(FLOWS[slug].errorMemory));
 
+  const github = join(root, "github");
+  await mkdir(github);
+  if (FLOWS[slug].pulls) await openPulls(github, FLOWS[slug].pulls);
   const appPort = await findFreePort();
   const cdpPort = await findFreePort();
   const appUrl = `http://127.0.0.1:${appPort}`;
@@ -97,7 +109,7 @@ async function runOne(slug, name, width, height, touch) {
   let tab;
   let cdp;
   try {
-    server = await startServer({ port: appPort, home, claudeHome, repoRoot, buildFile, glitchtipToken: FLOWS[slug].needsTrackers ? "verify-token" : undefined, minFreeGb: FLOWS[slug].minFreeGb ?? 0.001, viewOnly: FLOWS[slug].viewOnly, memoryFile });
+    server = await startServer({ port: appPort, home, claudeHome, repoRoot, buildFile, glitchtipToken: FLOWS[slug].needsTrackers ? "verify-token" : undefined, minFreeGb: FLOWS[slug].minFreeGb ?? 0.001, viewOnly: FLOWS[slug].viewOnly, memoryFile, github });
     await log("server ready");
 
     chrome = await startChrome(cdpPort);

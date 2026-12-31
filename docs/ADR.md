@@ -2,6 +2,36 @@
 
 What each merged ticket did, newest first.
 
+## ACH-64: Set in mission control how much is worked on at once: one total for all workers, and a cap per project
+
+Merged: 2026-12-31 · Short name: Worker limits · Change: new · Pull request: #96
+
+You set in mission control how many workers may run in total and how many tickets each project may work on at once, and a change counts right away.
+
+- You set one total of workers for the whole machine and a cap of tickets per project in mission control, and a change counts within seconds without a restart.
+- Lowering a number never stops work under way, and zero pauses everything it covers until you raise it again.
+- When the total is used up, an agent that wants a helper is told so at once and does the work itself.
+
+## ACH-66: A new ticket is on the board the moment it is filed
+
+Merged: 2026-12-31 · Short name: Tickets show at once · Change: improved · Pull request: #95
+
+A new ticket is on the board within a minute of being created, however it was filed, and two tickets can no longer get the same number.
+
+- A ticket filed by pull request appears on the board about a minute after the pull request is opened, and becomes an ordinary queued ticket by itself once that is merged.
+- Mission control asks GitHub at most once a minute for each project, however many pages are open, and ignores pull requests from strangers' copies of the repository.
+- New ticket numbers count the tickets in open pull requests, and if two still get the same number the board says so on the cards and under Needs you.
+
+## ACH-65: Mission control answers at once, however many pages are open
+
+Merged: 2026-12-31 · Short name: Fast loading · Change: fixed · Pull request: #94
+
+Mission control fills its board in about a second instead of twelve, and stays that quick with several pages open and as finished tickets pile up.
+
+- Mission control remembers what it has read and looks again only at what changed, so the board fills in well under a second after the first load.
+- The page, its icons and wrong addresses are answered at once, even while mission control is still gathering its data.
+- A live app that somebody changes by hand, without a release, may show its new version about five seconds late.
+
 ## ACH-63: A ticket waits for another only when it really needs its result, and Achentic checks that itself
 
 Merged: 2026-12-31 · Short name: Only needed waits · Change: improved · Pull request: #93

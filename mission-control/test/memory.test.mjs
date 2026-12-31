@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createMemory, createProbe, extend, pagesUsed, parts, processList, programName, readHistory, swapUsed } from "../lib/memory.mjs";
-import { createMissionControl } from "../server.mjs";
+import { createMissionControl, startWatcher } from "../server.mjs";
 import { tempDir } from "../../orchestrator/test/temp.mjs";
 import { loadPage } from "./support/dom.mjs";
 
@@ -124,6 +124,14 @@ test("the view-only copy shows the same and writes no history", async () => {
   assert.equal(found.level, "tight");
   assert.equal(found.history.length, 1);
   assert.equal(readFileSync(join(home, "machine-history.json"), "utf8"), before);
+});
+
+test("a server that samples the memory still starts its reader and its watcher", async () => {
+  const home = tempDir("mc-home-");
+  const probe = async () => reading();
+  const url = await serve({ home, probe });
+  assert.equal((await fetch(`${url}/api/workforce`)).status, 200);
+  await startWatcher({ home, probe, viewOnly: true }).terminate();
 });
 
 test("one sampler serves every page and no request waits for a reading", async () => {

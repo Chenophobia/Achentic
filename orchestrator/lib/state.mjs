@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { kept } from "./kept.mjs";
 
 export function alive(pid) {
   try {
@@ -35,12 +36,8 @@ function listed(folder) {
 }
 
 function numberIn(file) {
-  try {
-    return Number(readFileSync(file, "utf8"));
-  } catch (error) {
-    if (error.code === "ENOENT") return undefined;
-    throw error;
-  }
+  const text = kept(file);
+  return text === undefined ? undefined : Number(text);
 }
 
 const living = (pid) => pid > 0 && alive(pid);
@@ -109,6 +106,13 @@ function removeDead(lock) {
   return true;
 }
 
+export function lockAt(lock, { run = false } = {}) {
+  return {
+    take: () => takeFree(lock, run) || (removeDead(lock) && takeFree(lock, run)),
+    release: () => discard(lock),
+  };
+}
+
 export function openState(dir, { now = () => new Date() } = {}) {
   mkdirSync(join(dir, "logs"), { recursive: true });
   const file = join(dir, "state.json");
@@ -144,11 +148,11 @@ export function openState(dir, { now = () => new Date() } = {}) {
       delete data.working[id];
       save();
     },
-    lock({ run = false } = {}) {
-      return takeFree(lock, run) || (removeDead(lock) && takeFree(lock, run));
+    lock(as) {
+      return lockAt(lock, as).take();
     },
     unlock() {
-      discard(lock);
+      lockAt(lock).release();
     },
     holds() {
       return numberIn(pidOf(dir)) === process.pid;

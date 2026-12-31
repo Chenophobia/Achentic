@@ -23,6 +23,7 @@ The page is the "Six Galleries" layout: a strip on top, six arched chambers fill
 | A ticket | Click a card. It opens in a pop-up below the top strip. ×, Escape, a click beside it or on the logo closes it and shows the chambers, wherever it was opened from. It shows the title, the one button that applies (Try again when blocked, Preview when finished), the verdict or reason, for a waiting ticket what it waits for and why, the waits that were taken out with the reason, a note field for a blocked ticket, who is working on it now and who did earlier, then one section per phase with the files that phase saved and the pstack skills loaded there. Plan: the ticket and who asked. Design: the builder's design note. Build: each attempt with model, duration, cost, tools, files written, commands and helper agents; its report; files changed. Test: the review checklist (the same rows as on the pull request, from `orchestrator/review/checklist.json`), gate output, the project's check output, the verifier, the verdict. Deploy: merged, in a pull request or waiting. Done: what the sensors said since the merge. Then every step in order with times. A merged ticket in a project with the decision log shows none of that: its log entry, its pull request, version, merge day, cost, tries and each run with its model |
 | Status line | The free space on the disk, cost and runs today and over seven days, whether each monitored app is up with its seven-day uptime, new errors, other machines. Click it for Overview |
 | Overview | A button in the top strip beside All tickets, also reached by clicking the status line. A second click, Escape or the logo shows the chambers, also in a tab that was opened at this address; being on it is part of the page address. One card per project, or only the chosen one when a tab is picked, drawn and not written: app status (up or down, since when, uptime over 24 hours, 7 and 30 days, and the last checks as a strip of marks), the version (the one that is live, or "released" for a project that puts nothing live, or that it is not known what is live and why; the short names of the changes waiting for the next release and, apart from them, of those taken back; before the first version, the changes merged so far; nothing on the page releases), money (cost and runs today, over seven days, and in total, as figures, and a bar per day for the last seven days), tickets (a six-part bar by phase, Plan to Done, with the number running and the number that need you), and errors (how many are open, the newest three, and "All errors" to open the full list for that project in place). A project with no sensors says so in its card, with the same hint as the status line. Clicking a card's name chooses that project's tab. Below the cards: Machines, one tile per reporting computer with its sessions and helper agents; and Activity, each running ticket's step and last action then the last log lines, with ticket ids opening the ticket |
+| Workers | A button in the top strip, one press from the board: the total of workers for the machine and each project's cap of tickets at once, each with what is in use and a press for less and for more. The total counts every agent and helper of every project; the cap counts one project's tickets under way. "not set" means the machine's setting holds. Lowering stops nothing: nothing new starts until there is room, and 0 shows Paused: nothing new starts, also not the next step of a ticket under way. The view-only mode shows the numbers without the presses. A waiting ticket says which number holds it, or that the disk, the daily limit or the account's usage limit does, the last with the time it continues |
 | All tickets | A table of every ticket, including done and rejected ones, needs-you first. It closes as Overview does |
 | ? | What the crystals and role marks mean |
 
@@ -30,7 +31,7 @@ The page refreshes every five seconds in place: scroll position, an open ticket 
 
 While the disk of the home folder or of the temporary folder has less free space than `ACHENTIC_MIN_FREE_GB`, a red notice under the tabs names the free space and the limit. No ticket starts until there is room.
 
-On a phone the six chambers stack from top to bottom, and a bar at the bottom switches between the wall, Needs you, Overview and All tickets. A tablet shows the wall as a wide screen does.
+On a phone the six chambers stack from top to bottom, and a bar at the bottom switches between the wall, Needs you, Overview, All tickets and Workers. A tablet shows the wall as a wide screen does.
 
 ### How the headcount is made
 
@@ -95,6 +96,8 @@ It keeps no database. It reads what already exists:
 
 So it must run as the same user as the orchestrator.
 
+It reads all this on a thread of its own ([lib/worker.mjs](lib/worker.mjs)), so the page, its icons and a wrong address are answered while it works. A second thread ([lib/watcher.mjs](lib/watcher.mjs)) asks GitHub about tickets filed by pull request. What it read is kept until the file changes, git is asked again only when a branch, tag, HEAD or the repository's settings change, and a growing session record is read only where it grew. The command that asks a live app for its commit is run at most every five seconds, and at once after a release record changes.
+
 ## Monitoring
 
 The app status and errors on each project's Overview card work with whatever is set up and say what is missing. With no sensors at all a card shows that, and the steps. When Uptime Kuma or GlitchTip does not answer, it says so and still lists the errors that already became tickets.
@@ -139,6 +142,8 @@ Without an access word, anything on the network that can reach mission control c
 ## Where tickets come from
 
 Mission control does not file tickets; it only shows them. Write one as a file under `tickets/ready` in the project's repository, following `tickets/TEMPLATE.md`, and commit it. A file dropped by hand into `~/.achentic/<app>/inbox/` also works: within a minute when several tickets build at once, otherwise at the start of its next run, the orchestrator gives it the next number and commits it under `tickets/ready/`. Until then the page shows it in Plan as "Idea, not yet a ticket". GitHub issues come in through the [intake](../intake/README.md).
+
+For a project on GitHub, a ticket filed by pull request shows too. Once a minute for each project, apart from any page, mission control asks `gh` (`ACHENTIC_GH_BIN` names another program) for pull requests that add a file under `tickets/ready/`, and keeps the answer in `.git/achentic-filed.json` of the ticket copy. While the pull request is open the card stands in Plan and says which pull request it waits for. After the merge mission control brings the default branch into the ticket copy, when no run holds it and it is clean, and the ticket is queued like any other; a view-only copy shows it and leaves the copy alone. A closed pull request takes its card away. The inbox, the sensors and the intake number past what is filed. Two filings of one number are said on the cards and under Needs you. When GitHub cannot be reached, or a merged ticket cannot be brought in, the banner says so. Pull requests from forks are ignored.
 
 ## Try again
 
@@ -224,6 +229,7 @@ node --test mission-control/test/*.test.mjs
 | File | Covers |
 |---|---|
 | `mission-control.test.mjs` | A made-up project and run record: phases and tallies; who worked on a ticket in which role; a ticket's timeline, skills, tools, helper agents and verdict; the server refusing to file a ticket and leaving the inbox empty; requests from another site, with the wrong content type or odd paths refused; the access word; the page being one file that loads nothing from elsewhere |
+| `filed.test.mjs` | Tickets filed by pull request, against the stand-in for GitHub: opened, merged, closed, one number twice, a fork, a conflict, GitHub not answering, ten pages asking once a minute |
 | `board.test.mjs` | The ways back to the board, from what was opened over it and in a tab opened at the address of Overview, All tickets or a ticket; the page saying that it is loading until the first data has arrived |
 | `brand.test.mjs` | The name Achentic in the tab and on a home screen, the three icons byte for byte without the access word, and 404 for any other file or a path with `..` |
 | `workforce.test.mjs` | The headcount by role in its fixed order, by-hand sessions kept apart, sensor kinds, the history's interval and size, and `/api/workforce` over HTTP against the demo home |
@@ -231,6 +237,7 @@ node --test mission-control/test/*.test.mjs
 | `crew.test.mjs` | Role inference for builders, verifiers, helper agents and automatic checks; arena researchers and the judge by name |
 | `arena.test.mjs` | A ticket's Design phase carries the arena's winner, decision, record, proposals and runs |
 | `monitoring.test.mjs` | Against a fake Uptime Kuma and a fake GlitchTip: uptime and history; errors and live-check failures with counts and linked tickets; nothing set up or a broken settings file; trackers that do not answer and a missing token |
+| `limits.test.mjs` | `/api/limits`: saving, refusals, the access word, another site, view only; why a ticket waits |
 | `review.test.mjs`, `parallel.test.mjs`, `machines.test.mjs` | Decisions and previews; several tickets at once; reports from other machines |
 
 To look at the page without a real project, build a made-up home and point the server at it:

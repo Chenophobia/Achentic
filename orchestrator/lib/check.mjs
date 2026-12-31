@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { portEnv, run } from "./proc.mjs";
 import { inScratch } from "./scratch.mjs";
+import { programStarted } from "./workers.mjs";
 
 export const CHECK_FAILURE_LABEL = "Check";
 
@@ -19,6 +20,11 @@ export function setupLine(config) {
 
 export function runLine(config, line, signal) {
   const [bin, ...args] = line.split(" ");
-  return inScratch(config, (dir, onSpawn) =>
-    run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: { ...portEnv(config), TMPDIR: dir }, signal, onSpawn }));
+  return inScratch(config, (dir, onSpawn) => {
+    const spawned = (pid) => {
+      onSpawn(pid);
+      if (config.home !== undefined && config.ticket !== undefined) programStarted(dirname(config.home), basename(config.home), config.ticket, pid);
+    };
+    return run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: { ...portEnv(config), TMPDIR: dir }, signal, onSpawn: spawned });
+  });
 }
