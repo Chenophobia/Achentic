@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-67: Mission control shows how the computer it runs on is doing
 
-Merged: 2026-12-31 · Short name: Machine state · Change: new
+Merged: 2026-12-31 · Short name: Machine state · Change: new · Pull request: #100
 
 You see in mission control, wherever you are, whether the computer that does all the building has enough memory left, and what is using it.
 
