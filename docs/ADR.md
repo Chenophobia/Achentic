@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-75: The place of a ticket that joined later is free as soon as it ends
 
-Merged: 2026-12-31 · Short name: Late places free · Change: fixed
+Merged: 2026-12-31 · Short name: Late places free · Change: fixed · Pull request: #107
 
 When a ticket that joined a run already going is finished, the next one starts at once, even while older tickets are still being built.
 
