@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-70: Closing a ticket takes you back to where you opened it
+
+Merged: 2026-12-31 · Short name: Ticket closes back to its list · Change: fixed
+
+A ticket you opened from All tickets or from the Overview closes back to that list, at the place you were, instead of jumping to the board.
+
+- Closing a ticket takes you back to the list you opened it from, at the same place, and no longer always to the board.
+- The list stays visible but dimmed behind an open ticket, which is how your place in it is kept.
+- The logo always leads to the board, and a ticket opened from a saved link still closes to the board.
+
 ## ACH-71: Mission control stays quick while every builder is working
 
 Merged: 2026-12-31 · Short name: Quick page under load · Change: fixed · Pull request: #102
