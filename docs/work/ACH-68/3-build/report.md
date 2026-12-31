@@ -27,6 +27,10 @@ I did not rebuild it, so it offers no choice and there is no picture of it. The 
 The guide test rejected the documented settings until the code read each by name. Two older tests expected two short names and no `--settings`; updated to the new behaviour.
 An empty effort setting printed a blank level in `status.sh`; fixed.
 
+## Merge with master (ACH-64)
+`agents.mjs` conflicted: each agent now takes a worker seat and also gets its level. After the merge: gates ok, 841 tests, `drive.mjs all` 68 of 68.
+The stand-in run above was before the merge.
+
 ## Not verified
 - No real Claude run: the sandbox cannot reach the service. To try it, from this checkout:
   `node -e 'import("./orchestrator/lib/agents.mjs").then(async ({ ask }) => { for (const [model, effort] of [["sonnet", "low"], ["opus", "medium"]]) { const r = await ask({ repo: process.cwd() }, { prompt: "Run printenv CLAUDE_EFFORT and reply with only its output.", model, effort, mode: "default", tools: ["Bash(printenv *)"], timeoutMs: 120000, maxUsd: 1 }); console.log(model, effort, r.text || r.error); } })'`

@@ -162,9 +162,28 @@ A repository that has `scripts/docs-standard.json` and `scripts/check-docs.mjs` 
 
 ## Several tickets at once
 
-`ACHENTIC_PARALLEL=3` lets one run take up to three ready tickets and build them at the same time. Left unset it is 1, and everything above holds unchanged.
+`ACHENTIC_PARALLEL=3` lets one run take up to three ready tickets and build them at the same time. Left unset it is 1, and everything above holds unchanged for a plain `run`.
 
-With more than one:
+### How much is worked on at once
+
+Two numbers can be changed while runs are going, in mission control under Workers or with one command:
+
+```
+node orchestrator/orchestrator.mjs limits                 # the numbers, with what is in use
+node orchestrator/orchestrator.mjs limits total 4         # agents at work on the whole machine
+node orchestrator/orchestrator.mjs limits my-app 2        # tickets of one project at once
+```
+
+- **A project's cap** (0 to 20) counts its tickets under way. Unset, it is that project's `ACHENTIC_PARALLEL`.
+- **The total** (0 to 100) counts every agent at work for any project on the machine: builders, reviewers, documentation writers, researchers, and the helpers they start. Unset, there is none. Claude sessions you talk to yourself are not counted.
+- Both are kept in `$ACHENTIC_HOME/workers/` and win over the settings. A running run sees a change within ten seconds.
+- **Lowering stops nothing.** No new ticket starts until the project is below its cap; a ticket under way finishes its step, and its next step waits while the total is used up, ahead of new tickets. Projects take turns for a free worker.
+- **Zero pauses.** No new ticket, agent or helper starts, also not the next step of a ticket under way. A total of 0 does this for every project, a cap of 0 for one. The run stays alive and goes on when the number is raised.
+- A helper that would go over the total is refused at once, and the agent does the work itself. The `Workflow` and `SendMessage` tools are off for these agents, because the agents they start or wake again cannot be counted.
+- A worker is free again when its agent ends, however it ends. After a killed run it stays counted only as long as its agent still lives.
+- `run --all`, and any run once a number is set, gives each ticket its own checkout. Port blocks are handed out across all projects, so no two tickets share one. A run's own `ACHENTIC_MC_PORT` is kept out of them, and moves to the next free port if a ticket already holds it. A ticket keeps its ports while any agent or command of it lives, even after its run is killed.
+
+With more than one place, or under either number:
 
 1. Each ticket gets its own checkout, a git worktree in `$ACHENTIC_HOME/<app>/worktrees/<ID>` on `agent/<ID>`, made from the base branch. The app repo itself stays on the base branch the whole time.
 2. `npm ci` runs in each checkout when there is a `package-lock.json` (`ACHENTIC_TREE_SETUP` replaces that command). If it fails the ticket is blocked.
@@ -173,7 +192,7 @@ With more than one:
 5. Each ticket lands the moment its own verdict is in — pushed, merged, or marked `review` — without waiting for the others; a slower sibling keeps building regardless.
 6. With `ACHENTIC_AUTO_MERGE=1` and a PASS: if the base branch moved because an earlier ticket of the same run was merged, the base is merged into the ticket's branch first. A clean merge reruns the gates and the project's check there. A conflict, or a clean merge that fails those checks, goes back to the same builder session as a finding, and the whole loop including the verifier runs again. Then the branch is merged into the base, where the gates and the check run once more.
 7. Each checkout is removed as soon as that ticket lands, not held until every ticket started alongside it is done. Anything uncommitted in one is first kept or stashed, as in step 10 above.
-8. A free place never waits: the moment one opens — a sibling landed, the account's limit paused a ticket, a decision set one aside — the next ready ticket starts there at once, with a port range none of the others holds. The inbox and any pending decisions are taken in whenever a place frees, and at least once a minute while anything builds, exactly as at the start of a round. A ticket held on `Depends on:` joins in the moment that dependency merges, even mid-build. The account's limit still pauses only the ticket that hit it; the others keep building, but no new ticket starts until that pause is due.
+8. A free place never waits: the moment one opens — a sibling landed, the account's limit paused a ticket, a decision set one aside — the next ready ticket starts there at once, with a port range none of the others holds. The inbox and any pending decisions are taken in whenever a place frees, and every ten seconds while anything builds or waits, exactly as at the start of a round. A ticket held on `Depends on:` joins in the moment that dependency merges, even mid-build. The account's limit still pauses only the ticket that hit it; the others keep building, but no new ticket starts until that pause is due.
 
 The daily cap still counts every ticket started, so a run never starts more than the cap has left, even when a place frees mid-run. All tickets share one Claude account: three at once use the weekly limit three times as fast, and may hit rate limits a single run would not.
 
@@ -295,7 +314,7 @@ Environment variables, all optional.
 | `ACHENTIC_MIN_FREE_GB` | `10` | Free space in GB under which no ticket is started or continued. See "Room on the disk" |
 | `ACHENTIC_KEEP_OUTPUTS_DAYS` | `7` | Days after the merge for which a ticket's saved outputs are kept. See "Room on the disk" |
 | `ACHENTIC_TIDY_DOCKER` | unset | `off` keeps the tidy step away from Docker's build cache |
-| `ACHENTIC_PARALLEL` | `1` | Tickets built at the same time. See "Several tickets at once" |
+| `ACHENTIC_PARALLEL` | `1` | Tickets built at the same time, until a cap is set for the project. See "How much is worked on at once" |
 | `ACHENTIC_PORT_BASE` | `4510` | First port handed to a ticket's own block of ten, whether it builds alone or alongside others |
 | `ACHENTIC_TREE_SETUP` | `npm ci` when there is a lockfile | Command that prepares a ticket's checkout when building several at once |
 | `ACHENTIC_MAX_ATTEMPTS` | `3` | Builder attempts per ticket |

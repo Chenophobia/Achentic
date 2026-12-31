@@ -42,6 +42,8 @@ To run everything as a separate macOS user instead, with more walls around the a
 - Keep it going overnight, also detached: `nohup setup/bin/keep-tickets-running.sh ~/work/<name> >> ~/.achentic/<name>/keeper.log 2>&1 &`. It starts a new run while a ticket can still be built, puts a blocked ticket back once, keeps looking while a pull request is merging so that what waits for it starts, and ends when nothing is left or after 14 hours (`KEEP_HOURS`).
 - The container keeper starts the containers named in `~/.achentic/keep-running.txt` when Docker leaves them stopped; copy `setup/bin/keep-running.txt.example` there.
 
+How much is worked on at once can be changed while runs are going: mission control's Workers page, or `node orchestrator/orchestrator.mjs limits`. It has a cap per project, the tickets of that project at once, which wins over `ACHENTIC_PARALLEL`, and one total, the agents and their helpers at work on the whole machine. Lowering stops no agent: nothing new starts until there is room again, and 0 pauses: no ticket, agent or helper starts, also not the next step of a ticket under way. See `orchestrator/README.md`, "How much is worked on at once".
+
 | Setting | The launcher uses | Where it is kept |
 |---|---|---|
 | `ACHENTIC_PARALLEL` | `2` unless set | `~/.achentic/env` |

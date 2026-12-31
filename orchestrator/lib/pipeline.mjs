@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { NO_COMMIT_MESSAGE, build, judge, measured } from "./agents.mjs";
 import { clearAlert, writeAlert } from "./alertfiles.mjs";
@@ -17,6 +17,7 @@ import { notify } from "./notify.mjs";
 import { changedFiles, contains, dropCheckout, finding, freezeIfHalted, git, pidsSnapshot, quietGit, reapByCwd, tail, readText } from "./proc.mjs";
 import { endAgentsOfDeadRuns, sweepScratch } from "./scratch.mjs";
 import { writeShared } from "./shareable.mjs";
+import { admit, capOf, dropStarts, endTicket, isSet, portFor, readLimits } from "./workers.mjs";
 import { hasBranch, merging, pollDelay, syncMerging } from "./ship.mjs";
 import { openWaits, waitChecker } from "./waits.mjs";
 import { addTo, arenaOf, commitTicket, effortOf, forecastIds, inboxEntries, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
@@ -36,6 +37,10 @@ const PROTECTED = [
 ];
 
 const STOP_GRACE_MS = 1000;
+const QUEUE_POLL_MS = 10_000;
+
+const rootOf = (state) => dirname(state.dir);
+const appOf = (state) => basename(state.dir);
 
 const ok = () => ({ kind: "ok" });
 const retry = (message) => ({ kind: "retry", message });
@@ -469,6 +474,11 @@ async function taken(config, state, job) {
   return true;
 }
 
+function resumeTime(config, state, message) {
+  const nowMs = state.now().getTime();
+  return new Date(nextLimitReset(message, nowMs) ?? nowMs + (config.pauseMs ?? 0)).toISOString();
+}
+
 async function settle(config, state, job, result) {
   if (result.kind === "pass") {
     close(config, state, job, result);
@@ -479,8 +489,7 @@ async function settle(config, state, job, result) {
   }
   const kept = result.others ? undefined : keepWork(config, state, job);
   if (result.kind === "pause") {
-    const nowMs = state.now().getTime();
-    const notBefore = new Date(nextLimitReset(result.message, nowMs) ?? nowMs + (config.pauseMs ?? 0)).toISOString();
+    const notBefore = resumeTime(config, state, result.message);
     state.setTicket(job.id, { status: "resume", branch: job.branch, reason: result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying, kept });
     await notify(config, state, `${job.label}: paused, it continues by itself`, `Continues at ${notBefore}.\n${result.message}`);
     return "paused";
@@ -493,7 +502,7 @@ async function settle(config, state, job, result) {
 async function handle(config, state, id) {
   const job = jobFor(config, id);
   if (await taken(config, state, job)) return "blocked";
-  const local = attemptConfig(config, state, job, 0);
+  const local = attemptConfig(config, state, job);
   const pidsBefore = pidsSnapshot(local.repo);
   const before = earlier(state, id);
   markStarted(state, job, { before: [...pidsBefore] });
@@ -534,22 +543,23 @@ async function land(config, state, id, result) {
   return landed.ok ? "merged" : "blocked";
 }
 
-function attemptConfig(config, state, job, slot) {
-  const portBase = config.portBase ?? 4510;
-  const portBlock = config.portBlock ?? 10;
+function attemptConfig(config, state, job) {
+  const size = config.portBlock ?? 10;
+  const port = portFor(rootOf(state), { app: appOf(state), ticket: job.id, pid: process.pid, base: config.portBase ?? 4510, size });
   const dir = join(state.dir, "attempt-homes", job.id);
   rmSync(dir, { recursive: true, force: true });
   const attemptHome = join(dir, "home");
   mkdirSync(attemptHome, { recursive: true });
-  return { ...config, port: portBase + slot * portBlock, attemptHome };
+  return { ...config, ticket: job.id, port, attemptHome };
 }
 
 async function endAttempt(state, local, id, reapOptions) {
   await reapByCwd(local.tree ?? local.repo, (line) => state.log(line), reapOptions);
+  endTicket(rootOf(state), appOf(state), id);
   rmSync(join(state.dir, "attempt-homes", id), { recursive: true, force: true });
 }
 
-function treeFor(config, state, job, slot) {
+function treeFor(config, state, job) {
   const tree = join(state.dir, "worktrees", job.id);
   rmSync(tree, { recursive: true, force: true });
   git(config.repo, "worktree", "prune");
@@ -561,12 +571,12 @@ function treeFor(config, state, job, slot) {
     takeBack(tree, job.id, before.kept);
   }
   const shared = git(config.repo, "rev-parse", "--path-format=absolute", "--git-common-dir");
-  return { ...attemptConfig(config, state, job, slot), repo: tree, tree, writable: [shared] };
+  return { ...attemptConfig(config, state, job), repo: tree, tree, writable: [shared] };
 }
 
-async function treeOrBlock(config, state, job, slot) {
+async function treeOrBlock(config, state, job) {
   try {
-    return treeFor(config, state, job, slot);
+    return treeFor(config, state, job);
   } catch (error) {
     const reason = `Could not make a checkout for the ticket: ${error.message}`;
     state.setTicket(job.id, { status: "blocked", branch: job.branch, reason });
@@ -678,7 +688,7 @@ function watchMerging(config, state, fillOnce) {
 }
 
 function watchQueue(config, state, fillOnce) {
-  return ticker(() => config.poolPollMs ?? 60_000, fillOnce);
+  return ticker(() => config.poolPollMs ?? QUEUE_POLL_MS, fillOnce);
 }
 
 async function buildRound(config, state, build) {
@@ -690,15 +700,10 @@ async function buildRound(config, state, build) {
   }
 }
 
-function nextSlotIndex(pool) {
-  const used = new Set([...pool.values()].map((entry) => entry.slotIndex));
-  let slot = 0;
-  while (used.has(slot)) slot += 1;
-  return slot;
-}
+const projectCap = (config, state) => capOf(readLimits(rootOf(state)), appOf(state), config.parallel ?? 1);
 
 function roomLeft(config, state, poolSize) {
-  return Math.max(0, Math.min((config.parallel ?? 1) - poolSize, config.dailyCap - state.startedToday()));
+  return Math.max(0, Math.min(projectCap(config, state) - poolSize, config.dailyCap - state.startedToday()));
 }
 
 async function fleetBuild(config, state, checker) {
@@ -714,13 +719,14 @@ async function fleetBuild(config, state, checker) {
   const admitOne = async (id) => {
     const job = jobFor(config, id);
     if (await taken(config, state, job)) {
+      endTicket(rootOf(state), appOf(state), id);
       outcomes.push("blocked");
       return;
     }
-    const slotIndex = nextSlotIndex(pool);
     markStarted(state, job);
-    const local = await treeOrBlock(config, state, job, slotIndex);
+    const local = await treeOrBlock(config, state, job);
     if (local === undefined) {
+      endTicket(rootOf(state), appOf(state), id);
       outcomes.push("blocked");
       return;
     }
@@ -728,7 +734,7 @@ async function fleetBuild(config, state, checker) {
     const before = earlier(state, job.id);
     if (before === undefined) state.countStart();
     await notify(config, state, `${job.label}: ${before === undefined ? "started" : "continued"}`, `Project ${basename(config.repo)}, branch ${job.branch}, alongside ${pool.size} other(s), ports from ${local.port}`);
-    pool.set(id, { job, local, slotIndex });
+    pool.set(id, { job, local });
     waiting.set(id, buildInTree(local, state, job).then((result) => ({ id, result })));
   };
 
@@ -738,13 +744,16 @@ async function fleetBuild(config, state, checker) {
         pending = false;
         await drainInbox(config, state);
         await applyDecisions(config, state);
+        dropStarts(rootOf(state), appOf(state));
         checker.apply();
-        if (paused || short) return;
+        if (paused) return;
         for (const id of queue(config, state)) {
           if (pool.has(id)) continue;
           if (roomLeft(config, state, pool.size) <= 0) break;
+          if (short && shortage(state.dir, config) !== undefined) return;
           short = lacksRoom(config, state, true);
           if (short) return;
+          if (!admit(rootOf(state), { app: appOf(state), ticket: id, pid: process.pid })) break;
           await admitOne(id);
         }
       } while (pending);
@@ -769,17 +778,28 @@ async function fleetBuild(config, state, checker) {
     }
   };
 
+  const heldByNumbers = () =>
+    !paused && !short && isSet(rootOf(state), appOf(state)) && config.dailyCap > state.startedToday() && queue(config, state).some((id) => !pool.has(id));
+
   const stopMerge = watchMerging(config, state, fillOnce);
   const stopQueue = watchQueue(config, state, fillOnce);
   try {
     await fillOnce();
-    while (waiting.size > 0 || checking !== undefined) {
+    while (waiting.size > 0 || checking !== undefined || heldByNumbers()) {
+      if (waiting.size === 0 && checking === undefined) {
+        await sleep(config.poolPollMs ?? QUEUE_POLL_MS);
+        await freezeIfHalted();
+        continue;
+      }
       const built = await Promise.race([...waiting.values(), checking].filter(Boolean));
       if (built === undefined) continue;
       const { id, result } = built;
       waiting.delete(id);
       const entry = pool.get(id);
-      if (result.kind === "pause") paused = true;
+      if (result.kind === "pause" && !paused) {
+        paused = true;
+        state.writeWaiting({ reason: "account limit", since: state.now().toISOString(), until: resumeTime(config, state, result.message), tickets: queue(config, state) });
+      }
       outcomes.push(await landFromTree(config, state, { job: entry.job, local: entry.local, result }));
       pool.delete(id);
       checker.askAgainLater();
@@ -788,6 +808,7 @@ async function fleetBuild(config, state, checker) {
   } finally {
     await stopMerge();
     await stopQueue();
+    dropStarts(rootOf(state), appOf(state));
   }
   return summary(outcomes) || "skipped";
 }
@@ -982,8 +1003,9 @@ export async function runOnce(config, state, checker = waitChecker(config, state
       return "skipped";
     }
     await bringOverFirst(config, state);
+    const shared = config.ownCheckouts || isSet(rootOf(state), appOf(state));
     const room = Math.min(config.parallel ?? 1, config.dailyCap - state.startedToday());
-    if (room <= 1) {
+    if (!shared && room <= 1) {
       checker.ask();
       const result = await buildRound(config, state, () => handle(config, state, ready[0]));
       const landed = await land(config, state, ready[0], result);
@@ -997,6 +1019,7 @@ export async function runOnce(config, state, checker = waitChecker(config, state
   } finally {
     await checker.stop();
     await tidyUp(config, state);
+    state.clearWaiting();
     state.unlock();
   }
 }

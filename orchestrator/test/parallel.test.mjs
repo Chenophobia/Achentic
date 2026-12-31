@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { held, queue, runOnce } from "../lib/pipeline.mjs";
 import { judgedRef } from "../../sensors/lib/log.mjs";
 import { openState } from "../lib/state.mjs";
+import { setLimit } from "../lib/workers.mjs";
+import { tickets } from "../../mission-control/lib/data.mjs";
 import { tempDir } from "./temp.mjs";
 import { waitFor } from "./wait-for.mjs";
 
@@ -81,6 +83,86 @@ function assertHome(repo, state) {
   assert.deepEqual(readdirSync(join(state.dir, "worktrees")), []);
   assert.equal(git(repo, "worktree", "list").split("\n").length, 1);
 }
+
+const THREE = { "T-1": "# One\n", "T-2": "# Two\n", "T-3": "# Three\n" };
+const built = (file) => [{ write: { [file]: file }, commit: true, until: { file: "release" } }, PASS];
+const release = (repo) => writeFileSync(join(dirname(repo), "release"), "");
+const aWhile = () => new Promise((resolve) => setTimeout(resolve, 500));
+
+function heldTicket(repo, config, id) {
+  return tickets({ name: "state", dir: config.home, repo }).find((ticket) => ticket.id === id);
+}
+
+test("a ticket held by the account's usage limit says so while another still builds, also with more room", async () => {
+  const { repo, config, state } = setup({ [A]: [LIMIT], [B]: built("two.txt") }, THREE, { poolPollMs: 100, pauseMs: 3_600_000 });
+  const root = dirname(config.home);
+  setLimit(root, "state", 2);
+  const run = runOnce(config, state);
+  const third = () => heldTicket(repo, config, "T-3");
+  try {
+    await waitFor(() => state.tickets["T-1"]?.status === "resume", "T-1 pausing");
+    for (const cap of [2, 5]) {
+      setLimit(root, "state", cap);
+      await aWhile();
+      assert.equal(third().held, "Waiting for the account's usage limit");
+      assert.ok(Date.parse(third().continuesAt) > Date.now());
+      assert.equal(state.working["T-3"], undefined);
+    }
+  } finally {
+    release(repo);
+    await run;
+  }
+  assert.equal(third().held, undefined);
+  assert.equal(third().continuesAt, undefined);
+});
+
+test("a ticket held by the disk starts as soon as there is room again, while others still build", async () => {
+  let free = 100;
+  const plan = { [A]: built("one.txt"), [B]: built("two.txt"), [C]: built("three.txt") };
+  const { repo, config, state } = setup(plan, THREE, { poolPollMs: 100, minFreeGb: 1, freeGb: () => free });
+  const root = dirname(config.home);
+  setLimit(root, "state", 2);
+  const run = runOnce(config, state);
+  try {
+    await waitFor(() => state.working["T-2"] !== undefined, "T-2 starting");
+    free = 0;
+    setLimit(root, "state", 3);
+    await aWhile();
+    assert.equal(state.working["T-3"], undefined);
+    free = 100;
+    await waitFor(() => state.working["T-3"] !== undefined, "T-3 starting once there is room");
+  } finally {
+    release(repo);
+    await run;
+  }
+});
+
+test("a ticket held by the daily limit says so while others still build, also with more room", async () => {
+  const { repo, config, state } = setup({ [A]: built("one.txt"), [B]: built("two.txt") }, THREE, { poolPollMs: 100, dailyCap: 2 });
+  const root = dirname(config.home);
+  setLimit(root, "state", 2);
+  writeFileSync(join(config.home, "orchestrator.json"), '{"dailyCap":2}');
+  const run = runOnce(config, state);
+  try {
+    await waitFor(() => state.working["T-2"] !== undefined, "T-2 starting");
+    setLimit(root, "state", 5);
+    assert.equal(heldTicket(repo, config, "T-3").held, "Waiting for tomorrow: the daily limit of 2 tickets is reached");
+  } finally {
+    release(repo);
+    await run;
+  }
+});
+
+test("no agent can start or wake a helper by a way that is not counted", async () => {
+  const { config, state, calls } = setup({ [A]: [{ write: { "one.txt": "1" }, commit: true }, PASS] }, { "T-1": "# One\n" });
+  await runOnce(config, state);
+  for (const { args } of calls()) {
+    const from = args.indexOf("--disallowedTools") + 1;
+    const off = args.slice(from, args.findIndex((arg, at) => at >= from && arg.startsWith("--")));
+    assert.deepEqual(off, ["Workflow", "SendMessage"]);
+  }
+  assert.equal(calls().length, 2);
+});
 
 test("two tickets are built at the same moment, each in its own checkout with its own ports", async () => {
   const plan = {
