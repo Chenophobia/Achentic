@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { checklistItems, verifierAsk } from "./checklist.mjs";
-import { modelEnv, modelsOf } from "./models.mjs";
+import { effortFor, modelEnv, modelsOf } from "./models.mjs";
 import { portEnv, run } from "./proc.mjs";
 import { inScratch } from "./scratch.mjs";
 
@@ -133,9 +133,9 @@ function sandboxSettings(writable) {
   };
 }
 
-function settingsArgs(config, dir) {
-  if (!config.sandbox) return [];
-  return ["--settings", JSON.stringify(sandboxSettings([dir, realpathSync(dir), ...(config.writable ?? [])]))];
+function settingsArgs(config, dir, env) {
+  const sandbox = config.sandbox ? sandboxSettings([dir, realpathSync(dir), ...(config.writable ?? [])]) : {};
+  return ["--settings", JSON.stringify({ ...sandbox, env })];
 }
 
 const VERDICT_LINE = /^VERDICT: (PASS\+NOTES|PASS|FAIL)\s*$/gm;
@@ -252,7 +252,7 @@ function parse(outcome) {
   }
 }
 
-async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, maxUsd, signal, apart = false }) {
+async function claude(config, { prompt, model, effort, mode, tools, resume, timeoutMs, maxUsd, signal, apart = false }) {
   const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--permission-mode", mode];
   if (resume !== undefined) args.push("--resume", resume);
@@ -261,16 +261,17 @@ async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, m
   args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), "--output-format", "json");
   const started = Date.now();
   const env = portEnv(config);
+  const level = { CLAUDE_CODE_EFFORT_LEVEL: effort };
   const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
-    const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn });
+    const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir, level)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ...level, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn });
     await endLeft();
     return ran;
   });
-  return { ...parse(outcome), wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
+  return { ...parse(outcome), effort, wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
 }
 
-export function measured({ ok, session, turns, durationMs, wallMs, costUsd, models }) {
-  return { ok, session, turns, durationMs, wallMs, costUsd, models };
+export function measured({ ok, session, turns, durationMs, wallMs, costUsd, models, effort }) {
+  return { ok, session, turns, durationMs, wallMs, costUsd, models, effort };
 }
 
 const ENGINES = { claude };
@@ -305,6 +306,7 @@ function runBuilder(config, job) {
   return claude(config, {
     prompt: job.kept === undefined ? prompt : `${prompt}\n\n${keptNote(job.kept)}`,
     model: config.builderModel,
+    effort: effortFor(config, "builder", job.effort),
     mode: "acceptEdits",
     tools: BUILDER_TOOLS,
     resume: job.session,
@@ -323,10 +325,11 @@ export async function build(config, job) {
   return runBuilder(config, { ...job, session: undefined, continuing: false });
 }
 
-export async function judge(config, { ticket, branch }) {
+export async function judge(config, { ticket, branch, effort }) {
   const result = await claude(config, {
     prompt: verdictPrompt(ticket, branch, config.base, checkLine(config)),
     model: config.verifierModel,
+    effort: effortFor(config, "verifier", effort),
     mode: "default",
     tools: VERIFIER_TOOLS,
     timeoutMs: config.verdictTimeoutMs,

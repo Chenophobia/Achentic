@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WRITER_TOOLS, ask, measured } from "./agents.mjs";
 import { readLens } from "./lenses.mjs";
+import { effortFor } from "./models.mjs";
 import { git, portEnv, readJson, run, tail } from "./proc.mjs";
 import { LOG } from "../../sensors/lib/log.mjs";
 import { workDir } from "../../sensors/lib/tickets.mjs";
@@ -105,6 +106,7 @@ export async function document(config, state, job, attempt) {
       engine: role.engine,
       prompt: finding === undefined ? firstPrompt(config, job, role, note, affected) : fixPrompt(finding),
       model,
+      effort: effortFor(config, "docs", job.effort),
       mode: "acceptEdits",
       tools: WRITER_TOOLS,
       resume: session,

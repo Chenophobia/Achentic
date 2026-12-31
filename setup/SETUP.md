@@ -51,7 +51,8 @@ To run everything as a separate macOS user instead, with more walls around the a
 | `ACHENTIC_MIN_FREE_GB` | `10` unless set: with less free space no ticket starts | `~/.achentic/env` |
 | `ACHENTIC_AUTO_MERGE` | `notes`, always | Set by the launcher itself |
 | `ACHENTIC_SANDBOX` | `1`, always | Set by the launcher itself |
-| `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL` | The repository's names, unless set | `~/.achentic/env`, only to differ; see "Which models the builds use" |
+| `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` | The repository's names, unless set | `~/.achentic/env`, only to differ; see "Which models the builds use" |
+| `ACHENTIC_<ROLE>_EFFORT` | The repository's level for the role, unless set | `~/.achentic/env`, only to differ; see "How hard each agent thinks" |
 
 Every other setting is in [orchestrator/README.md](../orchestrator/README.md#settings).
 
@@ -59,12 +60,12 @@ What no repository holds, and has to be set up again on a new machine: the Claud
 
 ### Which models the builds use
 
-Every role asks for a model by a short name, `sonnet` or `opus`. `ANTHROPIC_DEFAULT_SONNET_MODEL` and `ANTHROPIC_DEFAULT_OPUS_MODEL` decide which models those two names mean, for every role and for every helper a role starts.
+Every role asks for a model by a short name, `sonnet`, `opus` or `haiku`. `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL` and `ANTHROPIC_DEFAULT_HAIKU_MODEL` decide which models those names mean, for every role and for every helper a role starts.
 
-- **The repository sets both**, in `orchestrator/lib/models.mjs`, and that is the only place in the code. When new models come out, change the two names there by a ticket.
-- **A machine needs the two settings only to differ from the repository.** Put one or both in `~/.achentic/env`; the machine's value wins for that one, and the other keeps the repository's.
+- **The repository sets all three**, in `orchestrator/lib/models.mjs`, and that is the only place in the code. When new models come out, change the names there by a ticket.
+- **A machine needs the settings only to differ from the repository.** Put any of them in `~/.achentic/env`; the machine's value wins for that one, and the others keep the repository's.
 - **A run reads its settings once, when it starts.** A change counts from the next run.
-- **Why they are set at all:** a Claude program installed with Homebrew does not update itself. Without the two settings its short names keep meaning the models of the day it was installed.
+- **Why they are set at all:** a Claude program installed with Homebrew does not update itself. Without these settings its short names keep meaning the models of the day it was installed.
 
 `sh setup/status.sh` prints the version of the Claude program, what each short name means and whether that comes from the repository or from the machine, and the model of each project's last builder and reviewer run.
 
@@ -80,6 +81,21 @@ To give one role another model, set its own variable in `~/.achentic/env` to a s
 | `ACHENTIC_ROUTER_MODEL` | The call that decides whether a ticket needs an arena | `ACHENTIC_ARENA_MODEL`, then the builder's model |
 
 A `model:` line in the documentation writer's role file or in a researcher's lens file wins over `ACHENTIC_DOCS_MODEL` and `ACHENTIC_ARENA_MODEL`.
+
+### How hard each agent thinks
+
+Every agent, and every helper it starts, works at the effort level `low`, `medium`, `high` or `xhigh`. To give one role another level on this machine, set its variable in `~/.achentic/env`:
+
+| Setting | Role | Without it |
+|---|---|---|
+| `ACHENTIC_BUILDER_EFFORT` | Builder, also when it is continued | `medium` |
+| `ACHENTIC_VERIFIER_EFFORT` | Reviewer, also when it checks the waits between tickets | `medium` |
+| `ACHENTIC_DOCS_EFFORT` | Documentation writer | `medium` |
+| `ACHENTIC_ARENA_EFFORT` | Researchers | `medium` |
+| `ACHENTIC_JUDGE_EFFORT` | Arena judge | `xhigh` |
+| `ACHENTIC_ROUTER_EFFORT` | The call that decides whether a ticket needs an arena | `low` |
+
+A ticket's `Effort:` line wins over the machine's setting, and the machine's setting over the repository's level. The documentation writer ignores the ticket's line. `CLAUDE_CODE_EFFORT_LEVEL` is no longer used, and `sh setup/status.sh` says so while it is still in `~/.achentic/env`. The same command prints every role's level and where it comes from.
 
 ## Hosting
 
