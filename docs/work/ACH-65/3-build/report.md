@@ -28,6 +28,8 @@ Two transcript caches and parsers became one digest; `data.mjs` uses the shared 
 
 ## Gate failures
 - Release test expected a changed live commit at once: the 5 s reuse now applies only inside the server.
+- `private-names.test.mjs`: `measure.mjs` wrote out this machine's home folder. It now uses `homedir()`. My gate runs
+  missed it because the test reads tracked files and the script was not yet added. The first commit still holds the line.
 - Browser check, above. First tried sliding instead of scaling; one flow still failed, a plain fade passed.
 
 ## Not verified

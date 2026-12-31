@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
-import { loadavg } from "node:os";
+import { homedir, loadavg } from "node:os";
 import { join, resolve } from "node:path";
 
 const port = 7170;
 
 async function measure(name, tree) {
-  const child = spawn(process.execPath, [join(tree, "mission-control/server.mjs")], { env: { ...process.env, ACHENTIC_HOME: "/Users/chenanigans/.achentic", CLAUDE_CONFIG_DIR: "/Users/chenanigans/.claude", ACHENTIC_MC_PORT: String(port), ACHENTIC_MC_HOST: "127.0.0.1", ACHENTIC_MC_VIEW_ONLY: "1", ACHENTIC_MC_TOKEN: "", ACHENTIC_GLITCHTIP_TOKEN: "" }, stdio: ["ignore", "pipe", "inherit"] });
+  const child = spawn(process.execPath, [join(tree, "mission-control/server.mjs")], { env: { ...process.env, ACHENTIC_HOME: join(homedir(), ".achentic"), CLAUDE_CONFIG_DIR: join(homedir(), ".claude"),ACHENTIC_MC_PORT: String(port), ACHENTIC_MC_HOST: "127.0.0.1", ACHENTIC_MC_VIEW_ONLY: "1", ACHENTIC_MC_TOKEN: "", ACHENTIC_GLITCHTIP_TOKEN: "" }, stdio: ["ignore", "pipe", "inherit"] });
   await new Promise((done) => child.stdout.once("data", done));
   const get = async (path) => (await fetch(`http://127.0.0.1:${port}${path}`)).json();
   let sizes = "";
