@@ -1377,3 +1377,18 @@ their first values and `board` draws one before it reads or presses. That a brow
 Not proved: a real iPhone or iPad; a tab the browser restored by itself, or one that comes back from signing in; a screen
 reader reading the logo; a server that is slow rather than silent. While a ticket is open the keyboard cannot reach the logo;
 Escape and × close the ticket.
+
+## A ticket waits only when it needs the result (ACH-63), 2026-12-30
+
+Tickets with waits were built with stand-in agents, among them one project with six waiting tickets (needed, not needed, a
+part, covered, a circle, an answer that cannot be read). `sh scripts/gates.sh` ok, 766 tests. With the removal, the no-agent
+findings, the rule that a ready ticket does not wait for the check, or the error of the `waits` command switched off, 2 to 7
+tests of `waits.test.mjs` fail. `drive.mjs all` passed 61 of 61, with the new `waits` flow at phone, tablet and computer widths.
+Not proved: no real agent was asked, so how well it judges a wait is unknown. Check after the merge with
+`node orchestrator/orchestrator.mjs waits --repo <app checkout>` on a project whose tickets wait; it changes no ticket.
+
+After merging the board change (ACH-62): `sh scripts/gates.sh` ok, 780 tests; `drive.mjs all`, run by the orchestrator,
+62 flows passed, `board` and `waits` among them.
+
+After a non-author FAIL: a run waiting for the check took no new work. Two tests in `waits.test.mjs` failed, then passed;
+`sh scripts/gates.sh` ok, 782 tests. Not proved: the wait with the real one-minute interval and a real agent.

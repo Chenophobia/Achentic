@@ -1,6 +1,6 @@
 # Orchestrator
 
-A plain script, not an AI. It takes tickets from the queue and walks each through the loop. It spends AI quota only where judgment is needed: building and judging, and, when a ticket or project asks, the arena and the documentation writer.
+A plain script, not an AI. It takes tickets from the queue and walks each through the loop. It spends AI quota only where judgment is needed: building and judging, asking whether a ticket really has to wait for another, and, when a ticket or project asks, the arena and the documentation writer.
 
 ```
 tickets/ready/<ID>.md
@@ -19,6 +19,7 @@ tickets/ready/<ID>.md
 node orchestrator/orchestrator.mjs run --repo <app-repo>        # one ticket, or ACHENTIC_PARALLEL at once
 node orchestrator/orchestrator.mjs run --all --repo <app-repo>  # until the queue is empty
 node orchestrator/orchestrator.mjs status --repo <app-repo>
+node orchestrator/orchestrator.mjs waits --repo <checkout>       # does each waiting ticket really have to wait? changes nothing
 node orchestrator/orchestrator.mjs retry <ticket-id> --repo <app-repo>
 node orchestrator/orchestrator.mjs decide --repo <app-repo>
 node orchestrator/orchestrator.mjs review --repo <app-repo>
@@ -55,11 +56,11 @@ Never group by what happens to be waiting, by which files are touched, or by who
 
 A follow-up joins its own ticket while that is open: a fix, a missing test or a small addition to a result that is not merged yet goes into that ticket, added to it while it waits with `Add to: <id>`, or sent back with a note once it has started. After it is merged, it is a new ticket.
 
-`Depends on:` only when a ticket really needs the other one's result. Two tickets nobody has started that have the same result and depend on each other are one ticket.
+`Depends on:` only when a ticket really needs the other one's result, with one line `Needs from <id>: <what it needs>` for each ticket it names. Ask of each: could this ticket be finished, with its own done-check passing, before the other one is merged? If yes, leave the wait out. If only a part of the other one's result is needed, put that part into the ticket that is built first, or let the later ticket bring it itself, so that the wait can go. Two tickets that change the same place are no reason to wait. Two tickets nobody has started that have the same result and depend on each other are one ticket.
 
 Split one goal only when it is too big to build and check in one go, and say so in the ticket.
 
-Before filing, read what is waiting (`orchestrator.mjs status`), apply the test above, and tell the owner the number the work went into.
+Before filing, read what is waiting (`orchestrator.mjs status`), apply the test above, and check the waits with `orchestrator.mjs waits --repo <the checkout the ticket lies in>`: it reads the tickets as they lie there, also uncommitted ones, answers the question above for every wait, changes nothing, and ends with an error when a wait can go. Then tell the owner the number the work went into.
 
 ## What one run does
 
@@ -182,9 +183,23 @@ Tickets started together all begin from the same base, so one cannot see another
 
 ```
 Depends on: TN-6, TN-7
+Needs from TN-6: the list of saved places, because this screen shows it.
+Needs from TN-7: the names of the map's colours.
 ```
 
-Such a ticket stays in the queue until every ticket it names is merged into the base branch. This holds with or without `ACHENTIC_PARALLEL`. `status` lists what each waiting ticket waits for.
+Such a ticket stays in the queue until every ticket it names is merged into the base branch. This holds with or without `ACHENTIC_PARALLEL`. A ticket with only the `Depends on:` line is read the same way.
+
+A run does not take these lines on trust. For every wait on a ticket that is not merged yet, an agent that did not write the ticket (the verifier's model, read-only) answers one question: could this ticket be finished, with its own done-check passing, before the other one is merged?
+
+- `needed`: the wait stays, and the reason is kept with it.
+- `only a part is needed`: the wait stays, and the part is named. To let it go, put that part into the ticket that is built first, or let the later ticket bring it itself.
+- `not needed`: the run takes the wait out of the ticket in one commit, leaves the line `Not waiting for TN-7: <reason>` for the builder, and starts the ticket as soon as a place is free.
+
+All open waits of a project go into one question, asked beside the builds, so a ticket that waits for nothing does not wait for the answer. A run with nothing else to build stays for the answer and meanwhile looks at the queue, the inbox and the decisions once a minute, so what is filed then starts before the check ends. The answers are kept in `~/.achentic/<app>/waits.json`; the same text is asked about once, a changed ticket again. When no usable answer comes (a limit, the time limit, a reply that cannot be read or is unclear), the waits stay as written and show as not checked yet, and the run asks again after the next ticket lands, and so does the next run.
+
+Two things need no agent. A wait that another wait already covers is taken out as `Not waiting for TN-6, covered by TN-7: …`, and put back if TN-7 stops leading to it. A ticket that waits in a circle, for itself, or for a ticket that does not exist or was rejected is named with that reason as one that can never start.
+
+`status` and mission control show for each waiting ticket what it needs from which ticket and what the check found. `orchestrator.mjs waits` asks the same before a ticket is filed. It also says when two tickets nobody has started have the same result and belong together, and it ends with an error when a wait is not needed, is needed only for a part, has no `Needs from` line, can never end or could not be checked.
 
 ### The arena: research and decide before building
 

@@ -2173,7 +2173,7 @@ async function chamberFill(cdp, tag, failures) {
     const cols = [...document.querySelectorAll('#cols > .col')];
     const widths = cols.map((c) => Math.round(c.getBoundingClientRect().width));
     const frame = document.getElementById('frame').getBoundingClientRect();
-    const tabsBottom = document.getElementById('tabs').getBoundingClientRect().bottom;
+    const tabsBottom = Math.max(document.getElementById('tabs').getBoundingClientRect().bottom, document.getElementById('waits').getBoundingClientRect().bottom);
     const barTop = document.getElementById('status').getBoundingClientRect().top;
     return {
       count: cols.length,
@@ -2191,7 +2191,7 @@ async function chamberFill(cdp, tag, failures) {
   assert("all six chambers present", geo.count === 6);
   assert("the five non-Done chambers to share the width evenly", geo.othersEqual);
   assert("Done to be at least as wide as the others", geo.doneWiderOrEqual);
-  assert("the wall to reach from under the tabs to the strip with no empty band", Math.abs(geo.frameTop - geo.tabsBottom) <= 1 && Math.abs(geo.frameBottom - geo.barTop) <= 1);
+  assert("the wall to reach from under the tabs and the line about waits to the strip with no empty band", Math.abs(geo.frameTop - geo.tabsBottom) <= 1 && Math.abs(geo.frameBottom - geo.barTop) <= 1);
   assert("the page itself not to scroll", !geo.pageScrolls);
 }
 
@@ -2728,6 +2728,89 @@ brand.sizes = [
   [844, 390, true],
 ];
 
+const WAITING_CARD = '.tl.card[data-key="learn-japanese/LJA-11"]';
+const WAITS_SHOWN = `(() => {
+  const line = document.getElementById('waits'), frame = document.getElementById('frame').getBoundingClientRect();
+  const box = line?.getBoundingClientRect();
+  const parts = [...document.querySelectorAll('#waits *, .tl .waits, .tl .waits *')];
+  const idea = S.tickets.find((t) => t.status === 'waiting');
+  return {
+    line: line?.innerText ?? '',
+    onTop: Boolean(box) && box.height > 0 && line.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)),
+    inside: Boolean(box) && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= frame.top + 1,
+    card: document.querySelector('${WAITING_CARD}').innerText,
+    idea: document.querySelector('.tl.card[data-key="' + CSS.escape(idea.app + '/' + idea.id) + '"]').innerText,
+    small: parts.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 12).map((el) => el.textContent),
+    cut: parts.filter((el) => getComputedStyle(el).display !== 'inline' && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent),
+    sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  };
+})()`;
+
+async function waits({ cdp, sizes, screenshot }) {
+  await waitLoaded(cdp);
+  const seen = [];
+  const covered = [];
+  for (const [width, height, touch] of sizes) {
+    const size = `${width}x${height}`;
+    await cdp.setViewport(width, height, { touch });
+    await waitFor(() => cdp.evalExpr(`innerWidth === ${width} && innerHeight === ${height}`), { label: `the viewport reporting ${size}` });
+    await sleep(300);
+    await cdp.evalExpr("scrollTo(0, 0)");
+    await screenshot(`wall-${size}`);
+    const shown = await cdp.evalExpr(WAITS_SHOWN);
+    await cdp.evalExpr(`document.querySelector('${WAITING_CARD}').scrollIntoView({ block: 'center' })`);
+    await screenshot(`card-${size}`);
+    await cdp.evalExpr(`document.querySelector('${WAITING_CARD}').click()`);
+    await waitFor(() => cdp.evalExpr("Boolean(S.detail?.ticket) && S.detail.key === S.sel"), { timeoutMs: 8000, label: `LJA-11's screen filling at ${size}` });
+    await screenshot(`ticket-${size}`);
+    const screen = await cdp.evalExpr("({ text: document.getElementById('dverd').innerText, cut: [...document.querySelectorAll('#dverd *')].filter((el) => getComputedStyle(el).display !== 'inline' && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent) })");
+    await cdp.evalExpr("document.getElementById('dx').click()");
+    await waitFor(() => cdp.evalExpr("!document.getElementById('detail').open"), { timeoutMs: 6000, label: `LJA-11's screen closing at ${size}` });
+    if (width <= 600) {
+      await cdp.evalExpr("scrollTo(0, 0)");
+      for (const [button, panel] of [["pover", "overview"], ["pbooks", "books"], ["pneeds", "nypanel"]]) {
+        await cdp.evalExpr(`document.getElementById('${button}').click()`);
+        await sleep(300);
+        const clear = await cdp.evalExpr(`(() => { const r = document.getElementById('${panel}').getBoundingClientRect(); return Boolean(document.elementFromPoint(r.left + r.width / 2, r.top + 8)?.closest('#${panel}')); })()`);
+        if (!clear) covered.push(`#${panel} at ${size}`);
+        await cdp.evalExpr("document.getElementById('pwall').click()");
+        await sleep(100);
+      }
+    }
+    seen.push({ size, ...shown, screen });
+  }
+  const failures = [];
+  const check = (what, ok, found) => {
+    if (!ok) failures.push(`expected ${what}, found ${JSON.stringify(found)}`);
+  };
+  const says = (where, text, parts) => {
+    const flat = text.replace(/\s+/g, " ").toLowerCase();
+    for (const part of parts) check(`${where} to say "${part}"`, flat.includes(part.toLowerCase()), text);
+  };
+  for (const { size, line, onTop, inside, card, idea, screen, small, cut, sideways } of seen) {
+    says(`the line above the wall at ${size}`, line, ["can start now", "2 wait", "longest chain LJA-7 → LJA-11 → LJ-17"]);
+    check(`the line above the wall in view and clear of everything at ${size}`, onTop && inside, { onTop, inside });
+    says(`the waiting card at ${size}`, card, ["LJA-7", "the cards of an imported deck", "whole result needed", "LJA-10", "the colours of the dark screen", "only a part needed: the names of the colours"]);
+    says(`the idea's card at ${size}`, idea, ["LJA-11", "the number of times a card's sound was played", "not checked yet"]);
+    says(`the waiting ticket's screen at ${size}`, screen.text, ["the cards of an imported deck", "whole result needed", "without an imported deck there is no sound to play", "only a part needed: the names of the colours", "no longer waits for", "LJA-9", "two separate parts of a card"]);
+    check(`nothing about waits under 12px at ${size}`, small.length === 0, small);
+    check(`nothing about waits cut off at ${size}`, cut.length + screen.cut.length === 0, [...cut, ...screen.cut]);
+    check(`no sideways scroll at ${size}`, sideways <= 0, sideways);
+  }
+  check("Overview, All tickets and Needs you clear of the line", covered.length === 0, covered);
+  failAll(failures);
+}
+
+waits.sizes = [
+  [390, 844, true],
+  [390, 900, true],
+  [820, 1180, true],
+  [1180, 820, true],
+  [1100, 900, false],
+  [1440, 900, false],
+];
+waits.touch = true;
+
 const BOARD_STATE = `(() => {
   const open = (name) => document.body.classList.contains(name);
   const heads = [...document.querySelectorAll('.phd')].filter((head) => head.checkVisibility() && head.getBoundingClientRect().width > 0);
@@ -2999,6 +3082,7 @@ export const FLOWS = {
   brand,
   development,
   "view-only": viewOnly,
+  waits,
 };
 
 export const WIDTHS = [1440, 1100, 390];

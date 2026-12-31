@@ -18,12 +18,13 @@ import { logLeftover } from "./lib/ship.mjs";
 import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
 import { askLive, listed, releaseStatus } from "./lib/versions.mjs";
+import { reportWaits, waitLines, waitsOf } from "./lib/waits.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
 
 const MINUTE = 60_000;
 const STOP_LIMIT_MS = 8_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
-const USAGE = `usage: orchestrator.mjs <run [--all]|status|decide|review|tidy [--dry-run]|retry <ticket-id> [--keep] [--note <text>]|${RELEASE_USAGE}> --repo <path>`;
+const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|decide|review|tidy [--dry-run]|retry <ticket-id> [--keep] [--note <text>]|${RELEASE_USAGE}> --repo <path>`;
 
 function number(name, fallback) {
   const value = Number(process.env[name]);
@@ -129,7 +130,11 @@ async function status(config, state) {
   for (const line of tidyReport(config, state)) console.log(line);
   for (const idea of inboxIdeas(config, state)) console.log(`${idea.id}: idea — ${idea.title}`);
   for (const addition of inboxAdditions(config, state)) console.log(`${addition.id}: addition: ${addition.title}`);
-  for (const entry of held(config, state)) console.log(`${entry.id}: waiting for ${entry.on.join(", ")} to be merged`);
+  const views = waitsOf(config.repo, { home: state.dir, states: state.tickets });
+  for (const { id, on } of held(config, state)) {
+    console.log(`${id}: waiting for ${on.join(", ")} to be merged`);
+    for (const line of waitLines(id, views.get(id))) console.log(line);
+  }
   for (const [id, entry] of Object.entries(state.tickets)) {
     if (entry.status === "merging") {
       const stuck = entry.stuck ? `. ${entry.stuck.text}, since ${new Date(entry.stuck.since).toLocaleString("sv-SE").slice(0, 16)}` : "";
@@ -243,17 +248,24 @@ async function tidyByHand(config, state, dryRun) {
   }
 }
 
+async function checkWaits(config, state) {
+  const { lines, ok } = await reportWaits(config, state);
+  console.log(lines.join("\n"));
+  if (!ok) process.exitCode = 1;
+}
+
 async function main() {
   const [action, ...rest] = process.argv.slice(2);
   const flag = rest.indexOf("--repo");
   if (action === undefined || flag === -1 || rest[flag + 1] === undefined) throw new Error(USAGE);
   const repo = resolve(rest[flag + 1]);
-  if (existsSync(repo) && realpathSync(repo) === OWN_CHECKOUT) {
+  if (action !== "waits" && existsSync(repo) && realpathSync(repo) === OWN_CHECKOUT) {
     throw new Error(`${repo} is the checkout this orchestrator runs from, and it must not change under a run. Work on Achentic's own tickets in a second clone: see setup/SETUP.md, "Achentic as a project".`);
   }
   const config = configFor(repo);
   const state = openState(config.home);
   config.log = (line) => state.log(line);
+  if (action === "waits") return checkWaits(config, state);
   writeFileSync(join(config.home, "repo"), config.repo);
   if (action === "run" || action === "decide") {
     if (isMainThread) return watchOver(state, action);

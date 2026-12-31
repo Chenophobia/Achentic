@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { addTo, changeOf, dependsOn, forecastIds, isJudged, joinReason, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
+import { addTo, changeOf, forecastIds, isJudged, joinReason, notWaitingFor, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { LOG, judgedRef, logAt, readLog, show, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { askLive, releaseStatus, repoWebUrl, ticketsBetween } from "../../orchestrator/lib/versions.mjs";
 import { developmentStatus } from "../../orchestrator/lib/development.mjs";
@@ -11,6 +11,7 @@ import { limitReset } from "../../orchestrator/lib/limits.mjs";
 import { billedOn, outputFile } from "../../orchestrator/lib/models.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
 import { runHolds } from "../../orchestrator/lib/state.mjs";
+import { waitsOf } from "../../orchestrator/lib/waits.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
 import { previewFor, previewSettings } from "./preview.mjs";
 import { crewOf, helperModel, liveRole, stageOf } from "./crew.mjs";
@@ -94,14 +95,18 @@ function classified(app, ticketsState, entry) {
   return joinReason(app.repo, ticketsState, target) === undefined ? { ...entry, kind: "addition", target } : { ...entry, kind: "idea" };
 }
 
-function inbox(app, ticketsState) {
+function waitFields({ waits, neverStarts } = { waits: [] }) {
+  return { waitsFor: waits.map((wait) => wait.on), waits, neverStarts };
+}
+
+function inboxAndWaits(app, ticketsState) {
   const ideas = inboxEntries(app).map((entry) => classified(app, ticketsState, entry)).filter((entry) => entry.kind === "idea");
   const forecasts = forecastIds(app.repo, ideas.length);
-  return ideas.map((entry, index) => {
-    const id = basename(entry.name, ".md");
+  const views = waitsOf(app.repo, { home: app.dir, states: ticketsState, ideas: ideas.map(({ text }, index) => ({ id: forecasts[index], text })) });
+  const inbox = ideas.map((entry, index) => {
     const forecastId = forecasts[index];
     return {
-      id,
+      id: basename(entry.name, ".md"),
       number: ticketNumber(forecastId),
       forecastId,
       title: titleOf(entry.text, entry.name),
@@ -111,9 +116,10 @@ function inbox(app, ticketsState) {
       cost: 0,
       attempts: 0,
       updatedAt: undefined,
-      waitsFor: dependsOn(entry.text).filter((other) => other !== id && !isJudged(app.repo, other)),
+      ...waitFields(views.get(forecastId)),
     };
   });
+  return { inbox, views };
 }
 
 function additionsByTarget(app, ticketsState) {
@@ -284,6 +290,7 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
   const ids = [...new Set([...Object.keys(files), ...Object.keys(state.tickets), ...logged.keys()])].sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
   const configured = previewSettings(app) !== undefined;
   const additions = additionsByTarget(app, state.tickets);
+  const { inbox, views } = inboxAndWaits(app, state.tickets);
   const list = ids.map((id) => {
     const entry = state.tickets[id];
     const mine = runs.filter((run) => run.ticket === id);
@@ -308,12 +315,12 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
       updatedAt: status === "merged" ? (entry?.mergedAt ?? said.at(-1)?.at ?? entry?.updatedAt ?? logged.get(id)?.date) : (said.at(-1)?.at ?? entry?.updatedAt),
       decision: decided[id],
       crew: claudeHome === undefined ? undefined : crewFor(app, claudeHome, id, mine.map((run) => runDetail(app, claudeHome, run)), said, status === "building"),
-      waitsFor: status === "queued" ? dependsOn(read(files[id].file)).filter((other) => other !== id && !isJudged(app.repo, other)) : [],
+      ...waitFields(status === "queued" ? views.get(id) : undefined),
       additions: additions[id],
       ...(status === "merged" && logged.has(id) ? mergedFacts(app, entry, logged.get(id), mine) : {}),
     };
   });
-  return [...inbox(app, state.tickets), ...list];
+  return [...inbox, ...list];
 }
 
 function origin(text) {
@@ -362,8 +369,8 @@ function usedSkills(runs) {
 }
 
 export async function ticket(app, claudeHome, id) {
-  const waiting = inbox(app, json(join(app.dir, "state.json"), { tickets: {} }).tickets).find((item) => item.id === id);
-  if (waiting) return { ...waiting, timeline: [], phases: { Plan: { text: waiting.text, origin: "You, in mission control" } }, skills: skillsByPhase([]) };
+  const waiting = inboxAndWaits(app, json(join(app.dir, "state.json"), { tickets: {} }).tickets).inbox.find((item) => item.id === id);
+  if (waiting) return { ...waiting, removed: notWaitingFor(waiting.text), timeline: [], phases: { Plan: { text: waiting.text, origin: "You, in mission control" } }, skills: skillsByPhase([]) };
   const summary = tickets(app).find((item) => item.id === id);
   if (summary === undefined) return undefined;
   const lines = logLines(app.dir);
@@ -390,6 +397,7 @@ export async function ticket(app, claudeHome, id) {
   return {
     ...summary,
     crew,
+    removed: notWaitingFor(text),
     reason: full?.reason,
     base: orchestratorConfig.base,
     publish: publishBranch(orchestratorConfig),

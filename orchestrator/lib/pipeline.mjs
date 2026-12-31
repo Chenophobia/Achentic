@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { NO_COMMIT_MESSAGE, build, judge, measured } from "./agents.mjs";
 import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { arena } from "./arena.mjs";
@@ -16,7 +17,8 @@ import { changedFiles, contains, dropCheckout, finding, freezeIfHalted, git, pid
 import { endAgentsOfDeadRuns, sweepScratch } from "./scratch.mjs";
 import { writeShared } from "./shareable.mjs";
 import { hasBranch, merging, pollDelay, syncMerging } from "./ship.mjs";
-import { addTo, arenaOf, commitTicket, dependsOn, forecastIds, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
+import { openWaits, waitChecker } from "./waits.mjs";
+import { addTo, arenaOf, commitTicket, forecastIds, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
 const PROTECTED = [
   "scripts/gates.sh",
@@ -412,8 +414,7 @@ function markStarted(state, job, extra) {
 }
 
 function unmet(config, id) {
-  const text = readFileSync(join(config.repo, "tickets/ready", `${id}.md`), "utf8");
-  return dependsOn(text).filter((other) => other !== id && !isJudged(config.repo, other));
+  return openWaits(config.repo, readFileSync(join(config.repo, "tickets/ready", `${id}.md`), "utf8"));
 }
 
 export function queue(config, state) {
@@ -692,13 +693,14 @@ function roomLeft(config, state, poolSize) {
   return Math.max(0, Math.min((config.parallel ?? 1) - poolSize, config.dailyCap - state.startedToday()));
 }
 
-async function fleetBuild(config, state) {
+async function fleetBuild(config, state, checker) {
   const pool = new Map();
   const waiting = new Map();
   const outcomes = [];
   let paused = false;
   let short = false;
-  let filling = false;
+  let filling;
+  let checking;
   let pending = false;
 
   const admitOne = async (id) => {
@@ -722,28 +724,40 @@ async function fleetBuild(config, state) {
     waiting.set(id, buildInTree(local, state, job).then((result) => ({ id, result })));
   };
 
-  const fillOnce = async () => {
-    if (filling) {
-      pending = true;
-      return;
-    }
-    filling = true;
+  const fill = async () => {
     try {
       do {
         pending = false;
         await drainInbox(config, state);
         await applyDecisions(config, state);
-        if (paused || short) break;
+        checker.apply();
+        if (paused || short) return;
         for (const id of queue(config, state)) {
           if (pool.has(id)) continue;
           if (roomLeft(config, state, pool.size) <= 0) break;
           short = lacksRoom(config, state, true);
-          if (short) break;
+          if (short) return;
           await admitOne(id);
         }
       } while (pending);
+      checking ??= checker.ask()?.then(fillAfterCheck);
     } finally {
-      filling = false;
+      filling = undefined;
+    }
+  };
+
+  const fillOnce = () => {
+    pending = true;
+    filling ??= fill();
+    return filling;
+  };
+
+  const fillAfterCheck = async () => {
+    checking = undefined;
+    try {
+      await fillOnce();
+    } catch (error) {
+      state.log(`waits: nothing started after the check: ${error.message}`);
     }
   };
 
@@ -751,13 +765,16 @@ async function fleetBuild(config, state) {
   const stopQueue = watchQueue(config, state, fillOnce);
   try {
     await fillOnce();
-    while (waiting.size > 0) {
-      const { id, result } = await Promise.race(waiting.values());
+    while (waiting.size > 0 || checking !== undefined) {
+      const built = await Promise.race([...waiting.values(), checking].filter(Boolean));
+      if (built === undefined) continue;
+      const { id, result } = built;
       waiting.delete(id);
       const entry = pool.get(id);
       if (result.kind === "pause") paused = true;
       outcomes.push(await landFromTree(config, state, { job: entry.job, local: entry.local, result }));
       pool.delete(id);
+      checker.askAgainLater();
       await fillOnce();
     }
   } finally {
@@ -930,7 +947,18 @@ export async function recover(config, state) {
   for (const id of namesIn(trees)) await dropTree(config, state, { tree: join(trees, id) }, id);
 }
 
-export async function runOnce(config, state) {
+async function awaitCheck(config, state, checker) {
+  for (let checking; queue(config, state).length === 0 && (checking = checker.ask()) !== undefined; ) {
+    const nap = new AbortController();
+    await Promise.race([checking, sleep(config.poolPollMs ?? 60_000, undefined, { signal: nap.signal })]).finally(() => nap.abort());
+    await look(config, state);
+    await drainInbox(config, state);
+    await applyDecisions(config, state);
+    checker.apply();
+  }
+}
+
+export async function runOnce(config, state, checker = waitChecker(config, state)) {
   if (!state.lock({ run: true })) {
     state.log("another run holds the lock");
     return "locked";
@@ -941,7 +969,9 @@ export async function runOnce(config, state) {
     if (synced.stop) return "stopped";
     await drainInbox(config, state);
     await applyDecisions(config, state);
+    checker.apply();
     await tidyUp(config, state);
+    await awaitCheck(config, state, checker);
     const ready = queue(config, state);
     const short = lacksRoom(config, state, ready.length > 0);
     if (ready.length === 0) return "idle";
@@ -954,11 +984,18 @@ export async function runOnce(config, state) {
     await bringOverFirst(config, state);
     const room = Math.min(config.parallel ?? 1, config.dailyCap - state.startedToday());
     if (room <= 1) {
+      checker.ask();
       const result = await buildRound(config, state, () => handle(config, state, ready[0]));
-      return await land(config, state, ready[0], result);
+      const landed = await land(config, state, ready[0], result);
+      await awaitCheck(config, state, checker);
+      await checker.stop();
+      checker.askAgainLater();
+      checker.apply();
+      return landed;
     }
-    return await fleetBuild(config, state);
+    return await fleetBuild(config, state, checker);
   } finally {
+    await checker.stop();
     await tidyUp(config, state);
     state.unlock();
   }
@@ -987,8 +1024,9 @@ async function waitOut(state, sleep, info, untilMs) {
 export async function runAll(config, state, { once = runOnce, sleep = wait } = {}) {
   state.clearWaiting();
   const results = [];
+  const checker = waitChecker(config, state);
   for (let pauses = 0; ; ) {
-    const result = await once(config, state);
+    const result = await once(config, state, checker);
     if (result.includes("paused")) {
       if (pauses >= (config.maxPauses ?? 0)) {
         results.push(`${result}, the waits are used up`);
