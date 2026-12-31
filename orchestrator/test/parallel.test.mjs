@@ -709,3 +709,85 @@ test("the same holds when GitHub answers slowly while the ticket is being filed"
   });
   assertKept(repo, state);
 });
+
+const LATE = "agent/APP-2";
+const NEXT = "agent/APP-3";
+const go = (repo, name) => writeFileSync(join(dirname(repo), name), "");
+const heldBuild = (name) => commits({ [`${name}.txt`]: name }, { until: { file: name } });
+const starts = (state, id) => waitFor(() => state.working[id] !== undefined, `${id} starting while T-1 is still being built`, 10_000);
+const buildsOf = (calls, branch) => calls().filter((call) => call.branch === branch && call.args[1]?.includes("Implement the ticket")).length;
+
+function joining(late, extra = {}) {
+  const plan = { [A]: built("one.txt"), [LATE]: late, [NEXT]: [heldBuild("next"), PASS] };
+  return setup(plan, { "T-1": "# One\n" }, { autoMerge: true, poolPollMs: 50, ...extra });
+}
+
+async function fileLater(state, ...titles) {
+  await waitFor(() => state.working["T-1"] !== undefined, "T-1 starting");
+  mkdirSync(join(state.dir, "inbox"), { recursive: true });
+  titles.forEach((title, at) => writeFileSync(join(state.dir, `inbox/170000000000${at}-idea.md`), `# ${title}\n`));
+  await starts(state, "APP-2");
+}
+
+test("late places steps 1, 3 and 5: when a ticket that joined later merges, the next one starts while the older one is still being built", async () => {
+  const { repo, config, state, calls } = joining([heldBuild("late"), PASS]);
+  const outcome = await whileRunning(repo, config, state, async () => {
+    await fileLater(state, "Two", "Three");
+    await aWhile();
+    assert.deepEqual(Object.keys(state.working).sort(), ["APP-2", "T-1"]);
+    go(repo, "late");
+    await starts(state, "APP-3");
+    assert.deepEqual(Object.keys(state.working).sort(), ["APP-3", "T-1"]);
+    go(repo, "next");
+    await waitFor(() => lineAt(state, "APP-3: merged") !== -1, "APP-3 merging", 10_000);
+  });
+  assert.equal(outcome, "3 merged");
+  for (const branch of [A, LATE, NEXT]) assert.equal(buildsOf(calls, branch), 1);
+  assertHome(repo, state);
+});
+
+const UNMERGED = {
+  blocked: { late: [{ result: "broken", error: true, until: { file: "late" } }], outcome: "2 merged, 1 blocked" },
+  "left for the owner's review": { late: [heldBuild("late"), PASS], outcome: "3 review", extra: { autoMerge: false } },
+};
+
+for (const [name, { late, outcome, extra }] of Object.entries(UNMERGED)) {
+  test(`late places steps 2 and 3: the next one also starts when the ticket that joined later is ${name}`, async () => {
+    const { repo, config, state, calls } = joining(late, extra);
+    const result = await whileRunning(repo, config, state, async () => {
+      await fileLater(state, "Two", "Three");
+      go(repo, "late");
+      await starts(state, "APP-3");
+      assert.notEqual(state.working["T-1"], undefined);
+      go(repo, "next");
+      await waitFor(() => state.working["APP-3"] === undefined, "APP-3 ending", 10_000);
+    });
+    assert.equal(result, outcome);
+    for (const branch of [A, LATE, NEXT]) assert.equal(buildsOf(calls, branch), 1);
+  });
+}
+
+test("late places step 2: after a ticket that joined later pauses for the account's limit, nothing new starts", async () => {
+  const { repo, config, state, calls } = joining([{ ...LIMIT, until: { file: "late" } }], { pauseMs: 3_600_000 });
+  const outcome = await whileRunning(repo, config, state, async () => {
+    await fileLater(state, "Two", "Three");
+    go(repo, "late");
+    await waitFor(() => state.tickets["APP-2"]?.status === "resume", "APP-2 pausing", 10_000);
+    await aWhile();
+    assert.equal(state.working["APP-3"], undefined);
+  });
+  assert.equal(outcome, "1 merged, 1 paused");
+  assert.equal(buildsOf(calls, NEXT), 0);
+});
+
+test("late places step 4: a ticket that joined later and passed merges while the older one is still being built", async () => {
+  const { repo, config, state } = joining([heldBuild("late"), PASS]);
+  const outcome = await whileRunning(repo, config, state, async () => {
+    await fileLater(state, "Two");
+    go(repo, "late");
+    await waitFor(() => lineAt(state, "APP-2: merged") !== -1, "APP-2 merging while T-1 is still being built", 10_000);
+    assert.equal(lineAt(state, "T-1: merged"), -1);
+  });
+  assert.equal(outcome, "2 merged");
+  assertHome(repo, state);
+});
