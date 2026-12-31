@@ -86,6 +86,13 @@ test("a ticket under way whose next step is held says its project is paused", ()
   assert.deepEqual([found.status, found.held], ["building", "Paused: this project's cap is 0"]);
 });
 
+test("a request with nothing in it is refused in a sentence", async () => {
+  const { root } = home();
+  await served({ home: root }, async (ask) => {
+    for (const body of [null, 5, {}]) assert.deepEqual(await ask(body), { status: 400, body: { error: "Say which number to set: the total, or a project's cap." } });
+  });
+});
+
 test("a waiting ticket names the number that holds it", () => {
   const { root, app } = home();
   const held = () => tickets(app).find((one) => one.id === "APP-1").held;
