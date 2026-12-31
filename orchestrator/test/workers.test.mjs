@@ -312,6 +312,40 @@ test("two projects, one total: raised, lowered, paused, continued and one run ki
   assert.ok(peak >= 5, `peak ${peak}`);
 });
 
+test("a cap of 0 holds the next step of a ticket under way, and raising it goes on", { timeout: 120_000 }, async () => {
+  const box = machine();
+  const a = project(box.folder, "a", 1);
+  setLimit(box.home, "a", 1);
+  const child = box.run(a);
+  const ended = new Promise((resolve) => child.once("exit", resolve));
+  try {
+    await waitFor(() => box.working().some((name) => name.startsWith("agent-")), "the builder at work");
+    setLimit(box.home, "a", 0);
+    await waitFor(() => waitingSteps(box.home, "a").length === 1 || box.merged(a) === 1, "the next step asking for a worker");
+    assert.deepEqual([box.working().length, box.merged(a), child.exitCode], [0, 0, null]);
+    setLimit(box.home, "a", 1);
+    await ended;
+    assert.equal(box.merged(a), 1);
+  } finally {
+    child.kill("SIGKILL");
+  }
+});
+
+test("a paused project gets no step and no helper, and stands in nobody's way", () => {
+  const home = root();
+  setLimit(home, "total", 3);
+  takeWorker(home, "seat", who("a"));
+  setLimit(home, "a", 0);
+  assert.equal(takeWorker(home, "next", who("a", "T-2")), false);
+  assert.deepEqual(takeHelper(home, "seat", "call"), { granted: false, total: 3, paused: true });
+  assert.equal(admit(home, who("b", "B-1")), true);
+  assert.equal(takeWorker(home, "other", who("b", "B-1")), true);
+  assert.equal(takeWorker(home, "third", who("b", "B-2")), true);
+  freeWorker(home, "other");
+  setLimit(home, "a", 1);
+  assert.equal(takeWorker(home, "next", who("a", "T-2")), true);
+});
+
 const seats = (home) => JSON.parse(readFileSync(join(home, "workers/seats.json"), "utf8"));
 
 test("the port a run sets aside is not given to another project's ticket", { timeout: 60_000 }, async () => {

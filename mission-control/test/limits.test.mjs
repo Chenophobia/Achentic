@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { readLimits, setLimit } from "../../orchestrator/lib/workers.mjs";
+import { readLimits, setLimit, takeWorker }from "../../orchestrator/lib/workers.mjs";
 import { tempDir } from "../../orchestrator/test/temp.mjs";
 import { tickets } from "../lib/data.mjs";
 import { createMissionControl } from "../server.mjs";
@@ -72,6 +72,18 @@ test("a change is refused without the access word, from another site and in the 
     assert.equal((await ask()).status, 200);
   });
   assert.equal(readLimits(root).total, undefined);
+});
+
+test("a ticket under way whose next step is held says its project is paused", () => {
+  const { root, app } = home();
+  mkdirSync(join(app.dir, "lock"));
+  mkdirSync(join(app.dir, "worktrees/APP-1"), { recursive: true });
+  writeFileSync(join(app.dir, "lock/pid"), String(process.pid));
+  writeFileSync(join(app.dir, "state.json"), JSON.stringify({ tickets: {}, days: {}, working: { "APP-1": {} } }));
+  setLimit(root, "app", 0);
+  takeWorker(root, "seat", { app: "app", ticket: "APP-1", pid: process.pid });
+  const found = tickets(app).find((one) => one.id === "APP-1");
+  assert.deepEqual([found.status, found.held], ["building", "Paused: this project's cap is 0"]);
 });
 
 test("a waiting ticket names the number that holds it", () => {
