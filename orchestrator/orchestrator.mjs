@@ -17,13 +17,17 @@ import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
 import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
+import { busyWorkers, setLimit, workerBoard } from "./lib/workers.mjs";
+import { listApps } from "../mission-control/lib/data.mjs";
 import { askLive, listed, releaseStatus } from "./lib/versions.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
 
 const MINUTE = 60_000;
 const STOP_LIMIT_MS = 8_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
-const USAGE = `usage: orchestrator.mjs <run [--all]|status|decide|review|tidy [--dry-run]|retry <ticket-id> [--keep] [--note <text>]|${RELEASE_USAGE}> --repo <path>`;
+const USAGE = `usage: orchestrator.mjs <run [--all]|status|decide|review|tidy [--dry-run]|retry <ticket-id> [--keep] [--note <text>]|${RELEASE_USAGE}> --repo <path>
+       orchestrator.mjs limits [total <n>|<project> <n>]`;
+const ROOT = () => process.env.ACHENTIC_HOME ?? join(homedir(), ".achentic");
 
 function number(name, fallback) {
   const value = Number(process.env[name]);
@@ -44,7 +48,7 @@ function parsed(text) {
 
 function configFor(repo) {
   const env = process.env;
-  const home = join(env.ACHENTIC_HOME ?? join(homedir(), ".achentic"), basename(repo));
+  const home = join(ROOT(), basename(repo));
   const last = parsed(read(join(home, "orchestrator.json")));
   const publishRaw = env.ACHENTIC_PUBLISH ?? last.publish;
   return {
@@ -73,7 +77,7 @@ function configFor(repo) {
     arenaLenses: env.ACHENTIC_ARENA_LENSES?.split(",").map((name) => name.trim()).filter(Boolean),
     routerModel: env.ACHENTIC_ROUTER_MODEL,
     arenaAuto: env.ACHENTIC_ARENA_AUTO === "1",
-    lessons: join(env.ACHENTIC_HOME ?? join(homedir(), ".achentic"), "lessons.md"),
+    lessons: join(ROOT(), "lessons.md"),
     arenaCritique: env.ACHENTIC_ARENA_CRITIQUE !== "0",
     arenaMaxUsd: number("ACHENTIC_ARENA_MAX_USD", 3),
     arenaTimeoutMs: number("ACHENTIC_ARENA_MINUTES", 15) * MINUTE,
@@ -108,6 +112,27 @@ function lastRuns(dir) {
   });
 }
 
+function limitLines(root, apps) {
+  const { total, projects } = workerBoard(root, apps);
+  const workers = total.set ? `${total.busy} of ${total.value} workers in use` : `not set, ${busyWorkers(root)} workers in use`;
+  const paused = (value) => (value === 0 ? ", paused" : "");
+  return [
+    `total: ${workers}${total.set ? paused(total.value) : ""}`,
+    ...projects.map((one) => `${one.name}: ${one.underWay} of ${one.cap} tickets at once${one.set ? "" : " (not set)"}${paused(one.cap)}`),
+  ];
+}
+
+function limits([name, value, ...more]) {
+  const root = ROOT();
+  const apps = listApps(root);
+  if (name !== undefined) {
+    if (value === undefined || more.length > 0) throw new Error(USAGE);
+    if (name !== "total" && !apps.some((app) => app.name === name)) throw new Error(`There is no project called ${name}. The projects are: ${apps.map((app) => app.name).join(", ") || "none yet"}.`);
+    setLimit(root, name, value.trim() === "" ? NaN : Number(value));
+  }
+  for (const line of limitLines(root, apps)) console.log(line);
+}
+
 function versionLine({ unknown, version, deploys }) {
   if (unknown) return `not known what is live: ${unknown}`;
   if (!version) return "none yet";
@@ -118,7 +143,7 @@ async function status(config, state) {
   console.log(`repo: ${config.repo}`);
   console.log(`started today: ${state.startedToday()} of ${config.dailyCap}`);
   console.log(`ready: ${queue(config, state).join(", ") || "none"}`);
-  console.log(`at a time: ${config.parallel}`);
+  for (const line of limitLines(dirname(config.home), [{ name: basename(config.home), dir: config.home }])) console.log(line);
   const released = releaseStatus(config.repo, config.home, config.base, await askLive(config.repo, config.home));
   const [takenBack, waiting] = [true, false].map((back) => released.waiting.filter((one) => one.takenBack === back)).map(listed);
   console.log(`version: ${versionLine(released)}`);
@@ -245,6 +270,7 @@ async function tidyByHand(config, state, dryRun) {
 
 async function main() {
   const [action, ...rest] = process.argv.slice(2);
+  if (action === "limits") return limits(rest);
   const flag = rest.indexOf("--repo");
   if (action === undefined || flag === -1 || rest[flag + 1] === undefined) throw new Error(USAGE);
   const repo = resolve(rest[flag + 1]);
@@ -261,7 +287,8 @@ async function main() {
     watchCheckout(config.repo, state.changing);
   }
   if (action === "run") {
-    writeFileSync(join(config.home, "orchestrator.json"), `${JSON.stringify({ base: config.base, gates: config.gates, publish: config.publishRaw, merge: config.merge, check: config.checkRaw }, null, 2)}\n`);
+    config.ownCheckouts = rest.includes("--all");
+    writeFileSync(join(config.home, "orchestrator.json"), `${JSON.stringify({ base: config.base, gates: config.gates, publish: config.publishRaw, merge: config.merge, check: config.checkRaw, parallel: config.parallel, dailyCap: config.dailyCap }, null, 2)}\n`);
     await syncBase(config, state);
     const result = rest.includes("--all") ? (await runAll(config, state)).join("; ") : await runOnce(config, state);
     state.log(`run: ${result}`);

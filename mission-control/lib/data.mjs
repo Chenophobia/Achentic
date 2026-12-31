@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { addTo, changeOf, dependsOn, forecastIds, isJudged, joinReason, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { LOG, judgedRef, logAt, readLog, show, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { askLive, releaseStatus, repoWebUrl, ticketsBetween } from "../../orchestrator/lib/versions.mjs";
@@ -11,6 +11,8 @@ import { limitReset } from "../../orchestrator/lib/limits.mjs";
 import { billedOn, outputFile } from "../../orchestrator/lib/models.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
 import { runHolds } from "../../orchestrator/lib/state.mjs";
+import { FREE_TO_START, busyWorkers, capOf, defaultCap, holding, readLimits, ticketsUnderWay, waitingSteps } from "../../orchestrator/lib/workers.mjs";
+import { minFreeGb, shortage } from "../../orchestrator/lib/disk.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
 import { previewFor, previewSettings } from "./preview.mjs";
 import { crewOf, helperModel, liveRole, stageOf } from "./crew.mjs";
@@ -176,6 +178,26 @@ function reasonOf(status, entry) {
   return entry?.reason?.split("\n")[0];
 }
 
+function holdsOf(app, state) {
+  const root = dirname(app.dir);
+  const limits = readLimits(root);
+  const base = { total: limits.total, busy: busyWorkers(root) };
+  const dailyCap = json(join(app.dir, "orchestrator.json"), {}).dailyCap;
+  const stepping = waitingSteps(root, app.name);
+  const queued = holding({
+    ...base,
+    cap: capOf(limits, app.name, defaultCap(app.dir)),
+    underWay: ticketsUnderWay(app.dir),
+    disk: shortage(app.dir, { minFreeGb: minFreeGb() }),
+    usageLimit: json(join(app.dir, "waiting.json"), {}).reason === "account limit",
+    dailyLimit: state.days?.[new Date().toLocaleDateString("sv-SE")] >= dailyCap ? dailyCap : undefined,
+  });
+  return (id, status) => {
+    if (status === "queued") return queued === FREE_TO_START ? undefined : queued;
+    return stepping.includes(id) ? holding({ ...base, cap: 1, underWay: 0 }) : undefined;
+  };
+}
+
 function treeOf(app, id) {
   return join(app.dir, "worktrees", id);
 }
@@ -284,6 +306,7 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
   const ids = [...new Set([...Object.keys(files), ...Object.keys(state.tickets), ...logged.keys()])].sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
   const configured = previewSettings(app) !== undefined;
   const additions = additionsByTarget(app, state.tickets);
+  const heldBy = holdsOf(app, state);
   const list = ids.map((id) => {
     const entry = state.tickets[id];
     const mine = runs.filter((run) => run.ticket === id);
@@ -298,6 +321,7 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
       phase: phaseOf(app, id, status, said),
       verdict: entry?.verdict,
       reason: reasonOf(status, entry),
+      held: heldBy(id, status),
       resumesAt: status === "paused" ? entry?.notBefore : undefined,
       heldUntil: status === "paused" ? heldUntilOf(entry, nowMs) : undefined,
       branch: entry?.branch,

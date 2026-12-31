@@ -1,0 +1,5 @@
+{
+  "name": "achentic-workers",
+  "version": "1.0.0",
+  "description": "Counts the helpers an Achentic agent starts against the owner's total of workers."
+}

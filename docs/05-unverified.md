@@ -1358,3 +1358,12 @@ cores busy, 2 of 2 runs failed the same two tests; after the change 10 of 10 pas
 with their behaviour switched off; 15 of the old ones failed under forced timing and all new ones passed. One quiet run took
 254.4 s before and 254.7 s after. Not proved: a machine busier than that one or Linux; the short time limits that remain
 (200 ms to 3 s) can still be exceeded in principle.
+
+## Worker limits (ACH-64), 2026-12-30
+
+Ran `node --test orchestrator/test/workers.test.mjs mission-control/test/limits.test.mjs` and mission control's `workers`
+browser check. The two-project test uses a stand-in agent that counts itself and calls the helper hook. With the numbers
+ignored by a running run, the total ignored for steps or helpers, or dead claims kept, its tests fail. Not proved: that the
+installed Claude Code (2.1.212) runs the plugin's hooks for a real helper, refuses on `deny` and reports the end of a
+background helper (`claude plugin validate` accepts the plugin, no real agent was run); a restart of the machine; touch on
+a real device.

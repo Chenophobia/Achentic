@@ -10,6 +10,7 @@ import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
 import { freeOf, minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "../orchestrator/lib/docs.mjs";
 import { runHolds } from "../orchestrator/lib/state.mjs";
+import { setLimit, workerBoard } from "../orchestrator/lib/workers.mjs";
 import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./lib/data.mjs";
 import { createMachines } from "./lib/machines.mjs";
 import { monitoring, settings } from "./lib/monitoring.mjs";
@@ -119,6 +120,21 @@ async function post(config, req, res, app, parts) {
   return send(res, 404, { error: "No such action." });
 }
 
+function board(config) {
+  const apps = listApps(config.home);
+  const { projects, ...rest } = workerBoard(config.home, apps);
+  return { ...rest, projects: projects.map((one, index) => ({ ...one, title: apps[index].title })) };
+}
+
+async function limits(config, req, res) {
+  if (req.method === "GET") return send(res, 200, board(config));
+  if (!sameOrigin(req) || !String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 403, { error: "This request did not come from the page." });
+  const { name, value } = await readBody(req);
+  if (name !== "total" && !listApps(config.home).some((app) => app.name === name)) return send(res, 404, { error: "No such project." });
+  setLimit(config.home, name, value);
+  return send(res, 200, board(config));
+}
+
 function logRoute(config, res, app, id, query) {
   const steps = ticketLog(app, config.claudeHome, id, query.get("run") || undefined, query.get("after") || undefined);
   return steps === undefined ? send(res, 404, { error: "No such ticket." }) : send(res, 200, steps);
@@ -170,6 +186,7 @@ async function api(config, machines, history, startedAt, req, res, path, query) 
   if (path === "/api/recent" && req.method === "GET") return send(res, 200, finished(config.home));
   if (path === "/api/workforce" && req.method === "GET") return send(res, 200, workforce(config, machines, history, startedAt));
   if (path === "/api/machines" && req.method === "GET") return send(res, 200, machines.list());
+  if (path === "/api/limits") return limits(config, req, res);
   if (path.startsWith("/api/machines/") && req.method === "POST") return machineReport(machines, req, res, decodeURIComponent(path.slice("/api/machines/".length)));
   const [, , kind, name, ...parts] = path.split("/").map(decodeURIComponent);
   const app = kind === "apps" ? listApps(config.home).find((item) => item.name === name) : undefined;

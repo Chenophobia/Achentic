@@ -1,14 +1,20 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { checklistItems, verifierAsk } from "./checklist.mjs";
 import { modelEnv, modelsOf } from "./models.mjs";
-import { portEnv, run } from "./proc.mjs";
+import { freezeIfHalted, portEnv, run } from "./proc.mjs";
 import { inScratch } from "./scratch.mjs";
+import { freeWorker, takeWorker, workerStarted } from "./workers.mjs";
 
 const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstack");
+
+const WORKER_PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "../worker-plugin");
+const SEAT_POLL_MS = 1000;
 
 const SHARED_TOOLS = [
   "Bash(node *)",
@@ -252,21 +258,45 @@ function parse(outcome) {
   }
 }
 
+async function seated(config, work) {
+  if (config.home === undefined) return work({}, () => {});
+  const root = dirname(config.home);
+  const seat = randomUUID();
+  const who = { app: basename(config.home), ticket: config.ticket, pid: process.pid };
+  for (let said = false; !takeWorker(root, seat, who); said = true) {
+    if (!said) config.log?.(`${config.ticket ?? who.app}: waiting for a free worker`);
+    await new Promise((resolve) => setTimeout(resolve, SEAT_POLL_MS));
+    await freezeIfHalted();
+  }
+  try {
+    return await work({ ACHENTIC_SEAT: seat, ACHENTIC_SEAT_ROOT: root }, (pid) => workerStarted(root, seat, pid));
+  } finally {
+    freeWorker(root, seat);
+  }
+}
+
 async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, maxUsd }) {
   const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--permission-mode", mode];
   if (resume !== undefined) args.push("--resume", resume);
   args.push("--allowedTools", ...tools);
   args.push("--max-budget-usd", String(maxUsd));
+  args.push("--disallowedTools", "Workflow", "--plugin-dir", WORKER_PLUGIN);
   args.push("--add-dir", PSTACK_CACHE, "--output-format", "json");
-  const started = Date.now();
   const env = portEnv(config);
-  const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
-    const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir)], { cwd: config.repo, timeoutMs, env: { ...env, ...modelEnv(env), ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn });
-    await endLeft();
-    return ran;
+  return seated(config, async (seat, taken) => {
+    const started = Date.now();
+    const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
+      const spawned = (pid) => {
+        onSpawn(pid);
+        taken(pid);
+      };
+      const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir)], { cwd: config.repo, timeoutMs, env: { ...env, ...modelEnv(env), ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      await endLeft();
+      return ran;
+    });
+    return { ...parse(outcome), wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
   });
-  return { ...parse(outcome), wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
 }
 
 export function measured({ ok, session, turns, durationMs, wallMs, costUsd, models }) {
