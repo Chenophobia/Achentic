@@ -71,6 +71,8 @@ It keeps no database. It reads what already exists:
 
 So it must run as the same user as the orchestrator.
 
+It reads all this on a thread of its own ([lib/worker.mjs](lib/worker.mjs)), so the page, its icons and a wrong address are answered while it works. What it read is kept until the file changes, git is asked again only when a branch, tag, HEAD or the repository's settings change, and a growing session record is read only where it grew. The command that asks a live app for its commit is run at most every five seconds, and at once after a release record changes.
+
 ## Monitoring
 
 The app status and errors on each project's Overview card work with whatever is set up and say what is missing. With no sensors at all a card shows that, and the steps. When Uptime Kuma or GlitchTip does not answer, it says so and still lists the errors that already became tickets.

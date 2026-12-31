@@ -12,7 +12,7 @@ import { ALLOW_LOG, document, documented, rejectsLog } from "./docs.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { notify } from "./notify.mjs";
-import { changedFiles, contains, dropCheckout, finding, freezeIfHalted, git, pidsSnapshot, quietGit, reapByCwd, tail } from "./proc.mjs";
+import { changedFiles, contains, dropCheckout, finding, freezeIfHalted, git, pidsSnapshot, quietGit, reapByCwd, tail, readText } from "./proc.mjs";
 import { endAgentsOfDeadRuns, sweepScratch } from "./scratch.mjs";
 import { writeShared } from "./shareable.mjs";
 import { hasBranch, merging, pollDelay, syncMerging } from "./ship.mjs";
@@ -412,7 +412,7 @@ function markStarted(state, job, extra) {
 }
 
 function unmet(config, id) {
-  const text = readFileSync(join(config.repo, "tickets/ready", `${id}.md`), "utf8");
+  const text = readText(join(config.repo, "tickets/ready", `${id}.md`));
   return dependsOn(text).filter((other) => other !== id && !isJudged(config.repo, other));
 }
 

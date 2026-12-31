@@ -1,5 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { kept } from "../../orchestrator/lib/kept.mjs";
 import { json, logLines, tickets } from "./data.mjs";
 
 const TIMEOUT_MS = 5_000;
@@ -23,7 +24,7 @@ export function settings(app) {
   const file = join(app.dir, "monitoring.json");
   if (!existsSync(file)) return { file, found: false };
   try {
-    const data = JSON.parse(readFileSync(file, "utf8"));
+    const data = kept(file, JSON.parse);
     return { file, found: true, uptime: data.uptime, errors: data.errors };
   } catch {
     return { file, found: true, broken: true };

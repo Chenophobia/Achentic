@@ -1377,3 +1377,13 @@ their first values and `board` draws one before it reads or presses. That a brow
 Not proved: a real iPhone or iPad; a tab the browser restored by itself, or one that comes back from signing in; a screen
 reader reading the logo; a server that is slow rather than silent. While a ticket is open the keyboard cannot reach the logo;
 Escape and × close the ticket.
+
+## ACH-65: mission control keeps what it read — 2026-12-31
+
+`node --test mission-control/test/fast.test.mjs`: 6 pass; on the code before, 5 fail (the sixth, a change showing at once,
+already held). `docs/work/ACH-65/3-build/compare.mjs`: 294 answers equal between the two, ten ticket states.
+`measure.mjs` against this machine's state (70, 30 and 14 tickets, load about 4): board filled in 1347–1453 ms before and
+245–253 ms after with one page, 2809–4463 ms and 545–726 ms with three; first round 3798 ms and 1795 ms.
+
+Not proved: a browser against the changed server; the live version's load; Linux; a live app deployed by hand with no
+release record (it may show up to 5 s late); a git object that arrives without any ref, HEAD or config change.
