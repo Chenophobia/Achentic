@@ -9,6 +9,7 @@ import { ALLOW_LOG, rejectsLog } from "../../orchestrator/lib/docs.mjs";
 import { keepReads, kept, newTurn } from "../../orchestrator/lib/kept.mjs";
 import { readText } from "../../orchestrator/lib/proc.mjs";
 import { runHolds } from "../../orchestrator/lib/state.mjs";
+import { filedRecord } from "../../sensors/lib/tickets.mjs";
 import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./data.mjs";
 import { createMachines } from "./machines.mjs";
 import { monitoring, settings } from "./monitoring.mjs";
@@ -81,8 +82,13 @@ async function get(config, app, parts, query) {
   return reply(404, { error: "Nothing here." });
 }
 
+const UNREACHABLE = "GitHub cannot be reached, so tickets filed by pull request may be missing";
+
 function asks(home) {
-  const said = listApps(home).filter((app) => rejectsLog(app.repo)).map((app) => `${app.name}: ${ALLOW_LOG}`);
+  const said = listApps(home).flatMap((app) => {
+    const { unreachable, stuck } = filedRecord(app.repo);
+    return [rejectsLog(app.repo) && ALLOW_LOG, unreachable && UNREACHABLE, stuck && `a merged ticket cannot be brought into the ticket copy, because ${stuck}`].filter(Boolean).map((words) => `${app.name}: ${words}`);
+  });
   return said.length > 0 ? said.join(" · ") : undefined;
 }
 
