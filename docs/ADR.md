@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-68: Each agent works at the effort its job needs
+
+Merged: 2026-12-31 · Short name: Effort per job · Change: new
+
+Everyday work costs less of the usage limit, and a ticket that needs deeper thinking gets it.
+
+- Everyday agents now work at medium effort, the call that decides whether a ticket needs competing designs at low, and only the judge that picks a design at extra high.
+- A ticket can ask for another level with an `Effort:` line, which counts for everyone working on it except the documentation writer.
+- Mission control offers no effort choice when writing a ticket, because the page for writing tickets was taken out earlier and was not brought back.
+
 ## ACH-64: Set in mission control how much is worked on at once: one total for all workers, and a cap per project
 
 Merged: 2026-12-31 · Short name: Worker limits · Change: new · Pull request: #96
