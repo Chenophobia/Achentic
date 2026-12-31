@@ -1432,6 +1432,21 @@ installed Claude Code (2.1.212) runs the plugin's hooks for a real helper, refus
 background helper (`claude plugin validate` accepts the plugin, no real agent was run); a restart of the machine; touch on
 a real device.
 
+## Mission control shows the memory of its machine (ACH-67), 2026-12-31
+
+`sh scripts/gates.sh` ok, 794 tests; `drive.mjs all` 64 of 64, with `memory` and `memory-real`. On the build machine the page said
+fine while `sysctl` said 1, memory in use was 0.3% to 3% off `vm_stat` read just after, and the sampler took under 0.7% of one core. With the
+stale limit, the single sampler or the pause between readings switched off, the matching test in `memory.test.mjs` fails.
+Not proved: tight and critical on a real machine, a real build in the list, the CPU cost over ten minutes of a running server,
+and a real phone over the private network. Check after the merge by opening the chip while a build runs.
+
+After a non-author FAIL on ACH-67: every reading ran a blocking `git config` per project. A test with a slow `git` failed
+at 3272 ms, then passed; over HTTP with six projects the slowest requests went from 48 ms to the level without readings.
+`sh scripts/gates.sh` ok, 795 tests; `drive.mjs all` 64 of 64.
+
+After merging `master` into ACH-67: the memory `probe` could not be sent to the reader and watcher threads, and the top strip
+overflowed at 1180 to 1440 wide with the Workers button. Both fixed; `sh scripts/gates.sh` ok, `drive.mjs all` 70 of 70.
+
 ## Effort per role (ACH-68) — 2026-12-31
 
 Ran: all test folders (810 pass), `sh scripts/gates.sh` (ok), the `ticket` and `ticket-popup` browser flows, and Claude Code 2.1.212 against a local stand-in for the service: agents and an Opus helper worked at the level Achentic gave, over `max` in the environment, `high` in the personal settings and `xhigh` in the project's. Not proved: anything against the real service, including whether it runs `claude-haiku-5-5` for this account.
