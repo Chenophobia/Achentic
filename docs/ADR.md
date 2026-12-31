@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-63: A ticket waits for another only when it really needs its result, and Achentic checks that itself
 
-Merged: 2026-12-31 · Short name: Only needed waits · Change: improved
+Merged: 2026-12-31 · Short name: Only needed waits · Change: improved · Pull request: #93
 
 Tickets no longer wait on each other without a real need, and mission control shows what each waiting ticket still needs and why.
 
