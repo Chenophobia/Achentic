@@ -137,6 +137,7 @@ async function runOne(slug, name, width, height, touch) {
       screenshot: (label) => cdp.screenshot(join(evidenceDir, `${FLOWS[slug].prefix ?? name}-${label}.png`)),
       mutateHome: async (fn, appName = "learn-japanese", fileName = "state.json") => {
         const file = join(home, appName, fileName);
+        await mkdir(join(home, appName), { recursive: true });
         const state = JSON.parse(await readFile(file, "utf8").catch(() => "{}"));
         await fn(state);
         await writeFile(`${file}.next`, JSON.stringify(state));

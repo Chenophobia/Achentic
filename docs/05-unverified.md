@@ -1427,10 +1427,10 @@ At load 22 three pages took up to 2.4 s, over the ticket's one second.
 
 Ran `node --test orchestrator/test/workers.test.mjs mission-control/test/limits.test.mjs` and mission control's `workers`
 browser check. The two-project test uses a stand-in agent that counts itself and calls the helper hook. With the numbers
-ignored by a running run, the total ignored for steps or helpers, or dead claims kept, its tests fail. Not proved: that the
-installed Claude Code (2.1.212) runs the plugin's hooks for a real helper, refuses on `deny` and reports the end of a
-background helper (`claude plugin validate` accepts the plugin, no real agent was run); a restart of the machine; touch on
-a real device.
+ignored by a running run, the total ignored for steps or helpers, or dead claims kept, its tests fail. Seen later, in a trial
+with real agents on 2026-12-31: the installed Claude Code (2.1.212) runs the plugin's hooks for a real helper and refuses on
+`deny` (with a total of 2, one of two helpers ran and the builder did the other one's work itself). Not proved: that it
+reports the end of a background helper; a restart of the machine; touch on a real device.
 
 ## A ticket closes back to its list (ACH-70), 2026-12-31
 
@@ -1490,3 +1490,11 @@ by `setup/agent-user/install-daemon.sh` still asks for `Background`, also for mi
 Ran: five new tests in `parallel.test.mjs` with stand-in agents, `sh scripts/gates.sh` (ok, 897 tests), `drive.mjs all` (73 of 73).
 Before the change the three tests that need the next ticket to start failed, each run alone; the pause and merge tests passed.
 Not proved: a real run with real agents. A run that was already going keeps the old loop until it ends.
+
+## Only workers at work are counted (ACH-73), 2026-12-31
+
+Ran: all test folders through `sh scripts/gates.sh`, `drive.mjs all`, and Claude Code 2.1.212 with Achentic's plugin
+against a local stand-in for the service: a forked project skill at a full total was refused at the project root, after
+`cd` into a subfolder, and from a scratch folder with the repository added. Not proved: anything against the real service;
+a forked skill built into Claude Code, which has no file and is not counted; whether one started by a helper shows in the
+header.

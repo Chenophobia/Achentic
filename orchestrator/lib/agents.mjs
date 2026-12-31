@@ -258,11 +258,11 @@ function parse(outcome) {
   }
 }
 
-async function seated(config, signal, work) {
+async function seated(config, signal, lens, work) {
   if (config.home === undefined) return work({}, () => {});
   const root = dirname(config.home);
   const seat = randomUUID();
-  const who = { app: basename(config.home), ticket: config.ticket, pid: process.pid };
+  const who = { app: basename(config.home), ticket: config.ticket, pid: process.pid, lens };
   for (let said = false; !takeWorker(root, seat, who); said = true) {
     if (signal?.aborted) {
       dropStep(root, seat);
@@ -279,7 +279,7 @@ async function seated(config, signal, work) {
   }
 }
 
-async function claude(config, { prompt, model, effort, mode, tools, resume, timeoutMs, maxUsd, signal, apart = false }) {
+async function claude(config, { prompt, model, effort, mode, tools, resume, timeoutMs, maxUsd, signal, lens, apart = false }) {
   const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--permission-mode", mode];
   if (resume !== undefined) args.push("--resume", resume);
@@ -289,14 +289,15 @@ async function claude(config, { prompt, model, effort, mode, tools, resume, time
   args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), "--output-format", "json");
   const env = portEnv(config);
   const level = { CLAUDE_CODE_EFFORT_LEVEL: effort };
-  return seated(config, signal, async (seat, taken) => {
+  const settingsEnv = apart ? { ...level, ACHENTIC_ADDED_DIR: config.repo } : level;
+  return seated(config, signal, lens, async (seat, taken) => {
     const started = Date.now();
     const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
       const spawned = (pid) => {
         onSpawn(pid);
         taken(pid);
       };
-      const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir, level)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir, settingsEnv)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
       await endLeft();
       return ran;
     });

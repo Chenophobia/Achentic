@@ -1,6 +1,7 @@
 import { modelWords } from "../../orchestrator/lib/models.mjs";
 
 const RECENT_MS = 60_000;
+const ORDER = { working: 0, next: 1, left: 2 };
 const NOTES = /(^|\/)docs\/work\//;
 const FILES = [
   ["qa", /(^|\/)(tests?|e2e|verify|__tests__)\/|\.(test|spec)\.[a-z]+$/],
@@ -59,7 +60,7 @@ export function stageOf(said) {
   const last = since.findLast((line) => line.text.includes(" · "))?.text.split(" · ").at(-1) ?? "";
   if (/^(research|critique|judging)\b/.test(last)) return "arena";
   if (/^documenting\b/.test(last)) return "docs";
-  if (/^(check|documentation) passed/.test(last)) return "verifier";
+  if (/^((check|documentation) passed|verifier paused)/.test(last)) return "verifier";
   if (/^verdict PASS/.test(last)) return "landing";
   return STEPS.find((step) => step.after.test(last))?.key ?? "builder";
 }
@@ -114,10 +115,19 @@ function leadName(session) {
   return session.role === "verifier" ? "Verifier" : "Builder";
 }
 
+const lensKey = (name) => name?.toLowerCase().replace(/ /g, "-");
+
+function seatState(session, seats) {
+  if (session.role === "researcher" && !seats.some((seat) => seat.lens)) return session;
+  const mine = seats.filter((seat) => lensKey(seat.lens) === (session.role === "researcher" ? session.lens : undefined));
+  const busy = mine.some((seat) => !seat.waiting);
+  return { ...session, busy, next: !busy && mine.length > 0 };
+}
+
 function inArena(said, found) {
   const line = said.findLast((entry) => /arena · (research|critique|judging)\b/.test(entry.text));
   const [, step, listed = ""] = line?.text.match(/arena · (research|critique|judging): ?(.*)$/) ?? [];
-  const working = step === "judging" ? [{ role: "judge" }] : listed.split(", ").filter(Boolean).map((name) => ({ role: "researcher", lens: name.toLowerCase().replace(/ /g, "-") }));
+  const working = step === "judging" ? [{ role: "judge" }] : listed.split(", ").filter(Boolean).map((name) => ({ role: "researcher", lens: lensKey(name) }));
   const busy = working.map((one) => ({ ...found.find((session) => session.role === one.role && session.lens === one.lens), ...one, id: `live-${one.role}-${one.lens ?? ""}`, busy: true, activity: { startedAt: line?.at } }));
   return [...found.filter((session) => !busy.some((one) => one.role === session.role && one.lens === session.lens)), ...busy];
 }
@@ -130,11 +140,11 @@ function lead(session) {
     name: leadName(session),
     kind: session.role,
     lead: true,
-    state: session.busy ? "working" : "left",
+    state: session.busy ? "working" : session.next ? "next" : "left",
     task: session.busy && last ? `${last.tool} ${last.text}`.trim() : undefined,
     model: session.model,
     startedAt: session.activity?.startedAt,
-    endedAt: session.busy ? undefined : session.activity?.endedAt,
+    endedAt: session.busy || session.next ? undefined : session.activity?.endedAt,
   };
 }
 
@@ -151,9 +161,12 @@ function checks(said, stage) {
   }));
 }
 
-export function crewOf({ runs = [], said = [], running = false, live, now = Date.now() }) {
-  const stage = running ? stageOf(said) : undefined;
-  const sessions = sessionsOf(runs, running ? live : undefined, stage);
-  const members = (stage === "arena" ? inArena(said, sessions) : sessions).flatMap((session) => [lead(session), ...helpers(session, session.busy, now)]);
-  return [...members, ...checks(said, stage)].sort((a, b) => (a.state === b.state ? 0 : a.state === "working" ? -1 : 1));
+export function crewOf({ runs = [], said = [], running = false, live, seats = [], now = Date.now() }) {
+  const logged = running ? stageOf(said) : undefined;
+  const stage = seats.length > 0 && STEPS.some((step) => step.key === logged) ? "verifier" : logged;
+  const found = sessionsOf(runs, running ? live : undefined, stage);
+  const sessions = stage === "arena" ? inArena(said, found) : found;
+  const held = seats.length > 0 ? sessions.map((session) => (session.busy ? seatState(session, seats) : session)) : sessions;
+  const members = held.flatMap((session) => [lead(session), ...helpers(session, session.busy, now)]);
+  return [...members, ...checks(said, stage)].sort((a, b) => ORDER[a.state] - ORDER[b.state]);
 }

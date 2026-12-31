@@ -1,8 +1,8 @@
 {
   "hooks": {
-    "PreToolUse": [{ "matcher": "Agent|Task", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/../lib/helper-hook.mjs\"" }] }],
-    "PostToolUse": [{ "matcher": "Agent|Task", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/../lib/helper-hook.mjs\"" }] }],
-    "PostToolUseFailure": [{ "matcher": "Agent|Task", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/../lib/helper-hook.mjs\"" }] }],
+    "PreToolUse": [{ "matcher": "Agent|Task|Skill", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/../lib/helper-hook.mjs\"" }] }],
+    "PostToolUse": [{ "matcher": "Agent|Task|Skill", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/../lib/helper-hook.mjs\"" }] }],
+    "PostToolUseFailure": [{ "matcher": "Agent|Task|Skill", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/../lib/helper-hook.mjs\"" }] }],
     "SubagentStop": [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/../lib/helper-hook.mjs\"" }] }]
   }
 }

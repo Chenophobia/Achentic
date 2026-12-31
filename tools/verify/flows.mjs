@@ -2819,6 +2819,29 @@ async function everySize({ cdp, screenshot }) {
   await cdp.setViewport(1440, 900);
 }
 
+async function headcount({ cdp, width, mutateHome, setRun, screenshot }) {
+  const ids = ["LJA-7", "LJA-8", "LJA-9", "LJA-14"];
+  const seats = (kind) => mutateHome((ledger) => {
+    ledger.claims = Object.fromEntries(ids.map((ticket) => [`${kind}-${ticket}`, { kind, app: "learn-japanese", ticket, pid: process.pid }]));
+  }, "workers", "seats.json");
+  const total = (good, label) => waitFor(async () => {
+    const shown = await cdp.evalExpr("document.getElementById('totn').textContent");
+    return shown !== "" && good(Number(shown));
+  }, { timeoutMs: 20000, label });
+  await setRun({ lock: process.pid });
+  await mutateHome((limits) => { limits.total = 0; }, "workers", "limits.json");
+  await seats("step");
+  await waitLoaded(cdp);
+  await total((n) => n === 0, "nobody counted while four tickets wait");
+  await waitFor(() => cdp.evalExpr(`document.querySelector('.tl[data-key="learn-japanese/LJA-7"] .crew')?.textContent.includes('next')`), { timeoutMs: 20000, label: "LJA-7 showing its next step" });
+  await screenshot("paused");
+  if (width === 390) expect("paused: layout faults", "", (await layoutSound(cdp, "paused")).join("; "));
+  await mutateHome((limits) => { limits.total = 8; }, "workers", "limits.json");
+  await seats("agent");
+  await total((n) => n >= 4, "four tickets counted as at work");
+  await screenshot("working");
+}
+
 async function workers({ cdp, width, mutateHome, setRun, screenshot }) {
   await mutateHome((config) => { config.parallel = 3; }, "learn-japanese", "orchestrator.json");
   await mutateHome((config) => { config.parallel = 5; }, "achentic-tools", "orchestrator.json");
@@ -3514,6 +3537,7 @@ filed.pulls = [
 ];
 
 export const FLOWS = {
+  headcount,
   workers,
   filed,
   board,

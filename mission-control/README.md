@@ -41,8 +41,10 @@ On a phone the six chambers stack from top to bottom, and a bar at the bottom sw
 |---|---|
 | Dev, Research, Design, Front end, Back end, QA, Review, Documentation | Agents working on a ticket now, by role. A role is inferred, not declared: from the kind of helper agent, the files it wrote, or the words in its task ([lib/crew.mjs](lib/crew.mjs)). The builder counts as Dev unless most of its files are front end, back end or tests; the verifier is Review |
 | Auto check | Gates or the check running now |
-| Logistics | One per project whose orchestrator is running |
+| Logistics | One per project whose orchestrator is running, unless all its open tickets are paused or wait for a free worker |
 | Sensors | Sensor kinds set up in a project's `monitoring.json`: uptime, errors |
+
+A step that waits for a free worker is not counted. Its card shows the role that comes next, dimmed, with the word "next".
 
 `total` is the sum. `byHand` is sessions on other machines; they are reported beside the total, never added to a role. There is no idle count, because agents are started when needed. `history` is the count sampled at most every 30 seconds while some page is asking, the last 120 samples, kept in memory only.
 

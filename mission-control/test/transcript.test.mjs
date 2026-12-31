@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { sessionSteps, short } from "../lib/transcript.mjs";
+import { activity, sessionSteps, short } from "../lib/transcript.mjs";
 import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 function row(type, at, content, extra = {}) {
@@ -68,4 +68,16 @@ test("sessionSteps returns undefined when the session file is nowhere", () => {
 test("short collapses whitespace and caps to the limit with an ellipsis", () => {
   assert.equal(short("a   \n  b", 160), "a b");
   assert.equal(short("x".repeat(200), 160), `${"x".repeat(160)}…`);
+});
+
+test("a skill running as an agent of its own is a helper until its call is answered", () => {
+  const claudeHome = tempDir("skill-");
+  const file = join(claudeHome, "projects/work/session.jsonl");
+  const folder = join(file.replace(/\.jsonl$/, ""), "subagents");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(file, `${row("assistant", "2026-01-01T00:00:01.000Z", [{ type: "tool_use", id: "s1", name: "Skill", input: { skill: "tidy-up" } }], { model: "m" })}\n`);
+  writeFileSync(join(folder, "agent-b1.jsonl"), `${row("assistant", "2026-01-01T00:00:02.000Z", [{ type: "text", text: "on it" }], { model: "m" })}\n`);
+  assert.deepEqual(activity(claudeHome, "session").subagents.map((one) => [one.description, one.kind, one.done]), [["tidy-up", "skill", false]]);
+  appendFileSync(file, `${row("user", "2026-01-01T00:00:03.000Z", [{ type: "tool_result", tool_use_id: "s1", content: "done" }])}\n`);
+  assert.deepEqual(activity(claudeHome, "session").subagents, []);
 });

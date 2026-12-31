@@ -29,6 +29,15 @@ function byHand(machines) {
   return { working: busy.reduce((sum, machine) => sum + machine.working, 0), helpers: busy.reduce((sum, machine) => sum + machine.helpers, 0), machines: busy };
 }
 
+function waits(ticket) {
+  if (ticket.status === "paused") return true;
+  if (ticket.status === "queued") return Boolean(ticket.held);
+  const crew = ticket.status === "building" ? (ticket.crew ?? []) : [];
+  return crew.some((member) => member.state === "next") && !crew.some((member) => member.state === "working");
+}
+
+const onlyWaits = (tickets) => tickets.some(waits) && !tickets.some((ticket) => ["building", "merging"].includes(ticket.status) && !waits(ticket));
+
 export function headcount(apps, machines = []) {
   const found = Object.fromEntries(ROLES.map((role) => [role.id, { working: 0, tickets: [] }]));
   const on = (role, app, id) => {
@@ -42,9 +51,9 @@ export function headcount(apps, machines = []) {
         found[role].working += 1;
         on(role, app.name, ticket.id);
       }
-      if (app.running && ticket.status === "building") on("logistics", app.name, ticket.id);
+      if (app.running && ticket.status === "building" && !waits(ticket)) on("logistics", app.name, ticket.id);
     }
-    if (app.running) found.logistics.working += 1;
+    if (app.running && !onlyWaits(app.tickets ?? [])) found.logistics.working += 1;
     found.sensors.working += (app.sensors ?? []).length;
   }
   const roles = ROLES.map((role) => ({ ...role, ...found[role.id] }));

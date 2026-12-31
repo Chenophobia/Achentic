@@ -92,8 +92,10 @@ export function busyWorkers(root) {
   return atWork(readLedger(root));
 }
 
-export function waitingSteps(root, app) {
-  return entries(readLedger(root), "step").filter(([, claim]) => claim.app === app).map(([, claim]) => claim.ticket);
+export function ticketSeats(root, app) {
+  return entries(readLedger(root), "agent", "step")
+    .filter(([, claim]) => claim.app === app)
+    .map(([, { ticket, lens, kind }]) => ({ ticket, lens, waiting: kind === "step" }));
 }
 
 function inTurn(ledger, limits, kind) {
@@ -174,14 +176,14 @@ export function endTicket(root, app, ticket) {
   });
 }
 
-export function takeWorker(root, id, { app, ticket, pid }) {
+export function takeWorker(root, id, { app, ticket, pid, lens }) {
   return change(root, (ledger, limits) => {
     const { total } = limits;
     const wanted = `step:${id}`;
-    queued(ledger, wanted, { kind: "step", app, ticket, pid });
+    queued(ledger, wanted, { kind: "step", app, ticket, pid, lens });
     if (paused(limits, app) || (total !== undefined && inTurn(ledger, limits, "step").indexOf(wanted) >= total - atWork(ledger))) return false;
     delete ledger.claims[wanted];
-    queued(ledger, id, { kind: "agent", app, ticket, pid });
+    queued(ledger, id, { kind: "agent", app, ticket, pid, lens });
     const under = ledger.claims[ticketKey(app, ticket)];
     if (under !== undefined) under.began = true;
     served(ledger, app);
