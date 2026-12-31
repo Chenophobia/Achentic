@@ -35,6 +35,4 @@
 - One gate failure on the way: `runLine` read `config.home`, unset in test configs; guarded.
 - Not covered: a server that leaves its agent's process group and outlives a killed run; its ports count as free.
 - Left as noted: reused process numbers, the short unclear reason, `null` posted to the API, conflicts with `master`.
-
-## To know
 - A plain `run` with nothing set keeps its one place. Cap up to 20, total up to 100. `Workflow` is off for agents.
