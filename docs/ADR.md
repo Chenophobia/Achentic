@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-75: The place of a ticket that joined later is free as soon as it ends
+
+Merged: 2026-12-31 · Short name: Late places free · Change: fixed
+
+When a ticket that joined a run already going is finished, the next one starts at once, even while older tickets are still being built.
+
+- When a ticket that joined a run later is finished, blocked or waiting for your review, the next ticket starts at once, even while older ones are still being built.
+- After a pause for the account's limit nothing new starts, as before.
+- A run that was already going when this is merged keeps the old behaviour until it ends.
+
 ## ACH-74: A new ticket is never lost while a merge is being checked
 
 Merged: 2026-12-31 · Short name: No lost tickets · Change: fixed · Pull request: #105
