@@ -20,8 +20,9 @@
 - Step 4: `a skill that runs as an agent of its own is a helper...` (workers.test), `a skill running as an agent...`
   (transcript.test). Also Claude Code 2.1.212 with the real plugin against a local stand-in service: total 1 refused
   the skill with the helper's words; total 2 read 2 workers while it ran, 1 after.
-- Pictures (not committed): `.verify-evidence/headcount-{1440,1100,390}-{paused,working}.png`, old screen in
-  `.verify-evidence/before/`. Paused: 0. At work: 9. "4 tickets running" unchanged.
+- Pictures (not committed): `.verify-evidence/headcount-{1440,1100,390}-{before,paused,working}.png`
+  ("before" is the old screen: 9 working with all four paused). After: paused 0, at work 9, "4 tickets running"
+  unchanged.
 - `tools/verify/drive.mjs`: `mutateHome` now creates the folder it writes into, for the new `headcount` flow.
 
 ## Gate failures
