@@ -13,8 +13,7 @@
   yes to `sub:nested`, which 2.1.212 calls unknown; kept for nested folders.
 - A researcher with its own lens was not counted: the seat had the file name, the page the display name. Both now
   use the name through one key function; seats with no lens show as on master. Master (ACH-72) is merged in.
-- A damaged `installed_plugins.json`, or a folder named `SKILL.md`, makes the hook refuse every skill call with
-  "The count of workers could not be read".
+- A damaged `installed_plugins.json`, or a folder named `SKILL.md`, makes the hook refuse every skill call.
 ## Removed or simplified
 `waitingSteps` is replaced by `ticketSeats`. The crew sort is one rank table.
 ## Proof
