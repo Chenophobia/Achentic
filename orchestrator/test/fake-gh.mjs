@@ -101,7 +101,7 @@ if (args[0] === "api") {
     process.exit(1);
   }
   if (args[0] === "repo" && args[1] === "view") {
-    console.log(JSON.stringify({ url: "https://github.test/me/app" }));
+    console.log(JSON.stringify({ url: "https://github.test/me/app", defaultBranchRef: { name: "main" } }));
   } else if (args[0] === "pr" && args[1] === "list") {
     const head = option("--head");
     const base = option("--base");

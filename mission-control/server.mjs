@@ -10,7 +10,9 @@ import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
 import { freeOf, minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "../orchestrator/lib/docs.mjs";
 import { runHolds } from "../orchestrator/lib/state.mjs";
-import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./lib/data.mjs";
+import { ASK_EVERY_MS, askFiled, levelFiled } from "../orchestrator/lib/filed.mjs";
+import { filedRecord } from "../sensors/lib/tickets.mjs";
+import { json, listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./lib/data.mjs";
 import { createMachines } from "./lib/machines.mjs";
 import { monitoring, settings } from "./lib/monitoring.mjs";
 import { startPreview, stopPreview } from "./lib/preview.mjs";
@@ -142,8 +144,13 @@ async function machineReport(machines, req, res, name) {
   return send(res, 202, { ok: true });
 }
 
+const UNREACHABLE = "GitHub cannot be reached, so tickets filed by pull request may be missing";
+
 function asks(home) {
-  const said = listApps(home).filter((app) => rejectsLog(app.repo)).map((app) => `${app.name}: ${ALLOW_LOG}`);
+  const said = listApps(home).flatMap((app) => {
+    const { unreachable, stuck } = filedRecord(app.repo);
+    return [rejectsLog(app.repo) && ALLOW_LOG, unreachable && UNREACHABLE, stuck && `a merged ticket cannot be brought into the ticket copy, because ${stuck}`].filter(Boolean).map((words) => `${app.name}: ${words}`);
+  });
   return said.length > 0 ? said.join(" · ") : undefined;
 }
 
@@ -189,6 +196,31 @@ async function login(config, req, res) {
 function publicFile(config, file) {
   const content = readFileSync(join(here, "public", file));
   return config.viewOnly && file === "index.html" ? content.toString().replace("<body>", '<body class="viewonly">') : content;
+}
+
+async function lookForFiled(config, app, everyMs, levelled) {
+  const { base = "main", publish } = json(join(app.dir, "orchestrator.json"), {});
+  const project = { repo: app.repo, home: app.dir, ghBin: config.ghBin, base, publish: publish === "off" ? undefined : publish };
+  await askFiled(project, { everyMs });
+  if (config.viewOnly || Date.now() - (levelled.get(app.name) ?? 0) < everyMs || !filedRecord(app.repo).tickets.some((one) => one.merged)) return;
+  levelled.set(app.name, Date.now());
+  await levelFiled(project);
+}
+
+export function watchFiled(config, everyMs = ASK_EVERY_MS) {
+  const busy = new Set();
+  const levelled = new Map();
+  const look = () => {
+    for (const app of listApps(config.home).filter((one) => !busy.has(one.name))) {
+      busy.add(app.name);
+      lookForFiled(config, app, everyMs, levelled)
+        .catch((error) => console.error(`mission control: ${app.name}: ${error.message}`))
+        .finally(() => busy.delete(app.name));
+    }
+  };
+  look();
+  const timer = setInterval(look, Math.min(1000, everyMs));
+  return () => clearInterval(timer);
 }
 
 export function createMissionControl(config) {
@@ -287,8 +319,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     buildFile: env.ACHENTIC_MC_BUILD_FILE || undefined,
     minFreeGb: minFreeGb(),
     viewOnly: env.ACHENTIC_MC_VIEW_ONLY === "1",
+    ghBin: env.ACHENTIC_GH_BIN ?? "gh",
   };
   const host = env.ACHENTIC_MC_HOST ?? "127.0.0.1";
   const port = Number(env.ACHENTIC_MC_PORT ?? 4400);
-  await listenGuarded(createMissionControl(config), host, port, () => console.log(`mission control on http://${host}:${port}  (projects from ${config.home})`));
+  await listenGuarded(createMissionControl(config), host, port, () => {
+    watchFiled(config);
+    console.log(`mission control on http://${host}:${port}  (projects from ${config.home})`);
+  });
 }

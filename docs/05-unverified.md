@@ -1392,3 +1392,13 @@ After merging the board change (ACH-62): `sh scripts/gates.sh` ok, 780 tests; `d
 
 After a non-author FAIL: a run waiting for the check took no new work. Two tests in `waits.test.mjs` failed, then passed;
 `sh scripts/gates.sh` ok, 782 tests. Not proved: the wait with the real one-minute interval and a real agent.
+
+## Tickets filed by pull request show at once (ACH-66), 2026-12-31
+
+`sh scripts/gates.sh` ok, 794 tests, 12 of them in `filed.test.mjs` against the stand-in for GitHub. `drive.mjs all` passed
+65 of 65, with the new `filed` flow at phone and computer widths. A second agent read the change and found levelling starved
+by a view-only copy, a failed levelling that said nothing, hidden number collisions, forks filing tickets and levelling over
+an unrecovered merge; each was fixed. Not proved: nothing was asked of the real GitHub, so the fields `gh pr list` returns
+(`files`, `isCrossRepository`, `mergeCommit`) are as the stand-in has them. A pull request opened less than a minute before
+the inbox is drained can still get the same number; the board then says so. Check after the release by opening a pull request
+that adds a ticket and watching the board for a minute.

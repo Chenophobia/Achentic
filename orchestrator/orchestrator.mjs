@@ -19,7 +19,8 @@ import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
 import { askLive, listed, releaseStatus } from "./lib/versions.mjs";
 import { reportWaits, waitLines, waitsOf } from "./lib/waits.mjs";
-import { isJudged } from "../sensors/lib/tickets.mjs";
+import { filedRecord, isJudged } from "../sensors/lib/tickets.mjs";
+import { levelFiled } from "./lib/filed.mjs";
 
 const MINUTE = 60_000;
 const STOP_LIMIT_MS = 8_000;
@@ -275,6 +276,7 @@ async function main() {
   if (action === "run") {
     writeFileSync(join(config.home, "orchestrator.json"), `${JSON.stringify({ base: config.base, gates: config.gates, publish: config.publishRaw, merge: config.merge, check: config.checkRaw }, null, 2)}\n`);
     await syncBase(config, state);
+    if (filedRecord(config.repo).tickets.length > 0) await levelFiled(config);
     const result = rest.includes("--all") ? (await runAll(config, state)).join("; ") : await runOnce(config, state);
     state.log(`run: ${result}`);
     if (config.prReview) await review(config, state);

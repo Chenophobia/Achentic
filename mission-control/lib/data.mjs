@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { addTo, changeOf, forecastIds, isJudged, joinReason, notWaitingFor, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
+import { addTo, changeOf, filedRecord, forecastIds, inboxEntries, isJudged, joinReason, notWaitingFor, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { LOG, judgedRef, logAt, readLog, show, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { askLive, releaseStatus, repoWebUrl, ticketsBetween } from "../../orchestrator/lib/versions.mjs";
 import { developmentStatus } from "../../orchestrator/lib/development.mjs";
@@ -83,12 +83,6 @@ export function ticketFiles(repo) {
   return found;
 }
 
-function inboxEntries(app) {
-  const folder = join(app.dir, "inbox");
-  if (!existsSync(folder)) return [];
-  return readdirSync(folder).filter((name) => name.endsWith(".md")).sort().map((name) => ({ name, text: read(join(folder, name)) }));
-}
-
 function classified(app, ticketsState, entry) {
   const target = addTo(entry.text);
   if (target === undefined) return { ...entry, kind: "idea" };
@@ -100,7 +94,7 @@ function waitFields({ waits, neverStarts } = { waits: [] }) {
 }
 
 function inboxAndWaits(app, ticketsState) {
-  const ideas = inboxEntries(app).map((entry) => classified(app, ticketsState, entry)).filter((entry) => entry.kind === "idea");
+  const ideas = inboxEntries(app.dir).map((entry) => classified(app, ticketsState, entry)).filter((entry) => entry.kind === "idea");
   const forecasts = forecastIds(app.repo, ideas.length);
   const views = waitsOf(app.repo, { home: app.dir, states: ticketsState, ideas: ideas.map(({ text }, index) => ({ id: forecasts[index], text })) });
   const inbox = ideas.map((entry, index) => {
@@ -124,7 +118,7 @@ function inboxAndWaits(app, ticketsState) {
 
 function additionsByTarget(app, ticketsState) {
   const additions = {};
-  for (const entry of inboxEntries(app).map((entry) => classified(app, ticketsState, entry))) {
+  for (const entry of inboxEntries(app.dir).map((entry) => classified(app, ticketsState, entry))) {
     if (entry.kind !== "addition") continue;
     (additions[entry.target] ??= []).push(titleOf(entry.text, entry.name));
   }
@@ -279,6 +273,29 @@ function crewFor(app, claudeHome, id, runs, said, running) {
   return crewOf({ runs, said, running, live: running ? liveSession(claudeHome, existsSync(tree) ? tree : app.repo) : undefined });
 }
 
+function filedTickets(app, list) {
+  const titles = new Map(list.map((one) => [one.id, one.title]));
+  const taken = (one) => !one.merged && titles.has(one.id) && titles.get(one.id) !== titleOf(one.text, one.id);
+  const found = filedRecord(app.repo).tickets.filter((one) => !titles.has(one.id) || taken(one));
+  return found.map((one) => {
+    const same = found.filter((other) => other.number === one.number);
+    return {
+      id: same[0] === one && !taken(one) ? one.id : `${one.id}.pr${one.pr}`,
+      forecastId: one.id,
+      number: one.number,
+      title: titleOf(one.text, one.id),
+      status: one.merged ? "queued" : "proposed",
+      phase: 0,
+      text: one.text,
+      pr: { number: one.pr, url: one.url },
+      twice: !one.merged && (same.length > 1 || taken(one)) ? same.filter((other) => other !== one).map((other) => other.pr) : undefined,
+      cost: 0,
+      attempts: 0,
+      ...waitFields(),
+    };
+  });
+}
+
 export function tickets(app, claudeHome, nowMs = Date.now()) {
   const state = json(join(app.dir, "state.json"), { tickets: {}, days: {} });
   const runs = jsonLines(join(app.dir, "runs.jsonl"));
@@ -320,7 +337,7 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
       ...(status === "merged" && logged.has(id) ? mergedFacts(app, entry, logged.get(id), mine) : {}),
     };
   });
-  return [...inbox, ...list];
+  return [...inbox, ...list, ...filedTickets(app, list)];
 }
 
 function origin(text) {
@@ -373,6 +390,7 @@ export async function ticket(app, claudeHome, id) {
   if (waiting) return { ...waiting, removed: notWaitingFor(waiting.text), timeline: [], phases: { Plan: { text: waiting.text, origin: "You, in mission control" } }, skills: skillsByPhase([]) };
   const summary = tickets(app).find((item) => item.id === id);
   if (summary === undefined) return undefined;
+  if (summary.text !== undefined) return { ...summary, removed: notWaitingFor(summary.text), timeline: [], phases: { Plan: { text: summary.text, origin: `Pull request #${summary.pr.number}` } }, skills: skillsByPhase([]) };
   const lines = logLines(app.dir);
   const file = ticketFiles(app.repo)[id]?.file;
   const text = file ? read(file) : saved(app, id, "1-plan/ticket.md") || (ticketTextAt(app.repo, "HEAD", id) ?? "");

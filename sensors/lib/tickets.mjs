@@ -37,9 +37,29 @@ function projectKey(repo) {
   return letters.toUpperCase().replace(/^[^A-Z]+/, "") || "T";
 }
 
+export const filedFile = (repo) => join(repo, ".git", "achentic-filed.json");
+
+export function filedRecord(repo) {
+  try {
+    return { tickets: [], ...JSON.parse(readFileSync(filedFile(repo), "utf8")) };
+  } catch {
+    return { tickets: [] };
+  }
+}
+
+export function inboxEntries(dir) {
+  const folder = join(dir, "inbox");
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder)
+    .filter((name) => name.endsWith(".md"))
+    .sort()
+    .map((name) => ({ name, text: readFileSync(join(folder, name), "utf8") }));
+}
+
 export function forecastIds(repo, count) {
   const logged = readLog(repo).map((entry) => ticketNumber(entry.id) ?? 0);
-  const start = Math.max(0, ...ticketNumbers(join(repo, "tickets")), ...logged) + 1;
+  const filed = filedRecord(repo).tickets.map((one) => one.number);
+  const start = Math.max(0, ...ticketNumbers(join(repo, "tickets")), ...logged, ...filed) + 1;
   const key = projectKey(repo);
   return Array.from({ length: count }, (_, index) => `${key}-${start + index}`);
 }
