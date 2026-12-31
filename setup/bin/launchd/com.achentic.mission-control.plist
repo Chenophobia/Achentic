@@ -27,7 +27,7 @@
   <key>RunAtLoad</key>
   <true/>
   <key>ProcessType</key>
-  <string>Background</string>
+  <string>Interactive</string>
 
   <key>StandardOutPath</key>
   <string>HOME_DIR/Library/Logs/achentic-mission-control.log</string>

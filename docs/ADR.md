@@ -2,6 +2,26 @@
 
 What each merged ticket did, newest first.
 
+## ACH-70: Closing a ticket takes you back to where you opened it
+
+Merged: 2026-12-31 · Short name: Ticket closes back to its list · Change: fixed · Pull request: #103
+
+A ticket you opened from All tickets or from the Overview closes back to that list, at the place you were, instead of jumping to the board.
+
+- Closing a ticket takes you back to the list you opened it from, at the same place, and no longer always to the board.
+- The list stays visible but dimmed behind an open ticket, which is how your place in it is kept.
+- The logo always leads to the board, and a ticket opened from a saved link still closes to the board.
+
+## ACH-71: Mission control stays quick while every builder is working
+
+Merged: 2026-12-31 · Short name: Quick page under load · Change: fixed · Pull request: #102
+
+The board answers in about a second also while all builders are working, instead of taking ten seconds and more.
+
+- The mission control page now runs in the class for programs a person is waiting on, so the computer no longer holds it back while builders work.
+- The status command shows which class the installed page service asks for, and prints the commands to change it when it is the slow one.
+- Installed service files are never rewritten automatically, because some on the owner's machine were made by hand.
+
 ## ACH-69: A finished ticket no longer waits while another one is worked on again
 
 Merged: 2026-12-31 · Short name: No waiting behind a clash · Change: improved · Pull request: #101

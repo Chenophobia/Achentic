@@ -14,6 +14,7 @@
 - The test that hid it now checks session, finding and the builder's call for both states. It and a new merge-failure test failed before the fix; 877 tests, gates ok, `drive.mjs all` 73 of 73 after.
 - The merge-conflict message now says Start over, and the README's pop-up row names both choices.
 - A ticket that passed before this change has no stored verdict or session.
+- Merged `master` (ACH-70, ACH-71); kept both sides. Then gates ok (890 tests) and `drive.mjs all` 73 of 73.
 
 ## Removed or simplified
 - CLI `--keep` and the page share one write (`carryOn`).

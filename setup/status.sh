@@ -22,6 +22,16 @@ for plist in "$HOME"/Library/LaunchAgents/com.achentic.*.plist /Library/LaunchDa
   else
     echo "  NOT LOADED  $label   ($plist)"
   fi
+  if [ "$label" = com.achentic.mission-control ]; then
+    class=$(tr -d '\n' < "$plist" | sed -n 's|.*<key>ProcessType</key>[[:space:]]*<string>\([^<]*\)</string>.*|\1|p')
+    echo "              ProcessType: ${class:-none}"
+    if [ "$class" = Background ]; then
+      echo "              The page will be slow while builders work. To change it (--replace rewrites every service file that differs and keeps a dated copy):"
+      echo "                sh setup/bin/install-services.sh --replace"
+      echo "                launchctl bootout $domain/$label"
+      echo "                launchctl bootstrap $domain $plist"
+    fi
+  fi
 done
 if [ "$found" -eq 0 ]; then echo "  none installed"; fi
 

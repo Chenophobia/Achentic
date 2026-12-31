@@ -10,18 +10,26 @@ function open(address) {
   page.S.loaded = true;
   page.S.apps = [{ name: "learn-japanese", now: [], total: { usd: 0 }, today: { usd: 0, runs: 0 }, week: { usd: 0, runs: 0 }, days: [], release: { waiting: [] } }];
   page.S.tickets = [{ app: "learn-japanese", id: "LJA-2", number: 2, phase: 2 }];
+  const behind = () => ["overview", "books"].find((name) => page.sandbox.document.body.classList.contains(name)) ?? "board";
   return {
+    behind,
+    holdRequests: () => { page.sandbox.fetch = () => new Promise(() => {}); },
+    number: async (id) => {
+      await new Promise(setImmediate);
+      const answers = { "/api/overview": page.S.apps, "/api/workforce": { roles: [] },"/api/machines": [], "/api/apps/learn-japanese/tickets": [{ id, number: 2, phase: 2 }] };
+      page.sandbox.fetch = (path) => (path in answers ? Promise.resolve({ ok: true, json: async () => answers[path] }) : new Promise(() => {}));
+      await page.sandbox.refresh();
+      assert.equal(page.S.sel, `learn-japanese/${id}`);
+    },
     addresses: () => page.history.entries.map((entry) => entry.hash),
     openTicket: () => page.sandbox.openDetail(TICKET),
     press: (selector) => {
       if (selector === "#dx") $("#detail").dispatch("click", { target: { id: "dx" } });
+      else if (selector === "cancel") $("#detail").dispatch("cancel");
+      else if (selector === "beside") $("#detail").dispatch("click");
       else $(selector).dispatch("click");
     },
-    showing: () => {
-      if ($("#detail").open) return "ticket";
-      const { classList } = page.sandbox.document.body;
-      return ["overview", "books"].find((name) => classList.contains(name)) ?? "board";
-    },
+    showing: () => ($("#detail").open ? "ticket" : behind()),
   };
 }
 
@@ -56,6 +64,44 @@ for (const [address, view, closers] of [
       assert.deepEqual(page.addresses(), ["learn-japanese"]);
     });
   }
+}
+
+for (const [name, button] of [["books", "#bbooks"], ["overview", "#bover"]]) {
+  for (const closer of ["#dx", "cancel", "beside"]) {
+    test(`a ticket opened from ${name} and closed with ${closer} shows ${name} again`, () => {
+      const page = open("learn-japanese");
+      page.press(button);
+      const list = page.addresses();
+      for (let turn = 0; turn < 2; turn++) {
+        page.openTicket();
+        assert.equal(page.behind(), name);
+        page.press(closer);
+        assert.equal(page.showing(), name);
+        assert.deepEqual(page.addresses(), list);
+      }
+    });
+  }
+
+  test(`a ticket opened from ${name} that gets its number while open still closes to ${name}`, async () => {
+    const page = open("learn-japanese");
+    page.press(button);
+    const list = page.addresses();
+    page.holdRequests();
+    page.openTicket();
+    await page.number("LJA-9");
+    page.press("#dx");
+    assert.equal(page.showing(), name);
+    assert.deepEqual(page.addresses(), list);
+  });
+
+  test(`the logo shows the board from a ticket opened from ${name}`, () => {
+    const page = open("learn-japanese");
+    page.press(button);
+    page.openTicket();
+    page.press("#brand");
+    assert.equal(page.showing(), "board");
+    assert.equal(page.addresses().at(-1), "learn-japanese");
+  });
 }
 
 test("closing All tickets shows the board, not the ticket that was open before it", () => {

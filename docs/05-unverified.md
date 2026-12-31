@@ -1432,6 +1432,15 @@ installed Claude Code (2.1.212) runs the plugin's hooks for a real helper, refus
 background helper (`claude plugin validate` accepts the plugin, no real agent was run); a restart of the machine; touch on
 a real device.
 
+## A ticket closes back to its list (ACH-70), 2026-12-31
+
+Ran the tests, the gates and all 68 flows of drive.mjs. The six new page tests and the new return-to-list cases of the board
+flow failed on the old page and pass now, at 1280, 820 and 390. Not proved: touch or the Back gesture on a real device,
+Safari or Firefox, and a list whose rows are reordered by a refresh while a ticket is open.
+A rejected run of this branch had the same `workers` 400 that ACH-69 describes below, and ACH-69's fix is the one kept.
+A verifier then found that a ticket numbered while open closed to the board. Two page tests and the `idea` flow failed
+before the one-line fix; after it `sh scripts/gates.sh` had 880 tests, 0 failed, and `drive.mjs all` 70 of 70.
+
 ## No waiting behind a clash (ACH-69), 2026-12-31
 
 Ran `sh scripts/gates.sh` (846 tests, 0 failed) and the `ticket step` tests with the stand-in agent and stand-in
@@ -1467,3 +1476,11 @@ Ran: all test folders (810 pass), `sh scripts/gates.sh` (ok), the `ticket` and `
 Ran: all test folders (876 pass), `drive.mjs all` (73 of 73, with the new `try-again` flow at 1440, 1100 and 390), `sh scripts/gates.sh`.
 Six new tests fail on the code before the change. Not proved: the words for a real phone or tablet over the private network
 (only made-up name lines were read), and a real builder continuing after a press.
+
+## The page's service is no longer a background job (ACH-71), 2026-12-31
+
+Ran: the three new tests in `install-services.test.mjs` before the change (3 fail) and after (7 of 7 in the file pass), and
+`sh scripts/gates.sh` (ok, 859 tests). Not proved: that the page answers in about a second under load. No real service was
+loaded or measured. `setup/status.sh` reads what the installed file asks for, not the class the loaded service has. The
+installed file on the owner's machine still has to be changed by hand and loaded again. The separate-user daemon written
+by `setup/agent-user/install-daemon.sh` still asks for `Background`, also for mission control.
