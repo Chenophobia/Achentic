@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-73: The number of workers at work is right everywhere
 
-Merged: 2026-12-31 · Short name: The right number of workers · Change: fixed
+Merged: 2026-12-31 · Short name: The right number of workers · Change: fixed · Pull request: #106
 
 Mission control counts only workers that are really at work, and the total holds for every kind of helper.
 
