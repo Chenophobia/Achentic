@@ -3,31 +3,29 @@
 - Mission control reads the memory of its own machine every 8 s and shows fine, tight or critical in the top strip.
   A press opens the figures, what uses the memory and the last 24 hours. No alert, no build held back.
 - `lib/memory.mjs` (new), `/api/memory`, the chip and dialog, a README section, `memory` and `memory-real` flows.
-- Below 360 px the strip now hides the "tickets running" line to make room for the chip.
+- Layout: up to 1400 px the roles have their own row; up to 1600 px the chip is dot and word only; below 360 px the
+  "tickets running" line is hidden.
 - Removed or simplified: the two `sysctl` calls per reading became one.
 
 ## Proof
-- `sh scripts/gates.sh`: ok, 795 tests, 0 failed. `drive.mjs all`: 64 runs passed.
-- `memory.test.mjs`, 13 passed: the OS's judgement; figures from the tools; no judgement and a failing `ps`;
-  parts add up; a build and its tickets; history survives a restart; view-only; one sampler; a reading holds nothing
-  up; repeat and stop; 8 s + 5 s under 15 s; old reading loses its colour; no judgement and no reading on the page.
-- Steps 5 and 6 switched off in turn (stale limit removed; a reading per request; no pause): each time its test failed.
-- `memory` flow: fine, tight, critical, no judgement, no reading at 1440, 1100, 820 and 390, board and Overview.
-  Step 2 and the agent count of step 3 are proved here, not in a unit test.
-- Real machine (`memory-real`): page "fine", `sysctl` 1. In use 12.87 GiB, `vm_stat` 12.84 GiB (within 0.3% in two
-  readings, 2% apart in a third). Moved to disk matches `vm.swapusage` (7844.81M). Sampler 0.45% and 0.66% of one core.
+- After merging `master`: `sh scripts/gates.sh` ok; `drive.mjs all`, 70 runs passed.
+- `memory.test.mjs`, 14 passed. With the stale limit removed, a reading per request, no pause between readings, or
+  titles looked up while reading, the matching test fails.
+- `memory` flow: fine, tight, critical, no judgement, no reading at 1440, 1100, 820 and 390, board and Overview, and the
+  details. No assertion checks the agent count in the details.
+- Real machine (`memory-real`): page "fine", `sysctl` 1. Memory in use was 0.3% to 3% off `vm_stat` read just after.
+  The sampler took under 0.7% of one core in each run.
+- Looked at: the chip beside the Workers page at 390 and 1440 (`workers-{390,1440}-numbers.png`).
 - Pictures: `.verify-evidence/memory-{fine,critical}-*-{board,details}.png`. "Before" is the strip without the chip.
 
 ## Gate and check failures
-1. `memory` at 1100: the chip's second line was cut. `#acts .btn` overrode its padding and line height was tight.
-2. `memory` at 390: details 110 px too wide, from the page-wide `td{white-space:nowrap}`. Dialog cells now wrap.
-3. Sent back: a made-up home folder in `memory.test.mjs` failed `private-names.test.mjs`, which reads only tracked
-   files; my gate runs came before the file was tracked.
-4. Sent back, done-check 6: each reading ran a blocking `git config` per project for its title, and my test had no
-   projects. The sampler now reads only the folders (`appFolders`) and the page names builds from its own titles.
-   With a 1 s `git` the new test measured 3272 ms held, then passed. Over HTTP, six projects, slowest five:
-   48 46 46 44 42 ms before, 20 4 3 3 3 ms after (readings off: 21 3 3 2 2). Sampler now 0.31% of one core.
-5. A first sampler figure of 0.91% included starting Node; the flow now subtracts a zero-reading baseline.
+1. `memory` at 1100: the chip's second line was cut by `#acts .btn` styles. `memory` at 390: the details were too
+   wide from `td{white-space:nowrap}`. Both fixed.
+2. A made-up home folder in the test failed `private-names.test.mjs`, which reads only tracked files.
+3. Done-check 6: each reading ran `git config` per project. It reads folders only now; the page names the builds.
+4. Review: new comment lines in `flows.mjs` removed; the design note's claim about the agent count corrected.
+5. Merge: `probe` could not be sent to `master`'s threads (now left out, with a test). `tablet` failed at 1180, 1366
+   and 1440 with the Workers button beside the chip; fixed by the layout change above.
 
 ## Not verified
 - CPU is projected from 30 back-to-back readings, not watched for ten minutes, and leaves out serving requests.
