@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-71: Mission control stays quick while every builder is working
 
-Merged: 2026-12-31 · Short name: Quick page under load · Change: fixed
+Merged: 2026-12-31 · Short name: Quick page under load · Change: fixed · Pull request: #102
 
 The board answers in about a second also while all builders are working, instead of taking ten seconds and more.
 
