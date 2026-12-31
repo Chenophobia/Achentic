@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-64: Set in mission control how much is worked on at once: one total for all workers, and a cap per project
+
+Merged: 2026-12-31 · Short name: Worker limits · Change: new
+
+You set in mission control how many workers may run in total and how many tickets each project may work on at once, and a change counts right away.
+
+- You set one total of workers for the whole machine and a cap of tickets per project in mission control, and a change counts within seconds without a restart.
+- Lowering a number never stops work under way, and zero pauses everything it covers until you raise it again.
+- When the total is used up, an agent that wants a helper is told so at once and does the work itself.
+
 ## ACH-66: A new ticket is on the board the moment it is filed
 
 Merged: 2026-12-31 · Short name: Tickets show at once · Change: improved · Pull request: #95
