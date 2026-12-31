@@ -1469,3 +1469,11 @@ Ran: the three new tests in `install-services.test.mjs` before the change (3 fai
 loaded or measured. `setup/status.sh` reads what the installed file asks for, not the class the loaded service has. The
 installed file on the owner's machine still has to be changed by hand and loaded again. The separate-user daemon written
 by `setup/agent-user/install-daemon.sh` still asks for `Background`, also for mission control.
+
+## Only workers at work are counted (ACH-73), 2026-12-31
+
+Ran: all test folders through `sh scripts/gates.sh`, `drive.mjs all`, and Claude Code 2.1.212 with Achentic's plugin
+against a local stand-in for the service: a forked project skill at a full total was refused at the project root, after
+`cd` into a subfolder, and from a scratch folder with the repository added. Not proved: anything against the real service;
+a forked skill built into Claude Code, which has no file and is not counted; whether one started by a helper shows in the
+header.

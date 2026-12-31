@@ -2,14 +2,14 @@ import { readFileSync } from "node:fs";
 import { forks } from "./skills.mjs";
 import { freeHelper, helperLaunched, takeHelper } from "./workers.mjs";
 
-const { ACHENTIC_SEAT: seat, ACHENTIC_SEAT_ROOT: root } = process.env;
+const { ACHENTIC_SEAT: seat, ACHENTIC_SEAT_ROOT: root, ACHENTIC_ADDED_DIR: added, CLAUDE_PROJECT_DIR: project } = process.env;
 
 function deny(reason) {
   console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }));
 }
 
 function asked(input) {
-  if (input.tool_name === "Skill" && !forks(String(input.tool_input?.skill ?? ""), input.cwd)) return;
+  if (input.tool_name === "Skill" && !forks(String(input.tool_input?.skill ?? ""), [input.cwd, project, added])) return;
   const { granted, total, paused } = takeHelper(root, seat, input.tool_use_id);
   if (granted) return;
   const why = paused ? "the owner paused this project (its cap is 0)" : `the owner's total of ${total} is used up`;

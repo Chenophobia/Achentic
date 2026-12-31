@@ -127,6 +127,14 @@ test("every open wait of a project goes into one question to an agent that did n
   assert.ok(existsSync(join(home, "logs", run.log)));
 });
 
+test("the agent that checks the waits runs elsewhere, and its hooks are told where the project's skills are", async () => {
+  const box = setup({}, { "T-1": "# One\n", "T-2": "# Two\n\nDepends on: T-1\n" }, []);
+  box.cli("run");
+  const [first] = readFileSync(join(box.repo, "../plan.json.waits"), "utf8").split("\n");
+  const { args } = JSON.parse(first);
+  assert.equal(JSON.parse(args[args.indexOf("--settings") + 1]).env.ACHENTIC_ADDED_DIR, box.repo);
+});
+
 test("a wait that is not needed is taken out in one commit that keeps the reason, and the ticket starts beside the other one in the same run", async () => {
   const { repo, config, state, questions, text, subjects, log } = setup(
     {

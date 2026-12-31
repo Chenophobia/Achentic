@@ -149,8 +149,8 @@ test("two tickets never get the same ports, in any project, nor the port set asi
   assert.equal(reservePort(home, { app: "y", pid: process.ppid, wanted: 7139 }), 7140);
 });
 
-const callHook = (seat, home, input) =>
-  execFileSync(process.execPath, [hook], { input: JSON.stringify(input), encoding: "utf8", env: { ...process.env, ACHENTIC_SEAT: seat, ACHENTIC_SEAT_ROOT: home } });
+const callHook = (seat, home, input, env = {}) =>
+  execFileSync(process.execPath, [hook], { input: JSON.stringify(input), encoding: "utf8", env: { ...process.env, ...env, ACHENTIC_SEAT: seat, ACHENTIC_SEAT_ROOT: home } });
 
 test("a helper is counted, refused at once when the total is used up, and freed however it ends", () => {
   const home = root();
@@ -181,13 +181,13 @@ test("a helper is counted, refused at once when the total is used up, and freed 
 test("a skill that runs as an agent of its own is a helper, and any other skill is not", () => {
   const home = root();
   const project = tempDir("skills-");
-  for (const [name, head] of [["forked", "context: fork"], ["plain", "description: x"]]) {
+  for (const [name, head] of [["forked", "context: fork"], ["noted", "context: fork # an agent of its own"], ["plain", "description: x"]]) {
     mkdirSync(join(project, ".claude/skills", name), { recursive: true });
     writeFileSync(join(project, ".claude/skills", name, "SKILL.md"), `---\nname: ${name}\n${head}\n---\nbody\n`);
   }
   setLimit(home, "total", 2);
   takeWorker(home, "seat", who("a"));
-  const skill = (event, id, name, tool_response) => callHook("seat", home, { hook_event_name: event, tool_name: "Skill", tool_input: { skill: name }, cwd: project, tool_use_id: id, tool_response });
+  const skill = (event, id, name, tool_response) => callHook("seat", home, { hook_event_name: event, tool_name: "Skill", tool_input: { skill: name }, cwd: join(project, "moved/deeper"), tool_use_id: id, tool_response }, { CLAUDE_PROJECT_DIR: project });
   assert.equal(skill("PreToolUse", "p", "plain"), "");
   assert.equal(busyWorkers(home), 1);
   assert.equal(skill("PreToolUse", "one", "forked"), "");
@@ -197,6 +197,10 @@ test("a skill that runs as an agent of its own is a helper, and any other skill 
   assert.equal(skill("PreToolUse", "three", "plain"), "");
   skill("PostToolUse", "one", "forked", { status: "forked", agentId: "x" });
   assert.equal(busyWorkers(home), 1);
+  assert.equal(skill("PreToolUse", "four", "noted"), "");
+  assert.equal(busyWorkers(home), 2);
+  const apart = { hook_event_name: "PreToolUse", tool_name: "Skill", tool_input: { skill: "forked" }, cwd: tempDir("scratch-"), tool_use_id: "five" };
+  assert.match(callHook("seat", home, apart, { CLAUDE_PROJECT_DIR: apart.cwd, ACHENTIC_ADDED_DIR: project }), /"deny"/);
 });
 
 test("the plugin handed to every agent runs that hook when a helper starts and ends", () => {

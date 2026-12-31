@@ -289,6 +289,7 @@ async function claude(config, { prompt, model, effort, mode, tools, resume, time
   args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), "--output-format", "json");
   const env = portEnv(config);
   const level = { CLAUDE_CODE_EFFORT_LEVEL: effort };
+  const settingsEnv = apart ? { ...level, ACHENTIC_ADDED_DIR: config.repo } : level;
   return seated(config, signal, lens, async (seat, taken) => {
     const started = Date.now();
     const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
@@ -296,7 +297,7 @@ async function claude(config, { prompt, model, effort, mode, tools, resume, time
         onSpawn(pid);
         taken(pid);
       };
-      const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir, level)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir, settingsEnv)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
       await endLeft();
       return ran;
     });

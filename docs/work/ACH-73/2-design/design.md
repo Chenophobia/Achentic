@@ -17,7 +17,7 @@ For skills: count at `SubagentStart` (cannot refuse) against reading the frontma
 - `ticketSeats` replaces `waitingSteps`. A lead with no agent seat is `next` (seat waiting) or `left`.
   A seat held while the log says gates or check means the checks are over: the reviewer's turn.
 - Logistics is not counted for a run whose open tickets all wait ("nobody works").
-- `orchestrator/lib/skills.mjs` finds the skill file (personal, project, installed plugin); hook matcher adds `Skill`.
+- `orchestrator/lib/skills.mjs` finds the skill file (personal, project root and current folder, added repo, plugin); hook matcher adds `Skill`.
 - The transcript reader shows a running forked skill as a helper (unanswered `Skill` call plus its own agent file).
 - Screen: a waiting card shows the next role dimmed with the word "next"; the ticket screen lists it under "Next".
 
