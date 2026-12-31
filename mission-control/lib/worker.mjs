@@ -74,6 +74,7 @@ function board(config) {
 
 function limits(config, method, input) {
   if (method === "GET") return reply(200, board(config));
+  if (typeof input?.name !== "string") return reply(400, { error: "Say which number to set: the total, or a project's cap." });
   const { name, value } = input;
   if (name !== "total" && !listApps(config.home).some((app) => app.name === name)) return reply(404, { error: "No such project." });
   setLimit(config.home, name, value);

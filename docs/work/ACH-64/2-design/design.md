@@ -17,7 +17,8 @@
 - Only the run waits, never an agent. Waiting steps come before new tickets; projects take turns by who was served longest ago.
 - Helpers: hooks on the Agent tool claim or deny, and release on end; they die with their agent's claim. Workflow tool disallowed.
 - `run --all`, or any run once a number is set, gives each ticket its own checkout, so a cap moving between 1 and more mixes nothing.
-- Port blocks are handed out machine-wide in the same ledger; all projects share one base.
+- Each project keeps its own port base. The ledger hands out blocks from that base and skips any block that another ticket or a run's own port holds.
+- What holds waiting tickets is read live; only the account's usage limit is written by the run, to `waiting.json`, when the pause happens.
 - One `holding()` function words why a ticket waits, for page and command.
 
 ## Removed or simplified
@@ -27,8 +28,8 @@
 
 ## Files
 - new `orchestrator/lib/workers.mjs`, `orchestrator/lib/helper-hook.mjs`
-- `agents.mjs`, `pipeline.mjs`, `orchestrator.mjs`, `state.mjs` (lock reused), `setup/bin/run-tickets.sh`
-- `mission-control/server.mjs`, `lib/data.mjs`, `public/index.html`, `tools/verify/flows.mjs`
+- `agents.mjs`, `check.mjs`, `pipeline.mjs`, `orchestrator.mjs`, `state.mjs` (lock reused)
+- `mission-control/lib/worker.mjs`, `lib/data.mjs`, `public/index.html`, `tools/verify/flows.mjs`
 - three READMEs, `docs/05-unverified.md`, tests
 
 ## Risks

@@ -10,25 +10,23 @@
 - `nextSlotIndex` and slot passing (the ledger picks port blocks); the ledger reuses the `state.mjs` lock; one `setPlace` in the page replaces separate view toggles.
 
 ## Proof
-- `sh scripts/gates.sh`: 770 of 770, `gates: ok`. Browser check `all`: 63 flows passed.
-- `orchestrator/test/workers.test.mjs` (steps 2-12) and `mission-control/test/limits.test.mjs` (5, 9, 11-13).
+- `sh scripts/gates.sh`: 818 of 818, `gates: ok`. Browser check `all`: 65 flows passed.
+- `orchestrator/test/workers.test.mjs`, `parallel.test.mjs` and `mission-control/test/limits.test.mjs` cover steps 2-13.
 - Switched off in turn, tests failed for: 2 (run ignores numbers), 4 (steps ignore total), 6 (helpers ignore total), 8 (dead claims kept).
 - Two stand-in projects, 5 tickets each (at work, of the total):
   `4/4 started · 5/7 raised, after 0.6-7.8 s · 6-7/1 just lowered · 1/1 · 0/0 paused, both runs alive · 2/4 continued · b killed, a merged 5 · 0 claims left`
 - Pictures in `.verify-evidence/`: `workers-1440-numbers{,-390x844,-834x1194}.png`, `workers-390-waiting-paused.png`, `workers-1440-waiting-{cap,834x1194}.png`.
 
-## Gate failures and how resolved
-- A probe forcing all runs into worktrees failed 19 tests, so a plain unset `run` stays in the checkout. `config.home` is unset in tests (pipeline, `runLine`): use `state.dir`, guard. One shared port base broke `run-tickets.sh` tests: reverted. The `#workers` CSS selector broke two page tests: reordered. My own fixtures were wrong twice: fixed.
-- `idea-390` failed once. `renumberIdea` in `drive.mjs` removes the inbox file before writing the ticket (the orchestrator writes first), so a refresh in between sees neither. Widening that gap broke the flow at all widths (404). Older than this ticket; left unedited. Rerun: 63 passed.
-
-## Fixes after the verifier's FAILs
-- Step 12: the run's `ACHENTIC_MC_PORT` is claimed in the ledger; a ticket claim lives while its agent, gates or check live.
-- Step 5: a cap of 0 now holds the next step and refuses helpers of a ticket under way, and its waiting step holds no other project back. A cap of 1 or more is as before.
-- Both had failing tests committed first.
+## Last round (master merged: ACH-62, 63, 65)
+- Merge: routes moved to `lib/worker.mjs`; Workers is a third place under `showBoard`/`toggle`; the wait checker takes a worker and gives up its wait when stopped; a card shows its hold and its waits.
+- Step 9: the run writes the usage limit when the pause happens and removes it when the round ends; the ticket adds the time it continues. A disk shortage no longer sticks for the round. The daily limit was already read live.
+- `null` to `/api/limits` gets a plain sentence. Design note corrected on ports.
+- Tests for step 9, the disk and `null` failed first.
+- Gate failures: ledger reads bypassed ACH-65's cache (now `kept`); rechecking the disk repeated its alert (now quiet while still short). Browser: the Workers button moved the Needs you panel over a Preview link at 1024 wide; it hangs from the right edge again.
+- Earlier: `idea-390` failed once from a race in `drive.mjs`'s `renumberIdea`, older than this ticket, left unedited.
 
 ## Not verified
-- No real Claude agent ran: that 2.1.212 runs the plugin hooks, honours `deny` and reports a background helper's end is assumed. `claude plugin validate` passes.
-- Restart of the machine, real touch devices, a server error shown on the page, two live runs taking turns (the verifier tried this).
+- No real Claude agent ran: that 2.1.212 runs the plugin hooks, honours `deny` and reports a background helper's end is assumed.
+- Restart of the machine, real touch devices, the usage-limit sentence in a browser (tested through the data only).
 - A server that leaves its agent's process group and outlives a killed run has its ports counted as free.
-- Left as noted: reused process numbers, the short unclear reason, `null` posted to the API, conflicts with `master`.
 - A plain `run` with nothing set keeps its one place. Cap up to 20, total up to 100. `Workflow` is off for agents.

@@ -466,6 +466,11 @@ async function taken(config, state, job) {
   return true;
 }
 
+function resumeTime(config, state, message) {
+  const nowMs = state.now().getTime();
+  return new Date(nextLimitReset(message, nowMs) ?? nowMs + (config.pauseMs ?? 0)).toISOString();
+}
+
 async function settle(config, state, job, result) {
   if (result.kind === "pass") {
     close(config, state, job, result);
@@ -476,8 +481,7 @@ async function settle(config, state, job, result) {
   }
   const kept = result.others ? undefined : keepWork(config, state, job);
   if (result.kind === "pause") {
-    const nowMs = state.now().getTime();
-    const notBefore = new Date(nextLimitReset(result.message, nowMs) ?? nowMs + (config.pauseMs ?? 0)).toISOString();
+    const notBefore = resumeTime(config, state, result.message);
     state.setTicket(job.id, { status: "resume", branch: job.branch, reason: result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying, kept });
     await notify(config, state, `${job.label}: paused, it continues by itself`, `Continues at ${notBefore}.\n${result.message}`);
     return "paused";
@@ -734,10 +738,11 @@ async function fleetBuild(config, state, checker) {
         await applyDecisions(config, state);
         dropStarts(rootOf(state), appOf(state));
         checker.apply();
-        if (paused || short) return;
+        if (paused) return;
         for (const id of queue(config, state)) {
           if (pool.has(id)) continue;
           if (roomLeft(config, state, pool.size) <= 0) break;
+          if (short && shortage(state.dir, config) !== undefined) return;
           short = lacksRoom(config, state, true);
           if (short) return;
           if (!admit(rootOf(state), { app: appOf(state), ticket: id, pid: process.pid })) break;
@@ -783,7 +788,10 @@ async function fleetBuild(config, state, checker) {
       const { id, result } = built;
       waiting.delete(id);
       const entry = pool.get(id);
-      if (result.kind === "pause") paused = true;
+      if (result.kind === "pause" && !paused) {
+        paused = true;
+        state.writeWaiting({ reason: "account limit", since: state.now().toISOString(), until: resumeTime(config, state, result.message), tickets: queue(config, state) });
+      }
       outcomes.push(await landFromTree(config, state, { job: entry.job, local: entry.local, result }));
       pool.delete(id);
       checker.askAgainLater();
@@ -1011,11 +1019,12 @@ export async function runOnce(config, state, checker = waitChecker(config, state
   } finally {
     await checker.stop();
     await tidyUp(config, state);
+    state.clearWaiting();
     state.unlock();
   }
 }
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const wait =(ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function resuming(state) {
   return Object.entries(state.tickets).filter(([, entry]) => entry.status === "resume");

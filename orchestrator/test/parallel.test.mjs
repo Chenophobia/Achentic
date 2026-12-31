@@ -94,7 +94,7 @@ function heldTicket(repo, config, id) {
 }
 
 test("a ticket held by the account's usage limit says so while another still builds, also with more room", async () => {
-  const { repo, config, state } = setup({ [A]: [LIMIT], [B]: built("two.txt") }, THREE, { poolPollMs: 100 });
+  const { repo, config, state } = setup({ [A]: [LIMIT], [B]: built("two.txt") }, THREE, { poolPollMs: 100, pauseMs: 3_600_000 });
   const root = dirname(config.home);
   setLimit(root, "state", 2);
   const run = runOnce(config, state);

@@ -10,7 +10,7 @@ import { limitReset } from "../../orchestrator/lib/limits.mjs";
 import { billedOn, outputFile } from "../../orchestrator/lib/models.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
 import { runHolds } from "../../orchestrator/lib/state.mjs";
-import { FREE_TO_START, busyWorkers, capOf, defaultCap, holding, readLimits, ticketsUnderWay, waitingSteps } from "../../orchestrator/lib/workers.mjs";
+import { FREE_TO_START, USAGE_LIMIT,busyWorkers, capOf, defaultCap, holding, readLimits, ticketsUnderWay, waitingSteps } from "../../orchestrator/lib/workers.mjs";
 import { minFreeGb, shortage } from "../../orchestrator/lib/disk.mjs";
 import { waitsOf } from "../../orchestrator/lib/waits.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
@@ -176,17 +176,20 @@ function holdsOf(app, state) {
   const dailyCap = json(join(app.dir, "orchestrator.json"), {}).dailyCap;
   const stepping = waitingSteps(root, app.name);
   const cap = capOf(limits, app.name, defaultCap(app.dir));
+  const waiting = json(join(app.dir, "waiting.json"), {});
+  const usageLimit = waiting.reason === "account limit";
   const queued = holding({
     ...base,
     cap,
     underWay: ticketsUnderWay(app.dir),
     disk: shortage(app.dir, { minFreeGb: minFreeGb() }),
-    usageLimit: json(join(app.dir, "waiting.json"), {}).reason === "account limit",
+    usageLimit,
     dailyLimit: state.days?.[new Date().toLocaleDateString("sv-SE")] >= dailyCap ? dailyCap : undefined,
   });
+  const continuesAt = usageLimit && queued === USAGE_LIMIT && Date.parse(waiting.until) > Date.now() ? waiting.until : undefined;
   return (id, status) => {
-    if (status === "queued") return queued === FREE_TO_START ? undefined : queued;
-    return stepping.includes(id) ? holding({ ...base, cap, underWay: 0 }) : undefined;
+    if (status === "queued") return queued === FREE_TO_START ? {} : { held: queued, continuesAt };
+    return stepping.includes(id) ? { held: holding({ ...base, cap, underWay: 0 }) } : {};
   };
 }
 
@@ -314,7 +317,7 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
       phase: phaseOf(app, id, status, said),
       verdict: entry?.verdict,
       reason: reasonOf(status, entry),
-      held: heldBy(id, status),
+      ...heldBy(id, status),
       resumesAt: status === "paused" ? entry?.notBefore : undefined,
       heldUntil: status === "paused" ? heldUntilOf(entry, nowMs) : undefined,
       branch: entry?.branch,

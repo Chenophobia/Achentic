@@ -563,7 +563,7 @@ const when = (iso) => (iso ? `${day(iso)} ${clock(iso)}` : '');
 const waitPhrase = (run) => (run.reason === 'daily cap' ? `Daily cap reached, goes on at ${clock(run.until)}` : `Paused until ${clock(run.until)}, ${run.reason}`);
 const pausedText = (t) => (t.heldUntil ? `Held until ${clock(t.heldUntil)}, tries again ${clock(t.resumesAt)}` : `Continues ${clock(t.resumesAt)}`);
 const lowerFirst = (text) => text.charAt(0).toLowerCase() + text.slice(1);
-const queuedText = (t) => t.held ?? (t.reason ? 'Continues its earlier work' : 'Waiting for a free place');
+const queuedText = (t) => (t.held ? t.held + (t.continuesAt ? `, continues ${clock(t.continuesAt)}` : '') : t.reason ? 'Continues its earlier work' : 'Waiting for a free place');
 function totsHtml(wf) {
   const waiting = shownApps().filter((app) => app.run?.state === 'waiting');
   if (waiting.length) {
@@ -828,7 +828,7 @@ function metaOf(t) {
   if (t.status === 'waiting') return 'Idea, not yet a ticket';
   if (t.status === 'queued') return queuedText(t);
   if (t.status === 'paused') return pausedText(t);
-  if (t.held) return t.held;
+  if (t.held) return queuedText(t);
   const cost = t.cost > 0 ? usd(t.cost) : '';
   const started = t.status === 'building' ? nowOf(t)?.since : undefined;
   const time = started ? fmtT((Date.now() - Date.parse(started)) / 1000) : t.updatedAt ? since(t.updatedAt) : '';
@@ -1458,7 +1458,8 @@ function needsAnchor() {
 }
 function positionNeeds() {
   const anchor = needsAnchor(), rect = anchor.getBoundingClientRect(), panel = $('#nypanel'), below = anchor.id === 'bneeds';
-  panel.style.left = `${Math.round(clamp(rect.left, 8, innerWidth - panel.offsetWidth - 8))}px`;
+  const right = innerWidth - panel.offsetWidth - 8;
+  panel.style.left = `${Math.round(below ? right : clamp(rect.left, 8, right))}px`;
   panel.style.top = below ? `${Math.round(rect.bottom + 6)}px` : `${Math.round(rect.top - panel.offsetHeight - 6)}px`;
 }
 function setNeeds(on) {

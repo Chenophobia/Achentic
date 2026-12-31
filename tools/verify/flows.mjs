@@ -2841,6 +2841,8 @@ async function workers({ cdp, width, mutateHome, setRun, screenshot }) {
   await screenshot("paused");
   await sound("paused");
   await waiting("waiting-paused", "Paused: this project's cap is 0");
+  const both = await cdp.evalExpr(`document.querySelector('${WAITING_CARD}').innerText.replace(/\\s+/g, ' ')`);
+  expectThat("a held ticket that also waits for another to say both", both.includes("Paused: this project's cap is 0") && /waits for/i.test(both), both);
   if (width !== 1440) return;
   const [w, h] = tablet.sizes[2];
   await cdp.setViewport(w, h, { touch: true });

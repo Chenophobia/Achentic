@@ -257,12 +257,13 @@ export function workerBoard(root, apps) {
 }
 
 export const FREE_TO_START = "Waiting for a free place";
+export const USAGE_LIMIT = "Waiting for the account's usage limit";
 
 export function holding({ total, cap, busy, underWay, disk, usageLimit, dailyLimit }) {
   if (total === 0) return "Paused: the total is 0";
   if (cap === 0) return "Paused: this project's cap is 0";
   if (disk !== undefined) return disk;
-  if (usageLimit) return "Waiting for the account's usage limit";
+  if (usageLimit) return USAGE_LIMIT;
   if (dailyLimit !== undefined) return `Waiting for tomorrow: the daily limit of ${dailyLimit} tickets is reached`;
   if (underWay >= cap) return `Waiting: its project's cap is ${cap} at once`;
   if (total !== undefined && busy >= total) return `Waiting: the total of ${total} workers is used up`;
