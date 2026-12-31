@@ -1437,3 +1437,5 @@ a real device.
 Ran the tests, the gates and all 68 flows of drive.mjs. The six new page tests and the new return-to-list cases of the board
 flow failed on the old page and pass now, at 1280, 820 and 390. Not proved: touch or the Back gesture on a real device,
 Safari or Firefox, and a list whose rows are reordered by a refresh while a ticket is open.
+After a rejected run, drive.mjs writes the files of a running flow by rename, because a half-written one made the server
+answer 400 (forced over HTTP). Gates and all 68 flows passed. Not proved: that this race was what failed the rejected run.

@@ -25,6 +25,14 @@
 - The first full check after the fix failed 5 of 68: the old expectations above (live-log at three widths).
   Updated; the second run was clean.
 
+## Rejected once: `workers` failed with a 400 at all three widths
+- Cause: the check's `mutateHome` rewrote JSON files in place, and the server can read one while it is empty. Forced over
+  HTTP: whole file 200, emptied `orchestrator.json` 400 `Unexpected end of JSON input`, whole again 200.
+- Fix: `tools/verify/drive.mjs` now writes a temporary file and renames it, as the product does. No assertion changed.
+- The `workers` flow passed here before the fix too, so the failure is a race. That it caused the orchestrator's run is
+  inferred: the console line names no request. After the fix `drive.mjs all`: 68 passed.
+- Not changed: an `orchestrator.json` with a typo still makes mission control answer 400 to the whole overview.
+
 ## Not verified
 - A real phone or tablet, Safari, Firefox.
 - A refresh that reorders rows while a ticket is open: the scroll position stays, the row may move.
