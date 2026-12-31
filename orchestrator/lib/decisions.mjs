@@ -73,7 +73,7 @@ function stamp(at) {
 }
 
 function stop(state, id, entry, reason) {
-  state.setTicket(id, { ...entry, status: "blocked", reason });
+  state.setTicket(id, { ...entry, status: "blocked", reason, finding: undefined });
   return { ok: false, text: reason };
 }
 
@@ -157,7 +157,7 @@ async function merge(config, state, id, decision = {}) {
   try {
     before = mergeUnchecked(config, state, `Merge ${entry.branch}: approved by ${who}`, entry.branch);
   } catch {
-    return stop(state, id, entry, `Merging ${entry.branch} into ${config.base} had conflicts, so nothing was merged. Send it back so the builder starts again from ${config.base}, or merge it by hand.`);
+    return stop(state, id, entry, `Merging ${entry.branch} into ${config.base} had conflicts, so nothing was merged. Start over so the builder begins again from ${config.base}, or merge it by hand.`);
   }
   const failed = await checkBase(config, state, before);
   if (failed) return stop(state, id, entry, `Merged into ${config.base}, then undone because a check failed there. ${failed}`);

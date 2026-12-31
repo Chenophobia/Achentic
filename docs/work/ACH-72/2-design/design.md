@@ -3,7 +3,8 @@
 ## Found
 - `retry` in `orchestrator/lib/decisions.mjs` calls `sendBack` (set aside, forget). `resume` (CLI `--keep`) already does the carrying on.
 - `resume` refuses while `state.working[id]` is set, and `applyDecisions` itself sets it while it applies. So the write and the CLI's checks must be apart.
-- A ready-to-merge ticket carries on safely: its verdict and log entry are on its branch only, and `reopen` restores them.
+- A ready-to-merge ticket's verdict and log entry are on its branch only, and `reopen` restores them.
+- Its record held no finding and no session (found by the verifier): `settle` now stores both. A later merge failure drops that finding, so the failure's reason is what carries on.
 - Applying a request can forget the whole ticket record, so the result needs a home of its own for the page to read.
 - The page server may sit behind a local proxy, where every peer is 127.0.0.1.
 

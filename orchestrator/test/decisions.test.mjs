@@ -167,16 +167,34 @@ for (const [verdict, status] of [[FAIL, "blocked"], [NOTES, "review"]]) {
     assert.deepEqual([after.branch, after.attempts, after.session], [before.branch, before.attempts, before.session]);
     assert.equal(git(repo, "rev-parse", after.branch), head);
     assert.equal(git(repo, "branch", "--list", "stale/*"), "");
+    assert.equal(after.session, "session-1");
     assert.match(after.finding, /off screen on a phone/);
-    if (status === "blocked") assert.match(after.finding, /crashes on empty input/);
+    assert.match(after.finding, status === "blocked" ? /crashes on empty input/ : /fine, one rough edge/);
     assert.match(onMain(repo, `tickets/ready/${ID}.md`), /## Notes from your review[^\n]*\nThe button is off screen on a phone\./);
     assert.match(logOf(state), new RegExp(`${ID}: retry done, asked \\d\\d:\\d\\d:\\d\\d from another device, Safari on a phone: carries on`));
     assert.equal(await runOnce(config, state), "review");
     assert.match(logOf(state), /: continued/);
+    assert.match(lastBuild(), /--resume\nsession-1/);
+    assert.match(lastBuild(), status === "blocked" ? /crashes on empty input/ : /fine, one rough edge/);
     assert.match(lastBuild(), /off screen on a phone/);
     assert.equal(git(repo, "show", `agent/${ID}:feature.txt`), "y");
   });
 }
+
+test("trying again after a merge that failed hands over that failure, not the passing verdict", async () => {
+  const { repo, config, state } = setup([GOOD, NOTES]);
+  assert.equal(await runOnce(config, state), "review");
+  writeFileSync(join(repo, "feature.txt"), "other");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "main moved");
+  request(state.dir, ID, "merge");
+  await applyDecisions(config, state);
+  assert.match(state.tickets[ID].reason, /conflicts/);
+  request(state.dir, ID, "retry");
+  await applyDecisions(config, state);
+  assert.match(state.tickets[ID].finding, /conflicts/);
+  assert.equal(state.tickets[ID].session, "session-1");
+});
 
 test("trying again starts fresh and says why when the branch is gone", async () => {
   const { repo, config, state } = setup([GOOD, FAIL]);

@@ -8,13 +8,20 @@
 - A proxied request (forwarded-for header) counts as another device.
 - The command line is unchanged.
 
+## Fixed after the verdict
+- A passed ticket was stored without its verdict text or session, so Try again on a ready-to-merge ticket gave the builder the first build's prompt. Both are stored now.
+- A later merge failure drops the stored verdict, so Try again hands over the failure.
+- The test that hid it now checks session, finding and the builder's call for both states. It and a new merge-failure test failed before the fix; 877 tests, gates ok, `drive.mjs all` 73 of 73 after.
+- The merge-conflict message now says Start over, and the README's pop-up row names both choices.
+- A ticket that passed before this change has no stored verdict or session.
+
 ## Removed or simplified
 - CLI `--keep` and the page share one write (`carryOn`).
 - The worker's duplicate action check is gone (`ACTIONS` no longer exported).
 - One log-line writer (`writeLog`) for the orchestrator and the page server.
 
 ## Proof
-- `sh scripts/gates.sh`: `gates: ok`, 876 tests, 0 failures.
+- First pass: `sh scripts/gates.sh` ok, 876 tests.
 - `drive.mjs all` through the check request: 73 of 73, with the new `try-again` flow at 1440, 1100 and 390. Screenshots read at 390 and 1440.
 - On an export of the old code, six new tests fail. The seventh (`originOf` alone) passed only because the new module was copied in for it.
 - One allowed test changed: the send-back test now files `restart`. `keep-tickets-running` and `stop` are unchanged.
