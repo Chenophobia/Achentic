@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { READ_ONLY_TOOLS, ask, measured } from "./agents.mjs";
-import { git, readJson } from "./proc.mjs";
+import { git, readJson, readText } from "./proc.mjs";
 import { commitTicket, dependsOn, fenced, isJudged, needsFrom, notWaitingFor, ticketNumber } from "../../sensors/lib/tickets.mjs";
 
 const ANSWERS = ["needed", "part", "not needed"];
@@ -20,7 +20,7 @@ function readyTexts(repo, states) {
   return new Map(ids
     .filter((id) => states[id]?.status !== "rejected" && !isJudged(repo, id))
     .sort((a, b) => ticketNumber(a) - ticketNumber(b))
-    .map((id) => [id, readFileSync(join(dir, `${id}.md`), "utf8")]));
+    .map((id) => [id, readText(join(dir, `${id}.md`))]));
 }
 
 function graphOf(repo, states, texts) {
