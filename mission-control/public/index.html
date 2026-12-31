@@ -396,7 +396,26 @@ body.pwait #pwait{display:flex}
 @media (min-width:601px) and (min-height:501px) and (max-width:799px){#books th:nth-child(4),#books td:nth-child(4){display:none}}
 @media (pointer:coarse),(max-width:600px),(max-height:500px){:root{--bot:44px}summary{line-height:44px}.tl .prev{line-height:42px}.btn,.lnk,#ureload,#brand{min-height:44px}.btn.sm{height:44px}.lnk{display:inline-flex;align-items:center;padding:0 10px;margin:3px 0}#dx{width:44px;height:44px}#bleg{width:44px}#dh h2,#dh .meta{margin-right:58px}.cell{min-height:44px;min-width:44px}.tab{height:44px;min-width:44px}.morebars{min-height:44px;display:flex;align-items:center}.tl.bar{height:44px}tr.r{min-height:44px}#books td{padding:13px 8px}.tm a,td a,#dverd a,.err a,.ph p a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 6px}td a{justify-content:flex-start}.ovname{min-height:44px;display:inline-flex;align-items:center}#l-token,#dagainnote{font-size:16px}#l-token{min-height:44px}button,a,summary,.tl,.tab,.cell,tr.r,.ny,#status,input,textarea,.days,.checks,.phbar,#total{touch-action:manipulation}.days{height:44px}.checks{min-height:44px;align-items:center}.phbar{height:44px;padding:15px 0;background-clip:content-box}.crewl em,.mach .la{white-space:normal;overflow-wrap:anywhere}#tip{pointer-events:auto}#total{min-height:44px}}
 @media (pointer:coarse) and (min-width:601px) and (min-height:501px){.tl .m:has(a){height:auto}.tl .tm:has(a){white-space:normal}}
-@media (min-width:601px) and (min-height:501px) and (max-width:1150px){#top{height:auto}#top .in{flex-wrap:wrap;gap:6px 0;padding:8px 14px 0}#acts{margin-left:auto}#census{order:1;flex:0 0 100%}.cell{padding:8px 0 8px 6px}}
+@media (min-width:601px) and (min-height:501px) and (max-width:1400px){#top{height:auto}#top .in{flex-wrap:wrap;gap:6px 0;padding:8px 14px 0}#acts{margin-left:auto}#census{order:1;flex:0 0 100%}.cell{padding:8px 0 8px 6px}}
+#bmac{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:44px;height:auto}
+#acts #bmac{padding-block:2px}
+#bmac span{display:flex;flex-direction:column;align-items:flex-start;max-width:110px;white-space:normal;text-align:left;font-size:12px;line-height:1.2}
+#bmac .mw{color:var(--mute);font-weight:500}
+@media (min-width:1401px) and (max-width:1600px){#census .cell{padding-left:6px}#bmac .mw{display:none}}
+#bmac i,#mtitle i{width:10px;height:10px;border-radius:50%;background:var(--dim);flex:none;display:inline-block}
+[data-level=fine] i{background:#54e38e!important}
+[data-level=tight] i{background:var(--amber)!important}
+[data-level=critical] i{background:var(--red)!important}
+#mac{margin:auto;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto;background:var(--panel);color:var(--txt);border:1px solid var(--line2);border-radius:10px;padding:16px 18px 20px}
+#mac::backdrop{background:rgba(5,4,3,.7)}
+.mhd{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+#mtitle{display:flex;align-items:center;gap:8px;font-size:16px;min-height:30px}
+#mx{width:44px;height:44px;margin:-8px -8px 0 0;font-size:22px;color:var(--mute);flex:none}
+#mbody h4{margin:16px 0 4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+#mbody table{width:100%;border-collapse:collapse;font-size:13px}
+#mbody td{padding:4px 0;border-bottom:1px solid var(--line);vertical-align:top;white-space:normal;overflow-wrap:anywhere}
+#mbody td+td{text-align:right;white-space:nowrap;padding-left:12px}
+#mbody p{font-size:13px;color:var(--mute);margin:8px 0 0}
 html{-webkit-tap-highlight-color:transparent}
 button:active,a:active,summary:active,.tl:active,.ny:active,#status:active,.days:active,.checks:active,.phbar:active,#total:active{box-shadow:inset 0 0 0 100vmax rgba(255,226,160,.14)}
 tr.r:active td{background:rgba(255,226,160,.14)}
@@ -406,7 +425,15 @@ html,body{overflow:auto;height:auto}
 #top{position:sticky;top:0;height:auto}
 #top .in{flex-wrap:nowrap;padding:0 12px;gap:8px;align-items:center}
 #brand{width:auto}
+#acts #bmac{padding:2px 4px;gap:4px}
+#bmac span{max-width:64px}
+#bmac i{width:8px;height:8px}
+#bmac[data-level=none] i{display:none}
+#bmac .mw{display:none}
+#mbody table,#mbody p{font-size:15px}
+#mbody h4{font-size:12px}
 #brand svg{width:104px}
+@media (max-width:359px){#tots{display:none}#top .in{padding:0 8px;gap:4px}#acts{gap:4px}#acts #bmac{flex-direction:column;gap:2px;padding:2px}#bmac span{max-width:52px}}
 #total{padding-right:0;gap:6px}
 #totn{font-size:22px;line-height:1.3}
 #total span{line-height:1.2}
@@ -483,7 +510,7 @@ ol.steps time,ol.tline time,pre{font-size:12px}
   <a id="brand" href="/" aria-label="Achentic: show the ticket board"><svg role="img" aria-label="Achentic" viewBox="0 0 1097.91 184.8"><g transform="scale(1.0267) translate(-9.2 -30)"><path fill="#d9b15f" d="M42.8 210L9.2 126L53.2 126L64.8 155L114.8 30L158.8 30L86.8 210Z"/><path fill="#f1ebde" d="M164.8 45L230.8 210L186.8 210L142.8 100Z"/></g><path fill="#f1ebde" transform="translate(286.51 162.4)" d="M25.4 0L-0.2 0L57.4-140L86.2-140L143.4 0L116.6 0L101.2-39L40.8-39L25.4 0M71.2-116L48.8-59.2L93.6-59.2M196.6 1.8Q181.6 1.8 169.5-5.2Q157.4-12.2 150.3-24.3Q143.2-36.4 143.2-51.4Q143.2-66.6 150.3-78.6Q157.4-90.6 169.5-97.8Q181.6-105 196.6-105Q208.6-105 219.6-100.4Q230.6-95.8 238.6-87.2L224.2-71.6Q218.4-78 211.6-81.1Q204.8-84.2 197.2-84.2Q188.6-84.2 181.6-79.9Q174.6-75.6 170.5-68.2Q166.4-60.8 166.4-51.4Q166.4-42.2 170.5-34.7Q174.6-27.2 181.8-22.9Q189-18.6 197.6-18.6Q205-18.6 211.5-21.6Q218-24.6 223.8-30.6L238-15.8Q230-7.4 219.2-2.8Q208.4 1.8 196.6 1.8M275.6 0L252.2 0L252.2-140L275.6-145.2L275.6-93.4Q287.4-105 305.6-105Q317.4-105 326.5-99.8Q335.6-94.6 340.8-85.5Q346-76.4 346-64.2L346 0L322.6 0L322.6-60.6Q322.6-71.8 316.2-78.2Q309.8-84.6 299-84.6Q291.4-84.6 285.5-81.5Q279.6-78.4 275.6-72.8M416.8 1.8Q401.4 1.8 389.1-5.2Q376.8-12.2 369.5-24.3Q362.2-36.4 362.2-51.4Q362.2-66.4 369.2-78.4Q376.2-90.4 388-97.5Q399.8-104.6 414.4-104.6Q429-104.6 440.3-97.4Q451.6-90.2 458.2-77.9Q464.8-65.6 464.8-50L464.8-43.8L386-43.8Q387.6-36.2 392-30.4Q396.4-24.6 403.2-21.3Q410-18 417.8-18Q425-18 431.5-20.2Q438-22.4 442.4-26.6L457.6-12.2Q448.4-5 438.6-1.6Q428.8 1.8 416.8 1.8M385.8-60.8L441.6-60.8Q440.2-68 436.2-73.4Q432.2-78.8 426.5-81.9Q420.8-85 414-85Q407-85 401.1-82Q395.2-79 391.3-73.6Q387.4-68.2 385.8-60.8M505.2 0L481.8 0L481.8-103L505.2-103L505.2-93.4Q517-105 535.2-105Q547-105 556.1-99.8Q565.2-94.6 570.4-85.5Q575.6-76.4 575.6-64.2L575.6 0L552.2 0L552.2-60.6Q552.2-71.8 545.8-78.2Q539.4-84.6 528.6-84.6Q521-84.6 515.1-81.5Q509.2-78.4 505.2-72.8M639.8 1.8Q623.8 1.8 615.5-5.6Q607.2-13 607.2-27.2L607.2-83.2L585.6-83.2L585.6-103L607.2-103L607.2-129.2L630.6-134.6L630.6-103L660.4-103L660.4-83.2L630.6-83.2L630.6-32.2Q630.6-24.6 633.9-21.4Q637.2-18.2 645.2-18.2Q649.4-18.2 652.7-18.8Q656-19.4 659.8-20.6L659.8-1.2Q655.8 0.2 650 1Q644.2 1.8 639.8 1.8M699.2 0L675.8 0L675.8-103L699.2-103L699.2 0M687.4-117.6Q681.8-117.6 677.7-121.6Q673.6-125.6 673.6-131.4Q673.6-137.2 677.7-141.2Q681.8-145.2 687.4-145.2Q693.2-145.2 697.2-141.2Q701.2-137.2 701.2-131.4Q701.2-125.6 697.2-121.6Q693.2-117.6 687.4-117.6M769.4 1.8Q754.4 1.8 742.3-5.2Q730.2-12.2 723.1-24.3Q716-36.4 716-51.4Q716-66.6 723.1-78.6Q730.2-90.6 742.3-97.8Q754.4-105 769.4-105Q781.4-105 792.4-100.4Q803.4-95.8 811.4-87.2L797-71.6Q791.2-78 784.4-81.1Q777.6-84.2 770-84.2Q761.4-84.2 754.4-79.9Q747.4-75.6 743.3-68.2Q739.2-60.8 739.2-51.4Q739.2-42.2 743.3-34.7Q747.4-27.2 754.6-22.9Q761.8-18.6 770.4-18.6Q777.8-18.6 784.3-21.6Q790.8-24.6 796.6-30.6L810.8-15.8Q802.8-7.4 792-2.8Q781.2 1.8 769.4 1.8"/></svg></a>
   <div id="total"><b class="num" id="totn"></b><span><b>working</b><span id="tots" class="num"></span></span></div>
   <div id="census" aria-label="Agents at work by role"></div>
-  <div id="acts"><button class="btn zero" id="bneeds" aria-haspopup="true" aria-expanded="false">Needs you <b class="num" id="nyc">0</b></button><button class="btn" id="bover">Overview</button><button class="btn" id="bbooks">All tickets</button><button class="btn" id="bworkers">Workers</button><button class="btn" id="bleg" aria-label="Legend">?</button></div>
+  <div id="acts"><button class="btn" id="bmac" aria-haspopup="dialog"></button><button class="btn zero" id="bneeds" aria-haspopup="true" aria-expanded="false">Needs you <b class="num" id="nyc">0</b></button><button class="btn" id="bover">Overview</button><button class="btn" id="bbooks">All tickets</button><button class="btn" id="bworkers">Workers</button><button class="btn" id="bleg" aria-label="Legend">?</button></div>
 </div></header>
 <nav id="tabs" aria-label="Projects"><div class="in" id="tabsin"></div></nav>
 <div id="census-m" aria-label="Agents at work by role"></div>
@@ -531,6 +558,7 @@ ol.steps time,ol.tline time,pre{font-size:12px}
   <button id="pbooks" class="pb" data-place="books">All tickets</button>
   <button id="pworkers" class="pb" data-place="workers">Workers</button>
 </nav>
+<dialog id="mac" aria-label="Memory of the computer that builds"><div class="mhd"><h3 id="mtitle"></h3><button id="mx" aria-label="Close">×</button></div><div id="mbody"></div></dialog>
 <div id="legendp"></div>
 <div id="nypanel" aria-label="Needs you"><div id="nyl"></div></div>
 <div id="nynotice" role="status"></div>
@@ -551,7 +579,7 @@ const ORDER = { review: 0, blocked: 1, merging: 2, paused: 3, building: 4, queue
 const RC = { dev: '#5a90ff', research: '#3fd4ff', design: '#ff7ac8', frontend: '#54e38e', backend: '#a78bff', qa: '#c3ee3a', review: '#f1f4fb', docs: '#ffb454', gates: '#e25cff', logistics: '#93a4bd', sensors: '#1fd6b6' };
 const TAU = Math.PI * 2;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const S = { loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, limits: null, limitsSeq: 0, dbScroll: 0, dbHeight: 0, dbRestored: null };
+const S = { mac: null, loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, limits: null, limitsSeq: 0, dbScroll: 0, dbHeight: 0, dbRestored: null };
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1154,7 +1182,7 @@ function agentCard(run, index) {
   const helpers = act?.subagents?.length ? `<div class="kv">Helper agents it started: ${act.subagents.length}</div><ul>${act.subagents.map((agent) => `<li><b>${esc(agent.description || agent.kind)}</b> · ${esc(agent.model ?? 'same model')}${agent.endedAt ? ` · ${esc(span(agent.startedAt, agent.endedAt))}` : ''}${Object.keys(agent.tools ?? {}).length ? `<br>${esc(Object.entries(agent.tools).map(([tool, n]) => `${tool} ${n}`).join(' · '))}${agent.files?.length ? ` · wrote ${agent.files.length} file(s)` : ''}` : ''}</li>`).join('')}</ul>` : '';
   const logKey = `${run.role}:${run.attempt}`, shown = S.runLog[`${S.sel}|${logKey}`];
   const log = `<div class="kv"><button class="lnk" data-showlog="${esc(logKey)}">${shown ? 'Hide log' : 'Show log'}</button></div>${shown ? `<div class="loglist run">${stepList(shown)}</div>` : ''}`;
-  return `<div class="agent"><div class="who"><b>${esc(runName(run))}</b><span>${esc(run.round ?? `attempt ${run.attempt}`)}</span><span>${esc([run.model, run.wallMs ? `${Math.round(run.wallMs / 60000) || 1} min` : '', usd(run.costUsd), when(run.at)].filter(Boolean).join(' · '))}</span>${run.verdict ? `<span class="tag">${esc(run.verdict)}</span>` : ''}${run.ok === false ? '<span class="tag no">failed</span>' : ''}</div>${act ? kv('skills', tags(act.skills ?? [])) + kv('tools', esc(Object.entries(act.tools ?? {}).map(([tool, n]) => `${tool} ${n}`).join(' · '))) + kv('files', tags(act.files ?? [])) : '<div class="kv">No detailed record of this run was found on this machine.</div>'}${helpers}${act?.commands?.length ? file(`cmd-${id}`, `Commands it ran (${act.commands.length})`, act.commands.map((command) => `${clock(command.at)}  ${command.text}`).join('\n'), false) : ''}${run.report ? file(`rep-${id}`, run.role === 'builder' ? 'Its report' : 'Its verdict, in full', run.report, false) : ''}${log}</div>`;
+  return `<div class="agent"><div class="who"><b>${esc(runName(run))}</b><span>${esc(run.round ?? `attempt ${run.attempt}`)}</span><span>${esc([run.model, run.effort && `${run.effort} effort`, run.wallMs ? `${Math.round(run.wallMs / 60000) || 1} min` : '', usd(run.costUsd), when(run.at)].filter(Boolean).join(' · '))}</span>${run.verdict ? `<span class="tag">${esc(run.verdict)}</span>` : ''}${run.ok === false ? '<span class="tag no">failed</span>' : ''}</div>${act ? kv('skills', tags(act.skills ?? [])) + kv('tools', esc(Object.entries(act.tools ?? {}).map(([tool, n]) => `${tool} ${n}`).join(' · '))) + kv('files', tags(act.files ?? [])) : '<div class="kv">No detailed record of this run was found on this machine.</div>'}${helpers}${act?.commands?.length ? file(`cmd-${id}`, `Commands it ran (${act.commands.length})`, act.commands.map((command) => `${clock(command.at)}  ${command.text}`).join('\n'), false) : ''}${run.report ? file(`rep-${id}`, run.role === 'builder' ? 'Its report' : 'Its verdict, in full', run.report, false) : ''}${log}</div>`;
 }
 function runTotals(runs) {
   if (!runs?.length) return '';
@@ -1185,7 +1213,7 @@ const factLine = (t) => [t.change ? `Release notes: ${GROUP[t.change]}` : '', t.
 const entryText = (log) => [log.sentence, ...log.decided.map((line) => `• ${line}`)].map(esc).join('<br>');
 const entryBlock = (t) => `<div class="verdict entry"><b>Decision log</b>\n${entryText(t.log)}${t.pr ? `<br>${prRef(t.pr)}` : ''}</div>`;
 function mergedWork(t) {
-  const rows = t.runs.map((run) => `<li><b>${esc(runName(run))}</b> · ${esc([run.round ?? `attempt ${run.attempt}`, run.model, run.wallMs ? `${Math.round(run.wallMs / 60000) || 1} min` : '', usd(run.costUsd)].filter(Boolean).join(' · '))}</li>`).join('');
+  const rows = t.runs.map((run) => `<li><b>${esc(runName(run))}</b> · ${esc([run.round ?? `attempt ${run.attempt}`, run.model, run.effort && `${run.effort} effort`, run.wallMs ? `${Math.round(run.wallMs / 60000) || 1} min` : '', usd(run.costUsd)].filter(Boolean).join(' · '))}</li>`).join('');
   return `<span class="lab">Models and runs</span>${t.models.length ? `<div class="kv">${esc(t.models.join('; '))}</div><ul class="runs">${rows}</ul>` : '<div class="kv">No run of this ticket was recorded on this machine.</div>'}`;
 }
 const AUTO_MERGE_LINE = 'Automatic merging is off. Run <code>ACHENTIC_AUTO_MERGE=1 node orchestrator/orchestrator.mjs run --repo &lt;app-repo&gt;</code> to merge plain passes without asking.';
@@ -1383,6 +1411,51 @@ function renderBanner() {
   const banner = $('#banner'), text = S.error || S.wf?.disk || S.wf?.ask || '';
   if (banner.textContent !== text) banner.textContent = text;
   banner.classList.toggle('on', Boolean(text));
+}
+const MAC_STALE_MS = 15000;
+const gb = (bytes) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
+const lasted = (ms) => ms < 60000 ? 'under a minute' : ms < 3600000 ? `${Math.floor(ms / 60000)} min` : `${Math.floor(ms / 3600000)} h ${Math.floor(ms % 3600000 / 60000)} min`;
+function macAgents(app) {
+  return S.tickets.filter((t) => t.app === app).flatMap((t) => t.crew ?? []).filter((member) => member.state === 'working' && !member.auto).length;
+}
+function macRows(rows) {
+  return `<table>${rows.map(([name, value]) => `<tr><td>${esc(name)}</td><td class="num">${esc(value)}</td></tr>`).join('')}</table>`;
+}
+function macDetails(data, fresh) {
+  if (!data?.at) return '<p>No reading has arrived yet.</p>';
+  const facts = [['Memory in use', `${gb(data.used)} of ${gb(data.total)}`], ['Moved to the disk', data.swapped == null ? 'not known' : gb(data.swapped)], ['Processor busy', data.cpu == null ? 'not known' : `${data.cpu}%`], ['Free on the disk', `${data.disk} GB`]];
+  if (fresh && data.since) facts.push([`${capital(data.level)} since`, when(data.since)]);
+  const builds = data.builds.map((build) => [`Building ${titleFor(build.app)} · ${plural(macAgents(build.app), 'agent')} at work`, gb(build.bytes)]);
+  const uses = [...builds, ...data.programs.map((program) => [program.name, gb(program.bytes)]), ['The rest: system, compressed and smaller programs', gb(data.rest)], ['Total in use', gb(data.used)]];
+  const past = [...data.history].reverse().map((one) => [`${capital(one.level)} from ${when(one.from)} · ${plural(one.tickets, 'ticket')} being built`, lasted(Date.parse(one.to) - Date.parse(one.from))]);
+  return `${fresh ? '' : `<p><b>No reading since ${esc(clock(data.at))}.</b> What follows is what was read then.</p>`}${macRows(facts)}<h4>What uses the memory</h4>${data.programs.length ? '' : '<p>The list of programs could not be read.</p>'}${macRows(uses)}<h4>Tight or critical in the last 24 hours</h4>${past.length ? macRows(past) : `<p>${data.level === null ? 'This system gives no judgement, so none is recorded.' : 'Never.'}</p>`}`;
+}
+function renderMac() {
+  const data = S.mac?.data, chip = $('#bmac');
+  const fresh = Boolean(data?.at) && data.age + performance.now() - S.mac.got <= MAC_STALE_MS;
+  const level = fresh && data.level ? data.level : 'none';
+  const word = !data?.at ? 'No reading' : !fresh ? `No reading since ${clock(data.at)}` : data.level ?? `${(data.used / 1024 ** 3).toFixed(1)} of ${gb(data.total)}`;
+  chip.dataset.level = level;
+  $('#mtitle').dataset.level = level;
+  chip.setAttribute('aria-label', `Memory of the computer that builds: ${word}. Show details`);
+  setH(chip, `<i></i><span>${fresh ? '<span class="mw">Memory </span>' : ''}${esc(word)}</span>`);
+  if (!$('#mac').open) return;
+  setH($('#mtitle'), `<i></i>Memory: ${esc(word)}`);
+  setH($('#mbody'), macDetails(data, fresh));
+}
+let macAsking = false;
+async function pollMac() {
+  if (macAsking) return;
+  macAsking = true;
+  const asked = performance.now();
+  try {
+    S.mac = { data: await call('/api/memory'), got: asked };
+  } catch {
+  } finally {
+    macAsking = false;
+    renderMac();
+  }
 }
 const RELOAD_KEY = 'mcReloadAt';
 const RELOAD_GAP_MS = 60000;
@@ -1684,6 +1757,9 @@ for (const id of ['#bover', '#pover']) $(id).addEventListener('click', () => tog
 for (const id of ['#bbooks', '#pbooks']) $(id).addEventListener('click', () => toggle('books', openBooks));
 $('#books').addEventListener('click', (event) => { if (event.target.closest('a')) return; const row = event.target.closest('tr.r'); if (row) openDetail(row.dataset.key); });
 $('#bneeds').addEventListener('click', (event) => { event.stopPropagation(); setNeeds(!S.needsOpen); });
+$('#bmac').addEventListener('click', () => { $('#mac').showModal(); renderMac(); });
+$('#mac').addEventListener('click', (event) => { if (event.target.id === 'mac' || event.target.id === 'mx') $('#mac').close(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderMac(); pollMac(); } });
 $('#bleg').addEventListener('click', (event) => { event.stopPropagation(); $('#bleg').classList.toggle('on', document.body.classList.toggle('legend')); });
 $('#pwall').addEventListener('click', showBoard);
 $('#pneeds').addEventListener('click', (event) => { event.stopPropagation(); setNeeds(!S.needsOpen); });
@@ -1728,7 +1804,7 @@ dialogEl.addEventListener('keydown', (event) => {
   else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
 });
 document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || $('#login').classList.contains('on') || S.sel) return;
+  if (event.key !== 'Escape' || $('#login').classList.contains('on') || $('#mac').open || S.sel) return;
   if (document.body.classList.contains('legend')) $('#bleg').click();
   else if (S.needsOpen) setNeeds(false);
   else if (placeNow()) showBoard();
@@ -1767,6 +1843,10 @@ function boot() {
   applyRoute();
   refresh();
   setInterval(refresh, 5000);
+  renderMac();
+  pollMac();
+  setInterval(pollMac, 5000);
+  setInterval(renderMac, 1000);
   setInterval(() => { if (!document.hidden && S.loaded) { renderChambers(); if (S.sel) renderDetail(); } }, 1000);
   setInterval(() => { if (!document.hidden && S.loaded && S.sel) pollLive(); }, 3000);
 }

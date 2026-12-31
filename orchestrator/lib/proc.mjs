@@ -282,7 +282,7 @@ export function pidsSnapshot(dir) {
   return new Set(pidsUnder(dir).map((entry) => entry.pid));
 }
 
-function withFamily(found, table) {
+export function withFamily(found, table) {
   const others = table.filter(({ pid }) => pid > 1 && pid !== process.pid);
   for (let size = -1; size !== found.size; ) {
     size = found.size;

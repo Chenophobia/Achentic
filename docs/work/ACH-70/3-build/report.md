@@ -33,6 +33,10 @@
   inferred: the console line names no request. After the fix `drive.mjs all`: 68 passed.
 - Not changed: an `orchestrator.json` with a typo still makes mission control answer 400 to the whole overview.
 
+## Merged master (ACH-67, ACH-68, ACH-69, ACH-74)
+- `drive.mjs`: both sides wrote by rename; master's version is kept. `05-unverified.md`: both sets of notes kept.
+- After the merge: gates exit 0, 878 tests; `drive.mjs all` 70 of 70.
+
 ## Not verified
 - A real phone or tablet, Safari, Firefox.
 - A refresh that reorders rows while a ticket is open: the scroll position stays, the row may move.

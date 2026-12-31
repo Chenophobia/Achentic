@@ -10,7 +10,7 @@ import { limitReset } from "../../orchestrator/lib/limits.mjs";
 import { billedOn, outputFile } from "../../orchestrator/lib/models.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
 import { runHolds } from "../../orchestrator/lib/state.mjs";
-import { FREE_TO_START, USAGE_LIMIT, busyWorkers, capOf, defaultCap, holding, readLimits, ticketsUnderWay, waitingSteps } from "../../orchestrator/lib/workers.mjs";
+import { FREE_TO_START, USAGE_LIMIT, busyWorkers, capOf, defaultCap, holding, readLimits, ticketsUnderWay, turnWait, waitingSteps } from "../../orchestrator/lib/workers.mjs";
 import { minFreeGb, shortage } from "../../orchestrator/lib/disk.mjs";
 import { waitsOf } from "../../orchestrator/lib/waits.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
@@ -27,7 +27,6 @@ const DAY = 864e5;
 const MINUTE = 60_000;
 const TESTING = /branch checks passed|gates|check|documenting|documentation|verifier|verdict/;
 const STAGE_PHASE = { arena: 1, gates: 3, check: 3, docs: 3, verifier: 3, landing: 4 };
-const LANDING = "passed review; lands once the tickets built alongside it have finished";
 
 const read = (file) => readText(file) ?? "";
 
@@ -183,6 +182,8 @@ function holdsOf(app, state) {
   const continuesAt = usageLimit && queued === USAGE_LIMIT && Date.parse(waiting.until) > Date.now() ? waiting.until : undefined;
   return (id, status) => {
     if (status === "queued") return queued === FREE_TO_START ? {} : { held: queued, continuesAt };
+    const behind = status === "building" ? state.working?.[id]?.behind : undefined;
+    if (behind !== undefined) return { held: turnWait(behind) };
     return stepping.includes(id) ? { held: holding({ ...base, cap, underWay: 0 }) } : {};
   };
 }
@@ -217,15 +218,19 @@ function runningTickets(app, lines) {
   return found.filter((id) => !finished(id));
 }
 
-export function listApps(home) {
+export function appFolders(home) {
   if (!existsSync(home)) return [];
   return readdirSync(home, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(home, entry.name, "repo")))
     .map((entry) => {
       const repo = read(join(home, entry.name, "repo")).trim();
-      return { name: entry.name, dir: join(home, entry.name), repo, title: repoTitle(repo, entry.name) };
+      return { name: entry.name, dir: join(home, entry.name), repo };
     })
     .filter((app) => existsSync(app.repo));
+}
+
+export function listApps(home) {
+  return appFolders(home).map((app) => ({ ...app, title: repoTitle(app.repo, app.name) }));
 }
 
 function runDetail(app, claudeHome, run) {
@@ -418,7 +423,7 @@ export async function ticket(app, claudeHome, id) {
       ? withPath(await previewFor(app, id, merged ? merged.commit : summary.branch), path)
       : undefined;
   const crew = crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building");
-  if (summary.log) return { ...summary, crew, preview, developmentUrl, runs: runs.map(({ role, attempt, round, lens, model, wallMs, costUsd }) => ({ role, attempt, round, lens, model, wallMs, costUsd })) };
+  if (summary.log) return { ...summary, crew, preview, developmentUrl, runs: runs.map(({ role, attempt, round, lens, model, effort, wallMs, costUsd }) => ({ role, attempt, round, lens, model, effort, wallMs, costUsd })) };
   const verdictText = verdictPaths(id).map((path) => read(join(app.repo, path)) || fromBranch(app, id, path)).find(Boolean) ?? "";
   const base = summary.branch ? git(app.repo, "merge-base", "HEAD", summary.branch) : "";
   const gates = saved(app, id, "4-test/gates.txt") || read(join(app.dir, "logs", `${id}-gates.txt`));
@@ -533,7 +538,7 @@ function now(app, claudeHome, lines, list) {
       title: found?.title ?? id,
       phase: PHASES[found?.phase ?? 1],
       since: said.findLast((line) => /started/.test(line.text))?.at,
-      step: stageOf(said) === "landing" ? LANDING : (said.at(-1)?.text.replace(/^.*?: /, "") ?? "starting"),
+      step: said.at(-1)?.text.replace(/^.*?: /, "") ?? "starting",
       action: liveAction(claudeHome, existsSync(tree) ? tree : app.repo),
       log: liveMerge(app, claudeHome, id, said).slice(-5),
     };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
-import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { applyDecisions, pending, request, sendBack, settleBringOver } from "../lib/decisions.mjs";
@@ -606,6 +606,32 @@ test("rejecting a merging ticket closes its pull request with a comment and dele
   assert.equal(state.tickets[ID].status, "rejected");
   assert.equal(prs()[0].state, "CLOSED");
   assert.ok(!git(origin, "branch", "-a").includes(`agent/${ID}`));
+});
+
+test("ticket step 7: with pull requests too, a clashing ticket goes back to its builder while another finished one is sent off", async () => {
+  const logged = (has) => ({ file: "state/orchestrator.log", has });
+  const write = (files, extra = {}) => ({ write: files, commit: true, ...extra });
+  const plan = {
+    [`agent/${ID}`]: [write({ "shared.txt": "from one\n" }), PASS],
+    "agent/002-other": [
+      write({ "shared.txt": "from two\n" }, { until: logged(`${ID}: merged by`) }),
+      PASS,
+      write({ "shared.txt": "from one\nfrom two\n" }, { merge: "main", until: logged("003-third: pull request #") }),
+      PASS,
+    ],
+    "agent/003-third": [write({ "three.txt": "3" }, { until: logged("sent back to the builder") }), PASS],
+  };
+  const tickets = { "002-other": "# Other\n", "003-third": "# Third\n" };
+  const setupResult = setup(plan, { tickets, config: { merge: "pr", parallel: 3, portBase: 4600, prPollMs: 40 } });
+  const { config, state, gh } = setupResult;
+  const run = runOnce(config, state);
+  await waitFor(() => existsSync(join(gh, "prs.json")), "the first pull request");
+  squashMergeOnGitHub(setupResult, `agent/${ID}`);
+  assert.equal(await run, "3 merging");
+  const lines = logOf(state).split("\n");
+  const third = lines.findIndex((line) => line.includes("003-third: pull request #"));
+  const second = lines.findIndex((line) => line.includes("002-other: pull request #"));
+  assert.ok(third !== -1 && second > third, "the third ticket is sent off while the second is worked on again");
 });
 
 const CHANGELOG = "# Changelog\n\n## Unreleased\n\n## 1.0.0\n\n- old\n";

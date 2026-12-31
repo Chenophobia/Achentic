@@ -190,7 +190,7 @@ With more than one place, or under either number:
 3. Each ticket gets ten ports of its own, 4510 to 4519 for the first, 4520 to 4529 for the second and so on (`ACHENTIC_PORT_BASE`). `PORT` is set to the first of them for the builder, the gates, the check and the verifier, and the agents are told to stay inside their ports and never stop a process they did not start.
 4. Builder, checks, gates, the project's check and verifier run per ticket exactly as above, all tickets side by side.
 5. Each ticket lands the moment its own verdict is in — pushed, merged, or marked `review` — without waiting for the others; a slower sibling keeps building regardless.
-6. With `ACHENTIC_AUTO_MERGE=1` and a PASS: if the base branch moved because an earlier ticket of the same run was merged, the base is merged into the ticket's branch first. A clean merge reruns the gates and the project's check there. A conflict, or a clean merge that fails those checks, goes back to the same builder session as a finding, and the whole loop including the verifier runs again. Then the branch is merged into the base, where the gates and the check run once more.
+6. With `ACHENTIC_AUTO_MERGE=1` and a PASS: if the base branch moved because an earlier ticket of the same run was merged, the base is merged into the ticket's branch first. A clean merge reruns the gates and the project's check there. A conflict, or a clean merge that fails those checks, goes back to the same builder session as a finding, and the whole loop including the verifier runs again. The same holds with `ACHENTIC_MERGE=pr`. Finished tickets take turns to merge, one at a time, and a ticket sent back gives up its turn: the others merge meanwhile, it keeps its place among the tickets being built, and it is brought up to date again on its next turn. All its rounds after the first lost turn share `ACHENTIC_MAX_ATTEMPTS` tries, then it is blocked. A ticket that has to wait for a turn says in the log and in mission control which ticket it waits behind, and logs when it goes on. Blocked, paused and `review` results need no turn. Your own decisions and the inbox are taken in only while no merge holds the turn, and a merge you decide on takes a turn of its own. Then the branch is merged into the base, where the gates and the check run once more.
 7. Each checkout is removed as soon as that ticket lands, not held until every ticket started alongside it is done. Anything uncommitted in one is first kept or stashed, as in step 10 above.
 8. A free place never waits: the moment one opens — a sibling landed, the account's limit paused a ticket, a decision set one aside — the next ready ticket starts there at once, with a port range none of the others holds. The inbox and any pending decisions are taken in whenever a place frees, and every ten seconds while anything builds or waits, exactly as at the start of a round. A ticket held on `Depends on:` joins in the moment that dependency merges, even mid-build. The account's limit still pauses only the ticket that hit it; the others keep building, but no new ticket starts until that pause is due.
 
@@ -325,7 +325,10 @@ Environment variables, all optional.
 | `ACHENTIC_DOCS_MODEL` | the builder's model | Model for the documentation writer, unless its role file names one |
 | `ACHENTIC_BUILDER_MODEL` | `sonnet` | Model for the builder |
 | `ACHENTIC_VERIFIER_MODEL` | `opus` | Model for the verifier |
-| `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL` | set by the repository in `lib/models.mjs` | The models `sonnet` and `opus` mean for every agent and helper. See [setup/SETUP.md](../setup/SETUP.md#which-models-the-builds-use) |
+| `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` | set by the repository in `lib/models.mjs` | The models `sonnet`, `opus` and `haiku` mean for every agent and helper. See [setup/SETUP.md](../setup/SETUP.md#which-models-the-builds-use) |
+| `ACHENTIC_BUILDER_EFFORT`, `ACHENTIC_VERIFIER_EFFORT`, `ACHENTIC_DOCS_EFFORT`, `ACHENTIC_ARENA_EFFORT` | `medium` | Effort level for the builder, the verifier (and the wait checker), the documentation writer and the researchers. See "How hard each agent thinks" |
+| `ACHENTIC_JUDGE_EFFORT` | `xhigh` | Effort level for the arena judge |
+| `ACHENTIC_ROUTER_EFFORT` | `low` | Effort level for the routing call |
 | `ACHENTIC_PR_STUCK_MINUTES` | 10 | How long a pull request may stay in a conflict the run cannot clear before its ticket goes back to the builder or is blocked, and how long one may show no check before it is named. See "When two tickets meet" |
 | `ACHENTIC_PR_REVIEW` | unset | `1` ends every run with `review`, which covers only pull requests still open then |
 | `ACHENTIC_BUILD_MINUTES` | `60` | Builder timeout |
@@ -347,6 +350,16 @@ Environment variables, all optional.
 | `ACHENTIC_GH_BIN` | `gh` | Used by the tests to substitute a fake |
 | `ACHENTIC_HEARTBEAT_URL` | unset | Pinged with the result after every run. See [sensors/uptime-kuma](../sensors/uptime-kuma/README.md) |
 | `ACHENTIC_CLAUDE_BIN` | `claude` | Used by the tests to substitute a fake |
+
+## How hard each agent thinks
+
+Every agent is started with an effort level: `low`, `medium`, `high` or `xhigh`. The helpers it starts work at the same level. The level is chosen in this order, the first that says something wins:
+
+1. The ticket's `Effort:` line, for every role that works on the ticket except the documentation writer.
+2. The role's `ACHENTIC_<ROLE>_EFFORT` setting on the machine. An empty one counts as not set.
+3. The repository's level for the role: `medium`, but `xhigh` for the arena judge and `low` for the routing call.
+
+A setting that is not a level ends `run` and `waits` at the start with a sentence that names it. A ticket whose `Effort:` line says anything else is blocked when it is taken up, before an agent has started. The level replaces what the orchestrator's own environment and the Claude settings files say, so `CLAUDE_CODE_EFFORT_LEVEL` is no longer used. Every record in `runs.jsonl` has the level in `effort`.
 
 ## pstack runs at its defaults
 

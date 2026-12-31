@@ -1437,5 +1437,34 @@ a real device.
 Ran the tests, the gates and all 68 flows of drive.mjs. The six new page tests and the new return-to-list cases of the board
 flow failed on the old page and pass now, at 1280, 820 and 390. Not proved: touch or the Back gesture on a real device,
 Safari or Firefox, and a list whose rows are reordered by a refresh while a ticket is open.
-After a rejected run, drive.mjs writes the files of a running flow by rename, because a half-written one made the server
-answer 400 (forced over HTTP). Gates and all 68 flows passed. Not proved: that this race was what failed the rejected run.
+A rejected run of this branch had the same `workers` 400 that ACH-69 describes below, and ACH-69's fix is the one kept.
+
+## No waiting behind a clash (ACH-69), 2026-12-31
+
+Ran `sh scripts/gates.sh` (846 tests, 0 failed) and the `ticket step` tests with the stand-in agent and stand-in
+`gh`; eight of the first nine fail on the code before the change, the stop test passed already. The reviewer then showed
+that an owner's merge overlapped another and was lost; three tests for that failed before the fix. `drive.mjs all`
+had 67 of 68 flows twice: `workers-1440` logged a 400 in the console. Traced later the same day: `/api/limits` read a JSON file while it was being
+rewritten in place, by a run or by the check itself. Both writers now rename into place; then `sh scripts/gates.sh` had
+847 tests, 0 failed. Not proved: a real run with real
+agents and GitHub; owner decisions during a merge with pull requests; a ticket that starts or merges main while a
+merge is being checked there can pick up a merge that is then undone.
+
+## Mission control shows the memory of its machine (ACH-67), 2026-12-31
+
+`sh scripts/gates.sh` ok, 794 tests; `drive.mjs all` 64 of 64, with `memory` and `memory-real`. On the build machine the page said
+fine while `sysctl` said 1, memory in use was 0.3% to 3% off `vm_stat` read just after, and the sampler took under 0.7% of one core. With the
+stale limit, the single sampler or the pause between readings switched off, the matching test in `memory.test.mjs` fails.
+Not proved: tight and critical on a real machine, a real build in the list, the CPU cost over ten minutes of a running server,
+and a real phone over the private network. Check after the merge by opening the chip while a build runs.
+
+After a non-author FAIL on ACH-67: every reading ran a blocking `git config` per project. A test with a slow `git` failed
+at 3272 ms, then passed; over HTTP with six projects the slowest requests went from 48 ms to the level without readings.
+`sh scripts/gates.sh` ok, 795 tests; `drive.mjs all` 64 of 64.
+
+After merging `master` into ACH-67: the memory `probe` could not be sent to the reader and watcher threads, and the top strip
+overflowed at 1180 to 1440 wide with the Workers button. Both fixed; `sh scripts/gates.sh` ok, `drive.mjs all` 70 of 70.
+
+## Effort per role (ACH-68) — 2026-12-31
+
+Ran: all test folders (810 pass), `sh scripts/gates.sh` (ok), the `ticket` and `ticket-popup` browser flows, and Claude Code 2.1.212 against a local stand-in for the service: agents and an Opus helper worked at the level Achentic gave, over `max` in the environment, `high` in the personal settings and `xhigh` in the project's. Not proved: anything against the real service, including whether it runs `claude-haiku-5-5` for this account.

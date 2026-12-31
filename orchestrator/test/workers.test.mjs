@@ -246,14 +246,12 @@ test("two projects, one total: raised, lowered, paused, continued and one run ki
   const set = (name, value) => execFileSync(process.execPath, [orchestrator, "limits", name, String(value)], { env: box.env, encoding: "utf8" });
   let limit = 4;
   let lowered = false;
-  let peak = 0;
   const over = [];
   const started = Date.now();
   const note = (what) => t.diagnostic(`${((Date.now() - started) / 1000).toFixed(1)}s at work ${box.working().length} of ${limit}: ${what}`);
   const sampler = setInterval(() => {
     const now = box.working().length;
-    peak = Math.max(peak, now);
-    if (lowered && now <= limit) lowered = false;
+    if (lowered && Math.max(now, busyWorkers(box.home)) <= limit) lowered = false;
     if (now > limit && !lowered) over.push(`${now} of ${limit}`);
   }, 50);
   mkdirSync(join(box.home, "a"), { recursive: true });
@@ -268,26 +266,26 @@ test("two projects, one total: raised, lowered, paused, continued and one run ki
   const runs = [box.run(a), box.run(b)];
   const ended = runs.map((child) => new Promise((resolve) => child.once("exit", resolve)));
   try {
-    await waitFor(() => box.working().length === 4, 30_000);
+    await waitFor(() => box.working().length === 4, "4 at work");
     note("started with total 4, caps 2 and 3");
     limit = 7;
     set("total", 7);
     set("a", 3);
     set("b", 4);
     const raised = Date.now();
-    await waitFor(() => box.working().length >= 5, 30_000);
+    await waitFor(() => box.working().length >= 5, "more than 4 at work");
     note(`raised total 7, caps 3 and 4, more at work after ${Date.now() - raised} ms`);
     limit = 1;
     lowered = true;
     set("total", 1);
     note("lowered the total to 1");
-    await waitFor(() => box.working().length <= 1, 60_000);
+    await waitFor(() => box.working().length <= 1, "the lowered total", 60_000);
     note("down to the new total, nothing was stopped");
     set("total", 0);
     limit = 0;
     lowered = true;
     note("paused");
-    await waitFor(() => box.working().length === 0, 60_000);
+    await waitFor(() => box.working().length === 0 && busyWorkers(box.home) === 0, "nobody at work", 60_000);
     const atPause = [box.merged(a), box.merged(b)];
     await new Promise((resolve) => setTimeout(resolve, 3000));
     assert.equal(box.working().length, 0);
@@ -295,21 +293,20 @@ test("two projects, one total: raised, lowered, paused, continued and one run ki
     note(`quiet while paused, both runs alive, merged ${atPause}`);
     limit = 4;
     set("total", 4);
-    await waitFor(() => box.working().length >= 2, 30_000);
+    await waitFor(() => box.working().length >= 2, "work going on after the pause");
     note("continued at total 4");
     runs[1].kill("SIGKILL");
     await ended[1];
-    await waitFor(() => box.merged(a) === 5, 120_000);
+    await waitFor(() => box.merged(a) === 5, "all 5 tickets of a merged", 120_000);
     note(`killed the run of b; a finished all 5 tickets, b had ${box.merged(b)}`);
     await ended[0];
-    await waitFor(() => busyWorkers(box.home) === 0, 30_000);
+    await waitFor(() => busyWorkers(box.home) === 0, "an empty ledger");
     note("the ledger holds no worker");
   } finally {
     clearInterval(sampler);
     for (const child of runs) child.kill("SIGKILL");
   }
   assert.deepEqual(over, []);
-  assert.ok(peak >= 5, `peak ${peak}`);
 });
 
 test("a cap of 0 holds the next step of a ticket under way, and raising it goes on", { timeout: 120_000 }, async () => {

@@ -127,6 +127,11 @@ export function joinReason(repo, ticketsState, id) {
   return undefined;
 }
 
+export function effortOf(text) {
+  const word = text.match(/^Effort:(.*)$/im)?.[1].trim().replace(/\.$/, "");
+  return word === undefined || word.startsWith("<") ? undefined : word.toLowerCase();
+}
+
 export function arenaOf(text) {
   const line = text.match(/^(?:Arena|Crew):[ \t]*(.+)$/im)?.[1]?.trim();
   if (line === undefined || line.startsWith("<")) return undefined;

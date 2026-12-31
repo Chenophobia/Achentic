@@ -39,6 +39,8 @@ appendFileSync(
           mcHost: process.env.ACHENTIC_MC_HOST,
           sonnet: process.env.ANTHROPIC_DEFAULT_SONNET_MODEL,
           opus: process.env.ANTHROPIC_DEFAULT_OPUS_MODEL,
+          haiku: process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL,
+          effort: process.env.CLAUDE_CODE_EFFORT_LEVEL,
           args,
         },
   )}\n`,

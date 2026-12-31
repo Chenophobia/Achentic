@@ -45,6 +45,11 @@
 //   pinned), layoutSound (tools/verify/lib/layout.mjs) for the geometry
 //   checks a phone size needs on every view.
 
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pagesUsed } from "../../mission-control/lib/memory.mjs";
 import { sleep, waitFor } from "./lib/cdp.mjs";
 import { FlowFailure, expect, expectThat } from "./lib/expect.mjs";
 import { layoutSound, censusReachable, reachesBottomBar, legendWithinBand, noticeClearOfChrome, touchSound, stripsTell } from "./lib/layout.mjs";
@@ -1119,6 +1124,12 @@ async function viewOnly({ cdp, appUrl, setupPreview, screenshot }) {
   }
   const refused = await fetch(`${appUrl}/api/apps/learn-japanese/tickets/LJA-5/decision`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "retry" }) });
   expect("the server's answer to a request that would change something", 403, refused.status);
+  await cdp.evalExpr("location.hash = ''");
+  await waitFor(() => cdp.evalExpr("!S.sel && document.getElementById('bmac').dataset.level === 'fine'"), { timeoutMs: 12000, label: "the memory chip on the view-only copy" });
+  await cdp.evalExpr("document.getElementById('bmac').click()");
+  const details = await cdp.evalExpr("document.getElementById('mac').innerText");
+  for (const part of ["Memory: fine", "Memory in use", "10.0 GB of 16.0 GB", "Total in use"]) expectThat(`the view-only details to show ${part}`, details.includes(part), details);
+  await screenshot("memory");
 }
 
 viewOnly.viewOnly = true;
@@ -3264,6 +3275,181 @@ board.sizes = [
   [390, 844, true],
 ];
 
+const GIB = 1024 ** 3;
+const DOT = { fine: "rgb(84, 227, 142)", tight: "rgb(255, 176, 32)", critical: "rgb(255, 90, 68)", none: "rgb(125, 117, 102)" };
+
+const CHIP = `(() => {
+  const chip = document.getElementById('bmac');
+  const box = chip.getBoundingClientRect();
+  const others = [...document.querySelectorAll('#brand, #total, #census, #acts .btn')].filter((el) => el !== chip && el.getClientRects().length);
+  return {
+    text: chip.innerText.replace(/\\s+/g, ' ').trim(),
+    level: chip.dataset.level,
+    colour: getComputedStyle(chip.querySelector('i')).backgroundColor,
+    width: box.width,
+    height: box.height,
+    inside: box.width > 0 && box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+    onTop: chip.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)),
+    cut: chip.scrollWidth > chip.clientWidth + 1 || chip.scrollHeight > chip.clientHeight + 1,
+    meets: others.filter((el) => { const r = el.getBoundingClientRect(); return box.left < r.right - 1 && box.right > r.left + 1 && box.top < r.bottom - 1 && box.bottom > r.top + 1; }).map((el) => el.id),
+    sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  };
+})()`;
+
+const DETAILS = `(() => {
+  const dialog = document.getElementById('mac'), close = document.getElementById('mx').getBoundingClientRect();
+  const box = dialog.getBoundingClientRect();
+  const table = (heading) => {
+    let node = [...dialog.querySelectorAll('h4')].find((el) => el.textContent.startsWith(heading));
+    while (node && node.tagName !== 'TABLE') node = node.nextElementSibling;
+    return node ? [...node.rows].map((row) => [...row.cells].map((cell) => cell.textContent)) : [];
+  };
+  return {
+    text: dialog.innerText,
+    uses: table('What uses'),
+    past: table('Tight or critical'),
+    inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+    sideways: Math.max(dialog.scrollWidth - dialog.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth),
+    close: Math.min(close.width, close.height),
+  };
+})()`;
+
+async function memoryShown({ cdp, screenshot }, { level, word, size: [width, height, touch], place, keep }) {
+  const tag = `${level} ${width}x${height} ${place}`;
+  const chip = await cdp.evalExpr(CHIP);
+  expectThat(`the chip to say ${word} at ${tag}`, chip.text.includes(word), chip.text);
+  expect(`the chip's level at ${tag}`, level, chip.level);
+  expect(`the chip's dot colour at ${tag}`, DOT[level], chip.colour);
+  expectThat(`the chip whole, on screen and uncovered at ${tag}`, chip.inside && chip.onTop && !chip.cut && chip.sideways <= 0, JSON.stringify(chip));
+  expectThat(`the chip clear of the rest of the top strip at ${tag}`, chip.meets.length === 0, JSON.stringify(chip.meets));
+  if (touch) expectThat(`a chip of at least 44 by 44 at ${tag}`, chip.width >= 43.5 && chip.height >= 43.5, `${chip.width}x${chip.height}`);
+  if (keep) await screenshot(`${level}-${width}x${height}-${place}`);
+}
+
+async function memory(ctx) {
+  const { cdp, sizes, setRun, setMemory, mutateHome, screenshot } = ctx;
+  await waitLoaded(cdp);
+  await setRun({ lock: process.pid });
+  await mutateHome((state) => {
+    state.working = { "LJA-7": { run: process.pid } };
+  });
+  const processes = [
+    { pid: process.pid, ppid: 1, bytes: 2 * GIB, command: "/usr/local/bin/node" },
+    { pid: process.pid + 100000, ppid: process.pid, bytes: GIB, command: "claude" },
+    { pid: process.pid + 200000, ppid: 1, bytes: 3 * GIB, command: "/Applications/Mail.app/Contents/MacOS/Mail" },
+  ];
+  const states = [
+    { name: "tight", level: "tight", word: "tight", reading: { level: "tight", processes } },
+    { name: "critical", level: "critical", word: "critical", reading: { level: "critical", processes }, keep: true },
+    { name: "no judgement", level: "none", word: "10.0 of 16.0 GB", reading: { level: null, processes } },
+    { name: "fine", level: "fine", word: "fine", reading: { level: "fine", processes }, keep: true },
+    { name: "no reading", level: "none", word: "No reading since", reading: null, keep: true },
+  ];
+  for (const { name, level, word, reading, keep } of states) {
+    await setMemory(reading);
+    await waitFor(() => cdp.evalExpr(`(() => { const chip = document.getElementById('bmac'); return chip.dataset.level === '${level}' && chip.innerText.replace(/\\s+/g, ' ').includes('${word}'); })()`), { timeoutMs: 30000, label: `the chip turning ${name}` });
+    for (const size of sizes) {
+      const [width, height, touch] = size;
+      const tag = `${name} at ${width}x${height}`;
+      await cdp.setViewport(width, height, { touch });
+      await waitFor(() => cdp.evalExpr(`innerWidth === ${width} && innerHeight === ${height}`), { label: `the viewport for ${tag}` });
+      await sleep(150);
+      await memoryShown(ctx, { level, word, size, place: "board", keep });
+      const overview = `document.getElementById('${width <= 600 ? "pover" : "bover"}').click()`;
+      await cdp.evalExpr(overview);
+      await waitFor(() => cdp.evalExpr("document.body.classList.contains('overview')"), { label: `Overview for ${tag}` });
+      await memoryShown(ctx, { level, word, size, place: "overview" });
+      await cdp.evalExpr(width <= 600 ? "document.getElementById('pwall').click()" : overview);
+      await waitFor(() => cdp.evalExpr("!document.body.classList.contains('overview')"), { label: `the board for ${tag}` });
+
+      await cdp.evalExpr("document.getElementById('bmac').click()");
+      await waitFor(() => cdp.evalExpr("document.getElementById('mac').open && /What uses/i.test(document.getElementById('mbody').innerText)"), { label: `the details for ${tag}` });
+      const found = await cdp.evalExpr(DETAILS);
+      const facts = ["Memory in use", "10.0 GB of 16.0 GB", "Moved to the disk", "1.0 GB", "Processor busy", "20%", "Free on the disk"];
+      if (name === level) facts.push(`${name[0].toUpperCase()}${name.slice(1)} since`);
+      if (reading === null) facts.push("No reading since");
+      for (const part of facts) expectThat(`the details to show ${part} for ${tag}`, found.text.includes(part), found.text);
+      const amounts = found.uses.map(([, amount]) => Number.parseFloat(amount));
+      const summed = amounts.slice(0, -1).reduce((sum, amount) => sum + amount, 0);
+      expectThat(`the parts to add up to the total for ${tag}`, amounts.length > 2 && found.uses.at(-1)[0] === "Total in use" && Math.abs(summed - amounts.at(-1)) <= 0.05 * amounts.length, JSON.stringify(found.uses));
+      expectThat(`a build row for the run that holds the lock for ${tag}`, found.uses.some(([part, amount]) => part.startsWith("Building ") && amount === "3.0 GB"), JSON.stringify(found.uses));
+      expectThat(`an entry in the last 24 hours for ${tag}`, found.past.some(([entry]) => /^(Tight|Critical) from /.test(entry)), JSON.stringify(found.past));
+      expectThat(`the details inside the screen with no sideways scroll for ${tag}`, found.inside && found.sideways <= 0, JSON.stringify({ inside: found.inside, sideways: found.sideways }));
+      if (touch) expectThat(`a close button of at least 44 by 44 for ${tag}`, found.close >= 43.5, found.close);
+      if (keep) await screenshot(`${level}-${width}x${height}-details`);
+      await cdp.evalExpr("document.getElementById('mx').click()");
+      expect(`the details open after close for ${tag}`, false, await cdp.evalExpr("document.getElementById('mac').open"));
+    }
+  }
+}
+
+memory.sizes = [
+  [1440, 900, false],
+  [1100, 900, false],
+  [820, 1180, true],
+  [390, 844, true],
+];
+
+const SAMPLER = `
+import { createMemory, createProbe } from ${JSON.stringify(new URL("../../mission-control/lib/memory.mjs", import.meta.url).href)};
+const memory = createMemory({ home: process.argv[1], probe: createProbe() });
+for (let taken = 0; taken < Number(process.argv[2]); taken++) await memory.sample();
+`;
+
+function childCpuSeconds(home, readings) {
+  const printed = execFileSync("sh", ["-c", '"$@" || exit 1; times', "sh", process.execPath, "--input-type=module", "-e", SAMPLER, home, String(readings)], { encoding: "utf8" });
+  const children = printed.trim().split("\n").at(-1);
+  return [...children.matchAll(/(\d+)m([\d.]+)s/g)].reduce((sum, [, minutes, rest]) => sum + Number(minutes) * 60 + Number(rest), 0);
+}
+
+function samplerCost(home, readings) {
+  const copy = join(mkdtempSync(join(tmpdir(), "mc-cost-")), "home");
+  cpSync(home, copy, { recursive: true });
+  const startupSeconds = childCpuSeconds(copy, 0);
+  const cpuSeconds = childCpuSeconds(copy, readings);
+  const cpuSecondsPerReading = (cpuSeconds - startupSeconds) / readings;
+  return { readings, cpuSeconds, startupSeconds, cpuSecondsPerReading, percentOfOneCoreEvery8s: (cpuSecondsPerReading / 8) * 100 };
+}
+
+async function memoryReal({ cdp, appUrl, home, evidence, screenshot }) {
+  await waitLoaded(cdp);
+  const freshReading = () =>
+    waitFor(
+      async () => {
+        const found = await (await fetch(`${appUrl}/api/memory`)).json();
+        return found.age !== null && found.age < 1000 ? found : null;
+      },
+      { timeoutMs: 30000, intervalMs: 200, label: "a reading of this machine just taken" },
+    );
+  const system = (command, ...args) => execFileSync(command, args, { encoding: "utf8" }).trim();
+  const written = { platform: process.platform, attempts: [] };
+  const mac = process.platform === "darwin";
+  let matched = false;
+  while (!matched && written.attempts.length < 2) {
+    const missionControl = await freshReading();
+    if (!mac) {
+      written.attempts.push({ missionControl });
+      matched = true;
+      continue;
+    }
+    const pressure = system("sysctl", "-n", "kern.memorystatus_vm_pressure_level");
+    const swapUsage = system("sysctl", "-n", "vm.swapusage");
+    const vmStat = system("vm_stat");
+    const level = { 1: "fine", 2: "tight", 4: "critical" }[pressure] ?? null;
+    matched = missionControl.level === level;
+    written.attempts.push({ missionControl, system: { pressure, level, swapUsage, usedFromVmStat: pagesUsed(vmStat), vmStat } });
+  }
+  if (mac) written.sampler = samplerCost(home, 30);
+  await evidence("memory-real.json", `${JSON.stringify(written, null, 2)}\n`);
+  await waitFor(() => cdp.evalExpr("/fine|tight|critical|GB/.test(document.getElementById('bmac').innerText)"), { timeoutMs: 15000, label: "the chip showing this machine" });
+  await screenshot("board");
+  expectThat("the word to match the operating system's judgement", matched, JSON.stringify(written.attempts.map((one) => [one.missionControl.level, one.system?.pressure])));
+  if (mac) expectThat("the sampler to take less than 1% of one core", written.sampler.percentOfOneCoreEvery8s < 1, JSON.stringify(written.sampler));
+}
+
+memoryReal.sizes = [[1440, 900]];
+memoryReal.realMemory = true;
+
 async function filed({ cdp, screenshot }) {
   await waitLoaded(cdp);
   await waitFor(() => cdp.evalExpr("S.tickets.some((t) => t.status === 'proposed')"), { timeoutMs: 15000, label: "the filed tickets on the board" });
@@ -3314,6 +3500,8 @@ export const FLOWS = {
   development,
   "view-only": viewOnly,
   waits,
+  memory,
+  "memory-real": memoryReal,
 };
 
 export const WIDTHS = [1440, 1100, 390];
