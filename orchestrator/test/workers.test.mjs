@@ -4,10 +4,11 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileS
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { runLine } from "../lib/check.mjs";
 import { alive } from "../lib/state.mjs";
 import {
-  MAX_CAP, admit, busyWorkers, dropStarts, endTicket, freeWorker, holding, isSet, portFor, readLimits, setLimit, takeHelper,
-  takeWorker, waitingSteps, workerBoard, workerStarted,
+  MAX_CAP, admit, busyWorkers, dropStarts, endTicket, freeWorker, holding, isSet, portFor, readLimits, reservePort,
+  setLimit, takeHelper, takeWorker, waitingSteps, workerBoard, workerStarted,
 } from "../lib/workers.mjs";
 import { tempDir } from "./temp.mjs";
 import { waitFor } from "./wait-for.mjs";
@@ -141,9 +142,11 @@ test("a killed run leaves no worker used up, and its agent still counts while it
 
 test("two tickets never get the same ports, in any project, nor the port set aside", () => {
   const home = root();
-  const port = (app, ticket, base) => portFor(home, { ...who(app, ticket), base, size: 10, spare: 7159 });
+  const port = (app, ticket, base) => portFor(home, { ...who(app, ticket), base, size: 10 });
+  assert.equal(reservePort(home, { app: "x", pid: process.pid, wanted: 7159 }), 7159);
   assert.deepEqual([port("a", "A-1", 7110), port("a", "A-2", 7110), port("b", "B-1", 7110), port("c", "C-1", 7115)], [7110, 7120, 7130, 7145]);
   assert.equal(port("a", "A-3", 7150), 7160);
+  assert.equal(reservePort(home, { app: "y", pid: process.ppid, wanted: 7139 }), 7140);
 });
 
 const callHook = (seat, home, input) =>
@@ -326,25 +329,35 @@ test("the port a run sets aside is not given to another project's ticket", { tim
   }
 });
 
-for (const [kind, started] of [
-  ["agent", (home, group) => {
+for (const [kind, start] of [
+  ["agent", (home) => {
+    const group = spawn("sleep", ["30"], { detached: true, stdio: "ignore" }).pid;
     takeWorker(home, "seat", who("a", "A-1"));
     workerStarted(home, "seat", group);
+    return { group };
+  }],
+  ["gates or check", async (home) => {
+    const dir = join(home, "a");
+    mkdirSync(dir);
+    const done = runLine({ repo: dir, home: dir, ticket: "A-1", gatesTimeoutMs: 30_000 }, "sleep 30");
+    const group = () => seats(home).claims["ticket:a:A-1"].groups?.[0];
+    await waitFor(group, "the command being recorded");
+    return { group: group(), done };
   }],
 ]) {
   test(`a ticket keeps its ports after its run is killed, as long as its ${kind} lives`, async () => {
     const home = root();
     const port = (app, ticket) => portFor(home, { ...who(app, ticket), base: 7160, size: 10 });
-    const program = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
     assert.equal(port("a", "A-1"), 7160);
-    started(home, program.pid);
+    const { group, done } = await start(home);
     const ledger = seats(home);
     const dead = deadPid();
     for (const claim of Object.values(ledger.claims)) claim.pid = dead;
     writeFileSync(join(home, "workers/seats.json"), JSON.stringify(ledger));
     assert.equal(port("b", "B-1"), 7170);
-    process.kill(-program.pid, "SIGKILL");
-    await waitFor(() => !alive(-program.pid), "the program ending");
+    process.kill(-group, "SIGKILL");
+    await done;
+    await waitFor(() => !alive(-group), "the program ending");
     assert.equal(port("c", "C-1"), 7160);
   });
 }

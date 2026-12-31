@@ -17,7 +17,7 @@ import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
 import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
-import { busyWorkers, setLimit, workerBoard } from "./lib/workers.mjs";
+import { busyWorkers, reservePort, setLimit, workerBoard } from "./lib/workers.mjs";
 import { listApps } from "../mission-control/lib/data.mjs";
 import { askLive, listed, releaseStatus } from "./lib/versions.mjs";
 import { isJudged } from "../sensors/lib/tickets.mjs";
@@ -110,6 +110,11 @@ function lastRuns(dir) {
     const run = runs.findLast((one) => role.test(one.role));
     return run === undefined ? [] : [`last ${who} run: ${billedOn(run, parsed(read(outputFile(dir, run))))} (${run.ticket})`];
   });
+}
+
+function reserveOwnPort(config) {
+  const wanted = Number(process.env.ACHENTIC_MC_PORT);
+  if (wanted) process.env.ACHENTIC_MC_PORT = String(reservePort(dirname(config.home), { app: basename(config.home), pid: process.pid, wanted }));
 }
 
 function limitLines(root, apps) {
@@ -285,6 +290,7 @@ async function main() {
     if (isMainThread) return watchOver(state, action);
     stopWhenTold(config, state);
     watchCheckout(config.repo, state.changing);
+    reserveOwnPort(config);
   }
   if (action === "run") {
     config.ownCheckouts = rest.includes("--all");

@@ -66,7 +66,13 @@ export const isSet = (root, app) => {
 
 function living(claims, claim) {
   if (claim.kind === "helper") return claims[claim.parent] !== undefined && living(claims, claims[claim.parent]);
-  return alive(claim.pid) || (claim.group !== undefined && alive(-claim.group));
+  return alive(claim.pid) || runningGroups(claim).length > 0;
+}
+
+const runningGroups = (claim) => (claim.groups ?? []).filter((group) => alive(-group));
+
+function joined(claim, group) {
+  if (claim !== undefined) claim.groups = [...runningGroups(claim), group];
 }
 
 function readLedger(root) {
@@ -139,14 +145,28 @@ export function dropStarts(root, app) {
 
 const overlaps = (from, size, other, otherSize) => from < other + otherSize && other < from + size;
 
-export function portFor(root, { app, ticket, pid, base, size, spare }) {
+function freePort(ledger, own, from, size, step) {
+  const taken = entries(ledger, "ticket", "run").filter(([id, claim]) => id !== own && claim.port !== undefined);
+  let port = from;
+  while (taken.some(([, claim]) => overlaps(port, size, claim.port, claim.size))) port += step;
+  return port;
+}
+
+export function reservePort(root, { app, pid, wanted }) {
+  return change(root, (ledger) => {
+    const id = `run:${pid}`;
+    const port = freePort(ledger, id, wanted, 1, 1);
+    ledger.claims[id] = { kind: "run", app, pid, port, size: 1 };
+    return port;
+  });
+}
+
+export function portFor(root, { app, ticket, pid, base, size }) {
   return change(root, (ledger) => {
     const id = ticketKey(app, ticket);
     queued(ledger, id, { kind: "ticket", app, ticket, pid });
-    const taken = entries(ledger, "ticket").filter(([other, claim]) => other !== id && claim.port !== undefined).map(([, claim]) => claim);
-    let port = base;
-    while (taken.some((claim) => overlaps(port, size, claim.port, claim.size)) || (spare !== undefined && overlaps(port, size, spare, 1))) port += size;
-    Object.assign(ledger.claims[id], { port, size });
+    const port = freePort(ledger, id, base, size, size);
+    Object.assign(ledger.claims[id], { pid, port, size });
     return port;
   });
 }
@@ -173,8 +193,15 @@ export function takeWorker(root, id, { app, ticket, pid }) {
 
 export function workerStarted(root, id, group) {
   change(root, (ledger) => {
-    if (ledger.claims[id] !== undefined) ledger.claims[id].group = group;
+    const worker = ledger.claims[id];
+    if (worker === undefined) return;
+    joined(worker, group);
+    joined(ledger.claims[ticketKey(worker.app, worker.ticket)], group);
   });
+}
+
+export function programStarted(root, app, ticket, group) {
+  change(root, (ledger) => joined(ledger.claims[ticketKey(app, ticket)], group));
 }
 
 export function freeWorker(root, id) {

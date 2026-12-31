@@ -532,8 +532,7 @@ async function land(config, state, id, result) {
 
 function attemptConfig(config, state, job) {
   const size = config.portBlock ?? 10;
-  const spare = Number(process.env.ACHENTIC_MC_PORT) || undefined;
-  const port = portFor(rootOf(state), { app: appOf(state), ticket: job.id, pid: process.pid, base: config.portBase ?? 4510, size, spare });
+  const port = portFor(rootOf(state), { app: appOf(state), ticket: job.id, pid: process.pid, base: config.portBase ?? 4510, size });
   const dir = join(state.dir, "attempt-homes", job.id);
   rmSync(dir, { recursive: true, force: true });
   const attemptHome = join(dir, "home");

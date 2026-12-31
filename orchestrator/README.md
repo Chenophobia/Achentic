@@ -180,7 +180,7 @@ node orchestrator/orchestrator.mjs limits my-app 2        # tickets of one proje
 - **Zero pauses.** The run stays alive and goes on when the number is raised.
 - A helper that would go over the total is refused at once, and the agent does the work itself. The `Workflow` tool is off for these agents, because its agents cannot be counted.
 - A worker is free again when its agent ends, however it ends. After a killed run it stays counted only as long as its agent still lives.
-- `run --all`, and any run once a number is set, gives each ticket its own checkout. Port blocks are handed out across all projects, so no two tickets share one.
+- `run --all`, and any run once a number is set, gives each ticket its own checkout. Port blocks are handed out across all projects, so no two tickets share one. A run's own `ACHENTIC_MC_PORT` is kept out of them, and moves to the next free port if a ticket already holds it. A ticket keeps its ports while any agent or command of it lives, even after its run is killed.
 
 With more than one place, or under either number:
 
