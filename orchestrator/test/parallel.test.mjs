@@ -646,3 +646,66 @@ test("ticket steps 3 and 8: a finished ticket waits for an owner's merge and say
   assert.equal(state.tickets["T-1"].status, "merged");
   assert.ok(existsSync(join(repo, "one.txt")) && existsSync(join(repo, "two.txt")));
 });
+
+function filedDuringAMergeCheck(slowGitHub) {
+  const made = ownersTurn("[ -e two.txt ] && [ ! -e one.txt ]", 1, slowGitHub ? { file: "asked" } : logged("T-1 One: ready to merge"));
+  const root = dirname(made.repo);
+  if (slowGitHub) {
+    made.config.ghBin = join(root, "slow-gh");
+    const script = [`#!/bin/sh`, `touch '${root}/asked'`, `while [ ! -e '${root}/answer' ]; do sleep 0.05; done`, `echo '[]'`, ""].join("\n");
+    writeFileSync(made.config.ghBin, script, { mode: 0o755 });
+    git(made.repo, "remote", "add", "origin", "https://github.com/someone/app.git");
+  }
+  made.config.dailyCap = 2;
+  for (const id of ["T-3", "T-4"]) {
+    writeFileSync(join(made.repo, `tickets/ready/${id}.md`), `# ${id}\n`);
+    made.state.setTicket(id, { status: "blocked", branch: `agent/${id}` });
+  }
+  git(made.repo, "add", "tickets");
+  git(made.repo, "commit", "-q", "-m", "two blocked tickets");
+  return made;
+}
+
+function fileWork(state) {
+  mkdirSync(join(state.dir, "inbox"), { recursive: true });
+  writeFileSync(join(state.dir, "inbox/1700000000000-idea.md"), "# Filed meanwhile\n");
+  request(state.dir, "T-3", "retry", "try it another way");
+  request(state.dir, "T-4", "reject", "not wanted");
+}
+
+function assertKept(repo, state) {
+  assertHome(repo, state);
+  assert.equal(state.tickets["T-2"].status, "blocked");
+  assert.match(git(repo, "log", "--format=%s", "main"), /Filed meanwhile \(from mission control\)/);
+  assert.match(git(repo, "grep", "-h", "Filed meanwhile", "main", "--", "tickets/ready"), /# Filed meanwhile/);
+  assert.deepEqual(readdirSync(join(state.dir, "inbox")), []);
+  assert.match(git(repo, "show", "main:tickets/ready/T-3.md"), /try it another way/);
+  assert.match(git(repo, "show", "main:tickets/rejected/T-4.md"), /not wanted/);
+  assert.notEqual(lineAt(state, "Filed meanwhile: queued"), -1);
+}
+
+test("a ticket, a note and a rejection filed while a merge is being checked are still there after it is taken back", async () => {
+  const { repo, config, state } = filedDuringAMergeCheck(false);
+  await whileRunning(repo, config, state, async () => {
+    await waitFor(() => existsSync(join(dirname(repo), "checking")), "a check on main");
+    fileWork(state);
+    await aWhile();
+    assert.equal(lineAt(state, "Filed meanwhile: queued"), -1);
+  });
+  assertKept(repo, state);
+});
+
+test("the same holds when GitHub answers slowly while the ticket is being filed", async () => {
+  const { repo, config, state } = filedDuringAMergeCheck(true);
+  const root = dirname(repo);
+  await whileRunning(repo, config, state, async () => {
+    await waitFor(() => lineAt(state, "T-2 Two: attempt 1 · building") !== -1, "T-2 building");
+    fileWork(state);
+    await waitFor(() => lineAt(state, "T-2 Two: attempt 1 · verdict PASS") !== -1, "T-2 judged while GitHub is asked");
+    await aWhile();
+    writeFileSync(join(root, "answer"), "");
+    await waitFor(() => existsSync(join(root, "checking")), "a check on main");
+    await aWhile();
+  });
+  assertKept(repo, state);
+});
