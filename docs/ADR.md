@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-74: A new ticket is never lost while a merge is being checked
 
-Merged: 2026-12-31 · Short name: No lost tickets · Change: fixed
+Merged: 2026-12-31 · Short name: No lost tickets · Change: fixed · Pull request: #105
 
 A ticket filed at the moment another one is being merged stays in the queue, even when that merge is taken back.
 
