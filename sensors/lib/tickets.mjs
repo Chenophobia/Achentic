@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { git } from "../../orchestrator/lib/proc.mjs";
+import { git, readJson, readText } from "../../orchestrator/lib/proc.mjs";
 import { readLog, verdictPaths, workDir } from "./log.mjs";
 
 export { verdictPaths, workDir };
@@ -40,11 +40,7 @@ function projectKey(repo) {
 export const filedFile = (repo) => join(repo, ".git", "achentic-filed.json");
 
 export function filedRecord(repo) {
-  try {
-    return { tickets: [], ...JSON.parse(readFileSync(filedFile(repo), "utf8")) };
-  } catch {
-    return { tickets: [] };
-  }
+  return { tickets: [], ...readJson(filedFile(repo)) };
 }
 
 export function inboxEntries(dir) {
@@ -53,7 +49,7 @@ export function inboxEntries(dir) {
   return readdirSync(folder)
     .filter((name) => name.endsWith(".md"))
     .sort()
-    .map((name) => ({ name, text: readFileSync(join(folder, name), "utf8") }));
+    .map((name) => ({ name, text: readText(join(folder, name)) ?? "" }));
 }
 
 export function forecastIds(repo, count) {

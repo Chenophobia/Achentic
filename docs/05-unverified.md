@@ -1402,3 +1402,18 @@ an unrecovered merge; each was fixed. Not proved: nothing was asked of the real 
 (`files`, `isCrossRepository`, `mergeCommit`) are as the stand-in has them. A pull request opened less than a minute before
 the inbox is drained can still get the same number; the board then says so. Check after the release by opening a pull request
 that adds a ticket and watching the board for a minute.
+
+## ACH-65: mission control keeps what it read — 2026-12-31
+
+`node --test mission-control/test/fast.test.mjs`: 6 pass; on the code before, 5 fail (the sixth, a change showing at once,
+already held). `docs/work/ACH-65/3-build/compare.mjs`: 294 answers equal between the two, ten ticket states.
+`measure.mjs` against this machine's state (70, 30 and 14 tickets, load about 4): board filled in 1347–1453 ms before and
+245–253 ms after with one page, 2809–4463 ms and 545–726 ms with three; first round 3798 ms and 1795 ms.
+
+Not proved: a browser against the changed server; the live version's load; Linux; a live app deployed by hand with no
+release record (it may show up to 5 s late); a git object that arrives without any ref, HEAD or config change.
+
+After merging ACH-63: `waits.mjs` re-read every queued ticket on each request; the new assertion in `fast.test.mjs` failed,
+then passed once it read through the kept reader. `sh scripts/gates.sh` ok, 788 tests; `drive.mjs all` 62 of 62;
+`compare.mjs` against master 294 answers equal; `measure.mjs` at load 7 to 13: 275–406 ms one page, 594–847 ms three.
+At load 22 three pages took up to 2.4 s, over the ticket's one second.

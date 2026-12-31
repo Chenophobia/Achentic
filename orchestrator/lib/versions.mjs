@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { answers } from "./development.mjs";
+import { COMMIT, commitKept, kept, keptFor } from "./kept.mjs";
 import { quietGit, run } from "./proc.mjs";
 import { VERDICT_FILE, logAt, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { changeOf, lineValue, oneSentence, ticketChange, ticketNumber, titleOf } from "../../sensors/lib/tickets.mjs";
@@ -8,6 +9,7 @@ import { changeOf, lineValue, oneSentence, ticketChange, ticketNumber, titleOf }
 const OLD_VERDICT = /^docs\/verdicts\/verdict-(.+)\.md$/;
 const RECORDS_FILE = "releases.json";
 const ASKED_WITHIN_MS = 2_000;
+const ASKED_KEPT_MS = 5_000;
 
 function parseSemver(tag) {
   const match = String(tag ?? "").match(/^v?(\d+)\.(\d+)\.(\d+)$/);
@@ -36,7 +38,7 @@ export function loadLiveConfig(dir) {
   if (!existsSync(file)) return {};
   let parsed;
   try {
-    parsed = JSON.parse(readFileSync(file, "utf8")) ?? {};
+    parsed = kept(file, JSON.parse) ?? {};
   } catch {
     return { problem: `${basename(dir)} has an unreadable live.json` };
   }
@@ -82,8 +84,7 @@ export function versionTags(repo, ...only) {
 }
 
 export function readReleases(home) {
-  const file = join(home, RECORDS_FILE);
-  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { releases: [] };
+  return kept(join(home, RECORDS_FILE), JSON.parse) ?? { releases: [] };
 }
 
 export function writeReleases(home, records) {
@@ -100,6 +101,10 @@ export function goodVersions(versions, records) {
 
 export function ticketsAt(repo, ref) {
   if (ref === undefined) return [];
+  return COMMIT.test(ref) ? commitKept(repo, ref, () => judgedAt(repo, ref)) : judgedAt(repo, ref);
+}
+
+function judgedAt(repo, ref) {
   const files = (quietGit(repo, "ls-tree", "-r", "--name-only", ref, "--", "docs/work", "docs/verdicts") ?? "").split("\n");
   const judged = files.flatMap((file) => (file.match(VERDICT_FILE) ?? file.match(OLD_VERDICT))?.[1] ?? []);
   return [...new Set([...logAt(repo, ref).map((entry) => entry.id), ...judged])];
@@ -143,6 +148,10 @@ function liveAt(repo, home, said) {
   const version = on(good);
   const name = running !== undefined && seen === undefined ? running.slice(0, 7) : ((version ?? on(versions))?.version ?? commit?.slice(0, 7));
   return { good, settled, commit, version, name, running, said: said?.commit, unknown: running === undefined ? records.unknown : undefined };
+}
+
+export function askLiveOften(repo, home) {
+  return keptFor(ASKED_KEPT_MS, repo, [join(home, "live.json"), join(home, RECORDS_FILE)], () => askLive(repo, home));
 }
 
 export async function askLive(repo, home) {

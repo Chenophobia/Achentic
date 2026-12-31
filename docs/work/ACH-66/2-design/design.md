@@ -29,3 +29,8 @@ fake-gh.mjs, tools/verify (flow + fake gh so the demo never calls GitHub), tests
 - A 60 s limit and "within a minute" meet exactly: worst case is about 62 s.
 - Sensors and intake number from the last record; with mission control stopped it can be old.
 - A pull request that files a number already in the copy is not shown as a second card.
+
+## Merging ACH-65 (server answers from a worker thread)
+- `asks()` moves to `lib/worker.mjs`; `server.mjs` takes master's shape.
+- The watcher runs git synchronously, so it gets its own thread (`lib/watcher.mjs`), not the main or reader thread.
+- `inboxEntries` and `filedRecord` use master's kept readers, or each request would re-read them.

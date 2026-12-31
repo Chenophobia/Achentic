@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-65: Mission control answers at once, however many pages are open
+
+Merged: 2026-12-31 · Short name: Fast loading · Change: fixed · Pull request: #94
+
+Mission control fills its board in about a second instead of twelve, and stays that quick with several pages open and as finished tickets pile up.
+
+- Mission control remembers what it has read and looks again only at what changed, so the board fills in well under a second after the first load.
+- The page, its icons and wrong addresses are answered at once, even while mission control is still gathering its data.
+- A live app that somebody changes by hand, without a release, may show its new version about five seconds late.
+
 ## ACH-63: A ticket waits for another only when it really needs its result, and Achentic checks that itself
 
 Merged: 2026-12-31 · Short name: Only needed waits · Change: improved · Pull request: #93

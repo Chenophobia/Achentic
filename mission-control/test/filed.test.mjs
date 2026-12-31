@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,7 +8,8 @@ import { tempDir } from "../../orchestrator/test/temp.mjs";
 import { askFiled, levelFiled } from "../../orchestrator/lib/filed.mjs";
 import { filedRecord, nextId } from "../../sensors/lib/tickets.mjs";
 import { ticket, tickets } from "../lib/data.mjs";
-import { createMissionControl, watchFiled } from "../server.mjs";
+import { createMissionControl, startWatcher } from "../server.mjs";
+import { watchFiled } from "../lib/watcher.mjs";
 import { loadPage } from "./support/dom.mjs";
 
 const fakeGh = join(dirname(fileURLToPath(import.meta.url)), "../../orchestrator/test/fake-gh.mjs");
@@ -225,6 +226,25 @@ test("ten pages asking do not ask GitHub, which is asked once a minute", async (
   assert.equal(await askFiled(world.project, { now: filedRecord(world.repo).askedAt + 60_000 }), true);
   stop();
   server.close();
+});
+
+test("the server's own thread stays free while the watcher waits for git", async () => {
+  const world = setup();
+  world.open(7, "ACH-2");
+  world.merge(7);
+  const slow = join(world.root, "slow");
+  const asking = join(world.root, "asking");
+  const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  put(join(slow, "git"), `#!/bin/sh\nif [ "$1" = merge-base ]; then : > "${asking}"; sleep 5; fi\nexec "${real}" "$@"\n`);
+  chmodSync(join(slow, "git"), 0o755);
+  const path = process.env.PATH;
+  process.env.PATH = `${slow}:${path}`;
+  const started = Date.now();
+  const watcher = startWatcher({ home: world.home, ghBin: fakeGh, viewOnly: true });
+  process.env.PATH = path;
+  await until(() => existsSync(asking));
+  assert.ok(Date.now() - started < 4000, "git held up the server's thread");
+  await watcher.terminate();
 });
 
 function run(world) {

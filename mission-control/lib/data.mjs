@@ -1,9 +1,8 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { addTo, changeOf, filedRecord, forecastIds, inboxEntries, isJudged, joinReason, notWaitingFor, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { LOG, judgedRef, logAt, readLog, show, ticketTextAt } from "../../sensors/lib/log.mjs";
-import { askLive, releaseStatus, repoWebUrl, ticketsBetween } from "../../orchestrator/lib/versions.mjs";
+import { askLiveOften, releaseStatus, repoWebUrl, ticketsBetween } from "../../orchestrator/lib/versions.mjs";
 import { developmentStatus } from "../../orchestrator/lib/development.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
 import { pending } from "../../orchestrator/lib/decisions.mjs";
@@ -16,7 +15,7 @@ import { PHASES, skillsByPhase } from "./phases.mjs";
 import { previewFor, previewSettings } from "./preview.mjs";
 import { crewOf, helperModel, liveRole, stageOf } from "./crew.mjs";
 import { activity, liveAction, liveSession, sessionSteps, short } from "./transcript.mjs";
-import { repoTitle } from "../../orchestrator/lib/proc.mjs";
+import { quietGit, readJson, readText, repoTitle } from "../../orchestrator/lib/proc.mjs";
 
 export { repoTitle };
 
@@ -28,17 +27,9 @@ const TESTING = /branch checks passed|gates|check|documenting|documentation|veri
 const STAGE_PHASE = { arena: 1, gates: 3, check: 3, docs: 3, verifier: 3, landing: 4 };
 const LANDING = "passed review; lands once the tickets built alongside it have finished";
 
-function read(file, fallback = "") {
-  return existsSync(file) ? readFileSync(file, "utf8") : fallback;
-}
+const read = (file) => readText(file) ?? "";
 
-export function json(file, fallback) {
-  try {
-    return JSON.parse(read(file));
-  } catch {
-    return fallback;
-  }
-}
+export const json = (file, fallback) => readJson(file) ?? fallback;
 
 function publishBranch(config) {
   const raw = config?.publish;
@@ -62,13 +53,7 @@ export function logLines(dir) {
   });
 }
 
-export function git(repo, ...args) {
-  try {
-    return execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-  } catch {
-    return "";
-  }
-}
+export const git = (repo, ...args) => quietGit(repo, ...args) ?? "";
 
 export function ticketFiles(repo) {
   const found = {};
@@ -543,7 +528,7 @@ function runState(app, lines) {
 }
 
 export async function overviewNow(home, claudeHome) {
-  const asked = new Map(await Promise.all(listApps(home).map(async (app) => [app.dir, await askLive(app.repo, app.dir)])));
+  const asked = new Map(await Promise.all(listApps(home).map(async (app) => [app.dir, await askLiveOften(app.repo, app.dir)])));
   return overview(home, claudeHome, asked);
 }
 
