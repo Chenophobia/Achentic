@@ -158,7 +158,12 @@ test("an app can add its own lens, give it a model, and replace the rubric", asy
   };
   const plan = [research("Offline first"), research("sceptic"), JUDGE, GOOD, PASS];
   const { config, state, calls } = setup("Arena: offline, sceptic", plan, { files, settings: { arenaCritique: false, arenaModel: "sonnet-arena" } });
+  const seats = join(config.repo, "../seats.txt");
+  const spy = join(config.repo, "../claude.sh");
+  writeFileSync(spy, `#!/bin/sh\ncat "$ACHENTIC_SEAT_ROOT/workers/seats.json" >> "${seats}"\nexec "${config.claudeBin}" "$@"\n`, { mode: 0o755 });
+  Object.assign(config, { claudeBin: spy, home: join(config.repo, "../home/app") });
   assert.equal(await runOnce(config, state), "review");
+  assert.match(readFileSync(seats, "utf8"), /"lens": "Offline first"/);
   const offline = prompts(calls, /Your lens is Offline first: Everything must work without a network\./)[0];
   assert.equal(flag(offline, "--model"), "haiku");
   const sceptic = prompts(calls, /Your lens is sceptic: Doubt everything twice\./)[0];

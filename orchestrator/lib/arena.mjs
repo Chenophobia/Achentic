@@ -114,7 +114,7 @@ function round(config, state, job, name, entries, promptFor) {
       const model = entry.lens.model ?? config.arenaModel ?? config.builderModel;
       const result = await ask(config, {
         engine: entry.lens.engine,
-        lens: entry.lens.key,
+        lens: entry.lens.name,
         prompt: promptFor(entry.lens, entries.filter((other) => other !== entry).map((other) => other.lens)),
         model,
         effort: effortFor(config, "arena", job.effort),

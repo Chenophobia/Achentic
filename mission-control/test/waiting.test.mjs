@@ -91,6 +91,27 @@ test("gates and checks that really run still count, and so does a reviewer at wo
   assert.deepEqual(reviewing.crew("APP-2"), [["Verifier", "next"], ["Gates", "left"]]);
 });
 
+async function researchers(first, second) {
+  const { home, dir } = project([`arena · research: ${first}, ${second}`]);
+  for (const id of IDS.slice(1)) rmSync(join(dir, "worktrees", id), { recursive: true });
+  setLimit(home, "total", 1);
+  ask(home, "APP-1", { lens: first });
+  ask(home, "APP-1", { lens: second });
+  return (await seen(home)).crew("APP-1");
+}
+
+test("a lens whose file name differs from its name is counted at work, and shows as next while it waits", async () => {
+  assert.deepEqual(await researchers("User Experience", "Speed"), [["User experience researcher", "working"], ["Speed researcher", "next"]]);
+  assert.deepEqual(await researchers("Speed", "User Experience"), [["Speed researcher", "working"], ["User experience researcher", "next"]]);
+});
+
+test("seats taken before researchers were told apart leave them showing as at work", async () => {
+  const { home, dir } = project(["arena · research: Speed, Sceptic"]);
+  for (const id of IDS.slice(1)) rmSync(join(dir, "worktrees", id), { recursive: true });
+  ask(home, "APP-1");
+  assert.deepEqual((await seen(home)).crew("APP-1"), [["Speed researcher", "working"], ["Sceptic researcher", "working"]]);
+});
+
 test("researchers are told apart: the one with a worker works, the one without is next", async () => {
   const { home, dir } = project(["arena · research: Speed, Sceptic"]);
   setLimit(home, "total", 1);

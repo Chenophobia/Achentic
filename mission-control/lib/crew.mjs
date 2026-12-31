@@ -115,8 +115,11 @@ function leadName(session) {
   return session.role === "verifier" ? "Verifier" : "Builder";
 }
 
+const lensKey = (name) => name?.toLowerCase().replace(/ /g, "-");
+
 function seatState(session, seats) {
-  const mine = seats.filter((seat) => seat.lens === (session.role === "researcher" ? session.lens : undefined));
+  if (session.role === "researcher" && !seats.some((seat) => seat.lens)) return session;
+  const mine = seats.filter((seat) => lensKey(seat.lens) === (session.role === "researcher" ? session.lens : undefined));
   const busy = mine.some((seat) => !seat.waiting);
   return { ...session, busy, next: !busy && mine.length > 0 };
 }
@@ -124,7 +127,7 @@ function seatState(session, seats) {
 function inArena(said, found) {
   const line = said.findLast((entry) => /arena · (research|critique|judging)\b/.test(entry.text));
   const [, step, listed = ""] = line?.text.match(/arena · (research|critique|judging): ?(.*)$/) ?? [];
-  const working = step === "judging" ? [{ role: "judge" }] : listed.split(", ").filter(Boolean).map((name) => ({ role: "researcher", lens: name.toLowerCase().replace(/ /g, "-") }));
+  const working = step === "judging" ? [{ role: "judge" }] : listed.split(", ").filter(Boolean).map((name) => ({ role: "researcher", lens: lensKey(name) }));
   const busy = working.map((one) => ({ ...found.find((session) => session.role === one.role && session.lens === one.lens), ...one, id: `live-${one.role}-${one.lens ?? ""}`, busy: true, activity: { startedAt: line?.at } }));
   return [...found.filter((session) => !busy.some((one) => one.role === session.role && one.lens === session.lens)), ...busy];
 }
