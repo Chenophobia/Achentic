@@ -1450,3 +1450,11 @@ overflowed at 1180 to 1440 wide with the Workers button. Both fixed; `sh scripts
 ## Effort per role (ACH-68) — 2026-12-31
 
 Ran: all test folders (810 pass), `sh scripts/gates.sh` (ok), the `ticket` and `ticket-popup` browser flows, and Claude Code 2.1.212 against a local stand-in for the service: agents and an Opus helper worked at the level Achentic gave, over `max` in the environment, `high` in the personal settings and `xhigh` in the project's. Not proved: anything against the real service, including whether it runs `claude-haiku-5-5` for this account.
+
+## The page's service is no longer a background job (ACH-71), 2026-12-31
+
+Ran: the three new tests in `install-services.test.mjs` before the change (3 fail) and after (7 of 7 in the file pass), and
+`sh scripts/gates.sh` (ok, 859 tests). Not proved: that the page answers in about a second under load. No real service was
+loaded or measured. `setup/status.sh` reads what the installed file asks for, not the class the loaded service has. The
+installed file on the owner's machine still has to be changed by hand and loaded again. The separate-user daemon written
+by `setup/agent-user/install-daemon.sh` still asks for `Background`, also for mission control.
