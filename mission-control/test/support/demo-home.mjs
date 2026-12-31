@@ -179,7 +179,7 @@ function learnJapanese(root, home, claudeHome) {
   put(join(dir, "inbox", `${Date.now() - 20 * MIN}-export-progress-as-csv.md`), ticketText("Export progress as CSV", "\nDepends on: LJA-11\nNeeds from LJA-11: the number of times a card's sound was played, for the last column.\n"));
 
   const runs = [];
-  const run = (msAgo, ticket, role, attempt, costUsd, extra = {}) => runs.push({ at: ago(msAgo), ticket, role, attempt, model: role === "verifier" ? "opus" : "sonnet", ok: true, costUsd, wallMs: 14 * MIN, ...extra });
+  const run = (msAgo, ticket, role, attempt, costUsd, extra = {}) => runs.push({ at: ago(msAgo), ticket, role, attempt, model: role === "verifier" ? "opus" : "sonnet", effort: "medium", ok: true, costUsd, wallMs: 14 * MIN, ...extra });
   run(6 * DAY, "LJA-1", "builder", 1, 3.1);
   run(6 * DAY - HOUR, "LJA-1", "verifier", 1, 1.2, { verdict: "PASS" });
   run(5 * DAY, "LJA-3", "builder", 1, 5.4);
@@ -316,10 +316,10 @@ function achentic(root, home) {
     days: {},
   }));
   put(join(dir, "runs.jsonl"), `${[
-    { at: ago(4 * DAY), ticket: "AT-1", role: "builder", attempt: 1, model: "sonnet", ok: true, costUsd: 6.2, wallMs: 30 * MIN },
-    { at: ago(4 * DAY - HOUR), ticket: "AT-1", role: "verifier", attempt: 1, model: "opus", ok: true, costUsd: 3.05, verdict: "PASS" },
-    { at: ago(1 * DAY), ticket: "AT-3", role: "builder", attempt: 1, model: "sonnet", ok: true, costUsd: 5.1, wallMs: 25 * MIN },
-    { at: ago(1 * DAY - HOUR), ticket: "AT-3", role: "verifier", attempt: 1, model: "opus", ok: true, costUsd: 2.4, verdict: "PASS" },
+    { at: ago(4 * DAY), ticket: "AT-1", role: "builder", attempt: 1, model: "sonnet", effort: "medium", ok: true, costUsd: 6.2, wallMs: 30 * MIN },
+    { at: ago(4 * DAY - HOUR), ticket: "AT-1", role: "verifier", attempt: 1, model: "opus", effort: "medium", ok: true, costUsd: 3.05, verdict: "PASS" },
+    { at: ago(1 * DAY), ticket: "AT-3", role: "builder", attempt: 1, model: "sonnet", effort: "medium", ok: true, costUsd: 5.1, wallMs: 25 * MIN },
+    { at: ago(1 * DAY - HOUR), ticket: "AT-3", role: "verifier", attempt: 1, model: "opus", effort: "medium", ok: true, costUsd: 2.4, verdict: "PASS" },
   ].map((one) => JSON.stringify(one)).join("\n")}\n`);
   put(join(dir, "orchestrator.log"), `${ago(4 * DAY)} AT-1 Declare agent roles in the orchestrator: started: Branch agent/AT-1\n${ago(4 * DAY - 2 * HOUR)} AT-1 Declare agent roles in the orchestrator: merged (PASS)\n${ago(1 * DAY)} AT-3 Add project cost totals to mission control: started: Branch agent/AT-3\n${ago(1 * DAY - 2 * HOUR)} AT-3 Add project cost totals to mission control: merged (PASS)\n`);
 }

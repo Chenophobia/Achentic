@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { READ_ONLY_TOOLS, ask, measured } from "./agents.mjs";
+import { effortFor } from "./models.mjs";
 import { git, readJson, readText } from "./proc.mjs";
 import { commitTicket, dependsOn, fenced, isJudged, needsFrom, notWaitingFor, ticketNumber } from "../../sensors/lib/tickets.mjs";
 
@@ -258,6 +259,7 @@ async function askAbout(config, state, nodes, { questions, unstarted = [], signa
   const result = await ask(config, {
     prompt: waitsPrompt(config.repo, nodes, questions, unstarted),
     model: config.verifierModel,
+    effort: effortFor(config, "verifier"),
     mode: "default",
     tools: READ_ONLY_TOOLS,
     timeoutMs: config.verdictTimeoutMs,

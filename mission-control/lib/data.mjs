@@ -218,15 +218,19 @@ function runningTickets(app, lines) {
   return found.filter((id) => !finished(id));
 }
 
-export function listApps(home) {
+export function appFolders(home) {
   if (!existsSync(home)) return [];
   return readdirSync(home, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(home, entry.name, "repo")))
     .map((entry) => {
       const repo = read(join(home, entry.name, "repo")).trim();
-      return { name: entry.name, dir: join(home, entry.name), repo, title: repoTitle(repo, entry.name) };
+      return { name: entry.name, dir: join(home, entry.name), repo };
     })
     .filter((app) => existsSync(app.repo));
+}
+
+export function listApps(home) {
+  return appFolders(home).map((app) => ({ ...app, title: repoTitle(app.repo, app.name) }));
 }
 
 function runDetail(app, claudeHome, run) {
@@ -419,7 +423,7 @@ export async function ticket(app, claudeHome, id) {
       ? withPath(await previewFor(app, id, merged ? merged.commit : summary.branch), path)
       : undefined;
   const crew = crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building");
-  if (summary.log) return { ...summary, crew, preview, developmentUrl, runs: runs.map(({ role, attempt, round, lens, model, wallMs, costUsd }) => ({ role, attempt, round, lens, model, wallMs, costUsd })) };
+  if (summary.log) return { ...summary, crew, preview, developmentUrl, runs: runs.map(({ role, attempt, round, lens, model, effort, wallMs, costUsd }) => ({ role, attempt, round, lens, model, effort, wallMs, costUsd })) };
   const verdictText = verdictPaths(id).map((path) => read(join(app.repo, path)) || fromBranch(app, id, path)).find(Boolean) ?? "";
   const base = summary.branch ? git(app.repo, "merge-base", "HEAD", summary.branch) : "";
   const gates = saved(app, id, "4-test/gates.txt") || read(join(app.dir, "logs", `${id}-gates.txt`));

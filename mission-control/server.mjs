@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { freeOf, minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
+import { createMemory, createProbe } from "./lib/memory.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BODY_LIMIT = 20_000;
@@ -88,7 +89,7 @@ function readerFor(config) {
   let asked = 0;
 
   function start() {
-    const { freeGb, ...data } = config;
+    const { freeGb, probe, ...data } = config;
     const made = new Worker(new URL("./lib/worker.mjs", import.meta.url), { workerData: { ...data, startedAt } });
     const lost = (error) => {
       if (worker !== made) return;
@@ -136,13 +137,14 @@ async function api(config, ask, req, res, path, search) {
   write(res, status, payload);
 }
 
-export function startWatcher(config) {
+export function startWatcher({ probe, ...config }) {
   return new Worker(new URL("./lib/watcher.mjs", import.meta.url), { workerData: { watch: config } });
 }
 
 export function createMissionControl(config) {
   const ask = readerFor(config);
-  return createServer(async (req, res) => {
+  const memory = createMemory({ home: config.home, probe: config.probe, config, readOnly: config.viewOnly, everyMs: config.memoryEveryMs });
+  const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", "http://localhost");
       const path = url.pathname;
@@ -152,11 +154,14 @@ export function createMissionControl(config) {
       if (!path.startsWith("/api/")) return send(res, 404, { error: "Nothing here." });
       if (config.token && !same(cookie(req, "mc"), config.token) && !same(bearer(req), config.token)) return send(res, 401, { error: "Sign in first." });
       if (config.viewOnly && req.method !== "GET") return send(res, 403, { error: VIEW_ONLY });
+      if (path === "/api/memory" && req.method === "GET") return send(res, 200, memory.current());
       return await api(config, ask, req, res, path, url.search);
     } catch (error) {
       if (!res.headersSent) send(res, 400, { error: error.message });
     }
   });
+  if (config.probe) server.once("listening", () => memory.start()).once("close", () => memory.stop());
+  return server;
 }
 
 function wildcardHost(host) {
@@ -234,6 +239,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     buildFile: env.ACHENTIC_MC_BUILD_FILE || undefined,
     minFreeGb: minFreeGb(),
     viewOnly: env.ACHENTIC_MC_VIEW_ONLY === "1",
+    probe: env.ACHENTIC_MC_MEMORY_FILE ? async () => JSON.parse(readFileSync(env.ACHENTIC_MC_MEMORY_FILE, "utf8")) : createProbe(),
+    memoryEveryMs: env.ACHENTIC_MC_MEMORY_FILE ? 1000 : undefined,
     ghBin: env.ACHENTIC_GH_BIN ?? "gh",
   };
   const host = env.ACHENTIC_MC_HOST ?? "127.0.0.1";

@@ -39,6 +39,7 @@ import {
 import { FLOWS, WIDTHS } from "./flows.mjs";
 
 const LANES = 2;
+const FINE_MEMORY = { level: "fine", used: 10 * 1024 ** 3, total: 16 * 1024 ** 3, swapped: 1024 ** 3, cpu: 20, processes: [] };
 const slugs = Object.keys(FLOWS);
 const arg = process.argv[2];
 
@@ -99,6 +100,8 @@ async function runOne(slug, name, width, height, touch) {
   const cdpPort = await findFreePort();
   const appUrl = `http://127.0.0.1:${appPort}`;
   const buildFile = join(root, "build-override.txt");
+  const memoryFile = FLOWS[slug].realMemory ? undefined : join(root, "memory.json");
+  if (memoryFile) await writeFile(memoryFile, JSON.stringify(FINE_MEMORY));
   await log(`app port ${appPort}, devtools port ${cdpPort}, home ${root}`);
 
   let server;
@@ -106,7 +109,7 @@ async function runOne(slug, name, width, height, touch) {
   let tab;
   let cdp;
   try {
-    server = await startServer({ port: appPort, home, claudeHome, repoRoot, buildFile, glitchtipToken: FLOWS[slug].needsTrackers ? "verify-token" : undefined, minFreeGb: FLOWS[slug].minFreeGb ?? 0.001, viewOnly: FLOWS[slug].viewOnly, github });
+    server = await startServer({ port: appPort, home, claudeHome, repoRoot, buildFile, glitchtipToken: FLOWS[slug].needsTrackers ? "verify-token" : undefined, minFreeGb: FLOWS[slug].minFreeGb ?? 0.001, viewOnly: FLOWS[slug].viewOnly, memoryFile, github });
     await log("server ready");
 
     chrome = await startChrome(cdpPort);
@@ -211,6 +214,9 @@ async function runOne(slug, name, width, height, touch) {
       listTargets: () => listTargets(cdpPort),
       closeTarget: (targetId) => closeTab(cdpPort, targetId),
       setBuild: (value) => writeFile(buildFile, value),
+      home,
+      setMemory: (changes) => writeFile(memoryFile, changes === null ? "not a reading" : JSON.stringify({ ...FINE_MEMORY, ...changes })),
+      evidence: (file, text) => writeFile(join(evidenceDir, file), text),
     };
 
     await FLOWS[slug](ctx);

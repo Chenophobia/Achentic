@@ -112,7 +112,7 @@ test("sandbox mode passes settings that confine commands and tells the agents", 
   }
   const plain = setup([GOOD, PASS]);
   await runOnce(plain.config, plain.state);
-  assert.ok(plain.calls().every((call) => !call.includes("--settings")));
+  assert.ok(plain.calls().every((call) => JSON.parse(call[call.indexOf("--settings") + 1]).sandbox === undefined));
 });
 
 test("every agent process keeps the orchestrator's own CLAUDE_CONFIG_DIR and gets its own mission-control port, host and throwaway ACHENTIC_HOME", async () => {
