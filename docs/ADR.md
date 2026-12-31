@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-70: Closing a ticket takes you back to where you opened it
 
-Merged: 2026-12-31 · Short name: Ticket closes back to its list · Change: fixed
+Merged: 2026-12-31 · Short name: Ticket closes back to its list · Change: fixed · Pull request: #103
 
 A ticket you opened from All tickets or from the Overview closes back to that list, at the place you were, instead of jumping to the board.
 
