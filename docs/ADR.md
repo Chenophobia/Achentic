@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-71: Mission control stays quick while every builder is working
+
+Merged: 2026-12-31 · Short name: Quick page under load · Change: fixed
+
+The board answers in about a second also while all builders are working, instead of taking ten seconds and more.
+
+- The mission control page now runs in the class for programs a person is waiting on, so the computer no longer holds it back while builders work.
+- The status command shows which class the installed page service asks for, and prints the commands to change it when it is the slow one.
+- Installed service files are never rewritten automatically, because some on the owner's machine were made by hand.
+
 ## ACH-69: A finished ticket no longer waits while another one is worked on again
 
 Merged: 2026-12-31 · Short name: No waiting behind a clash · Change: improved · Pull request: #101
