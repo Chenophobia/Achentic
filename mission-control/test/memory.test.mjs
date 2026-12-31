@@ -79,6 +79,28 @@ test("builds, programs and the rest add up to the memory in use", () => {
   assert.ok(crowded.rest >= 0 && crowded.rest < 4);
 });
 
+test("a helper whose parent has ended still counts for the build whose group it is in", async () => {
+  const home = tempDir("mc-home-");
+  const app = join(home, "demo");
+  mkdirSync(join(app, "lock"), { recursive: true });
+  writeFileSync(join(app, "repo"), tempDir("mc-repo-"));
+  writeFileSync(join(app, "lock", "pid"), String(process.ppid));
+  const table = [
+    { pid: process.ppid, ppid: 1, pgid: process.ppid, rss: 1024, comm: "/usr/local/bin/node" },
+    { pid: 900001, ppid: process.ppid, pgid: 900001, rss: 2048, comm: "claude" },
+    { pid: 900002, ppid: 1, pgid: 900001, rss: 4096, comm: "/usr/local/bin/node" },
+  ];
+  const command = async (name, args) => {
+    if (name !== "ps") return mac(1)(name, args);
+    const columns = args[1].split(",").map((column) => column.slice(0, -1));
+    return table.map((row) => columns.map((column) => row[column]).join(" ")).join("\n");
+  };
+  const memory = createMemory({ home, probe: createProbe({ platform: "darwin", command }) });
+  await memory.sample();
+  assert.deepEqual(memory.current().builds, [{ app: "demo", bytes: 7168 * 1024 }]);
+  assert.deepEqual(memory.current().programs, []);
+});
+
 test("a running project is a build with the tickets its run is working on", async () => {
   const home = tempDir("mc-home-");
   const app = join(home, "demo");
