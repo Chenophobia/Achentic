@@ -6,11 +6,11 @@ Never group by what happens to be waiting, by which files are touched, or by who
 
 A follow-up joins its own ticket while that is open: a fix, a missing test or a small addition to a result that is not merged yet goes into that ticket, added to it while it waits with `Add to: <id>`, or sent back with a note once it has started. After it is merged, it is a new ticket.
 
-`Depends on:` only when a ticket really needs the other one's result. Two tickets nobody has started that have the same result and depend on each other are one ticket.
+`Depends on:` only when a ticket really needs the other one's result, with one line `Needs from <id>: <what it needs>` for each ticket it names. Ask of each: could this ticket be finished, with its own done-check passing, before the other one is merged? If yes, leave the wait out. If only a part of the other one's result is needed, put that part into the ticket that is built first, or let the later ticket bring it itself, so that the wait can go. Two tickets that change the same place are no reason to wait. Two tickets nobody has started that have the same result and depend on each other are one ticket.
 
 Split one goal only when it is too big to build and check in one go, and say so in the ticket.
 
-Before filing, read what is waiting (`orchestrator.mjs status`), apply the test above, and tell the owner the number the work went into.
+Before filing, read what is waiting (`orchestrator.mjs status`), apply the test above, and check the waits with `orchestrator.mjs waits --repo <the checkout the ticket lies in>`: it reads the tickets as they lie there, also uncommitted ones, answers the question above for every wait, changes nothing, and ends with an error when a wait can go. Then tell the owner the number the work went into.
 
 # <short title>
 
@@ -28,6 +28,7 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 <facts, links, earlier decisions. No file paths, no code, no theory of the cause. No host name, address, login or folder of the owner's machines, and not the owner's name.>
 
 Depends on: <ids of tickets that must be merged first, or delete this line>
+Needs from <id>: <what this ticket needs from that one, in one plain sentence; one such line for each id above, or delete this line>
 
 Add to: <id of a waiting ticket this is a follow-up for, or delete this line>
 

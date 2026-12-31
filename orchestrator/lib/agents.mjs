@@ -252,17 +252,17 @@ function parse(outcome) {
   }
 }
 
-async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, maxUsd }) {
+async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, maxUsd, signal, apart = false }) {
   const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--permission-mode", mode];
   if (resume !== undefined) args.push("--resume", resume);
   args.push("--allowedTools", ...tools);
   args.push("--max-budget-usd", String(maxUsd));
-  args.push("--add-dir", PSTACK_CACHE, "--output-format", "json");
+  args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), "--output-format", "json");
   const started = Date.now();
   const env = portEnv(config);
   const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
-    const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir)], { cwd: config.repo, timeoutMs, env: { ...env, ...modelEnv(env), ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn });
+    const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn });
     await endLeft();
     return ran;
   });
