@@ -936,7 +936,7 @@ async function liveLog({ cdp, width, setRun, appendLiveStep, screenshot }) {
   await screenshot("overview-activity");
 
   await cdp.evalExpr(`[...document.querySelectorAll('.ovact')].find((el) => el.textContent.includes('LJA-7')).querySelector('[data-open]').click()`);
-  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open && !document.body.classList.contains('overview')"), {
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), {
     timeoutMs: 6000,
     label: "clicking an Activity row opening that ticket's panel",
   });
@@ -1730,9 +1730,10 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
     await waitFor(() => cdp.evalExpr('!!document.querySelector(\'#overview [data-open="learn-japanese/LJA-7"]\')'), { timeoutMs: 8000, label: "LJA-7's activity row rendering in Overview" });
     await openByClick("overview mention", '#overview [data-open="learn-japanese/LJA-7"]');
     await waitLoadedKey("overview mention", "learn-japanese/LJA-7");
-    const overviewHidden = await cdp.evalExpr("!document.body.classList.contains('overview')");
-    expect("opening a ticket from Overview hides Overview underneath", true, overviewHidden);
     await closeViaButton("overview mention");
+    expect("closing it shows the Overview again", true, await cdp.evalExpr("document.body.classList.contains('overview')"));
+    await cdp.evalExpr("document.getElementById('bover').click()");
+    await waitFor(() => cdp.evalExpr("!document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "leaving the Overview for the wall" });
   });
 
   // done-check 3: close button (already exercised above), Escape, a
@@ -2630,7 +2631,9 @@ async function merged({ cdp, sizes, screenshot, mutateHome }) {
     expect(`things to tap under 44px in the finished ticket at ${size}`, 0, touch ? await small("#detail a, #detail button, #detail summary") : 0);
     await screenshot(`ticket-${size}`);
     await cdp.evalExpr("document.getElementById('dx').click()");
-    await waitFor(() => cdp.evalExpr("!S.sel && !document.body.classList.contains('books')"), { timeoutMs: 6000, label: `the finished ticket closing to the wall at ${size}` });
+    await waitFor(() => cdp.evalExpr("!S.sel && document.body.classList.contains('books')"), { timeoutMs: 6000, label: `the finished ticket closing back to All tickets at ${size}` });
+    await cdp.evalExpr("document.getElementById('brand').click()");
+    await waitFor(() => cdp.evalExpr("!document.body.classList.contains('books')"), { timeoutMs: 6000, label: `the logo showing the wall at ${size}` });
     if (width <= 600) await cdp.evalExpr("document.getElementById('pover').click()");
     const free = await textOf(strip);
     expectThat(`the free disk space to be named at ${size}`, /Disk [\d.]+ GB free/.test(free), free);

@@ -1302,7 +1302,6 @@ let returnFocus = null;
 function openDetail(key, { push = true } = {}) {
   hideTip();
   setNeeds(false);
-  if (push) setPlace();
   if (S.sel !== key) { said(''); $('#db').scrollTop = 0; S.dbScroll = 0; S.live = null; S.runLog = {}; if (S.detail?.key !== key) S.detail = null; }
   S.sel = key;
   S.selNumber = find(key)?.number ?? null;
@@ -1358,6 +1357,10 @@ function showBoard() {
   if (!history.state) return put();
   window.addEventListener('popstate', put, { once: true });
   history.back();
+}
+function closeTicket() {
+  if (history.state === null) showBoard();
+  else history.back();
 }
 function toggle(name, open) {
   if (document.body.classList.contains(name)) showBoard();
@@ -1637,7 +1640,7 @@ $('#nyl').addEventListener('click', (event) => {
 $('#nyl').addEventListener('mouseover', (event) => { const card = event.target.closest('.ny'), key = card?.dataset.key ?? null; if (key !== S.hover) { S.hover = key; renderChambers(); } });
 $('#nyl').addEventListener('mouseleave', () => { if (S.hover) { S.hover = null; renderChambers(); } });
 $('#detail').addEventListener('click', (event) => {
-  if (event.target.id === 'dx') return showBoard();
+  if (event.target.id === 'dx') return closeTicket();
   if (event.target.id === 'djump') { const el = $('#dlive'); if (el && S.live) { S.live.stuck = true; el.scrollTop = el.scrollHeight; $('#djump').hidden = true; } return; }
   const showlog = event.target.closest('[data-showlog]');
   if (showlog) return showRunLog(showlog.dataset.showlog);
@@ -1709,8 +1712,13 @@ $('#login-form').addEventListener('submit', async (event) => {
     $('#login-error').textContent = error.message;
   }
 });
-dialogEl.addEventListener('cancel', (event) => { event.preventDefault(); showBoard(); });
-dialogEl.addEventListener('click', (event) => { if (event.target === dialogEl) showBoard(); });
+dialogEl.addEventListener('cancel', (event) => { event.preventDefault(); closeTicket(); });
+dialogEl.addEventListener('click', (event) => {
+  if (event.target !== dialogEl) return;
+  const logo = $('#brand').getBoundingClientRect();
+  if (event.clientX >= logo.left && event.clientX <= logo.right && event.clientY >= logo.top && event.clientY <= logo.bottom) showBoard();
+  else closeTicket();
+});
 dialogEl.addEventListener('keydown', (event) => {
   if (event.key !== 'Tab') return;
   const focusables = [...dialogEl.querySelectorAll('button, a[href], summary, [tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null);
@@ -1732,7 +1740,7 @@ function applyRoute() {
   const [appSeg, seg] = decodeURIComponent(location.hash.slice(1)).split('/');
   S.app = appSeg || '';
   const place = Object.keys(SEGS).find((name) => SEGS[name] === seg);
-  if (seg && !place) { setPlace(); openDetail(`${S.app}/${seg}`, { push: false }); }
+  if (seg && !place) openDetail(`${S.app}/${seg}`, { push: false });
   else { if (S.sel) closeDetailUI(); setPlace(place); }
   renderAll();
 }
