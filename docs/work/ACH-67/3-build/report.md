@@ -1,5 +1,4 @@
 # ACH-67 report
-
 ## What changed and why
 - Mission control reads the memory of its own machine every 8 s and shows fine, tight or critical in the top strip.
   A press opens the figures, what uses the memory and the last 24 hours. No alert, no build held back.
