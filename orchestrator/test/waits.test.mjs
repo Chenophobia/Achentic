@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { queue, runAll, runOnce } from "../lib/pipeline.mjs";
 import { alive, openState } from "../lib/state.mjs";
@@ -268,6 +269,48 @@ test("with one ticket at a time, the next ready ticket does not wait for a check
   assert.equal(await runOnce(config, state), "merged");
   assert.match(log(), /waits: 0 of 2 checked/);
   assert.doesNotMatch(log(), /timed out/);
+});
+
+test("a ticket filed while a run with nothing else to build waits for the check is started before the check ends", async () => {
+  const cases = {
+    "nothing ready at the start": { extra: {}, ready: {} },
+    "nothing ready after a build, one at a time": { extra: { parallel: 1, autoMerge: true }, ready: { "T-1": "# One\n" } },
+  };
+  for (const [name, { extra, ready }] of Object.entries(cases)) {
+    const { repo, home, config, state, write, log } = setup(
+      { waits: [{ when: ABOUT_WAITS, hang: true }], "agent/T-1": builds("one"), "agent/T-5": builds("five") },
+      { ...ready, "T-2": waiting("Two", ["T-9"]), "T-9": "# Nine\n" },
+      { verdictTimeoutMs: 8000, poolPollMs: 50, ...extra },
+    );
+    state.setTicket("T-9", { status: "blocked", branch: "agent/T-9", reason: "stopped" });
+    const logged = () => (existsSync(join(home, "orchestrator.log")) ? log() : "");
+    const run = runAll(config, state);
+    const asked = join(dirname(repo), "plan.json.pids");
+    while (!existsSync(asked) || (ready["T-1"] !== undefined && !logged().includes("T-1: merged"))) await sleep(50);
+    write("T-5", "# Five\n");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", "T-5: Five");
+    mkdirSync(join(home, "inbox"), { recursive: true });
+    writeFileSync(join(home, "inbox/1700000000000-idea.md"), "# Six\n");
+    await run;
+    const timedOut = lineOf(log(), "timed out");
+    for (const started of ["T-5 Five: started", "Six: started"]) {
+      const at = lineOf(log(), started);
+      assert.ok(at !== -1 && (timedOut === -1 || at < timedOut), `${name}: ${started}\n${log()}`);
+    }
+  }
+});
+
+test("a wait that is not needed is also taken out of a ticket that was sent back, which then continues", async () => {
+  const { repo, config, state, text } = setup(
+    { waits: [answers([said("T-2", "T-9", "not needed", "the two stand alone.")])], "agent/T-2": builds("two") },
+    { "T-2": waiting("Two", ["T-9"]), "T-9": "# Nine\n" },
+  );
+  git(repo, "branch", "agent/T-2");
+  state.setTicket("T-9", { status: "blocked", branch: "agent/T-9", reason: "stopped" });
+  state.setTicket("T-2", { status: "resume", branch: "agent/T-2", reason: "Sent back to the builder on the same branch" });
+  assert.equal(await runOnce(config, state), "review");
+  assert.equal(text("T-2"), "# Two\n\nNot waiting for T-9: the two stand alone.\n");
 });
 
 test("when the check cannot be made the waits stay as they are written, and it is asked again after the next ticket and in the next run, not at every look", async () => {
