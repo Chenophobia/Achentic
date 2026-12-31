@@ -65,7 +65,7 @@ The top strip says how the computer mission control runs on is doing for memory.
 | Moved to the disk | `sysctl -n vm.swapusage` |
 | Processor busy | All cores together, since the reading before |
 | Free on the disk | The home folder's disk or the temporary folder's, whichever has less |
-| What uses the memory | `ps`. A build is a running orchestrator with everything it started, one row per project, with the number of agents at work. Then the five largest other programs, then the rest. When the programs' own figures add up to more than is in use, they are scaled down to fit |
+| What uses the memory | `ps`. A build is a running orchestrator, what runs under it and what stays in their process groups, one row per project, with the number of agents at work. Then the five largest other programs, then the rest. When the programs' own figures add up to more than is in use, they are scaled down to fit |
 | Tight or critical in the last 24 hours | `~/.achentic/machine-history.json`, kept by mission control, so it is still there after a restart. It only holds what was read while mission control ran |
 
 A reading is taken every eight seconds, once for all open pages. When none has arrived for fifteen seconds, the page says since when and drops the colour. On a system other than macOS there is no such judgement: the page shows the memory in use without a colour. The view-only copy shows the same, and does not write the history.

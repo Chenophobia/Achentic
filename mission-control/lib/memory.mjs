@@ -3,6 +3,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { cpus, totalmem, freemem } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
+import { withFamily } from "../../orchestrator/lib/proc.mjs";
 import { runHolds } from "../../orchestrator/lib/state.mjs";
 import { freeOf } from "../../orchestrator/lib/disk.mjs";
 import { appFolders, json } from "./data.mjs";
@@ -39,8 +40,8 @@ export function swapUsed(text) {
 
 export function processList(text) {
   return text.split("\n").flatMap((line) => {
-    const found = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+)$/.exec(line);
-    return found ? [{ pid: Number(found[1]), ppid: Number(found[2]), bytes: Number(found[3]) * 1024, command: found[4].trim() }] : [];
+    const found = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(.+)$/.exec(line);
+    return found ? [{ pid: Number(found[1]), ppid: Number(found[2]), pgid: Number(found[3]), bytes: Number(found[4]) * 1024, command: found[5].trim() }] : [];
   });
 }
 
@@ -79,7 +80,7 @@ export function createProbe({ platform = process.platform, command = output, cor
   return async () => {
     const [memory, processes] = await Promise.all([
       platform === "darwin" ? darwinMemory(command) : otherMemory(),
-      command("ps", ["-axo", "pid=,ppid=,rss=,comm="]).then(processList, () => []),
+      command("ps", ["-axo", "pid=,ppid=,pgid=,rss=,comm="]).then(processList, () => []),
     ]);
     const next = cores();
     const cpu = busy(last, next);
@@ -94,16 +95,6 @@ export function programName(command) {
   return /\/([^/]+)\.app\//.exec(command)?.[1] ?? basename(command);
 }
 
-function descendants(processes, root) {
-  const found = new Set([root]);
-  let size = 0;
-  while (found.size !== size) {
-    size = found.size;
-    for (const one of processes) if (found.has(one.ppid) && one.pid > 1) found.add(one.pid);
-  }
-  return found;
-}
-
 function runningBuilds(home) {
   return appFolders(home).filter((app) => runHolds(app.dir)).map((app) => {
     const pid = Number(readFileSync(join(app.dir, "lock", "pid"), "utf8"));
@@ -115,10 +106,9 @@ function runningBuilds(home) {
 export function parts(used, processes, builds) {
   const taken = new Set();
   const built = builds.map(({ app, pid }) => {
-    const mine = descendants(processes, pid);
     let bytes = 0;
-    for (const one of processes) {
-      if (!mine.has(one.pid) || taken.has(one.pid)) continue;
+    for (const one of withFamily(new Set([pid]), processes)) {
+      if (taken.has(one.pid)) continue;
       taken.add(one.pid);
       bytes += one.bytes;
     }

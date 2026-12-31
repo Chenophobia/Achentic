@@ -29,7 +29,7 @@ Pages occupied by compressor:                   50.
 
 const mac = (pressure) => async (command, args) => {
   if (command === "vm_stat") return VM_STAT;
-  if (command === "ps") return "  10     1  2048 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n";
+  if (command === "ps") return "  10     1    10  2048 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n";
   return `${pressure}\ntotal = 5120.00M  used = 4096.00M  free = 1024.00M  (encrypted)\n`;
 };
 
@@ -44,7 +44,7 @@ test("the word is the operating system's own judgement", async () => {
 test("memory in use, swap and programs come from the system's tools", async () => {
   assert.equal(pagesUsed(VM_STAT), (300 - 10 + 200 + 50) * 16384);
   assert.equal(swapUsed("used = 4096.00M"), 4 * GIB);
-  assert.deepEqual(processList(" 5 1 3 /bin/a b\nnoise\n"), [{ pid: 5, ppid: 1, bytes: 3072, command: "/bin/a b" }]);
+  assert.deepEqual(processList(" 5 1 4 3 /bin/a b\nnoise\n"), [{ pid: 5, ppid: 1, pgid: 4, bytes: 3072, command: "/bin/a b" }]);
   assert.equal(programName("/Applications/Google Chrome.app/Contents/Frameworks/x/Helpers/Helper.app/Contents/MacOS/Helper"), "Google Chrome");
   assert.equal(programName("/Users/agent/.local/share/claude/versions/2.1.0"), "Claude Code");
   assert.equal(programName("/usr/local/bin/node"), "Node.js");
@@ -106,9 +106,9 @@ test("a running project is a build with the tickets its run is working on", asyn
   const app = join(home, "demo");
   mkdirSync(join(app, "lock"), { recursive: true });
   writeFileSync(join(app, "repo"), tempDir("mc-repo-"));
-  writeFileSync(join(app, "lock", "pid"), String(process.pid));
-  writeFileSync(join(app, "state.json"), JSON.stringify({ working: { "A-1": { run: process.pid }, "A-2": { run: process.pid }, "A-3": { run: 1 } } }));
-  const memory = createMemory({ home, probe: async () => reading({ level: "tight", processes: [{ pid: process.pid, ppid: 1, bytes: GIB, command: "node" }] }) });
+  writeFileSync(join(app, "lock", "pid"), String(process.ppid));
+  writeFileSync(join(app, "state.json"), JSON.stringify({ working: { "A-1": { run: process.ppid }, "A-2": { run: process.ppid }, "A-3": { run: 1 } } }));
+  const memory = createMemory({ home, probe: async () => reading({ level: "tight", processes: [{ pid: process.ppid, ppid: 1, bytes: GIB, command: "node" }] }) });
   await memory.sample();
   const found = memory.current();
   assert.equal(found.builds[0].bytes, GIB);

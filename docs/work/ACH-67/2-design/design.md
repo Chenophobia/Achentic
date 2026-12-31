@@ -3,7 +3,7 @@
 ## Found
 - Nothing in mission control sampled anything about its machine; `disk.mjs` already gives free space.
 - The top strip is the only thing in sight on every view and width (phone included).
-- A build = the descendants of the pid in a project's run lock (`runHolds`). Its tickets = `state.working` entries with that `run` pid.
+- A build = the family of the pid in a project's run lock (`runHolds`), found by `withFamily` in `proc.mjs`. Its tickets = `state.working` entries with that `run` pid.
 - The page knows which agents work on which ticket (`S.tickets[].crew`). The details count those, without the automatic
   check and logistics, which the top strip also counts, so the two numbers can differ.
 - `ps` and `sysctl` are blocked in the build sandbox; `vm_stat` is not.
@@ -29,10 +29,11 @@
   `evidence(file, text)` writes under `.verify-evidence/`, and a flow with `.realMemory` gets no made-up file.
 
 ## Removed or simplified
-The two `sysctl` calls per reading are one. Nothing else could go: no sampler or memory view existed to merge with.
+`descendants()`, a weaker second copy of `withFamily`, is gone. No sampler or memory view existed to merge with.
 ## Files
-`mission-control/lib/memory.mjs` (new), `lib/data.mjs`, `server.mjs`, `public/index.html`, `README.md`,
+`mission-control/lib/memory.mjs` (new), `lib/data.mjs`, `orchestrator/lib/proc.mjs` (export only), `server.mjs`, `public/index.html`, `README.md`,
 `test/memory.test.mjs` (new), `tools/verify/flows.mjs`, `drive.mjs`, `lib/harness.mjs`, `docs/05-unverified.md`.
 ## Risks
 - Resident size leaves out compressed pages, so programs read low and the rest reads high.
+- A helper that starts its own process group and then loses its parent is listed as a program, not under its build.
 - The CPU cost of `ps` can only be measured outside the sandbox; `memory-real` does it.
