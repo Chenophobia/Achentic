@@ -17,7 +17,8 @@
 ## Removed or simplified
 `waitingSteps` is replaced by `ticketSeats`. The crew sort is one rank table.
 ## Proof
-- `sh scripts/gates.sh`: `gates: ok`, 903 tests, 0 fail. `drive.mjs all`: 76 flows passed.
+- After merging master (ACH-75; conflict only in `docs/05-unverified.md`, both sections kept): `sh scripts/gates.sh`:
+  `gates: ok`, 908 tests, 0 fail. `drive.mjs all`: 76 flows passed.
 - Step 1, `tickets that only wait for a free worker are counted nowhere...`: failed before with `[5, {gates: 4,
   logistics: 1}]` against `[0, {}]`, the trial's numbers; passes now.
 - Steps 2 and 3: `gates and checks that really run still count...`, `a step that waits to build is next...`,
@@ -31,8 +32,9 @@
 ## Gate failures
 - PR #106: "Example app gates and browser verification" failed. No code changed for it. The job runs only in
   `examples/tiny-notes`, which this branch does not touch. Probably a flake (inferred; the CI log could not be read).
-  The same Chrome step failed untouched before (`docs/05-unverified.md`). Here its gates pass 6 of 6; again on this
-  retry: `sh scripts/gates.sh` 903 tests, 0 fail, and `drive.mjs all` 76 flows passed. The checks need another run.
+  The same Chrome step failed untouched before (`docs/05-unverified.md`). Here its gates pass 6 of 6. The PR checks
+  need another run.
+- This try: the suggested wait line was refused (command substitution); the check was requested without it.
 ## Not verified
 - The real service, and a forked skill started by the builder in a real run.
 - A forked skill whose file the hook cannot find (built into Claude Code) is not counted; the README says so.

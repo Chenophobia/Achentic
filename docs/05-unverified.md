@@ -1485,6 +1485,12 @@ loaded or measured. `setup/status.sh` reads what the installed file asks for, no
 installed file on the owner's machine still has to be changed by hand and loaded again. The separate-user daemon written
 by `setup/agent-user/install-daemon.sh` still asks for `Background`, also for mission control.
 
+## A late ticket's place is free at once (ACH-75), 2026-12-31
+
+Ran: five new tests in `parallel.test.mjs` with stand-in agents, `sh scripts/gates.sh` (ok, 897 tests), `drive.mjs all` (73 of 73).
+Before the change the three tests that need the next ticket to start failed, each run alone; the pause and merge tests passed.
+Not proved: a real run with real agents. A run that was already going keeps the old loop until it ends.
+
 ## Only workers at work are counted (ACH-73), 2026-12-31
 
 Ran: all test folders through `sh scripts/gates.sh`, `drive.mjs all`, and Claude Code 2.1.212 with Achentic's plugin
