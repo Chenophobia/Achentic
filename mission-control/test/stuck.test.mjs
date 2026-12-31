@@ -22,14 +22,15 @@ async function shown(stuck) {
   const nodes = new Map();
   const found = sandbox.document.querySelector;
   sandbox.document.querySelector = (selector) => nodes.get(selector) ?? nodes.set(selector, found(selector)).get(selector);
+  Object.assign(S, { loaded: true, apps: [{ name: app.name, now: [] }], tickets: [summary] });
   S.sel = `${app.name}/AT-4`;
   S.detail = { key: S.sel, app: app.name, ticket: await ticket(app, claudeHome, "AT-4") };
   sandbox.renderDetail();
   const text = (html) => html.replace(/<[^>]+>/g, "");
-  return { wall: text(sandbox.cardItem(summary).html), popup: text(nodes.get("#dverd").innerHTML) };
+  return { wall: text(sandbox.homeHtml().now), popup: text(nodes.get("#dverd").innerHTML) };
 }
 
-test("the wall and the pop-up say what holds a pull request and what the run does about it, and stop saying it once it can merge", async (t) => {
+test("Home and the pop-up say what holds a pull request and what the run does about it, and stop saying it once it can merge", async (t) => {
   const stuck = await shown(STUCK);
   const line = /Pull request #42 · Conflicts with main in CHANGELOG\.md\. The run cannot clear it and keeps trying · since \d\d?:\d\d/;
   assert.match(stuck.wall, line);

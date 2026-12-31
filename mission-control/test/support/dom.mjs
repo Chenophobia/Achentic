@@ -4,20 +4,7 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const pageSource = readFileSync(join(here, "..", "..", "public", "index.html"), "utf8");
-const inlineScript = pageSource.match(/<script>\n([\s\S]*)<\/script>/)[1];
-
-function autoMock() {
-  const handler = {
-    get(target, prop) {
-      if (prop === "createLinearGradient" || prop === "createRadialGradient") return () => autoMock();
-      if (prop === Symbol.toPrimitive) return () => 0;
-      return (...args) => autoMock();
-    },
-    set() { return true; },
-  };
-  return new Proxy({}, handler);
-}
+const script = readFileSync(join(here, "..", "..", "public", "page.js"), "utf8");
 
 function fakeNode() {
   const classes = new Set();
@@ -51,7 +38,6 @@ function fakeNode() {
     setAttribute() {},
     getAttribute: () => null,
     getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }),
-    getContext: () => autoMock(),
     querySelector: () => fakeNode(),
     querySelectorAll: () => [],
     closest: () => null,
@@ -76,7 +62,7 @@ function fakeNode() {
     set innerHTML(value) { node._html = value; node.children = []; },
     get textContent() { return node._text ?? ""; },
     set textContent(value) { node._text = value; },
-    style: autoMock(),
+    style: {},
   };
   return node;
 }
@@ -139,13 +125,11 @@ export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}
       querySelector: (selector) => (nodes[selector] ??= fakeNode()),
       addEventListener() {},
     },
-    window: { addEventListener: view.addEventListener, devicePixelRatio: 1, confirm: () => true },
+    window: { addEventListener: view.addEventListener },
     location,
     history,
     sessionStorage: fakeStorage(),
     matchMedia: () => ({ matches: false }),
-    ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
-    MutationObserver: class { observe() {} disconnect() {} },
     fetch: () => Promise.reject(new Error("no network in test")),
     setTimeout,
     clearTimeout,
@@ -158,8 +142,8 @@ export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(`${inlineScript}\nglobalThis.__S = S;\nglobalThis.__G = G;`, sandbox);
-  return { sandbox, S: sandbox.__S, G: sandbox.__G, reloads, history };
+  vm.runInContext(`${script}\nglobalThis.__S = S;\nglobalThis.__C = C;`, sandbox);
+  return { sandbox, S: sandbox.__S, C: sandbox.__C, reloads, history };
 }
 
 export async function settle() {
