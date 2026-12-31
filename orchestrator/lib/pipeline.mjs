@@ -659,8 +659,8 @@ function mergeTurns(state) {
   let ahead;
   let free = Promise.resolve();
   const turn = (job, merge) => {
-    const behind = ahead;
-    ahead = job.id;
+    const behind = ahead?.id;
+    ahead = job;
     if (behind !== undefined) {
       state.note(job.id, { behind });
       state.log(`${job.label}: ${turnWait(behind)}`);
@@ -672,7 +672,7 @@ function mergeTurns(state) {
       }
       return merge();
     }).finally(() => {
-      if (ahead === job.id) ahead = undefined;
+      if (ahead === job) ahead = undefined;
     });
     free = mine.catch(() => {});
     return mine;
@@ -784,13 +784,12 @@ async function fleetBuild(config, state, checker) {
 
   const writeBase = async () => {
     if (!turn.isFree()) return;
-    await drainInbox(config, state);
-    const merging = pendingDecisions(state.dir).find((decision) => decision.action === "merge");
-    const apply = async () => {
+    const id = pendingDecisions(state.dir).find((decision) => decision.action === "merge")?.id;
+    await turn({ id, label: id }, async () => {
+      await drainInbox(config, state);
       await applyDecisions(config, state);
       checker.apply();
-    };
-    await (merging === undefined ? apply() : turn({ id: merging.id, label: merging.id }, apply));
+    });
   };
 
   const fill = async () => {
