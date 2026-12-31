@@ -442,3 +442,142 @@ test("a ticket that starts in the middle of a run gets a port range no building 
   assert.equal(portOf(C), "4510");
   assertHome(repo, state);
 });
+
+const commits = (write, extra = {}) => ({ write, commit: true, ...extra });
+const SENT_BACK = logged("sent back to the builder");
+const HELD_BACK = { file: "release" };
+const firstOfShared = [commits({ "shared.txt": "from one\n" }), PASS];
+const clashing = (rework) => [commits({ "shared.txt": "from two\n" }, { until: FIRST_MERGED }), PASS, ...rework];
+const resolves = (extra = {}) => [commits({ "shared.txt": "from one\nfrom two\n" }, { merge: "main", ...extra }), PASS];
+const third = [commits({ "three.txt": "3" }, { until: SENT_BACK }), PASS];
+const lineAt = (state, text, from = 0) => (existsSync(join(state.dir, "orchestrator.log")) ? logLines(state) : []).findIndex((line, at) => at >= from && line.includes(text));
+
+async function whileRunning(repo, config, state, body) {
+  const run = runOnce(config, state);
+  try {
+    await body();
+  } finally {
+    release(repo);
+  }
+  return run;
+}
+
+async function thirdMergesDuringRework(repo, config, state) {
+  const outcome = await whileRunning(repo, config, state, async () => {
+    await waitFor(() => lineAt(state, "T-3: merged") !== -1, "T-3 merging");
+    assert.equal(lineAt(state, "T-2: merged"), -1);
+  });
+  assert.equal(outcome, "3 merged");
+  assertHome(repo, state);
+  assert.notEqual(lineAt(state, "T-2 Two: brought up to date with main", lineAt(state, "T-3: merged")), -1);
+  assert.ok(existsSync(join(repo, "three.txt")));
+}
+
+test("ticket steps 1 and 3: while a clashing ticket is worked on again another finished one merges, and the clashing one is brought up to date again", async () => {
+  const plan = { [A]: firstOfShared, [B]: clashing(resolves({ until: HELD_BACK })), [C]: third };
+  const { repo, config, state } = setup(plan, THREE, { autoMerge: true, parallel: 3 });
+  await thirdMergesDuringRework(repo, config, state);
+  assert.equal(readFileSync(join(repo, "shared.txt"), "utf8"), "from one\nfrom two\n");
+});
+
+test("ticket step 2: the same holds when the merged result no longer passes the gates", async () => {
+  const plan = {
+    [A]: [commits({ bad: "" }), PASS],
+    [B]: [commits({ "two.txt": "2" }, { until: FIRST_MERGED }), PASS, { remove: ["bad"], commit: true, until: HELD_BACK }, PASS],
+    [C]: third,
+  };
+  const { repo, config, state } = setup(plan, THREE, { autoMerge: true, parallel: 3 });
+  writeFileSync(join(repo, "scripts/gates.sh"), "test ! -e bad || test ! -e two.txt\n");
+  git(repo, "commit", "-qam", "gates: the two files cannot coexist");
+  await thirdMergesDuringRework(repo, config, state);
+  assert.ok(!existsSync(join(repo, "bad")));
+});
+
+test("ticket step 4: a ticket that keeps clashing uses up its attempts and is blocked with the reason", async () => {
+  const plan = { [A]: firstOfShared, [B]: clashing([commits({ "x.txt": "x" }), PASS, commits({ "y.txt": "y" }), PASS]) };
+  const { repo, config, state, calls } = setup(plan, undefined, { autoMerge: true, maxAttempts: 2 });
+  assert.equal(await runOnce(config, state), "1 merged, 1 blocked");
+  assertHome(repo, state);
+  assert.equal(state.tickets["T-2"].attempts, 3);
+  assert.match(state.tickets["T-2"].reason, /^Still failing after 3 attempts[\s\S]*conflicts with it/);
+  assert.equal(calls().filter((call) => call.branch === B).length, 6);
+});
+
+test("ticket steps 5 and 9: during an extra round a failing ticket is blocked at once and its place goes to the next one, never more than the places", async () => {
+  const plan = {
+    [A]: firstOfShared,
+    [B]: clashing(resolves({ until: HELD_BACK })),
+    [C]: [{ result: "login expired", error: true, until: SENT_BACK }],
+    "agent/T-4": [commits({ "four.txt": "4" }), PASS],
+  };
+  const { repo, config, state } = setup(plan, { ...THREE, "T-4": "# Four\n" }, { autoMerge: true, parallel: 2 });
+  const outcome = await whileRunning(repo, config, state, async () => {
+    await waitFor(() => lineAt(state, "T-4: merged") !== -1, "T-4 merging");
+    assert.equal(state.tickets["T-3"].status, "blocked");
+    assert.match(state.tickets["T-3"].reason, /login expired/);
+    assert.equal(lineAt(state, "T-2: merged"), -1);
+  });
+  assert.equal(outcome, "3 merged, 1 blocked");
+  assertHome(repo, state);
+  const alongside = logLines(state).flatMap((line) => line.match(/alongside (\d+) other/)?.[1] ?? []);
+  assert.deepEqual(alongside.filter((count) => Number(count) > 1), []);
+});
+
+test("ticket step 6: the account's limit in an extra round pauses that ticket only, and it continues from what it had", async () => {
+  const limit = { result: "You've hit your session limit", error: true };
+  const plan = {
+    [A]: firstOfShared,
+    [B]: clashing([limit, ...resolves()]),
+    [C]: [commits({ "three.txt": "3" }, { until: logged("T-2 Two: paused") }), PASS],
+  };
+  const { repo, config, state } = setup(plan, THREE, { autoMerge: true, parallel: 3 });
+  assert.equal(await runOnce(config, state), "2 merged, 1 paused");
+  assert.ok(existsSync(join(repo, "three.txt")));
+  assert.equal(state.tickets["T-2"].status, "resume");
+  assert.match(state.tickets["T-2"].finding, /conflicts with it/);
+  assert.equal(await runOnce(config, state), "merged");
+  assertHome(repo, state);
+  assert.equal(readFileSync(join(repo, "shared.txt"), "utf8"), "from one\nfrom two\n");
+});
+
+const HOLDING = "T-2 Two: brought up to date with main, checking again";
+
+function slowTurn(extra = {}) {
+  const plan = {
+    [A]: [commits({ "one.txt": "1" }), PASS],
+    [B]: [commits({ "two.txt": "2" }, { until: FIRST_MERGED }), PASS],
+    ...extra,
+  };
+  const made = setup(plan, extra[C] === undefined ? undefined : THREE, { autoMerge: true, parallel: 3, gatesTimeoutMs: 60_000 });
+  const gate = `if [ -e one.txt ] && [ -e two.txt ] && [ ! -e three.txt ]; then while [ ! -e '${dirname(made.repo)}/release' ]; do sleep 0.05; done; fi\n`;
+  writeFileSync(join(made.repo, "scripts/gates.sh"), gate);
+  git(made.repo, "commit", "-qam", "gates: the second ticket's turn takes a while");
+  return made;
+}
+
+test("ticket step 8: a finished ticket that waits for its turn says for whom, in the log and in mission control, and says when it goes on", async () => {
+  const { repo, config, state } = slowTurn({ [C]: [commits({ "three.txt": "3" }, { until: logged(HOLDING) }), PASS] });
+  const why = "Waiting for its turn to merge, behind T-2";
+  const outcome = await whileRunning(repo, config, state, async () => {
+    await waitFor(() => lineAt(state, `T-3 Three: ${why}`) !== -1, "T-3 saying why it waits");
+    assert.equal(heldTicket(repo, config, "T-3").held, why);
+    assert.equal(heldTicket(repo, config, "T-2").held, undefined);
+    assert.equal(lineAt(state, "T-3: merged"), -1);
+  });
+  assert.equal(outcome, "3 merged");
+  assertHome(repo, state);
+  assert.notEqual(lineAt(state, "T-3 Three: its turn to merge has come", lineAt(state, `T-3 Three: ${why}`)), -1);
+  assert.equal(lineAt(state, "T-2 Two: Waiting for its turn"), -1);
+});
+
+test("ticket step 3: a main branch that moves while a ticket is checked is merged in and checked too", async () => {
+  const { repo, config, state } = slowTurn();
+  const outcome = await whileRunning(repo, config, state, async () => {
+    await waitFor(() => lineAt(state, HOLDING) !== -1, "T-2 being checked");
+    writeFileSync(join(repo, "owner.txt"), "moved\n");
+    git(repo, "add", "owner.txt");
+    git(repo, "commit", "-q", "-m", "main moves");
+  });
+  assert.equal(outcome, "2 merged");
+  assert.equal(logLines(state).filter((line) => line.includes(HOLDING)).length, 2);
+});

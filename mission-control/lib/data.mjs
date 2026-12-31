@@ -10,7 +10,7 @@ import { limitReset } from "../../orchestrator/lib/limits.mjs";
 import { billedOn, outputFile } from "../../orchestrator/lib/models.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
 import { runHolds } from "../../orchestrator/lib/state.mjs";
-import { FREE_TO_START, USAGE_LIMIT, busyWorkers, capOf, defaultCap, holding, readLimits, ticketsUnderWay, waitingSteps } from "../../orchestrator/lib/workers.mjs";
+import { FREE_TO_START, USAGE_LIMIT, busyWorkers, capOf, defaultCap, holding, readLimits, ticketsUnderWay, turnWait, waitingSteps } from "../../orchestrator/lib/workers.mjs";
 import { minFreeGb, shortage } from "../../orchestrator/lib/disk.mjs";
 import { waitsOf } from "../../orchestrator/lib/waits.mjs";
 import { PHASES, skillsByPhase } from "./phases.mjs";
@@ -27,7 +27,6 @@ const DAY = 864e5;
 const MINUTE = 60_000;
 const TESTING = /branch checks passed|gates|check|documenting|documentation|verifier|verdict/;
 const STAGE_PHASE = { arena: 1, gates: 3, check: 3, docs: 3, verifier: 3, landing: 4 };
-const LANDING = "passed review; lands once the tickets built alongside it have finished";
 
 const read = (file) => readText(file) ?? "";
 
@@ -183,6 +182,8 @@ function holdsOf(app, state) {
   const continuesAt = usageLimit && queued === USAGE_LIMIT && Date.parse(waiting.until) > Date.now() ? waiting.until : undefined;
   return (id, status) => {
     if (status === "queued") return queued === FREE_TO_START ? {} : { held: queued, continuesAt };
+    const behind = status === "building" ? state.working?.[id]?.behind : undefined;
+    if (behind !== undefined) return { held: turnWait(behind) };
     return stepping.includes(id) ? { held: holding({ ...base, cap, underWay: 0 }) } : {};
   };
 }
@@ -533,7 +534,7 @@ function now(app, claudeHome, lines, list) {
       title: found?.title ?? id,
       phase: PHASES[found?.phase ?? 1],
       since: said.findLast((line) => /started/.test(line.text))?.at,
-      step: stageOf(said) === "landing" ? LANDING : (said.at(-1)?.text.replace(/^.*?: /, "") ?? "starting"),
+      step: said.at(-1)?.text.replace(/^.*?: /, "") ?? "starting",
       action: liveAction(claudeHome, existsSync(tree) ? tree : app.repo),
       log: liveMerge(app, claudeHome, id, said).slice(-5),
     };

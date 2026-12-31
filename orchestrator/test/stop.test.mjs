@@ -217,6 +217,21 @@ test("stop 2: two tickets built side by side are both saved, each with its own u
   assertHome(app);
 });
 
+test("ticket step 6: a run stopped during an extra round continues that round, and the other ticket stays merged", async () => {
+  const first = [{ write: { "shared.txt": "from one\n" }, commit: true }, PASS];
+  const resolved = { write: { "shared.txt": "from one\nfrom two\n" }, merge: "main", commit: true };
+  const second = [{ write: { "shared.txt": "from two\n" }, commit: true, waitMs: 3000 }, PASS, HALF, resolved, PASS];
+  const app = project({ [BRANCH]: first, "agent/T-2": second }, { env: { ...SIDE_BY_SIDE, ACHENTIC_AUTO_MERGE: "1" } });
+  await stopped(app);
+  const { tickets } = app.saved();
+  assert.deepEqual([tickets[ID].status, tickets["T-2"].status], ["merged", "resume"]);
+  assert.match(tickets["T-2"].finding, /conflicts with it/);
+  assert.equal(git(app.repo, "show", "agent/T-2:half.txt"), "half done");
+  assert.equal(await app.run().ended, 0);
+  assert.equal(app.saved().tickets["T-2"].status, "merged");
+  assert.equal(git(app.repo, "show", "main:shared.txt"), "from one\nfrom two");
+});
+
 test("stop 2: after a clean stop, a file the owner then writes in the checkout is left where it is by the next run", async () => {
   const app = project([HALF]);
   await stopped(app);

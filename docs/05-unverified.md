@@ -1431,3 +1431,11 @@ ignored by a running run, the total ignored for steps or helpers, or dead claims
 installed Claude Code (2.1.212) runs the plugin's hooks for a real helper, refuses on `deny` and reports the end of a
 background helper (`claude plugin validate` accepts the plugin, no real agent was run); a restart of the machine; touch on
 a real device.
+
+## No waiting behind a clash (ACH-69), 2026-12-31
+
+Ran `sh scripts/gates.sh` (842 tests, 0 failed) and the nine `ticket step` tests with the stand-in agent and stand-in
+`gh`; eight fail on the code before the change, the stop test passed already. `drive.mjs all` had 67 of 68 flows:
+`workers-1440` logged a 400 in the console once and passed when its flow ran again. Not proved: a real run with real
+agents and GitHub; an owner's merge decision landing between a ticket's last check and its merge (the local merge's own
+check on the base still covers it).
