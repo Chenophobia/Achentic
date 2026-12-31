@@ -285,7 +285,7 @@ async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, m
   if (resume !== undefined) args.push("--resume", resume);
   args.push("--allowedTools", ...tools);
   args.push("--max-budget-usd", String(maxUsd));
-  args.push("--disallowedTools", "Workflow", "--plugin-dir", WORKER_PLUGIN);
+  args.push("--disallowedTools", "Workflow", "SendMessage", "--plugin-dir", WORKER_PLUGIN);
   args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), "--output-format", "json");
   const env = portEnv(config);
   return seated(config, signal, async (seat, taken) => {

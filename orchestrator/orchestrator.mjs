@@ -17,7 +17,7 @@ import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
 import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
-import { reservePort,setLimit, workerBoard } from "./lib/workers.mjs";
+import { reservePort, setLimit, workerBoard } from "./lib/workers.mjs";
 import { listApps } from "../mission-control/lib/data.mjs";
 import { askLive, listed, releaseStatus } from "./lib/versions.mjs";
 import { reportWaits, waitLines, waitsOf } from "./lib/waits.mjs";

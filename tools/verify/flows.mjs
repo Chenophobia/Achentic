@@ -2785,7 +2785,7 @@ async function workers({ cdp, width, mutateHome, setRun, screenshot }) {
     return waitFor(() => cdp.evalExpr(`fetch('/api/limits').then((r) => r.json()).then((l) => ${read} === ${value})`), { timeoutMs: 8000, label: `${name} saved as ${value}` });
   };
   const toWorkers = () => realClick(cdp, width === 390 ? "#pworkers" : "#bworkers");
-  const toWall = () => realClick(cdp, width === 390 ? "#pwall" : "#bworkers");
+  const toWall = () => realClick(cdp, width === 390 ? "#pwall" : "#brand");
 
   await toWorkers();
   await shows("total", ["0 workers, not set"]);

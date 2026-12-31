@@ -1017,7 +1017,7 @@ export async function runOnce(config, state, checker = waitChecker(config, state
   }
 }
 
-const wait =(ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function resuming(state) {
   return Object.entries(state.tickets).filter(([, entry]) => entry.status === "resume");
