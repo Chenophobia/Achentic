@@ -1359,6 +1359,55 @@ with their behaviour switched off; 15 of the old ones failed under forced timing
 254.4 s before and 254.7 s after. Not proved: a machine busier than that one or Linux; the short time limits that remain
 (200 ms to 3 s) can still be exceeded in principle.
 
+## The board is always one click away (ACH-62), 2026-12-30
+
+Run: `sh scripts/gates.sh` ok, 758 tests. 13 of the 14 tests in `board.test.mjs` were seen failing on the page as it was
+before; all pass on the changed one. They run the page's script against a stand-in for the browser, so they prove which view and address follow a
+click, not what is drawn. The new `board` flow opens each view in a tab with nothing to go back to and presses every way out
+with a real mouse press or key, at 1280, 820 and 390 wide.
+`drive.mjs all`, run by the orchestrator outside the sandbox: 61 of 61 flows pass. Against the page as it was before, `board`
+fails on points 1 to 5 and 7 at all three widths.
+
+After a non-author FAIL: a tab chosen on the board below an open view, then Forward and the logo, showed that tab's board. A
+unit test and a `board` case failed first, at all three widths, and pass with the fix; then `drive.mjs all` 61 of 61.
+
+The headless tab with touch emulation runs no ResizeObserver until a frame is drawn, so the page's chrome heights stayed at
+their first values and `board` draws one before it reads or presses. That a browser on screen needs no such help is inferred.
+
+Not proved: a real iPhone or iPad; a tab the browser restored by itself, or one that comes back from signing in; a screen
+reader reading the logo; a server that is slow rather than silent. While a ticket is open the keyboard cannot reach the logo;
+Escape and × close the ticket.
+
+## A ticket waits only when it needs the result (ACH-63), 2026-12-30
+
+Tickets with waits were built with stand-in agents, among them one project with six waiting tickets (needed, not needed, a
+part, covered, a circle, an answer that cannot be read). `sh scripts/gates.sh` ok, 766 tests. With the removal, the no-agent
+findings, the rule that a ready ticket does not wait for the check, or the error of the `waits` command switched off, 2 to 7
+tests of `waits.test.mjs` fail. `drive.mjs all` passed 61 of 61, with the new `waits` flow at phone, tablet and computer widths.
+Not proved: no real agent was asked, so how well it judges a wait is unknown. Check after the merge with
+`node orchestrator/orchestrator.mjs waits --repo <app checkout>` on a project whose tickets wait; it changes no ticket.
+
+After merging the board change (ACH-62): `sh scripts/gates.sh` ok, 780 tests; `drive.mjs all`, run by the orchestrator,
+62 flows passed, `board` and `waits` among them.
+
+After a non-author FAIL: a run waiting for the check took no new work. Two tests in `waits.test.mjs` failed, then passed;
+`sh scripts/gates.sh` ok, 782 tests. Not proved: the wait with the real one-minute interval and a real agent.
+
+## ACH-65: mission control keeps what it read — 2026-12-31
+
+`node --test mission-control/test/fast.test.mjs`: 6 pass; on the code before, 5 fail (the sixth, a change showing at once,
+already held). `docs/work/ACH-65/3-build/compare.mjs`: 294 answers equal between the two, ten ticket states.
+`measure.mjs` against this machine's state (70, 30 and 14 tickets, load about 4): board filled in 1347–1453 ms before and
+245–253 ms after with one page, 2809–4463 ms and 545–726 ms with three; first round 3798 ms and 1795 ms.
+
+Not proved: a browser against the changed server; the live version's load; Linux; a live app deployed by hand with no
+release record (it may show up to 5 s late); a git object that arrives without any ref, HEAD or config change.
+
+After merging ACH-63: `waits.mjs` re-read every queued ticket on each request; the new assertion in `fast.test.mjs` failed,
+then passed once it read through the kept reader. `sh scripts/gates.sh` ok, 788 tests; `drive.mjs all` 62 of 62;
+`compare.mjs` against master 294 answers equal; `measure.mjs` at load 7 to 13: 275–406 ms one page, 594–847 ms three.
+At load 22 three pages took up to 2.4 s, over the ticket's one second.
+
 ## Worker limits (ACH-64), 2026-12-30
 
 Ran `node --test orchestrator/test/workers.test.mjs mission-control/test/limits.test.mjs` and mission control's `workers`

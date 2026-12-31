@@ -9,7 +9,7 @@ import { checklistItems, verifierAsk } from "./checklist.mjs";
 import { modelEnv, modelsOf } from "./models.mjs";
 import { freezeIfHalted, portEnv, run } from "./proc.mjs";
 import { inScratch } from "./scratch.mjs";
-import { freeWorker, takeWorker, workerStarted } from "./workers.mjs";
+import { dropStep, freeWorker, takeWorker, workerStarted } from "./workers.mjs";
 
 const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstack");
 
@@ -258,12 +258,16 @@ function parse(outcome) {
   }
 }
 
-async function seated(config, work) {
+async function seated(config, signal, work) {
   if (config.home === undefined) return work({}, () => {});
   const root = dirname(config.home);
   const seat = randomUUID();
   const who = { app: basename(config.home), ticket: config.ticket, pid: process.pid };
   for (let said = false; !takeWorker(root, seat, who); said = true) {
+    if (signal?.aborted) {
+      dropStep(root, seat);
+      return { ok: false, error: "not asked, no worker was free", text: "", raw: "", wallMs: 0 };
+    }
     if (!said) config.log?.(`${config.ticket ?? who.app}: waiting for a free worker`);
     await new Promise((resolve) => setTimeout(resolve, SEAT_POLL_MS));
     await freezeIfHalted();
@@ -275,23 +279,23 @@ async function seated(config, work) {
   }
 }
 
-async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, maxUsd }) {
+async function claude(config, { prompt, model, mode, tools, resume, timeoutMs, maxUsd, signal, apart = false }) {
   const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--permission-mode", mode];
   if (resume !== undefined) args.push("--resume", resume);
   args.push("--allowedTools", ...tools);
   args.push("--max-budget-usd", String(maxUsd));
   args.push("--disallowedTools", "Workflow", "--plugin-dir", WORKER_PLUGIN);
-  args.push("--add-dir", PSTACK_CACHE, "--output-format", "json");
+  args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), "--output-format", "json");
   const env = portEnv(config);
-  return seated(config, async (seat, taken) => {
+  return seated(config, signal, async (seat, taken) => {
     const started = Date.now();
     const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
       const spawned = (pid) => {
         onSpawn(pid);
         taken(pid);
       };
-      const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir)], { cwd: config.repo, timeoutMs, env: { ...env, ...modelEnv(env), ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
       await endLeft();
       return ran;
     });

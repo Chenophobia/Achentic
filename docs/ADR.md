@@ -2,6 +2,36 @@
 
 What each merged ticket did, newest first.
 
+## ACH-65: Mission control answers at once, however many pages are open
+
+Merged: 2026-12-31 · Short name: Fast loading · Change: fixed · Pull request: #94
+
+Mission control fills its board in about a second instead of twelve, and stays that quick with several pages open and as finished tickets pile up.
+
+- Mission control remembers what it has read and looks again only at what changed, so the board fills in well under a second after the first load.
+- The page, its icons and wrong addresses are answered at once, even while mission control is still gathering its data.
+- A live app that somebody changes by hand, without a release, may show its new version about five seconds late.
+
+## ACH-63: A ticket waits for another only when it really needs its result, and Achentic checks that itself
+
+Merged: 2026-12-31 · Short name: Only needed waits · Change: improved · Pull request: #93
+
+Tickets no longer wait on each other without a real need, and mission control shows what each waiting ticket still needs and why.
+
+- An agent that did not write a ticket now checks whether it really needs the ticket it waits for, and a wait that is not needed is taken out with the reason kept in the ticket.
+- When the check is unsure or cannot be made, the wait stays, because starting too early costs a whole build and waiting costs only time.
+- Checking waits never holds up other work: tickets that are ready, or filed while the check runs, start without waiting for it.
+
+## ACH-62: The ticket board is always one click away
+
+Merged: 2026-12-30 · Short name: Board always reachable · Change: fixed · Pull request: #92
+
+You get back to the ticket board with one click from anywhere, also by clicking the logo, and a ticket opened from a link can be closed again.
+
+- Closing the Overview, All tickets or a ticket always shows the ticket board of the chosen project, also for a ticket that was opened from one of those lists.
+- The logo is now a link to the board, and an open ticket starts below the top strip so that the logo can always be clicked, which means a ticket no longer fills the whole phone screen.
+- Until the first data has arrived the page says that it is loading instead of showing that nothing is running.
+
 ## ACH-61: The test run no longer fails because the machine is busy
 
 Merged: 2026-12-26 · Short name: Steady tests · Change: fixed · Pull request: #86

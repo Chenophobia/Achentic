@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { judgedRef, show, ticketTextAt, verdictPaths } from "../../sensors/lib/log.mjs";
 import { today, workDir } from "../../sensors/lib/tickets.mjs";
@@ -7,7 +7,7 @@ import { ALLOW_LOG, rejectsLog } from "./docs.mjs";
 import { bringOver, closeOut, kept, mergeKeepingLog, reopen, unbrought } from "./closing.mjs";
 import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
-import { git, gitRemote, quietGit as quiet, quietGitRemote, tail } from "./proc.mjs";
+import { git, gitRemote, quietGit as quiet, quietGitRemote, tail, readJson } from "./proc.mjs";
 import { appendNote, writeShared } from "./shareable.mjs";
 import { closeMerging, findOwnPull, hasBranch, isFree, logOnce, shipTicket, updating } from "./ship.mjs";
 
@@ -39,12 +39,8 @@ export function request(dir, id, action, note = "") {
 export function pending(dir) {
   if (!existsSync(folder(dir))) return [];
   return readdirSync(folder(dir)).filter((name) => name.endsWith(".json")).sort().flatMap((name) => {
-    try {
-      const decision = JSON.parse(readFileSync(join(folder(dir), name), "utf8"));
-      return ACTIONS.includes(decision.action) ? [{ ...decision, id: name.slice(0, -5) }] : [];
-    } catch {
-      return [];
-    }
+    const decision = readJson(join(folder(dir), name));
+    return ACTIONS.includes(decision?.action) ? [{ ...decision, id: name.slice(0, -5) }] : [];
   });
 }
 

@@ -10,7 +10,7 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <style>
-:root{--bg:#0a0806;--panel:#100d0a;--panel2:#18140f;--line:rgba(217,177,95,.16);--line2:rgba(217,177,95,.4);--gold:#d9b15f;--gold2:#f0d391;--txt:#f1ebde;--mute:#a89f8c;--dim:#7d7566;--amber:#ffb020;--red:#ff5a44;--fw:min(1480px,100vw);--fl:calc((100vw - var(--fw))/2);--top:72px;--bot:34px;--cx:15px;--tabsh:0px;--barh:0px;--bannerh:0px}
+:root{--bg:#0a0806;--panel:#100d0a;--panel2:#18140f;--line:rgba(217,177,95,.16);--line2:rgba(217,177,95,.4);--gold:#d9b15f;--gold2:#f0d391;--txt:#f1ebde;--mute:#a89f8c;--dim:#7d7566;--amber:#ffb020;--red:#ff5a44;--fw:min(1480px,100vw);--fl:calc((100vw - var(--fw))/2);--top:72px;--bot:34px;--cx:15px;--tabsh:0px;--barh:0px;--bannerh:0px;--waitsh:0px}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font:13px/1.4 "Avenir Next","Segoe UI","Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -24,10 +24,11 @@ a{color:var(--gold2)}
 
 #top{position:fixed;left:0;right:0;top:0;height:72px;background:var(--panel);border-bottom:1px solid var(--line2);z-index:30}
 #top .in{width:var(--fw);margin:0 auto;height:100%;display:flex;align-items:stretch;padding:0 20px}
-#brand{width:150px;flex:none;display:flex;align-items:center}
+#brand{width:150px;flex:none;display:flex;align-items:center;align-self:stretch}
 #brand svg{width:118px;height:auto}
 #total{flex:none;display:flex;align-items:center;gap:12px;padding:0 28px 0 0}
 #totn{font-size:44px;font-weight:300;line-height:1;letter-spacing:-.02em}
+#totn:empty~span{visibility:hidden}
 #total span{font-size:11px;color:var(--dim);line-height:1.45;white-space:nowrap}
 #total span b{display:block;font-size:16px;font-weight:600;color:var(--txt)}
 #tots i{font-style:normal;display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -58,6 +59,10 @@ a{color:var(--gold2)}
 .lnk:hover{color:var(--txt);background:rgba(255,226,160,.07)}
 #banner{position:fixed;left:0;right:0;top:calc(var(--top) + var(--tabsh) + var(--barh));z-index:28;display:none;background:#3a1611;color:#ffd9d2;border-bottom:1px solid var(--red);padding:7px 20px;text-align:center}
 #banner.on{display:block}
+#waits{position:fixed;left:0;right:0;top:calc(var(--top) + var(--tabsh) + var(--barh) + var(--bannerh));z-index:21;background:var(--panel);color:var(--mute);border-bottom:1px solid var(--line);padding:6px 20px;font-size:12px;overflow-wrap:break-word}
+#waits:empty{display:none}
+#waits b{color:var(--txt)}
+#waits span,.waits b{white-space:nowrap}
 #updatebar{position:fixed;left:0;right:0;top:calc(var(--top) + var(--tabsh));z-index:27;display:none;align-items:center;justify-content:center;gap:12px;background:#241b0a;color:var(--gold2);border-bottom:1px solid var(--line2);padding:7px 20px;text-align:center}
 #updatebar.on{display:flex}
 #updatebar #ureload{background:var(--gold);color:#1a140b;border:0;border-radius:5px;padding:4px 12px;font:inherit;font-weight:600;cursor:pointer}
@@ -75,7 +80,7 @@ a{color:var(--gold2)}
 .tab .num.need{background:var(--amber);color:#201400;border-radius:9px;padding:0 5px;font-size:10px}
 .tab.cur .num.need{background:#201400;color:var(--amber)}
 
-#frame{position:fixed;left:var(--fl);width:var(--fw);top:calc(var(--top) + var(--tabsh) + var(--bannerh));bottom:var(--bot);display:flex;z-index:20}
+#frame{position:fixed;left:var(--fl);width:var(--fw);top:calc(var(--top) + var(--tabsh) + var(--bannerh) + var(--waitsh));bottom:var(--bot);display:flex;z-index:20}
 #nyl{display:flex;flex-direction:column;gap:10px}
 .ny{flex:none;background:var(--panel2);border-left:3px solid var(--amber);border-radius:6px;padding:12px 12px 10px 13px;cursor:pointer}
 .ny.blk{border-left-color:var(--red)}
@@ -132,6 +137,13 @@ a{color:var(--gold2)}
 .tl .prev{display:block;margin-top:6px;min-height:32px;line-height:30px;padding:0 8px;border:1px solid var(--line2);border-radius:5px;text-align:center;font-size:12px;font-weight:600;color:var(--gold2);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tl .prev:hover{background:rgba(255,226,160,.07);border-color:var(--gold2)}
 .tl.k-raw{opacity:.6;background:rgba(27,23,17,.6)}
+.tl.k-raw:has(.waits):not(.dim){opacity:1}
+.tl .waits{margin-top:6px;font-size:12px;line-height:1.4;color:var(--mute);overflow-wrap:break-word}
+.waits div{margin-top:6px}
+.waits div b{color:var(--gold2)}
+.waits i{display:block;font-style:normal;font-weight:600;color:var(--txt)}
+.waits div span{display:block}
+.waits .never{color:#ffb3a7}
 .tl.k-ready{border-color:rgba(255,176,32,.55)}
 .tl.k-ready .h{position:relative}
 .tl.k-ready .h:before{content:"";position:absolute;left:-12px;top:-11px;width:44px;height:44px;background:radial-gradient(closest-side,rgba(255,236,170,.55),rgba(255,214,120,.14) 55%,rgba(255,214,120,0));pointer-events:none}
@@ -164,11 +176,13 @@ a{color:var(--gold2)}
 #tip .mono{color:var(--gold2);margin-top:4px}
 #tip .sp{display:block;margin-top:8px}
 
-#detail{margin:auto;padding:0;border:1px solid var(--line2);border-radius:10px;background:var(--panel);color:inherit;max-width:none;max-height:none;width:min(calc(100vw - 48px),1120px);height:min(calc(100dvh - 48px),920px);overflow:hidden}
+#detail{margin:calc(var(--top) + 8px) auto auto;padding:0;border:1px solid var(--line2);border-radius:10px;background:var(--panel);color:inherit;max-width:none;max-height:none;width:min(calc(100vw - 48px),1120px);height:min(calc(100dvh - var(--top) - 32px),920px);overflow:hidden}
+#detail,#detail::backdrop{cursor:pointer}
+#detail>div{cursor:auto}
 #detail[open]{display:flex;flex-direction:column}
 #detail::backdrop{background:rgba(5,4,3,.72)}
 @media (prefers-reduced-motion:no-preference){#detail{animation:dpop .18s ease-out}}
-@keyframes dpop{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:scale(1)}}
+@keyframes dpop{from{opacity:0}}
 #dh{flex:none;padding:20px 20px 16px;border-bottom:1px solid var(--line);position:relative}
 #dx{position:absolute;right:10px;top:8px;width:30px;height:30px;font-size:20px;color:var(--mute);border-radius:6px}
 #dx:hover{background:#241e16;color:var(--txt)}
@@ -380,7 +394,7 @@ body.pwait #pwait{display:flex}
 #books .tries{display:none}
 @media (min-width:601px) and (min-height:501px) and (max-width:899px){#books th:nth-child(6),#books td:nth-child(6){display:none}#books .tries{display:inline}}
 @media (min-width:601px) and (min-height:501px) and (max-width:799px){#books th:nth-child(4),#books td:nth-child(4){display:none}}
-@media (pointer:coarse),(max-width:600px),(max-height:500px){:root{--bot:44px}summary{line-height:44px}.tl .prev{line-height:42px}.btn,.lnk,#ureload{min-height:44px}.btn.sm{height:44px}.lnk{display:inline-flex;align-items:center;padding:0 10px;margin:3px 0}#dx{width:44px;height:44px}#bleg{width:44px}#dh h2,#dh .meta{margin-right:58px}.cell{min-height:44px;min-width:44px}.tab{height:44px;min-width:44px}.morebars{min-height:44px;display:flex;align-items:center}.tl.bar{height:44px}tr.r{min-height:44px}#books td{padding:13px 8px}.tm a,td a,#dverd a,.err a,.ph p a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 6px}td a{justify-content:flex-start}.ovname{min-height:44px;display:inline-flex;align-items:center}#l-token,#dagainnote{font-size:16px}#l-token{min-height:44px}button,a,summary,.tl,.tab,.cell,tr.r,.ny,#status,input,textarea,.days,.checks,.phbar,#total{touch-action:manipulation}.days{height:44px}.checks{min-height:44px;align-items:center}.phbar{height:44px;padding:15px 0;background-clip:content-box}.crewl em,.mach .la{white-space:normal;overflow-wrap:anywhere}#tip{pointer-events:auto}#total{min-height:44px}}
+@media (pointer:coarse),(max-width:600px),(max-height:500px){:root{--bot:44px}summary{line-height:44px}.tl .prev{line-height:42px}.btn,.lnk,#ureload,#brand{min-height:44px}.btn.sm{height:44px}.lnk{display:inline-flex;align-items:center;padding:0 10px;margin:3px 0}#dx{width:44px;height:44px}#bleg{width:44px}#dh h2,#dh .meta{margin-right:58px}.cell{min-height:44px;min-width:44px}.tab{height:44px;min-width:44px}.morebars{min-height:44px;display:flex;align-items:center}.tl.bar{height:44px}tr.r{min-height:44px}#books td{padding:13px 8px}.tm a,td a,#dverd a,.err a,.ph p a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 6px}td a{justify-content:flex-start}.ovname{min-height:44px;display:inline-flex;align-items:center}#l-token,#dagainnote{font-size:16px}#l-token{min-height:44px}button,a,summary,.tl,.tab,.cell,tr.r,.ny,#status,input,textarea,.days,.checks,.phbar,#total{touch-action:manipulation}.days{height:44px}.checks{min-height:44px;align-items:center}.phbar{height:44px;padding:15px 0;background-clip:content-box}.crewl em,.mach .la{white-space:normal;overflow-wrap:anywhere}#tip{pointer-events:auto}#total{min-height:44px}}
 @media (pointer:coarse) and (min-width:601px) and (min-height:501px){.tl .m:has(a){height:auto}.tl .tm:has(a){white-space:normal}}
 @media (min-width:601px) and (min-height:501px) and (max-width:1150px){#top{height:auto}#top .in{flex-wrap:wrap;gap:6px 0;padding:8px 14px 0}#acts{margin-left:auto}#census{order:1;flex:0 0 100%}.cell{padding:8px 0 8px 6px}}
 html{-webkit-tap-highlight-color:transparent}
@@ -404,6 +418,7 @@ html,body{overflow:auto;height:auto}
 #tabs{position:sticky;top:var(--top)}
 #tabs .in{padding:0 12px}
 #banner{position:sticky;top:calc(var(--top) + var(--tabsh))}
+#waits{position:static;padding:8px 12px}
 #updatebar{position:sticky;top:calc(var(--top) + var(--tabsh))}
 #frame{position:static;width:auto;flex-direction:column;padding-bottom:calc(var(--pbarh) + env(safe-area-inset-bottom));padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
 #stage{flex:none;height:auto;overflow:visible;position:static}
@@ -425,9 +440,9 @@ html,body{overflow:auto;height:auto}
 .barsg{grid-template-columns:repeat(3,1fr)}
 .morebars{margin-top:6px}
 #empty{position:fixed}
-#detail{position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;border-radius:0}
+#detail{position:fixed;inset:var(--top) 0 0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;border-radius:0}
 #dh{padding-bottom:0;border-bottom:0}
-#dpin{position:sticky;top:0;margin:-20px -20px 0;padding:calc(20px + env(safe-area-inset-top)) 20px 10px;background:var(--panel);z-index:2;border-bottom:1px solid var(--line)}
+#dpin{position:sticky;top:0;margin:-20px -20px 0;padding:20px 20px 10px;background:var(--panel);z-index:2;border-bottom:1px solid var(--line)}
 #db{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 #detail:has(.dacts .btn) #db{padding-bottom:calc(65px + env(safe-area-inset-bottom))}
 .dacts:has(.btn){position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line2);padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:3;margin:0}
@@ -465,8 +480,8 @@ ol.steps time,ol.tline time,pre{font-size:12px}
 </head>
 <body>
 <header id="top"><div class="in">
-  <div id="brand"><svg role="img" aria-label="Achentic" viewBox="0 0 1097.91 184.8"><g transform="scale(1.0267) translate(-9.2 -30)"><path fill="#d9b15f" d="M42.8 210L9.2 126L53.2 126L64.8 155L114.8 30L158.8 30L86.8 210Z"/><path fill="#f1ebde" d="M164.8 45L230.8 210L186.8 210L142.8 100Z"/></g><path fill="#f1ebde" transform="translate(286.51 162.4)" d="M25.4 0L-0.2 0L57.4-140L86.2-140L143.4 0L116.6 0L101.2-39L40.8-39L25.4 0M71.2-116L48.8-59.2L93.6-59.2M196.6 1.8Q181.6 1.8 169.5-5.2Q157.4-12.2 150.3-24.3Q143.2-36.4 143.2-51.4Q143.2-66.6 150.3-78.6Q157.4-90.6 169.5-97.8Q181.6-105 196.6-105Q208.6-105 219.6-100.4Q230.6-95.8 238.6-87.2L224.2-71.6Q218.4-78 211.6-81.1Q204.8-84.2 197.2-84.2Q188.6-84.2 181.6-79.9Q174.6-75.6 170.5-68.2Q166.4-60.8 166.4-51.4Q166.4-42.2 170.5-34.7Q174.6-27.2 181.8-22.9Q189-18.6 197.6-18.6Q205-18.6 211.5-21.6Q218-24.6 223.8-30.6L238-15.8Q230-7.4 219.2-2.8Q208.4 1.8 196.6 1.8M275.6 0L252.2 0L252.2-140L275.6-145.2L275.6-93.4Q287.4-105 305.6-105Q317.4-105 326.5-99.8Q335.6-94.6 340.8-85.5Q346-76.4 346-64.2L346 0L322.6 0L322.6-60.6Q322.6-71.8 316.2-78.2Q309.8-84.6 299-84.6Q291.4-84.6 285.5-81.5Q279.6-78.4 275.6-72.8M416.8 1.8Q401.4 1.8 389.1-5.2Q376.8-12.2 369.5-24.3Q362.2-36.4 362.2-51.4Q362.2-66.4 369.2-78.4Q376.2-90.4 388-97.5Q399.8-104.6 414.4-104.6Q429-104.6 440.3-97.4Q451.6-90.2 458.2-77.9Q464.8-65.6 464.8-50L464.8-43.8L386-43.8Q387.6-36.2 392-30.4Q396.4-24.6 403.2-21.3Q410-18 417.8-18Q425-18 431.5-20.2Q438-22.4 442.4-26.6L457.6-12.2Q448.4-5 438.6-1.6Q428.8 1.8 416.8 1.8M385.8-60.8L441.6-60.8Q440.2-68 436.2-73.4Q432.2-78.8 426.5-81.9Q420.8-85 414-85Q407-85 401.1-82Q395.2-79 391.3-73.6Q387.4-68.2 385.8-60.8M505.2 0L481.8 0L481.8-103L505.2-103L505.2-93.4Q517-105 535.2-105Q547-105 556.1-99.8Q565.2-94.6 570.4-85.5Q575.6-76.4 575.6-64.2L575.6 0L552.2 0L552.2-60.6Q552.2-71.8 545.8-78.2Q539.4-84.6 528.6-84.6Q521-84.6 515.1-81.5Q509.2-78.4 505.2-72.8M639.8 1.8Q623.8 1.8 615.5-5.6Q607.2-13 607.2-27.2L607.2-83.2L585.6-83.2L585.6-103L607.2-103L607.2-129.2L630.6-134.6L630.6-103L660.4-103L660.4-83.2L630.6-83.2L630.6-32.2Q630.6-24.6 633.9-21.4Q637.2-18.2 645.2-18.2Q649.4-18.2 652.7-18.8Q656-19.4 659.8-20.6L659.8-1.2Q655.8 0.2 650 1Q644.2 1.8 639.8 1.8M699.2 0L675.8 0L675.8-103L699.2-103L699.2 0M687.4-117.6Q681.8-117.6 677.7-121.6Q673.6-125.6 673.6-131.4Q673.6-137.2 677.7-141.2Q681.8-145.2 687.4-145.2Q693.2-145.2 697.2-141.2Q701.2-137.2 701.2-131.4Q701.2-125.6 697.2-121.6Q693.2-117.6 687.4-117.6M769.4 1.8Q754.4 1.8 742.3-5.2Q730.2-12.2 723.1-24.3Q716-36.4 716-51.4Q716-66.6 723.1-78.6Q730.2-90.6 742.3-97.8Q754.4-105 769.4-105Q781.4-105 792.4-100.4Q803.4-95.8 811.4-87.2L797-71.6Q791.2-78 784.4-81.1Q777.6-84.2 770-84.2Q761.4-84.2 754.4-79.9Q747.4-75.6 743.3-68.2Q739.2-60.8 739.2-51.4Q739.2-42.2 743.3-34.7Q747.4-27.2 754.6-22.9Q761.8-18.6 770.4-18.6Q777.8-18.6 784.3-21.6Q790.8-24.6 796.6-30.6L810.8-15.8Q802.8-7.4 792-2.8Q781.2 1.8 769.4 1.8"/></svg></div>
-  <div id="total"><b class="num" id="totn">0</b><span><b>working</b><span id="tots" class="num"></span></span></div>
+  <a id="brand" href="/" aria-label="Achentic: show the ticket board"><svg role="img" aria-label="Achentic" viewBox="0 0 1097.91 184.8"><g transform="scale(1.0267) translate(-9.2 -30)"><path fill="#d9b15f" d="M42.8 210L9.2 126L53.2 126L64.8 155L114.8 30L158.8 30L86.8 210Z"/><path fill="#f1ebde" d="M164.8 45L230.8 210L186.8 210L142.8 100Z"/></g><path fill="#f1ebde" transform="translate(286.51 162.4)" d="M25.4 0L-0.2 0L57.4-140L86.2-140L143.4 0L116.6 0L101.2-39L40.8-39L25.4 0M71.2-116L48.8-59.2L93.6-59.2M196.6 1.8Q181.6 1.8 169.5-5.2Q157.4-12.2 150.3-24.3Q143.2-36.4 143.2-51.4Q143.2-66.6 150.3-78.6Q157.4-90.6 169.5-97.8Q181.6-105 196.6-105Q208.6-105 219.6-100.4Q230.6-95.8 238.6-87.2L224.2-71.6Q218.4-78 211.6-81.1Q204.8-84.2 197.2-84.2Q188.6-84.2 181.6-79.9Q174.6-75.6 170.5-68.2Q166.4-60.8 166.4-51.4Q166.4-42.2 170.5-34.7Q174.6-27.2 181.8-22.9Q189-18.6 197.6-18.6Q205-18.6 211.5-21.6Q218-24.6 223.8-30.6L238-15.8Q230-7.4 219.2-2.8Q208.4 1.8 196.6 1.8M275.6 0L252.2 0L252.2-140L275.6-145.2L275.6-93.4Q287.4-105 305.6-105Q317.4-105 326.5-99.8Q335.6-94.6 340.8-85.5Q346-76.4 346-64.2L346 0L322.6 0L322.6-60.6Q322.6-71.8 316.2-78.2Q309.8-84.6 299-84.6Q291.4-84.6 285.5-81.5Q279.6-78.4 275.6-72.8M416.8 1.8Q401.4 1.8 389.1-5.2Q376.8-12.2 369.5-24.3Q362.2-36.4 362.2-51.4Q362.2-66.4 369.2-78.4Q376.2-90.4 388-97.5Q399.8-104.6 414.4-104.6Q429-104.6 440.3-97.4Q451.6-90.2 458.2-77.9Q464.8-65.6 464.8-50L464.8-43.8L386-43.8Q387.6-36.2 392-30.4Q396.4-24.6 403.2-21.3Q410-18 417.8-18Q425-18 431.5-20.2Q438-22.4 442.4-26.6L457.6-12.2Q448.4-5 438.6-1.6Q428.8 1.8 416.8 1.8M385.8-60.8L441.6-60.8Q440.2-68 436.2-73.4Q432.2-78.8 426.5-81.9Q420.8-85 414-85Q407-85 401.1-82Q395.2-79 391.3-73.6Q387.4-68.2 385.8-60.8M505.2 0L481.8 0L481.8-103L505.2-103L505.2-93.4Q517-105 535.2-105Q547-105 556.1-99.8Q565.2-94.6 570.4-85.5Q575.6-76.4 575.6-64.2L575.6 0L552.2 0L552.2-60.6Q552.2-71.8 545.8-78.2Q539.4-84.6 528.6-84.6Q521-84.6 515.1-81.5Q509.2-78.4 505.2-72.8M639.8 1.8Q623.8 1.8 615.5-5.6Q607.2-13 607.2-27.2L607.2-83.2L585.6-83.2L585.6-103L607.2-103L607.2-129.2L630.6-134.6L630.6-103L660.4-103L660.4-83.2L630.6-83.2L630.6-32.2Q630.6-24.6 633.9-21.4Q637.2-18.2 645.2-18.2Q649.4-18.2 652.7-18.8Q656-19.4 659.8-20.6L659.8-1.2Q655.8 0.2 650 1Q644.2 1.8 639.8 1.8M699.2 0L675.8 0L675.8-103L699.2-103L699.2 0M687.4-117.6Q681.8-117.6 677.7-121.6Q673.6-125.6 673.6-131.4Q673.6-137.2 677.7-141.2Q681.8-145.2 687.4-145.2Q693.2-145.2 697.2-141.2Q701.2-137.2 701.2-131.4Q701.2-125.6 697.2-121.6Q693.2-117.6 687.4-117.6M769.4 1.8Q754.4 1.8 742.3-5.2Q730.2-12.2 723.1-24.3Q716-36.4 716-51.4Q716-66.6 723.1-78.6Q730.2-90.6 742.3-97.8Q754.4-105 769.4-105Q781.4-105 792.4-100.4Q803.4-95.8 811.4-87.2L797-71.6Q791.2-78 784.4-81.1Q777.6-84.2 770-84.2Q761.4-84.2 754.4-79.9Q747.4-75.6 743.3-68.2Q739.2-60.8 739.2-51.4Q739.2-42.2 743.3-34.7Q747.4-27.2 754.6-22.9Q761.8-18.6 770.4-18.6Q777.8-18.6 784.3-21.6Q790.8-24.6 796.6-30.6L810.8-15.8Q802.8-7.4 792-2.8Q781.2 1.8 769.4 1.8"/></svg></a>
+  <div id="total"><b class="num" id="totn"></b><span><b>working</b><span id="tots" class="num"></span></span></div>
   <div id="census" aria-label="Agents at work by role"></div>
   <div id="acts"><button class="btn zero" id="bneeds" aria-haspopup="true" aria-expanded="false">Needs you <b class="num" id="nyc">0</b></button><button class="btn" id="bover">Overview</button><button class="btn" id="bbooks">All tickets</button><button class="btn" id="bworkers">Workers</button><button class="btn" id="bleg" aria-label="Legend">?</button></div>
 </div></header>
@@ -474,6 +489,7 @@ ol.steps time,ol.tline time,pre{font-size:12px}
 <div id="census-m" aria-label="Agents at work by role"></div>
 <div id="updatebar" role="status"><span>Mission control was updated.</span><button type="button" id="ureload">Reload</button></div>
 <div id="banner" role="alert"></div>
+<div id="waits"></div>
 <div id="pwait" aria-live="polite"></div>
 <div id="frame">
   <section id="stage" aria-label="Tickets by phase">
@@ -809,8 +825,8 @@ function crewMarks(t) {
   return `<span class="crew">${roles.slice(0, shown).map((role) => glyph(role, 12)).join('')}${roles.length > shown ? `<i class="num">+${roles.length - shown}</i>` : ''}</span>`;
 }
 function metaOf(t) {
-  if (t.status === 'waiting') return t.waitsFor?.length ? `Waiting for ${t.waitsFor.join(', ')}` : 'Idea, not yet a ticket';
-  if (t.status === 'queued') return t.waitsFor?.length ? `Waiting for ${t.waitsFor.join(', ')}` : queuedText(t);
+  if (t.status === 'waiting') return 'Idea, not yet a ticket';
+  if (t.status === 'queued') return queuedText(t);
   if (t.status === 'paused') return pausedText(t);
   if (t.held) return t.held;
   const cost = t.cost > 0 ? usd(t.cost) : '';
@@ -821,6 +837,30 @@ function metaOf(t) {
 }
 const waitsOn = (stuck) => (stuck ? `${esc(stuck.text)} · since ${esc(clock(stuck.since))}` : "waiting for GitHub's checks");
 const prLine = (pr, stuck) => (pr ? `Pull request <a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">#${esc(pr.number)}</a> · ${waitsOn(stuck)}` : "Waiting for GitHub's checks");
+const WAIT_WORDS = { needed: () => 'Whole result needed', part: (w) => `Only a part needed: ${w.part}`, 'not needed': () => 'Not needed, it is taken out at the next run' };
+const waitWord = (w) => (w.coveredBy ? `Not needed, ${w.coveredBy} waits for it already` : (WAIT_WORDS[w.checked]?.(w) ?? 'Not checked yet'));
+const waitRow = (w, why) => `<div><b>${esc(w.on)}</b>: ${esc(w.needs ?? 'the ticket does not say what it needs.')}<i>${esc(waitWord(w))}</i>${why && w.reason ? `<span>${esc(w.reason)}</span>` : ''}</div>`;
+const neverRow = (t) => (t.neverStarts ? `<div class="never">Can never start: ${esc(t.neverStarts)}</div>` : '');
+const waitsOnCard = (t) => (t.waits?.length ? `<div class="waits">${neverRow(t) || `<span>Waits for</span>${t.waits.map((w) => waitRow(w)).join('')}`}</div>` : '');
+const waitsOnScreen = (t) => (t.waits?.length ? `<div class="verdict waits"><b>Waits for</b>${neverRow(t)}${t.waits.map((w) => waitRow(w, true)).join('')}</div>` : '');
+const removedWaits = (t) => (t.removed?.length ? `<div class="verdict waits"><b>No longer waits for</b>${t.removed.map((w) => `<div><b>${esc(w.on)}</b>: ${esc(w.reason)}</div>`).join('')}</div>` : '');
+function longestChain(list) {
+  const waits = new Map(list.map((t) => [label(t), t.waitsFor ?? []])), known = new Map();
+  const longest = (chains) => chains.reduce((a, b) => (b.length > a.length ? b : a), []);
+  const upTo = (id) => {
+    if (!known.has(id)) {
+      known.set(id, []);
+      known.set(id, [...longest((waits.get(id) ?? []).map(upTo)), id]);
+    }
+    return known.get(id);
+  };
+  return longest([...waits.keys()].map(upTo));
+}
+function waitsLine(app) {
+  const list = S.tickets.filter((t) => t.app === app.name), open = list.filter((t) => t.status === 'queued' || t.status === 'waiting');
+  const held = open.filter((t) => t.waitsFor?.length).length;
+  return held ? `<div><b>${esc(titleFor(app.name))}</b>: ${open.length - held} can start now · ${held} wait · longest chain ${longestChain(list).map((id) => `<span>${esc(id)}</span>`).join(' → ')}</div>` : '';
+}
 function cardItem(t, dimKeys) {
   const k = kind(t), key = keyOf(t), merging = t.status === 'merging';
   const tag = k === 'ready' ? '<span class="tg need">Needs you</span>' : k === 'blocked' ? '<span class="tg blk">Blocked</span>' : merging ? '<span class="tg wait">In pull request</span>' : '';
@@ -828,7 +868,7 @@ function cardItem(t, dimKeys) {
   if (S.sel === key || S.hover === key) cls += ' sel';
   if (dimKeys && !dimKeys.has(key)) cls += ' dim';
   const metaHtml = merging ? `<span class="tm${t.stuck ? ' stuck' : ''}">${prLine(t.pr, t.stuck)}</span>` : `<span class="tm num${t.held ? ' stuck' : ''}"></span>${crewMarks(t)}`;
-  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow && !merging ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}<div class="m">${merging ? metaHtml : G.narrow && tag ? tag : metaHtml}</div>${t.previewable ? previewLink(t.app, t.id, 'prev', 'Preview') : ''}`;
+  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow && !merging ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}${waitsOnCard(t)}${waitsOnCard(t) && !t.held ? '' : `<div class="m">${merging ? metaHtml : G.narrow && tag ? tag : metaHtml}</div>`}${t.previewable ? previewLink(t.app, t.id, 'prev', 'Preview') : ''}`;
   return { k: key, cls, html, attrs: { role: 'button', tabindex: '0', 'data-key': key }, after: merging ? undefined : (node) => { const tm = node.querySelector('.tm'); if (tm) { const meta = metaOf(t); if (tm.textContent !== meta) tm.textContent = meta; } } };
 }
 const MAX_BARS = 12;
@@ -880,7 +920,7 @@ function renderChambers() {
     return { k: g.app, cls: 'dgroup', html };
   }));
   const empty = $('#empty');
-  const message = !S.loaded ? '' : S.apps.length === 0 ? '<b>No project has run yet</b>Run the orchestrator once for a project and it appears here.' : list.length === 0 ? '<b>No tickets yet</b>Add a file under tickets/ready in the project\'s repository.' : '';
+  const message = !S.loaded ? '<b>Loading…</b>' : S.apps.length === 0 ? '<b>No project has run yet</b>Run the orchestrator once for a project and it appears here.' : list.length === 0 ? '<b>No tickets yet</b>Add a file under tickets/ready in the project\'s repository.' : '';
   setH(empty, message);
   empty.style.display = message && !document.body.classList.contains('books') ? 'block' : 'none';
 }
@@ -1055,6 +1095,7 @@ function activityRow(app, now) {
 function renderOverview() {
   $('#bover').classList.toggle('on', document.body.classList.contains('overview'));
   if (!document.body.classList.contains('overview')) return;
+  if (!S.loaded) return setH($('#ovcards'), '<p>Loading…</p>');
   const apps = shownApps();
   setH($('#ovcards'), apps.length ? apps.map(overviewCard).join('') : '<p>No project has run yet.</p>');
   const busy = S.machines.reduce((total, machine) => total + machine.working + machine.helpers, 0);
@@ -1072,7 +1113,7 @@ function renderBooks() {
     const all = t.status === 'merged' || t.status === 'done', roles = working(t);
     return `<tr class="r" data-key="${esc(keyOf(t))}" tabindex="0"><td><b>${esc(label(t))}</b></td><td class="tt"><div>${esc(t.title)}${t.log ? `<div class="sub">${entryText(t.log)}</div><div class="sub">${factLine(t)}<span class="tries"> · Tries: ${t.attempts || '–'}</span>${t.pr ? ` · ${prRef(t.pr)}` : ''}</div>` : ''}</div></td><td>${esc(titleFor(t.app))}</td><td><span class="pp">${PH.map((_, i) => `<i class="${all || i < t.phase ? 'on' : i === t.phase && t.status !== 'rejected' ? 'cur' : ''}"></i>`).join('')}</span>${t.status === 'rejected' ? '–' : PH[t.phase]}</td><td>${chip(t)}${t.status === 'merging' && t.pr ? ` <span class="sub" style="white-space:nowrap">#<a href="${esc(t.pr.url)}" target="_blank" rel="noopener noreferrer">${esc(t.pr.number)}</a></span>` : ''}${t.status === 'paused' ? ` <span class="sub">${esc(lowerFirst(pausedText(t)))}</span>` : ''}${t.decision ? ` <span class="sub">${esc(CHOSEN[t.decision.action] ?? '')} requested</span>` : ''}</td><td class="n num">${t.attempts || '–'}</td><td class="n num">${t.updatedAt ? esc(when(t.updatedAt)) : '–'}</td><td class="n num">${t.cost > 0 ? usd(t.cost) : '–'}</td><td>${roles.map((role) => glyph(role, 12)).join('') || '<span style="color:var(--dim)">–</span>'}</td></tr>`;
   }).join('');
-  setH($('#books'), `<h3>All tickets <span class="lab" style="margin-left:8px">${list.length}${S.app ? ` in ${esc(titleFor(S.app))}` : ' in all projects'} · needs-you first, then in progress, queued, merged, done, rejected</span></h3>${list.length ? `<table><tr><th>Ticket</th><th>Title</th><th>Project</th><th>Phase</th><th>Status</th><th class="n">Tries</th><th class="n">Updated</th><th class="n">Cost</th><th>Crew now</th></tr>${rows}</table>` : '<p style="color:var(--mute)">No tickets yet.</p>'}`);
+  setH($('#books'), `<h3>All tickets <span class="lab" style="margin-left:8px">${list.length}${S.app ? ` in ${esc(titleFor(S.app))}` : ' in all projects'} · needs-you first, then in progress, queued, merged, done, rejected</span></h3>${list.length ? `<table><tr><th>Ticket</th><th>Title</th><th>Project</th><th>Phase</th><th>Status</th><th class="n">Tries</th><th class="n">Updated</th><th class="n">Cost</th><th>Crew now</th></tr>${rows}</table>` : `<p style="color:var(--mute)">${S.loaded ? 'No tickets yet.' : 'Loading…'}</p>`}`);
 }
 
 function file(key, name, text, open) {
@@ -1155,7 +1196,7 @@ function renderDetail() {
   const t = d.ticket, call = Boolean(t.needsDecision), blocked = t.status === 'blocked', finished = t.status === 'merged' || t.status === 'done', merging = t.status === 'merging', preview = t.preview;
   setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(titleFor(d.app))}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
   const verdictText = t.phases?.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
-  setH($('#dverd'), t.log ? entryBlock(t) : merging ? `<div class="verdict">${prLine(t.pr, t.stuck)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : t.status === 'queued' || t.held ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`);
+  setH($('#dverd'), (t.log ? entryBlock(t) : merging ? `<div class="verdict">${prLine(t.pr, t.stuck)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : (t.held || (t.status === 'queued' && !t.waits?.length) ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') + waitsOnScreen(t)) : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`) + removedWaits(t));
   let action = '';
   if (blocked && !VIEW_ONLY) action = `<button class="btn gold" data-act="retry">Try again</button>`;
   else if (finished && t.developmentUrl) action = `<a class="btn gold" data-development target="_blank" rel="noopener noreferrer" href="${esc(t.developmentUrl)}">Preview</a>`;
@@ -1263,7 +1304,7 @@ function openDetail(key, { push = true } = {}) {
   if (!dialogEl.open) { returnFocus = document.activeElement; dialogEl.showModal(); }
   renderDetail(); renderChambers(); renderRail();
   loadDetail();
-  if (push) history.pushState(null, '', hashFor(key.slice(0, key.indexOf('/')), key.slice(key.indexOf('/') + 1)));
+  if (push) visit(hashFor(key.slice(0, key.indexOf('/')), key.slice(key.indexOf('/') + 1)));
 }
 function closeDetailUI() {
   if (dialogEl.open) dialogEl.close();
@@ -1271,9 +1312,6 @@ function closeDetailUI() {
   renderChambers(); renderRail();
   if (returnFocus?.isConnected) returnFocus.focus();
   returnFocus = null;
-}
-function closeDetail() {
-  if (S.sel) history.back();
 }
 function said(text, bad) { const node = $('#dsaid'); node.textContent = text; node.className = bad ? 'bad' : ''; }
 
@@ -1306,6 +1344,20 @@ function currentSeg() {
 function replaceRoute() {
   history.replaceState(null, '', hashFor(S.app, currentSeg()));
 }
+function visit(url) {
+  history.pushState(location.hash.slice(1) === encodeURIComponent(S.app), '', url);
+}
+function showBoard() {
+  const board = hashFor(S.app);
+  const put = () => { history.replaceState(null, '', board); applyRoute(); };
+  if (!history.state) return put();
+  window.addEventListener('popstate', put, { once: true });
+  history.back();
+}
+function toggle(name, open) {
+  if (document.body.classList.contains(name)) showBoard();
+  else open();
+}
 function renderTabs() {
   if (S.app && S.loaded && !S.apps.some((app) => app.name === S.app)) S.app = '';
   const show = S.apps.length >= 2;
@@ -1317,6 +1369,7 @@ function renderTabs() {
 }
 function renderAll() {
   renderTabs(); renderCensus(); renderRail(); renderChambers(); renderStatus(); renderBooks(); renderOverview(); renderBanner();
+  setH($('#waits'), shownApps().map(waitsLine).join(''));
 }
 function renderBanner() {
   const banner = $('#banner'), text = S.error || S.wf?.disk || S.wf?.ask || '';
@@ -1452,15 +1505,17 @@ function openPlace(place) {
   if (S.sel) closeDetailUI();
   setPlace(place);
   renderAll();
-  history.pushState(null, '', hashFor(S.app, SEGS[place]));
+  visit(hashFor(S.app, SEGS[place]));
 }
 function openOverview(app) {
   if (app !== undefined) S.app = app;
   openPlace('overview');
 }
-function togglePlace(place) {
-  if (placeNow() === place) history.back();
-  else openPlace(place);
+function openBooks() {
+  openPlace('books');
+}
+function openWorkers() {
+  openPlace('workers');
 }
 const counted = (used, most, word, set) => `${used} of ${plural(most, word)}${set ? '' : ', not set'}`;
 function limitRow(name, title, text, paused, value, highest) {
@@ -1576,7 +1631,7 @@ $('#nyl').addEventListener('click', (event) => {
 $('#nyl').addEventListener('mouseover', (event) => { const card = event.target.closest('.ny'), key = card?.dataset.key ?? null; if (key !== S.hover) { S.hover = key; renderChambers(); } });
 $('#nyl').addEventListener('mouseleave', () => { if (S.hover) { S.hover = null; renderChambers(); } });
 $('#detail').addEventListener('click', (event) => {
-  if (event.target.id === 'dx') return closeDetail();
+  if (event.target.id === 'dx') return showBoard();
   if (event.target.id === 'djump') { const el = $('#dlive'); if (el && S.live) { S.live.stuck = true; el.scrollTop = el.scrollHeight; $('#djump').hidden = true; } return; }
   const showlog = event.target.closest('[data-showlog]');
   if (showlog) return showRunLog(showlog.dataset.showlog);
@@ -1611,22 +1666,20 @@ $('#overview').addEventListener('click', (event) => {
   const open = event.target.closest('[data-open]');
   if (open && find(open.dataset.open)) { S.scrollLive = true; openDetail(open.dataset.open); }
 });
-$('#bover').addEventListener('click', () => togglePlace('overview'));
-$('#bbooks').addEventListener('click', () => togglePlace('books'));
-$('#bworkers').addEventListener('click', () => togglePlace('workers'));
-$('#wlist').addEventListener('click', (event) => { const button = event.target.closest('[data-limit]'); if (button) pressLimit(button.dataset.limit, Number(button.dataset.step)); });
+$('#brand').addEventListener('click', (event) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+  event.preventDefault();
+  showBoard();
+});
+for (const id of ['#bover', '#pover']) $(id).addEventListener('click', () => toggle('overview', openOverview));
+for (const id of ['#bbooks', '#pbooks']) $(id).addEventListener('click', () => toggle('books', openBooks));
 $('#books').addEventListener('click', (event) => { if (event.target.closest('a')) return; const row = event.target.closest('tr.r'); if (row) openDetail(row.dataset.key); });
 $('#bneeds').addEventListener('click', (event) => { event.stopPropagation(); setNeeds(!S.needsOpen); });
 $('#bleg').addEventListener('click', (event) => { event.stopPropagation(); $('#bleg').classList.toggle('on', document.body.classList.toggle('legend')); });
-$('#pwall').addEventListener('click', () => {
-  if (S.needsOpen) setNeeds(false);
-  if (S.sel) return closeDetail();
-  if (placeNow()) return history.back();
-});
+$('#pwall').addEventListener('click', showBoard);
 $('#pneeds').addEventListener('click', (event) => { event.stopPropagation(); setNeeds(!S.needsOpen); });
-$('#pover').addEventListener('click', () => togglePlace('overview'));
-$('#pbooks').addEventListener('click', () => togglePlace('books'));
-$('#pworkers').addEventListener('click', () => togglePlace('workers'));
+for (const id of ['#bworkers', '#pworkers']) $(id).addEventListener('click', () => toggle('workers', openWorkers));
+$('#wlist').addEventListener('click', (event) => { const button = event.target.closest('[data-limit]'); if (button) pressLimit(button.dataset.limit, Number(button.dataset.step)); });
 function syncPlaces() {
   const place = document.body.classList.contains('needs') ? 'needs' : placeNow() ?? 'wall';
   for (const button of $('#pbar').querySelectorAll('.pb')) button.classList.toggle('cur', button.dataset.place === place);
@@ -1650,8 +1703,8 @@ $('#login-form').addEventListener('submit', async (event) => {
     $('#login-error').textContent = error.message;
   }
 });
-dialogEl.addEventListener('cancel', (event) => { event.preventDefault(); closeDetail(); });
-dialogEl.addEventListener('click', (event) => { if (event.target === dialogEl) closeDetail(); });
+dialogEl.addEventListener('cancel', (event) => { event.preventDefault(); showBoard(); });
+dialogEl.addEventListener('click', (event) => { if (event.target === dialogEl) showBoard(); });
 dialogEl.addEventListener('keydown', (event) => {
   if (event.key !== 'Tab') return;
   const focusables = [...dialogEl.querySelectorAll('button, a[href], summary, [tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null);
@@ -1664,7 +1717,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || $('#login').classList.contains('on') || S.sel) return;
   if (document.body.classList.contains('legend')) $('#bleg').click();
   else if (S.needsOpen) setNeeds(false);
-  else if (placeNow()) history.back();
+  else if (placeNow()) showBoard();
 });
 
 window.addEventListener('hashchange', applyRoute);
@@ -1682,18 +1735,20 @@ function boot() {
   syncPlaces();
   new ResizeObserver(measure).observe(stage);
   measure();
-  const topEl = $('#top'), tabsEl = $('#tabs'), barEl = $('#updatebar'), bannerEl = $('#banner');
+  const topEl = $('#top'), tabsEl = $('#tabs'), barEl = $('#updatebar'), bannerEl = $('#banner'), waitsEl = $('#waits');
   const syncChrome = () => {
     document.documentElement.style.setProperty('--top', `${Math.round(topEl.getBoundingClientRect().height)}px`);
     document.documentElement.style.setProperty('--tabsh', `${Math.round(tabsEl.getBoundingClientRect().height)}px`);
     document.documentElement.style.setProperty('--barh', `${Math.round(barEl.getBoundingClientRect().height)}px`);
     document.documentElement.style.setProperty('--bannerh', `${Math.round(bannerEl.getBoundingClientRect().height)}px`);
+    document.documentElement.style.setProperty('--waitsh', `${Math.round(waitsEl.getBoundingClientRect().height)}px`);
   };
   const chromeObserver = new ResizeObserver(syncChrome);
   chromeObserver.observe(topEl);
   chromeObserver.observe(tabsEl);
   chromeObserver.observe(barEl);
   chromeObserver.observe(bannerEl);
+  chromeObserver.observe(waitsEl);
   syncChrome();
   applyRoute();
   refresh();

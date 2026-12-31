@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { kept } from "./kept.mjs";
 import { alive, lockAt, runHolds } from "./state.mjs";
 
 export const MAX_CAP = 20;
@@ -10,14 +11,7 @@ const dirOf = (root) => join(root, "workers");
 const limitsFile = (root) => join(dirOf(root), "limits.json");
 const ledgerFile = (root) => join(dirOf(root), "seats.json");
 
-function readJson(file, fallback) {
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch (error) {
-    if (error.code === "ENOENT") return fallback;
-    throw error;
-  }
-}
+const readJson = (file, fallback) => kept(file, JSON.parse) ?? fallback;
 
 function writeJson(file, data) {
   writeFileSync(`${file}.tmp`, `${JSON.stringify(data, null, 2)}\n`);
@@ -193,6 +187,10 @@ export function takeWorker(root, id, { app, ticket, pid }) {
     served(ledger, app);
     return true;
   });
+}
+
+export function dropStep(root, id) {
+  freeWorker(root, `step:${id}`);
 }
 
 export function workerStarted(root, id, group) {

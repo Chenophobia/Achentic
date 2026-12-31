@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { quietGit, readText } from "../../orchestrator/lib/proc.mjs";
+import { kept } from "../../orchestrator/lib/kept.mjs";
+import { quietGit } from "../../orchestrator/lib/proc.mjs";
 
 export const LOG = "docs/ADR.md";
 const PREAMBLE = "# Decision log\n\nWhat each merged ticket did, newest first.";
@@ -79,8 +80,10 @@ export function unionLog(newer, older) {
   return formatLog(preamble, [...incoming.filter((entry) => !known.has(entry.id)), ...entries.map((entry) => updated.get(entry.id) ?? entry)]);
 }
 
+const entriesIn = (text) => parseLog(text).entries;
+
 export function readLog(repo) {
-  return parseLog(readText(join(repo, LOG))).entries;
+  return kept(join(repo, LOG), entriesIn) ?? [];
 }
 
 export function show(repo, ref, path) {

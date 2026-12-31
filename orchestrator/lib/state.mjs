@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { kept } from "./kept.mjs";
 
 export function alive(pid) {
   try {
@@ -35,12 +36,8 @@ function listed(folder) {
 }
 
 function numberIn(file) {
-  try {
-    return Number(readFileSync(file, "utf8"));
-  } catch (error) {
-    if (error.code === "ENOENT") return undefined;
-    throw error;
-  }
+  const text = kept(file);
+  return text === undefined ? undefined : Number(text);
 }
 
 const living = (pid) => pid > 0 && alive(pid);

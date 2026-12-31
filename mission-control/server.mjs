@@ -1,28 +1,18 @@
 #!/usr/bin/env node
-import { execFileSync, spawn } from "node:child_process";
-import { createHash, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ACTIONS, request } from "../orchestrator/lib/decisions.mjs";
+import { Worker } from "node:worker_threads";
 import { freeOf, minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
-import { ALLOW_LOG, rejectsLog } from "../orchestrator/lib/docs.mjs";
-import { runHolds } from "../orchestrator/lib/state.mjs";
-import { setLimit, workerBoard } from "../orchestrator/lib/workers.mjs";
-import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./lib/data.mjs";
-import { createMachines } from "./lib/machines.mjs";
-import { monitoring, settings } from "./lib/monitoring.mjs";
-import { startPreview, stopPreview } from "./lib/preview.mjs";
-import { finished } from "./lib/recent.mjs";
-import { createHistory, headcount, sensorKinds } from "./lib/workforce.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BODY_LIMIT = 20_000;
 const REPORT_LIMIT = 400_000;
 const MACHINE_NAME = /^[\w.-]{1,60}$/;
-const RUN_COMMAND_DEFAULT = "node orchestrator/orchestrator.mjs run --all --repo {repo}";
 const JSON_TYPE = "application/json; charset=utf-8";
 const VIEW_ONLY = "This copy of mission control only shows. Nothing can be changed here.";
 const PUBLIC_FILES = new Map([
@@ -32,9 +22,13 @@ const PUBLIC_FILES = new Map([
   ["/icon-192.png", { file: "icon-192.png", type: "image/png" }],
 ]);
 
-function send(res, status, body, type = JSON_TYPE) {
+function write(res, status, payload, type = JSON_TYPE) {
   res.writeHead(status, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff", "x-frame-options": "DENY" });
-  res.end(type === JSON_TYPE ? JSON.stringify(body) : body);
+  res.end(payload);
+}
+
+function send(res, status, body) {
+  write(res, status, JSON.stringify(body));
 }
 
 function readBody(req, limit = BODY_LIMIT) {
@@ -74,127 +68,6 @@ function sameOrigin(req) {
   return origin === undefined || new URL(origin).host === req.headers.host;
 }
 
-function childEnv(config) {
-  const env = { ...process.env, ACHENTIC_HOME: config.home };
-  delete env.ACHENTIC_BASE;
-  delete env.ACHENTIC_GATES;
-  return env;
-}
-
-function orchestrator(config, app, ...args) {
-  return [join(here, "../orchestrator/orchestrator.mjs"), ...args, "--repo", app.repo];
-}
-
-function applySoon(config, app) {
-  if (existsSync(join(app.dir, "lock"))) return false;
-  const child = spawn(process.execPath, orchestrator(config, app, "decide"), { env: childEnv(config), detached: true, stdio: "ignore" });
-  child.unref();
-  return true;
-}
-
-function decide(config, res, app, id, input) {
-  const found = tickets(app).find((item) => item.id === id);
-  if (found === undefined) return send(res, 404, { error: "No such ticket." });
-  const mayReject = found.status === "merging" && input.action === "reject";
-  if (found.status !== "review" && found.status !== "blocked" && !mayReject) return send(res, 409, { error: "Only a ticket that is ready to merge or blocked waits for your decision." });
-  if (!ACTIONS.includes(input.action)) return send(res, 400, { error: "Choose merge, retry or reject." });
-  const decision = request(app.dir, id, input.action, typeof input.note === "string" ? input.note : "");
-  const now = config.applyDecisions === false ? false : applySoon(config, app);
-  return send(res, 202, { decision, message: now ? "The orchestrator is carrying it out now." : "The orchestrator is busy. It carries this out at the start of its next run." });
-}
-
-function preview(res, app, id) {
-  const found = tickets(app).find((item) => item.id === id);
-  if (found === undefined) return send(res, 404, { error: "No such ticket." });
-  const ref = previewRef(app, id);
-  if (ref === undefined) return send(res, 400, { error: "This ticket cannot be previewed." });
-  return send(res, 202, startPreview(app, id, ref));
-}
-
-async function post(config, req, res, app, parts) {
-  if (!sameOrigin(req) || !String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 403, { error: "This request did not come from the page." });
-  const input = await readBody(req);
-  if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "decision") return decide(config, res, app, parts[1], input);
-  if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "preview") return preview(res, app, parts[1]);
-  if (parts.length === 2 && parts[0] === "preview" && parts[1] === "stop") return send(res, 200, { stopped: stopPreview(app) });
-  return send(res, 404, { error: "No such action." });
-}
-
-function board(config) {
-  const apps = listApps(config.home);
-  const { projects, ...rest } = workerBoard(config.home, apps);
-  return { ...rest, projects: projects.map((one, index) => ({ ...one, title: apps[index].title })) };
-}
-
-async function limits(config, req, res) {
-  if (req.method === "GET") return send(res, 200, board(config));
-  if (!sameOrigin(req) || !String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 403, { error: "This request did not come from the page." });
-  const { name, value } = await readBody(req);
-  if (name !== "total" && !listApps(config.home).some((app) => app.name === name)) return send(res, 404, { error: "No such project." });
-  setLimit(config.home, name, value);
-  return send(res, 200, board(config));
-}
-
-function logRoute(config, res, app, id, query) {
-  const steps = ticketLog(app, config.claudeHome, id, query.get("run") || undefined, query.get("after") || undefined);
-  return steps === undefined ? send(res, 404, { error: "No such ticket." }) : send(res, 200, steps);
-}
-
-async function get(config, res, app, parts, query) {
-  if (parts.length === 1 && parts[0] === "tickets") return send(res, 200, tickets(app, config.claudeHome));
-  if (parts.length === 1 && parts[0] === "monitoring") return send(res, 200, await monitoring(app, { token: config.glitchtipToken, ttlMs: config.monitoringTtlMs }));
-  if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "log") return logRoute(config, res, app, parts[1], query);
-  if (parts.length === 2 && parts[0] === "tickets") {
-    const found = await ticket(app, config.claudeHome, parts[1]);
-    return found ? send(res, 200, found) : send(res, 404, { error: "No such ticket." });
-  }
-  return send(res, 404, { error: "Nothing here." });
-}
-
-async function machineReport(machines, req, res, name) {
-  if (!MACHINE_NAME.test(name)) return send(res, 400, { error: "Bad name." });
-  if (!sameOrigin(req) || !String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 403, { error: "This request did not come from a reporter." });
-  if (!machines.record(name, await readBody(req, REPORT_LIMIT))) return send(res, 429, { error: "Too many machines report here already." });
-  return send(res, 202, { ok: true });
-}
-
-function asks(home) {
-  const said = listApps(home).filter((app) => rejectsLog(app.repo)).map((app) => `${app.name}: ${ALLOW_LOG}`);
-  return said.length > 0 ? said.join(" · ") : undefined;
-}
-
-function workforce(config, machines, history, startedAt) {
-  const apps = listApps(config.home).map((app) => ({ name: app.name, tickets: tickets(app, config.claudeHome), running: runHolds(app.dir), sensors: sensorKinds(settings(app)) }));
-  const count = headcount(apps, machines.list());
-  history.record(count);
-  return { ...count, history: history.list(), build: buildInfo(config, startedAt), disk: shortage(config.home, config), free: freeOf(config.home, config), ask: asks(config.home) };
-}
-
-function withRunCommand(config, apps) {
-  for (const app of apps) if (app.run.state === "stopped") app.run.command = (config.runCommand ?? RUN_COMMAND_DEFAULT).replace("{repo}", app.repo);
-  return apps;
-}
-
-function buildInfo(config, startedAt) {
-  if (config.buildFile && existsSync(config.buildFile)) return { hash: readFileSync(config.buildFile, "utf8").trim(), startedAt };
-  const hash = createHash("sha1").update(readFileSync(join(here, "public/index.html"))).digest("hex").slice(0, 12);
-  return { hash, startedAt };
-}
-
-async function api(config, machines, history, startedAt, req, res, path, query) {
-  if (path === "/api/overview") return send(res, 200, withRunCommand(config, await overviewNow(config.home, config.claudeHome)));
-  if (path === "/api/recent" && req.method === "GET") return send(res, 200, finished(config.home));
-  if (path === "/api/workforce" && req.method === "GET") return send(res, 200, workforce(config, machines, history, startedAt));
-  if (path === "/api/machines" && req.method === "GET") return send(res, 200, machines.list());
-  if (path === "/api/limits") return limits(config, req, res);
-  if (path.startsWith("/api/machines/") && req.method === "POST") return machineReport(machines, req, res, decodeURIComponent(path.slice("/api/machines/".length)));
-  const [, , kind, name, ...parts] = path.split("/").map(decodeURIComponent);
-  const app = kind === "apps" ? listApps(config.home).find((item) => item.name === name) : undefined;
-  if (app === undefined) return send(res, 404, { error: "No such project." });
-  if (parts.some((part) => !/^[\w.-]+$/.test(part))) return send(res, 400, { error: "Bad name." });
-  return req.method === "POST" ? post(config, req, res, app, parts) : get(config, res, app, parts, query);
-}
-
 async function login(config, req, res) {
   if (!sameOrigin(req)) return send(res, 403, { error: "This request did not come from the page." });
   const input = await readBody(req);
@@ -208,21 +81,74 @@ function publicFile(config, file) {
   return config.viewOnly && file === "index.html" ? content.toString().replace("<body>", '<body class="viewonly">') : content;
 }
 
-export function createMissionControl(config) {
-  const machines = createMachines();
-  const history = createHistory({ everyMs: config.workforceSampleMs });
+function readerFor(config) {
   const startedAt = new Date().toISOString();
+  const waiting = new Map();
+  let worker;
+  let asked = 0;
+
+  function start() {
+    const { freeGb, ...data } = config;
+    const made = new Worker(new URL("./lib/worker.mjs", import.meta.url), { workerData: { ...data, startedAt } });
+    const lost = (error) => {
+      if (worker !== made) return;
+      worker = undefined;
+      for (const { reject } of waiting.values()) reject(error);
+      waiting.clear();
+    };
+    made.on("message", ({ id, status, payload }) => {
+      waiting.get(id)?.resolve({ status, payload });
+      waiting.delete(id);
+    });
+    made.on("error", lost);
+    made.on("exit", () => lost(new Error("the reader stopped")));
+    made.unref();
+    return made;
+  }
+
+  return (message) => {
+    worker ??= start();
+    asked += 1;
+    const id = asked;
+    return new Promise((resolve, reject) => {
+      waiting.set(id, { resolve, reject });
+      worker.postMessage({ ...message, id });
+    });
+  };
+}
+
+async function inputOf(req, res, path) {
+  const fromPage = sameOrigin(req) && String(req.headers["content-type"] ?? "").startsWith("application/json");
+  if (!path.startsWith("/api/machines/")) {
+    if (fromPage) return readBody(req);
+    return send(res, 403, { error: "This request did not come from the page." });
+  }
+  if (!MACHINE_NAME.test(decodeURIComponent(path.slice("/api/machines/".length)))) return send(res, 400, { error: "Bad name." });
+  if (!fromPage) return send(res, 403, { error: "This request did not come from a reporter." });
+  return readBody(req, REPORT_LIMIT);
+}
+
+async function api(config, ask, req, res, path, search) {
+  const input = req.method === "POST" ? await inputOf(req, res, path) : undefined;
+  if (res.headersSent) return;
+  const disk = path === "/api/workforce" ? { disk: shortage(config.home, config), free: freeOf(config.home, config) } : undefined;
+  const { status, payload } = await ask({ method: req.method, path, search, input, disk });
+  write(res, status, payload);
+}
+
+export function createMissionControl(config) {
+  const ask = readerFor(config);
   return createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", "http://localhost");
       const path = url.pathname;
       if (req.method === "POST" && path === "/login" && config.token) return await login(config, req, res);
       const open = PUBLIC_FILES.get(req.url.split("?")[0]);
-      if (open) return send(res, 200, publicFile(config, open.file), open.type);
+      if (open) return write(res, 200, publicFile(config, open.file), open.type);
       if (!path.startsWith("/api/")) return send(res, 404, { error: "Nothing here." });
       if (config.token && !same(cookie(req, "mc"), config.token) && !same(bearer(req), config.token)) return send(res, 401, { error: "Sign in first." });
       if (config.viewOnly && req.method !== "GET") return send(res, 403, { error: VIEW_ONLY });
-      return await api(config, machines, history, startedAt, req, res, path, url.searchParams);
+      return await api(config, ask, req, res, path, url.search);
     } catch (error) {
       if (!res.headersSent) send(res, 400, { error: error.message });
     }
@@ -300,7 +226,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     claudeHome: env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
     token: env.ACHENTIC_MC_TOKEN ?? "",
     glitchtipToken: env.ACHENTIC_GLITCHTIP_TOKEN ?? "",
-    runCommand: env.ACHENTIC_MC_RUN_COMMAND ?? RUN_COMMAND_DEFAULT,
+    runCommand: env.ACHENTIC_MC_RUN_COMMAND,
     buildFile: env.ACHENTIC_MC_BUILD_FILE || undefined,
     minFreeGb: minFreeGb(),
     viewOnly: env.ACHENTIC_MC_VIEW_ONLY === "1",
