@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-73: The number of workers at work is right everywhere
+
+Merged: 2026-12-31 · Short name: The right number of workers · Change: fixed
+
+Mission control counts only workers that are really at work, and the total holds for every kind of helper.
+
+- Mission control counts a worker only while it is really at work, and a ticket that waits shows which role comes next instead.
+- A project's run is not counted under Logistics while all its open tickets are paused or wait for a free worker.
+- A skill that starts an agent of its own counts toward the total and is refused when no worker is free, except skills built into Claude Code, which cannot be recognised.
+
 ## ACH-75: The place of a ticket that joined later is free as soon as it ends
 
 Merged: 2026-12-31 · Short name: Late places free · Change: fixed · Pull request: #107
