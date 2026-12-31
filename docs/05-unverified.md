@@ -1431,3 +1431,9 @@ ignored by a running run, the total ignored for steps or helpers, or dead claims
 installed Claude Code (2.1.212) runs the plugin's hooks for a real helper, refuses on `deny` and reports the end of a
 background helper (`claude plugin validate` accepts the plugin, no real agent was run); a restart of the machine; touch on
 a real device.
+
+## A ticket closes back to its list (ACH-70), 2026-12-31
+
+Ran the tests, the gates and all 68 flows of drive.mjs. The six new page tests and the new return-to-list cases of the board
+flow failed on the old page and pass now, at 1280, 820 and 390. Not proved: touch or the Back gesture on a real device,
+Safari or Firefox, and a list whose rows are reordered by a refresh while a ticket is open.
