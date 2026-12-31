@@ -969,7 +969,7 @@ function roleTip(id) {
   const history = S.wf.history ?? [], values = history.map((sample) => sample.roles?.[id] ?? 0);
   const minutes = history.length > 1 ? Math.max(1, Math.round((Date.parse(history.at(-1).at) - Date.parse(history[0].at)) / 60000)) : 0;
   const on = role.tickets.map((t) => (S.apps.length > 1 ? `${titleFor(t.app)} ${label(t)}` : label(t)));
-  const what = id === 'sensors' ? 'Sensor kinds set up in monitoring.json, across projects.' : id === 'logistics' ? 'One per project whose orchestrator is running.' : id === 'gates' ? 'Automatic checks running now: gates and the check.' : '';
+  const what = id === 'sensors' ? 'Sensor kinds set up in monitoring.json, across projects.' : id === 'logistics' ? 'One per project whose orchestrator is running, unless all its open tickets are paused or wait for a free worker.' : id === 'gates' ? 'Automatic checks running now: gates and the check.' : '';
   return `<b>${esc(role.name)}</b><div class="tr">${role.working} working${on.length ? ` · on ${esc(on.join(', '))}` : ''}</div>${what ? `<div class="tr">${what}</div>` : ''}${values.length > 1 ? `${sparkline(values)}<div class="tr">Working, last ${minutes} min, sampled every 30 s while this page is open.</div>` : '<div class="tr">No history yet. It is sampled every 30 s while a page is open.</div>'}<div class="tr">${NOHOVER_MQ.matches ? 'Tap' : 'Click'} to keep its tickets highlighted.</div>`;
 }
 function renderCensus() {

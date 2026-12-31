@@ -203,6 +203,32 @@ test("a skill that runs as an agent of its own is a helper, and any other skill 
   assert.match(callHook("seat", home, apart, { CLAUDE_PROJECT_DIR: apart.cwd, ACHENTIC_ADDED_DIR: project }), /"deny"/);
 });
 
+test("a forked skill is refused under every name Claude Code runs it by", () => {
+  const home = root();
+  const project = tempDir("skill-names-");
+  const config = tempDir("skill-config-");
+  const plugin = tempDir("skill-plugin-");
+  const put = (file, text) => {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  };
+  const forked = (file, name) => put(file, `---\n${name === undefined ? "" : `name: ${name}\n`}context: fork\n---\nbody\n`);
+  forked(join(project, ".claude/skills/folder/SKILL.md"), "shown");
+  forked(join(project, ".claude/skills/quoted/SKILL.md"), '"in quotes" # note');
+  forked(join(project, ".claude/commands/ns/cmd.md"));
+  forked(join(project, ".claude/commands/a/b/deep.md"));
+  forked(join(config, "skills/mine/SKILL.md"), "my-own");
+  forked(join(plugin, "skills/pfolder/SKILL.md"), "pshown");
+  forked(join(plugin, "commands/pns/pcmd.md"));
+  put(join(config, "plugins/installed_plugins.json"), JSON.stringify({ plugins: { "plug@local": [{ installPath: plugin }] } }));
+  setLimit(home, "total", 1);
+  takeWorker(home, "seat", who("a"));
+  const asked = (skill) => callHook("seat", home, { hook_event_name: "PreToolUse", tool_name: "Skill", tool_input: { skill }, cwd: project, tool_use_id: skill }, { CLAUDE_CONFIG_DIR: config });
+  const runs = ["folder", "shown", "quoted", "in quotes", "ns:cmd", "a:b:deep", "mine", "my-own", "plug:pfolder", "pshown", "plug:pns:pcmd"];
+  assert.deepEqual(runs.filter((name) => !asked(name).includes('"deny"')), []);
+  assert.deepEqual(["cmd", "b:deep", "pfolder", "plug:pshown", "plug:pcmd"].filter((name) => asked(name) !== ""), []);
+});
+
 test("the plugin handed to every agent runs that hook when a helper starts and ends", () => {
   const { hooks } = JSON.parse(readFileSync(join(here, "../worker-plugin/hooks/hooks.json"), "utf8"));
   assert.deepEqual(Object.keys(hooks), ["PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStop"]);
