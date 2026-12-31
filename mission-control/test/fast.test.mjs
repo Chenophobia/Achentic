@@ -48,6 +48,7 @@ test("with nothing changed, further rounds read no session record and start no g
   for (let round = 0; round < 10; round += 1) await server.page();
   assert.deepEqual(reads(server.counts()).filter(([, file]) => file.startsWith(world.claudeHome)), []);
   assert.deepEqual(commands(server.counts()).filter(([, command]) => command === "git"), []);
+  assert.deepEqual(reads(server.counts()).filter(([, file]) => file.includes("/tickets/ready/")), []);
 });
 
 test("ten pages asking at once cause no more reading and no more commands than one page", async () => {

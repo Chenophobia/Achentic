@@ -1378,6 +1378,21 @@ Not proved: a real iPhone or iPad; a tab the browser restored by itself, or one 
 reader reading the logo; a server that is slow rather than silent. While a ticket is open the keyboard cannot reach the logo;
 Escape and × close the ticket.
 
+## A ticket waits only when it needs the result (ACH-63), 2026-12-30
+
+Tickets with waits were built with stand-in agents, among them one project with six waiting tickets (needed, not needed, a
+part, covered, a circle, an answer that cannot be read). `sh scripts/gates.sh` ok, 766 tests. With the removal, the no-agent
+findings, the rule that a ready ticket does not wait for the check, or the error of the `waits` command switched off, 2 to 7
+tests of `waits.test.mjs` fail. `drive.mjs all` passed 61 of 61, with the new `waits` flow at phone, tablet and computer widths.
+Not proved: no real agent was asked, so how well it judges a wait is unknown. Check after the merge with
+`node orchestrator/orchestrator.mjs waits --repo <app checkout>` on a project whose tickets wait; it changes no ticket.
+
+After merging the board change (ACH-62): `sh scripts/gates.sh` ok, 780 tests; `drive.mjs all`, run by the orchestrator,
+62 flows passed, `board` and `waits` among them.
+
+After a non-author FAIL: a run waiting for the check took no new work. Two tests in `waits.test.mjs` failed, then passed;
+`sh scripts/gates.sh` ok, 782 tests. Not proved: the wait with the real one-minute interval and a real agent.
+
 ## ACH-65: mission control keeps what it read — 2026-12-31
 
 `node --test mission-control/test/fast.test.mjs`: 6 pass; on the code before, 5 fail (the sixth, a change showing at once,
@@ -1387,3 +1402,8 @@ already held). `docs/work/ACH-65/3-build/compare.mjs`: 294 answers equal between
 
 Not proved: a browser against the changed server; the live version's load; Linux; a live app deployed by hand with no
 release record (it may show up to 5 s late); a git object that arrives without any ref, HEAD or config change.
+
+After merging ACH-63: `waits.mjs` re-read every queued ticket on each request; the new assertion in `fast.test.mjs` failed,
+then passed once it read through the kept reader. `sh scripts/gates.sh` ok, 788 tests; `drive.mjs all` 62 of 62;
+`compare.mjs` against master 294 answers equal; `measure.mjs` at load 7 to 13: 275–406 ms one page, 594–847 ms three.
+At load 22 three pages took up to 2.4 s, over the ticket's one second.

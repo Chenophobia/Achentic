@@ -32,6 +32,12 @@ Two transcript caches and parsers became one digest; `data.mjs` uses the shared 
   missed it because the test reads tracked files and the script was not yet added. The first commit still holds the line.
 - Browser check, above. First tried sliding instead of scaling; one flow still failed, a plain fade passed.
 
+## After merging master (ACH-63)
+Its `waits.mjs` read every queued ticket on each request; it now uses the kept reader (a new assertion failed first).
+Gates 788 of 788, `drive.mjs all` 62 of 62, 294 answers equal to master (page file and build hash left out).
+`measure.mjs`, load 7-13: first round 2816 ms; 1 page 275-406 ms (before 2192-4299); 3 pages 594-847 ms (3682-6551).
+At load 22: 1 page 584-883 ms, 3 pages 1078-2446 ms, first round 5471 ms, so over point 8's limits on a very busy machine.
+
 ## Not verified
 The live version under its own load; Linux; Safari or a real phone. A live app deployed by hand with no release record
 can show 5 s late. A git object that arrives with no ref, HEAD or config change keeps a failed lookup until one changes.

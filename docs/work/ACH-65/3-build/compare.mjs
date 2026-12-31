@@ -22,6 +22,7 @@ put(join(dir, "inbox/1-more-for-search.md"), "# More search\n\nAdd to: LJA-9\n")
 const trackers = await startDemoTrackers(world.monitoringFile);
 const fresh = keepFresh(world.claudeHome);
 
+const began = Date.now();
 const servers = {};
 for (const [name, tree] of Object.entries(trees)) {
   const entry = join(tree, "mission-control/test/support/counted-server.mjs");
@@ -30,12 +31,12 @@ for (const [name, tree] of Object.entries(trees)) {
   servers[name] = { child, base: `http://127.0.0.1:${port}` };
 }
 
-const ASKED = new Set(["checkedAt", "history", "startedAt", "seenAt", "free"]);
+const ASKED = new Set(["checkedAt", "history", "startedAt", "seenAt", "free", "hash"]);
 const undated = (key, item) => {
   if (key === "monitors") return item.map((monitor) => ({ ...monitor, since: undefined, sameSince: undefined }));
   return item?.text?.startsWith("This agent's own record was not found") ? { ...item, at: undefined } : item;
 };
-const plain = (value) => JSON.parse(JSON.stringify(value, undated), (key, item) => (ASKED.has(key) && !(key === "startedAt" && item < "2027" && Date.now() - Date.parse(item) > 60_000) ? undefined : item));
+const plain = (value) => JSON.parse(JSON.stringify(value, undated), (key, item) => (ASKED.has(key) && !(key === "startedAt" && Date.parse(item) < began) ? undefined : item));
 const statuses = new Set();
 let compared = 0;
 
@@ -43,7 +44,7 @@ async function both(path, options) {
   const [before, after] = await Promise.all(Object.values(servers).map(async ({ base }) => {
     const response = await fetch(`${base}${path}`, options);
     const type = response.headers.get("content-type");
-    return { status: response.status, type, body: type.includes("json") ? plain(await response.json()) : await response.text() };
+    return { status: response.status, type, body: type.includes("json") ? plain(await response.json()) : (await response.text()).replace(/@keyframes dpop\{.*$/m, "") };
   }));
   assert.deepEqual(after, before, path);
   compared += 1;
