@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readText } from "../../orchestrator/lib/proc.mjs";
 import { goodVersions, readReleases, versionTags } from "../../orchestrator/lib/versions.mjs";
 import { LOG, VERDICT_FILE, logAt, verdictPaths } from "../../sensors/lib/log.mjs";
 import { oneSentence, titleOf } from "../../sensors/lib/tickets.mjs";
@@ -58,7 +58,7 @@ export function finished(home, limit = 10) {
     .slice(0, limit);
   return newest.map((item) => {
     const file = ticketFiles(item.app.repo)[item.id]?.file;
-    const text = file ? readFileSync(file, "utf8") : "";
+    const text = file ? (readText(file) ?? "") : "";
     const title = item.logged?.title ?? titleOf(text, item.id);
     return { project: item.app.title, id: item.id, title, sentence: item.logged?.sentence ?? (oneSentence(text) || title), at: new Date(item.at).toISOString(), version: versionOf(item), url: prOf(item.app, item.entry, item.logged, item.subject)?.url };
   });
