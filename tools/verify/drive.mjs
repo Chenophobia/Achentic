@@ -20,7 +20,7 @@
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, readFile, writeFile, appendFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rename, rm, readFile, writeFile, appendFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildDemoHome, startDemoTrackers } from "../../mission-control/test/support/demo-home.mjs";
@@ -134,7 +134,8 @@ async function runOne(slug, name, width, height, touch) {
         const file = join(home, appName, fileName);
         const state = JSON.parse(await readFile(file, "utf8").catch(() => "{}"));
         await fn(state);
-        await writeFile(file, JSON.stringify(state));
+        await writeFile(`${file}.next`, JSON.stringify(state));
+        await rename(`${file}.next`, file);
       },
       setDecision: async (appName, id, action, note = "") => {
         const dir = join(home, appName, "decisions");

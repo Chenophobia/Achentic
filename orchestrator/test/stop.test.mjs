@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -230,6 +230,17 @@ test("ticket step 6: a run stopped during an extra round continues that round, a
   assert.equal(await app.run().ended, 0);
   assert.equal(app.saved().tickets["T-2"].status, "merged");
   assert.equal(git(app.repo, "show", "main:shared.txt"), "from one\nfrom two");
+});
+
+test("a run replaces orchestrator.json whole, so mission control never reads half of it", async () => {
+  const app = project([GOOD, PASS]);
+  const file = join(app.state, "orchestrator.json");
+  mkdirSync(app.state, { recursive: true });
+  writeFileSync(file, "{}\n");
+  linkSync(file, `${file}.before`);
+  assert.equal(await app.run().ended, 0);
+  assert.equal(read(`${file}.before`), "{}\n");
+  assert.equal(JSON.parse(read(file)).base, "main");
 });
 
 test("stop 2: after a clean stop, a file the owner then writes in the checkout is left where it is by the next run", async () => {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -307,7 +307,9 @@ async function main() {
   }
   if (action === "run") {
     config.ownCheckouts = rest.includes("--all");
-    writeFileSync(join(config.home, "orchestrator.json"), `${JSON.stringify({ base: config.base, gates: config.gates, publish: config.publishRaw, merge: config.merge, check: config.checkRaw, parallel: config.parallel, dailyCap: config.dailyCap }, null, 2)}\n`);
+    const remembered = join(config.home, "orchestrator.json");
+    writeFileSync(`${remembered}.tmp`, `${JSON.stringify({ base: config.base, gates: config.gates, publish: config.publishRaw, merge: config.merge, check: config.checkRaw, parallel: config.parallel, dailyCap: config.dailyCap }, null, 2)}\n`);
+    renameSync(`${remembered}.tmp`, remembered);
     await syncBase(config, state);
     if (filedRecord(config.repo).tickets.length > 0) await levelFiled(config);
     const result = rest.includes("--all") ? (await runAll(config, state)).join("; ") : await runOnce(config, state);

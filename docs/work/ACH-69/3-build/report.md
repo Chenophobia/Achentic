@@ -9,7 +9,7 @@
 ## Removed or simplified
 `pool` and `waiting` became one map; `catchUp` no longer builds; mission control's fixed "lands once…" text is gone.
 ## Proof
-`sh scripts/gates.sh`: `tests 846, pass 846, fail 0`, `gates: ok`.
+`sh scripts/gates.sh`: `tests 847, pass 847, fail 0`, `gates: ok`.
 New tests, named `ticket step N: …` (`parallel`, `ship`, `stop` test files), on the new code `pass 9, fail 0`:
 - 1 and 3, 2, 4, 5 and 9, 6 (limit), 6 (stop), 7 (pull requests), 8, 3 (base moves).
 On the old code `pass 1, fail 8`; only the stop test passed. Steps 1, 5, 8 and 9 fail there.
@@ -24,7 +24,7 @@ Review fix: the three owner tests failed before it; the two-tickets overlap test
 - My first review fix let the fill routine finish without yielding, so it never ran again; four tests failed. Fixed.
 - My tests: log read before it existed, and a missing `existsSync` import. Fixed.
 - A mission control test asserted the removed text. It now asserts the real last step.
-- Browser check: `workers-1440` failed on a console 400 in both my full runs (67 of 68); `drive.mjs workers` passed 3 of 3 each time, and the orchestrator's full run of the first version passed 68. Cause not found.
+- Browser check: `workers` flows failed now and then on a console 400. Cause: `GET /api/limits` read a half-written file ("Unexpected end of JSON input"), rewritten in place by every run (`orchestrator.json`) and by the check's `mutateHome`. Both now write beside and rename. Over HTTP, 896 of 3000 requests answered 400 in place, 0 renamed. A new test fails without the product half.
 ## Not verified
 - No run with real agents or GitHub. No screenshot of the waiting line on a card; a test reads its data.
 - The shared attempt limit lives in memory: after a pause or stop the ticket gets a fresh budget, as before.
