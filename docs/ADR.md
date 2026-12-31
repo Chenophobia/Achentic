@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-67: Mission control shows how the computer it runs on is doing
+
+Merged: 2026-12-31 · Short name: Machine state · Change: new
+
+You see in mission control, wherever you are, whether the computer that does all the building has enough memory left, and what is using it.
+
+- Mission control always shows whether the build computer's memory is fine, tight or critical, using the Mac's own judgement and not a limit of our own.
+- When no fresh reading has arrived for fifteen seconds, the colour goes away and the page says since when, so an old reading never looks like a good one.
+- The memory state is only shown: it sends no alert and never holds back or stops a build.
+
 ## ACH-68: Each agent works at the effort its job needs
 
 Merged: 2026-12-31 · Short name: Effort per job · Change: new · Pull request: #98
