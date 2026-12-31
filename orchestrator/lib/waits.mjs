@@ -27,7 +27,7 @@ function graphOf(repo, states, texts) {
   return new Map([...texts].map(([id, text]) => {
     const status = states[id]?.status;
     const started = status !== undefined && status !== "resume";
-    return [id, { id, text, fresh: status === undefined, needs: needsFrom(text), waits: started ? [] : openWaits(repo, text) }];
+    return [id, { id, text, fresh: status === undefined, started, needs: needsFrom(text), waits: started ? [] : openWaits(repo, text) }];
   }));
 }
 
@@ -145,13 +145,13 @@ function putBack(text, on) {
 }
 
 function nextEdit(nodes, answers) {
-  const fresh = [...nodes.values()].filter((node) => node.fresh);
-  const waits = fresh.flatMap(({ id, text, waits: all }) => all.map((on) => ({ id, text, on })));
+  const open = [...nodes.values()].filter((node) => !node.started);
+  const waits = open.flatMap(({ id, text, waits: all }) => all.map((on) => ({ id, text, on })));
   for (const { id, text, on } of waits) {
     const found = answerTo(nodes, answers, id, on);
     if (found?.answer === "not needed") return [id, takenOut(text, on, `Not waiting for ${on}: ${found.reason}`)];
   }
-  for (const { id, text } of fresh) {
+  for (const { id, text } of open) {
     const lost = notWaitingFor(text).find(({ on, by }) => by !== undefined && nodes.has(on) && on !== id && !pathTo(nodes, id, on));
     if (lost !== undefined) return [id, putBack(text, lost.on)];
   }

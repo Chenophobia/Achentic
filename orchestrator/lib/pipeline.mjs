@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { NO_COMMIT_MESSAGE, build, judge, measured } from "./agents.mjs";
 import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { arena } from "./arena.mjs";
@@ -946,6 +947,17 @@ export async function recover(config, state) {
   for (const id of namesIn(trees)) await dropTree(config, state, { tree: join(trees, id) }, id);
 }
 
+async function awaitCheck(config, state, checker) {
+  for (let checking; queue(config, state).length === 0 && (checking = checker.ask()) !== undefined; ) {
+    const nap = new AbortController();
+    await Promise.race([checking, sleep(config.poolPollMs ?? 60_000, undefined, { signal: nap.signal })]).finally(() => nap.abort());
+    await look(config, state);
+    await drainInbox(config, state);
+    await applyDecisions(config, state);
+    checker.apply();
+  }
+}
+
 export async function runOnce(config, state, checker = waitChecker(config, state)) {
   if (!state.lock({ run: true })) {
     state.log("another run holds the lock");
@@ -959,10 +971,7 @@ export async function runOnce(config, state, checker = waitChecker(config, state
     await applyDecisions(config, state);
     checker.apply();
     await tidyUp(config, state);
-    if (queue(config, state).length === 0) {
-      await checker.ask();
-      checker.apply();
-    }
+    await awaitCheck(config, state, checker);
     const ready = queue(config, state);
     const short = lacksRoom(config, state, ready.length > 0);
     if (ready.length === 0) return "idle";
@@ -975,11 +984,11 @@ export async function runOnce(config, state, checker = waitChecker(config, state
     await bringOverFirst(config, state);
     const room = Math.min(config.parallel ?? 1, config.dailyCap - state.startedToday());
     if (room <= 1) {
-      const checked = checker.ask();
+      checker.ask();
       const result = await buildRound(config, state, () => handle(config, state, ready[0]));
       const landed = await land(config, state, ready[0], result);
-      if (queue(config, state).length === 0) await checked;
-      else await checker.stop();
+      await awaitCheck(config, state, checker);
+      await checker.stop();
       checker.askAgainLater();
       checker.apply();
       return landed;

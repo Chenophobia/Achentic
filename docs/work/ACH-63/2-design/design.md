@@ -17,7 +17,7 @@
 - A separate waits.json written by rename (chosen).
 
 ## Decisions
-- Asking runs beside the builds, never before a ready ticket. Only when nothing is ready does a run wait for the answer.
+- Asking runs beside the builds, never before a ready ticket. With nothing ready a run stays for the answer, but keeps looking at pull requests, inbox, decisions and queue.
 - A failed or unreadable ask stores nothing. It is asked again after the next ticket lands and in the next run.
 - Covered waits come out without an agent. If a link of the covering chain later goes away, the covered wait is put back and checked: no wait is lost.
 - Circle, self and missing are found from the graph alone and named in status and mission control.

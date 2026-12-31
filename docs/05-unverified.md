@@ -1389,3 +1389,6 @@ Not proved: no real agent was asked, so how well it judges a wait is unknown. Ch
 
 After merging the board change (ACH-62): `sh scripts/gates.sh` ok, 780 tests; `drive.mjs all`, run by the orchestrator,
 62 flows passed, `board` and `waits` among them.
+
+After a non-author FAIL: a run waiting for the check took no new work. Two tests in `waits.test.mjs` failed, then passed;
+`sh scripts/gates.sh` ok, 782 tests. Not proved: the wait with the real one-minute interval and a real agent.
