@@ -1134,6 +1134,41 @@ async function viewOnly({ cdp, appUrl, setupPreview, screenshot }) {
 
 viewOnly.viewOnly = true;
 
+async function tryAgain({ cdp, width, decide, mutateHome, screenshot }) {
+  await waitLoaded(cdp);
+  const blocked = "S.tickets.find((t) => t.app === 'learn-japanese' && t.id === 'LJA-5')";
+  const seen = (expression, label) => waitFor(() => cdp.evalExpr(expression), { timeoutMs: 15000, label });
+  const press = async (act) => {
+    await seen(`!!document.querySelector('#dacts [data-act="${act}"]')`, `the ${act} button`);
+    await cdp.evalExpr(`document.querySelector('#dacts [data-act="${act}"]').click()`);
+  };
+  await cdp.evalExpr("location.hash = '#learn-japanese/LJA-5'");
+  await press("startover");
+  const asked = await seen("document.querySelector('#dacts .ask')?.textContent", "Start over asking first");
+  expect("what Start over names before it is sent", "Start over sets the work of 3 tries aside.", asked);
+  expect("no request before the answer", false, await cdp.evalExpr(`Boolean(${blocked}.decision)`));
+  if (width <= 600) {
+    const low = await cdp.evalExpr("[...document.querySelectorAll('#dacts button')].filter((one) => { const r = one.getBoundingClientRect(); return r.height < 44 || r.bottom > innerHeight; }).length");
+    expect("buttons under 44px or off the screen", 0, low);
+  }
+  await screenshot("asks");
+  await press("keepwork");
+  await press("retry");
+  await seen(`${blocked}.decision?.action === 'retry'`, "the retry request");
+  await decide();
+  await seen("document.getElementById('dsaid').textContent.startsWith('carries on from try 3 ')", "the page saying it carries on");
+  await screenshot("carries-on");
+  await mutateHome((state) => {
+    state.tickets["LJA-5"] = { ...state.tickets["LJA-5"], status: "blocked", reason: "Blocked again" };
+  });
+  await press("startover");
+  await press("restart");
+  await seen(`${blocked}.decision?.action === 'restart'`, "the restart request");
+  await decide();
+  await seen("document.getElementById('dsaid').textContent.startsWith('starts over, the old work is kept as stale/LJA-5-')", "the page saying it starts over");
+  await screenshot("starts-over");
+}
+
 async function openLja2({ cdp }, id = "LJA-2") {
   await waitLoaded(cdp);
   await cdp.evalExpr('document.querySelector(\'#tabsin .tab[data-app="learn-japanese"]\').click()');
@@ -3408,6 +3443,7 @@ export const FLOWS = {
   tablet,
   "ticket-popup": ticketPopup,
   "needs-you-open": needsYouOpen,
+  "try-again": tryAgain,
   guard,
   disk,
   merged,

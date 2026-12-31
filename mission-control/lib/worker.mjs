@@ -4,11 +4,11 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parentPort, workerData } from "node:worker_threads";
-import { ACTIONS, request } from "../../orchestrator/lib/decisions.mjs";
+import { request } from "../../orchestrator/lib/decisions.mjs";
 import { ALLOW_LOG, rejectsLog } from "../../orchestrator/lib/docs.mjs";
 import { keepReads, kept, newTurn } from "../../orchestrator/lib/kept.mjs";
 import { readText } from "../../orchestrator/lib/proc.mjs";
-import { runHolds } from "../../orchestrator/lib/state.mjs";
+import { runHolds, writeLog } from "../../orchestrator/lib/state.mjs";
 import { setLimit, workerBoard } from "../../orchestrator/lib/workers.mjs";
 import { filedRecord } from "../../sensors/lib/tickets.mjs";
 import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./data.mjs";
@@ -41,13 +41,13 @@ function applySoon(config, app) {
   return true;
 }
 
-function decide(config, app, id, input) {
+function decide(config, app, id, input, from) {
   const found = tickets(app).find((item) => item.id === id);
   if (found === undefined) return reply(404, { error: "No such ticket." });
   const mayReject = found.status === "merging" && input.action === "reject";
   if (found.status !== "review" && found.status !== "blocked" && !mayReject) return reply(409, { error: "Only a ticket that is ready to merge or blocked waits for your decision." });
-  if (!ACTIONS.includes(input.action)) return reply(400, { error: "Choose merge, retry or reject." });
-  const decision = request(app.dir, id, input.action, typeof input.note === "string" ? input.note : "");
+  const decision = request(app.dir, id, input.action, typeof input.note === "string" ? input.note : "", from);
+  writeLog(app.dir, `${id}: ${decision.action} asked, ${decision.note ? "with a note" : "no note"}, from ${from}`);
   const now = config.applyDecisions === false ? false : applySoon(config, app);
   return reply(202, { decision, message: now ? "The orchestrator is carrying it out now." : "The orchestrator is busy. It carries this out at the start of its next run." });
 }
@@ -60,8 +60,8 @@ function preview(app, id) {
   return reply(202, startPreview(app, id, ref));
 }
 
-function post(config, app, parts, input) {
-  if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "decision") return decide(config, app, parts[1], input);
+function post(config, app, parts, input, from) {
+  if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "decision") return decide(config, app, parts[1], input, from);
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "preview") return preview(app, parts[1]);
   if (parts.length === 2 && parts[0] === "preview" && parts[1] === "stop") return reply(200, { stopped: stopPreview(app) });
   return reply(404, { error: "No such action." });
@@ -127,7 +127,7 @@ function buildInfo({ buildFile, startedAt }) {
   return { hash: said === undefined ? kept(join(here, "../public/index.html"), shortHash) : said.trim(), startedAt };
 }
 
-async function api(config, machines, history, { method, path, search, input, disk }) {
+async function api(config, machines, history, { method, path, search, input, from, disk }) {
   const read = method === "GET";
   if (path === "/api/overview") return reply(200, withRunCommand(config, await overviewNow(config.home, config.claudeHome)));
   if (path === "/api/recent" && read) return reply(200, finished(config.home));
@@ -142,7 +142,7 @@ async function api(config, machines, history, { method, path, search, input, dis
   const app = kind === "apps" ? listApps(config.home).find((item) => item.name === name) : undefined;
   if (app === undefined) return reply(404, { error: "No such project." });
   if (parts.some((part) => !/^[\w.-]+$/.test(part))) return reply(400, { error: "Bad name." });
-  return method === "POST" ? post(config, app, parts, input) : get(config, app, parts, new URLSearchParams(search));
+  return method === "POST" ? post(config, app, parts, input, from) : get(config, app, parts, new URLSearchParams(search));
 }
 
 keepReads();

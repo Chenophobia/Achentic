@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { freeOf, minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
 import { createMemory, createProbe } from "./lib/memory.mjs";
+import { originOf } from "./lib/origin.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BODY_LIMIT = 20_000;
@@ -133,7 +134,7 @@ async function api(config, ask, req, res, path, search) {
   const input = req.method === "POST" ? await inputOf(req, res, path) : undefined;
   if (res.headersSent) return;
   const disk = path === "/api/workforce" ? { disk: shortage(config.home, config), free: freeOf(config.home, config) } : undefined;
-  const { status, payload } = await ask({ method: req.method, path, search, input, disk });
+  const { status, payload } = await ask({ method: req.method, path, search, input, from: originOf(req), disk });
   write(res, status, payload);
 }
 
