@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-68: Each agent works at the effort its job needs
 
-Merged: 2026-12-31 · Short name: Effort per job · Change: new
+Merged: 2026-12-31 · Short name: Effort per job · Change: new · Pull request: #98
 
 Everyday work costs less of the usage limit, and a ticket that needs deeper thinking gets it.
 
