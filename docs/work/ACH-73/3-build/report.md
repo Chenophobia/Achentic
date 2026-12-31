@@ -30,7 +30,10 @@
   the old screen showed 9 with all four paused.
 - `tools/verify/drive.mjs`: `mutateHome` now creates the folder it writes into, for the `headcount` flow.
 ## Gate failures
-None.
+- PR #106: "Example app gates and browser verification" failed. No code changed for it. The job runs only in
+  `examples/tiny-notes`, which this branch does not touch. Probably a flake (inferred; the CI log could not be read).
+  The same Chrome step failed untouched before (`docs/05-unverified.md`). Here its gates pass 6 of 6; again on this
+  retry: `sh scripts/gates.sh` 903 tests, 0 fail, and `drive.mjs all` 76 flows passed. The checks need another run.
 ## Not verified
 - The real service, and a forked skill started by the builder in a real run.
 - A forked skill whose file the hook cannot find (built into Claude Code) is not counted; the README says so.
