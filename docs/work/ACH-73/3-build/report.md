@@ -15,7 +15,7 @@
   use the name through one key function; seats with no lens show as on master. Master (ACH-72) is merged in.
 - A damaged `installed_plugins.json`, or a folder named `SKILL.md`, makes the hook refuse every skill call.
 ## Removed or simplified
-`waitingSteps` is replaced by `ticketSeats`. The crew sort is one rank table.
+Nothing more in this merge. `waitingSteps` is replaced by `ticketSeats`. The crew sort is one rank table. (`mutateHome` in `drive.mjs` now makes its folder.)
 ## Proof
 - After merging master (ACH-75; conflict only in `docs/05-unverified.md`, both sections kept): `sh scripts/gates.sh`:
   `gates: ok`, 908 tests, 0 fail. `drive.mjs all`: 76 flows passed.
@@ -28,7 +28,6 @@
   local stand-in service: total 1 refused; total 2 read 2 workers while it ran, 1 after.
 - Pictures (not committed): `.verify-evidence/headcount-*.png`. Paused 0, at work 9, "4 tickets running" stays;
   the old screen showed 9 with all four paused.
-- `tools/verify/drive.mjs`: `mutateHome` now creates the folder it writes into, for the `headcount` flow.
 ## Gate failures
 - PR #106: "Example app gates and browser verification" failed. No code changed for it. The job runs only in
   `examples/tiny-notes`, which this branch does not touch. Probably a flake (inferred; the CI log could not be read).
@@ -36,6 +35,5 @@
   need another run.
 - This try: the suggested wait line was refused (command substitution); the check was requested without it.
 ## Not verified
-- The real service, and a forked skill started by the builder in a real run.
-- A forked skill whose file the hook cannot find (built into Claude Code) is not counted; the README says so.
+- The real service, and a forked skill started by the builder in a real run. A forked skill whose file the hook cannot find (built into Claude Code) is not counted; the README says so.
 - A forked skill started by a helper is counted in the total but may not show in the header. Real phone or tablet.
