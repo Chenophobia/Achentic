@@ -72,7 +72,7 @@ It keeps no database. It reads what already exists:
 
 So it must run as the same user as the orchestrator.
 
-It reads all this on a thread of its own ([lib/worker.mjs](lib/worker.mjs)), so the page, its icons and a wrong address are answered while it works. What it read is kept until the file changes, git is asked again only when a branch, tag, HEAD or the repository's settings change, and a growing session record is read only where it grew. The command that asks a live app for its commit is run at most every five seconds, and at once after a release record changes.
+It reads all this on a thread of its own ([lib/worker.mjs](lib/worker.mjs)), so the page, its icons and a wrong address are answered while it works. A second thread ([lib/watcher.mjs](lib/watcher.mjs)) asks GitHub about tickets filed by pull request. What it read is kept until the file changes, git is asked again only when a branch, tag, HEAD or the repository's settings change, and a growing session record is read only where it grew. The command that asks a live app for its commit is run at most every five seconds, and at once after a release record changes.
 
 ## Monitoring
 
@@ -118,6 +118,8 @@ Without an access word, anything on the network that can reach mission control c
 ## Where tickets come from
 
 Mission control does not file tickets; it only shows them. Write one as a file under `tickets/ready` in the project's repository, following `tickets/TEMPLATE.md`, and commit it. A file dropped by hand into `~/.achentic/<app>/inbox/` also works: within a minute when several tickets build at once, otherwise at the start of its next run, the orchestrator gives it the next number and commits it under `tickets/ready/`. Until then the page shows it in Plan as "Idea, not yet a ticket". GitHub issues come in through the [intake](../intake/README.md).
+
+For a project on GitHub, a ticket filed by pull request shows too. Once a minute for each project, apart from any page, mission control asks `gh` (`ACHENTIC_GH_BIN` names another program) for pull requests that add a file under `tickets/ready/`, and keeps the answer in `.git/achentic-filed.json` of the ticket copy. While the pull request is open the card stands in Plan and says which pull request it waits for. After the merge mission control brings the default branch into the ticket copy, when no run holds it and it is clean, and the ticket is queued like any other; a view-only copy shows it and leaves the copy alone. A closed pull request takes its card away. The inbox, the sensors and the intake number past what is filed. Two filings of one number are said on the cards and under Needs you. When GitHub cannot be reached, or a merged ticket cannot be brought in, the banner says so. Pull requests from forks are ignored.
 
 ## Try again
 
@@ -202,6 +204,7 @@ node --test mission-control/test/*.test.mjs
 | File | Covers |
 |---|---|
 | `mission-control.test.mjs` | A made-up project and run record: phases and tallies; who worked on a ticket in which role; a ticket's timeline, skills, tools, helper agents and verdict; the server refusing to file a ticket and leaving the inbox empty; requests from another site, with the wrong content type or odd paths refused; the access word; the page being one file that loads nothing from elsewhere |
+| `filed.test.mjs` | Tickets filed by pull request, against the stand-in for GitHub: opened, merged, closed, one number twice, a fork, a conflict, GitHub not answering, ten pages asking once a minute |
 | `board.test.mjs` | The ways back to the board, from what was opened over it and in a tab opened at the address of Overview, All tickets or a ticket; the page saying that it is loading until the first data has arrived |
 | `brand.test.mjs` | The name Achentic in the tab and on a home screen, the three icons byte for byte without the access word, and 404 for any other file or a path with `..` |
 | `workforce.test.mjs` | The headcount by role in its fixed order, by-hand sessions kept apart, sensor kinds, the history's interval and size, and `/api/workforce` over HTTP against the demo home |

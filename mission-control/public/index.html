@@ -545,9 +545,9 @@ ol.steps time,ol.tline time,pre{font-size:12px}
 'use strict';
 const $ = (selector) => document.querySelector(selector);
 const PH = ['Plan', 'Design', 'Build', 'Test', 'Deploy', 'Done'];
-const WORDS = { waiting: 'Idea', queued: 'Queued', paused: 'Paused', building: 'In progress', merging: 'In pull request', review: 'Ready to merge', blocked: 'Blocked', merged: 'Merged', done: 'Done earlier', rejected: 'Rejected' };
+const WORDS = { waiting: 'Idea', queued: 'Queued', paused: 'Paused', building: 'In progress', merging: 'In pull request', proposed: 'Waits for its pull request', review: 'Ready to merge', blocked: 'Blocked', merged: 'Merged', done: 'Done earlier', rejected: 'Rejected' };
 const CHOSEN = { merge: 'Merge', retry: 'Try again', reject: 'Reject' };
-const ORDER = { review: 0, blocked: 1, merging: 2, paused: 3, building: 4, queued: 5, waiting: 6, merged: 7, done: 8, rejected: 9 };
+const ORDER = { review: 0, blocked: 1, merging: 2, paused: 3, building: 4, queued: 5, proposed: 6, waiting: 7, merged: 8, done: 9, rejected: 10 };
 const RC = { dev: '#5a90ff', research: '#3fd4ff', design: '#ff7ac8', frontend: '#54e38e', backend: '#a78bff', qa: '#c3ee3a', review: '#f1f4fb', docs: '#ffb454', gates: '#e25cff', logistics: '#93a4bd', sensors: '#1fd6b6' };
 const TAU = Math.PI * 2;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -683,13 +683,14 @@ function newErrors() {
 }
 function needs() {
   const list = visible().filter((t) => t.status === 'review' || t.status === 'blocked').map((t) => ({ k: t.status === 'review' ? 'ready' : 'blk', t, at: t.updatedAt ?? '' }));
+  for (const t of visible().filter((one) => one.twice)) list.push({ k: 'twice', t, at: '' });
   for (const { app, bug } of newErrors()) list.push({ k: 'err', app, bug, at: bug.firstSeen ?? bug.lastSeen ?? '' });
   for (const app of shownApps().filter((one) => one.run?.state === 'stopped')) list.push({ k: 'stopped', app: app.name, run: app.run, at: app.run.endedAt ?? '' });
   return list.sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
 const needKey = (x) => (x.k === 'err' ? `err:${x.app}:${x.bug.id}` : x.k === 'stopped' ? `stopped:${x.app}` : keyOf(x.t));
 function needsCountFor(appName) {
-  const tickets = S.tickets.filter((t) => t.app === appName && (t.status === 'review' || t.status === 'blocked')).length;
+  const tickets = S.tickets.filter((t) => t.app === appName && (t.status === 'review' || t.status === 'blocked' || t.twice)).length;
   const errs = (S.watch[appName]?.bugs ?? []).filter((bug) => bug.source === 'errors' && bug.status === 'unresolved' && bug.tickets.length === 0).length;
   const stopped = S.apps.find((app) => app.name === appName)?.run?.state === 'stopped' ? 1 : 0;
   return tickets + errs + stopped;
@@ -793,7 +794,7 @@ let seenNeeds = null, ticketsLoaded = false, watchLoaded = false;
 function noteMoves() {
   const next = new Map();
   for (const t of S.tickets) {
-    if (t.status === 'rejected' || t.status === 'done' || t.status === 'waiting') continue;
+    if (['rejected', 'done', 'waiting', 'proposed'].includes(t.status)) continue;
     const k = keyOf(t), before = seenPhase.get(k);
     next.set(k, t.phase);
     if (REDUCED || G.phone || before === undefined || before === t.phase || rides.length > 3 || (S.app && t.app !== S.app)) continue;
@@ -837,6 +838,9 @@ function metaOf(t) {
 }
 const waitsOn = (stuck) => (stuck ? `${esc(stuck.text)} · since ${esc(clock(stuck.since))}` : "waiting for GitHub's checks");
 const prLine = (pr, stuck) => (pr ? `Pull request <a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">#${esc(pr.number)}</a> · ${waitsOn(stuck)}` : "Waiting for GitHub's checks");
+const prLink = (pr) => `<a href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">#${esc(pr.number)}</a>`;
+const twiceText = (t) => (t.twice.length ? `Same number as pull request ${t.twice.map((n) => `#${n}`).join(', ')}` : 'Number already used by another ticket');
+const filedLine = (t) => `<div>Waits for pull request ${prLink(t.pr)}</div>${t.twice ? `<div class="never">${esc(twiceText(t))}</div>` : ''}`;
 const WAIT_WORDS = { needed: () => 'Whole result needed', part: (w) => `Only a part needed: ${w.part}`, 'not needed': () => 'Not needed, it is taken out at the next run' };
 const waitWord = (w) => (w.coveredBy ? `Not needed, ${w.coveredBy} waits for it already` : (WAIT_WORDS[w.checked]?.(w) ?? 'Not checked yet'));
 const waitRow = (w, why) => `<div><b>${esc(w.on)}</b>: ${esc(w.needs ?? 'the ticket does not say what it needs.')}<i>${esc(waitWord(w))}</i>${why && w.reason ? `<span>${esc(w.reason)}</span>` : ''}</div>`;
@@ -863,12 +867,12 @@ function waitsLine(app) {
 }
 function cardItem(t, dimKeys) {
   const k = kind(t), key = keyOf(t), merging = t.status === 'merging';
-  const tag = k === 'ready' ? '<span class="tg need">Needs you</span>' : k === 'blocked' ? '<span class="tg blk">Blocked</span>' : merging ? '<span class="tg wait">In pull request</span>' : '';
+  const tag = k === 'ready' ? '<span class="tg need">Needs you</span>' : k === 'blocked' ? '<span class="tg blk">Blocked</span>' : merging || t.status === 'proposed' ? '<span class="tg wait">In pull request</span>' : '';
   let cls = `tl card k-${k}`;
   if (S.sel === key || S.hover === key) cls += ' sel';
   if (dimKeys && !dimKeys.has(key)) cls += ' dim';
   const metaHtml = merging ? `<span class="tm${t.stuck ? ' stuck' : ''}">${prLine(t.pr, t.stuck)}</span>` : `<span class="tm num${t.held ? ' stuck' : ''}"></span>${crewMarks(t)}`;
-  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow && !merging ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}${waitsOnCard(t)}${waitsOnCard(t) && !t.held ? '' : `<div class="m">${merging ? metaHtml : G.narrow && tag ? tag : metaHtml}</div>`}${t.previewable ? previewLink(t.app, t.id, 'prev', 'Preview') : ''}`;
+  const html = `<div class="h">${gem(k)}<b>${esc(label(t))}</b>${G.narrow && !merging ? '' : tag}</div><div class="ti">${esc(t.title)}</div>${many() ? `<div class="pj">${esc(titleFor(t.app))}</div>` : ''}${t.status === 'proposed' ? `<div class="waits">${filedLine(t)}</div>` : waitsOnCard(t)}${(t.status === 'proposed' || waitsOnCard(t)) && !t.held ? '' : `<div class="m">${merging ? metaHtml : G.narrow && tag ? tag : metaHtml}</div>`}${t.previewable ? previewLink(t.app, t.id, 'prev', 'Preview') : ''}`;
   return { k: key, cls, html, attrs: { role: 'button', tabindex: '0', 'data-key': key }, after: merging ? undefined : (node) => { const tm = node.querySelector('.tm'); if (tm) { const meta = metaOf(t); if (tm.textContent !== meta) tm.textContent = meta; } } };
 }
 const MAX_BARS = 12;
@@ -898,7 +902,7 @@ function renderChambers() {
   const role = S.pin || S.hoverRole || null, dimKeys = role ? roleKeys(role) : null;
   const list = visible();
   for (let p = 0; p < 5; p++) {
-    const here = list.filter((t) => t.phase === p && ['building', 'review', 'merging', 'blocked', 'paused', 'queued', 'waiting'].includes(t.status)).sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.number ?? 1e9) - (b.number ?? 1e9));
+    const here = list.filter((t) => t.phase === p && ['building', 'review', 'merging', 'blocked', 'paused', 'queued', 'proposed', 'waiting'].includes(t.status)).sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.number ?? 1e9) - (b.number ?? 1e9));
     sync($(`#chb${p}`), here.map((t) => cardItem(t, dimKeys)));
     const head = $(`#phd${p}`); setH(head, `<span class="lamp" aria-hidden="true"></span>${PH[p]}<b class="num">${here.length}</b>`); head.classList.toggle('z', !here.length);
   }
@@ -971,6 +975,7 @@ function renderRail(fromWatch) {
       return { k: key, cls: 'ny blk', attrs: { 'data-stopped': '1', 'data-app-scope': x.app }, html: `<div class="k">Run stopped<span class="num">${x.run.endedAt ? esc(since(x.run.endedAt)) : ''}</span></div><div class="t">${esc(titleFor(x.app))}</div><div class="r">${esc(x.run.endedReason ?? 'No reason recorded')} · ${plural(x.run.ready, 'ticket')} waiting</div><div class="b"><code>${esc(x.run.command ?? '')}</code></div>` };
     }
     const t = x.t, key = keyOf(t), hl = S.hover === key || S.sel === key ? ' hl' : '';
+    if (x.k === 'twice') return { k: key, cls: `ny blk${hl}`, attrs: { 'data-key': key }, html: `<div class="k">Number filed twice<span class="num">${esc(many() ? titleFor(t.app) : '')}</span></div><div class="t">${esc(label(t))} · ${esc(t.title)}</div><div class="r">Pull request #${esc(t.pr.number)}. ${esc(twiceText(t))}.</div><div class="b">${lnk('open', 'Open')}</div>` };
     const right = [many() ? titleFor(t.app) : '', t.updatedAt ? ago(t.updatedAt) : ''].filter(Boolean).join(' · ');
     const reason = x.k === 'ready' ? [t.verdict ? `Verdict ${t.verdict}` : 'Passed review', t.cost > 0 ? usd(t.cost) : ''].filter(Boolean).join(' · ') : [t.reason || 'No reason recorded', t.attempts ? `attempt ${t.attempts}` : ''].filter(Boolean).join(' · ');
     const buttons = t.decision
@@ -1196,7 +1201,7 @@ function renderDetail() {
   const t = d.ticket, call = Boolean(t.needsDecision), blocked = t.status === 'blocked', finished = t.status === 'merged' || t.status === 'done', merging = t.status === 'merging', preview = t.preview;
   setH($('#dhead'), `<div class="meta"><b>${esc(label(t))}</b><span>${esc(titleFor(d.app))}</span>${chip(t)}${t.verdict ? `<span>${esc(t.verdict)}</span>` : ''}</div><h2>${esc(t.title)}</h2>`);
   const verdictText = t.phases?.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
-  setH($('#dverd'), (t.log ? entryBlock(t) : merging ? `<div class="verdict">${prLine(t.pr, t.stuck)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : (t.held || (t.status === 'queued' && !t.waits?.length) ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') + waitsOnScreen(t)) : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`) + removedWaits(t));
+  setH($('#dverd'), (t.log ? entryBlock(t) : t.status === 'proposed' ? `<div class="verdict">${filedLine(t)}</div>` : merging ? `<div class="verdict">${prLine(t.pr, t.stuck)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : (t.held || (t.status === 'queued' && !t.waits?.length) ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') + waitsOnScreen(t)) : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`) + removedWaits(t));
   let action = '';
   if (blocked && !VIEW_ONLY) action = `<button class="btn gold" data-act="retry">Try again</button>`;
   else if (finished && t.developmentUrl) action = `<a class="btn gold" data-development target="_blank" rel="noopener noreferrer" href="${esc(t.developmentUrl)}">Preview</a>`;

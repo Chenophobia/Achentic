@@ -19,7 +19,8 @@ import { writeShared } from "./shareable.mjs";
 import { admit, capOf, dropStarts, endTicket, isSet, portFor, readLimits } from "./workers.mjs";
 import { hasBranch, merging, pollDelay, syncMerging } from "./ship.mjs";
 import { openWaits, waitChecker } from "./waits.mjs";
-import { addTo, arenaOf, commitTicket, forecastIds, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
+import { addTo, arenaOf, commitTicket, forecastIds, inboxEntries, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
+import { askFiled } from "./filed.mjs";
 
 const PROTECTED = [
   "scripts/gates.sh",
@@ -811,15 +812,6 @@ function summary(outcomes) {
   return ["merged", "merging", "resumed", "review", "paused", "blocked"].filter((word) => count(word) > 0).map((word) => `${count(word)} ${word}`).join(", ");
 }
 
-function inboxEntries(state) {
-  const folder = join(state.dir, "inbox");
-  if (!existsSync(folder)) return [];
-  return readdirSync(folder)
-    .filter((name) => name.endsWith(".md"))
-    .sort()
-    .map((name) => ({ name, text: readFileSync(join(folder, name), "utf8") }));
-}
-
 function classified(config, state, entry) {
   const target = addTo(entry.text);
   if (target === undefined) return { ...entry, kind: "idea" };
@@ -850,23 +842,24 @@ function addToTicket(repo, target, entry) {
 }
 
 export function inboxIdeas(config, state) {
-  const ideas = inboxEntries(state).map((entry) => classified(config, state, entry)).filter((entry) => entry.kind === "idea");
+  const ideas = inboxEntries(state.dir).map((entry) => classified(config, state, entry)).filter((entry) => entry.kind === "idea");
   const ids = forecastIds(config.repo, ideas.length);
   return ideas.map((entry, index) => ({ id: ids[index], title: titleOf(entry.text, entry.name) }));
 }
 
 export function inboxAdditions(config, state) {
-  return inboxEntries(state)
+  return inboxEntries(state.dir)
     .map((entry) => classified(config, state, entry))
     .filter((entry) => entry.kind === "addition")
     .map((entry) => ({ id: entry.target, title: titleOf(entry.text, entry.name) }));
 }
 
 async function drainInbox(config, state) {
-  const entries = inboxEntries(state).map((entry) => classified(config, state, entry));
+  const entries = inboxEntries(state.dir).map((entry) => classified(config, state, entry));
   if (entries.length === 0) return;
   if (git(config.repo, "status", "--porcelain") !== "" || git(config.repo, "branch", "--show-current") !== config.base) return;
   const ideas = entries.filter((entry) => entry.kind === "idea");
+  if (ideas.length > 0) await askFiled(config);
   const ids = forecastIds(config.repo, ideas.length);
   let next = 0;
   for (const entry of entries) {

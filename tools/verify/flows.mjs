@@ -3178,8 +3178,30 @@ board.sizes = [
   [390, 844, true],
 ];
 
+async function filed({ cdp, screenshot }) {
+  await waitLoaded(cdp);
+  await waitFor(() => cdp.evalExpr("S.tickets.some((t) => t.status === 'proposed')"), { timeoutMs: 15000, label: "the filed tickets on the board" });
+  const card = "document.querySelector('.tl[data-key=\"learn-japanese/LJA-20\"]')";
+  await cdp.evalExpr(`${card}.scrollIntoView({ block: 'center' })`);
+  const shown = await cdp.evalExpr(`(() => ({ text: ${card}.textContent, link: ${card}.querySelector('a')?.href, needs: document.getElementById('nypanel').textContent }))()`);
+  expectThat("the card names its ticket and title", shown.text, (text) => text.includes("LJA-20") && text.includes("Hear every word"));
+  expectThat("the card says it waits for its pull request", shown.text, (text) => text.includes("Waits for pull request #31"));
+  expect("the card links to the pull request", "https://github.com/demo/Learn-Japanese-Anki/pull/31", shown.link);
+  expectThat("Needs you says a number filed twice", shown.needs, (text) => text.includes("Number filed twice") && text.includes("#33"));
+  await screenshot("card");
+  await cdp.evalExpr(`${card}.click()`);
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').textContent.includes('filed from another machine')"), { timeoutMs: 8000, label: "the ticket's text in its pop-up" });
+  await screenshot("popup");
+}
+filed.pulls = [
+  { number: 31, id: "LJA-20", title: "Hear every word" },
+  { number: 32, id: "LJA-21", title: "Practise on the train" },
+  { number: 33, id: "LJA-21", title: "A darker screen at night" },
+];
+
 export const FLOWS = {
   workers,
+  filed,
   board,
   loading,
   "needs-you": needsYou,

@@ -136,6 +136,10 @@ async function api(config, ask, req, res, path, search) {
   write(res, status, payload);
 }
 
+export function startWatcher(config) {
+  return new Worker(new URL("./lib/watcher.mjs", import.meta.url), { workerData: { watch: config } });
+}
+
 export function createMissionControl(config) {
   const ask = readerFor(config);
   return createServer(async (req, res) => {
@@ -230,8 +234,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     buildFile: env.ACHENTIC_MC_BUILD_FILE || undefined,
     minFreeGb: minFreeGb(),
     viewOnly: env.ACHENTIC_MC_VIEW_ONLY === "1",
+    ghBin: env.ACHENTIC_GH_BIN ?? "gh",
   };
   const host = env.ACHENTIC_MC_HOST ?? "127.0.0.1";
   const port = Number(env.ACHENTIC_MC_PORT ?? 4400);
-  await listenGuarded(createMissionControl(config), host, port, () => console.log(`mission control on http://${host}:${port}  (projects from ${config.home})`));
+  await listenGuarded(createMissionControl(config), host, port, () => {
+    startWatcher(config);
+    console.log(`mission control on http://${host}:${port}  (projects from ${config.home})`);
+  });
 }
