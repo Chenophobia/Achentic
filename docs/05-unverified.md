@@ -1403,6 +1403,11 @@ an unrecovered merge; each was fixed. Not proved: nothing was asked of the real 
 the inbox is drained can still get the same number; the board then says so. Check after the release by opening a pull request
 that adds a ticket and watching the board for a minute.
 
+After merging ACH-65 (the server answers from a worker thread, and the watcher has a thread of its own): a merged ticket
+that could not be fetched was not said. Its new test in `filed.test.mjs` failed, then passed. `sh scripts/gates.sh` ok,
+802 tests; `drive.mjs all` passed 65 of 65. Not proved: a fetch that fails while `ls-remote` still answers; the test
+takes the whole remote away.
+
 ## ACH-65: mission control keeps what it read — 2026-12-31
 
 `node --test mission-control/test/fast.test.mjs`: 6 pass; on the code before, 5 fail (the sixth, a change showing at once,

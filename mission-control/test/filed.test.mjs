@@ -188,6 +188,17 @@ test("a ticket that cannot be brought into the copy is said, and the copy is lef
   server.close();
 });
 
+test("a merged ticket that cannot be fetched is said", async () => {
+  const world = setup();
+  world.open(7, "ACH-2");
+  world.merge(7);
+  await world.ask();
+  git(world.repo, "config", "--unset", `url.${join(world.root, "origin.git")}.insteadOf`);
+  git(world.repo, "config", "url./nowhere.insteadOf", "git@github.com:me/app");
+  await levelFiled(world.project);
+  assert.equal(filedRecord(world.repo).stuck, "it cannot be fetched from GitHub");
+});
+
 test("a fork's pull request files nothing", async () => {
   const world = setup();
   world.open(7, "ACH-999", "From a stranger", { isCrossRepository: true });

@@ -74,14 +74,13 @@ function bringIn(config, name, since) {
 
 export async function levelFiled(config) {
   const name = await defaultBranchOf(config);
-  if (name === undefined) return;
-  const since = quietGit(config.repo, "merge-base", `origin/${name}`, config.base);
-  if ((await quietGitRemote(config.repo, "fetch", "-q", "origin", name)) === undefined) return;
+  const since = name && quietGit(config.repo, "merge-base", `origin/${name}`, config.base);
+  const fetched = name !== undefined && (await quietGitRemote(config.repo, "fetch", "-q", "origin", name)) !== undefined;
   const state = openState(config.home);
   if (!state.lock()) return;
   try {
     if (existsSync(state.changing) || state.getUnchecked() !== undefined) return;
-    write(config.repo, { ...filedRecord(config.repo), stuck: bringIn(config, name, since) });
+    write(config.repo, { ...filedRecord(config.repo), stuck: fetched ? bringIn(config, name, since) : "it cannot be fetched from GitHub" });
   } finally {
     state.unlock();
   }

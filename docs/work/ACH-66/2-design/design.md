@@ -33,4 +33,5 @@ fake-gh.mjs, tools/verify (flow + fake gh so the demo never calls GitHub), tests
 ## Merging ACH-65 (server answers from a worker thread)
 - `asks()` moves to `lib/worker.mjs`; `server.mjs` takes master's shape.
 - The watcher runs git synchronously, so it gets its own thread (`lib/watcher.mjs`), not the main or reader thread.
+- Review note closed: an unreachable remote during levelling now sets `stuck`, so the banner says it.
 - `inboxEntries` and `filedRecord` use master's kept readers, or each request would re-read them.
