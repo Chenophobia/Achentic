@@ -258,6 +258,7 @@ export function workerBoard(root, apps) {
 
 export const FREE_TO_START = "Waiting for a free place";
 export const USAGE_LIMIT = "Waiting for the account's usage limit";
+export const turnWait = (ahead) => `Waiting for its turn to merge, behind ${ahead}`;
 
 export function holding({ total, cap, busy, underWay, disk, usageLimit, dailyLimit }) {
   if (total === 0) return "Paused: the total is 0";

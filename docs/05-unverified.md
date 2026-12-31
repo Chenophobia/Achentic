@@ -1432,6 +1432,17 @@ installed Claude Code (2.1.212) runs the plugin's hooks for a real helper, refus
 background helper (`claude plugin validate` accepts the plugin, no real agent was run); a restart of the machine; touch on
 a real device.
 
+## No waiting behind a clash (ACH-69), 2026-12-31
+
+Ran `sh scripts/gates.sh` (846 tests, 0 failed) and the `ticket step` tests with the stand-in agent and stand-in
+`gh`; eight of the first nine fail on the code before the change, the stop test passed already. The reviewer then showed
+that an owner's merge overlapped another and was lost; three tests for that failed before the fix. `drive.mjs all`
+had 67 of 68 flows twice: `workers-1440` logged a 400 in the console. Traced later the same day: `/api/limits` read a JSON file while it was being
+rewritten in place, by a run or by the check itself. Both writers now rename into place; then `sh scripts/gates.sh` had
+847 tests, 0 failed. Not proved: a real run with real
+agents and GitHub; owner decisions during a merge with pull requests; a ticket that starts or merges main while a
+merge is being checked there can pick up a merge that is then undone.
+
 ## Mission control shows the memory of its machine (ACH-67), 2026-12-31
 
 `sh scripts/gates.sh` ok, 794 tests; `drive.mjs all` 64 of 64, with `memory` and `memory-real`. On the build machine the page said
