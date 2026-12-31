@@ -1438,6 +1438,8 @@ Ran the tests, the gates and all 68 flows of drive.mjs. The six new page tests a
 flow failed on the old page and pass now, at 1280, 820 and 390. Not proved: touch or the Back gesture on a real device,
 Safari or Firefox, and a list whose rows are reordered by a refresh while a ticket is open.
 A rejected run of this branch had the same `workers` 400 that ACH-69 describes below, and ACH-69's fix is the one kept.
+A verifier then found that a ticket numbered while open closed to the board. Two page tests and the `idea` flow failed
+before the one-line fix; after it `sh scripts/gates.sh` had 880 tests, 0 failed, and `drive.mjs all` 70 of 70.
 
 ## No waiting behind a clash (ACH-69), 2026-12-31
 

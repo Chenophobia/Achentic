@@ -13,6 +13,14 @@ function open(address) {
   const behind = () => ["overview", "books"].find((name) => page.sandbox.document.body.classList.contains(name)) ?? "board";
   return {
     behind,
+    holdRequests: () => { page.sandbox.fetch = () => new Promise(() => {}); },
+    number: async (id) => {
+      await new Promise(setImmediate);
+      const answers = { "/api/overview": page.S.apps, "/api/workforce": { roles: [] },"/api/machines": [], "/api/apps/learn-japanese/tickets": [{ id, number: 2, phase: 2 }] };
+      page.sandbox.fetch = (path) => (path in answers ? Promise.resolve({ ok: true, json: async () => answers[path] }) : new Promise(() => {}));
+      await page.sandbox.refresh();
+      assert.equal(page.S.sel, `learn-japanese/${id}`);
+    },
     addresses: () => page.history.entries.map((entry) => entry.hash),
     openTicket: () => page.sandbox.openDetail(TICKET),
     press: (selector) => {
@@ -73,6 +81,18 @@ for (const [name, button] of [["books", "#bbooks"], ["overview", "#bover"]]) {
       }
     });
   }
+
+  test(`a ticket opened from ${name} that gets its number while open still closes to ${name}`, async () => {
+    const page = open("learn-japanese");
+    page.press(button);
+    const list = page.addresses();
+    page.holdRequests();
+    page.openTicket();
+    await page.number("LJA-9");
+    page.press("#dx");
+    assert.equal(page.showing(), name);
+    assert.deepEqual(page.addresses(), list);
+  });
 
   test(`the logo shows the board from a ticket opened from ${name}`, () => {
     const page = open("learn-japanese");

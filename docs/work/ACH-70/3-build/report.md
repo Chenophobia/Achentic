@@ -37,6 +37,11 @@
 - `drive.mjs`: both sides wrote by rename; master's version is kept. `05-unverified.md`: both sets of notes kept.
 - After the merge: gates exit 0, 878 tests; `drive.mjs all` 70 of 70.
 
+## Failed by the verifier: a ticket numbered while open closed to the board
+- Cause: `replaceRoute()` cleared the history mark. It now keeps it (one line).
+- Two new page tests and the `idea` flow (now opened from All tickets, then closed) failed before the fix and pass after.
+- `mission-control/README.md` described the old closing rule; corrected.
+
 ## Not verified
 - A real phone or tablet, Safari, Firefox.
 - A refresh that reorders rows while a ticket is open: the scroll position stays, the row may move.

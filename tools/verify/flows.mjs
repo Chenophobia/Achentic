@@ -788,7 +788,8 @@ async function idea({ cdp, renumberIdea, screenshot }) {
   );
   await screenshot("forecast-label");
 
-  await cdp.evalExpr(`document.querySelector('.tl.card[data-key="' + CSS.escape(${JSON.stringify(info.key)}) + '"]').click()`);
+  await cdp.evalExpr("document.getElementById('bbooks').click()");
+  await cdp.evalExpr(`document.querySelector('#books tr.r[data-key="' + CSS.escape(${JSON.stringify(info.key)}) + '"]').click()`);
   await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), {
     timeoutMs: 6000,
     label: "the idea's panel opening",
@@ -814,6 +815,12 @@ async function idea({ cdp, renumberIdea, screenshot }) {
   expect("the open panel's heading after numbering", realId, after.heading);
   expect("a card exists under the numbered ticket's key", true, after.cardPresent);
   await screenshot("renumbered");
+
+  await cdp.evalExpr("document.getElementById('dx').click()");
+  await waitFor(() => cdp.evalExpr("!document.getElementById('detail').open && document.body.classList.contains('books') && location.hash.endsWith('/tickets')"), {
+    timeoutMs: 6000,
+    label: "the numbered ticket closing back to All tickets",
+  });
 }
 
 async function liveLog({ cdp, width, setRun, appendLiveStep, screenshot }) {

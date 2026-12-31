@@ -1374,7 +1374,7 @@ function currentSeg() {
   return S.sel ? S.sel.slice(S.sel.indexOf('/') + 1) : SEGS[placeNow()] ?? '';
 }
 function replaceRoute() {
-  history.replaceState(null, '', hashFor(S.app, currentSeg()));
+  history.replaceState(history.state, '', hashFor(S.app, currentSeg()));
 }
 function visit(url) {
   history.pushState(location.hash.slice(1) === encodeURIComponent(S.app), '', url);

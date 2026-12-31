@@ -15,6 +15,8 @@
 - `closeTicket()`: an entry the page pushed (`history.state !== null`) goes one step back; a direct address shows the board.
 - Close, Escape and backdrop use `closeTicket()`. The logo and Wall keep `showBoard()`.
 - A backdrop click inside the logo's rectangle counts as the logo.
+- `replaceRoute()` renames an entry, so it keeps the entry's mark. Without that, a ticket numbered while open (or a
+  tab switch) lost the mark and was taken for a direct address.
 
 ## Removed or simplified
 - `if (push) setPlace();` in `openDetail()` and `setPlace();` in `applyRoute()`: opening a ticket no longer changes the view behind it.
