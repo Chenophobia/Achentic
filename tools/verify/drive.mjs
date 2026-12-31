@@ -23,6 +23,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rename, rm, readFile, writeFile, appendFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { applyDecisions } from "../../orchestrator/lib/decisions.mjs";
+import { openState } from "../../orchestrator/lib/state.mjs";
 import { buildDemoHome, startDemoTrackers } from "../../mission-control/test/support/demo-home.mjs";
 import { CdpSession, trackViolations } from "./lib/cdp.mjs";
 import { FlowFailure } from "./lib/expect.mjs";
@@ -146,6 +148,7 @@ async function runOne(slug, name, width, height, touch) {
         await mkdir(dir, { recursive: true });
         await writeFile(join(dir, `${id}.json`), JSON.stringify({ id, action, note, at: new Date().toISOString() }));
       },
+      decide: () => applyDecisions({ repo: join(root, "work/learn-japanese"), base: "main" }, openState(join(home, "learn-japanese"))),
       headCommit: () => execFileSync("git", ["rev-parse", "HEAD"], { cwd: join(root, "work/learn-japanese"), encoding: "utf8" }).trim(),
       setRemoteName: (name) => {
         execFileSync("git", ["remote", "set-url", "origin", `git@github.com:demo/${name}.git`], {

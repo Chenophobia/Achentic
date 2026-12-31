@@ -196,6 +196,8 @@ a{color:var(--gold2)}
 .dacts{display:flex;margin-top:12px}
 .dacts:empty{display:none;margin:0}
 .dacts .btn{max-width:280px;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.dacts{flex-wrap:wrap;align-items:center;column-gap:14px}
+.dacts .ask{flex-basis:100%;margin:0 0 6px}
 #dagainnote{width:100%;margin-top:10px;min-height:52px;resize:vertical;background:#0c0b09;border:1px solid #4a4132;border-radius:6px;color:var(--txt);font:inherit;padding:8px 10px}
 #dagainnote::placeholder{color:#6f6757}
 #dchosen:not(:empty){margin-top:10px;font-size:13px;color:var(--gold2);background:var(--panel2);border-radius:6px;padding:8px 10px;overflow-wrap:anywhere}
@@ -475,6 +477,10 @@ html,body{overflow:auto;height:auto}
 #detail:has(.dacts .btn) #db{padding-bottom:calc(65px + env(safe-area-inset-bottom))}
 .dacts:has(.btn){position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line2);padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:3;margin:0}
 .dacts .btn{height:44px;font-size:14px;flex:1 1 auto;max-width:none}
+.dacts .lnk{order:-1;flex-basis:100%;justify-content:center;margin:0}
+.dacts .ask{order:-2;text-align:center}
+#detail:has(.dacts .lnk) #db{padding-bottom:calc(109px + env(safe-area-inset-bottom))}
+#detail:has(.dacts .ask) #db{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 #status{display:none}
 #ovstatus{display:flex}
 #workers,#books,#overview{position:fixed;top:calc(var(--top) + var(--tabsh));bottom:calc(var(--pbarh) + env(safe-area-inset-bottom));z-index:16;overflow:auto;padding-bottom:16px}
@@ -575,12 +581,12 @@ ol.steps time,ol.tline time,pre{font-size:12px}
 const $ = (selector) => document.querySelector(selector);
 const PH = ['Plan', 'Design', 'Build', 'Test', 'Deploy', 'Done'];
 const WORDS = { waiting: 'Idea', queued: 'Queued', paused: 'Paused', building: 'In progress', merging: 'In pull request', proposed: 'Waits for its pull request', review: 'Ready to merge', blocked: 'Blocked', merged: 'Merged', done: 'Done earlier', rejected: 'Rejected' };
-const CHOSEN = { merge: 'Merge', retry: 'Try again', reject: 'Reject' };
+const CHOSEN = { merge: 'Merge', retry: 'Try again', reject: 'Reject', restart: 'Start over' };
 const ORDER = { review: 0, blocked: 1, merging: 2, paused: 3, building: 4, queued: 5, proposed: 6, waiting: 7, merged: 8, done: 9, rejected: 10 };
 const RC = { dev: '#5a90ff', research: '#3fd4ff', design: '#ff7ac8', frontend: '#54e38e', backend: '#a78bff', qa: '#c3ee3a', review: '#f1f4fb', docs: '#ffb454', gates: '#e25cff', logistics: '#93a4bd', sensors: '#1fd6b6' };
 const TAU = Math.PI * 2;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const S = { mac: null, loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, limits: null, limitsSeq: 0, dbScroll: 0, dbHeight: 0, dbRestored: null };
+const S = { mac: null, loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, asking: null, asked: {}, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, limits: null, limitsSeq: 0, dbScroll: 0, dbHeight: 0, dbRestored: null };
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1232,7 +1238,9 @@ function renderDetail() {
   const verdictText = t.phases?.Test?.verdict, verdictWord = verdictText?.match(/VERDICT: (\S+)/)?.[1] ?? t.verdict;
   setH($('#dverd'), (t.log ? entryBlock(t) : t.status === 'proposed' ? `<div class="verdict">${filedLine(t)}</div>` : merging ? `<div class="verdict">${prLine(t.pr, t.stuck)}</div>` : !call ? (t.status === 'paused' ? `<div class="verdict"><b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `\n${esc(t.reason)}` : ''}</div>` : (t.held || (t.status === 'queued' && !t.waits?.length) ? `<div class="verdict">${esc(queuedText(t))}.</div>` : '') + waitsOnScreen(t)) : blocked ? `<div class="verdict blocked"><b>Stopped in ${PH[t.phase]}: your call.</b>\n${esc(t.reason ?? 'No reason recorded.')}</div>` : `<div class="verdict ready"><b>Verdict ${esc(verdictWord ?? '')}: your call.</b>${verdictText ? `\n${esc(verdictText.trim())}` : ''}\n\n${AUTO_MERGE_LINE}</div>`) + removedWaits(t));
   let action = '';
-  if (blocked && !VIEW_ONLY) action = `<button class="btn gold" data-act="retry">Try again</button>`;
+  if (blocked && !VIEW_ONLY) action = S.asking === S.sel
+    ? `<p class="ask">Start over sets the work of ${t.attempts ? `${t.attempts} ${t.attempts === 1 ? 'try' : 'tries'}` : 'this ticket'} aside.</p><button class="btn" data-act="restart">Start over</button><button class="lnk" data-act="keepwork">Keep the work</button>`
+    : `<button class="btn gold" data-act="retry">Try again</button><button class="lnk" data-act="startover">Start over</button>`;
   else if (finished && t.developmentUrl) action = `<a class="btn gold" data-development target="_blank" rel="noopener noreferrer" href="${esc(t.developmentUrl)}">Preview</a>`;
   else if (finished && preview?.configured) action = previewLink(d.app, t.id, 'btn gold', preview.path ? 'Preview' : 'Preview (home page)');
   setH($('#dacts'), action);
@@ -1331,8 +1339,7 @@ let returnFocus = null;
 function openDetail(key, { push = true } = {}) {
   hideTip();
   setNeeds(false);
-  if (push) setPlace();
-  if (S.sel !== key) { said(''); $('#db').scrollTop = 0; S.dbScroll = 0; S.live = null; S.runLog = {}; if (S.detail?.key !== key) S.detail = null; }
+  if (S.sel !== key) { S.asking = null; said(''); $('#db').scrollTop = 0; S.dbScroll = 0; S.live = null; S.runLog = {}; if (S.detail?.key !== key) S.detail = null; }
   S.sel = key;
   S.selNumber = find(key)?.number ?? null;
   if (!dialogEl.open) { returnFocus = document.activeElement; dialogEl.showModal(); }
@@ -1342,19 +1349,20 @@ function openDetail(key, { push = true } = {}) {
 }
 function closeDetailUI() {
   if (dialogEl.open) dialogEl.close();
-  S.sel = null; S.detail = null; S.live = null; S.runLog = {};
+  S.sel = null; S.detail = null; S.live = null; S.runLog = {}; S.asking = null;
   renderChambers(); renderRail();
   if (returnFocus?.isConnected) returnFocus.focus();
   returnFocus = null;
 }
 function said(text, bad) { const node = $('#dsaid'); node.textContent = text; node.className = bad ? 'bad' : ''; }
 
-async function tryAgain(key, note) {
+async function sendAgain(key, note, action) {
   const t = find(key);
   if (!t) return;
   try {
-    const answer = await call(api(t.app, `tickets/${encodeURIComponent(t.id)}/decision`), { action: 'retry', note: note ?? '' });
-    toast(`${label(t)}: try again requested. ${answer.message}`);
+    const answer = await call(api(t.app, `tickets/${encodeURIComponent(t.id)}/decision`), { action, note });
+    S.asked[key] = answer.decision.at;
+    toast(`${label(t)}: ${CHOSEN[action].toLowerCase()} requested. ${answer.message}`);
     if (S.sel === key) said(answer.message);
     S.more = null;
     await refresh();
@@ -1365,7 +1373,18 @@ async function tryAgain(key, note) {
 }
 function act(action, key) {
   if (action === 'open') return openDetail(key);
-  return tryAgain(key, S.sel === key ? ($('#dagainnote')?.value ?? '') : '');
+  S.asking = action === 'startover' ? key : null;
+  if (action === 'startover' || action === 'keepwork') return renderDetail();
+  return sendAgain(key, S.sel === key ? ($('#dagainnote')?.value ?? '') : '', action);
+}
+function tellAnswers() {
+  for (const [key, at] of Object.entries(S.asked)) {
+    const t = find(key);
+    if (t?.answer?.at !== at) continue;
+    delete S.asked[key];
+    toast(`${label(t)}: ${t.answer.text}`, !t.answer.ok);
+    if (S.sel === key) said(t.answer.text, !t.answer.ok);
+  }
 }
 
 function hashFor(app, seg) {
@@ -1376,7 +1395,7 @@ function currentSeg() {
   return S.sel ? S.sel.slice(S.sel.indexOf('/') + 1) : SEGS[placeNow()] ?? '';
 }
 function replaceRoute() {
-  history.replaceState(null, '', hashFor(S.app, currentSeg()));
+  history.replaceState(history.state, '', hashFor(S.app, currentSeg()));
 }
 function visit(url) {
   history.pushState(location.hash.slice(1) === encodeURIComponent(S.app), '', url);
@@ -1387,6 +1406,10 @@ function showBoard() {
   if (!history.state) return put();
   window.addEventListener('popstate', put, { once: true });
   history.back();
+}
+function closeTicket() {
+  if (history.state === null) showBoard();
+  else history.back();
 }
 function toggle(name, open) {
   if (document.body.classList.contains(name)) showBoard();
@@ -1491,6 +1514,7 @@ async function refresh() {
     noteMoves();
     applyBuild(wf.build);
     renderAll();
+    tellAnswers();
     if (placeNow() === 'workers') loadLimits();
     if (S.sel) {
       if (!find(S.sel) && S.selNumber != null) {
@@ -1711,7 +1735,7 @@ $('#nyl').addEventListener('click', (event) => {
 $('#nyl').addEventListener('mouseover', (event) => { const card = event.target.closest('.ny'), key = card?.dataset.key ?? null; if (key !== S.hover) { S.hover = key; renderChambers(); } });
 $('#nyl').addEventListener('mouseleave', () => { if (S.hover) { S.hover = null; renderChambers(); } });
 $('#detail').addEventListener('click', (event) => {
-  if (event.target.id === 'dx') return showBoard();
+  if (event.target.id === 'dx') return closeTicket();
   if (event.target.id === 'djump') { const el = $('#dlive'); if (el && S.live) { S.live.stuck = true; el.scrollTop = el.scrollHeight; $('#djump').hidden = true; } return; }
   const showlog = event.target.closest('[data-showlog]');
   if (showlog) return showRunLog(showlog.dataset.showlog);
@@ -1786,8 +1810,13 @@ $('#login-form').addEventListener('submit', async (event) => {
     $('#login-error').textContent = error.message;
   }
 });
-dialogEl.addEventListener('cancel', (event) => { event.preventDefault(); showBoard(); });
-dialogEl.addEventListener('click', (event) => { if (event.target === dialogEl) showBoard(); });
+dialogEl.addEventListener('cancel', (event) => { event.preventDefault(); closeTicket(); });
+dialogEl.addEventListener('click', (event) => {
+  if (event.target !== dialogEl) return;
+  const logo = $('#brand').getBoundingClientRect();
+  if (event.clientX >= logo.left && event.clientX <= logo.right && event.clientY >= logo.top && event.clientY <= logo.bottom) showBoard();
+  else closeTicket();
+});
 dialogEl.addEventListener('keydown', (event) => {
   if (event.key !== 'Tab') return;
   const focusables = [...dialogEl.querySelectorAll('button, a[href], summary, [tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null);
@@ -1809,7 +1838,7 @@ function applyRoute() {
   const [appSeg, seg] = decodeURIComponent(location.hash.slice(1)).split('/');
   S.app = appSeg || '';
   const place = Object.keys(SEGS).find((name) => SEGS[name] === seg);
-  if (seg && !place) { setPlace(); openDetail(`${S.app}/${seg}`, { push: false }); }
+  if (seg && !place) openDetail(`${S.app}/${seg}`, { push: false });
   else { if (S.sel) closeDetailUI(); setPlace(place); }
   renderAll();
 }

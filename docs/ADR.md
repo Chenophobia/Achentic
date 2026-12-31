@@ -2,6 +2,36 @@
 
 What each merged ticket did, newest first.
 
+## ACH-74: A new ticket is never lost while a merge is being checked
+
+Merged: 2026-12-31 · Short name: No lost tickets · Change: fixed · Pull request: #105
+
+A ticket filed at the moment another one is being merged stays in the queue, even when that merge is taken back.
+
+- While filed tickets, notes and rejections are being taken in, no merge can start, so taking a merge back can no longer remove them.
+- A finished ticket may wait while new work is taken in, usually for seconds, even when GitHub is slow to answer.
+- That wait is not announced in the log or in mission control, and a merge you ask for at that same moment is not named to the tickets behind it.
+
+## ACH-72: Try again carries on from the work that is there, and the log says where a request came from
+
+Merged: 2026-12-31 · Short name: Try again keeps the work · Change: fixed · Pull request: #104
+
+Try again on a blocked ticket carries on from the work that is already there instead of starting from zero, and the log shows when and from what kind of device each request came.
+
+- Try again now always carries on from the work that is already there, and starts fresh only when that work's branch no longer exists.
+- Starting from zero is a separate, quieter choice called Start over, which asks once and keeps the old work.
+- Every request is logged with its time and the kind of device and browser it came from, never with an address or a device name.
+
+## ACH-70: Closing a ticket takes you back to where you opened it
+
+Merged: 2026-12-31 · Short name: Ticket closes back to its list · Change: fixed · Pull request: #103
+
+A ticket you opened from All tickets or from the Overview closes back to that list, at the place you were, instead of jumping to the board.
+
+- Closing a ticket takes you back to the list you opened it from, at the same place, and no longer always to the board.
+- The list stays visible but dimmed behind an open ticket, which is how your place in it is kept.
+- The logo always leads to the board, and a ticket opened from a saved link still closes to the board.
+
 ## ACH-71: Mission control stays quick while every builder is working
 
 Merged: 2026-12-31 · Short name: Quick page under load · Change: fixed · Pull request: #102

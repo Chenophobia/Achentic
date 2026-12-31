@@ -483,7 +483,8 @@ async function settle(config, state, job, result) {
   if (result.kind === "pass") {
     close(config, state, job, result);
     const decision = { id: job.id, action: "merge", by: `the orchestrator (verdict ${result.verdict}, auto-merge on)` };
-    state.setTicket(job.id, { status: "review", branch: job.branch, verdict: result.verdict, attempts: result.attempts }, autoMerges(config, result) ? { decision } : undefined);
+    const finding = `A non-author verifier passed the change (${result.verdict}):\n\n${result.text}`;
+    state.setTicket(job.id, { status: "review", branch: job.branch, verdict: result.verdict, attempts: result.attempts, session: result.session, finding },autoMerges(config, result) ? { decision } : undefined);
     await notify(config, state, `${job.label}: ready to merge (${result.verdict})`, `Branch ${job.branch}, ${result.attempts} attempt(s). ${rejectsLog(config.repo) ? `Its files stay in ${workDir(job.id)}/: ${ALLOW_LOG}.` : "Its entry is in docs/ADR.md on that branch."}`);
     return "review";
   }
@@ -659,8 +660,8 @@ function mergeTurns(state) {
   let ahead;
   let free = Promise.resolve();
   const turn = (job, merge) => {
-    const behind = ahead;
-    ahead = job.id;
+    const behind = ahead?.id;
+    ahead = job;
     if (behind !== undefined) {
       state.note(job.id, { behind });
       state.log(`${job.label}: ${turnWait(behind)}`);
@@ -672,7 +673,7 @@ function mergeTurns(state) {
       }
       return merge();
     }).finally(() => {
-      if (ahead === job.id) ahead = undefined;
+      if (ahead === job) ahead = undefined;
     });
     free = mine.catch(() => {});
     return mine;
@@ -784,13 +785,12 @@ async function fleetBuild(config, state, checker) {
 
   const writeBase = async () => {
     if (!turn.isFree()) return;
-    await drainInbox(config, state);
-    const merging = pendingDecisions(state.dir).find((decision) => decision.action === "merge");
-    const apply = async () => {
+    const id = pendingDecisions(state.dir).find((decision) => decision.action === "merge")?.id;
+    await turn({ id, label: id }, async () => {
+      await drainInbox(config, state);
       await applyDecisions(config, state);
       checker.apply();
-    };
-    await (merging === undefined ? apply() : turn({ id: merging.id, label: merging.id }, apply));
+    });
   };
 
   const fill = async () => {

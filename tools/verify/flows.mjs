@@ -788,7 +788,8 @@ async function idea({ cdp, renumberIdea, screenshot }) {
   );
   await screenshot("forecast-label");
 
-  await cdp.evalExpr(`document.querySelector('.tl.card[data-key="' + CSS.escape(${JSON.stringify(info.key)}) + '"]').click()`);
+  await cdp.evalExpr("document.getElementById('bbooks').click()");
+  await cdp.evalExpr(`document.querySelector('#books tr.r[data-key="' + CSS.escape(${JSON.stringify(info.key)}) + '"]').click()`);
   await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), {
     timeoutMs: 6000,
     label: "the idea's panel opening",
@@ -814,6 +815,12 @@ async function idea({ cdp, renumberIdea, screenshot }) {
   expect("the open panel's heading after numbering", realId, after.heading);
   expect("a card exists under the numbered ticket's key", true, after.cardPresent);
   await screenshot("renumbered");
+
+  await cdp.evalExpr("document.getElementById('dx').click()");
+  await waitFor(() => cdp.evalExpr("!document.getElementById('detail').open && document.body.classList.contains('books') && location.hash.endsWith('/tickets')"), {
+    timeoutMs: 6000,
+    label: "the numbered ticket closing back to All tickets",
+  });
 }
 
 async function liveLog({ cdp, width, setRun, appendLiveStep, screenshot }) {
@@ -941,7 +948,7 @@ async function liveLog({ cdp, width, setRun, appendLiveStep, screenshot }) {
   await screenshot("overview-activity");
 
   await cdp.evalExpr(`[...document.querySelectorAll('.ovact')].find((el) => el.textContent.includes('LJA-7')).querySelector('[data-open]').click()`);
-  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open && !document.body.classList.contains('overview')"), {
+  await waitFor(() => cdp.evalExpr("document.getElementById('detail').open"), {
     timeoutMs: 6000,
     label: "clicking an Activity row opening that ticket's panel",
   });
@@ -1133,6 +1140,41 @@ async function viewOnly({ cdp, appUrl, setupPreview, screenshot }) {
 }
 
 viewOnly.viewOnly = true;
+
+async function tryAgain({ cdp, width, decide, mutateHome, screenshot }) {
+  await waitLoaded(cdp);
+  const blocked = "S.tickets.find((t) => t.app === 'learn-japanese' && t.id === 'LJA-5')";
+  const seen = (expression, label) => waitFor(() => cdp.evalExpr(expression), { timeoutMs: 15000, label });
+  const press = async (act) => {
+    await seen(`!!document.querySelector('#dacts [data-act="${act}"]')`, `the ${act} button`);
+    await cdp.evalExpr(`document.querySelector('#dacts [data-act="${act}"]').click()`);
+  };
+  await cdp.evalExpr("location.hash = '#learn-japanese/LJA-5'");
+  await press("startover");
+  const asked = await seen("document.querySelector('#dacts .ask')?.textContent", "Start over asking first");
+  expect("what Start over names before it is sent", "Start over sets the work of 3 tries aside.", asked);
+  expect("no request before the answer", false, await cdp.evalExpr(`Boolean(${blocked}.decision)`));
+  if (width <= 600) {
+    const low = await cdp.evalExpr("[...document.querySelectorAll('#dacts button')].filter((one) => { const r = one.getBoundingClientRect(); return r.height < 44 || r.bottom > innerHeight; }).length");
+    expect("buttons under 44px or off the screen", 0, low);
+  }
+  await screenshot("asks");
+  await press("keepwork");
+  await press("retry");
+  await seen(`${blocked}.decision?.action === 'retry'`, "the retry request");
+  await decide();
+  await seen("document.getElementById('dsaid').textContent.startsWith('carries on from try 3 ')", "the page saying it carries on");
+  await screenshot("carries-on");
+  await mutateHome((state) => {
+    state.tickets["LJA-5"] = { ...state.tickets["LJA-5"], status: "blocked", reason: "Blocked again" };
+  });
+  await press("startover");
+  await press("restart");
+  await seen(`${blocked}.decision?.action === 'restart'`, "the restart request");
+  await decide();
+  await seen("document.getElementById('dsaid').textContent.startsWith('starts over, the old work is kept as stale/LJA-5-')", "the page saying it starts over");
+  await screenshot("starts-over");
+}
 
 async function openLja2({ cdp }, id = "LJA-2") {
   await waitLoaded(cdp);
@@ -1741,9 +1783,10 @@ async function ticketPopup({ cdp, sizes, setupPreview, setRun, screenshot }) {
     await waitFor(() => cdp.evalExpr('!!document.querySelector(\'#overview [data-open="learn-japanese/LJA-7"]\')'), { timeoutMs: 8000, label: "LJA-7's activity row rendering in Overview" });
     await openByClick("overview mention", '#overview [data-open="learn-japanese/LJA-7"]');
     await waitLoadedKey("overview mention", "learn-japanese/LJA-7");
-    const overviewHidden = await cdp.evalExpr("!document.body.classList.contains('overview')");
-    expect("opening a ticket from Overview hides Overview underneath", true, overviewHidden);
     await closeViaButton("overview mention");
+    expect("closing it shows the Overview again", true, await cdp.evalExpr("document.body.classList.contains('overview')"));
+    await cdp.evalExpr("document.getElementById('bover').click()");
+    await waitFor(() => cdp.evalExpr("!document.body.classList.contains('overview')"), { timeoutMs: 6000, label: "leaving the Overview for the wall" });
   });
 
   // done-check 3: close button (already exercised above), Escape, a
@@ -2641,7 +2684,9 @@ async function merged({ cdp, sizes, screenshot, mutateHome }) {
     expect(`things to tap under 44px in the finished ticket at ${size}`, 0, touch ? await small("#detail a, #detail button, #detail summary") : 0);
     await screenshot(`ticket-${size}`);
     await cdp.evalExpr("document.getElementById('dx').click()");
-    await waitFor(() => cdp.evalExpr("!S.sel && !document.body.classList.contains('books')"), { timeoutMs: 6000, label: `the finished ticket closing to the wall at ${size}` });
+    await waitFor(() => cdp.evalExpr("!S.sel && document.body.classList.contains('books')"), { timeoutMs: 6000, label: `the finished ticket closing back to All tickets at ${size}` });
+    await cdp.evalExpr("document.getElementById('brand').click()");
+    await waitFor(() => cdp.evalExpr("!document.body.classList.contains('books')"), { timeoutMs: 6000, label: `the logo showing the wall at ${size}` });
     if (width <= 600) await cdp.evalExpr("document.getElementById('pover').click()");
     const free = await textOf(strip);
     expectThat(`the free disk space to be named at ${size}`, /Disk [\d.]+ GB free/.test(free), free);
@@ -2983,7 +3028,7 @@ const BOARD_STATE = `(() => {
 
 const viewAt = (address) => (address.endsWith("/overview") ? "overview" : address.endsWith("/tickets") ? "books" : address.includes("/") ? "ticket" : "board");
 
-async function board({ cdp, sizes, appUrl, setBuild, screenshot }) {
+async function board({ cdp, sizes, appUrl, setBuild, setRun, screenshot }) {
   const failures = [];
   const soft = softly(failures);
   const run = (script) => cdp.evalExpr(script);
@@ -3070,11 +3115,6 @@ async function board({ cdp, sizes, appUrl, setBuild, screenshot }) {
         await tap(booksButton);
         await showsView("books");
         await tap(booksButton);
-      } },
-      { name: "a ticket opened from All tickets, Close", at: "#learn-japanese/tickets", act: async () => {
-        await press('tr.r[data-key="learn-japanese/LJA-2"]');
-        await showsView("ticket");
-        await tap("#dx");
       } },
       { name: "Overview, another project's tab, its button", at: "", act: async () => {
         await tap(overviewButton);
@@ -3202,6 +3242,93 @@ async function board({ cdp, sizes, appUrl, setBuild, screenshot }) {
         });
       }
     });
+
+    await cdp.setViewport(width, onPhone ? 700 : 600, { touch });
+    const lists = [
+      { view: "books", at: "#learn-japanese/tickets", button: booksButton, rows: "#books tr.r" },
+      { view: "overview", at: "#/overview", button: overviewButton, rows: "#overview [data-open]" },
+    ];
+    const placed = (list, index) => run(`(() => {
+      const row = document.querySelectorAll('${list.rows}')[${index}];
+      const at = row.getBoundingClientRect();
+      return { scrolled: Math.round(document.getElementById('${list.view}').scrollTop), key: row.dataset.key ?? row.dataset.open, top: Math.round(at.top), x: at.left + Math.min(at.width / 2, 60), y: at.top + at.height / 2 };
+    })()`);
+    const scrolledDown = async (list, back = 0) => {
+      await showsView(list.view);
+      const count = await waitFor(() => run(`document.querySelectorAll('${list.rows}').length`), { timeoutMs: 6000, label: `a ticket to open in ${list.view}` });
+      const index = Math.max(0, count - 1 - back);
+      await run(`document.querySelectorAll('${list.rows}')[${index}].scrollIntoView({ block: 'center' })`);
+      await frame();
+      const before = await placed(list, index);
+      expectThat(`${list.view} to be scrolled down`, before.scrolled > 0, JSON.stringify(before));
+      return { ...before, index, address: await run("location.pathname + location.search + location.hash") };
+    };
+    const openRow = async (row) => {
+      await tapAt(row.x, row.y);
+      await showsView("ticket");
+    };
+    const backAt = async (list, row) => {
+      await shows(`${list.view} at ${row.address}`, (found) => found.view === list.view && found.onTop.length === 0 && found.address === row.address);
+      const after = await placed(list, row.index);
+      expectThat(`${row.key} where it was`, after.key === row.key && after.scrolled === row.scrolled && Math.abs(after.top - row.top) <= 2, JSON.stringify({ before: row, after }));
+    };
+    const beside = () => (onPhone ? tap("#total") : tapAt(10, height / 2));
+    const fresh = async (at) => {
+      await goTo(at);
+      await waitLoaded(cdp);
+      await cdp.send("Page.resetNavigationHistory");
+    };
+    await setRun({ lock: process.pid });
+    for (const list of lists) {
+      const listCase = (name, fn) => soft(`${tag} ${list.view}, ${name}`, async () => {
+        await fresh(list.at);
+        await fn(await scrolledDown(list));
+      });
+      for (const [closer, close] of [["Close", () => tap("#dx")], ["Escape", escape], ["a click beside", beside]]) {
+        await listCase(`a ticket, ${closer}`, async (row) => {
+          await openRow(row);
+          await close();
+          await backAt(list, row);
+          await screenshot(`${list.view}-closed-${width}`);
+        });
+      }
+      await listCase("a ticket through Needs you, Close", async (row) => {
+        await tap(needsButton);
+        await shows("Needs you to be open", (found) => found.onTop.includes("needs"));
+        await press("#nyl .ny[data-key]:not([data-err]):not([data-stopped]) .t");
+        await showsView("ticket");
+        await tap("#dx");
+        await backAt(list, row);
+      });
+      await listCase("a ticket, the logo", async (row) => {
+        await openRow(row);
+        await tap("#brand");
+        await showsView("board");
+      });
+      await listCase("a ticket, reload, Close", async (row) => {
+        await openRow(row);
+        const loaded = cdp.waitForEvent("Page.loadEventFired");
+        await cdp.send("Page.reload");
+        await loaded;
+        await waitLoaded(cdp);
+        await showsView("ticket");
+        await tap("#dx");
+        await showsView(list.view);
+      });
+      await soft(`${tag} ${list.view}, two tickets in a row, then Back`, async () => {
+        await fresh("");
+        await tap(list.button);
+        for (const back of [0, 1]) {
+          const row = await scrolledDown(list, back);
+          await openRow(row);
+          await tap("#dx");
+          await backAt(list, row);
+        }
+        await run("history.back()");
+        await shows("the board, which was shown before the list", (found) => found.view === "board" && found.address === "/");
+      });
+    }
+    await setRun({ lock: 0 });
   }
 
   failAll(failures);
@@ -3432,6 +3559,7 @@ export const FLOWS = {
   tablet,
   "ticket-popup": ticketPopup,
   "needs-you-open": needsYouOpen,
+  "try-again": tryAgain,
   guard,
   disk,
   merged,

@@ -1432,6 +1432,15 @@ with real agents on 2026-12-31: the installed Claude Code (2.1.212) runs the plu
 `deny` (with a total of 2, one of two helpers ran and the builder did the other one's work itself). Not proved: that it
 reports the end of a background helper; a restart of the machine; touch on a real device.
 
+## A ticket closes back to its list (ACH-70), 2026-12-31
+
+Ran the tests, the gates and all 68 flows of drive.mjs. The six new page tests and the new return-to-list cases of the board
+flow failed on the old page and pass now, at 1280, 820 and 390. Not proved: touch or the Back gesture on a real device,
+Safari or Firefox, and a list whose rows are reordered by a refresh while a ticket is open.
+A rejected run of this branch had the same `workers` 400 that ACH-69 describes below, and ACH-69's fix is the one kept.
+A verifier then found that a ticket numbered while open closed to the board. Two page tests and the `idea` flow failed
+before the one-line fix; after it `sh scripts/gates.sh` had 880 tests, 0 failed, and `drive.mjs all` 70 of 70.
+
 ## No waiting behind a clash (ACH-69), 2026-12-31
 
 Ran `sh scripts/gates.sh` (846 tests, 0 failed) and the `ticket step` tests with the stand-in agent and stand-in
@@ -1461,6 +1470,12 @@ overflowed at 1180 to 1440 wide with the Workers button. Both fixed; `sh scripts
 ## Effort per role (ACH-68) — 2026-12-31
 
 Ran: all test folders (810 pass), `sh scripts/gates.sh` (ok), the `ticket` and `ticket-popup` browser flows, and Claude Code 2.1.212 against a local stand-in for the service: agents and an Opus helper worked at the level Achentic gave, over `max` in the environment, `high` in the personal settings and `xhigh` in the project's. Not proved: anything against the real service, including whether it runs `claude-haiku-5-5` for this account.
+
+## Try again carries on (ACH-72) — 2026-12-31
+
+Ran: all test folders (876 pass), `drive.mjs all` (73 of 73, with the new `try-again` flow at 1440, 1100 and 390), `sh scripts/gates.sh`.
+Six new tests fail on the code before the change. Not proved: the words for a real phone or tablet over the private network
+(only made-up name lines were read), and a real builder continuing after a press.
 
 ## The page's service is no longer a background job (ACH-71), 2026-12-31
 
