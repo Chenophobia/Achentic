@@ -113,6 +113,16 @@ export function lockAt(lock, { run = false } = {}) {
   };
 }
 
+export function writeLog(dir, message, at = new Date()) {
+  const line = `${at.toISOString()} ${message}`;
+  try {
+    appendFileSync(join(dir, "orchestrator.log"), `${line}\n`);
+  } catch (error) {
+    console.error(`log not written: ${error.message}`);
+  }
+  return line;
+}
+
 export function openState(dir, { now = () => new Date() } = {}) {
   mkdirSync(join(dir, "logs"), { recursive: true });
   const file = join(dir, "state.json");
@@ -176,13 +186,7 @@ export function openState(dir, { now = () => new Date() } = {}) {
       save();
     },
     log(message) {
-      const line = `${now().toISOString()} ${message}`;
-      console.log(line);
-      try {
-        appendFileSync(join(dir, "orchestrator.log"), `${line}\n`);
-      } catch (error) {
-        console.error(`log not written: ${error.message}`);
-      }
+      console.log(writeLog(dir, message, now()));
     },
     recordRun(run) {
       appendFileSync(

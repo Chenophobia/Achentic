@@ -11,7 +11,8 @@ import { git, gitRemote, quietGit as quiet, quietGitRemote, tail, readJson } fro
 import { appendNote, writeShared } from "./shareable.mjs";
 import { closeMerging, findOwnPull, hasBranch, isFree, logOnce, shipTicket, updating } from "./ship.mjs";
 
-export const ACTIONS = ["merge", "retry", "reject"];
+const ACTIONS = ["merge", "retry", "reject", "restart"];
+const WAIT_FOR_SAVED_WORK = ["retry", "restart"];
 const NOTE_LIMIT = 4000;
 
 function folder(dir) {
@@ -19,6 +20,14 @@ function folder(dir) {
 }
 
 const fileOf = (dir, id) => join(folder(dir), `${id}.json`);
+const answerFile = (dir, id) => join(dir, "answers", `${id}.json`);
+
+export const answerOf = (dir, id) => readJson(answerFile(dir, id));
+
+function answer(dir, id, said) {
+  mkdirSync(join(dir, "answers"), { recursive: true });
+  writeFileSync(answerFile(dir, id), `${JSON.stringify(said)}\n`);
+}
 
 function fileDecision(dir, decision) {
   mkdirSync(folder(dir), { recursive: true });
@@ -29,9 +38,9 @@ export function fileAgain(dir, decision) {
   if (!existsSync(fileOf(dir, decision.id))) fileDecision(dir, decision);
 }
 
-export function request(dir, id, action, note = "") {
+export function request(dir, id, action, note = "", from = undefined) {
   if (!ACTIONS.includes(action)) throw new Error(`unknown action ${action}`);
-  const decision = { id, action, note: String(note).slice(0, NOTE_LIMIT).trim(), at: new Date().toISOString() };
+  const decision = { id, action, note: String(note).slice(0, NOTE_LIMIT).trim(), at: new Date().toISOString(), from };
   fileDecision(dir, decision);
   return decision;
 }
@@ -64,7 +73,7 @@ function stamp(at) {
 }
 
 function stop(state, id, entry, reason) {
-  state.setTicket(id, { ...entry, status: "blocked", reason });
+  state.setTicket(id, { ...entry, status: "blocked", reason, finding: undefined });
   return { ok: false, text: reason };
 }
 
@@ -148,7 +157,7 @@ async function merge(config, state, id, decision = {}) {
   try {
     before = mergeUnchecked(config, state, `Merge ${entry.branch}: approved by ${who}`, entry.branch);
   } catch {
-    return stop(state, id, entry, `Merging ${entry.branch} into ${config.base} had conflicts, so nothing was merged. Send it back so the builder starts again from ${config.base}, or merge it by hand.`);
+    return stop(state, id, entry, `Merging ${entry.branch} into ${config.base} had conflicts, so nothing was merged. Start over so the builder begins again from ${config.base}, or merge it by hand.`);
   }
   const failed = await checkBase(config, state, before);
   if (failed) return stop(state, id, entry, `Merged into ${config.base}, then undone because a check failed there. ${failed}`);
@@ -167,13 +176,36 @@ export function shipOrMerge(config, state, id, decision = {}) {
   return config.merge === "pr" ? shipTicket(config, state, id, decision) : merge(config, state, id, decision);
 }
 
-function retry(config, state, id, decision) {
+function noteOnTicket(config, id, decision) {
   const ticket = `tickets/ready/${id}.md`;
   if (decision.note && existsSync(join(config.repo, ticket))) {
     appendNote(config, ticket, `Notes from your review (${stamp(decision.at)})`, decision.note, `${id}: notes from review, sent back`);
   }
+}
+
+function carryOn(state, id, note) {
+  const entry = state.tickets[id];
+  const finding = [entry.finding ?? entry.reason, note].filter(Boolean).join("\n\n") || undefined;
+  state.setTicket(id, { status: "resume", branch: entry.branch, session: entry.session, attempts: entry.attempts, kept: entry.kept, finding, reason: "Sent back to the builder on the same branch" });
+}
+
+function retry(config, state, id, decision) {
+  const entry = state.tickets[id];
+  if (entry === undefined) return { ok: false, text: `no record of ticket ${id}` };
+  noteOnTicket(config, id, decision);
+  if (!hasBranch(config.repo, entry.branch)) {
+    sendBack(config, state, id);
+    return { ok: true, text: `started fresh, because ${entry.branch ? `branch ${entry.branch} no longer exists` : "it has no branch"}` };
+  }
+  carryOn(state, id, decision.note);
+  return { ok: true, text: `carries on ${entry.attempts ? `from try ${entry.attempts}` : "where it stopped"} on ${entry.branch}` };
+}
+
+function restart(config, state, id, decision) {
+  if (state.tickets[id] === undefined) return { ok: false, text: `no record of ticket ${id}` };
+  noteOnTicket(config, id, decision);
   const stale = sendBack(config, state, id);
-  return { ok: true, text: `back in the queue${stale ? `, old attempt kept as ${stale}` : ""}` };
+  return { ok: true, text: `starts over${stale ? `, the old work is kept as ${stale}` : ""}` };
 }
 
 async function reject(config, state, id, decision) {
@@ -192,7 +224,12 @@ async function reject(config, state, id, decision) {
   return { ok: true, text: `rejected${stale ? `, its work kept as ${stale}` : ""}` };
 }
 
-const APPLY = { merge: shipOrMerge, retry, reject };
+const APPLY = { merge: shipOrMerge, retry, reject, restart };
+
+function asked({ at, from }) {
+  const time = at ? ` ${String(at).slice(11, 19)}` : "";
+  return `asked${time} ${from ? `from ${from}` : "by a request file that did not come through the page"}`;
+}
 
 export async function applyDecisions(config, state) {
   const list = pending(state.dir);
@@ -201,9 +238,12 @@ export async function applyDecisions(config, state) {
     state.log(`decisions waiting: repository is not clean on ${config.base}`);
     return 0;
   }
+  let applied = 0;
   for (const decision of list) {
     if (updating.has(decision.id)) continue;
     const building = state.working[decision.id] !== undefined;
+    if (building && WAIT_FOR_SAVED_WORK.includes(decision.action)) continue;
+    applied += 1;
     if (!building) state.note(decision.id, { decision });
     rmSync(fileOf(state.dir, decision.id), { force: true });
     const known = state.tickets[decision.id] !== undefined || existsSync(join(config.repo, "tickets/ready", `${decision.id}.md`));
@@ -213,9 +253,10 @@ export async function applyDecisions(config, state) {
     } finally {
       if (!building) state.end(decision.id);
     }
-    await notify(config, state, `${decision.id}: ${decision.action} ${result.ok ? "done" : "refused"}`, result.text);
+    answer(state.dir, decision.id, { at: decision.at, action: decision.action, ok: result.ok, text: result.text });
+    await notify(config, state, `${decision.id}: ${decision.action} ${result.ok ? "done" : "refused"}, ${asked(decision)}`, result.text);
   }
-  return list.length;
+  return applied;
 }
 
 export function autoMerges(config, entry) {
@@ -228,8 +269,7 @@ export function resume(config, state, id, note) {
   if (entry === undefined) throw new Error(`no record of ticket ${id}`);
   if (!hasBranch(config.repo, entry.branch)) throw new Error(`branch ${entry.branch} no longer exists; retry without --keep`);
   if (state.working[id] !== undefined) throw new Error(`${id} was cut off or is still in work; send it back after the next run has saved its work`);
-  const finding = [entry.finding ?? entry.reason, note].filter(Boolean).join("\n\n");
-  state.setTicket(id, { status: "resume", branch: entry.branch, session: entry.session, attempts: entry.attempts, kept: entry.kept, finding, reason: "Sent back to the builder on the same branch" });
+  carryOn(state, id, note);
 }
 
 const BRING_OVER = "agent/decision-log";

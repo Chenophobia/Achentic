@@ -18,7 +18,7 @@ export function isFree(config) {
 }
 
 function blocked(state, id, { stuck, ...entry }, reason) {
-  state.setTicket(id, { ...entry, status: "blocked", reason });
+  state.setTicket(id, { ...entry, status: "blocked", reason, finding: undefined });
   return { ok: false, text: reason };
 }
 

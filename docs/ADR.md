@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-72: Try again carries on from the work that is there, and the log says where a request came from
+
+Merged: 2026-12-31 · Short name: Try again keeps the work · Change: fixed · Pull request: #104
+
+Try again on a blocked ticket carries on from the work that is already there instead of starting from zero, and the log shows when and from what kind of device each request came.
+
+- Try again now always carries on from the work that is already there, and starts fresh only when that work's branch no longer exists.
+- Starting from zero is a separate, quieter choice called Start over, which asks once and keeps the old work.
+- Every request is logged with its time and the kind of device and browser it came from, never with an address or a device name.
+
 ## ACH-70: Closing a ticket takes you back to where you opened it
 
 Merged: 2026-12-31 · Short name: Ticket closes back to its list · Change: fixed · Pull request: #103

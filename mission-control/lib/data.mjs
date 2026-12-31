@@ -5,7 +5,7 @@ import { LOG, judgedRef, logAt, readLog, show, ticketTextAt } from "../../sensor
 import { askLiveOften, releaseStatus, repoWebUrl, ticketsBetween } from "../../orchestrator/lib/versions.mjs";
 import { developmentStatus } from "../../orchestrator/lib/development.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
-import { pending } from "../../orchestrator/lib/decisions.mjs";
+import { answerOf, pending } from "../../orchestrator/lib/decisions.mjs";
 import { limitReset } from "../../orchestrator/lib/limits.mjs";
 import { billedOn, outputFile } from "../../orchestrator/lib/models.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
@@ -349,6 +349,7 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
       cost: mine.reduce((total, run) => total + (run.costUsd ?? 0), 0),
       updatedAt: status === "merged" ? (entry?.mergedAt ?? said.at(-1)?.at ?? entry?.updatedAt ?? logged.get(id)?.date) : (said.at(-1)?.at ?? entry?.updatedAt),
       decision: decided[id],
+      answer: answerOf(app.dir, id),
       crew: claudeHome === undefined ? undefined : crewFor(app, claudeHome, id, mine.map((run) => runDetail(app, claudeHome, run)), said, status === "building"),
       ...waitFields(status === "queued" ? views.get(id) : undefined),
       additions: additions[id],
