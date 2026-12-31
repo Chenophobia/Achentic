@@ -1422,3 +1422,12 @@ After merging ACH-63: `waits.mjs` re-read every queued ticket on each request; t
 then passed once it read through the kept reader. `sh scripts/gates.sh` ok, 788 tests; `drive.mjs all` 62 of 62;
 `compare.mjs` against master 294 answers equal; `measure.mjs` at load 7 to 13: 275–406 ms one page, 594–847 ms three.
 At load 22 three pages took up to 2.4 s, over the ticket's one second.
+
+## Worker limits (ACH-64), 2026-12-30
+
+Ran `node --test orchestrator/test/workers.test.mjs mission-control/test/limits.test.mjs` and mission control's `workers`
+browser check. The two-project test uses a stand-in agent that counts itself and calls the helper hook. With the numbers
+ignored by a running run, the total ignored for steps or helpers, or dead claims kept, its tests fail. Not proved: that the
+installed Claude Code (2.1.212) runs the plugin's hooks for a real helper, refuses on `deny` and reports the end of a
+background helper (`claude plugin validate` accepts the plugin, no real agent was run); a restart of the machine; touch on
+a real device.
