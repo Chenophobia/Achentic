@@ -287,7 +287,7 @@ async function send(config, { prompt, model, effort, mode, tools, helpers = [], 
         onSpawn(pid);
         taken(pid);
       };
-      const ran = await run(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv, draft, closed)], { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_MC_TOKEN: undefined, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      const ran = await run(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv, draft, closed)], { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_MC_TOKEN: undefined, ACHENTIC_ASK: undefined, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
       await endLeft();
       return ran;
     });

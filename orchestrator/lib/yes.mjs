@@ -7,14 +7,23 @@ import { quietGit, readJson, readText } from "./proc.mjs";
 
 const STALE_MS = 30 * 60_000;
 
-export const asking = () => process.env.ACHENTIC_ASK === "1";
+const SWITCH = /^[ \t]*(?:export[ \t]+)?ACHENTIC_ASK=["']?1["']?[ \t]*(?:#.*)?$/m;
+
+export const asking = (dir) => process.env.ACHENTIC_ASK === "1" || SWITCH.test(readText(join(dirname(dir), "env")) ?? "");
 
 const recordFile = (dir, name) => join(yesRoot(dir), basename(dir), `${name}.json`);
 
-function once(file, data) {
+function draftOf(file, data) {
   mkdirSync(dirname(file), { recursive: true });
   const draft = `${file}.${randomUUID()}`;
   writeFileSync(draft, `${JSON.stringify(data)}\n`);
+  return draft;
+}
+
+const replace = (file, data) => renameSync(draftOf(file, data), file);
+
+function once(file, data) {
+  const draft = draftOf(file, data);
   try {
     linkSync(draft, file);
     return true;
@@ -38,16 +47,20 @@ export function ownersOf(repo) {
 
 export const notTheOwners = (repo, text) => askedByOthers(text, () => ownersOf(repo));
 
-function readyTexts(repo) {
+function readyIds(repo) {
   const dir = join(repo, "tickets/ready");
-  if (!existsSync(dir)) return new Map();
-  return new Map(readdirSync(dir).filter((name) => ticketNumber(name) !== undefined).map((name) => [basename(name, ".md"), readText(join(dir, name)) ?? ""]));
+  return existsSync(dir) ? readdirSync(dir).filter((name) => ticketNumber(name) !== undefined).map((name) => basename(name, ".md")) : [];
 }
 
-export function approvedBefore(dir, repo) {
-  const file = recordFile(dir, "since");
-  if (!existsSync(file)) once(file, { at: new Date().toISOString(), tickets: [...readyTexts(repo).keys()].filter((id) => !isJudged(repo, id)) });
-  return readJson(file)?.tickets ?? [];
+const readyTexts = (repo) => new Map(readyIds(repo).map((id) => [id, readText(join(repo, "tickets/ready", `${id}.md`)) ?? ""]));
+
+const approvedBefore = (dir) => readJson(recordFile(dir, "before")) ?? [];
+
+export function noteWaiting(dir, repo) {
+  if (asking(dir)) return;
+  const file = recordFile(dir, "before");
+  const ready = readyIds(repo);
+  if (JSON.stringify(readJson(file)) !== JSON.stringify(ready)) replace(file, ready);
 }
 
 function reasonOf(repo, text) {
@@ -62,33 +75,33 @@ const epicSubject = (epic) => `epic-${epic}`;
 const names = (answer, id) => answer.tickets === undefined || answer.tickets.includes(id);
 
 function subjectFor(dir, id, text, why) {
-  if (why !== "massive") return id;
+  const own = `${why}-${id}`;
+  if (why !== "massive") return own;
   const subject = epicSubject(epicOf(text));
   const answer = answerTo(dir, subject);
-  return answer === undefined || names(answer, id) ? subject : id;
+  return answer === undefined || names(answer, id) ? subject : own;
 }
 
 function asksOf(dir, repo, id, text) {
   const [foreman, checker] = ["Foreman says", "Checker says"].map((who) => section(text, new RegExp(`^## ${who}\\b`)));
-  const asks = foreman && checker ? [{ why: "disagreement", subject: id, views: { foreman, checker } }] : [];
+  const asks = foreman && checker ? [{ why: "disagreement", subject: `disagreement-${id}`, views: { foreman, checker } }] : [];
   const why = reasonOf(repo, text);
   return why === undefined ? asks : [...asks, { why, subject: subjectFor(dir, id, text, why) }];
 }
 
 export function waitsForYes(dir, repo, id, text) {
-  if (!asking() || approvedBefore(dir, repo).includes(id)) return undefined;
+  if (!asking(dir) || approvedBefore(dir).includes(id)) return undefined;
   const open = asksOf(dir, repo, id, text)
     .map((ask) => ({ ...ask, answer: answerTo(dir, ask.subject) }))
     .filter((ask) => ask.answer?.answer !== "yes" || (ask.why === "disagreement" && ask.answer.pick === undefined));
-  return open.length === 0 ? undefined : { ...open[0], reasons: open.map((ask) => ask.why) };
+  return open.length === 0 ? undefined : open;
 }
 
 export const yesHold = (dir, repo, states, id, text) => (states[id] === undefined && waitsForYes(dir, repo, id, text) ? "Waits for your yes" : undefined);
 
-export function withApproval(dir, id, text) {
-  if (!asking() || /^Approved:/m.test(unquoted(text))) return undefined;
-  const epic = epicOf(text);
-  const answers = [id, epic && epicSubject(epic)].filter(Boolean).map((subject) => answerTo(dir, subject)).filter((answer) => answer?.answer === "yes" && names(answer, id));
+export function withApproval(dir, repo, id, text) {
+  if (!asking(dir) || /^Approved:/m.test(unquoted(text))) return undefined;
+  const answers = asksOf(dir, repo, id, text).map(({ subject }) => answerTo(dir, subject)).filter((answer) => answer?.answer === "yes" && names(answer, id));
   if (answers.length === 0) return undefined;
   const pick = answers.find((answer) => answer.pick)?.pick;
   const decided = pick ? `\n\n## Decided by you\n\nYou picked the ${pick}'s view. Where it differs from the rest of this ticket, it counts.` : "";
@@ -114,10 +127,10 @@ export function epicsOf(repo, states) {
   });
 }
 
-export function classified(repo, states, entry) {
+export function classified(dir, repo, states, entry) {
   const target = addTo(entry.text);
   if (target === undefined) return { ...entry, kind: "idea" };
-  const reason = joinReason(repo, states, target) ?? (asking() && notTheOwners(repo, entry.text) ? "its own yes" : undefined);
+  const reason = joinReason(repo, states, target) ?? (asking(dir) && notTheOwners(repo, entry.text) ? "its own yes" : undefined);
   return reason === undefined ? { ...entry, kind: "addition", target } : { ...entry, kind: "idea", target, reason };
 }
 
@@ -129,13 +142,7 @@ const slot = (dir, subject, at) => recordFile(dir, `question-${subject}-${at}`);
 
 export const openQuestionOf = (dir, subject) => readJson(slot(dir, subject, answersOf(dir, subject).length));
 
-export function closeQuestion(dir, subject, answer) {
-  const file = answersFile(dir, subject);
-  const draft = `${file}.${randomUUID()}`;
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(draft, `${JSON.stringify([...answersOf(dir, subject), answer])}\n`);
-  renameSync(draft, file);
-}
+export const closeQuestion = (dir, subject, answer) => replace(answersFile(dir, subject), [...answersOf(dir, subject), answer]);
 
 export function openQuestion(dir, subject, asked) {
   const held = openQuestionOf(dir, subject);

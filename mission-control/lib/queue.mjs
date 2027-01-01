@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { candidates, heldReason, inOrder, readOrder } from "../../orchestrator/lib/order.mjs";
 import { readJson, readText } from "../../orchestrator/lib/proc.mjs";
 import { FREE_TO_START, USAGE_LIMIT } from "../../orchestrator/lib/workers.mjs";
-import { answersOf, approvedBefore, asking, epicsOf, openQuestionOf, ownerBrief, waitsForYes } from "../../orchestrator/lib/yes.mjs";
+import { answersOf, epicsOf, openQuestionOf, ownerBrief, waitsForYes } from "../../orchestrator/lib/yes.mjs";
 import { listApps, tickets } from "./data.mjs";
 
 function startOrder(list, up) {
@@ -60,26 +60,27 @@ export function queueBoard(home, claudeHome) {
     const open = new Map(candidates(app.repo, app.name, states).map((one) => [one.id, one]));
     const list = tickets(app, claudeHome);
     titles.set(app.name, new Map(list.map((one) => [one.id, one.title])));
-    if (asking()) approvedBefore(app.dir, app.repo);
     const known = new Map(list.map((one) => [one.id, one]));
     const found = new Map(epicsOf(app.repo, states).filter((epic) => epic.total > 0).map((epic) => [epic.id, epic]));
     const textOf = (id) => readText(join(app.repo, "tickets/ready", `${id}.md`)) ?? "";
-    const ask = (key, entry, reasons) => asks.set(`${app.name}/${key}`, { ...entry, why: `Waits for your yes: ${reasons.map((why) => BECAUSE[why]).join(", and ")}`, ask: reasons[0], ...talk(app, key) });
-    const waitForYes = (item, wait, text) => {
-      if (wait.answer?.answer === "no") return;
-      const epic = wait.subject.startsWith("epic-") ? found.get(wait.subject.slice(5)) : undefined;
-      if (epic) ask(wait.subject, epicEntry(app, epic, known), wait.reasons);
-      else ask(item.id, { ...item, brief: ownerBrief(text), views: wait.views }, wait.reasons);
+    const ask = (key, entry, open) => asks.set(`${app.name}/${key}`, { ...entry, why: `Waits for your yes: ${open.map(({ why }) => BECAUSE[why]).join(", and ")}`, ask: open[0].why, slots: open.map(({ subject }) => subject), ...talk(app, key) });
+    const waitForYes = (item, open, text) => {
+      if (open.some((one) => one.answer?.answer === "no")) return;
+      const shared = open.find((one) => one.subject.startsWith("epic-"));
+      const own = open.filter((one) => one !== shared);
+      if (shared) ask(shared.subject, epicEntry(app, found.get(shared.subject.slice(5)), known), [shared]);
+      if (own.length > 0) ask(item.id, { ...item, brief: ownerBrief(text), views: own[0].views }, own);
     };
     for (const ticket of list) {
       const item = { project: app.name, projectTitle: app.title, id: ticket.id, title: ticket.title };
       const undecided = ticket.decision === undefined;
+      const waitsOnYou = (kind, why) => {
+        const slot = `${kind}-${ticket.id}-${Date.parse(states[ticket.id]?.updatedAt) || 0}-${Date.parse(ticket.answer?.at) || 0}`;
+        yes.push({ ...item, why, ask: kind, slots: [slot], brief: ownerBrief(textOf(ticket.id)), ...talk(app, slot) });
+      };
       if (ticket.status === "proposed") yes.push({ ...item, why: "Waits for your yes" });
-      else if (ticket.status === "review" && undecided) yes.push({ ...item, why: "Ready to merge, waits for your yes" });
-      else if (ticket.status === "blocked" && undecided) {
-        const subject = `stuck-${ticket.id}-${Date.parse(states[ticket.id]?.updatedAt) || 0}`;
-        yes.push({ ...item, why: `Stuck: ${ticket.reason ?? "no reason was saved"}`, ask: "stuck", brief: ownerBrief(textOf(ticket.id)), ...talk(app, subject) });
-      }
+      else if (ticket.status === "review" && undecided) waitsOnYou("merge", "Ready to merge, waits for your yes");
+      else if (ticket.status === "blocked" && undecided) waitsOnYou("stuck", `Stuck: ${ticket.reason ?? "no reason was saved"}`);
       else if (ticket.status === "building") building.push({ ...item, agents: working(ticket.crew), why: ticket.held });
       else if (["merging", "review", "blocked"].includes(ticket.status)) building.push({ ...item, agents: [], why: "Your yes or its pull request is being carried out" });
       else if (open.has(ticket.id) && ["queued", "paused"].includes(ticket.status)) {

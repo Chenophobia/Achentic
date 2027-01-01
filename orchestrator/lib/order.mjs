@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { isJudged, lineValue, ticketNumber, unquoted } from "../../sensors/lib/tickets.mjs";
+import { isJudged, lineValue, said, ticketNumber, unquoted } from "../../sensors/lib/tickets.mjs";
 import { kept, refsKept } from "./kept.mjs";
 import { quietGit, readJson, readText } from "./proc.mjs";
 import { lockHeld } from "./state.mjs";
@@ -12,7 +12,10 @@ const NAME = /^(?!\.+$)[\w.-]+$/;
 const queueFile = (root) => join(root, "workers", "queue.json");
 const statesOf = (root, app) => readJson(join(root, app, "state.json"))?.tickets ?? {};
 
-export const isBreaking = (text) => lineValue(unquoted(text), "Breaking")?.toLowerCase().replace(/\.$/, "") === "yes";
+export const isBreaking = (text) => {
+  const all = said(text, "Breaking");
+  return all.length > 0 && all.every((value) => value === "yes");
+};
 export const epicOf = (text) => lineValue(unquoted(text), "Epic")?.match(/^[A-Za-z0-9][\w-]*/)?.[0];
 
 export const orderStamp = (root) => statSync(queueFile(root), { throwIfNoEntry: false })?.mtimeMs;

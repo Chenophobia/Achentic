@@ -68,7 +68,7 @@ function waitFields({ waits, neverStarts } = { waits: [] }) {
 }
 
 function inboxAndWaits(app, ticketsState) {
-  const ideas = inboxEntries(app.dir).map((entry) => classified(app.repo, ticketsState, entry)).filter((entry) => entry.kind === "idea");
+  const ideas = inboxEntries(app.dir).map((entry) => classified(app.dir, app.repo, ticketsState, entry)).filter((entry) => entry.kind === "idea");
   const forecasts = forecastIds(app.repo, ideas.length);
   const views = waitsOf(app.repo, { home: app.dir, states: ticketsState, ideas: ideas.map(({ text }, index) => ({ id: forecasts[index], text })) });
   const inbox = ideas.map((entry, index) => {
@@ -92,7 +92,7 @@ function inboxAndWaits(app, ticketsState) {
 
 function additionsByTarget(app, ticketsState) {
   const additions = {};
-  for (const entry of inboxEntries(app.dir).map((entry) => classified(app.repo, ticketsState, entry))) {
+  for (const entry of inboxEntries(app.dir).map((entry) => classified(app.dir, app.repo, ticketsState, entry))) {
     if (entry.kind !== "addition") continue;
     (additions[entry.target] ??= []).push(titleOf(entry.text, entry.name));
   }

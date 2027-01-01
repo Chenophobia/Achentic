@@ -1636,7 +1636,9 @@ answer from Tailscale, the installed service asking it, a phone or second comput
 
 ## Your yes before unasked work is built (ACH-93), 2027-01-01
 
-Ran: the covering test files, the new `yes` tests among them (337 of 337), `private-names`, `sh scripts/gates.sh quick` and the
+Ran: the covering test files, the new `yes` tests among them (607 of 607), `private-names`, `sh scripts/gates.sh quick` and the
 orchestrator's `drive.mjs all` (41 of 41). The real server on port 7350 with the fake agent took each of the five cases from
-waiting to its answer. Not proved: a real Claude answering a question, a real agent stopped by the real sandbox, a phone, the
-Cloudflare sign-in, and the alert reaching Discord.
+waiting to its answer, with the switch only in the settings file. The first verdict's three faults were reproduced with the
+judge's own probes and are gone on the same probes. Not proved: a real Claude answering a question, a real agent stopped by
+the real sandbox, the installed queue service, a phone, a request over the machine's own network address on a real network,
+the Cloudflare sign-in, and the alert reaching Discord.

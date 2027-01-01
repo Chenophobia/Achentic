@@ -86,7 +86,7 @@ export function section(text, heading) {
   return whole.split("\n").slice(start + 1, end === -1 ? undefined : end).join("\n").trim();
 }
 
-const said = (text, label) => [...unquoted(text).matchAll(new RegExp(`^[ \\t]*${label}:(.*)$`, "gim"))].map(([, value]) => value.trim().replace(/\.$/, "").toLowerCase());
+export const said = (text, label) => [...unquoted(text).matchAll(new RegExp(`^[ \\t]*${label}:(.*)$`, "gim"))].map(([, value]) => value.trim().replace(/\.$/, "").toLowerCase());
 
 export const changesRules = (text) => said(text, "Rule change").some((value) => !value.startsWith("no"));
 

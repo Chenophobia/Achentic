@@ -9,7 +9,7 @@ import { commitTicket, constraints, fenced, isJudged, isQueued, nextId, openMemo
 
 const GATEWAY_ERRORS = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
 const FAILED_LINE = /^\[([\w-]+)\] FAILED: (?:Error: )?(.*)$/m;
-const failedFlows = (output) => new Set([...output.matchAll(new RegExp(FAILED_LINE, "gm"))].map(([, flow]) => flow)).size;
+const failedFlows = (output) => [...new Set([...output.matchAll(new RegExp(FAILED_LINE, "gm"))].map(([, flow]) => flow))];
 const EVIDENCE_LINES = 40;
 
 async function reachable(url) {
@@ -102,9 +102,11 @@ async function onFail(config, state, memory, name, output) {
   state.log(`sensor: ${failure.flow} failed (${memory.data.streak} in a row): ${failure.message}`);
   if (memory.data.streak < config.confirmations) return "suspect";
   const known = memory.data.open[failure.fingerprint];
-  const declined = known !== undefined && saidNo(state.dir, known.ticket);
-  if (declined && failedFlows(output) <= (known.flows ?? 1)) return "declined";
-  if (!declined && known !== undefined && stillOpen(config, known)) {
+  const no = (entry) => saidNo(state.dir, entry.ticket);
+  const failing = failedFlows(output);
+  const covers = (entry) => no(entry) && failing.every((flow) => entry.flows?.includes(flow));
+  if (failing.length > 0 ? Object.values(memory.data.open).some(covers) : known !== undefined && no(known)) return "declined";
+  if (known !== undefined && !no(known) && stillOpen(config, known)) {
     known.seen += 1;
     return "known";
   }
