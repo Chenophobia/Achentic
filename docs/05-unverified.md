@@ -1658,3 +1658,10 @@ gone (Hono's trailing-slash code), no new finding. On `examples/tiny-notes-ts` w
 9-11 ms, unsafe code 107-125 ms, packages 508-516 ms, all three together 546-954 ms. Not proved: the real agents; the
 owner's projects.
 
+ACH-87, done-check 5's new limit and what it made a fault. The builder's message and the README now name the accepted
+forms of each rule. Found and added: destructured request fields, bare `redirect()` and `location =`, inline `require`,
+`dataSource` and `queryRunner` queries, string timers, `srcdoc`. 448 tests over the files covering the merges and changes
+passed, and the 51 rule and key tests; no new finding on the 1395 package files. Times on the example project, busy
+machine: keys 15-22 ms, unsafe code 204-219 ms, packages 967-1122 ms, together 984-1205 ms. Not proved: a real builder
+getting past a false alarm with the message.
+

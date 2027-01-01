@@ -14,7 +14,7 @@
 - "Brought by this ticket": changed lines, or, chosen, findings at HEAD minus findings at base (code and packages). Keys: added lines of every commit.
 - Biome: the project's binary, `--only=security` and the GitHub reporter, which 1.8 and newer all answer (their config words and JSON differ), on copies with suppression comments disarmed and a marker line that proves each file was read.
 - Input taken whole counts for commands, and for queries on a receiver named like a database. Old package holes are told apart by the file's old path, and by resolving a lockfile where the base had none.
-- Masked text is long rows of spaces: no pattern may start inside a row. One list of "checked first" forms serves paths, queries and redirects; redirects add the origin, prefix and own-address forms. The documentation writer now commits after the judge, so keys are searched again then.
+- Masked text is long rows of spaces: no pattern may start inside a row. One list of "checked first" forms serves paths, queries and redirects; redirects add the origin, prefix and own-address forms. The documentation writer now commits after the judge, so keys are searched again then. A false alarm is answered by accepted forms, named in the builder's message and listed in the README from one table (`ACCEPTED`).
 
 ## Design
 - `lib/keys.mjs` (patterns, `keyCheck`, `redact`), `lib/unsafe.mjs` (`codeCheck`), `lib/holes.mjs` (`packageCheck`), `lib/security.mjs` (gathers changed files, allow list, message, push guard, whole-project report).
