@@ -50,7 +50,7 @@ test("the headcount counts working crew by role, in a fixed order, and leaves ou
     ["logistics", "Logistics", 1],
     ["sensors", "Sensors", 2],
   ]);
-  assert.equal(count.total, 9);
+  assert.equal(count.total, 5);
   const on = Object.fromEntries(count.roles.map((role) => [role.id, role.tickets.map((ticket) => `${ticket.app}/${ticket.id}`)]));
   assert.deepEqual(on.dev, ["notes/NOT-1", "notes/NOT-2"]);
   assert.deepEqual(on.research, ["notes/NOT-1"]);
@@ -58,6 +58,11 @@ test("the headcount counts working crew by role, in a fixed order, and leaves ou
   assert.deepEqual(on.logistics, ["notes/NOT-1", "notes/NOT-2"]);
   assert.deepEqual(on.sensors, []);
   assert.equal(Object.hasOwn(count, "idle"), false);
+});
+
+test("sensors and an idle orchestrator are not agents at work", () => {
+  const count = headcount([{ name: "a", running: true, sensors: ["uptime", "errors"], tickets: [] }]);
+  assert.equal(count.total, 0);
 });
 
 test("sensors are the kinds a project's monitoring file sets up", () => {
@@ -91,11 +96,11 @@ test("the server answers the headcount of a running project, with a history that
   const first = await (await fetch(`${base}/api/workforce`)).json();
   const working = Object.fromEntries(first.roles.map((role) => [role.id, role.working]));
   assert.deepEqual(working, { dev: 1, research: 1, design: 1, frontend: 1, backend: 1, qa: 1, review: 1, docs: 0, gates: 1, logistics: 1, sensors: 1 });
-  assert.equal(first.total, 10);
+  assert.equal(first.total, 7);
   assert.deepEqual(first.roles.find((role) => role.id === "review").tickets, [{ app: "learn-japanese", id: "LJA-14" }]);
   assert.deepEqual(first.roles.find((role) => role.id === "logistics").tickets.map((ticket) => ticket.id), ["LJA-7", "LJA-8", "LJA-9", "LJA-14"]);
   assert.equal(first.history.length, 1);
-  assert.equal(first.history[0].total, 10);
+  assert.equal(first.history[0].total, 7);
   assert.equal(first.history[0].roles.logistics, 1);
   const second = await (await fetch(`${base}/api/workforce`)).json();
   assert.equal(second.history.length, 1);

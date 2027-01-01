@@ -8,6 +8,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { freeOf, minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
+import { steer } from "../orchestrator/lib/workers.mjs";
+import { listApps } from "./lib/data.mjs";
 import { createDoor, doorFrom } from "./lib/door.mjs";
 import { createMemory, createProbe } from "./lib/memory.mjs";
 import { originOf } from "./lib/origin.mjs";
@@ -123,12 +125,13 @@ function readerFor(config) {
   };
 }
 
-async function api(config, ask, req, res, path, search) {
+async function api(config, ask, memory, req, res, path, search) {
   const posted = req.method === "POST";
   if (posted && !(sameOrigin(req) && String(req.headers["content-type"] ?? "").startsWith("application/json"))) return send(res, 403, { error: "This request did not come from the page." });
   const input = posted ? await readBody(req) : undefined;
   const disk = path === "/api/workforce" ? { disk: shortage(config.home, config), free: freeOf(config.home, config) } : undefined;
-  const { status, payload } = await ask({ method: req.method, path, search, input, from: originOf(req), disk });
+  const machine = path === "/api/limits" ? memory.current() : undefined;
+  const { status, payload } = await ask({ method: req.method, path, search, input, from: originOf(req), disk, machine });
   write(res, status, payload);
 }
 
@@ -141,10 +144,17 @@ function refuse(res, path) {
   return write(res, 403, REFUSED_PAGE, HTML_TYPE);
 }
 
+function steering({ home, minFreeGb, viewOnly, holdTotal }) {
+  let memo = {};
+  return (reading) => {
+    if (!viewOnly && !holdTotal) memo = steer(home, listApps(home), memo, { reading, minFreeGb });
+  };
+}
+
 export function createMissionControl(config) {
   const door = config.door ?? createDoor();
   const ask = readerFor(config);
-  const memory = createMemory({ home: config.home, probe: config.probe, config, readOnly: config.viewOnly, everyMs: config.memoryEveryMs });
+  const memory = createMemory({ home: config.home, probe: config.probe, config, readOnly: config.viewOnly, everyMs: config.memoryEveryMs, onReading: steering(config) });
   const server = createServer(async (req, res) => {
     try {
       if (!(await door.admits(req))) return refuse(res, req.url);
@@ -157,7 +167,7 @@ export function createMissionControl(config) {
       if (config.token && !same(cookie(req, "mc"), config.token) && !same(bearer(req), config.token)) return send(res, 401, { error: "Sign in first." });
       if (config.viewOnly && req.method !== "GET") return send(res, 403, { error: VIEW_ONLY });
       if (path === "/api/memory" && req.method === "GET") return send(res, 200, memory.current());
-      return await api(config, ask, req, res, path, url.search);
+      return await api(config, ask, memory, req, res, path, url.search);
     } catch (error) {
       if (!res.headersSent) send(res, 400, { error: error.message });
     }
@@ -241,6 +251,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     buildFile: env.ACHENTIC_MC_BUILD_FILE || undefined,
     minFreeGb: minFreeGb(),
     viewOnly: env.ACHENTIC_MC_VIEW_ONLY === "1",
+    holdTotal: env.ACHENTIC_MC_HOLD_TOTAL === "1",
     probe: env.ACHENTIC_MC_MEMORY_FILE ? async () => JSON.parse(readFileSync(env.ACHENTIC_MC_MEMORY_FILE, "utf8")) : createProbe(),
     memoryEveryMs: env.ACHENTIC_MC_MEMORY_FILE ? 1000 : undefined,
     ghBin: env.ACHENTIC_GH_BIN ?? "gh",

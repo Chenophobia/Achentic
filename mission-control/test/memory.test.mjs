@@ -41,6 +41,15 @@ test("the word is the operating system's own judgement", async () => {
   }
 });
 
+test("the memory command is found with the short search path of a background service", async () => {
+  const asked = [];
+  await createProbe({ platform: "darwin", command: async (command, args) => (asked.push(command), mac(1)(command, args)) })();
+  const short = ["/opt/homebrew/bin", "/usr/bin", "/bin"];
+  const reachable = (command) => command.startsWith("/") || short.some((folder) => existsSync(join(folder, command)));
+  if (process.platform === "darwin") assert.deepEqual(asked.filter((command) => !reachable(command)), []);
+  assert.ok(asked.includes("/usr/sbin/sysctl"));
+});
+
 test("memory in use, swap and programs come from the system's tools", async () => {
   assert.equal(pagesUsed(VM_STAT), (300 - 10 + 200 + 50) * 16384);
   assert.equal(swapUsed("used = 4096.00M"), 4 * GIB);
