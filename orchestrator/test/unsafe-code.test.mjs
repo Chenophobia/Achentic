@@ -528,6 +528,59 @@ test("their look-alikes are left alone", async () => {
   }
 });
 
+const VM = 'import vm from "node:vm";\n';
+
+test("input stays input through ordinary text methods, collected bodies and other ordinary calls", async () => {
+  for (const [rule, source] of [
+    ["path-from-input", `${FILE}export function file(req) {\n  const name = req.url.match(/^\\/files\\/(.+)$/)?.[1];\n  return readFileSync("files/" + name);\n}`],
+    ["path-from-input", `${FILE}const ROUTE = /^\\/files\\/([^?]+)/;\nexport function file(req) {\n  const found = ROUTE.exec(req.url);\n  return readFileSync("files/" + found[1]);\n}`],
+    ["path-from-input", `${FILE}export function file(req) {\n  const url = new URL(req.url, "http://localhost");\n  const name = decodeURIComponent(url.pathname.match(/^\\/files\\/(.+)$/)?.[1] ?? "");\n  return readFileSync(join("files", name));\n}`],
+    ["input-as-code", 'export const hello = (req, res) => res.end("<p>" + req.query.name.replace("+", " ") + "</p>");'],
+    ["input-as-code", 'element.innerHTML = location.hash.replace("#", "");'],
+    ["input-as-code", "export const list = (req, res) => res.send(`<ul>${req.query.tags.split(\",\").map((tag) => `<li>${tag}</li>`).join(\"\")}</ul>`);"],
+    ["redirect-to-input", 'export const back = (req, res) => res.redirect(req.query.next.replace("http:", "https:"));'],
+    ["command-from-text", `${RUN}export const ping = (req) => execSync("ping ".concat(req.query.host));`],
+    ["query-from-text", 'export const card = (req, db) => db.query("SELECT * FROM cards WHERE id = ".concat(req.params.id));'],
+    ["query-from-text", 'export const named = (req, knex) => knex("users").whereRaw("name = " + req.query.name);'],
+    ["query-from-text", "export const find = (req, cards) => cards.find({ $where: `this.name == '${req.query.name}'` });"],
+    ["path-from-input", 'export const file = (req, res) => res.download("files/" + req.params.name);'],
+    ["path-from-input", `${FILE}export const file = (req) => readFileSync(join("uploads", req.file.originalname));`],
+    ["redirect-to-input", "export const back = (req, res) => res.location(req.query.next).sendStatus(302);"],
+    ["redirect-to-input", 'export const back = (req, res) => res.redirect(req.get("Referer"));'],
+    ["input-as-code", `${VM}export const run = (req) => vm.runInNewContext(req.body.code);`],
+    ["input-as-code", 'export const hello = (req) => $("#name").html(location.hash);'],
+    ["weak-random", 'export const login = (req, res) => res.cookie("session", Math.random().toString(36));'],
+    ["weak-random", 'localStorage.setItem("token", String(Math.random()));'],
+    ["path-from-input", `${FILE}export function save(req, res) {\n  let body = "";\n  req.on("data", (chunk) => {\n    body += chunk;\n  });\n  req.on("end", () => res.end(readFileSync(join("files", JSON.parse(body).name))));\n}`],
+    ["input-as-code", "export function echo(req, res) {\n  const chunks = [];\n  req.on(\"data\", (chunk) => chunks.push(chunk));\n  req.on(\"end\", () => res.end(`<p>${Buffer.concat(chunks).toString()}</p>`));\n}"],
+    ["redirect-to-input", "export default function Page({ searchParams }) {\n  redirect(searchParams.next);\n}"],
+  ]) {
+    assert.deepEqual((await check(source)).map((one) => one.rule), [`unsafe/${rule}`], source);
+  }
+});
+
+test("a method that cuts input down to something harmless is believed", async () => {
+  for (const source of [
+    `${FILE}export function file(req) {\n  const id = req.url.match(/^\\/cards\\/(\\d+)$/)?.[1];\n  return readFileSync(join("cards", id));\n}`,
+    `${FILE}const CARD = /^\\/cards\\/([a-z0-9-]+)$/;\nexport function file(req) {\n  const [, id] = CARD.exec(req.url) ?? [];\n  return readFileSync(join("cards", id));\n}`,
+    `${FILE}export const file = (req) => readFileSync(join("files", req.params.name.replace(/[^a-z0-9-]/gi, "")));`,
+    'element.innerHTML = location.hash.replace(/\\D/g, "");',
+    'export const hello = (req, res) => res.end(`<p>${req.query.name.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`);',
+    'export const hello = (req, res) => res.end(`<p>${req.query.ids.split(",").map(Number).join(", ")}</p>`);',
+    'export const hello = (req, res) => res.end(`<p>${req.body.items.reduce((sum, item) => sum + item.price, 0)}</p>`);',
+    'export const hello = (req, res) => res.end(`<p>${req.body.fields.filter((field) => SHOWN.includes(field)).join()}</p>`);',
+    'export const hello = (req, res) => res.end(`<p>${req.query.name.indexOf("a")} ${req.query.name.startsWith("b")}</p>`);',
+    'export const back = (req, res) => res.redirect("/search?q=".concat(req.query.q));',
+    'window.location.replace(window.location.href.replace("http:", "https:"));',
+    'export const card = (req, db) => db.query("SELECT * FROM cards WHERE id = ?".concat(" LIMIT 1"), [req.params.id]);',
+    'export const named = (knex) => knex("users").whereRaw("name = ?", ["a"]);',
+    'res.cookie("theme", Math.random() > 0.5 ? "dark" : "light");',
+    'export const login = (request, options) => request.get(options.url);',
+  ]) {
+    assert.deepEqual(await check(source), [], source);
+  }
+});
+
 test("thousands of random numbers on one line are read quickly", async () => {
   const started = Date.now();
   await check(`const list = [${"Math.random(),".repeat(15_000)}];`);

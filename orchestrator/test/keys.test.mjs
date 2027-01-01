@@ -26,6 +26,26 @@ test("a long random value is found after a name for a secret, quoted or not, in 
 
 const uuid = [hex(8), hex(4), hex(4), hex(4), hex(12)].join("-");
 
+const BESIDE = [
+  ["docs/setup.md", "API token: ", ""],
+  ["README.md", "password = ", ""],
+  ["commit message", "use the new token: ", ""],
+  ["src/app.js", 'res.setHeader("X-Auth-Token", "', '");'],
+  ["src/app.js", 'localStorage.setItem("token", "', '");'],
+  ["deploy.sh", "login --password=", ""],
+  ["deploy.sh", "deploy --token ", " --yes"],
+  ["deploy.sh", 'curl -H "x-api-key: ', '" https://api.acme.io'],
+];
+
+test("a value beside its word is found in prose, in calls and behind command flags", () => {
+  const secret = mixed(24);
+  for (const [path, before, after] of BESIDE) {
+    const text = `${before}${secret}${after}`;
+    assert.deepEqual(found(text, path).map((one) => one.rule), ["keys/random-text"], `${path}: ${before}<value>${after}`);
+    assert.ok(!redact(text).includes(secret), `${path}: ${before}<value>${after}`);
+  }
+});
+
 const HARMLESS = [
   [`commit ${hex(40)}`],
   [`const commit = "${hex(40)}";`],
@@ -49,6 +69,13 @@ const HARMLESS = [
   [`const tokenId = "${uuid}";`],
   [`access_token_id: ${uuid}`, "config.yml"],
   [`SECRET_ID=${uuid}`, ".env"],
+  ["const token = this.oauth2Client.accessToken;"],
+  ["  password: hashedPassword2,"],
+  ["  secretName: prod/db-credentials-v2"],
+  ["deploy --token $DEPLOY_TOKEN_2 --password-file ./secrets/password-2.txt"],
+  ['localStorage.setItem("token", "refreshToken2");'],
+  ['const FIELDS = ["password", "confirmPassword2"];'],
+  ["Set the token: paste it from the settings page of your account."],
 ];
 
 test("harmless texts are not taken for keys", () => {
