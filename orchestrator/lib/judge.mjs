@@ -17,45 +17,56 @@ const ITEM = /^(?:\d+[.)]|[-*])\s+(.*)$/;
 const MADE = /^(\d+)[.)]\s+(\S.*)$/;
 const ROW = /^[ \t>#*_-]*(LINE|POINT)[ \t]+(\d+)\b[^:\n]{0,60}:[ \t*_]*(PASS|FAIL|DOES NOT APPLY|Does not apply|does not apply)\b(.*)$/gm;
 const VERDICT = /^[ \t*_]*VERDICT:[ \t*_]*(PASS\+NOTES|PASS|FAIL|BLOCKED)[ \t*_]*$/gm;
-const ATTACKS = /^[ \t>#*_-]*ATTACKS[ \t*_]*:[\s*_-]*(?![*_]*(?:VERDICT|DECIDED))(\S.*)$/m;
+const ATTACKS = /^[ \t>#*_-]*ATTACKS[ \t*_]*:[\s*_-]*(?![*_]*(?:VERDICT|DECIDED|LINE \d|POINT \d))(\S.*)$/m;
 
 export const plainVerdict = (text) => text.replace(VERDICT, "VERDICT: $1");
 
+const unquoted = (text) => String(text ?? "").replace(/^[ \t]*(`{3,}|~{3,})[\s\S]*?^[ \t]*\1[ \t]*$/gm, (block) => block.replace(/[^\n]/g, " "));
+
 function section(text, heading) {
-  const lines = String(text ?? "").replace(/^(`{3,})[\s\S]*?^\1[ \t]*$/gm, "").split("\n");
-  const start = lines.findIndex((line) => heading.test(line));
+  const bare = unquoted(text).split("\n");
+  const start = bare.findIndex((line) => heading.test(line));
   if (start === -1) return undefined;
-  const rest = lines.slice(start + 1);
-  const below = new RegExp(`^#{1,${lines[start].indexOf(" ")}} `);
-  const end = rest.findIndex((line) => below.test(line));
-  return (end === -1 ? rest : rest.slice(0, end)).join("\n").trim();
+  const below = new RegExp(`^#{1,${bare[start].indexOf(" ")}} `);
+  const end = bare.findIndex((line, at) => at > start && below.test(line));
+  return String(text).split("\n").slice(start + 1, end === -1 ? undefined : end).join("\n").trim();
 }
 
 function itemsIn(body) {
+  const bare = unquoted(body).split("\n");
   const items = [];
-  for (const line of body.split("\n")) {
-    const opened = line.match(ITEM);
-    if (opened) items.push(opened[1].trim());
-    else if (/^\s+\S/.test(line) && items.length > 0) items[items.length - 1] += ` ${line.trim()}`;
-  }
+  let open = false;
+  let gap = false;
+  body.split("\n").forEach((line, at) => {
+    if (ITEM.test(bare[at])) {
+      items.push(line.match(ITEM)[1].trim());
+      open = true;
+    } else if (line.trim() !== "") {
+      if (/^#/.test(bare[at]) || (gap && /^\S/.test(bare[at]))) open = false;
+      if (open) items[items.length - 1] += ` ${line.trim()}`;
+    }
+    gap = line.trim() === "";
+  });
   return items;
 }
 
 function askedIn(part) {
-  const listed = itemsIn(section(part, /^###? Checklist\b/) ?? "");
-  if (listed.length > 0) return listed;
+  const listed = section(part, /^###? Checklist\b/);
+  if (listed && itemsIn(listed).length > 0) return { words: listed, items: itemsIn(listed) };
   const done = section(part, /^###? Done-check\b/);
-  if (!done) return [];
+  if (!done) return { words: "", items: [] };
   const items = itemsIn(done);
-  return items.length > 0 ? items : [done.replace(/\s+/g, " ")];
+  return { words: done, items: items.length > 0 ? items : [done.replace(/\s+/g, " ")] };
 }
 
-export function checklistOf(ticket) {
-  return String(ticket ?? "").split(/^(?=## Added )/m).flatMap(askedIn);
-}
+const partsOf = (ticket) => String(ticket ?? "").split(/^(?=## Added )/m).map(askedIn);
+
+export const checklistOf = (ticket) => partsOf(ticket).flatMap((part) => part.items);
+
+export const filedWords = (ticket) => partsOf(ticket).map((part) => part.words).filter(Boolean).join("\n\n");
 
 export function madeIn(report) {
-  const body = section(report, /^## Checklist\b/) ?? "";
+  const body = section(unquoted(report), /^## Checklist\b/) ?? "";
   return new Map(body.split("\n").flatMap((line) => {
     const found = line.trim().match(MADE);
     return found ? [[Number(found[1]), found[2]]] : [];

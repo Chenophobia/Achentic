@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { ask, measured } from "./agents.mjs";
 import { onlyRecords } from "./closing.mjs";
 import { LIMIT } from "./limits.mjs";
@@ -12,7 +12,7 @@ import { workDir } from "../../sensors/lib/tickets.mjs";
 const OWN = "tickets/roles/docs-writer.md";
 const STANDARD = "scripts/docs-standard.json";
 const CHECK = ["scripts/check-docs.mjs"];
-const OFF_LIMITS = ["CLAUDE.md", "AGENTS.md", "SKILL.md", "docs/ADR.md", "tickets/", ".claude/", ".cursor/", ".github/"];
+const OFF_LIMITS = ["CLAUDE.md", "AGENTS.md", "SKILL.md", "docs/ADR.md", "tickets/", "orchestrator/roles/", ".claude/", ".cursor/", ".github/"];
 const ROUNDS = 2;
 const SEEN_LIMIT = 8000;
 
@@ -61,9 +61,9 @@ async function affectedBy(config) {
 }
 
 export function beyondPages(repo, since, note) {
-  const committed = git(repo, "diff", "--name-only", since, "HEAD").split("\n");
-  const loose = git(repo, "status", "--porcelain").split("\n").map((line) => line.slice(3).split(" -> ").at(-1));
-  return [...new Set([...committed, ...loose])].filter((path) => path && path !== note && !isGuidePage(path));
+  const loose = git(repo, "ls-files", "--others", "--exclude-standard").split("\n");
+  const touched = [...changedFiles(repo, since, "HEAD"), ...changedFiles(repo, "HEAD"), ...loose];
+  return [...new Set(touched)].filter((path) => path && path !== note && !isGuidePage(path));
 }
 
 export function dropDraft(repo, since) {
@@ -71,16 +71,28 @@ export function dropDraft(repo, since) {
   git(repo, "clean", "-fdq");
 }
 
+function foldersFor(repo, page, lines) {
+  let at = repo;
+  const folders = [repo, join(repo, dirname(page))];
+  for (const [, to] of lines.join("\n").matchAll(/(?:\bcd|--prefix)[ =]+["']?([\w./@-]+)/g)) {
+    at = resolve(at, to);
+    folders.push(at, resolve(repo, to));
+  }
+  return folders;
+}
+
 export function brokenCommands(repo, pages) {
-  const scripts = readJson(join(repo, "package.json"))?.scripts ?? {};
   return pages.flatMap((page) => {
     const blocks = [...(readText(join(repo, page)) ?? "").matchAll(/^```(?:sh|bash|shell|zsh|console)\b[^\n]*\n([\s\S]*?)^```/gm)];
-    return blocks.flatMap((block) => block[1].split("\n")).flatMap((line) => {
-      const script = line.match(/\bnpm run ([\w:.-]+)/)?.[1];
+    const lines = blocks.flatMap((block) => block[1].split("\n"));
+    const folders = foldersFor(repo, page, lines);
+    const known = (script) => folders.some((folder) => Object.hasOwn(readJson(join(folder, "package.json"))?.scripts ?? {}, script));
+    return lines.flatMap((line) => {
+      const script = /\s(?:-w|--workspaces?)\b/.test(line) ? undefined : line.match(/\bnpm run (?:-[\w-]+ )*([\w:.][\w:.-]*)/)?.[1];
       const file = line.match(/(?:^|&&|;)\s*(?:node|sh|bash)\s+(?:--[\w-]+\s+)*([\w./-]+\.(?:mjs|cjs|js|ts|sh))\b/)?.[1];
       return [
-        ...(script !== undefined && !(script in scripts) ? [`${page}: "npm run ${script}" is not a script in package.json`] : []),
-        ...(file !== undefined && !existsSync(join(repo, file)) ? [`${page}: the command names ${file}, which does not exist`] : []),
+        ...(script !== undefined && !known(script) ? [`${page}: "npm run ${script}" is not a script in package.json`] : []),
+        ...(file !== undefined && !folders.some((folder) => existsSync(resolve(folder, file))) ? [`${page}: the command names ${file}, which does not exist`] : []),
       ];
     });
   });

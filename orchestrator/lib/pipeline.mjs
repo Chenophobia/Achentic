@@ -10,7 +10,7 @@ import { applyDecisions, autoMerges, bringOverFirst, fileAgain, pending as pendi
 import { shortage } from "./disk.mjs";
 import { tidy } from "./tidy.mjs";
 import { ALLOW_LOG, beyondPages, document, documented, dropDraft, isCode, noteFor, rejectsLog } from "./docs.mjs";
-import { briefOf, checklistOf, checklistRecord, madeIn, plainVerdict, readAnswer, unanswered, withOldCopy } from "./judge.mjs";
+import { briefOf, checklistOf, checklistRecord, filedWords, madeIn, plainVerdict, readAnswer, unanswered, withOldCopy } from "./judge.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { EFFORTS, notALevel } from "./models.mjs";
@@ -77,11 +77,11 @@ function inspect(config, job) {
   if (missing.length > 0) return retry(`These notes are missing; write and commit them: ${missing.join(", ")}`);
   const dirty = git(repo, "status", "--porcelain");
   if (dirty !== "") return retry(`The working tree is not clean:\n${dirty}`);
-  const asked = checklistOf(filedTicket(config, job));
-  if (JSON.stringify(checklistOf(readText(join(repo, job.ticket)))) !== JSON.stringify(asked)) {
+  const filed = filedTicket(config, job);
+  if (filedWords(readText(join(repo, job.ticket))) !== filedWords(filed)) {
     return retry(`The words of the checklist in ${job.ticket} changed. Only the foreman writes them. Put them back as they were on ${base}, and commit.`);
   }
-  const gap = unanswered(readText(join(repo, job.report)), asked);
+  const gap = unanswered(readText(join(repo, job.report)), checklistOf(filed));
   return gap === undefined ? ok() : retry(gap);
 }
 

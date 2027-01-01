@@ -132,6 +132,11 @@ A documentation writer corrects the guide pages after your PASS, so do not judge
 
 ## The checklist
 {lines}
+{filed}
+
+## Filed words
+The ticket filed these lines in the words below. Every word counts, also what stands beside a numbered line.
+{words}
 
 ## No checklist
 This ticket has no checklist and no done-check lines: judge point 1 against its goal.

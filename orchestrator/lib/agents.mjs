@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
-import { POINTS } from "./judge.mjs";
+import { POINTS, filedWords } from "./judge.mjs";
 import { chosen, modelEnv, modelsOf } from "./models.mjs";
 import { freezeIfHalted, portEnv, run } from "./proc.mjs";
 import { role } from "./roles.mjs";
@@ -137,7 +137,8 @@ function portsNote(agent, config) {
   return agent.say("Ports", { first: config.port, split: config.port + half - 1, second: config.port + half, last: config.port + size - 1 });
 }
 
-export function judgePrompt(config, job, { before, copy, asked, hard, proof, documented }) {
+export function judgePrompt(config, job, { filed, before, copy, asked, hard, proof, documented }) {
+  const words = filedWords(filed);
   const agent = role("judge");
   const tryOut = tryOutSkills(config.repo);
   const command = checkLine(config);
@@ -168,7 +169,7 @@ export function judgePrompt(config, job, { before, copy, asked, hard, proof, doc
     "## This ticket",
     ticket,
     "## The checklist",
-    lines,
+    agent.lay("The checklist", { lines, filed: words === "" ? "" : agent.lay("Filed words", { words }) }),
     "## The form of your answer",
     agent.lay("The form of your answer", { linerow: row, points: POINTS.length }),
     agent.say("Run ends"),

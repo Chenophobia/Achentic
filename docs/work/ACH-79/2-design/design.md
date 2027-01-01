@@ -31,6 +31,8 @@ review/checklist.json, mission-control/lib/{data,crew,agents}.mjs, guide pages, 
 - A docs writer run that fails counts as one of its two tries. `## Added` done-checks are checklist lines too.
 - The ticket's judge text keeps its words; its headings sit one level lower, because `## ` starts a part.
 - No `helpers:` for the judge: ACH-78 gives it none, and interrogate names its own agents.
+- After the verdict: the whole filed section is protected and shown to the judge; numbered lines are read as before.
+- A command passes if it works from the root, the page's folder or a folder it names: a false no loses the page.
 
 ## Risks
 - Every fake judge answer in the tests carries the six points, and plans give a second answer after a merge.
