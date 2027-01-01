@@ -148,7 +148,7 @@ async function keepReleaseList(config) {
   if (!hasMoved(config.repo)) return;
   const list = releaseList(config.home);
   if (list !== undefined) queueRecord(config.home, "releases", { files: { "releases/releases.md": list }, message: `${basename(config.home)}: the list of releases` });
-  await deliver(config.home, stateOf(config), (name, item) => item.entry === undefined);
+  await deliver(config.home, stateOf(config), (name, item) => item.entry === undefined && item.later === undefined);
 }
 
 const stateOf = (config) => ({ dir: config.home, log: config.log ?? (() => {}) });

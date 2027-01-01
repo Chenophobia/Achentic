@@ -49,7 +49,8 @@ export function inboxEntries(dir) {
   return readdirSync(folder)
     .filter((name) => name.endsWith(".md"))
     .sort()
-    .map((name) => ({ name, text: readText(join(folder, name)) ?? "" }));
+    .map((name) => ({ name, text: readText(join(folder, name)) ?? "" }))
+    .filter((entry) => !lineValue(entry.text, "Asked by")?.startsWith("agent "));
 }
 
 export function forecastIds(repo, count) {

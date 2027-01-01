@@ -9,6 +9,7 @@ import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { readTicketLog } from "../lib/ticketlog.mjs";
 import { tempDir } from "./temp.mjs";
+import { OLD_PAGES, oldShape } from "./old-project.mjs";
 import { passing } from "./passing.mjs";
 import { copyUninstalled } from "./uninstalled.mjs";
 
@@ -18,7 +19,7 @@ const NOTE = "docs/work/001-thing/4-test/documentation.md";
 const PASS = { result: passing("looked fine") };
 const BUILT = { write: { "src/extra.ts": "export const extra = 1;\n" }, commit: true };
 const LINE = "\n### Changed\n\n- The greeting is louder. 001-thing\n";
-const changelog = () => readFileSync(join(template, "CHANGELOG.md"), "utf8");
+const changelog = () => readFileSync(join(OLD_PAGES, "CHANGELOG.md"), "utf8");
 const WRITTEN = { write: { "CHANGELOG.md": changelog() + LINE, [NOTE]: "# Documentation\n" }, commit: true, noNotes: true, session: "writer-1" };
 const LIMIT = { result: "You've hit your session limit · resets 1am (Europe/Lisbon)", error: true };
 
@@ -30,6 +31,7 @@ function setup(plan) {
   const root = tempDir("orchestrator-docs-");
   const repo = join(root, "app");
   copyUninstalled(template, repo);
+  oldShape(repo);
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
   writeFileSync(join(repo, "tickets/ready/001-thing.md"), "# Thing\n");
   git(repo, "init", "-q", "-b", "main");

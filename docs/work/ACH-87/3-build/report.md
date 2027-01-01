@@ -14,7 +14,7 @@ Judged commit: b148e4d.
 - Found while fixing: input right after an arrow or handed to a callback or stored on a local object was dropped; now followed.
 - Values beside their word in prose, commit messages, calls and command flags: found (98 to 100 of 100 random values).
 - The report and README described gaps: by the owner's new rule they now say one general sentence; the list is private.
-- Small repeated patterns: shared. Test count: 52 in the four new files. Merged master (ticket changes only).
+- Small repeated patterns: shared. Test count: 52 in the four new files. Merged master, last with ACH-84.
 ## Removed or simplified
 The check lists and project-line runners became one each; one "checked first" list serves three rules; key search is one pass
 with no file-type special case; five notes key patterns, the Biome rule config and my judge line are gone.
