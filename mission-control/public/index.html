@@ -288,6 +288,9 @@ body.workers #workers{display:block}
 .wk .num{font-size:16px}
 .wk em{font-style:normal;color:var(--amber)}
 .wk .btn{min-width:44px;font-size:18px}
+.wk.pick{flex-wrap:wrap}
+.wk.pick>div{flex-basis:100%}
+.wk.pick .btn,.wk .btn.word{height:44px;font-size:14px}
 .ovdev p{overflow-wrap:anywhere}.ovdev a{display:inline-flex;align-items:center;text-decoration:none;margin-top:4px}
 .ovrel{overflow-wrap:anywhere}
 .ovrel ul{margin:4px 0 0;padding-left:18px;font-size:13px}
@@ -586,7 +589,7 @@ const ORDER = { review: 0, blocked: 1, merging: 2, paused: 3, building: 4, queue
 const RC = { dev: '#5a90ff', research: '#3fd4ff', design: '#ff7ac8', frontend: '#54e38e', backend: '#a78bff', qa: '#c3ee3a', review: '#f1f4fb', docs: '#ffb454', gates: '#e25cff', logistics: '#93a4bd', sensors: '#1fd6b6' };
 const TAU = Math.PI * 2;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const S = { mac: null, loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, asking: null, asked: {}, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, limits: null, limitsSeq: 0, dbScroll: 0, dbHeight: 0, dbRestored: null };
+const S = { giveTo: null, mac: null, loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, asking: null, asked: {}, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, limits: null, limitsSeq: 0, dbScroll: 0, dbHeight: 0, dbRestored: null };
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1621,17 +1624,31 @@ function openBooks() {
 function openWorkers() {
   openPlace('workers');
 }
-const counted = (used, most, word, set) => `${used} of ${plural(most, word)}${set ? '' : ', not set'}`;
-function limitRow(name, title, text, paused, value, highest) {
-  const press = (step, sign, word, off) => `<button class="btn" data-limit="${esc(name)}" data-step="${step}" aria-label="${word}: ${esc(title)}"${off ? ' disabled' : ''}>${sign}</button>`;
-  return `<div class="ovcard wk" data-row="${esc(name)}"><div><b>${esc(title)}</b><span class="num">${esc(text)}</span>${paused ? `<em>Paused: ${paused} is 0</em>` : ''}</div>${VIEW_ONLY ? '' : press(-1, '−', 'Fewer', value <= 0) + press(1, '+', 'More', value >= highest)}</div>`;
+function limitRow(name, title, text, note, presses = '') {
+  return `<div class="ovcard wk" data-row="${esc(name)}"><div><b>${esc(title)}</b><span class="num">${esc(text)}</span>${note ? `<em>${esc(note)}</em>` : ''}</div>${VIEW_ONLY ? '' : presses}</div>`;
+}
+function projectPresses(one) {
+  const press = (step, sign, word, off) => `<button class="btn" data-limit="${esc(one.name)}" data-step="${step}" aria-label="${word}: ${esc(one.title)}"${off ? ' disabled' : ''}>${sign}</button>`;
+  return press(-1, '−', 'Fewer', one.cap <= 0) + press(1, '+', 'More', S.limits.total.set && S.limits.total.value === 0);
+}
+function pickRow(one) {
+  const others = S.limits.projects.filter((other) => other.name !== one.name && other.cap > 0);
+  const press = (from, label) => `<button class="btn" data-to="${esc(one.name)}" data-from="${esc(from)}">${esc(label)}</button>`;
+  const ask = others.length ? `All agents are given out. Which project gives one to ${one.title}?` : 'No other project has an agent to give.';
+  return `<div class="ovcard wk pick" data-row="pick"><div><b>${esc(ask)}</b></div>${others.map((other) => press(other.name, `${other.title} (${other.cap})`)).join('')}${press('', 'Cancel')}</div>`;
 }
 function renderWorkers() {
   if (!S.limits || placeNow() !== 'workers') return;
-  const { total, projects, highest } = S.limits;
-  const none = total.set && total.value === 0 ? 'the total' : '';
-  const all = total.set ? counted(total.busy, total.value, 'worker', true) : `${plural(total.busy, 'worker')}, not set`;
-  const rows = [limitRow('total', 'All projects', all, none, total.value, highest.total), ...projects.map((one) => limitRow(one.name, one.title, counted(one.underWay, one.cap, 'ticket', one.set), one.cap === 0 ? "this project's cap" : none, one.cap, highest.cap))];
+  const { total, projects, notice } = S.limits;
+  const paused = total.set && total.value === 0;
+  const all = total.set ? `${total.given} of ${total.value} given out · ${total.busy} working` : `${plural(total.busy, 'agent')} working, no total yet`;
+  const rows = [limitRow('total', total.set ? 'All projects · total set by Achentic' : 'All projects', all, paused ? 'Paused: the total is 0' : '')];
+  if (notice) rows.unshift(limitRow('notice', 'Your numbers were changed', notice, '', '<button class="btn word" data-seen>OK</button>'));
+  for (const one of projects) {
+    const note = one.paused ? "Paused: this project's cap is 0" : paused ? 'Paused: the total is 0' : '';
+    rows.push(limitRow(one.name, one.title, `${plural(one.cap, 'agent')} · ${one.working} working`, note, projectPresses(one)));
+    if (S.giveTo === one.name && !VIEW_ONLY) rows.push(pickRow(one));
+  }
   const focused = document.activeElement?.dataset;
   const again = focused?.limit ? `#wlist [data-limit="${CSS.escape(focused.limit)}"][data-step="${focused.step}"]` : '';
   if (setH($('#wlist'), rows.join('')) && again) $(again)?.focus();
@@ -1647,20 +1664,30 @@ async function loadLimits() {
     toast(error.message, true);
   }
 }
-async function pressLimit(name, step) {
-  const line = name === 'total' ? S.limits.total : S.limits.projects.find((one) => one.name === name);
-  const key = name === 'total' ? 'value' : 'cap';
-  line[key] += step;
-  line.set = true;
+async function sendLimits(change) {
   S.limitsSeq++;
   renderWorkers();
   try {
-    await call('/api/limits', { name, value: line[key] });
+    await call('/api/limits', change);
   } catch (error) {
     toast(error.message, true);
   }
   await loadLimits();
   refresh();
+}
+function pressLimit(name, step) {
+  const { total, projects } = S.limits;
+  const line = projects.find((one) => one.name === name);
+  S.giveTo = step > 0 && total.set && total.given >= total.value ? name : null;
+  if (S.giveTo) return renderWorkers();
+  line.cap += step;
+  line.paused = line.cap === 0;
+  total.given += step;
+  return sendLimits({ name, value: line.cap });
+}
+function giveAgent(name, from) {
+  S.giveTo = null;
+  return from ? sendLimits({ name, from }) : renderWorkers();
 }
 function switchApp(app) {
   if (S.sel && app && !S.sel.startsWith(`${app}/`)) closeDetailUI();
@@ -1786,7 +1813,14 @@ $('#bleg').addEventListener('click', (event) => { event.stopPropagation(); $('#b
 $('#pwall').addEventListener('click', showBoard);
 $('#pneeds').addEventListener('click', (event) => { event.stopPropagation(); setNeeds(!S.needsOpen); });
 for (const id of ['#bworkers', '#pworkers']) $(id).addEventListener('click', () => toggle('workers', openWorkers));
-$('#wlist').addEventListener('click', (event) => { const button = event.target.closest('[data-limit]'); if (button) pressLimit(button.dataset.limit, Number(button.dataset.step)); });
+$('#wlist').addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const { limit, step, to, from, seen } = button.dataset;
+  if (limit) pressLimit(limit, Number(step));
+  else if (seen !== undefined) sendLimits({ seen: true });
+  else giveAgent(to, from);
+});
 function syncPlaces() {
   const place = document.body.classList.contains('needs') ? 'needs' : placeNow() ?? 'wall';
   for (const button of $('#pbar').querySelectorAll('.pb')) button.classList.toggle('cur', button.dataset.place === place);

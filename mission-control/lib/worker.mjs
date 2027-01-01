@@ -9,7 +9,8 @@ import { ALLOW_LOG, rejectsLog } from "../../orchestrator/lib/docs.mjs";
 import { keepReads, kept, newTurn } from "../../orchestrator/lib/kept.mjs";
 import { readText } from "../../orchestrator/lib/proc.mjs";
 import { runHolds, writeLog } from "../../orchestrator/lib/state.mjs";
-import { setLimit, workerBoard } from "../../orchestrator/lib/workers.mjs";
+import { planNow } from "../../orchestrator/lib/plan.mjs";
+import { noticeSeen, setLimit, workerBoard } from "../../orchestrator/lib/workers.mjs";
 import { filedRecord } from "../../sensors/lib/tickets.mjs";
 import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./data.mjs";
 import { createMachines } from "./machines.mjs";
@@ -73,13 +74,24 @@ function board(config) {
   return { ...rest, projects: projects.map((one, index) => ({ ...one, title: apps[index].title })) };
 }
 
-function limits(config, method, input) {
-  if (method === "GET") return reply(200, board(config));
+function machineState({ level = null, used, total, cpu = null, disk, age }) {
+  return age === null ? null : { level, used, total, cpu, disk, age };
+}
+
+function limits(config, method, input, machine) {
+  const full = () => ({ ...board(config), machine: machineState(machine), plan: planNow(config.home) });
+  if (method === "GET") return reply(200, full());
+  if (input?.seen === true) {
+    noticeSeen(config.home);
+    return reply(200, full());
+  }
   if (typeof input?.name !== "string") return reply(400, { error: "Say which number to set: the total, or a project's cap." });
-  const { name, value } = input;
-  if (name !== "total" && !listApps(config.home).some((app) => app.name === name)) return reply(404, { error: "No such project." });
-  setLimit(config.home, name, value);
-  return reply(200, board(config));
+  const { name, value, from } = input;
+  const apps = listApps(config.home);
+  const known = (wanted) => apps.some((app) => app.name === wanted);
+  if ((name !== "total" && !known(name)) || (from !== undefined && !known(from))) return reply(404, { error: "No such project." });
+  setLimit(config.home, name, value, { apps, from });
+  return reply(200, full());
 }
 
 function logRoute(config, app, id, query) {
@@ -127,13 +139,13 @@ function buildInfo({ buildFile, startedAt }) {
   return { hash: said === undefined ? kept(join(here, "../public/index.html"), shortHash) : said.trim(), startedAt };
 }
 
-async function api(config, machines, history, { method, path, search, input, from, disk }) {
+async function api(config, machines, history, { method, path, search, input, from, disk, machine }) {
   const read = method === "GET";
   if (path === "/api/overview") return reply(200, withRunCommand(config, await overviewNow(config.home, config.claudeHome)));
   if (path === "/api/recent" && read) return reply(200, finished(config.home));
   if (path === "/api/workforce" && read) return reply(200, workforce(config, machines, history, disk));
   if (path === "/api/machines" && read) return reply(200, machines.list());
-  if (path === "/api/limits") return limits(config, method, input);
+  if (path === "/api/limits") return limits(config, method, input, machine);
   if (path.startsWith("/api/machines/") && method === "POST") {
     if (!machines.record(decodeURIComponent(path.slice("/api/machines/".length)), input)) return reply(429, { error: "Too many machines report here already." });
     return reply(202, { ok: true });

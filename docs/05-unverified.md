@@ -1498,3 +1498,10 @@ against a local stand-in for the service: a forked project skill at a full total
 `cd` into a subfolder, and from a scratch folder with the repository added. Not proved: anything against the real service;
 a forked skill built into Claude Code, which has no file and is not counted; whether one started by a helper shows in the
 header.
+
+## Achentic sets the number of agents (ACH-76), 2027-01-01
+
+Ran: `sh scripts/gates.sh`, `drive.mjs all` (76 of 76), and a replay of made-up readings through the real `steer` and `admit`
+over three projects (`docs/work/ACH-76/3-build/total-log.txt` on the ticket's branch).
+Not proved: a run with real agents; the total on real machine readings (the build sandbox refuses `sysctl`); that Claude
+sends `utilization` to background runs, and on which scale. Until it does, the plan's use reads "not known".

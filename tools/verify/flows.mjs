@@ -2867,33 +2867,35 @@ async function workers({ cdp, width, mutateHome, setRun, screenshot }) {
   const toWall = () => realClick(cdp, width === 390 ? "#pwall" : "#brand");
 
   await toWorkers();
-  await shows("total", ["0 workers, not set"]);
-  await shows("learn-japanese", ["3 of 3 tickets, not set"]);
-  await shows("achentic-tools", ["0 of 5 tickets, not set"]);
+  await shows("total", ["0 agents working, no total yet"]);
+  await shows("learn-japanese", ["3 agents · 0 working"]);
+  await shows("achentic-tools", ["5 agents · 0 working"]);
   expect("the address of the place", "#/workers", await cdp.evalExpr("location.hash"));
 
-  await press("total", 1);
-  await shows("total", ["0 of 9 workers"]);
-  await saved("total", 9);
+  await mutateHome((limits) => Object.assign(limits, { total: 8, unit: "agents", projects: { "learn-japanese": 3, "achentic-tools": 5 } }), "workers", "limits.json");
   const seats = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`verify-${n}`, { kind: "agent", app: "learn-japanese", ticket: "LJA-7", pid: process.pid }]));
   await mutateHome((ledger) => { ledger.claims = seats; }, "workers", "seats.json");
-  await shows("total", ["5 of 9 workers"]);
-  await press("total", -1);
-  await shows("total", ["5 of 8 workers"]);
-  await saved("total", 8);
-
-  await press("learn-japanese", 1);
-  await shows("learn-japanese", ["3 of 4 tickets"]);
-  await saved("learn-japanese", 4);
-  await press("learn-japanese", -1);
-  await shows("learn-japanese", ["3 of 3 tickets"]);
-  await saved("learn-japanese", 3);
   await cdp.evalExpr("location.reload()");
   await sleep(500);
   await waitLoaded(cdp);
-  await shows("total", ["5 of 8 workers"]);
-  const kept = await shows("learn-japanese", ["3 of 3 tickets"]);
-  expectThat("a number that was set to no longer say not set", !kept.includes("not set"), kept);
+  await shows("total", ["8 of 8 given out", "5 working"]);
+  expect("presses on the total", 0, await cdp.evalExpr(`document.querySelectorAll('#wlist [data-row="total"] button').length`));
+
+  await press("learn-japanese", 1);
+  await shows("pick", ["Which project gives one"]);
+  await screenshot("pick");
+  await sound("pick");
+  await realClick(cdp, '#wlist [data-from="achentic-tools"]');
+  await shows("learn-japanese", ["4 agents · 5 working"]);
+  await saved("learn-japanese", 4);
+  await saved("achentic-tools", 4);
+  await press("learn-japanese", -1);
+  await shows("total", ["7 of 8 given out"]);
+  await saved("learn-japanese", 3);
+  await press("learn-japanese", 1);
+  await saved("learn-japanese", 4);
+  await press("learn-japanese", -1);
+  await saved("learn-japanese", 3);
   await screenshot("numbers");
   await sound("numbers");
   if (width === 1440) await everySize({ cdp, screenshot });
@@ -2909,14 +2911,14 @@ async function workers({ cdp, width, mutateHome, setRun, screenshot }) {
     await sound(label);
     await cdp.evalExpr("scrollTo(0, 0)");
   };
-  await waiting("waiting-cap", "Waiting: its project's cap is 3 at once");
+  await waiting("waiting-cap", "Waiting for a free place");
   await toWorkers();
 
   for (const left of [2, 1, 0]) {
     await press("learn-japanese", -1);
     await saved("learn-japanese", left);
   }
-  await shows("learn-japanese", ["3 of 0 tickets", "Paused: this project's cap is 0"]);
+  await shows("learn-japanese", ["0 agents", "Paused: this project's cap is 0"]);
   expect("the press for fewer at zero being off", true, await cdp.evalExpr(`document.querySelector('#wlist [data-limit="learn-japanese"][data-step="-1"]').disabled`));
   await screenshot("paused");
   await sound("paused");
