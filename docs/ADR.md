@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-84: Every project explains itself in the same way
+
+Merged: 2027-01-01 · Short name: The same pages everywhere · Change: improved
+
+Every project has a README for you and short notes for the agents.
+
+- Every new project now has a README for you, one instruction file for all agents, and a one-line file that points Claude to it.
+- Notes for the agents are drafts until their ticket is merged, and when two tickets change the same sentence it is written again so that both changes stay.
+- Existing projects stay as they are until you move them with a command that first shows every change.
+
 ## ACH-85: The disk stays free, and only what matters is kept
 
 Merged: 2027-01-01 · Short name: Cleaning up · Change: improved · Pull request: #119
