@@ -14,6 +14,7 @@
 - "Brought by this ticket": changed lines, or, chosen, findings at HEAD minus findings at base (code and packages). Keys: added lines of every commit.
 - Biome: the project's binary, `--only=security` and the GitHub reporter, which 1.8 and newer all answer (their config words and JSON differ), on copies with suppression comments disarmed and a marker line that proves each file was read.
 - Input taken whole counts for commands, and for queries on a receiver named like a database. Old package holes are told apart by the file's old path, and by resolving a lockfile where the base had none.
+- Masked text is long rows of spaces: no pattern may start inside a row. Redirects have their own list of checks, beside the one for paths.
 
 ## Design
 - `lib/keys.mjs` (patterns, `keyCheck`, `redact`), `lib/unsafe.mjs` (`codeCheck`), `lib/holes.mjs` (`packageCheck`), `lib/security.mjs` (gathers changed files, allow list, message, push guard, whole-project report).
@@ -31,7 +32,6 @@
 - The three check lists become one.
 - `command()` and `check()` in the pipeline become one way to run a project line and keep its output.
 - Five notes patterns that the shared list covers are deleted; so are the Biome rule config, its JSON reading and an unused import.
-
 ## Files
 `orchestrator/lib/{keys,unsafe,glued,input,source,holes,security}.mjs`, `check.mjs`, `shareable.mjs`, `pipeline.mjs`, `state.mjs`, `ship.mjs`, `publish.mjs`, `decisions.mjs`, `release.mjs`, `orchestrator.mjs`, `sensors/lib/keys.mjs`, `roles/{builder,judge}.md`, `orchestrator/test/`, `orchestrator/README.md`, `docs/05-unverified.md`.
 

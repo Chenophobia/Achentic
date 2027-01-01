@@ -1579,3 +1579,9 @@ that stopped tickets, slow reading of large files. With real Biome 1.8.0 to 2.6.
 passes; with real `npm audit` a renamed folder, a first lockfile and an unlocked fixture no longer stop a ticket. Tests run:
 `keys`, `unsafe-code`, `security`, `shareable`, `docs`, `billed-models` (44), `orchestrator`, `notes`, `queue` (88),
 `stop` (58), `sh scripts/gates.sh quick`. Not proved: Biome older than 1.8 is refused, not run; the full gates.
+
+ACH-87, after the third try ran out of time: long texts and comments, redirects the code has checked, templates over many
+lines, variables built from themselves. Made-up files of 100 to 400 KB take under 0.7 s each; all 200 code files of
+parse-server 9.12.0 take 1.9 s (before: over 30 s for single files). Tests run: `keys`, `unsafe-code`, `security`,
+`shareable`, `check`, `check-request`, `log` (76), `notes`, `orchestrator`, `docs`, `billed-models` (87), gates quick.
+Not proved: a redirect check is taken as present, not as guarding that very path; the full round runs at GitHub.
