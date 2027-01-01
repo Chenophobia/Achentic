@@ -1,0 +1,218 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { createWatch, linuxReader, shownCommand, systemReader } from "../lib/memory.mjs";
+import { alive } from "../lib/state.mjs";
+import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
+import { waitFor } from "./wait-for.mjs";
+
+const HELD = fileURLToPath(new URL("held.py", import.meta.url));
+const GROW = fileURLToPath(new URL("grow.mjs", import.meta.url));
+const ORCHESTRATOR = fileURLToPath(new URL("../orchestrator.mjs", import.meta.url));
+const FAKE = fileURLToPath(new URL("fake-claude.mjs", import.meta.url));
+const started = new Set();
+
+const read = (file) => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+};
+const pidsIn = (file) => read(file).split("\n").map(Number).filter((pid) => pid > 0);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const grows = (megabytes, file) => `"${process.execPath}" "${GROW}" ${megabytes} "${file}"; true`;
+
+after(() => {
+  for (const pid of started) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {}
+  }
+});
+
+function background(command, args, options = {}) {
+  const child = spawn(command, args, { stdio: "ignore", detached: true, ...options });
+  started.add(child.pid);
+  return child;
+}
+
+function project(commands) {
+  const root = tempDir("memory-");
+  const repo = join(root, "app");
+  mkdirSync(join(repo, "scripts"), { recursive: true });
+  mkdirSync(join(repo, "tickets/ready"), { recursive: true });
+  writeFileSync(join(repo, "scripts/gates.sh"), "true\n");
+  writeFileSync(join(repo, "tickets/ready/001-thing.md"), "# Thing\n");
+  const git = (...args) => execFileSync("git", args, { cwd: repo });
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "test");
+  git("config", "user.email", "test@localhost");
+  git("add", "-A");
+  git("commit", "-q", "-m", "init");
+  const plan = join(root, "plan.json");
+  const build = { hungry: commands(root), write: { "feature.txt": "x" }, commit: true };
+  writeFileSync(plan, JSON.stringify([build, { result: passing("looked fine") }]));
+  const home = join(root, "home");
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("ACHENTIC_")));
+  const env = { ...inherited, FAKE_PLAN: plan, ACHENTIC_HOME: home, ACHENTIC_CLAUDE_BIN: FAKE, ACHENTIC_BASE: "main", ACHENTIC_GATES: "sh scripts/gates.sh", ACHENTIC_MIN_FREE_GB: "0.001", ACHENTIC_SANDBOX: "0", ACHENTIC_PUBLISH: "off" };
+  const run = (extra = {}) => {
+    const child = background(process.execPath, [ORCHESTRATOR, "run", "--repo", repo], { env: { ...env, ...extra } });
+    return new Promise((resolve) => child.once("exit", resolve));
+  };
+  const own = (name) => join(home, "app", name);
+  const heard = () => read(`${plan}.hungry`).split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  return { root, run, own, heard };
+}
+
+const contextIn = (output) => (output === "" ? "" : JSON.parse(output).hookSpecificOutput.additionalContext);
+const withoutSizes = (text) => text.replace(/had taken [\d.]+ GB/g, "had taken N GB");
+
+test("a run ends a command of its agent that grows past the limit, tells the agent, and touches nothing else", { timeout: 120_000 }, async () => {
+  const theirs = join(tempDir("theirs-"), "pids");
+  background("/bin/sh", ["-c", grows(300, theirs)]);
+  const second = project(() => [grows(300, theirs)]);
+  const secondRun = second.run();
+  await waitFor(() => read(theirs).split("full").length === 3, "both programs of others above the limit");
+
+  const first = project((root) => {
+    const command = `sleep 60 & echo $! >> "${join(root, "pids")}"; ${grows(900, join(root, "pids"))}`;
+    return [command, command];
+  });
+  assert.equal(await first.run({ ACHENTIC_COMMAND_MEMORY_GB: "0.2" }), 0);
+
+  const heard = first.heard();
+  assert.deepEqual(heard.map((one) => one.signal), ["SIGKILL", "SIGKILL"]);
+  for (const one of heard) assert.ok(one.ms < 10_000, `ended after ${one.ms} ms`);
+  const ended = pidsIn(join(first.root, "pids"));
+  assert.equal(ended.length, 4);
+  await waitFor(() => !ended.some(alive), "the commands and everything they started gone", 5000);
+
+  const words = heard.map((one) => contextIn(one.first));
+  assert.match(words[0], /ended a command of this run because it used too much memory: `.*grow\.mjs 900 .*` had taken \d+\.\d GB, the limit is 0\.2 GB\. Do the same work with less memory, for example in parts\./);
+  assert.equal(withoutSizes(words[1]), withoutSizes(words[0]));
+  assert.equal(heard[0].again, "");
+  assert.equal(contextIn(heard[0].helper), words[0]);
+
+  const state = JSON.parse(read(first.own("state.json")));
+  assert.equal(state.tickets["001-thing"].status, "review");
+  assert.equal(state.tickets["001-thing"].attempts, 1);
+  const logged = read(first.own("orchestrator.log")).split("\n").filter((line) => line.includes("used too much memory"));
+  assert.equal(logged.length, 2);
+  assert.match(logged[0], /^\d{4}-\d\d-\d\d.*001-thing: ended a command of the builder .*grow\.mjs 900.*had taken \d+\.\d GB/);
+  const lines = read(first.own("ticket-logs/001-thing.jsonl")).split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((line) => line.type === "memory");
+  assert.equal(lines.length, 2);
+  assert.match(lines[0].reason, /grow\.mjs 900.*had taken \d+\.\d GB/);
+  assert.ok(lines[0].at);
+
+  const others = pidsIn(theirs);
+  assert.equal(others.length, 2);
+  assert.deepEqual(others.map(alive), [true, true]);
+  for (const pid of others) process.kill(pid, "SIGKILL");
+  assert.equal(await secondRun, 0);
+});
+
+test("memory the machine has moved out still counts in full", { timeout: 60_000 }, async (t) => {
+  const child = background("python3", [HELD], { stdio: ["ignore", "pipe", "ignore"] });
+  let resident = Infinity;
+  child.stdout.on("data", (chunk) => {
+    resident = Number(String(chunk).trim().split("\n").at(-1));
+  });
+  await waitFor(() => resident !== Infinity, "the program holding its memory");
+  for (const end = Date.now() + 20_000; resident > 100 << 20 && Date.now() < end; ) await sleep(200);
+  const reader = systemReader();
+  const { bytes } = (await reader.look()).find((row) => row.pid === child.pid);
+  await reader.close();
+  child.kill("SIGKILL");
+  if (resident > 100 << 20) return t.skip("this machine did not move the memory out");
+  t.diagnostic(`${resident >> 20} MB resident, ${bytes >> 20} MB measured`);
+  assert.ok(bytes > 200 << 20, `${resident} resident, ${bytes} measured`);
+});
+
+test("on Linux what is in swap counts too", async () => {
+  const root = tempDir("proc-");
+  mkdirSync(join(root, "12"));
+  writeFileSync(join(root, "12/stat"), "12 (a b) S 1 12 12 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 4711 0 0\n");
+  writeFileSync(join(root, "12/status"), "Name:\ta\nVmRSS:\t  500 kB\nVmSwap:\t 1500 kB\n");
+  writeFileSync(join(root, "12/cmdline"), "node\0x.js\0");
+  const reader = linuxReader(root);
+  assert.deepEqual(await reader.look(), [{ pid: 12, ppid: 1, pgid: 12, start: 4711, bytes: 2000 * 1024 }]);
+  assert.deepEqual(await reader.argv(12), ["node", "x.js"]);
+});
+
+function madeUp(tables) {
+  let at = 0;
+  const reader = () => ({
+    look: async () => tables(at++),
+    argv: async () => ["hog"],
+    close: async () => {},
+  });
+  return { reader, looks: () => at };
+}
+
+const row = (pid, ppid, bytes, start = 1, pgid = pid) => ({ pid, ppid, pgid, start, bytes });
+
+async function watched(tables, { agent, forMs = 300 }) {
+  const ended = [];
+  const blind = [];
+  const made = madeUp(tables);
+  const stop = createWatch({ reader: made.reader, everyMs: 20 }).add({ pid: agent, limit: 100, ended: (one) => ended.push(one), blind: (why) => blind.push(why) });
+  await sleep(forMs);
+  await stop();
+  return { ended, blind, looks: made.looks() };
+}
+
+const sleeper = () => background("sleep", ["60"]).pid;
+
+test("a number that has gone to another program is not ended", async () => {
+  const [agent, command] = [sleeper(), sleeper()];
+  const reused = await watched((at) => [row(agent, 1, 500), at === 0 ? row(command, agent, 500, 1) : row(command, 1, 500, 2)], { agent });
+  assert.equal(reused.ended.length, 0);
+  assert.equal(alive(command), true);
+  const same = await watched(() => [row(agent, 1, 500), row(command, agent, 500)], { agent, forMs: 60 });
+  assert.ok(same.ended.length > 0);
+  await waitFor(() => !alive(command), "the command ended", 5000);
+  assert.equal(alive(agent), true);
+});
+
+test("an orphan of a command stays counted with it, and an agent above the limit is left alone", async () => {
+  const [agent, shell, child] = [sleeper(), sleeper(), sleeper()];
+  const found = await watched((at) => (at === 0 ? [row(agent, 1, 500), row(shell, agent, 10), row(child, shell, 10, 1, shell)] : [row(agent, 1, 500), row(child, 1, 500, 1, shell)]), { agent });
+  assert.equal(found.ended[0].bytes, 500);
+  await waitFor(() => !alive(child), "the orphan ended", 5000);
+  assert.equal(alive(agent), true);
+});
+
+test("when the memory cannot be read nothing is ended and it is said once", async () => {
+  const [agent, command] = [sleeper(), sleeper()];
+  const unread = [() => Promise.reject(new Error("no reader")), () => [row(agent, 1, null), row(command, agent, null)]];
+  for (const tables of unread) {
+    const found = await watched(tables, { agent });
+    assert.ok(found.looks > 3);
+    assert.equal(found.blind.length, 1);
+    assert.equal(found.ended.length, 0);
+  }
+  assert.equal(alive(command), true);
+});
+
+test("six agents at work are read with one look, not six", async () => {
+  const agents = [1, 2, 3, 4, 5, 6].map(sleeper);
+  const made = madeUp(() => agents.map((pid) => row(pid, 1, 500)));
+  const watch = createWatch({ reader: made.reader, everyMs: 50 });
+  const stops = agents.map((pid) => watch.add({ pid, limit: 100, ended: () => {}, blind: () => {} }));
+  await sleep(500);
+  await Promise.all(stops.map((stop) => stop()));
+  assert.ok(made.looks() > 0 && made.looks() <= 11, `${made.looks()} looks`);
+});
+
+test("a command line that holds a key is shown without it", () => {
+  const key = `ghp_${"a1".repeat(18)}`;
+  const holding = [["/usr/bin/curl", "-H", `Authorization: token ${key}`], ["/usr/bin/curl", "--api-key", "abc"], ["/usr/bin/curl", "https://me:pw@host/x"]];
+  for (const argv of holding) assert.equal(shownCommand(argv), "curl (the rest of the command line is left out, it holds a key)");
+  assert.equal(shownCommand(["grep", "-r", "token", "src"]), "grep -r token src");
+  assert.equal(shownCommand(["node", "-e", "one\ntwo"]), "node -e one two");
+});

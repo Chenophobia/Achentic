@@ -163,6 +163,14 @@ test("a building ticket whose live session is missing shows the orchestrator lin
   assert.ok(log.some((step) => step.who === "orchestrator" && /was not found/.test(step.text)));
 });
 
+test("the words of an ended command do not move the ticket to another phase", () => {
+  const { app, claudeHome } = bareApp("mc-memory-", ({ dir }) => {
+    writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: { "A-1": { status: "blocked", branch: "agent/A-1" } }, days: {} }));
+    writeFileSync(join(dir, "orchestrator.log"), "2026-01-01T00:00:00.000Z A-1: started\n2026-01-01T00:01:00.000Z A-1: ended a command of the builder that used too much memory: `sh scripts/gates.sh` had taken 4.1 GB, the limit is 4.0 GB\n");
+  });
+  assert.equal(tickets(app, claudeHome).find((one) => one.id === "A-1").phase, 2);
+});
+
 test("a ticket whose own pull request is open reads as merging, in the Deploy phase, carrying the pull request and not needing a decision", async () => {
   const { app, claudeHome } = bareApp("mc-merging-", ({ repo, dir }) => {
     writeFileSync(join(repo, "tickets/ready/A-2.md"), "# Two\n\n## Goal\nTwo.\n");

@@ -6,6 +6,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { POINTS, filedWords } from "./judge.mjs";
+import { guardMemory } from "./memory.mjs";
 import { chosen, modelEnv, modelsOf } from "./models.mjs";
 import { projectFiles, sessionFiles, shareRead } from "./reading.mjs";
 import { LOG_AGAIN, LOG_ASK, MISSING, complete, noteStart, note, wordsIn } from "./ticketlog.mjs";
@@ -245,7 +246,7 @@ function levelEnv(effort, helpers) {
   return { CLAUDE_CODE_EFFORT_LEVEL: "", CLAUDE_CODE_SUBAGENT_MODEL: "", ACHENTIC_HELPERS: JSON.stringify(allowed) };
 }
 
-async function send(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, also = [], id, onStart }) {
+async function send(config, { agent, prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, also = [], id, onStart }) {
   const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--effort", effort, "--permission-mode", mode];
   const tracked = config.home !== undefined && config.ticket !== undefined;
@@ -267,11 +268,14 @@ async function send(config, { prompt, model, effort, mode, tools, helpers = [], 
     const started = Date.now();
     noted(session);
     const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
+      const memory = guardMemory(config, dir, agent ?? "agent");
       const spawned = (pid) => {
         onSpawn(pid);
         taken(pid);
+        memory.watch(pid);
       };
-      const ran = await run(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv)], { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      const ran = await run(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv)], { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: { ...env, ...modelEnv(env), ...level, ...seat, ...memory.env, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      await memory.stop();
       await endLeft();
       return ran;
     });

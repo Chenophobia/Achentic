@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Worker, isMainThread, parentPort } from "node:worker_threads";
 import { beat } from "./lib/heartbeat.mjs";
 import { billedOn, effortProblem, outputFile, roleEfforts } from "./lib/models.mjs";
+import { stopWatching } from "./lib/memory.mjs";
 import { held, inboxAdditions, inboxIdeas, parked, queue, recover, runAll, runOnce, tidyUp } from "./lib/pipeline.mjs";
 import { applyDecisions, request, resume, sendBack } from "./lib/decisions.mjs";
 import { freeOf, lowSpace, minFreeGb, shortage, warnFreeGb } from "./lib/disk.mjs";
@@ -114,6 +115,7 @@ function configFor(repo) {
     buildTimeoutMs: number("ACHENTIC_BUILD_MINUTES", 60) * MINUTE,
     verdictTimeoutMs: number("ACHENTIC_VERDICT_MINUTES", 30) * MINUTE,
     gatesTimeoutMs: number("ACHENTIC_GATES_MINUTES", 10) * MINUTE,
+    commandMemoryGb: number("ACHENTIC_COMMAND_MEMORY_GB", 4),
   };
 }
 
@@ -224,6 +226,7 @@ function retry(config, state, id, rest) {
 
 async function stop(config, state, signal) {
   state.log(`stop: ${signal} received, ending this run's agents and commands`);
+  await stopWatching();
   await halt((line) => state.log(line));
   if (!state.holds()) return;
   await recover(config, state);

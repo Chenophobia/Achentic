@@ -29,6 +29,7 @@ const ROLE_WHO = { builder: "builder", verifier: "verifier", "docs-writer": "doc
 const DAY = 864e5;
 const MINUTE = 60_000;
 const TESTING = /branch checks passed|gates|check|documenting|documentation|verifier|verdict/;
+const ownWords = (line) => line.text.replace(/`.*`/, "");
 const STAGE_PHASE = { arena: 1, gates: 3, check: 3, docs: 3, verifier: 3, landing: 4 };
 
 const read = (file) => readText(file) ?? "";
@@ -121,9 +122,9 @@ function phaseOf(app, id, status, said) {
   if (status === "rejected") return 0;
   if (status === "review" || status === "merging") return 4;
   if (status === "building") return STAGE_PHASE[stageOf(said)] ?? (saved(app, id, "2-design/design.md") ? 2 : 1);
-  const sinceStart = said.slice(said.findLastIndex((line) => /started/.test(line.text)) + 1);
+  const sinceStart = said.slice(said.findLastIndex((line) => /started/.test(ownWords(line))) + 1);
   if (sinceStart.some((line) => /branch checks stopped/.test(line.text))) return 2;
-  return sinceStart.some((line) => TESTING.test(line.text)) ? 3 : 2;
+  return sinceStart.some((line) => TESTING.test(ownWords(line))) ? 3 : 2;
 }
 
 function heldBack(entry, nowMs) {
@@ -554,7 +555,7 @@ function now(app, claudeHome, lines, list) {
       ticket: id,
       title: found?.title ?? id,
       phase: PHASES[found?.phase ?? 1],
-      since: said.findLast((line) => /started/.test(line.text))?.at,
+      since: said.findLast((line) => /started/.test(ownWords(line)))?.at,
       step: said.at(-1)?.text.replace(/^.*?: /, "") ?? "starting",
       action: liveAction(claudeHome, existsSync(tree) ? tree : app.repo),
       log: liveMerge(app, claudeHome, id, said).slice(-5),

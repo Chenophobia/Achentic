@@ -360,6 +360,16 @@ What a run changes in the environment of every process it starts for a ticket �
 
 This holds even when `ACHENTIC_PARALLEL` is 1: every ticket now gets a port block from `ACHENTIC_PORT_BASE`, not only tickets built together. When a ticket's attempt ends, the orchestrator ends every process left running whose working directory is inside the repository, that was not there when the attempt started, and whose parent is process 1 — with everything that process started: SIGTERM, then SIGKILL five seconds later if it is still there, one log line per process ended, so nothing the build left behind outlives it without also ending an unrelated shell or another session's work in the same clone. In the worktree path, used when `ACHENTIC_PARALLEL` lets more than one ticket build at once, that same cleanup instead ends everything still inside the worktree, right before it is removed, since nothing there belongs to anyone else. See [mission-control/README.md](../mission-control/README.md#nothing-a-ticket-can-shadow-the-live-page) for the other half.
 
+## Memory of the agents' commands
+
+While an agent is at work, the run reads every 2 seconds how much memory each command of that agent and its helpers takes, the command counted together with everything it started. The number is the physical footprint on macOS, which `top` shows and which includes what was moved to the disk (`VmRSS` plus `VmSwap` on Linux). A command above `ACHENTIC_COMMAND_MEMORY_GB` is ended at once with everything it started (SIGKILL).
+
+- Only programs below one of the run's own agents are ever ended. Nothing is picked by name, folder or size, and the agent, the run, mission control and previews are never candidates. A process number that has gone to another program is recognised by its start time.
+- The agent goes on in the same session. A hook hands it the command, the memory, the limit and the advice to work in parts; every helper reads it once. No try is counted and the ticket is not paused or blocked.
+- The ticket's log and `orchestrator.log` get a line per ended command. A command line with a key in it is cut to the program's name.
+- If the memory cannot be read, nothing is ended and the log says so once. macOS needs `/usr/bin/python3`, which comes with the command line tools.
+- A command that detaches a program and loses its parent within the same 2 seconds is not followed; that program is ended when the agent ends, as any left-behind process.
+
 ## Room on the disk
 
 - Every Claude program, gate run and check gets a temporary folder of its own, `/tmp/ach-…`, as `TMPDIR`; a Claude program also as `CLAUDE_CODE_TMPDIR`. It is removed when that try ends, whatever the outcome. Folders left by a run that was killed are removed when the project's next run starts, once the agents that used them are ended.
@@ -438,6 +448,7 @@ Environment variables, all optional.
 | `ACHENTIC_ARENA_MAX_USD` | `8`, from the researcher files; routing `3` | Cap for each research, critique and routing run. The judge uses `ACHENTIC_VERDICT_MAX_USD` |
 | `ACHENTIC_ARENA_MINUTES` | `15`, from the researcher files | Timeout for each research, critique and routing run |
 | `ACHENTIC_GATES_MINUTES` | `10` | Gates and check timeout |
+| `ACHENTIC_COMMAND_MEMORY_GB` | `4` | Memory one command of an agent may take before it is ended. See "Memory of the agents' commands" |
 | `ACHENTIC_AUTO_MERGE` | unset | `1` merges a plain PASS into the base branch on this machine, after gates on the base; PASS+NOTES and blocked tickets wait for you. `notes` merges PASS+NOTES too; the notes stay in the ticket's `4-test/verdict.md` |
 | `ACHENTIC_READ_LIMIT` | `30` | Percent of a project's code an agent should need to read. `status` and mission control warn when the last ten tickets average more |
 | `ACHENTIC_PAUSE_MINUTES` | 30 | Fallback wait after the builder hits the account's usage limit, used only when the limit message names no time, or one more than six hours off. Otherwise the ticket continues one minute past the time the message names, in the zone it names or the machine's own |

@@ -1,8 +1,14 @@
 {
   "hooks": {
     "PreToolUse": [{ "matcher": "Agent|Task|Skill|Read", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/../lib/helper-hook.mjs\"" }] }],
-    "PostToolUse": [{ "matcher": "Agent|Task|Skill", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/../lib/helper-hook.mjs\"" }] }],
-    "PostToolUseFailure": [{ "matcher": "Agent|Task|Skill", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/../lib/helper-hook.mjs\"" }] }],
+    "PostToolUse": [
+      { "matcher": "Agent|Task|Skill", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/../lib/helper-hook.mjs\"" }] },
+      { "hooks": [{ "type": "command", "command": "[ ! -d \"$ACHENTIC_MEMORY_NOTES\" ] || node \"${CLAUDE_PLUGIN_ROOT}/../lib/memory-hook.mjs\"" }] }
+    ],
+    "PostToolUseFailure": [
+      { "matcher": "Agent|Task|Skill", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/../lib/helper-hook.mjs\"" }] },
+      { "hooks": [{ "type": "command", "command": "[ ! -d \"$ACHENTIC_MEMORY_NOTES\" ] || node \"${CLAUDE_PLUGIN_ROOT}/../lib/memory-hook.mjs\"" }] }
+    ],
     "SubagentStop": [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/../lib/helper-hook.mjs\"" }] }]
   }
 }
