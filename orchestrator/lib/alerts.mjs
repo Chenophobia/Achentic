@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { developmentSettings } from "./development.mjs";
+import { candidates, pausedBy } from "./order.mjs";
 import { TICKETS_END, TICKETS_START, defaultBranchOf, gh, ghFileAt } from "./gh.mjs";
 import { quietGit, readJson, readText, repoTitle, run } from "./proc.mjs";
 import { firstSentence, lineValue, oneSentence, ticketNumber, titleOf } from "../../sensors/lib/tickets.mjs";
@@ -33,6 +34,7 @@ function loadSeen(file) {
   seen.alertFiles ??= {};
   seen.released ??= {};
   seen.logged ??= {};
+  seen.heldBugs ??= {};
   delete seen.versions;
   return seen;
 }
@@ -281,6 +283,27 @@ function checkBlocked(apps, seen, now, baseline, config, send) {
       if (await send(item.embed)) seen.blockedPosted[item.postedKey] = true;
     }),
   );
+}
+
+function heldBugEmbed(b, now) {
+  const fields = [inlineField("Project", b.project), inlineField("Ticket", b.id), wideField("It waits because of a pause. Press Resume to have the fix built.")];
+  return { color: RED, title: clip(`Breaking bug waits: ${b.shortName}`, TITLE_LIMIT), fields, timestamp: now.toISOString() };
+}
+
+async function checkHeldBugs(apps, seen, now, baseline, config, send) {
+  const held = new Set();
+  for (const app of apps) {
+    const states = readJson(join(app.dir, "state.json"))?.tickets ?? {};
+    for (const one of candidates(app.repo, app.name, states)) {
+      const waiting = [undefined, "resume"].includes(states[one.id]?.status);
+      if (!one.breaking || !waiting || pausedBy(config.home, app.name, one.id, one.epic) === undefined) continue;
+      held.add(one.key);
+      if (seen.heldBugs[one.key]) continue;
+      const bug = { id: one.id, shortName: shortNameOf(ticketText(app.repo, one.id), one.id), project: repoTitle(app.repo, app.name) };
+      if (baseline || (await send(heldBugEmbed(bug, now())))) seen.heldBugs[one.key] = true;
+    }
+  }
+  for (const key of Object.keys(seen.heldBugs)) if (!held.has(key)) delete seen.heldBugs[key];
 }
 
 function ticketIds(pull) {
@@ -581,6 +604,7 @@ export async function runOnce(config) {
   };
 
   await checkBlocked(apps, seen, now, baseline, config, send);
+  await checkHeldBugs(apps, seen, now, baseline, config, send);
 
   const at = now();
   if (seen.ghCheckedAt === undefined || at.getTime() - Date.parse(seen.ghCheckedAt) >= GH_INTERVAL_MS) {

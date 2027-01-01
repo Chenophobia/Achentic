@@ -14,6 +14,7 @@ import { readJson } from "./lib/proc.mjs";
 import { lockHeld } from "./lib/state.mjs";
 
 const LAUNCHER = fileURLToPath(new URL("../setup/bin/run-tickets.sh", import.meta.url));
+const EVERY_MS = 15_000;
 const AGAIN_MS = 15 * 60_000;
 
 function waitingWork(root, app, now) {
@@ -61,11 +62,10 @@ export function pass(root, started, { start = launch, now = () => new Date() } =
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = process.env.ACHENTIC_HOME ?? join(homedir(), ".achentic");
-  const everyMs = Number(process.env.ACHENTIC_QUEUE_SECONDS || 15) * 1000;
   const started = new Map();
   for (;;) {
     const names = pass(root, started);
     if (names.length > 0) console.log(`${new Date().toISOString()} queue: started a run for ${names.join(", ")}`);
-    await new Promise((resolve) => setTimeout(resolve, everyMs));
+    await new Promise((resolve) => setTimeout(resolve, EVERY_MS));
   }
 }

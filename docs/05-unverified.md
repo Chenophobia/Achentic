@@ -1522,3 +1522,12 @@ Ran: `sh scripts/gates.sh`, `drive.mjs all` (76 of 76), and a replay of made-up 
 over three projects (`docs/work/ACH-76/3-build/total-log.txt` on the ticket's branch).
 Not proved: a run with real agents; the total on real machine readings (the build sandbox refuses `sysctl`); that Claude
 sends `utilization` to background runs, and on which scale. Until it does, the plan's use reads "not known".
+
+## The queue starts by itself (ACH-86), 2027-01-01
+
+Ran, one file at a time with `--test-concurrency=3`: `orchestrator/test/queue` (9), `parallel` (39), `orchestrator` (33),
+`alerts` (26), `update-running-copy` (7), `install-services` (7), `run-tickets` with `keep-running` (9),
+`mission-control/test/queue` (5), `data` (22), and `sh scripts/gates.sh quick`. All passed. In `queue.test.mjs` the real
+service took a ticket from an empty queue to a merge without a command, with the fake Claude. The full round is left to
+the run. Not proved: launchd loading the service or starting it after a restart of the machine (only the plist's text is
+tested), a run or a pause with the real Claude, and the queue over this machine's own projects.
