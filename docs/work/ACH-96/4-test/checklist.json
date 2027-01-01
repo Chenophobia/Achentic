@@ -1,113 +1,113 @@
 {
   "outcome": "pass",
-  "attacks": "On the throwaway copy I tried an address carrying a user name and password, malformed and unreachable addresses to force error messages, overlapping and odd project names, an address in the launcher's caller, a multi-line setting to slip one past it, and page addresses that reach for the settings file or carry script text; nothing leaked, went to a wrong channel or crashed. Signing in and somebody else's data do not apply, because the change adds no page or request.",
+  "attacks": "On the throwaway copy I tried an address with a user name and password in it, malformed and unreachable addresses to force error messages, a multi-line setting to slip one past the launcher, a channel that hangs, and page addresses reaching for the settings file (all 404); nothing leaked, went to a wrong channel or crashed. Somebody else's data does not apply, because the change adds no page or request.",
   "lines": [
     {
       "n": 1,
       "asked": "A project can have a Discord address of its own in `~/.achentic/env`. The name of the setting is `ACHENTIC_DISCORD_WEBHOOK_URL_` and the name of the project's folder under `~/.achentic`, in capitals, with an underscore for every character that is no letter or digit: `my-app` has `ACHENTIC_DISCORD_WEBHOOK_URL_MY_APP`.",
       "made": "`channelFor` in `orchestrator/lib/alerts.mjs`; test \"every kind of card goes to its own project's channel and to no other\" (`my-app`, `_MY_APP`).",
       "seen": "PASS",
-      "proof": "pass.txt part A: folder `my-app` posted to the address in `..._MY_APP` and `my.app2` to the one in `..._MY_APP2`; more.txt part D: a folder with an accent and a space used underscores for both."
+      "proof": "new.txt \"NEW, new trouble\": folder `my-app` posted to the address in `ACHENTIC_DISCORD_WEBHOOK_URL_MY_APP` and `notes` to the one in `..._NOTES`; `channelFor` turns every character that is no letter or digit into an underscore."
     },
     {
       "n": 2,
       "asked": "Every card about a project goes to that address and to no other: blocked, held by a pause, merged, new version, not up yet, down and back up of its live app, and an alert file that names the project. A test with two projects and two made-up addresses shows it for each kind of card.",
       "made": "Every `send` names its folder; the same test and \"a merge read from a clone, or of a watched repository that is a project's, …\".",
       "seen": "PASS",
-      "proof": "pass.txt part A: blocked, held by a pause, merged, new version, not up yet, down, back up and alert-file cards of `my-app` and `notes` each arrived only at their own address; the test \"every kind of card goes to its own project's channel and to no other\" covers each kind with two projects and two addresses."
+      "proof": "new.txt: blocked, breaking bug waits (pause), breaking fix started, merged, new version, not up yet, down, back up and alert-file cards of `my-app` and `notes` each arrived only at their own address; the test \"every kind of card goes to its own project's channel and to no other\" covers the same kinds."
     },
     {
       "n": 3,
       "asked": "A project without an address of its own, or with an empty one, posts to `ACHENTIC_DISCORD_WEBHOOK_URL` as today.",
       "made": "Fallback in `channelFor`; test \"without an address of its own, and for a card of no project, the common channel is used\".",
       "seen": "PASS",
-      "proof": "pass.txt part A: project `plain` with an empty setting and project `my` with none got all their cards at the common address."
+      "proof": "new.txt: project `shop`, whose own setting was empty, got all its cards at the common address; the test for line 3 covers both unset and empty."
     },
     {
       "n": 4,
       "asked": "A card that belongs to no project, such as a service of the machine that is down, goes to `ACHENTIC_DISCORD_WEBHOOK_URL`.",
       "made": "Machine cards carry no folder; same test as 3.",
       "seen": "PASS",
-      "proof": "pass.txt part A: \"Down: Backup service\" and \"Back up: Backup service\" arrived only at the common address."
+      "proof": "new.txt: \"Down: Backup service2\" and \"Back up: Backup service1\" arrived only at the common address."
     },
     {
       "n": 5,
       "asked": "With no address at all a card is written to the log as today. With only a project's address set, that project's cards are posted and the others are written to the log.",
       "made": "Test \"with only a project's address its cards are posted and the others are logged\".",
       "seen": "PASS",
-      "proof": "pass.txt parts C1 and C2: with no address every card was logged as \"would post\"; with only `my-app`'s address its 6 cards were posted and all the others were logged."
+      "proof": "new.txt \"no address\": all 22 cards were logged as \"would post\"; \"only my-app set\": its 7 cards were posted and the other 15 were logged."
     },
     {
       "n": 6,
       "asked": "When one channel refuses a card or does not answer, the cards for the other channels still go out in the same pass, and the refused one is tried again as today. It is not posted in another channel instead.",
       "made": "Test \"a channel that refuses or does not answer holds back only its own cards, and no address is logged\".",
       "seen": "PASS",
-      "proof": "pass.txt part C3: with one channel answering 429, one hanging, one unreachable and two malformed, the `notes` and common cards went out in the same pass; the failed cards were tried again, went to no other channel, and arrived once each after repair."
+      "proof": "new.txt \"my-app refuses\" and \"my-app hangs\": cards for `notes` and the common channel went out in the same pass, the failed ones were retried only at `my-app`, and each was accepted once after it recovered."
     },
     {
       "n": 7,
       "asked": "The change posts nothing twice and nothing old. A test starts with a record of what was posted from before this change, and nothing of it is posted again, also after an address is added.",
       "made": "Record shape unchanged; test \"adding a project's address posts nothing again that the one channel already got\".",
       "seen": "PASS",
-      "proof": "pass.txt part B: the old version posted 15 cards and wrote the record; the new one posted 0 with the same address and 0 after addresses were added, then only the new \"Back up\" cards, once each; the test \"adding a project's address posts nothing again that the one channel already got\" covers it too."
+      "proof": "new.txt: the old version posted 25 cards and made the record, then the new version with addresses added posted 0 in two passes; the test \"adding a project's address posts nothing again that the one channel already got\" is there."
     },
     {
       "n": 8,
       "asked": "`setup/bin/run-tickets.sh` takes every setting whose name begins with `ACHENTIC_DISCORD_WEBHOOK_URL` out of what a run gets, so no agent can see one. A test with three made-up addresses shows that none arrives, and that the other settings still do.",
       "made": "Loop in `setup/bin/run-tickets.sh`; test \"no Discord address reaches the run, whatever its project, and the other settings do\".",
       "seen": "PASS",
-      "proof": "run-env.txt: none of six addresses in the settings file reached the run, including quoted, exported, lower-case and multi-line ones, while `ACHENTIC_FOO`, `ACHENTIC_MC_PUBLIC_URL` and `OTHER_KEY` did; the old version let five of the settings through; the test with three made-up addresses is in `orchestrator/test/run-tickets.test.mjs`."
+      "proof": "run-tickets.txt: none of the made-up addresses reached the run, including quoted, lower-case, empty and multi-line ones, while `ACHENTIC_FOO`, `OTHER_TOKEN` and `ACHENTIC_DISCORD_OTHER` did; the old version let four through; the test with three addresses is in `orchestrator/test/run-tickets.test.mjs`."
     },
     {
       "n": 9,
       "asked": "No address stands in a log, an error, a card or the page. Where one has to be named, the name of the setting is used. A test with an address that can not be reached shows it.",
       "made": "Failure lines in `post`; the test of line 6.",
       "seen": "PASS",
-      "proof": "pass.txt part C3: unreachable, malformed, password-carrying, hanging and refusing addresses were logged only by setting name, and a search of the new version's logs and cards found no address; more.txt part E: none in mission control's answers or server log; the test \"a channel that refuses or does not answer…\" uses an unreachable address."
+      "proof": "new.txt \"unusable addresses\": unreachable, malformed and password-carrying addresses were logged only by setting name, and a search of logs and record found no part of an address; page.txt: none in mission control's answers or server log."
     },
     {
       "n": 10,
       "asked": "Each channel's bot keeps the name and the picture that the owner gave it in Discord: a card sends neither a `username` nor an `avatar_url`. Today `post` sends the username \"Achentic\" with every card, which covers the bot's own name, and `orchestrator/test/alerts.test.mjs` expects it. Added after the build had started.",
       "made": "`post` sends no `username` or `avatar_url`; `assertCardShape` in `orchestrator/test/alerts.test.mjs`.",
       "seen": "PASS",
-      "proof": "pass.txt, last lines: 95 cards received from the new version, 0 with `username` or `avatar_url`, while all 15 of the old version had one; `assertCardShape` in `orchestrator/test/alerts.test.mjs` now expects neither field."
+      "proof": "new.txt last lines: 130 cards received from the new version, 0 with `username` or `avatar_url`, while all 25 from the old version had one; `assertCardShape` in `orchestrator/test/alerts.test.mjs` checks for neither field."
     }
   ],
   "points": [
     {
       "n": 1,
       "seen": "PASS",
-      "proof": "All ten lines were seen working on the running watcher, launcher and page, with output in `.verify-evidence/judge/pass.txt`, `more.txt` and `run-env.txt`.",
+      "proof": "all ten lines were seen working in the running watcher, launcher and page; output in `.verify-evidence/judge/new.txt`, `run-tickets.txt` and `page.txt`.",
       "name": "It does what it promised"
     },
     {
       "n": 2,
       "seen": "PASS",
-      "proof": "orchestrator-check.txt shows 41 flows passed, exit 0; with one address the new version carried on from the old version's record and posted nothing extra; the project's tests run at GitHub, not here.",
+      "proof": "orchestrator-check.txt shows 41 flows passed, exit 0; old.txt and new.txt show the same kinds of card from both versions, and the join kept master's cards; the project's tests run at GitHub.",
       "name": "Nothing else broke"
     },
     {
       "n": 3,
       "seen": "PASS",
-      "proof": "Hanging, refusing and malformed channels, overlapping project names and repeated passes caused no crash, lost card or double card; every pass exited 0.",
+      "proof": "refusing, hanging and unusable channels and repeated passes caused no crash, lost card or double card; every pass exited 0.",
       "name": "It holds up"
     },
     {
       "n": 4,
       "seen": "PASS",
-      "proof": "`username: \"Achentic\"` is gone from `post`, the single-name `unset` was replaced by the prefix loop, and I found no unused or copied code in the diff.",
+      "proof": "`username: \"Achentic\"` and the single-name `unset` are gone, and the code master removed from `pipeline.mjs` did not return; I found nothing unused or copied in the diff.",
       "name": "The old parts are gone"
     },
     {
       "n": 5,
       "seen": "PASS",
-      "proof": "The change is small, adds no comment and no dependency, and touches no gate, workflow, `CLAUDE.md` or `.claude/` file; the two formatting slips break no written rule I found.",
+      "proof": "the change is small, adds no comment or dependency, and touches no gate, workflow, `CLAUDE.md` or `.claude/` file; the missing space breaks no written rule I found.",
       "name": "It follows our code rules"
     },
     {
       "n": 6,
       "seen": "PASS",
-      "proof": "The report's account of routing, the longest-name rule, failure lines, the 10-second limit, point 10 and the cleanup line matches the code and what I saw, and it names its own gaps; the two missing evidence files are a note.",
+      "proof": "the report's account of the join, routing, failure lines, the 10-second limit and its own gaps matches the code and what I saw; the two missing evidence files are a note.",
       "name": "The notes are honest"
     }
   ]

@@ -70,3 +70,17 @@ Point 10: a card sends neither a `username` nor an `avatar_url`, so each channel
 3. Where `orchestrator/README.md` tells how to make the webhook, say in one sentence that the name and the picture come from the webhook in Discord.
 
 Do nothing else and start no helper: it is one line of code, one test and one sentence. Leave the checklist as it is. Judge: the rest was judged already, so look at what changed since that commit.
+
+## Notes from your review (2027-01-01 19:21)
+From the agent watching this run, not from the owner.
+
+Master has moved since your last commit: ACH-93 is in, the starter kit and the notes apps are out, and the checks at GitHub have new names. Run `git merge master` first, before anything else. Expect one conflict, in `orchestrator/lib/alerts.mjs`. Keep both changes: what ACH-93 added there, and your channel for each project. Then run `sh scripts/gates.sh quick` and the tests of the files you touched, and commit. Nothing else is open, so add nothing new.
+
+Judge: the ticket was passed before this join. Look only at what the join changed and at what that touches.
+
+## Notes from your review (2027-01-01 19:53)
+From the agent watching this run, not from the owner.
+
+Master has moved since your last commit. Run `git merge master` first, before anything else. Expect one conflict, in `orchestrator/lib/alerts.mjs`. Keep both changes: what master added there (ACH-93, and the New version card that names changes without a ticket), and your channel for each project. In `orchestrator/lib/pipeline.mjs` master took out the part that ran GitHub's tests beside the judge (`besideRound`, `openDraft`) on purpose. It must not come back. Then run `sh scripts/gates.sh quick` and the tests of the files you touched, and commit. Nothing else is open, so add nothing new.
+
+Judge: the ticket was passed before this join. Look only at what the join changed and at what that touches.
