@@ -50,4 +50,5 @@ export const NAMED = [
   within("API_TOKEN=", mixed(24), "", ".env"),
   within("export CLIENT_SECRET=", mixed(24), "", "deploy.sh"),
   within("  password: ", mixed(24), "", "compose.yml"),
+  within("API_TOKEN=", [hex(8), hex(4), hex(4), hex(4), hex(12)].join("-"), "", ".env"),
 ];

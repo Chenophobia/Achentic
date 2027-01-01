@@ -24,6 +24,8 @@ test("a long random value is found after a name for a secret, quoted or not, in 
   }
 });
 
+const uuid = [hex(8), hex(4), hex(4), hex(4), hex(12)].join("-");
+
 const HARMLESS = [
   [`commit ${hex(40)}`],
   [`const commit = "${hex(40)}";`],
@@ -44,6 +46,9 @@ const HARMLESS = [
   [`aws_access_key_id = ${"AKIA"}IOSFODNN7EXAMPLE`],
   [`const key = "${"sk-"}ant-xxxxxxxxxxxxxxxxxxxxxxxx";`],
   ["-----BEGIN PRIVATE KEY----- is how such a file starts"],
+  [`const tokenId = "${uuid}";`],
+  [`access_token_id: ${uuid}`, "config.yml"],
+  [`SECRET_ID=${uuid}`, ".env"],
 ];
 
 test("harmless texts are not taken for keys", () => {

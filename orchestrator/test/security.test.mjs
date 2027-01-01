@@ -20,11 +20,17 @@ const KEY_FILE = `export const id = 1;\n${KEY.text}\n`;
 const EVAL = "export const one = 1;\nexport const sum = (text) => eval(text);\n";
 
 const FAKE_NPM = `#!/usr/bin/env node
-const { appendFileSync, readFileSync } = require("node:fs");
+const { appendFileSync, readFileSync, writeFileSync } = require("node:fs");
 appendFileSync(process.env.FAKE_NPM_CALLS, "asked\\n");
 if (process.env.FAKE_NPM_OFFLINE === "1") {
   console.log(JSON.stringify({ message: "request to the registry failed, reason: getaddrinfo ENOTFOUND" }));
   process.exit(1);
+}
+if (process.argv[2] === "install") {
+  const { dependencies = {} } = JSON.parse(readFileSync("package.json", "utf8"));
+  const packages = Object.fromEntries(Object.keys(dependencies).map((name) => ["node_modules/" + name, { version: "1.0.0" }]));
+  writeFileSync("package-lock.json", JSON.stringify({ lockfileVersion: 3, packages: { "": { dependencies }, ...packages } }));
+  process.exit(0);
 }
 const holes = { "bad-package": ["high", "GHSA-new"], "old-package": ["critical", "GHSA-old"], "mild-package": ["moderate", "GHSA-mild"] };
 const vulnerabilities = {};
@@ -39,10 +45,26 @@ console.log(JSON.stringify({ auditReportVersion: 2, vulnerabilities }));
 
 const FAKE_BIOME = `#!/usr/bin/env node
 const { readFileSync, readdirSync } = require("node:fs");
-const names = readdirSync("src");
-const diagnostics = names.flatMap((name) => readFileSync("src/" + name, "utf8").split("\\n").flatMap((text, at) =>
-  text.includes("LINTER-SEES") && !text.includes("biome-ignore") ? [{ category: "lint/security/noGlobalEval", message: "Do not use eval().", location: { path: "src/" + name, start: { line: at + 1 } } }] : []));
-console.log(JSON.stringify({ summary: { changed: 0, unchanged: names.length, diagnosticsNotPrinted: 0 }, diagnostics }));
+const refuse = (words) => {
+  console.error(words);
+  process.exit(1);
+};
+const args = process.argv.slice(2);
+const config = JSON.parse(readFileSync(args.find((one) => one.startsWith("--config-path=")).slice(14) + "/biome.json", "utf8"));
+const unknown = Object.keys(config).filter((key) => !["vcs", "files", "javascript", "linter"].includes(key));
+if (unknown.length > 0 || JSON.stringify(config).includes('"preset"')) refuse("Found an unknown key in the configuration");
+if (args.includes("--max-diagnostics=none")) refuse("couldn't parse none: invalid digit found in string");
+if (!args.includes("--reporter=github") || !args.includes("--only=security")) refuse("this stand-in only answers the way every version can");
+const note = (category, file, line, words) => console.log("::error title=" + category + ",file=" + process.cwd() + "/src/" + file + ",line=" + line + ",endLine=" + line + ",col=1,endColumn=2::" + words);
+for (const name of readdirSync("src")) {
+  const source = readFileSync("src/" + name, "utf8");
+  if (source.includes("UNREADABLE")) continue;
+  source.split(String.fromCharCode(10)).forEach((text, at) => {
+    if (text.includes("LINTER-SEES") && !text.includes("biome-ignore")) note("lint/security/noGlobalEval", name, at + 1, 'Do not use "eval"().');
+    if (text.includes("eval" + "(")) note("lint/security/noGlobalEval", name, at + 1, "Do not use eval().");
+    if (text.includes("apiKey")) note("lint/security/noSecrets", name, at + 1, "Potential secret found.");
+  });
+}
 `;
 
 const programs = tempDir("programs-");
@@ -250,7 +272,66 @@ test("the linter's security rules are used where a project has the linter, and i
   chmodSync(join(repo, "node_modules/.bin/biome"), 0o755);
   const found = await securityCheck(config, state, JOB);
   assert.equal(found.kind, "retry");
-  assert.match(found.message, /biome\/noGlobalEval in src\/a\.js:2: Do not use eval/);
+  assert.match(found.message, /^Security checks found 1 problem[\s\S]*biome\/noGlobalEval in src\/a\.js:2: Do not use "eval"\(\)/);
+});
+
+const withBiome = () => {
+  const made = setup([], { "package.json": manifest({}, { "@biomejs/biome": "1.9.4" }) });
+  write(made.repo, { "node_modules/.bin/biome": FAKE_BIOME });
+  chmodSync(join(made.repo, "node_modules/.bin/biome"), 0o755);
+  return made;
+};
+
+test("a harmless change passes on a project whose linter is an older one, and noSecrets is left out", async () => {
+  const { repo, config, state } = withBiome();
+  branch(repo, { "src/a.js": "export const one = 1;\n", "src/b.ts": "export const apiKeyName = 'x';\n" });
+  assert.deepEqual(await securityCheck(config, state, JOB), { kind: "ok" });
+});
+
+test("a file the linter passes over without a word stops the ticket", async () => {
+  const { repo, config, state } = withBiome();
+  branch(repo, { "src/a.js": "export const one = 1;\n", "src/b.js": "// UNREADABLE" });
+  const step = await securityCheck(config, state, JOB);
+  assert.equal(step.kind, "block");
+  assert.match(step.message, /linter Biome of the project did not check every file/);
+});
+
+test("a renamed folder does not bring its old holes again", async () => {
+  const dependencies = { "old-package": "1.0.0" };
+  const moved = setup([], { "app/package.json": manifest(dependencies), "app/package-lock.json": lock(dependencies) });
+  git(moved.repo, "switch", "-q", "-c", "work");
+  git(moved.repo, "mv", "app", "web");
+  git(moved.repo, "commit", "-q", "-m", "rename");
+  assert.deepEqual(await securityCheck(moved.config, moved.state, JOB), { kind: "ok" });
+  assert.ok(!moved.npmAsked());
+
+  const more = { ...dependencies, left: "1.0.0" };
+  commit(moved.repo, { "web/package.json": manifest(more), "web/package-lock.json": lock(more) });
+  assert.deepEqual(await securityCheck(moved.config, moved.state, JOB), { kind: "ok" });
+  assert.match(readFileSync(join(moved.root, "state/logs/001-thing-security.txt"), "utf8"), /^0 found, 1 known before[\s\S]*GHSA-old in web\/package-lock\.json/);
+});
+
+test("adding the first lockfile does not bring the holes the project already had, and a new package still counts", async () => {
+  const had = { "old-package": "1.0.0" };
+  const { root, repo, config, state } = setup([], { "package.json": manifest(had) });
+  branch(repo, { "package-lock.json": lock(had) });
+  assert.deepEqual(await securityCheck(config, state, JOB), { kind: "ok" });
+  assert.match(readFileSync(join(root, "state/logs/001-thing-security.txt"), "utf8"), /^0 found, 1 known before[\s\S]*GHSA-old/);
+
+  const more = { ...had, "bad-package": "1.0.0" };
+  commit(repo, { "package.json": manifest(more), "package-lock.json": lock(more) });
+  const step = await securityCheck(config, state, JOB);
+  assert.equal(step.kind, "retry");
+  assert.match(step.message, /found 1 problem[\s\S]*packages\/GHSA-new/);
+});
+
+test("a manifest nobody changed that the lockfile does not cover is left alone, and a changed one out of step is not", async () => {
+  const fixture = { "test/fixtures/shop/package.json": manifest({ "shop-thing": "1.0.0" }) };
+  const { repo, config, state } = setup([], { ...packages("left"), ...fixture });
+  branch(repo, packages("left", "right"));
+  assert.deepEqual(await securityCheck(config, state, JOB), { kind: "ok" });
+  commit(repo, { "package.json": packages("left", "right", "up")["package.json"] });
+  assert.match((await securityCheck(config, state, JOB)).message, /found 1 problem[\s\S]*packages\/lockfile in package\.json:\d+: up does not stand/);
 });
 
 test("a folder that names the linter but has nothing installed gets Achentic's own rules, and the output says so", async () => {
