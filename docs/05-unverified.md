@@ -1650,6 +1650,8 @@ at 0.3 GB, ended at 510 MB (before: 1500 MB, never ended). Watching took 0.53% o
 After a second FAIL (a background `head | grep` and a program under `env -i` were never watched): agents now start through a
 launcher that makes macOS hold them responsible. The judge's two runs end within 1 s of passing 0.3 GB, before never.
 `claude --version` starts through it. Not proved: a real agent run through it (sign-in, privacy permissions, hook text).
+After a third FAIL (programs one command left in several groups were counted apart): linked now by session, group and starter.
+Real runs at 0.4 GB ended four left-behind workers and two `set -m` jobs and left two separate commands alone. 0.42% over 90 s.
 ## Tailscale confirms the private network (ACH-89), 2027-01-01
 
 Ran: `door`, `origin`, `mission-control`, `loopback-guard`, `proc`, `effort` and `docs` tests (80 of 80), `private-names` (2 of 2),
