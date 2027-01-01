@@ -198,6 +198,21 @@ Achentic has no starter kit. A project is any Git repository in `~/work/<name>` 
 
 It appears in mission control after its first run.
 
+### The project's check
+
+Optional. It is one command that drives the real thing and sees whether it still behaves: a web app clicked through in a browser, or a tool's commands run and their output compared. Achentic runs it after the gates and takes the first of these:
+
+1. The setting `ACHENTIC_CHECK`, remembered for the project. `ACHENTIC_CHECK=off` means no check.
+2. `sh scripts/check.sh`, when the project has that file.
+3. `node tools/verify/drive.mjs all`, when the project has that file.
+
+The command must:
+
+- exit non-zero when something is wrong, which sends the ticket back to the builder
+- leave no process behind
+- need no network beyond localhost
+- play no sound
+
 ## Achentic as a project
 
 Achentic's own changes go through the same cycle as any app. The orchestrator must not change under a run, so the tickets are built in a second clone and never in the checkout that runs the orchestrator and mission control. The orchestrator refuses `--repo` pointing at its own checkout.

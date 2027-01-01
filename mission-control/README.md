@@ -281,4 +281,3 @@ To add a flow, add an entry to `tools/verify/flows.mjs` with a unique slug. Name
 - Step by step, not word by word. The last action updates every five seconds; an agent's report appears when that agent finishes.
 - The skills and helper-agent details come from Claude Code's own run records, a format that is not a promised interface. If an update changes it, those sections go empty and the rest keeps working.
 - One machine. It shows the projects on the Mac it runs on.
-- What was checked and what was not is in the [log](../docs/05-unverified.md).

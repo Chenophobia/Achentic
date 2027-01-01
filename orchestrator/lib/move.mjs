@@ -222,6 +222,7 @@ export async function movePages(config, state, { yes }) {
   const { repo, base } = config;
   if (projectNotes(config) === undefined) throw new Error("set ACHENTIC_NOTES and run move-records first. Nothing was changed.");
   if (git(repo, "status", "--porcelain") !== "" || git(repo, "branch", "--show-current") !== base) throw new Error(`${repo} must be clean and on ${base}. Nothing was changed.`);
+  if (!["", "@AGENTS.md"].includes(readText(join(repo, "CLAUDE.md"))?.trim() ?? "")) throw new Error("CLAUDE.md holds more than the line that points to AGENTS.md; put its rules into AGENTS.md first. Nothing was changed.");
   if (!yes) return prepare(config);
   if (quietGit(repo, "rev-parse", "--verify", "-q", `refs/heads/${PAGES_BRANCH}`) === undefined) throw new Error("run it without --yes first and read what it would do. Nothing was changed.");
   return apply(config, state);
