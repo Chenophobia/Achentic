@@ -10,7 +10,7 @@ export function startAtLogin(what, home) {
   const system = platform();
   const log = join(home, "logs", "output.log");
   if (system === "darwin") {
-    const label = "com.achentic.new";
+    const label = "com.achentic.hub";
     const file = join(homedir(), "Library", "LaunchAgents", `${label}.plist`);
     const words = [process.execPath, PROGRAM, what].map((one) => `<string>${escaped(one)}</string>`).join("");
     writeWhole(file, `<?xml version="1.0" encoding="UTF-8"?>
