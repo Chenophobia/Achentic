@@ -332,18 +332,6 @@ export function buildDemoHome(root) {
   return { home, claudeHome, lockDir: join(made.dir, "lock"), monitoringFile: join(made.dir, "monitoring.json") };
 }
 
-export function demoMachineReport() {
-  const at = new Date().toISOString();
-  return {
-    platform: "win32",
-    sessions: [
-      { id: "s1", project: "space-game", title: "Add a jump to the player ship", model: "claude-opus-5-5", state: "working", lastAt: at, last: { at, tool: "Bash", text: "UnrealEditor-Cmd.exe Game.uproject -run=tests" }, helpers: [{ description: "Model the ship", kind: "general-purpose", state: "working", lastAt: at, last: { at, tool: "Bash", text: "blender.exe --background --python ship.py" } }] },
-      { id: "s2", project: "learn-japanese", title: "Look at why the import is slow", model: "claude-sonnet-5", state: "working", lastAt: at, last: { at, tool: "Read", text: "src/server/routes/import.ts" }, helpers: [] },
-      { id: "s3", project: "notes", title: "What does this function do?", model: "claude-sonnet-5", state: "idle", lastAt: at, helpers: [] },
-    ],
-  };
-}
-
 export function keepFresh(claudeHome) {
   const touch = () => {
     const at = new Date();

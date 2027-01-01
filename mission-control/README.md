@@ -19,7 +19,7 @@ One calm column of plain text. It follows the light or dark setting of the devic
 | Home | `/#/overview` | What needs you and what is being built now, and nothing else but warnings. Needs you: tickets ready to merge (Preview, Open) or stuck (Try again, Preview, Open, with the reason), runs that stopped with tickets still waiting (with the command that starts them), errors the tracker holds that no ticket covers yet, and a number filed twice. When nothing needs you, it says so. Building now: each ticket under way with its project, time, cost and who works on it, a pull request with what holds it, and a paused run with when it goes on |
 | Queue | `/#/queue` | The waiting tickets of all projects in the order they start (first those that can start now, by number; then the others, none above a ticket it waits for), each with the reason it waits, and one tab per project to show it alone. A ticket that waits for another says which, what it needs from it, and whether the check found the whole result needed, only a part, or has not looked yet; one that can never start says why. While tickets wait, a line per project says how many can start now, how many wait and the longest chain. An idea's number is a forecast, the same the orchestrator will give it. "All tickets" leads to every ticket, needs-you first, with a search |
 | Projects | `/#/projects` | Every project with its state: what is being built, what needs you, open errors and whether the app is up. Opening one (`/#<app>`) shows whether it is running, uptime over 24 hours, 7 and 30 days with the last checks, the errors (the newest three, "All errors" for the rest), the version that is live or why that is not known, the changes waiting for the next release and those taken back, the development copy, cost today, over seven days, in total and day by day, and the tickets by phase |
-| Settings | `/#/settings` | Agent limits: how many agents are given out of the total Achentic set and how many are working, then each project's share in agents with how many of it are working, and a press for less and for more. When all are given out, + asks which project gives one up and moves it in one step. The shares never add up to more than the total, also from two open pages. A share of 0 shows Paused. The view-only mode shows the numbers without the presses. How the total moves is in [the orchestrator's README](../orchestrator/README.md#several-tickets-at-once). Below: the agents at work by role, whether the Claude plan has room and, when it has none, when it starts again, the free disk space, cost today, over seven days and in total, the memory, other machines, and the recent activity |
+| Settings | `/#/settings` | Agent limits: how many agents are given out of the total Achentic set and how many are working, then each project's share in agents with how many of it are working, and a press for less and for more. When all are given out, + asks which project gives one up and moves it in one step. The shares never add up to more than the total, also from two open pages. A share of 0 shows Paused. The view-only mode shows the numbers without the presses. How the total moves is in [the orchestrator's README](../orchestrator/README.md#several-tickets-at-once). Below: the agents at work by role, whether the Claude plan has room and, when it has none, when it starts again, the free disk space, cost today, over seven days and in total, the memory, and the recent activity |
 
 A ticket opens in one pop-up, centred on a computer and from the bottom on a phone, at its own address (`/#<app>/<ID>`). ×, Escape or a press beside it closes it and leads back to where it was opened; one opened at its own address closes to Home. It shows where the ticket stands (Queued, Building, Checking, Merged, Live), what can be done with it (Try again and Start over when stuck, Preview when finished), the verdict or the reason, what a waiting ticket waits for, the waits that were taken out, a note field for a stuck ticket, and who is working on it now. The rest is folded: the live steps, who worked on it earlier, one fold per phase (Plan: the ticket and who asked; Design: the design note; Build: each attempt with model, effort, duration, cost, tools, files, commands, helper agents and its report; Test: the review checklist, gate output, the project's check, the verdict; Deploy; Done: what the sensors said since the merge), every step in order, and the details (phase, time, cost, attempts). A merged ticket in a project with the decision log shows its log entry, its pull request and each run with its model.
 
@@ -39,7 +39,7 @@ The build needs the npm registry once. A test fails, without the network, when a
 
 ### How the headcount is made
 
-`GET /api/workforce` answers `{ roles, total, byHand, history }`.
+`GET /api/workforce` answers `{ roles, total, history }`.
 
 | Role | Counted as |
 |---|---|
@@ -50,7 +50,7 @@ The build needs the npm registry once. A test fails, without the network, when a
 
 A step that waits for a free worker is not counted. Home shows the role that comes next with the word "next".
 
-`total` is the sum. `byHand` is sessions on other machines; they are reported beside the total, never added to a role. There is no idle count, because agents are started when needed. `history` is the count sampled at most every 30 seconds while some page is asking, the last 120 samples, kept in memory only.
+`total` is the sum. There is no idle count, because agents are started when needed. `history` is the count sampled at most every 30 seconds while some page is asking, the last 120 samples, kept in memory only.
 
 The headcount covers all projects.
 
@@ -123,30 +123,6 @@ The file holds no secrets. Uptime is read from an Uptime Kuma status page that h
 
 Answers are kept for 30 seconds, so the five-second refresh does not hit the trackers each time. Each request gives up after 5 seconds.
 
-## Other machines
-
-Mission control only reads this machine's files, so work you do with Claude Code on another computer is invisible to it unless that computer reports in. `reporter.mjs` does that. It is one file with no dependencies and needs Node 18 or newer; it does not need the rest of this repository.
-
-On the other computer (Windows, macOS or Linux):
-
-```sh
-node reporter.mjs http://<this machine's address>:4400
-```
-
-Every five seconds it reads Claude Code's own session records under `~/.claude/projects/` and sends a summary: for each session active in the last 30 minutes, the folder name, the opening request (first 100 characters), the model, the last tool call (first 90 characters of the command or file path), whether it is working or idle, and the same for each helper agent. Nothing else leaves that computer, and `node reporter.mjs --once` prints exactly what would be sent without sending it.
-
-The Other machines section of Settings shows each reporting computer and counts sessions and helper agents at work; sessions at work also show beside the count of agents there. A computer that has not reported for 20 seconds shows as not reporting, and is dropped after a day. Reports are kept in memory only, so restarting mission control clears them until the next report.
-
-| Setting | Where | Meaning |
-|---|---|---|
-| Address | first argument, or `ACHENTIC_MC_URL` | Where mission control listens. It must listen on an address the other computer can reach: `ACHENTIC_MC_HOST=0.0.0.0`, or a Tailscale address |
-| Name | second argument, or `ACHENTIC_MACHINE` | Shown on the page. Defaults to the computer's name |
-| Access word | `ACHENTIC_MC_TOKEN` in the reporter's environment | Needed when mission control has one. You set it; it is sent as a bearer token |
-
-"Working" is a reading of the session record, not a process check: a session counts as working while its last entry is a tool call less than 15 minutes old, a request less than 3 minutes old, or an unfinished answer. A build that runs longer than 15 minutes without output shows as idle until it returns.
-
-Without an access word, anything on the network that can reach mission control can post a report or read it, the same as the rest of the page. The reports travel over plain HTTP unless mission control is behind Tailscale or a tunnel.
-
 ## Where tickets come from
 
 Mission control does not file tickets; it only shows them. Write one as a file under `tickets/ready` in the project's repository, following `tickets/TEMPLATE.md`, and commit it. A file dropped by hand into `~/.achentic/<app>/inbox/` also works: within a minute when several tickets build at once, otherwise at the start of its next run, the orchestrator gives it the next number and commits it under `tickets/ready/`. Until then the page shows it in Plan as "Idea, not yet a ticket". GitHub issues come in through the [intake](../intake/README.md).
@@ -205,15 +181,25 @@ Mission control can run so that it only shows: with `ACHENTIC_MC_VIEW_ONLY=1` th
 
 It reads the real tickets from the Achentic home. Sourcing `~/.achentic/env` gives it the same access word as the live page.
 
-## Reaching it from anywhere, safely
+## Who can open it
 
-Whoever can open this page can read your tickets and agent reports, and can queue work that spends your quota and becomes an agent's task. So:
+Whoever can open this page can read your tickets and agent reports, and can queue work that spends your quota and becomes an agent's task. So mission control checks every request itself ([lib/door.mjs](lib/door.mjs)), and answers three kinds:
 
-1. Run by hand, it listens on `127.0.0.1` only. The service installed by `setup/bin/install-services.sh` listens on every address (`0.0.0.0`), so that other devices on a private network can reach it; set `ACHENTIC_MC_HOST=127.0.0.1` in `~/.achentic/env` to keep it on this machine, or set an access word.
-2. Publish it through your Cloudflare Tunnel with **Cloudflare Access** in front, allowing only your own login. That is the real lock.
-3. Set an access word as a second lock: add `ACHENTIC_MC_TOKEN=<something long>` to `~/.achentic/env`. The page then asks for it once per browser. You choose it and type it into the file yourself. The page itself, its script and stylesheet (`/page.js`, `/page.css`) and its three icons (`/icon.svg`, `/icon-180.png`, `/icon-192.png`) are given without it, because a browser and a phone fetch them without it; no other file is served.
+| Way in | Accepted when |
+|---|---|
+| This machine | The connection comes over loopback, nothing forwarded it, and it asks for `localhost`, `127.0.0.1` or `[::1]` |
+| Private network (Tailscale) | It asks for an address, a short machine name or a `.ts.net` name, and either both ends of the connection are Tailscale addresses on the tunnel interface (while no other network card of this machine uses that address range), or Tailscale's HTTPS forwarder on this machine (`tailscale serve`) names the signed-in user and their Tailscale address |
+| Public address with a login (Cloudflare Access) | The request comes from the tunnel on this machine, over loopback, with a sign-in that your team signed, for this application, that has not run out |
 
-Built in: requests that change something must come from the page itself (same origin, JSON), ticket names are checked, every piece of data is escaped before it is put on the page, the page loads nothing from other sites, and it cannot be framed by another site.
+Everything else gets a 403, for the page, its icons, every reading and every button, whatever its headers say. The start prints which ways are open; with neither the private network nor the public address set up, only this machine gets in. [How to set the two ways up, and what to do when a sign-in does not work](../setup/SETUP.md#signing-in-to-mission-control).
+
+An access word is an optional second lock on top, not a way in of its own: add `ACHENTIC_MC_TOKEN=<something long>` to `~/.achentic/env`. The page then asks for it once per browser. You choose it and type it into the file yourself. The page's own files (the page, its script and stylesheet, its icons) are given without the word, because a browser and a phone fetch them without it. They still need one of the ways in above.
+
+Run by hand, it listens on `127.0.0.1` only. The service installed by `setup/bin/install-services.sh` listens on every address (`0.0.0.0`), so that the private network can reach it.
+
+Do not put any other forwarder in front of it, and never publish its port with `tailscale funnel` or a raw TCP forward: something that passes connections on without saying so looks like this machine.
+
+Built in too: requests that change something must come from the page itself (same origin, JSON), ticket names are checked, every piece of data is escaped before it is put on the page, the page loads nothing from other sites, and it cannot be framed by another site.
 
 ## Nothing a ticket can shadow the live page
 
@@ -225,7 +211,9 @@ Started on a wildcard host (`ACHENTIC_MC_HOST=0.0.0.0` or `::`, for a tailnet ad
 |---|---|---|
 | `ACHENTIC_MC_PORT` | `4400` | Port |
 | `ACHENTIC_MC_HOST` | `127.0.0.1` | Address to listen on. Change only if you know why |
-| `ACHENTIC_MC_TOKEN` | unset | Access word. Unset means anyone who reaches the page is in |
+| `ACHENTIC_MC_TOKEN` | unset | Access word, a second lock on top of the [ways in](#who-can-open-it) |
+| `ACHENTIC_MC_ACCESS_TEAM` | unset | Cloudflare Access team name, for the public address. Needs the next one too |
+| `ACHENTIC_MC_ACCESS_AUD` | unset | The Access application's audience tag |
 | `ACHENTIC_MC_VIEW_ONLY` | unset | `1` shows everything and changes nothing |
 | `ACHENTIC_HOME` | `~/.achentic` | Where the orchestrator keeps its state |
 | `ACHENTIC_MIN_FREE_GB` | `10` | Free space in GB under which the page shows the notice; the same setting the orchestrator reads |
@@ -257,7 +245,8 @@ node --test mission-control/test/*.test.mjs
 | `arena.test.mjs` | A ticket's Design phase carries the arena's winner, decision, record, proposals and runs |
 | `monitoring.test.mjs` | Against a fake Uptime Kuma and a fake GlitchTip: uptime and history; errors and live-check failures with counts and linked tickets; nothing set up or a broken settings file; trackers that do not answer and a missing token |
 | `limits.test.mjs` | `/api/limits`: saving, refusals, the access word, another site, view only; why a ticket waits |
-| `review.test.mjs`, `parallel.test.mjs`, `machines.test.mjs` | Decisions and previews; several tickets at once; reports from other machines |
+| `review.test.mjs`, `parallel.test.mjs` | Decisions and previews; several tickets at once |
+| `door.test.mjs` | Who gets in: each way in and each refusal, over real HTTP with made-up addresses, interfaces and team keys |
 
 To look at the page without a real project, build a made-up home and point the server at it:
 
@@ -285,5 +274,5 @@ To add a flow, add an entry to `tools/verify/flows.mjs` with a unique slug. Name
 - It watches; it does not steer. You cannot talk to an agent mid-run.
 - Step by step, not word by word. The last action updates every five seconds; an agent's report appears when that agent finishes.
 - The skills and helper-agent details come from Claude Code's own run records, a format that is not a promised interface. If an update changes it, those sections go empty and the rest keeps working.
-- One machine. It shows the projects on the Mac it runs on; other machines only report sessions.
+- One machine. It shows the projects on the Mac it runs on.
 - What was checked and what was not is in the [log](../docs/05-unverified.md).

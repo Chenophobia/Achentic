@@ -1,4 +1,4 @@
-const LOOPBACK = /^(::1|(::ffff:)?127\.)/;
+export const LOOPBACK = /^(::1$|(::ffff:)?127\.)/;
 
 const BROWSERS = [
   [/HeadlessChrome/, "a headless browser"],

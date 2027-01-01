@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { after, test } from "node:test";
 import { createHistory, headcount, sensorKinds } from "../lib/workforce.mjs";
 import { createMissionControl } from "../server.mjs";
-import { buildDemoHome, demoMachineReport } from "./support/demo-home.mjs";
+import { buildDemoHome } from "./support/demo-home.mjs";
 import { tempDir } from "../../orchestrator/test/temp.mjs";
 
 const servers = [];
@@ -36,7 +36,7 @@ test("the headcount counts working crew by role, in a fixed order, and leaves ou
     },
     { name: "idle", running: false, sensors: [], tickets: [{ id: "IDL-1", status: "merged", crew: [member("dev", "left")] }] },
   ];
-  const count = headcount(apps, []);
+  const count = headcount(apps);
   assert.deepEqual(count.roles.map((role) => [role.id, role.name, role.working]), [
     ["dev", "Development", 2],
     ["research", "Research", 2],
@@ -61,20 +61,8 @@ test("the headcount counts working crew by role, in a fixed order, and leaves ou
 });
 
 test("sensors and an idle orchestrator are not agents at work", () => {
-  const count = headcount([{ name: "a", running: true, sensors: ["uptime", "errors"], tickets: [] }], []);
+  const count = headcount([{ name: "a", running: true, sensors: ["uptime", "errors"], tickets: [] }]);
   assert.equal(count.total, 0);
-});
-
-test("sessions on other machines are reported as by hand and never added to a role", () => {
-  const machines = [
-    { name: "desk", online: true, working: 2, helpers: 1, sessions: [] },
-    { name: "laptop", online: true, working: 0, helpers: 0, sessions: [] },
-    { name: "old", online: false, working: 3, helpers: 0, sessions: [] },
-  ];
-  const count = headcount([], machines);
-  assert.equal(count.total, 0);
-  assert.deepEqual(count.byHand, { working: 2, helpers: 1, machines: [{ name: "desk", working: 2, helpers: 1 }] });
-  assert.deepEqual(headcount([], []).byHand, { working: 0, helpers: 0, machines: [] });
 });
 
 test("sensors are the kinds a project's monitoring file sets up", () => {
@@ -101,18 +89,16 @@ test("the history takes one sample per interval and keeps only the newest", () =
   ]);
 });
 
-test("the server answers the headcount of a running project, with machines by hand and a history that grows slowly", async () => {
+test("the server answers the headcount of a running project, with a history that grows slowly", async () => {
   const made = buildDemoHome(tempDir("mc-workforce-"));
   writeFileSync(made.monitoringFile, JSON.stringify({ uptime: { url: "http://127.0.0.1:1", statusPage: "learn" } }));
   const base = await serve({ home: made.home, claudeHome: made.claudeHome, token: "" });
-  await fetch(`${base}/api/machines/desk`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(demoMachineReport()) });
   const first = await (await fetch(`${base}/api/workforce`)).json();
   const working = Object.fromEntries(first.roles.map((role) => [role.id, role.working]));
   assert.deepEqual(working, { dev: 1, research: 1, design: 1, frontend: 1, backend: 1, qa: 1, review: 1, docs: 0, gates: 1, logistics: 1, sensors: 1 });
   assert.equal(first.total, 7);
   assert.deepEqual(first.roles.find((role) => role.id === "review").tickets, [{ app: "learn-japanese", id: "LJA-14" }]);
   assert.deepEqual(first.roles.find((role) => role.id === "logistics").tickets.map((ticket) => ticket.id), ["LJA-7", "LJA-8", "LJA-9", "LJA-14"]);
-  assert.deepEqual(first.byHand, { working: 2, helpers: 1, machines: [{ name: "desk", working: 2, helpers: 1 }] });
   assert.equal(first.history.length, 1);
   assert.equal(first.history[0].total, 7);
   assert.equal(first.history[0].roles.logistics, 1);
