@@ -63,18 +63,22 @@ const FIND = `(wanted) => {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }`;
 
-export async function startLook({ port, folder, watch, ports = [port - 9, port - 1] }) {
-  const chrome = chromeAt();
-  if (!chrome) return undefined;
-  const profile = join(folder, "browser");
+function startBrowser(chrome, { profile, watch, hear }) {
   mkdirSync(profile, { recursive: true });
   const args = ["--headless=new", "--remote-debugging-pipe", "--mute-audio", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-dev-shm-usage", "--use-mock-keychain", `--user-data-dir=${profile}`, "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1", ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), "about:blank"];
-  if (process.platform === "win32") await openGroups();
   const since = Date.now();
   const child = spawn(chrome, args, { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], detached: process.platform !== "win32", windowsHide: true, env: cleanEnv() });
   child.on("error", () => {});
   const people = family(watch, { folder: profile, since, root: child.pid });
-  const browser = wire(child);
+  const wires = wire(child);
+  wires.hear(hear);
+  return { ...wires, end: people.end };
+}
+
+export async function startLook({ port, folder, watch, ports = [port - 9, port - 1] }) {
+  const chrome = chromeAt();
+  if (!chrome) return undefined;
+  let browser;
   let page;
   let errors = [];
   let pictures = 0;
@@ -82,7 +86,7 @@ export async function startLook({ port, folder, watch, ports = [port - 9, port -
     const { protocol, hostname, port: asked } = new URL(url);
     return protocol === "http:" && ["127.0.0.1", "localhost"].includes(hostname) && Number(asked) >= ports[0] && Number(asked) <= ports[1];
   };
-  browser.hear(({ method, params, sessionId }) => {
+  const hear = ({ method, params, sessionId }) => {
     if (!page || sessionId !== page) return;
     if (method === "Runtime.exceptionThrown") errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
     if (method === "Runtime.consoleAPICalled" && params.type === "error") errors.push(params.args.map((one) => one.value ?? one.description).join(" "));
@@ -92,10 +96,12 @@ export async function startLook({ port, folder, watch, ports = [port - 9, port -
       const open = /^(data|blob):/.test(params.request.url) || allowed(params.request.url);
       browser.send(open ? "Fetch.continueRequest" : "Fetch.failRequest", { requestId: params.requestId, ...(open ? {} : { errorReason: "AccessDenied" }) }, page).catch(() => {});
     }
-  });
+  };
   const on = (method, params) => browser.send(method, params, page);
 
   async function open() {
+    if (process.platform === "win32") await openGroups();
+    browser ??= startBrowser(chrome, { profile: join(folder, "browser"), watch, hear });
     const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
     page = (await browser.send("Target.attachToTarget", { targetId, flatten: true })).sessionId;
     await Promise.all([on("Page.enable"), on("Runtime.enable"), on("Network.enable"), on("Fetch.enable", { patterns: [{ urlPattern: "*" }] })]);
@@ -173,7 +179,8 @@ export async function startLook({ port, folder, watch, ports = [port - 9, port -
     async close() {
       server.close();
       server.closeAllConnections();
-      await people.end();
+      await turn;
+      await browser?.end();
     },
   };
 }

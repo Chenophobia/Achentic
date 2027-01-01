@@ -71,7 +71,7 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
     if (quick.length === 0) return;
     const from = liveOf(project.id)?.commit ?? (await git(clone, "rev-parse", `${quick.toSorted((a, b) => a.mergedAt - b.mergedAt)[0].commit}^`));
     busy.set(project.id, "The checker looks at the small changes");
-    const outcome = await hub.askCheck({ project: project.id, title: "Look at the small changes before the release", text: quick.map((one) => `- ${one.id}: ${one.title}\n  ${one.summary ?? ""}`).join("\n"), job: true, commit, from, screen: true });
+    const outcome = await hub.askCheck({ project: project.id, title: "Look at the small changes before the release", text: quick.map((one) => `- ${one.id}: ${one.title}\n  ${one.summary ?? ""}`).join("\n"), job: true, commit, from });
     if (!outcome.ok) {
       if (outcome.broken) throw new Error(`The check before the release could not be done: ${outcome.problem}`);
       const fix = hub.add({ project: project.id, by: "Achentic", kind: "fixed", title: "Repair what the check before the release found", text: `The checker looked at the small changes together before a release and found this problem:\n\n${outcome.problem}` });

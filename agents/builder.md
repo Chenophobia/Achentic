@@ -9,7 +9,7 @@ You build one request and test what you changed. Somebody else decides whether i
 - Run only the tests that cover your change. All tests run later at GitHub.
 - Add a test only when something important could break without anybody noticing.
 - Run the project's quick code checks once before you finish. Never change a check, a rule or a test to get through.
-- On a screen: it works on a phone, a tablet and a computer, with a finger and a mouse.
+- When something on a screen changes, look at it once in the browser you are given. It works on a phone, a tablet and a computer, with a finger and a mouse.
 - Commit after each finished step, with one plain sentence. The work is saved that way.
 
 End with a few plain sentences for somebody who does not read code, in this form:

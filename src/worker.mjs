@@ -132,7 +132,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
 
     async function build(feedback) {
       const known = one.session && one.sessionAt === hub.name;
-      const fresh = [say.builderFirst(one, job.port), feedback && say.builderAgain(feedback)].filter(Boolean).join("\n\n");
+      const fresh = [say.builderFirst(one, job), feedback && say.builderAgain(feedback)].filter(Boolean).join("\n\n");
       const more = feedback ? say.builderAgain(feedback) : "Go on from where you were and finish.";
       const before = await head();
       let answer = await ask("builder", known ? more : fresh, known ? one.session : undefined, fresh);
@@ -157,7 +157,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       const files = (await git(tree, "diff", "--name-only", "--diff-filter=U")).split("\n").filter(Boolean);
       if (files.length === 0) throw new Error("The newest main branch could not be merged into it");
       const clash = say.builderClash(files);
-      const fresh = `${say.builderFirst(one, job.port)}\n\n${clash}`;
+      const fresh = `${say.builderFirst(one, job)}\n\n${clash}`;
       const known = one.session && one.sessionAt === hub.name;
       await ask("builder", known ? clash : fresh, known ? one.session : undefined, fresh);
       const left = (await git(tree, "diff", "--name-only", "--diff-filter=U")).split("\n").filter(Boolean);
@@ -170,18 +170,16 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       return true;
     }
 
-    async function check(look, first, { session, again } = {}) {
+    async function check(first, { session, again } = {}) {
       const at = await head();
-      const service = look ? await startLook({ port: job.port + PORTS - 1, folder: scratch, watch: watch("browser") }) : undefined;
       try {
-        const fresh = first(service && job.port + PORTS - 1);
+        const fresh = first(job);
         const answer = await ask("checker", again ?? fresh, session, fresh);
         let said = say.checkerSaid(answer.text);
         if (!said.verdict) said = say.checkerSaid((await ask("checker", "End with the form, and with the line VERDICT: PASS or VERDICT: FAIL.", answer.session)).text);
         if (!said.verdict) throw new Error("The checker gave no answer that says PASS or FAIL");
         return { ...said, answer };
       } finally {
-        await service?.close();
         await git(tree, "reset", "-q", "--hard", at);
       }
     }
@@ -222,7 +220,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
           return;
         }
         const second = one.checkedAt && one.checkSession && one.sessionAt === hub.name;
-        const result = await check(screen, (look) => say.checkerFirst(one, { port: job.port, look, base, summary: one.summary }), second ? { session: one.checkSession, again: say.checkerAgain(one.checkedAt) } : {});
+        const result = await check(({ port, look }) => say.checkerFirst(one, { port, look: screen && look, base, summary: one.summary }), second ? { session: one.checkSession, again: say.checkerAgain(one.checkedAt) } : {});
         const { answer } = result;
         one.checkedAt = now;
         one.checkSession = answer.session;
@@ -244,10 +242,12 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       if ((await push()).length === 0) job.savedAt = now;
     };
 
+    const service = await startLook({ port: job.port + PORTS - 1, folder: scratch, watch: watch("browser") });
+    job.look = service && job.port + PORTS - 1;
     try {
       await prepare();
       if (one.job) {
-        const result = await check(one.screen, (look) => say.checkerRelease(one, { port: job.port, look }));
+        const result = await check((place) => say.checkerRelease(one, place));
         await report("checked", { outcome: { ok: result.verdict === "PASS", problem: result.problem, checked: result.checked }, step: { who: "Checker", what: result.verdict === "PASS" ? "The small changes work together" : "Found a problem", ms: result.answer.ms, tokens: result.answer.tokens } });
         await dropTree(clone, tree);
       } else await rounds();
@@ -261,6 +261,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         await hub.report({ request: one.id, claim: one.claim, kind: "paused", patch: error.patch });
       }
     } finally {
+      await service?.close();
       removeAll(scratch);
     }
   }

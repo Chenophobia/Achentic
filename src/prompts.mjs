@@ -2,12 +2,12 @@ import { textOf } from "./agents.mjs";
 
 const ports = (port) => `Use only the ports ${port} to ${port + 8} for servers you start. PORT is set to ${port}.`;
 const browser = (port) => [
-  `A browser stands ready, because this change touches a screen. Use it with curl at http://127.0.0.1:${port}/look, sending JSON:`,
+  `A browser stands ready for everything that is seen on a screen. Browsers you start yourself do not work here. Use it with curl at http://127.0.0.1:${port}/look, sending JSON:`,
   `{"url": "http://127.0.0.1:<port>/", "size": "390x844", "do": [{"click": "text or CSS selector"}, {"type": ["CSS selector", "words"]}, {"press": "Enter"}, {"wait": 500}]}`,
   "It answers with the page's text, its errors, whether it scrolls sideways, and the path of a picture, which you can open with Read. Leave url out to go on with the same page. Look at a phone size and a computer size.",
 ].join("\n");
 
-export const builderFirst = (one, port, tries) => [textOf("builder"), `## The request (${one.id})\n\n${one.text}`, ports(port), tries].filter(Boolean).join("\n\n");
+export const builderFirst = (one, { port, look }) => [textOf("builder"), `## The request (${one.id})\n\n${one.text}`, ports(port), look && browser(look)].filter(Boolean).join("\n\n");
 
 export const builderAgain = (feedback) => `${feedback}\n\nRepair this at its cause, run the check that failed once more, and commit. End with the same form as before.`;
 
