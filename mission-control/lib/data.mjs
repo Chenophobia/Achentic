@@ -252,8 +252,8 @@ function runDetail(app, claudeHome, run) {
 }
 
 function arenaOf(app, id, runs) {
-  const mine = runs.filter((run) => run.role === "researcher" || run.role === "judge");
-  if (mine.length === 0) return undefined;
+  const mine = runs.filter((run) => ["researcher", "architect", "judge"].includes(run.role));
+  if (mine.every((run) => run.role === "architect")) return undefined;
   const decision = saved(app, id, "2-design/arena/decision.md");
   const lenses = [...new Set(mine.filter((run) => run.role === "researcher").map((run) => run.lens))];
   return {

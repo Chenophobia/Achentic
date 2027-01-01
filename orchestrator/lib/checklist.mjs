@@ -54,11 +54,9 @@ function verifierRows(item, verdict) {
 function arenaRows(item, { adr, adrPath, runs }) {
   const front = (name) => adr?.match(new RegExp(`^${name}:[ \\t]*(.+?)[ \\t]*$`, "m"))?.[1] ?? "";
   if (adr) {
-    return [
-      { key: item.key, label: `${item.label}: lenses`, state: "pass", reason: front("lenses").replace(/^\[|\]$/g, "") },
-      { key: item.key, label: `${item.label}: winner`, state: "pass", reason: front("winner").replace(/^"|"$/g, "") },
-      { key: item.key, label: `${item.label}: decision record`, state: "pass", reason: adrPath, path: adrPath },
-    ];
+    const contest = [["lenses", /^\[|\]$/g], ["winner", /^"|"$/g]].filter(([name]) => front(name));
+    const rows = contest.map(([name, around]) => ({ key: item.key, label: `${item.label}: ${name}`, state: "pass", reason: front(name).replace(around, "") }));
+    return [...rows, { key: item.key, label: `${item.label}: decision record`, state: "pass", reason: adrPath, path: adrPath }];
   }
   const ran = runs.some((run) => run.role === "researcher");
   return [{ key: item.key, label: item.label, state: ran ? "missing" : "na", reason: ran ? "researchers ran but no decision record was written" : "the ticket did not ask for an arena" }];

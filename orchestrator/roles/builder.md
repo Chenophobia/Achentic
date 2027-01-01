@@ -23,20 +23,14 @@ Design before you build: once you have traced the code, and before changing it, 
 what you found, the shapes you considered, the one you chose and why, the files you expect to touch, the risks.
 Subtract before you add: before writing new code, look for what this ticket lets you delete, merge or simplify in the code it touches, so the codebase ends leaner and not only larger, and do that first.
 Give {design} a section headed Removed or simplified that lists it, or says in one line why nothing could go.
-{arena}
+A choice that is hard to undo is not yours to make: a new tool or library, how data is stored, a large restructuring, an outside service, and anything that touches logins, keys, private data or money. A section headed Decided by the architect in the ticket holds the choices already made: follow them.
+When you meet such a choice that none of them covers, do not make it: leave your work as it is, say what you know, and end your reply with one last line `ARCHITECT: <the one question>`. The architect decides, and you go on from your own work.
+Only the architect can open an arena. Never open one yourself, also when a skill tells you to.
 {check}
 If the ticket has a ## Checklist, or else a ## Done-check, the report has a section headed ## Checklist that answers each of its lines as <number>. <what you made and where>, counted from 1 through any ## Added sections (a done-check written as one paragraph is line 1), and a section headed ## Beyond the checklist that names what you made that no line asks for, or says Nothing. Never change the words of a checklist line.
 When the work is done write {report} (under 40 lines besides those two sections): what changed and why, what you removed or simplified, how you proved it, every gate failure and how you resolved it, what you could not verify.
 Commit both notes with the change. Leave the working tree clean. Stop every process you start.
 End with one short paragraph naming the playbook you followed.
-
-## Arena decided
-The design for this ticket was already decided by an arena of researchers and a judge: read {decision} first; the proposals behind it are beside it in {dir}.
-Build that design and do not reopen the choice. In {design} summarise it, and record anything the code forced you to do differently and why.
-
-## Arena undecided
-Researchers proposed competing designs for this ticket in {dir}, and no judge chose between them.
-Read every file there before you write {design}, pick the best or combine them, and record in {design} each proposal in a line and why the winner won.
 
 ## Check
 The orchestrator runs {command} after you, outside the sandbox, and saves it to .verify-evidence/orchestrator-check.txt, but you do not have to wait until then to see it.
@@ -54,6 +48,9 @@ stop every process you start, and end with the same short report.
 
 ## Stopped
 You were stopped before you finished. Go on with the ticket from where you left off.
+
+## Decided
+The architect decided the choice you asked about and wrote it into {ticket} under Decided by the architect. Read it there, follow it, and go on from your own work; what you had not committed is committed on the branch.
 
 ## No commit
 Your run ended without a commit.

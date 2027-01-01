@@ -68,8 +68,8 @@ function agent(key, file, head, parts) {
 
 export function role(key) {
   const file = join(ROLES_DIR, `${key}.md`);
-  const { head, parts } = parse(file);
-  return agent(key, file, head, parts);
+  const { head, parts, body } = parse(file);
+  return { ...agent(key, file, head, parts), whole: body.trim() };
 }
 
 export function roles() {

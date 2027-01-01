@@ -72,6 +72,11 @@ test("an arena ticket lists its lenses, its winner and a link to the decision re
   assert.deepEqual(states(stalled, "arena"), [["Arena", "missing"]]);
 });
 
+test("a decision the architect made alone gives only the decision record row", () => {
+  const list = checklist(checklistItems(), { gates: GATES, verdict: VERDICT, adr: '---\ntitle: "T-1: Thing"\n---\n\n# T-1: Thing\n', adrPath: "docs/adr/T-1.md" });
+  assert.deepEqual(list.rows.filter((row) => row.key === "arena").map((row) => [row.label, row.state, row.reason]), [["Arena: decision record", "pass", "docs/adr/T-1.md"]]);
+});
+
 function pushed() {
   const root = tempDir("review-");
   const origin = join(root, "origin.git");

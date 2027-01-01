@@ -143,7 +143,7 @@ test("a message the Claude program wrote itself does not hide the model of a wor
   assert.equal(crew[0].model, "Sonnet 5.6");
 });
 
-test("during an arena round the named researchers are working, then the judge, and earlier ones have left", () => {
+test("during an arena round the named researchers are working, then the architect, and earlier ones have left", () => {
   const runs = [
     { role: "researcher", lens: "sceptic", round: "research", session: "s1", model: "sonnet" },
     { role: "researcher", lens: "user-advocate", round: "research", session: "s2", model: "sonnet" },
@@ -156,7 +156,7 @@ test("during an arena round the named researchers are working, then the judge, a
   ]);
   const judging = crewOf({ runs, running: true, said: [...started, ...said("A-1 T: arena · judging: Sceptic, User advocate")], now: NOW });
   assert.deepEqual(judging.map((member) => [member.name, member.role, member.state, member.model]), [
-    ["Arena judge", "design", "working", undefined],
+    ["Architect", "design", "working", undefined],
     ["Sceptic researcher", "research", "left", "sonnet"],
     ["User advocate researcher", "research", "left", "sonnet"],
   ]);
@@ -165,5 +165,7 @@ test("during an arena round the named researchers are working, then the judge, a
     ["Sceptic researcher", "working", "sonnet"],
     ["User advocate researcher", "working", "sonnet"],
   ]);
-  assert.equal(stageOf([...started, ...said("A-1 T: arena · decided: Winner: Sceptic", "A-1 T: attempt 1 · building")]), "builder");
+  const deciding = said("A-1 T: started: x", "A-1 T: architect · deciding: which store?");
+  assert.deepEqual(crewOf({ running: true, said: deciding, now: NOW }).map((member) => [member.name, member.role, member.state]), [["Architect", "design", "working"]]);
+  assert.equal(stageOf([...started, ...said("A-1 T: architect · decided: Keep one table.", "A-1 T: attempt 1 · building")]), "builder");
 });

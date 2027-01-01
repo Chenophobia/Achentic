@@ -109,11 +109,9 @@ function failedCheck(check, feedback) {
   return check !== undefined && feedback !== undefined && feedback.startsWith(`${CHECK_FAILURE_LABEL} (`);
 }
 
-export function buildPrompt({ ticket, branch, design, report, arena, check }) {
+export function buildPrompt({ ticket, branch, design, report, check }) {
   const builder = role("builder");
-  const decided = arena?.decision === undefined ? "Arena undecided" : "Arena decided";
-  const note = arena === undefined ? "" : builder.say(decided, { ...arena, design });
-  return `${slashed(builder)}${builder.say("", { ticket, branch, design, report, arena: note, check: checkNote(builder, check) })}`;
+  return `${slashed(builder)}${builder.say("", { ticket, branch, design, report, check: checkNote(builder, check) })}`;
 }
 
 function retryPrompt(builder, feedback, check) {
@@ -381,10 +379,11 @@ function continuePrompt(builder, prompt, feedback, kept) {
   ].join("\n");
 }
 
-function builderPrompt(config, builder, { ticket, branch, design, report, arena, feedback, session, continuing, kept }) {
+function builderPrompt(config, builder, { ticket, branch, design, report, feedback, session, continuing, decided, kept }) {
   const check = checkLine(config);
   if (continuing) return nudgePrompt(noCommitMessage(), check);
-  if (session === undefined) return continuePrompt(builder, buildPrompt({ ticket, branch, design, report, arena, check }), feedback, kept);
+  if (session === undefined) return continuePrompt(builder, buildPrompt({ ticket, branch, design, report, check }), feedback, kept);
+  if (decided) return nudgePrompt([builder.say("Decided", { ticket }), feedback].filter(Boolean).join("\n\n"), check);
   return feedback === undefined ? nudgePrompt(builder.say("Stopped"), check) : retryPrompt(builder, feedback, check);
 }
 

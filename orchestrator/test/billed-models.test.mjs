@@ -10,6 +10,7 @@ import { repoRoot, scratch, shim } from "./scripts-harness.mjs";
 import { tempDir } from "./temp.mjs";
 import { OLD_PAGES, oldShape } from "./old-project.mjs";
 import { passing } from "./passing.mjs";
+import { answer } from "./decided.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const template = join(repoRoot, "template");
@@ -17,10 +18,10 @@ const SHORT_NAMES = ["ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_M
 const USAGE = { "claude-opus-5-6[1m]": { costUSD: 0.4 }, "claude-sonnet-5-6": { costUSD: 2.1 } };
 const CHANGELOG = `${readFileSync(join(OLD_PAGES, "CHANGELOG.md"), "utf8")}\n### Changed\n\n- The greeting is louder. 001-thing\n`;
 const WHOLE_CYCLE = [
-  { when: "You decide how the ticket", result: "ROUTE: ARENA sceptic, speed" },
+  { when: "^# Architect", result: "RESULT: ARENA sceptic, speed: which shape?" },
   { when: "Your lens is Sceptic:", result: "Sceptic proposal", session: "s-1" },
   { when: "Your lens is Speed:", result: "Speed proposal", session: "s-2" },
-  { when: "You are the judge", result: "Build it.\n\nWINNER: Sceptic" },
+  { when: "researchers of your arena", result: answer(undefined, "WINNER: Sceptic\nRESULT: DECIDED") },
   { result: "Built", write: { "src/extra.ts": "export const extra = 1;\n" }, commit: true },
   { result: passing("looked fine") },
   { write: { "CHANGELOG.md": CHANGELOG, "docs/work/001-thing/4-test/documentation.md": "# Documentation\n" }, commit: true, noNotes: true },
@@ -51,20 +52,22 @@ function jsonLines(file) {
   return readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line));
 }
 
-async function cycle(steps, arenaAuto = true) {
+async function cycle(steps, arena = true) {
   const root = tempDir("billed-");
   const repo = join(root, "app");
   cpSync(template, repo, { recursive: true, filter: (path) => !path.includes("node_modules") });
   oldShape(repo);
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
-  writeFileSync(join(repo, "tickets/ready/001-thing.md"), "# Thing\n");
+  writeFileSync(join(repo, "tickets/ready/001-thing.md"), arena ? "# Thing\n\nArena: sceptic, speed\n" : "# Thing\n");
   git(repo, "init", "-q", "-b", "main");
   git(repo, "config", "user.name", "test");
   git(repo, "config", "user.email", "test@localhost");
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "init");
   const planFile = join(root, "plan.json");
-  writeFileSync(planFile, JSON.stringify({ "agent/001-thing": steps.map((step) => ({ ...step, modelUsage: USAGE })) }));
+  const index = `${readFileSync(join(repo, "docs/README.md"), "utf8")}\n- [Thing](adr/001-thing.md)\n`;
+  const listed = (step) => (arena && step.write?.["CHANGELOG.md"] ? { ...step, write: { ...step.write, "docs/README.md": index } } : step);
+  writeFileSync(planFile, JSON.stringify({ "agent/001-thing": steps.map((step) => ({ ...listed(step), modelUsage: USAGE })) }));
   process.env.FAKE_PLAN = planFile;
   const config = {
     repo,
@@ -73,7 +76,6 @@ async function cycle(steps, arenaAuto = true) {
     claudeBin: join(here, "fake-claude.mjs"),
     builderModel: "sonnet",
     verifierModel: "opus",
-    arenaAuto,
     arenaCritique: false,
     dailyCap: 3,
     buildMaxUsd: 6,
@@ -91,13 +93,13 @@ async function cycle(steps, arenaAuto = true) {
 function assertBilled(runs) {
   for (const run of runs) {
     assert.deepEqual(run.models, ["claude-sonnet-5-6", "claude-opus-5-6[1m]"], run.role);
-    assert.equal(run.model, ["verifier", "researcher"].includes(run.role) || run.round === "decision" ? "opus" : "sonnet", run.role);
+    assert.equal(run.model, ["verifier", "researcher", "architect"].includes(run.role) ? "opus" : "sonnet", run.role);
   }
 }
 
 test("the record of every role keeps the exact models of its run, largest cost first, beside the name asked for", async () => {
   const { runs, folders } = await cycle(WHOLE_CYCLE);
-  assert.deepEqual(runs.map((run) => run.role).sort(), ["builder", "docs-writer", "judge", "judge", "researcher", "researcher", "verifier", "verifier"]);
+  assert.deepEqual(runs.map((run) => run.role).sort(), ["architect", "architect", "builder", "docs-writer", "researcher", "researcher", "verifier", "verifier"]);
   assertBilled(runs);
   assert.equal(new Set(folders).size, runs.length);
   assert.ok(folders.every((folder) => !existsSync(folder)), "every role's temporary folder is gone");

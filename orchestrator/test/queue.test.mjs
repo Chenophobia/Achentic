@@ -14,6 +14,7 @@ import { pass } from "../queue.mjs";
 import { tempDir } from "./temp.mjs";
 import { waitFor } from "./wait-for.mjs";
 import { passing } from "./passing.mjs";
+import { SECTIONS, answer } from "./decided.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CLI = join(here, "../orchestrator.mjs");
@@ -286,17 +287,18 @@ test("a resume starts a run at once, also when the queue did not look between th
 test("a pause during an arena keeps the research that was done, and resume does not ask for it again", async () => {
   const research = (name) => ({ when: `Your lens is ${name}:`, result: `${name} proposal`, session: `s-${name}`, until: "release" });
   const critique = (name) => ({ when: `still the ${name} researcher`, result: `${name} critique` });
-  const judge = { when: "You are the judge", result: "Build the Sceptic design.\n\nWINNER: Sceptic" };
-  const on = machine({ "agent/T-1": [research("Sceptic"), research("Speed"), critique("Sceptic"), critique("Speed"), judge, ...builds("T-1")] });
+  const opens = { when: "^# Architect", result: "RESULT: ARENA sceptic, speed: which design?" };
+  const ruling = { when: "researchers of your arena have answered", result: answer(SECTIONS, "WINNER: Sceptic\nRESULT: DECIDED") };
+  const on = machine({ "agent/T-1": [opens, research("Sceptic"), research("Speed"), critique("Sceptic"), critique("Speed"), ruling, ...builds("T-1")] });
   const app = project(on, "app", { "T-1": "# One\n\nArena: sceptic, speed\n" });
   const run = runOnce(app.config, app.state);
-  await waitFor(() => on.built().length === 2, "both researchers at work");
+  await waitFor(() => on.built().length === 3, "both researchers at work");
   pause(on.root, ["app"]);
   on.release();
   assert.equal(await run, "held");
   resume(on.root, ["app"]);
   assert.equal(await runOnce(app.config, app.state), "merged");
-  assert.equal(on.built().length, 7);
+  assert.equal(on.built().length, 8);
 });
 
 test("a ticket whose reviewer passes while its project is paused waits, and merges after resume without another agent", async () => {
