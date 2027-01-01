@@ -40,9 +40,12 @@ Read every file there before you write {design}, pick the best or combine them, 
 
 ## Check
 The orchestrator runs {command} after you, outside the sandbox, and saves it to .verify-evidence/orchestrator-check.txt, but you do not have to wait until then to see it.
-While you build, you can ask for that same check to run, as often as you need, up to six times this try: write an empty file at .verify-evidence/check-request (make the folder first if it is not there), or put one flow's name in it, letters, digits and dashes only, to run just that flow, then wait for the matching result.
-The shell line for waiting is: mkdir -p .verify-evidence; N=$(( $(ls .verify-evidence/check-result-*.txt 2>/dev/null | wc -l) + 1 )); : > .verify-evidence/check-request; while [ ! -f ".verify-evidence/check-result-$N.txt" ]; do sleep 2; done; cat ".verify-evidence/check-result-$N.txt"
+While you build, you can ask for it to run, up to six times this try: put the name of one flow you changed, letters, digits and dashes only, in .verify-evidence/check-request (make the folder first if it is not there), then wait for the matching result. Leave the file empty, which runs the whole check, only when the check has no flows of its own.
+The shell line for waiting is: mkdir -p .verify-evidence; N=$(( $(ls .verify-evidence/check-result-*.txt 2>/dev/null | wc -l) + 1 )); echo <flow> > .verify-evidence/check-request; while [ ! -f ".verify-evidence/check-result-$N.txt" ]; do sleep 2; done; cat ".verify-evidence/check-result-$N.txt"
 Read that result and any screenshots in .verify-evidence/ before you decide you are done. On a ticket that changes a screen, ask for this check and read its result before you say you are done.
+
+## Tests
+While you build, run only the tests and browser flows of what you changed, never all of them: all tests run once for the whole change, after you are done. A test that only ran out of time is run alone first, before anybody looks for a fault.
 
 ## Check fix
 Before you commit this fix, have the check run on it and read the answer; a failing flow can be asked for by its name, the same way as before.
@@ -76,3 +79,4 @@ Searches and reads the code and answers the question it was given. It changes no
 
 ## coder
 Writes the code it was asked for in this checkout, under the same CLAUDE.md as the builder, and reports what it changed. It does not commit and starts no helper.
+Run only the tests and browser flows of what you changed, never all of them. A test that only ran out of time is run alone first, before anybody looks for a fault.

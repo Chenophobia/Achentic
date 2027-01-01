@@ -21,7 +21,6 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 <observable behaviour on the running app>
 
 ## Proof wanted
-- `npm run gates` output, green.
 - <screenshot of X / output of Y from the verify skill>
 
 ## Known

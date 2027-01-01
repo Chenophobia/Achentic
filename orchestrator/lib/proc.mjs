@@ -1,14 +1,17 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { parentPort } from "node:worker_threads";
 import { jsonRows } from "./jsonl.mjs";
 import { gitKept, kept } from "./kept.mjs";
+import { alive } from "./state.mjs";
 
 const DRAIN_MS = 2000;
 const REAP_GRACE_MS = 5000;
 const HALT_GRACE_MS = 2000;
 export const GONE_MS = 2000;
 export const LOOK_MS = 50;
+const SWEEP_MS = 250;
+const BIRTH_SLACK_MS = 2000;
 const REMOTE_TIMEOUT_MS = 10 * 60_000;
 
 const live = new Set();
@@ -95,11 +98,11 @@ function markUntilIdle(repo, [verb, mode]) {
 
 export function git(repo, ...args) {
   markUntilIdle(repo, args);
-  return execFileSync("git", args, { cwd: repo, encoding: "utf8", detached: true }).trim();
+  return execFileSync(gitProgram(), args, { cwd: repo, encoding: "utf8", detached: true }).trim();
 }
 
 async function runRemote(repo, args) {
-  const outcome = await run("git", args, { cwd: repo, timeoutMs: REMOTE_TIMEOUT_MS });
+  const outcome = await run(gitProgram(), args, { cwd: repo, timeoutMs: REMOTE_TIMEOUT_MS });
   if (outcome.code === 0 && !outcome.timedOut) return outcome.stdout.trim();
   throw new Error(`Command failed: git ${args.join(" ")}\n${outcome.timedOut ? "timed out" : outcome.stderr}`);
 }
@@ -135,7 +138,7 @@ export function changedFiles(repo, ...range) {
 function askGit(repo, args) {
   markUntilIdle(repo, args);
   try {
-    return execFileSync("git", args, { cwd: repo, encoding: "utf8", detached: true, stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return execFileSync(gitProgram(), args, { cwd: repo, encoding: "utf8", detached: true, stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     return undefined;
   }
@@ -265,17 +268,61 @@ export function finding(raw) {
   return lines.join("\n");
 }
 
-const LSOF_FIELDS = { R: "ppid", g: "pgid", c: "command", n: "cwd" };
+export const system = { platform: process.platform, run: spawnSync };
 
-function processesOnDarwin() {
-  const lsof = spawnSync("/usr/sbin/lsof",["-w", "-d", "cwd", "-FpRgcn"], { encoding: "utf8", env: { ...process.env, LC_ALL: "en_US.UTF-8" }, maxBuffer: 1 << 26 });
+let realGit;
+
+export function gitProgram() {
+  if (system.platform !== "darwin") return "git";
+  const first = (process.env.PATH ?? "").split(":").find((dir) => dir !== "" && existsSync(`${dir}/git`));
+  if (first !== "/usr/bin") return "git";
+  realGit ??= system.run("/usr/bin/xcrun", ["-f", "git"], { encoding: "utf8" }).stdout?.trim() || "git";
+  return realGit;
+}
+
+const LSOF_FIELDS = { R: "ppid", g: "pgid", c: "command", n: "cwd" };
+const PS_ROW = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+([\d:-]+)\s+(.*?)\s*$/;
+const ETIME_UNITS = [1, 60, 3600, 86400];
+
+function ask(command, args) {
+  return system.run(command, args, { encoding: "utf8", env: { ...process.env, LC_ALL: "en_US.UTF-8" }, maxBuffer: 1 << 26 });
+}
+
+function lsof(...which) {
+  const answer = ask("/usr/sbin/lsof", ["-w", ...which, "-d", "cwd", "-FpRgcn"]);
   const found = [];
-  for (const line of (lsof.stdout ?? "").split("\n")) {
+  for (const line of (answer.stdout ?? "").split("\n")) {
     const [kind, value] = [line[0], line.slice(1)];
-    if (kind === "p") found.push({ pid: Number(value) });
+    if (kind === "p") found.push({ pid: Number(value), cwd: undefined });
     else if (kind in LSOF_FIELDS) found.at(-1)[LSOF_FIELDS[kind]] = "Rg".includes(kind) ? Number(value) : value;
   }
-  return found.filter(({ pid }) => pid !== lsof.pid);
+  return found.filter(({ pid }) => pid !== answer.pid);
+}
+
+const elapsedMs = (etime) => etime.split(/[-:]/).reverse().reduce((sum, part, i) => sum + Number(part) * ETIME_UNITS[i] * 1000, 0);
+
+function listedByPs() {
+  const answer = ask("/bin/ps", ["-A", "-o", "pid=,ppid=,pgid=,uid=,state=,etime=,ucomm="]);
+  const at = Date.now();
+  const rows = (answer.stdout ?? "").split("\n").flatMap((line) => {
+    const match = PS_ROW.exec(line);
+    if (match === null) return [];
+    const [, pid, ppid, pgid, uid, state, etime, command] = match;
+    return [{ uid: Number(uid), state, entry: { pid: Number(pid), ppid: Number(ppid), pgid: Number(pgid), command, started: at - elapsedMs(etime) } }];
+  });
+  if (!rows.some(({ entry }) => entry.pid === process.pid)) return undefined;
+  const me = process.getuid();
+  return rows.filter(({ uid, state, entry }) => entry.pid !== answer.pid && !state.startsWith("Z") && (me === 0 || uid === me)).map(({ entry }) => entry);
+}
+
+const processesOnDarwin = () => listedByPs() ?? lsof();
+
+function withFolders(entries) {
+  const unknown = entries.filter((entry) => !("cwd" in entry));
+  if (unknown.length === 0) return entries;
+  const folders = new Map(lsof("-a", "-p", unknown.map(({ pid }) => pid).join(",")).map(({ pid, cwd }) => [pid, cwd]));
+  for (const entry of unknown) entry.cwd = folders.get(entry.pid);
+  return entries;
 }
 
 function processesOnLinux() {
@@ -291,7 +338,14 @@ function processesOnLinux() {
   });
 }
 
-const processes = process.platform === "darwin" ? processesOnDarwin : processesOnLinux;
+const processes = () => (system.platform === "darwin" ? processesOnDarwin() : processesOnLinux());
+
+let latest;
+
+function listed(fresh) {
+  if (fresh || latest === undefined || Date.now() - latest.at > LOOK_MS) latest = { table: processes(), at: Date.now() };
+  return latest.table;
+}
 
 export function realOf(path) {
   try {
@@ -303,15 +357,24 @@ export function realOf(path) {
 
 export const isUnder = (dir, path) => path === dir || path?.startsWith(`${dir}/`) === true;
 
-function pidsUnder(dir, table = processes()) {
+function bornOf(dir) {
+  try {
+    return statSync(dir).birthtimeMs;
+  } catch {
+    return 0;
+  }
+}
+
+export function pidsUnder(dir, table = processes(), may = () => true) {
   const real = realOf(dir);
-  return table.filter(({ cwd }) => isUnder(real, cwd));
+  const since = bornOf(real) - BIRTH_SLACK_MS;
+  return withFolders(table.filter((entry) => may(entry) && !(entry.started < since))).filter(({ cwd }) => isUnder(real, cwd));
 }
 
 export const parentOf = (pid) => processes().find((entry) => entry.pid === pid)?.ppid;
 
-export function pidsSnapshot(dir) {
-  return new Set(pidsUnder(dir).map((entry) => entry.pid));
+export function pidsSnapshot() {
+  return new Set(processes().map(({ pid }) => pid));
 }
 
 export function withFamily(found, table) {
@@ -335,9 +398,9 @@ function share(...change) {
 
 export async function endProcesses(pick, { graceMs, log, found = new Set(), signalled = new Map() }) {
   const frozen = halting;
-  const look = () => {
-    const table = processes();
-    for (const { pid } of pick(table)) if (pid > 1 && pid !== process.pid) found.add(pid);
+  const look = (fresh) => {
+    const table = listed(fresh);
+    for (const { pid } of pick(table.filter(({ pid }) => !found.has(pid)))) if (pid > 1 && pid !== process.pid) found.add(pid);
     for (const pid of signalled.keys()) found.add(pid);
     const now = withFamily(found, table);
     for (const [pid, command] of signalled) {
@@ -348,7 +411,7 @@ export async function endProcesses(pick, { graceMs, log, found = new Set(), sign
     }
     return now;
   };
-  let left = look();
+  let left = look(true);
   for (const [signal, waitMs] of [["SIGTERM", graceMs], ["SIGKILL", GONE_MS], ["SIGKILL", 0]]) {
     for (const { pid, command } of left) {
       try {
@@ -357,20 +420,24 @@ export async function endProcesses(pick, { graceMs, log, found = new Set(), sign
         share("signalled", pid, command);
       } catch {}
     }
-    for (const end = Date.now() + waitMs; left.length > 0 && Date.now() < end; left = look()) {
+    for (let end = Date.now() + waitMs, swept = Date.now(); left.length > 0 && Date.now() < end; ) {
       await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
+      const gone = !left.some(({ pid }) => alive(pid));
+      if (!gone && Date.now() < Math.min(swept + SWEEP_MS, end)) continue;
+      swept = Date.now();
+      left = look(gone);
     }
   }
   if (!frozen) await freezeIfHalted();
 }
 
 function under(dir, table, { before = new Set(), orphansOnly = false, only } = {}) {
-  return pidsUnder(dir, table).filter(({ pid, ppid, command }) => !before.has(pid) && (!orphansOnly || ppid === 1) && (only === undefined || command === only));
+  return pidsUnder(dir, table, ({ pid, ppid, command }) => !before.has(pid) && (!orphansOnly || ppid === 1) && (only === undefined || command === only));
 }
 
 function leftBy({ temp, tree, before, stayed }, table) {
-  const found = [...pidsUnder(temp, table), ...(tree === undefined ? [] : under(tree, table, { before, orphansOnly: true }))];
-  return stayed === undefined ? found : found.filter(({ pid }) => stayed.has(pid));
+  const among = stayed === undefined ? table : table.filter(({ pid }) => stayed.has(pid));
+  return [...pidsUnder(temp, among), ...(tree === undefined ? [] : under(tree, among, { before, orphansOnly: true }))];
 }
 
 const allLeft = (table) => [...shared.left.values()].flatMap((one) => leftBy(one, table));
@@ -378,7 +445,7 @@ const allLeft = (table) => [...shared.left.values()].flatMap((one) => leftBy(one
 export function leftoversOf(folder, checkout) {
   const temp = realOf(folder);
   const tree = checkout === undefined ? undefined : realOf(checkout);
-  const entry = { temp, tree, before: tree === undefined ? new Set() : pidsSnapshot(tree) };
+  const entry = { temp, tree, before: tree === undefined ? new Set() : pidsSnapshot() };
   share("left", temp, entry);
   return {
     end: (log) => endProcesses((table) => leftBy(entry, table), { graceMs: HALT_GRACE_MS, log }),

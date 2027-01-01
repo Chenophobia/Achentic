@@ -43,7 +43,7 @@ test("a check killed by the time limit leaves nothing in the temporary folder", 
   const repo = tempDir("hang-");
   const tryRoot = tempDir("tries-");
   writeFileSync(join(repo, "hang.sh"), 'echo "$TMPDIR"\nmkdir "$TMPDIR/profile"\necho x > "$TMPDIR/profile/file"\nsleep 30\n');
-  const outcome = await runLine({ repo, tryRoot, gatesTimeoutMs: 500 }, "sh hang.sh");
+  const outcome = await runLine({ repo, tryRoot, gatesTimeoutMs: 3000 }, "sh hang.sh");
   assert.equal(outcome.timedOut, true);
   assert.ok(outcome.stdout.startsWith(tryRoot), outcome.stdout);
   assert.deepEqual(readdirSync(tryRoot), []);
