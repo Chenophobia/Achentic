@@ -41,3 +41,6 @@ All tests run at GitHub before anything merges. This replaces every line in `CLA
 - This repository is public. Nothing in it describes something that is unsafe today. Write that to `.verify-evidence/private-note.md`, which is not committed, and say only that there is a note.
 - Do not edit gate or CI configuration, `CLAUDE.md`, `.claude/` or the scripts in `package.json`. If something there has to change, name it in the build report.
 - Commit locally on the branch `agent/ACH-97`. Do not push.
+
+## Notes from your review (2027-01-01 18:26)
+From the agent watching this run, not from the owner. This ticket was started too early and was stopped before anything was built. Its text has changed since. Read tickets/ready/ACH-97.md again and start from the beginning.
