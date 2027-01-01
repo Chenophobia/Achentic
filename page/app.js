@@ -94,6 +94,8 @@ function row(one, side, extra) {
 
 const column = (title, rows, empty) => make("section", {}, make("h2", {}, title, make("small", {}, rows.length || "")), rows.length > 0 ? rows : make("p", { class: "soft" }, empty));
 
+const LOOK_ONLY = "This computer builds for you, so it can only look. Decide on your phone or another device.";
+
 function home() {
   const list = state.requests;
   const needs = list.filter((one) => ["idea", "stopped"].includes(one.status) && !one.job).map((one) => row(one, state.owner && make("button", { onclick: () => (location.hash = `#/request/${one.id}`) }, "Decide"), one.status === "stopped" ? "Stuck" : one.by === "error" ? "Found in the live app" : "Claude's idea"));
@@ -102,7 +104,8 @@ function home() {
   const now = list.filter((one) => ["working", "github"].includes(one.status)).map((one) => row(one, label(...look(one))));
   const queue = state.queue.map((id) => list.find((one) => one.id === id)).map((one, place) => row(one, one.paused ? label("Paused", "amber") : place > 0 && press("Move up", { act: "change", id: one.id, what: "up" }, "plain"), one.after?.length > 0 && `After ${one.after.join(", ")}`));
   const paused = state.settings.paused && make("p", { class: "buttons" }, label("Everything is paused", "amber"), press("Go on", { act: "set", paused: false }, "main"));
-  return [paused, make("div", { class: "columns" }, column("Needs you", needs, "Nothing. Everything runs by itself."), column("Building now", now, "Nothing is being built."), column("Queue", queue, "Nothing waits."))];
+  const where = !state.owner && needs.length > 0 && make("p", { class: "soft" }, LOOK_ONLY);
+  return [paused, where, make("div", { class: "columns" }, column("Needs you", needs, "Nothing. Everything runs by itself."), column("Building now", now, "Nothing is being built."), column("Queue", queue, "Nothing waits."))];
 }
 
 function tickets() {
@@ -175,7 +178,7 @@ const SHOWS = {
 };
 
 function decisions(one) {
-  if (!state.owner) return make("p", { class: "soft" }, "Sign in to decide.");
+  if (!state.owner) return make("p", { class: "soft" }, LOOK_ONLY);
   const words = make("textarea", { placeholder: one.status === "stopped" ? "Say what to do differently (optional)" : "Add something", "aria-label": "Your words" });
   const to = (what) => () => ({ act: "change", id: one.id, what, note: words.value });
   const clear = (what, kind) => make("button", { class: kind, onclick: async (event) => { const input = to(what)(); words.value = ""; if (!(await act(input, event.currentTarget))) words.value = input.note; } }, { yes: "Yes, build it", again: "Try again", note: "Add" }[what]);
