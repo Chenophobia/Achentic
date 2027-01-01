@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { findFreePort } from "../../tools/verify/lib/harness.mjs";
-import { endProcesses, parentOf, pidsSnapshot, pidsUnder, portEnv, reapByCwd, system } from "../lib/proc.mjs";
+import { endProcesses, gitProgram, parentOf, pidsSnapshot, pidsUnder, portEnv, reapByCwd, system } from "../lib/proc.mjs";
 import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -261,5 +261,24 @@ test("two waits that run at the same moment share one list", async () => {
     });
   } finally {
     for (const child of children) child.kill("SIGKILL");
+  }
+});
+
+test("on a Mac git is started as the real program, not the stand-in, unless another git comes first on PATH", () => {
+  const bin = tempDir("proc-git-");
+  writeFileSync(join(bin, "git"), "", { mode: 0o755 });
+  const saved = { ...system };
+  const path = process.env.PATH;
+  system.platform = "darwin";
+  system.run = () => ({ stdout: "/the/real/git\n" });
+  try {
+    process.env.PATH = "/usr/bin";
+    assert.match(gitProgram(), /\/git$/);
+    assert.notEqual(gitProgram(), "/usr/bin/git");
+    process.env.PATH = `${bin}:/usr/bin`;
+    assert.equal(gitProgram(), "git");
+  } finally {
+    process.env.PATH = path;
+    Object.assign(system, saved);
   }
 });

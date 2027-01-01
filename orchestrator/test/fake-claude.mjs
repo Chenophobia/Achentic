@@ -3,7 +3,9 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { leaveStray } from "./stray.mjs";
+import { gitProgram } from "../lib/proc.mjs";
 
+const GIT = gitProgram();
 const planFile = process.env.FAKE_PLAN;
 if (existsSync(`${planFile}.strays`)) {
   for (const pid of readFileSync(`${planFile}.strays`, "utf8").split("\n").filter(Boolean)) {
@@ -17,7 +19,7 @@ const whole = JSON.parse(readFileSync(planFile, "utf8"));
 const args = process.argv.slice(2);
 const prompt = args[args.indexOf("-p") + 1] ?? "";
 const aboutWaits = prompt.startsWith("You check whether the tickets of a project really have to wait for each other.");
-const branch = aboutWaits ? "waits" : execFileSync("git", ["branch", "--show-current"], { encoding: "utf8" }).trim();
+const branch = aboutWaits ? "waits" : execFileSync(GIT, ["branch", "--show-current"], { encoding: "utf8" }).trim();
 const plan = Array.isArray(whole) ? whole : (whole[branch] ?? []);
 const counter = Array.isArray(whole) ? `${planFile}.n` : `${planFile}.n.${branch.replace("/", "-")}`;
 const matched = plan.find((entry) => entry.when !== undefined && new RegExp(entry.when).test(prompt));
@@ -59,7 +61,7 @@ if (step.meet) {
 }
 if (step.merge) {
   try {
-    execFileSync("git", ["merge", "--no-edit", step.merge], { stdio: "ignore" });
+    execFileSync(GIT, ["merge", "--no-edit", step.merge], { stdio: "ignore" });
   } catch {}
 }
 for (const [path, content] of Object.entries(step.write ?? {})) {
@@ -75,11 +77,11 @@ if (step.leftover) {
 for (const place of step.stray ?? []) await leaveStray(place === "temp" ? process.env.TMPDIR : process.cwd());
 if (step.dropTemp) rmSync(process.env.TMPDIR, { recursive: true });
 if (step.hang) await import("./hang.mjs");
-if (step.nest) execFileSync("git", ["init", "-q", step.nest]);
+if (step.nest) execFileSync(GIT, ["init", "-q", step.nest]);
 if (step.snapshot) {
   const held = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null);
   const files = Object.fromEntries(["one.txt", "two.txt", "new/file.txt"].map((path) => [path, held(path)]));
-  const commits = execFileSync("git", ["rev-list", "--count", "main..HEAD"], { encoding: "utf8" }).trim();
+  const commits = execFileSync(GIT, ["rev-list", "--count", "main..HEAD"], { encoding: "utf8" }).trim();
   writeFileSync(`${planFile}.snapshot`, JSON.stringify({ files, commits }));
 }
 if (step.requests) {
@@ -108,8 +110,8 @@ if (step.commit && !step.noNotes) {
 }
 if (step.crash) process.kill(process.pid, "SIGKILL");
 if (step.commit) {
-  execFileSync("git", ["add", "-A"]);
-  execFileSync("git", ["commit", "-q", "-m", `step ${index}`]);
+  execFileSync(GIT, ["add", "-A"]);
+  execFileSync(GIT, ["commit", "-q", "-m", `step ${index}`]);
 }
 for (const [path, content] of Object.entries(step.then?.write ?? {})) {
   mkdirSync(dirname(path), { recursive: true });

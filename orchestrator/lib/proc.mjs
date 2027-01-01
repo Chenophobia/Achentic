@@ -97,11 +97,11 @@ function markUntilIdle(repo, [verb]) {
 
 export function git(repo, ...args) {
   markUntilIdle(repo, args);
-  return execFileSync("git", args, { cwd: repo, encoding: "utf8", detached: true }).trim();
+  return execFileSync(gitProgram(), args, { cwd: repo, encoding: "utf8", detached: true }).trim();
 }
 
 async function runRemote(repo, args) {
-  const outcome = await run("git", args, { cwd: repo, timeoutMs: REMOTE_TIMEOUT_MS });
+  const outcome = await run(gitProgram(), args, { cwd: repo, timeoutMs: REMOTE_TIMEOUT_MS });
   if (outcome.code === 0 && !outcome.timedOut) return outcome.stdout.trim();
   throw new Error(`Command failed: git ${args.join(" ")}\n${outcome.timedOut ? "timed out" : outcome.stderr}`);
 }
@@ -127,7 +127,7 @@ export function changedFiles(repo, ...range) {
 function askGit(repo, args) {
   markUntilIdle(repo, args);
   try {
-    return execFileSync("git", args, { cwd: repo, encoding: "utf8", detached: true, stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return execFileSync(gitProgram(), args, { cwd: repo, encoding: "utf8", detached: true, stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     return undefined;
   }
@@ -237,6 +237,16 @@ export function finding(raw) {
 }
 
 export const system = { platform: process.platform, run: spawnSync };
+
+let realGit;
+
+export function gitProgram() {
+  if (system.platform !== "darwin") return "git";
+  const first = (process.env.PATH ?? "").split(":").find((dir) => dir !== "" && existsSync(`${dir}/git`));
+  if (first !== "/usr/bin") return "git";
+  realGit ??= system.run("/usr/bin/xcrun", ["-f", "git"], { encoding: "utf8" }).stdout?.trim() || "git";
+  return realGit;
+}
 
 const LSOF_FIELDS = { R: "ppid", g: "pgid", c: "command", n: "cwd" };
 const PS_ROW = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+([\d:-]+)\s+(.*?)\s*$/;
