@@ -1546,3 +1546,17 @@ to get past the check; what it found is closed and tested. After merging ACH-76:
 Not proved: a phone or a second computer over the private network, a real Cloudflare Access sign-in (the tests make their
 own keys), what Tailscale's HTTPS forwarder really sends, a web page in a real browser trying to reach it, a hostile
 device on the home network that forges its address, and the installed service after a release.
+## The queue starts by itself (ACH-86), 2027-01-01
+
+Ran, one file at a time with `--test-concurrency=3`: `orchestrator/test/queue` (9), `parallel` (39), `orchestrator` (33),
+`alerts` (26), `update-running-copy` (7), `install-services` (7), `run-tickets` with `keep-running` (9),
+`mission-control/test/queue` (5), `data` (22), and `sh scripts/gates.sh quick`. All passed. After merging ACH-81:
+`notes` (39), `queue`, `parallel`, `orchestrator` and the mission-control `queue` tests again, all passed. In `queue.test.mjs` the real
+service took a ticket from an empty queue to a merge without a command, with the fake Claude. The full round is left to
+the run. Not proved: launchd loading the service or starting it after a restart of the machine (only the plist's text is
+tested), a run or a pause with the real Claude, and the queue over this machine's own projects.
+After the verifier's FAIL: `queue` (16, the new ones failed first), mission-control `queue` (5), `arena`, `orchestrator`,
+`parallel`, `stop`, `alerts`, `waits`, `docs`, `ship`, `notes`, `decisions` and the quick gates passed. The real service,
+commands and server on port 7321 with the fake agent showed the inbox alert, the kept research, no merge while paused
+and a start at the next look after Resume. Not proved: that the real Claude can continue a researcher's session after a
+pause.

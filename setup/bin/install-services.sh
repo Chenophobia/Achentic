@@ -1,6 +1,7 @@
 #!/bin/sh
-# Writes the five LaunchAgents the owner keeps running for Achentic itself: mission control, the
-# alerts watcher, the keeper of the development copies, the container keeper and the login step. Each points at this repository's own
+# Writes the six LaunchAgents the owner keeps running for Achentic itself: mission control, the
+# alerts watcher, the keeper of the development copies, the container keeper, the login step and the queue that starts
+# ready tickets. Each points at this repository's own
 # scripts, so it still works after a `git pull`.
 #   usage: install-services.sh [--replace]
 # The node found on PATH at install time is carried on each plist's PATH. No address is written into
@@ -16,6 +17,13 @@ if [ "${1:-}" = "--replace" ]; then replace=1; fi
 
 node_bin=$(command -v node)
 node_dir=$(dirname "$node_bin")
+tools_path="$node_dir"
+for tool in claude gh docker git; do
+  found=$(command -v "$tool" || true)
+  case "$found" in
+    /*) case ":$tools_path:" in *":$(dirname "$found"):"*) ;; *) tools_path="$tools_path:$(dirname "$found")" ;; esac ;;
+  esac
+done
 dest="${DEST:-$HOME/Library/LaunchAgents}"
 logs="$HOME/Library/Logs"
 state="$HOME/.achentic"
@@ -27,6 +35,7 @@ write() {
   rendered=$(sed \
     -e "s|NODE_BIN|$node_bin|g" \
     -e "s|NODE_DIR|$node_dir|g" \
+    -e "s|TOOLS_PATH|$tools_path|g" \
     -e "s|ACHENTIC_DIR|$here|g" \
     -e "s|HOME_DIR|$HOME|g" \
     "$here/setup/bin/launchd/$label.plist")
@@ -54,3 +63,4 @@ write com.achentic.notify-tickets
 write com.achentic.development
 write com.achentic.keep-running
 write com.achentic.startup
+write com.achentic.queue

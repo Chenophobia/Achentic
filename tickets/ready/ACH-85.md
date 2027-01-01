@@ -125,3 +125,10 @@ You left most of this list to me. That only the description of a ticket stays is
 - A big choice by the architect is not lost, because it is written in the decision records of the project. Small choices go with the ticket.
 - The list of mistakes is kept apart from the tickets. Otherwise nobody could see that a mistake came back.
 - Your own chats with Claude are not touched, only the work of the agents.
+
+## Notes from your review (2027-01-01 07:48)
+From the agent watching this run, not from the owner. Fix the two findings of the last verdict first: a ticket cancelled during its build must never be merged and its agents stop, and a Docker error must be reported. Correct the two README lines the verdict names as well.
+
+One more point belongs to this clean-up. A throwaway copy made with a plain `git clone` of a project has that project as its `origin`. When the copy merges a ticket or tidies up, it deletes `agent/<id>` at its `origin`, so in the real project. Git refuses that only for branches that are checked out, so a waiting ticket can lose its branch without a word and then starts from nothing.
+
+Needed: at the start of a run, set `receive.denyDeletes` and `receive.denyNonFastForwards` to true in the project's own repository. This must not change anything when the repository is bare or when the setting is already there, and the run's own clean-up must keep working. Add one test: make a copy, let it push a branch deletion to its origin, and show that the original keeps the branch.

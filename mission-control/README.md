@@ -129,6 +129,10 @@ Mission control does not file tickets; it only shows them. Write one as a file u
 
 For a project on GitHub, a ticket filed by pull request shows too. Once a minute for each project, apart from any page, mission control asks `gh` (`ACHENTIC_GH_BIN` names another program) for pull requests that add a file under `tickets/ready/`, and keeps the answer in `.git/achentic-filed.json` of the ticket copy. While the pull request is open the card stands in Plan and says which pull request it waits for. After the merge mission control brings the default branch into the ticket copy, when no run holds it and it is clean, and the ticket is queued like any other; a view-only copy shows it and leaves the copy alone. A closed pull request takes its card away. The inbox, the sensors and the intake number past what is filed. Two filings of one number are said on the cards and under Needs you. When GitHub cannot be reached, or a merged ticket cannot be brought in, the banner says so. Pull requests from forks are ignored.
 
+## The queue
+
+The order of all projects' tickets and what is paused come from `GET /api/queue`, and `POST /api/queue/pause`, `resume` and `up` change them; no page shows them yet ([the queue](../orchestrator/README.md#the-queue)).
+
 ## Try again
 
 A blocked ticket has a Try again button and a note field. Try again carries on from the work that is there: same branch, same count of tries, and the builder gets the last check's finding and your note, which is also added to the ticket under "Notes from your review". Only when the branch is gone does the ticket start fresh, and the log says why. While the ticket's work is not saved yet, the request stays filed.
