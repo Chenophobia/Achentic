@@ -1541,7 +1541,7 @@ tests with `effort.test.mjs` and `proc.test.mjs`, `drive.mjs all` with the new l
 the same page, reading and button over each way in against a made-up home: this machine, the private network straight and
 over its HTTPS address, and the public address with a sign-in answer 200 and 202; the home network and the public address
 without a sign-in answer 403. On the build machine the server names the private network at start. A second agent was asked
-to get past the check; what it found is closed and tested. After merging ACH-76: the covering tests (374 of 374) and
+to get past the check; what it found is closed and tested. After merging ACH-76, ACH-81 and ACH-86: the covering tests (516 of 516) and
 `drive.mjs all` (41 of 41); the full gates were left to the orchestrator.
 Not proved: a phone or a second computer over the private network, a real Cloudflare Access sign-in (the tests make their
 own keys), what Tailscale's HTTPS forwarder really sends, a web page in a real browser trying to reach it, a hostile
