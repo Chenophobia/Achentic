@@ -1,4 +1,4 @@
-import { leaveRound, lookAtRound, newRound, proofOf, refusedBy, roundLine, sentBefore, viewPull } from "./rounds.mjs";
+import { lookAtRound, proofOf, refusedBy, roundLine, sentBefore, viewPull } from "./rounds.mjs";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -279,29 +279,29 @@ async function verdict(config, state, job, attempt, signal) {
   return block(`The judge could not judge this ticket, tried twice, so the change was not judged.\nFirst: ${why[0]}\nSecond: ${why[1]}`);
 }
 
-async function lookBeside(config, state, id, number, round) {
+async function lookBeside(config, state, id, number) {
   try {
-    return await lookAtRound(config, state, id, round, await viewPull(config, number));
+    return await lookAtRound(config, state, id, await viewPull(config, number));
   } catch (error) {
     logOnce(state, `${id}: could not look at the tests at GitHub: ${tail(String(error.message ?? error), 3)}`);
-    return { round, outcome: { kind: "pending" } };
+    return { kind: "pending" };
   }
 }
 
 async function besideRound(config, state, job, attempt) {
   const head = git(config.repo, "rev-parse", "HEAD");
   const built = hasMoved(config.repo) ? withoutWork(config.repo, job.id) : head;
-  const sent = sentBefore(config.repo, state.working[job.id]?.round?.sha, built);
+  const sent = sentBefore(config.repo, state.rounds[job.id]?.sha, built);
+  const code = state.rounds[job.id] === undefined ? "the builder's change" : "the builder's fix";
   let pr;
   try {
-    pr = await openDraft(config, job.id, job.branch, sent);
+    pr = await openDraft(config, state, job.id, job.branch, sent, code);
   } catch (error) {
     const why = tail(String(error.message ?? error), 3);
     if (refusedBy(error)) return block(`GitHub refused the branch, so the tests could not start: ${why}`);
     return { ...pause(`GitHub could not be reached, so the tests could not start: ${why}`), verifying: head };
   }
-  let round = newRound(state, job.id, state.working[job.id]?.round, sent, pr.number, attempt === 1 ? "the builder's change" : "the builder's fix");
-  state.note(job.id, { pr, round });
+  state.note(job.id, { pr });
   const stop = new AbortController();
   const done = new AbortController();
   const verdictRun = verdict(config, state, job, attempt, stop.signal).finally(() => done.abort());
@@ -309,8 +309,7 @@ async function besideRound(config, state, job, attempt) {
   let outcome;
   for (;;) {
     const last = done.signal.aborted;
-    ({ round, outcome } = await lookBeside(config, state, job.id, pr.number, round));
-    state.note(job.id, { round });
+    outcome = await lookBeside(config, state, job.id, pr.number);
     await freezeIfHalted();
     if (last || outcome.kind === "failed" || outcome.kind === "stuck") break;
     await waitOrAbort(pollDelay(config, state), done.signal);
@@ -318,8 +317,8 @@ async function besideRound(config, state, job, attempt) {
   const answered = done.signal.aborted;
   if (!answered) stop.abort();
   const judged = await verdictRun;
-  if (judged.kind === "retry" || judged.kind === "block") round = leaveRound(state, job.id, round, "the change did not pass the judge");
-  const seen = { pr, round };
+  if (judged.kind === "retry" || judged.kind === "block") state.leaveRound(job.id, "the change did not pass the judge");
+  const seen = { pr };
   if (outcome.kind === "stuck") return { ...block(outcome.reason), ...seen };
   if (outcome.kind === "failed") return { ...retry(answered && judged.kind === "retry" ? `${outcome.finding}\n\n${judged.message}` : outcome.finding), ...seen };
   return judged.kind === "pass" ? { ...judged, passedAt: head, ...seen } : { ...judged, ...seen };
@@ -620,7 +619,7 @@ function resumes(state, id) {
 function earlier(state, id) {
   const entry = state.tickets[id];
   if (entry?.status !== "resume") return undefined;
-  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, last: entry.last, noes: entry.noes, verifying: entry.verifying, judged: entry.judged, kept: entry.kept, plan: entry.plan, planning: entry.planning, passed: entry.passed, heard: entry.heard, proof: entry.proof, round: entry.round ?? entry.pr?.round };
+  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, last: entry.last, noes: entry.noes, verifying: entry.verifying, judged: entry.judged, kept: entry.kept, plan: entry.plan, planning: entry.planning, passed: entry.passed, heard: entry.heard, proof: entry.proof };
 }
 
 function markStarted(state, job, extra) {
@@ -702,19 +701,19 @@ function resumeTime(config, state, message) {
 }
 
 function proofFields(state, id, result) {
-  const { passedAt, round, last, pr } = result;
+  const { passedAt, last, pr } = result;
   const mark = state.working[id];
   if (mark?.proof !== "github") return { proof: mark?.proof, passedAt };
   const limit = last ?? mark.last;
   const opened = pr ?? mark.pr;
-  return { proof: mark.proof, limit, pr: opened && { ...opened, passedAt, round }, ...(stops(result) ? { last: limit } : {}) };
+  return { proof: mark.proof, limit, pr: opened && { ...opened, passedAt }, ...(stops(result) ? { last: limit } : {}) };
 }
 
 async function settle(config, state, job, result) {
   if (cancelFiled(state.dir, job.id)) return "cancelled";
   if (result.kind === "pass" && autoMerges(config, result) && isPaused(state, job)) {
-    const { kind, verdict, text, notes, unwritten, passedAt, round, pr, last, attempts, noes, session } = result;
-    return settle(config, state, job, { kind: "held", others: true, passed: { kind, verdict, text, notes, unwritten, passedAt, round, pr, last }, attempts, noes, session });
+    const { kind, verdict, text, notes, unwritten, passedAt, pr, last, attempts, noes, session } = result;
+    return settle(config, state, job, { kind: "held", others: true, passed: { kind, verdict, text, notes, unwritten, passedAt, pr, last }, attempts, noes, session });
   }
   if (result.kind === "pass") {
     if (result.unwritten) queueRecord(config.home, `${job.id}-later`, { later: job.id, ticket: readText(join(config.repo, job.ticket)) });
@@ -769,9 +768,10 @@ async function handle(config, state, id) {
 }
 
 async function applyCancel(config, state, id) {
-  const { pr, round, branch } = state.working[id] ?? {};
+  const { pr, branch } = state.working[id] ?? {};
+  state.leaveRound(id, "the ticket was cancelled");
   if (pr === undefined) state.end(id);
-  else state.setTicket(id, { ...state.tickets[id], branch, pr: { ...pr, round } });
+  else state.setTicket(id, { ...state.tickets[id], branch, pr });
   await thenTidy(config, state, () => applyDecisions(config, state));
   return "cancelled";
 }

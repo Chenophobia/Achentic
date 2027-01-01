@@ -312,7 +312,7 @@ test("with the records kept outside the branch, nothing is pushed after the test
   try {
     app.checks(GREEN());
     assert.equal(await runOnce(app.config, app.state), "merging");
-    const tested = app.state.tickets[ID].pr.round.sha;
+    const tested = app.state.rounds[ID].sha;
     assert.equal(git(app.origin, "rev-parse", BRANCH), tested);
     assert.equal(git(app.origin, "ls-tree", "-r", "--name-only", tested, "docs", "tickets"), "");
     await syncMerging(app.config, app.state);
@@ -794,7 +794,9 @@ test("a join with main while the judge works is logged as the join, with the rec
     await run;
     app.checks(GREEN());
     await finish(app);
-    assert.deepEqual(app.rounds().map((round) => round.why), causes, app.log());
+    const why = app.rounds().map((round) => round.why);
+    assert.deepEqual([...new Set(why)], causes, app.log());
+    assert.equal(why.filter((one) => one === "the join with main").length, 1, app.log());
     everyPushLogged(app);
   }
 });
@@ -813,7 +815,7 @@ test("a round the owner cuts off, by sending the ticket back or starting it over
     app.checks(GREEN());
     await syncMerging(app.config, app.state);
     everyPushLogged(app);
-    if (action === "restart") assert.deepEqual(app.rounds().map((round) => round.why), ["the builder's change", "the records", "the builder's change", "the records"]);
+    if (action === "restart") assert.deepEqual(app.rounds().map((round) => round.why), ["the builder's change", "the builder's change"]);
   }
 });
 
@@ -830,4 +832,20 @@ test("every commit sent to GitHub has its line, also when main moves again befor
   await finish(app);
   everyPushLogged(app);
   assert.equal(app.rounds().filter((round) => round.why === "the join with main").length, 2, app.log());
+});
+
+test("side by side, a join with what another ticket brought is logged as the join, and every push has its line", async () => {
+  const app = setup([GOOD, HELD, PASS, PASS], { parallel: 2, poolPollMs: 50 });
+  app.checks(WAITING());
+  const run = runOnce(app.config, app.state);
+  await waitFor(() => app.prompts().length === 2, "the judge at work");
+  otherWorkReachesMain(app);
+  writeFileSync(join(app.root, "release"), "");
+  await run;
+  app.checks(GREEN());
+  await finish(app);
+  const why = app.rounds().map((round) => round.why);
+  assert.deepEqual(why.slice(0, 2), ["the builder's change", "the join with main"], app.log());
+  assert.equal(why.filter((one) => one === "the join with main").length, 1, app.log());
+  everyPushLogged(app);
 });

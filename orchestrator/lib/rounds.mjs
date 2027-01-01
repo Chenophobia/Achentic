@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import { onlyRecords } from "./closing.mjs";
+import { isCode } from "./docs.mjs";
 import { gh } from "./gh.mjs";
-import { changedFiles, contains, finding, git, quietGit, readText, tail } from "./proc.mjs";
+import { changedFiles, contains, finding, git, lines, quietGit, readText, tail } from "./proc.mjs";
 
 const VIEW = "number,state,url,mergeable,mergeStateStatus,statusCheckRollup,mergedBy,mergedAt,mergeCommit,headRefOid,isDraft";
 const PASSED = new Set(["SUCCESS", "NEUTRAL"]);
@@ -68,9 +69,22 @@ export function covers(repo, bases, passedAt, head) {
   });
 }
 
-export function whyOf(config, sha) {
-  if (git(config.repo, "rev-list", "--parents", "-n", "1", sha).split(" ").length > 2) return `the join with ${config.base}`;
-  return onlyRecords(changedFiles(config.repo, `${sha}^`, sha)) ? "the records" : "a change on the branch";
+export function causeOf(repo, base, before, sha, code) {
+  if (before === sha) return "a new pull request";
+  if (before === undefined || quietGit(repo, "cat-file", "-e", before) === undefined) return code;
+  const bases = [base, `origin/${base}`].filter((ref) => quietGit(repo, "rev-parse", "-q", "--verify", ref) !== undefined);
+  const added = (...less) => lines(git(repo, "rev-list", sha, `^${before}`, ...less)).length;
+  if (added(...bases.map((ref) => `^${ref}`)) < added()) return `the join with ${base}`;
+  const changed = changedFiles(repo, before, sha);
+  if (onlyRecords(changed)) return "the records";
+  return changed.some(isCode) ? code : "the guide pages";
+}
+
+export function startRound(config, state, id, sha, pull, code = "a change on the branch") {
+  const last = state.rounds[id];
+  if (last?.sha === sha && last.pull === pull && !last.left) return;
+  state.endRound(id, "was replaced by a newer push");
+  state.setRound(id, { sha, before: last?.sha, pull, why: causeOf(config.repo, config.base, last?.sha, sha, code), since: state.now().toISOString() });
 }
 
 const runOf = (check) => check.detailsUrl?.match(/\/runs\/(\d+)/)?.[1];
@@ -144,62 +158,58 @@ async function reopened(config, round, pull) {
   return { ...round, reopen: undefined };
 }
 
-function took(since, now) {
-  const seconds = Math.max(0, Math.round((now - Date.parse(since)) / 1000));
-  return seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
-}
-
-export function roundEnded(state, id, round, how) {
-  if (round === undefined || round.ended) return round;
-  state.log(`${id}: round at GitHub on ${round.sha.slice(0, 7)}, started by ${round.why}, ${how} after ${took(round.since, state.now().getTime())}`);
-  return { ...round, ended: true };
-}
-
-export function leaveRound(state, id, round, why) {
-  if (round === undefined || round.ended) return round;
-  return { ...roundEnded(state, id, round, `was left running, ${why},`), left: true, reopen: undefined };
-}
-
-export function newRound(state, id, before, sha, pull, why) {
-  if (before?.sha === sha && before.pull === pull && !before.left) return before;
-  roundEnded(state, id, before, "was replaced by a newer push");
-  return { sha, pull, why, since: state.now().toISOString() };
-}
-
 async function stillRunning(config, sha) {
   return JSON.parse(await gh(config, ["run", "list", "--commit", sha, "--json", "status"])).some((run) => run.status !== "completed");
 }
 
-const pending = (round) => ({ round, outcome: { kind: "pending" } });
+const PENDING = { kind: "pending" };
 
-export async function lookAtRound(config, state, id, round, pull) {
-  if (round.reopen) return pending(await reopened(config, round, pull));
-  if (pull.headRefOid !== round.sha) return pending(round);
+function countedChecks(pull, round) {
   const all = (pull.statusCheckRollup ?? []).filter((check) => check.conclusion !== "SKIPPED");
-  const checks = round.again === undefined ? all : all.filter((check) => resultOf(check) === undefined || !(Date.parse(check.completedAt) <= Date.parse(round.again)));
+  return round.again === undefined ? all : all.filter((check) => resultOf(check) === undefined || !(Date.parse(check.completedAt) <= Date.parse(round.again)));
+}
+
+export function noteFinished(state, id, pull) {
+  const round = state.rounds[id];
+  if (round === undefined || pull.headRefOid !== round.sha) return;
+  const checks = countedChecks(pull, round);
+  if (checks.length > 0 && checks.every((check) => PASSED.has(resultOf(check)))) state.endRound(id, "passed");
+}
+
+export async function lookAtRound(config, state, id, pull) {
+  const round = state.rounds[id];
+  if (round.reopen) {
+    state.setRound(id, await reopened(config, round, pull));
+    return PENDING;
+  }
+  if (pull.headRefOid !== round.sha) return PENDING;
+  const checks = countedChecks(pull, round);
   const ran = checks.some((check) => WORKFLOW_RUN.test(check.detailsUrl ?? ""));
   const silent = !ran && !clashes(pull) && state.now().getTime() - Date.parse(round.since) >= stuckLimit(config);
   const failed = checks.filter((check) => FAILED.has(resultOf(check)));
   const head = round.sha.slice(0, 7);
   if (failed.length > 0) {
     const detail = `GitHub ran all tests on ${head} and they failed:\n\n${await failureDetail(config, failed)}`;
-    return { round: roundEnded(state, id, round, `failed (${namesOf(failed)})`), outcome: { kind: "failed", names: namesOf(failed), finding: detail } };
+    state.endRound(id, `failed (${namesOf(failed)})`);
+    return { kind: "failed", names: namesOf(failed), finding: detail };
   }
-  if (ran ? checks.some((check) => resultOf(check) === undefined) : !silent) return pending(round);
+  if (ran ? checks.some((check) => resultOf(check) === undefined) : !silent) return PENDING;
   const broken = checks.filter((check) => !PASSED.has(resultOf(check)));
   if (broken.length === 0 && !silent) {
-    if (await stillRunning(config, round.sha)) return pending(round);
-    return { round: roundEnded(state, id, round, "passed"), outcome: { kind: "green" } };
+    if (await stillRunning(config, round.sha)) return PENDING;
+    state.endRound(id, "passed");
+    return { kind: "green" };
   }
   const how = silent ? "never started" : await howBroken(config, broken);
   if (round.again === undefined) {
     const reopen = (await rerun(config, broken)) ? undefined : true;
-    roundEnded(state, id, round, how);
+    state.endRound(id, how);
     const at = state.now().toISOString();
-    return pending({ sha: round.sha, pull: round.pull, why: `starting it again after it ${how}`, since: at, again: at, reopen });
+    state.setRound(id, { sha: round.sha, before: round.before, pull: round.pull, why: `starting it again after it ${how}`, since: at, again: at, reopen });
+    return PENDING;
   }
-  const ended = roundEnded(state, id, round, how);
-  if (how !== "ran out of time") return { round: ended, outcome: { kind: "stuck", reason: `The tests at GitHub on ${head} ${how} twice, so nothing proves the change.` } };
+  state.endRound(id, how);
+  if (how !== "ran out of time") return { kind: "stuck", reason: `The tests at GitHub on ${head} ${how} twice, so nothing proves the change.` };
   const detail = `GitHub ran out of time twice on ${head}. Make the tests faster. ${await slowest(config, broken)}`;
-  return { round: ended, outcome: { kind: "failed", names: "out of time", finding: detail } };
+  return { kind: "failed", names: "out of time", finding: detail };
 }
