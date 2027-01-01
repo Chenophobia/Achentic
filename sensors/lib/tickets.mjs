@@ -137,6 +137,26 @@ export function isHard(text) {
   return /^Hardness:[ \t]*hard[ \t]*\.?[ \t]*$/im.test(text);
 }
 
+const LEADING_MARKS = /^(?:[\s>#*_`+-]|\d+[.)]|\[[ xX]\])+/;
+const TRAILING_MARKS = /(?<![\s*_`])[\s*_`]+$/;
+
+const CLOSING_MARKS = /^[*_`]+(?=\s|$)/;
+
+export function unmarked(line) {
+  const lead = line.match(LEADING_MARKS)?.[0] ?? "";
+  const rest = line.slice(lead.length).trimEnd();
+  return /[*_`]/.test(lead) ? rest.replace(TRAILING_MARKS, "") : rest;
+}
+
+export const markedValue = (line) => line.slice(line.indexOf(":") + 1).replace(CLOSING_MARKS, "").trim();
+
+export function markedValues(text, label) {
+  const marked = new RegExp(`^(?:${label})[\\s*_\`]*:`, "i");
+  return String(text ?? "").split("\n").map(unmarked).filter((line) => marked.test(line)).map(markedValue);
+}
+
+export const isSecurity = (text) => markedValues(text, "Security").some((value) => /^[*_~"'`\s]*yes(?![a-z0-9])/i.test(value));
+
 export const DECIDED = "Decided by the architect";
 
 export function architectChoices(text = "") {

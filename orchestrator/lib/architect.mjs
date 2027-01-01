@@ -7,9 +7,9 @@ import { chosen } from "./models.mjs";
 import { notify } from "./notify.mjs";
 import { changedFiles, git, readJson, readText } from "./proc.mjs";
 import { role } from "./roles.mjs";
-import { appendNote, writeShared } from "./shareable.mjs";
+import { appendNote, shareable, writeShared } from "./shareable.mjs";
 import { LOG } from "../../sensors/lib/log.mjs";
-import { DECIDED, lineValue, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
+import { DECIDED, isSecurity, markedValues, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
 const ADRS = "docs/adr";
 const ADRS_SHOWN = 60;
@@ -29,7 +29,8 @@ const WINNER_LINE = /^WINNER: (.+?)\s*$/m;
 const LESSON_LINE = /^LESSON: (.+?)\s*$/m;
 const MARKER_LINES = /^(RESULT|WINNER|LESSON):.*\n?/gm;
 const ANSWERED = ["Why", "Options", ...PARTS.map(([name]) => name)];
-const STRANGER_LINE = /^[-*\s]*Against a stranger:\**[ \t]*\S/im;
+const MARKUP = /<[^<>]*>|&#?\w+;|\]\([^()]*\)|[*_`~]/g;
+const STRANGER_LINE = /^[ \t>#+-]*Against a stranger[ \t]*:.*\p{L}/imu;
 
 const FORM = [
   "Reply in markdown with these headings, each exactly as written, and no other heading that starts with one or two # signs:",
@@ -41,25 +42,27 @@ const FORM = [
   "The last line of your reply is exactly `RESULT: DECIDED`, or `RESULT: ARENA <two to four researcher names, separated by commas>: <the question they design for>`.",
 ].join(" ");
 
-export function questionFor(text) {
-  const line = (label) => {
-    const value = text.match(new RegExp(`^${label}:[ \\t]*(.+)$`, "im"))?.[1].trim();
-    return value === undefined || value.startsWith("<") ? undefined : value;
-  };
-  const arena = line("Arena") ?? line("Crew");
-  const said = [
-    /^yes\b/i.test(lineValue(text, "Security") ?? "") ? "This ticket touches logins, keys, private data or money. Decide how it handles them safely." : undefined,
-    line("Architect"),
-    arena === undefined || /^(0|1|none|no)\b/i.test(arena) ? undefined : `The ticket asks for the arena (${arena}). Decide the design this ticket needs, and whether the arena is called for.`,
+function questionsIn(text) {
+  const asked = (label) => markedValues(text, label).filter((value) => value !== "" && !value.startsWith("<"));
+  const arena = asked("Arena|Crew").find((value) => !/^(0|1|none|no)\b/i.test(value));
+  return [
+    ...(isSecurity(text) ? [["security", "This ticket touches logins, keys, private data or money. Decide how it handles them safely."]] : []),
+    ...asked("Architect").map((line) => [`architect ${line}`, line]),
+    ...(arena === undefined ? [] : [["arena", `The ticket asks for the arena (${arena}). Decide the design this ticket needs, and whether the arena is called for.`]]),
   ];
-  return said.filter(Boolean).join(" ") || undefined;
 }
 
-export const headingsIn = (ticket = "") => ticket.match(HEADINGS)?.length ?? 0;
+export const decidedIn = (ticket = "") => ticket.split(/^(?=## )/m).filter((part) => part.match(HEADINGS)).map((part) => part.trim());
+
+export function unsettled(config, state, job) {
+  const { decisions, settled } = choicesOf(state, job.id);
+  const own = decisions.reduce((text, decision) => text.replace(decision, ""), readText(join(config.repo, job.ticket)) ?? "");
+  return [...new Map(questionsIn(`${job.filed}\n${own}`))].filter(([key]) => !settled.includes(key));
+}
 
 const choicesFile = (state, id) => join(state.dir, "choices", `${id}.json`);
 
-export const choicesOf = (state, id) => ({ made: 0, ...readJson(choicesFile(state, id)) });
+export const choicesOf = (state, id) => ({ decisions: [], settled: [], ...readJson(choicesFile(state, id)) });
 
 export function keepChoices(state, id, patch) {
   mkdirSync(join(state.dir, "choices"), { recursive: true });
@@ -67,16 +70,16 @@ export function keepChoices(state, id, patch) {
 }
 
 export function handOver(state, id, choice) {
-  const { made } = choicesOf(state, id);
+  const made = choicesOf(state, id).decisions.length;
   keepChoices(state, id, { open: choice });
   if (made < MAX_CHOICES) return undefined;
   return { kind: "block", message: `The ${choice.who} asks for a choice after ${made} were already decided on this ticket, and no agent may make it alone: ${choice.question}\nSend the ticket back, and the architect decides it.` };
 }
 
 export function openChoices(config, state, job) {
-  if (git(config.repo, "rev-list", "--count", `${config.base}..HEAD`) === "0") keepChoices(state, job.id, { made: 0, tell: undefined });
+  if (git(config.repo, "rev-list", "--count", `${config.base}..HEAD`) === "0") keepChoices(state, job.id, { decisions: [], settled: [], tell: undefined });
   const ticket = readText(join(config.repo, job.ticket)) ?? "";
-  if (choicesOf(state, job.id).made > 0 || headingsIn(ticket) === 0) return;
+  if (choicesOf(state, job.id).decisions.length > 0 || decidedIn(ticket).length === 0) return;
   writeShared(config, job.ticket, ticket.replace(HEADINGS, NOT_DECIDED));
   git(config.repo, "add", job.ticket);
   git(config.repo, "commit", "-q", "-m", `${job.id}: a heading that only the architect writes was typed into the ticket`);
@@ -155,7 +158,7 @@ function read(text, lenses, question, open) {
   const missing = ANSWERED.filter((name) => !sections.get(name));
   if (missing.length > 0) return { wrong: `these headings are missing or empty: ${missing.map((name) => `## ${name}`).join(", ")}` };
   const options = sections.get("Options").split(/^### /m).slice(1);
-  if (options.length === 0 || options.some((option) => !STRANGER_LINE.test(option))) {
+  if (options.length === 0 || options.some((option) => !STRANGER_LINE.test(option.replace(MARKUP, "")))) {
     return { wrong: "every option under ## Options needs its own ### heading and a line that starts `Against a stranger:` and says how safe it is" };
   }
   return { decided: { text, sections } };
@@ -204,6 +207,7 @@ function writeDecision(config, job, question, { text, sections }, entries, made)
   }
   const note = PARTS.map(([name]) => under(name)).join("\n\n");
   appendNote(config, job.ticket, DECIDED, note, `${job.id}: the architect decided`);
+  return shareable(config, `## ${DECIDED}\n${note}`).trim();
 }
 
 export async function decide(config, state, job, asked) {
@@ -245,7 +249,9 @@ export async function decide(config, state, job, asked) {
   }
   if (answer.stop) return answer.stop;
 
-  writeDecision(config, job, question, answer.decided, entries, choicesOf(state, job.id).made);
+  const { decisions } = choicesOf(state, job.id);
+  const written = writeDecision(config, job, question, answer.decided, entries, decisions.length);
+  keepChoices(state, job.id, { decisions: [...decisions, written] });
   const lesson = answer.decided.text.match(LESSON_LINE)?.[1];
   if (entries && lesson && learn(config, lesson, `${job.id}, ${today()}`)) await say("arena")("lesson kept", lesson);
   await say("architect")("decided", answer.decided.sections.get("Decision").split("\n")[0]);

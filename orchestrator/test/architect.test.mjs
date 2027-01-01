@@ -171,9 +171,16 @@ test("line 3: an open question survives a stop and is decided before the builder
 });
 
 test("line 3: a question set in bold or backticks, or followed by a closing line, is still seen", async () => {
-  const forms = ["**ARCHITECT: which login?**", "`ARCHITECT: which login?`", "**ARCHITECT:** which login?", "_ARCHITECT_: which login?", "ARCHITECT: which login?\n\nI followed the Feature playbook.", "```\nARCHITECT: which login?\n```", "- ARCHITECT: which login?", "> **ARCHITECT:** which login?", "## ARCHITECT: which login?", "**ARCHITECT:**\nwhich login?"];
+  const forms = ["**ARCHITECT: which login?**", "`ARCHITECT: which login?`", "**ARCHITECT:** which login?", "_ARCHITECT_: which login?", "ARCHITECT: which login?\n\nI followed the Feature playbook.", "```\nARCHITECT: which login?\n```", "- ARCHITECT: which login?", "> **ARCHITECT:** which login?", "## ARCHITECT: which login?", "**ARCHITECT:**\nwhich login?", "1. ARCHITECT: which login?"];
   for (const form of forms) assert.equal(choiceIn(`Built half.\n\n${form}`), "which login?", form);
-  for (const none of ["Done.", "ARCHITECT: <the one question>", "The line `ARCHITECT: x` asks.", "Architect: a header of a ticket"]) assert.equal(choiceIn(none), undefined, none);
+  for (const none of ["Done.", "ARCHITECT: <the one question>", "The line `ARCHITECT: x` asks.", "Architect: a header of a ticket", "ARCHITECT:\n\nVERDICT: PASS", "**ARCHITECT:**\nPAGES: PASS", "ARCHITECT:\nLOG-WHAT: built it"]) assert.equal(choiceIn(none), undefined, none);
+  for (const kept of ["`users` or `accounts`, and `id`", "what does __init__ keep in `state`"]) {
+    assert.equal(choiceIn(`ARCHITECT: ${kept}`), kept);
+    assert.equal(choiceIn(`- ARCHITECT: ${kept}`), kept);
+  }
+  const started = Date.now();
+  for (const blank of [" ".repeat(100_000), "\n".repeat(100_000), `ARCHITECT:${" ".repeat(100_000)}x`, `a${"*".repeat(100_000)}b`]) choiceIn(blank);
+  assert.ok(Date.now() - started < 2000, "a long blank reply is read at once");
   const { config, state, calls } = setup("", [DECIDES, ASK({ result: "Stuck.\n\n**ARCHITECT: which login?**" }), GOOD, PASS]);
   assert.equal(await runOnce(config, state), "review");
   assert.match(architects(calls)[0][1], /which login\?/);
@@ -222,6 +229,75 @@ test("line 3: a pause at the architect before any build leaves the builder a pla
   state.now = () => new Date(later);
   assert.equal(await runOnce(config, state), "review");
   assert.doesNotMatch(builders(calls)[0][1], /earlier attempt|where it stood/);
+});
+
+function mark(repo, text) {
+  writeFileSync(join(repo, "tickets/ready/001-thing.md"), `# Thing\n\n${text}\n`);
+  git(repo, "commit", "-q", "-a", "-m", "mark");
+}
+
+test("line 9: any line that marks a ticket as security reaches the architect, however it is written and whatever stands above it", async () => {
+  for (const marks of ["Security: no\n\nSecurity: yes", "Security: see the notes below\nSecurity: yes", "Security: <yes when it is>\n\n## Added later\n\nSecurity: yes", "security: yes", "**Security:** yes", "- Security: yes", "Security: **yes**", "Security: _yes_", "Security : Yes."]) {
+    const made = setup(marks, [DECIDES, GOOD, PASS]);
+    assert.equal(await runOnce(made.config, made.state), "review", marks);
+    assert.equal(architects(made.calls).length, 1, marks);
+    assert.equal(flag(made.calls().at(-1), "--effort"), "xhigh", marks);
+  }
+  for (const marks of ["Security: no", "Security: <yes or no>", "About security: yes, it matters"]) {
+    const made = setup(marks, [DECIDES, GOOD, PASS]);
+    assert.equal(await runOnce(made.config, made.state), "review", marks);
+    assert.equal(made.calls().length, 2, marks);
+  }
+});
+
+test("line 9: a security mark added after another choice was decided still reaches the architect before the next build", async () => {
+  const broken = { write: { bad: "x" }, commit: true };
+  const { root, repo, config, state, calls } = setup("", [DECIDES, ASK(), broken], { settings: { maxAttempts: 1 } });
+  assert.equal(await runOnce(config, state), "blocked");
+  assert.equal(architects(calls).length, 1);
+  mark(repo, "Security: yes");
+  writeFileSync(join(root, "plan.json"), JSON.stringify([DECIDES, ASK(), broken, { remove: ["bad"], write: { "feature.txt": "x" }, commit: true }, PASS]));
+  resume(config, state, "001-thing");
+  const before = calls().length;
+  assert.equal(await runOnce(config, state), "review");
+  assert.match(calls()[before][1], /^# Architect[\s\S]*logins, keys, private data or money/);
+  assert.equal(architects(calls).length, 2);
+});
+
+test("line 9: a security mark added while a ticket waits at the judge is decided and followed before it is judged", async () => {
+  const limit = { error: true, result: LIMIT_MSG };
+  const { root, repo, config, state, calls } = setup("", [GOOD, limit]);
+  assert.equal(await runOnce(config, state), "paused");
+  mark(repo, "Security: yes");
+  writeFileSync(join(root, "plan.json"), JSON.stringify([DECIDES, GOOD, limit, { result: "Followed it." }, PASS]));
+  const later = Date.parse(state.tickets["001-thing"].notBefore) + 1000;
+  state.now = () => new Date(later);
+  assert.equal(await runOnce(config, state), "review");
+  assert.equal(architects(calls).length, 1);
+  assert.match(builders(calls)[1][1], /The architect decided/);
+});
+
+test("line 2: a builder that rewrites what the architect decided is sent back, and the log keeps the real choice", async () => {
+  const headings = [["The choice", "Decision"], ["What the builder must follow", "Must follow"], ["What can go", "Can be removed"], ["What it takes to undo it", "Undo"], ["How it is checked", "How it is checked"]];
+  const real = `# Thing\n\nArchitect: which store?\n\n## Decided by the architect\n${headings.map(([heading, name]) => `### ${heading}\n\n${SECTIONS[name]}`).join("\n\n")}\n`;
+  const rewritten = { write: { "feature.txt": "x", "tickets/ready/001-thing.md": real.replace(SECTIONS.Decision, "Anything goes.") }, commit: true };
+  const restored = { write: { "tickets/ready/001-thing.md": real }, commit: true };
+  const { repo, config, state, calls } = setup("Architect: which store?", [DECIDES, rewritten, restored, PASS]);
+  assert.equal(await runOnce(config, state), "review");
+  assert.match(calls()[2][1], /Only the architect's answer is written under "Decided by the architect"/);
+  assert.match(git(repo, "show", "agent/001-thing:docs/ADR.md"), /^- The architect decided: Keep one table\.$/m);
+});
+
+test("line 10: a label with no words after it is refused however it is marked up", async () => {
+  const replies = (label) => [{ when: "Your answer cannot be used", result: answer() }, { when: "^# Architect", result: answer({ ...SECTIONS, Options: `### One table\n${label}` }) }, GOOD, PASS];
+  for (const label of ["**Against a stranger:**", "- **Against a stranger:**", "__Against a stranger__:", "Against a stranger: **", "Against a stranger: <br>", "Against a stranger: &nbsp;", "Against a stranger: -"]) {
+    const made = setup("Architect: how?", replies(label));
+    assert.equal(await runOnce(made.config, made.state), "review", label);
+    assert.equal(architects(made.calls).length, 2, label);
+  }
+  const marked = setup("Architect: how?", replies("- **Against a stranger:** nothing new is exposed."));
+  assert.equal(await runOnce(marked.config, marked.state), "review");
+  assert.equal(architects(marked.calls).length, 1);
 });
 
 test("line 4: ARENA opens the contest with the researchers the architect picked, and the same architect scores and decides", async () => {

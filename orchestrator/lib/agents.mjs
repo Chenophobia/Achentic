@@ -17,7 +17,7 @@ import { answerOf, recordPlan } from "./plan.mjs";
 import { RULES, projectNotes, reading } from "./pages.mjs";
 import { notesRoot } from "../../sensors/lib/notes.mjs";
 import { dropStep, freeWorker, takeWorker, workerStarted } from "./workers.mjs";
-import { isHard, lineValue } from "../../sensors/lib/tickets.mjs";
+import { isHard, isSecurity, markedValue, unmarked } from "../../sensors/lib/tickets.mjs";
 
 const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstack");
 
@@ -97,10 +97,18 @@ function settingsArgs(config, dir, env, draft, closed) {
 
 const slashed = (agent) => agent.skills.map((skill) => `/${skill} `).join("");
 
-const ASKED_LINE = /^[\s>#*_`-]*ARCHITECT[\s*_`]*:[\s*_`]*(.*?)[\s*_`]*$/gm;
+const ASKED = /^ARCHITECT[\s*_`]*:/;
+const OTHER_MARKER = /^[A-Z][A-Z-]*:/;
 
 export function choiceIn(reply) {
-  return [...reply.matchAll(ASKED_LINE)].map((match) => match[1]).filter((question) => question && !question.startsWith("<")).at(-1);
+  const lines = reply.split("\n").map(unmarked).filter(Boolean);
+  return lines.flatMap((line, at) => {
+    if (!ASKED.test(line)) return [];
+    const same = markedValue(line);
+    const question = same || lines[at + 1];
+    const none = question === undefined || question.startsWith("<") || (!same && OTHER_MARKER.test(question));
+    return none ? [] : [question];
+  }).at(-1);
 }
 
 export function noCommitMessage() {
@@ -422,7 +430,7 @@ export async function build(config, job) {
 
 export function judge(config, job, around) {
   const agent = role("judge");
-  const security = /^yes\b/i.test(lineValue(around.filed, "Security") ?? "");
+  const security = isSecurity(around.filed);
   return claude(config, {
     prompt: judgePrompt(config, job, { ...around, hard: security || isHard(around.filed) }),
     agent: "reviewer",

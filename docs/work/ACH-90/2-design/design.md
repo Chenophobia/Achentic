@@ -1,8 +1,7 @@
 # ACH-90 design: one architect decides
 
 ## Found
-- The router and the arena judge are inline prompts in `orchestrator/lib/arena.mjs`; no role file.
-- The arena runs only before the first try. A builder cannot stop for a choice.
+- The router and the arena judge are inline prompts in `lib/arena.mjs`; the arena runs only before a build.
 - The template's docs standard accepts `docs/ADR.md` and no page under `docs/adr/`. No foreman exists yet.
 
 ## Shapes considered
@@ -13,6 +12,8 @@
 4. After the first verdict: the open question and the count were in the run record and the ticket text.
    Rejected. Every stop rebuilds the record, and anybody can type the text.
    Chosen: one small file per ticket in the orchestrator's state, `choices/<id>.json`.
+5. After the second verdict: a count of decisions could not tell which question was answered, or by what
+   words. The file now holds the decisions' own text and the ticket questions already settled.
 
 ## Shape
 - `roles/architect.md` verbatim from the ticket. Question and answer form are appended by code.
@@ -30,11 +31,9 @@
 - The standard-matching rule for the decision log is now one function, `accepts`, used for both paths.
 
 ## Files
-`orchestrator/lib/{architect,arena,pipeline,agents,docs,models,lenses,checklist,review,roles}.mjs`,
-`orchestrator.mjs`, `roles/*.md`, `sensors/lib/{tickets,log}.mjs`, `mission-control/lib`, tests.
+`orchestrator/lib`, `orchestrator.mjs`, `roles/*.md`, `sensors/lib/{tickets,log}.mjs`, `mission-control/lib`, tests.
 
 ## Risks
 - Security tickets now cost an extra xhigh Opus call. That is what line 9 asks.
 - "Touches logins" is judged by the ticket's writer and the agents, not by code.
-- A line starting `ARCHITECT:` that only quotes the form costs one needless architect call.
 - Real Claude cannot be reached here, so the real questions with time and cost stay unmeasured.

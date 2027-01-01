@@ -12,7 +12,7 @@ import { shortage } from "./disk.mjs";
 import { tidy } from "./tidy.mjs";
 import { ALLOW_LOG, beyondPages, document, documented, dropDraft, isCode, noteFor, rejectsLog, writeLater } from "./docs.mjs";
 import { briefOf, checklistOf, checklistRecord, filedWords, madeIn, pagesWord, plainVerdict, readAnswer, unanswered, withOldCopy } from "./judge.mjs";
-import { choicesOf, decide, handOver, headingsIn, keepChoices, openChoices, questionFor } from "./architect.mjs";
+import { choicesOf, decide, decidedIn, handOver, keepChoices, openChoices, unsettled } from "./architect.mjs";
 import { leaveNote, pagesShape, projectNotes } from "./pages.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { EFFORTS, notALevel } from "./models.mjs";
@@ -87,8 +87,8 @@ function inspect(config, job) {
   if (missing.length > 0) return retry(`These notes are missing; write and commit them: ${missing.join(", ")}`);
   const dirty = git(repo, "status", "--porcelain");
   if (dirty !== "") return retry(`The working tree is not clean:\n${dirty}`);
-  if (headingsIn(readText(join(repo, job.ticket))) > job.made) {
-    return retry(`Only the architect's answer is written under "${DECIDED}", and ${job.ticket} has such a heading that no answer stands behind. Take it out, and commit.`);
+  if (JSON.stringify(decidedIn(readText(join(repo, job.ticket)))) !== JSON.stringify(job.decisions)) {
+    return retry(`Only the architect's answer is written under "${DECIDED}", and ${job.ticket} no longer holds exactly that. Put those sections back as the commits "${job.id}: the architect decided" wrote them, take out any other, and commit.`);
   }
   const filed = filedTicket(config, job);
   if (filedWords(readText(join(repo, job.ticket))) !== filedWords(filed)) {
@@ -400,7 +400,7 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
   if (result.held) return { step: { kind: "held" }, session };
   let question = result.ok ? choiceIn(result.text) : undefined;
   if (job.decided && result.ok) keepChoices(state, job.id, { tell: undefined });
-  record(state, job.id, "builder", attempt, result.model, { ...result, cwd: config.tree }, question ? `${job.id}-builder-${attempt}-asked-${job.made}.json` : undefined);
+  record(state, job.id, "builder", attempt, result.model, { ...result, cwd: config.tree }, question ? `${job.id}-builder-${attempt}-asked-${job.decisions.length}.json` : undefined);
   session = result.session ?? session;
   if (!result.ok && LIMIT.test(result.error)) return { step: pause(`The builder stopped at the account's limit: ${result.error}`), session };
   if (!result.ok) return { step: block(`Builder run failed: ${result.error}`), session };
@@ -457,15 +457,16 @@ async function work(config, state, job, earlier = {}) {
   let brief = earlier.brief;
   let noes = earlier.noes ?? 0;
   if (earlier.attempts === undefined && projectNotes(config) !== undefined) await ask(config.home, { op: "drop", draft: job.id });
-  if (earlier.passed !== undefined) return { ...earlier.passed, attempts: from, noes, session };
   openChoices(config, state, job);
+  const marked = unsettled(config, state, job).length > 0;
+  if (earlier.passed !== undefined && !marked) return { ...earlier.passed, attempts: from, noes, session };
   const handed = (choice, attempts) => {
     const stopped = handOver(state, job.id, choice);
     if (choice.who !== "builder") feedback = undefined;
     return stopped && { ...stopped, attempts, session, finding: feedback ?? "" };
   };
   const last = earlier.last ?? from + config.maxAttempts;
-  if (earlier.verifying !== undefined || earlier.judged !== undefined) {
+  if (!marked && (earlier.verifying !== undefined || earlier.judged !== undefined)) {
     const attempt = from + 1;
     state.note(job.id, { last });
     const step = await resumeJudging(config, state, job, attempt, earlier);
@@ -487,17 +488,18 @@ async function work(config, state, job, earlier = {}) {
     state.note(job.id, { attempts: attempt - 1, finding: feedback, session, last, noes, verifying: undefined, judged: undefined, passed: undefined });
     const waiting = { attempts: attempt - 1, session, last, noes, finding: feedback, kept };
     if (isPaused(state, job)) return { kind: "held", ...waiting };
-    const { made, open, tell } = choicesOf(state, job.id);
-    const question = made === 0 && job.question ? { question: job.question } : open;
+    const { decisions, settled, open, tell } = choicesOf(state, job.id);
+    const filed = unsettled(config, state, job);
+    const question = filed.length > 0 ? { question: filed.map(([, words]) => words).join(" ") } : open;
     if (question) {
       keepWork(config, state, job);
       const answer = await decide(config, state, job, question);
       if (answer.kind !== "ok") return byOthers({ ...answer, ...waiting, finding: feedback ?? "" });
-      keepChoices(state, job.id, { made: made + 1, open: question === open ? undefined : open, tell: session !== undefined });
+      keepChoices(state, job.id, { settled: [...settled, ...filed.map(([key]) => key)], open: question === open ? undefined : open, tell: session !== undefined });
       state.note(job.id, { heard: undefined });
       continue;
     }
-    const outcome = await attemptOnce(config, state, { ...job, made, decided: tell, kept }, attempt, feedback, session);
+    const outcome = await attemptOnce(config, state, { ...job, decisions, decided: tell, kept }, attempt, feedback, session);
     session = outcome.session;
     if (outcome.step.kind === "choice") {
       const stopped = handed(outcome.step.choice, attempt - 1);
@@ -647,7 +649,7 @@ function jobFor(config, id) {
   const ticket = `tickets/ready/${id}.md`;
   const text = readFileSync(join(config.repo, ticket), "utf8");
   const title = titleOf(text, id);
-  return { id, title, ticket, breaking: isBreaking(text), epic: epicOf(text), effort: effortOf(text), hard: isHard(text), question: questionFor(text), branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
+  return { id, title, ticket, breaking: isBreaking(text), epic: epicOf(text), effort: effortOf(text), hard: isHard(text), filed: text, branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
 }
 
 function refusal(config, state, job) {
