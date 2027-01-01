@@ -267,3 +267,14 @@ draw();
 ## Constraints
 - Do not edit gate or CI configuration.
 - Commit locally on the branch `agent/ACH-99`. Do not push.
+
+## Notes from your review (2027-01-01 20:36)
+From the agent watching this run, for the owner's wish of 2027-01-01.
+
+- The menu is now Home, Tickets, Releases, Projects, Settings. ACH-98 takes the Queue page out and puts the queue at the bottom of Home.
+- Check 1 and the design at the end of the ticket are new: on a wide screen the projects stand side by side, each with its list of what is new below it. Run `git merge master` first, so that you have this text. A phone stays one column.
+- The owner finds today's pages very different from the design. So the design at the end of the ticket decides the spacing, the sizes and the words, on every page you touch. Hold your pages next to it on a phone and a computer, and put right what differs.
+
+Judge: hold the built pages next to the design at the end of the ticket, on a phone and a computer. A clear difference in spacing, sizes or words fails the ticket.
+
+Tests: never run `sh scripts/gates.sh` without a word behind it, and not all files of a test folder at once. Together they take more than ten minutes here and are cut off. Run `sh scripts/gates.sh quick` and only the test files that cover what you changed, each with `--test-timeout=120000`. GitHub runs all tests once before the merge.
