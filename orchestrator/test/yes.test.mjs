@@ -13,6 +13,7 @@ import { check } from "../../sensors/lib/verify-live.mjs";
 import { runOnce as alertPass } from "../lib/alerts.mjs";
 import { pause, resume } from "../lib/order.mjs";
 import { queue, ready, runAll } from "../lib/pipeline.mjs";
+import { pass } from "../queue.mjs";
 import { appFolders, tickets } from "../../mission-control/lib/data.mjs";
 import { openState } from "../lib/state.mjs";
 import { applyDecisions } from "../lib/decisions.mjs";
@@ -122,15 +123,28 @@ test("with the switch on, only the five cases wait: everything else the owner as
   }
 });
 
-test("tickets that were waiting when the switch went on count as approved, also with the switch only in the settings file", () => {
+const serviceLooks = (on) => pass(on.root, new Map(), { start: () => {} });
+
+async function runLooks(on) {
+  pause(on.root, ["app"]);
+  await on.run();
+  resume(on.root, ["app"]);
+}
+
+test("tickets the service or a run saw waiting before the switch went on count as approved, and looking records nothing", async () => {
   delete process.env.ACHENTIC_ASK;
   try {
-    const on = world();
-    file(on.repo, "T-1", CLAUDES);
-    assert.deepEqual(on.waiting(), ["T-1"]);
-    writeFileSync(join(on.root, "env"), "ACHENTIC_PARALLEL=2\nACHENTIC_ASK=1\n");
-    file(on.repo, "T-2", CLAUDES);
-    assert.deepEqual(on.waiting(), ["T-1"]);
+    for (const look of [serviceLooks, runLooks]) {
+      const on = world();
+      file(on.repo, "T-1", CLAUDES);
+      assert.deepEqual([on.waiting(), ready(on.config, on.state)], [["T-1"], ["T-1"]]);
+      tickets(appFolders(on.root)[0]);
+      assert.equal(existsSync(join(on.root, "yes")), false);
+      await look(on);
+      writeFileSync(join(on.root, "env"), "ACHENTIC_PARALLEL=2\nACHENTIC_ASK=1\n");
+      file(on.repo, "T-2", CLAUDES);
+      assert.deepEqual(on.waiting(), ["T-1"]);
+    }
   } finally {
     process.env.ACHENTIC_ASK = "1";
   }
