@@ -123,4 +123,4 @@ Ordinary code does the counting. The ticket shows it, and mission control warns 
 
 Two jobs do not count, because they have to read everything: writing the first notes of a project, and a ticket that changes the whole code.
 
-Depends on: ACH-81
+Not waiting for ACH-81: The log of a ticket stays on the machine until its version is live and is never kept in the new records folder, and everything it is made from (the list of agent runs, the agents' own session records and the merged change) is already there today, while the lines of notes can be counted from the project's present documents and a made-up test record.
