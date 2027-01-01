@@ -21,6 +21,13 @@ Four copies of "save output, record run" are one `keepRun`; `subagentFiles` has 
 ## Failures and what I did
 - An earlier full test run had 5 failures (signal stops, one wait check) while other tests ran beside it. Both files passed alone, and the gates then passed whole.
 
+## Rejected once: gates exited 1
+- Shown failure: `waits.test` "a ticket filed while a run ... waits for the check". It gives a hanging check 8 s of real time, and `T-5` must start within them.
+- Same failure without this change. 26 copies at once: all fail, before and after. 20 copies: 4 of 40 before, 5 of 40 after.
+- At rest on 4a71323 the gates pass, 922 of 922. This change's own tests passed 12 of 12 copies at once.
+- Not fixed: the rules forbid editing a test to pass the gates. Proposed as its own ticket: the stand-in check ends once `T-5` and the idea have started, not after 8 s.
+- The finding was cut short (1384 lines left out), so other failures in that run could not be read.
+
 ## Not verified, and limits
 - No real agent run: real session records, real `--session-id`, and whether agents answer with the four lines.
 - The share can be too low for code shown by a script, a loop or `xargs`.

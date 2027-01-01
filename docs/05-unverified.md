@@ -1505,3 +1505,6 @@ Ran: `sh scripts/gates.sh` (ok, 922 tests) with stand-in agents and made-up sess
 and on the final code 75 of 76: `board` failed once on a scroll position and passed run alone. Not proved: a real run with
 real agents, that the real Claude program accepts `--session-id` with the other arguments, the share today's agents read
 (`node tools/measure-reading.mjs` has only met made-up records), and the log of a real ticket.
+
+`waits.test.mjs`, "a ticket filed while a run with nothing else to build waits", depends on the load of the machine: with 26
+copies at once it failed every time, with and without ACH-80. Its 8 s limit on the hanging check is real time.
