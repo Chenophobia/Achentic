@@ -13,6 +13,7 @@ Each project's cards land in that project's own Discord channel, so the owner se
 7. The change posts nothing twice and nothing old. A test starts with a record of what was posted from before this change, and nothing of it is posted again, also after an address is added.
 8. `setup/bin/run-tickets.sh` takes every setting whose name begins with `ACHENTIC_DISCORD_WEBHOOK_URL` out of what a run gets, so no agent can see one. A test with three made-up addresses shows that none arrives, and that the other settings still do.
 9. No address stands in a log, an error, a card or the page. Where one has to be named, the name of the setting is used. A test with an address that can not be reached shows it.
+10. Each channel's bot keeps the name and the picture that the owner gave it in Discord: a card sends neither a `username` nor an `avatar_url`. Today `post` sends the username "Achentic" with every card, which covers the bot's own name, and `orchestrator/test/alerts.test.mjs` expects it. Added after the build had started.
 
 ## Proof wanted
 - `sh scripts/gates.sh quick` output, green.
