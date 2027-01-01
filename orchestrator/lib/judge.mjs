@@ -17,9 +17,11 @@ const ITEM = /^(?:\d+[.)]|[-*])\s+(.*)$/;
 const MADE = /^(\d+)[.)]\s+(\S.*)$/;
 const ROW = /^[ \t>#*_-]*(LINE|POINT)[ \t]+(\d+)\b[^:\n]{0,60}:[ \t*_]*(PASS|FAIL|DOES NOT APPLY|Does not apply|does not apply)\b(.*)$/gm;
 const VERDICT = /^[ \t*_]*VERDICT:[ \t*_]*(PASS\+NOTES|PASS|FAIL|BLOCKED)[ \t*_]*$/gm;
-const ATTACKS = /^[ \t>#*_-]*ATTACKS[ \t*_]*:[\s*_-]*(?![*_]*(?:VERDICT|DECIDED|LINE \d|POINT \d))(\S.*)$/m;
+const PAGES = /^[ \t*_]*PAGES:[ \t*_]*(PASS|FAIL)[ \t*_]*$/gm;
+const ATTACKS =/^[ \t>#*_-]*ATTACKS[ \t*_]*:[\s*_-]*(?![*_]*(?:VERDICT|DECIDED|LINE \d|POINT \d))(\S.*)$/m;
 
 export const plainVerdict = (text) => text.replace(VERDICT, "VERDICT: $1");
+export const pagesWord = (text) => [...text.matchAll(PAGES)].at(-1)?.[1];
 
 const unquoted = (text) => String(text ?? "").replace(/^[ \t]*(`{3,}|~{3,})[\s\S]*?^[ \t]*\1[ \t]*$/gm, (block) => block.replace(/[^\n]/g, " "));
 

@@ -10,7 +10,7 @@ import { applyDecisions, autoMerges, bringOverFirst, fileAgain, pending as pendi
 import { shortage } from "./disk.mjs";
 import { tidy } from "./tidy.mjs";
 import { ALLOW_LOG, beyondPages, document, documented, dropDraft, isCode, noteFor, rejectsLog } from "./docs.mjs";
-import { briefOf, checklistOf, checklistRecord, filedWords, madeIn, plainVerdict, readAnswer, unanswered, withOldCopy } from "./judge.mjs";
+import { briefOf, checklistOf, checklistRecord, filedWords, madeIn, pagesWord, plainVerdict, readAnswer, unanswered, withOldCopy } from "./judge.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { EFFORTS, notALevel } from "./models.mjs";
@@ -255,9 +255,9 @@ async function verdict(config, state, job, attempt) {
   const asked = checklistOf(filed);
   const before = git(config.repo, "merge-base", config.base, "HEAD");
   const tag = `${job.label}: attempt ${attempt}`;
-  return withOldCopy(config, before, async (copy) => {
-    const why = [];
-    for (let go = 1; go <= 2; go += 1) {
+  const why = [];
+  for (let go = 1; go <= 2; go += 1) {
+    const step = await withOldCopy(config, before, async (copy) => {
       const around = { filed, before, copy, asked, proof: proofIn(config, copy), documented: documented(config) };
       const result = await watched(config, state, job, tag, "judge", () => judge(config, job, around));
       if (result.held) return { kind: "held", verifying: head };
@@ -267,16 +267,18 @@ async function verdict(config, state, job, attempt) {
       if (git(config.repo, "rev-parse", "HEAD") !== head || git(config.repo, "status", "--porcelain") !== "") {
         return block("Verifier changed the repository; its verdict is void");
       }
-      if (answer.outcome !== "blocked") {
-        saveChecklist(config, state, job, answer, asked);
-        if (answer.outcome === "fail") return { ...retry(`A non-author verifier failed the change:\n\n${result.text}`), brief: briefOf(answer, asked) };
-        return { kind: "pass", verdict: answer.word, text: plainVerdict(result.text), judgeSession: result.session, model: result.model, effort: result.effort };
+      if (answer.outcome === "blocked") {
+        why.push(answer.why);
+        return undefined;
       }
-      why.push(answer.why);
-      if (go === 1) await notify(config, state, `${tag} · the judge could not judge it, judging once more`, answer.why);
-    }
-    return block(`The judge could not judge this ticket, tried twice, so the change was not judged.\nFirst: ${why[0]}\nSecond: ${why[1]}`);
-  });
+      saveChecklist(config, state, job, answer, asked);
+      if (answer.outcome === "fail") return { ...retry(`A non-author verifier failed the change:\n\n${result.text}`), brief: briefOf(answer, asked) };
+      return { kind: "pass", verdict: answer.word, text: plainVerdict(result.text), judgeSession: result.session, model: result.model, effort: result.effort };
+    });
+    if (step !== undefined) return step;
+    if (go === 1) await notify(config, state, `${tag} · the judge could not judge it, judging once more`, why[0]);
+  }
+  return block(`The judge could not judge this ticket, tried twice, so the change was not judged.\nFirst: ${why[0]}\nSecond: ${why[1]}`);
 }
 
 function secondLook(config, state, job, attempt, passed) {
@@ -288,7 +290,7 @@ function secondLook(config, state, job, attempt, passed) {
       record(state, job.id, "verifier", attempt, passed.model, { ...result, cwd: config.tree }, `${job.id}-verifier-pages-${attempt}-${round}-${go}.json`);
       if (!result.ok && LIMIT.test(result.error)) return { kind: "failed", error: `the judge, at its second look: ${result.error}` };
       if (git(config.repo, "rev-parse", "HEAD") !== head || git(config.repo, "status", "--porcelain") !== "") break;
-      const word = result.ok ? [...result.text.matchAll(/^PAGES: (PASS|FAIL)\s*$/gm)].at(-1)?.[1] : undefined;
+      const word = result.ok ? pagesWord(result.text) : undefined;
       if (word !== undefined) return { ok: word === "PASS", finding: `The judge who tried the app read your pages and found them wrong:\n\n${result.text}` };
     }
     return { ok: false, unseen: true, finding: "The judge could not look at the pages." };

@@ -84,8 +84,8 @@ function foldersFor(repo, page, lines) {
 
 export function brokenCommands(repo, pages) {
   return pages.flatMap((page) => {
-    const blocks = [...(readText(join(repo, page)) ?? "").matchAll(/^```(?:sh|bash|shell|zsh|console)\b[^\n]*\n([\s\S]*?)^```/gm)];
-    const lines = blocks.flatMap((block) => block[1].split("\n"));
+    const blocks = [...(readText(join(repo, page)) ?? "").matchAll(/^[ \t]*(`{3,}|~{3,})[ \t]*(?:sh|bash|shell|zsh|console)\b[^\n]*\n([\s\S]*?)^[ \t]*\1/gm)];
+    const lines = blocks.flatMap((block) => block[2].split("\n"));
     const folders = foldersFor(repo, page, lines);
     const known = (script) => folders.some((folder) => Object.hasOwn(readJson(join(folder, "package.json"))?.scripts ?? {}, script));
     return lines.flatMap((line) => {
