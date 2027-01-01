@@ -15,7 +15,8 @@ import { pause, resume } from "../lib/order.mjs";
 import { queue, ready, runAll } from "../lib/pipeline.mjs";
 import { appFolders, tickets } from "../../mission-control/lib/data.mjs";
 import { openState } from "../lib/state.mjs";
-import { classified, closeForGood, openQuestionOf, record } from "../lib/yes.mjs";
+import { applyDecisions } from "../lib/decisions.mjs";
+import { classified, closeForGood, openQuestionOf, ownerBrief } from "../lib/yes.mjs";
 import { passing } from "./passing.mjs";
 import { tempDir } from "./temp.mjs";
 import { waitFor } from "./wait-for.mjs";
@@ -88,7 +89,6 @@ const CLAUDES = "# Tidy the menu\n\nAsked by: claude\n\n## Brief\nThe menu is ha
 
 test("with the switch on, only the five cases wait: everything else the owner asked for starts", () => {
   const on = world();
-  assert.deepEqual(on.waiting(), []);
   const starts = {
     "T-1": "# Old way\n",
     "T-2": OWNERS,
@@ -107,6 +107,7 @@ test("with the switch on, only the five cases wait: everything else the owner as
     "T-16": "# Perhaps down\n\nAsked by: glitchtip\nBreaking: in doubt\n",
     "T-17": "# Down, they say\n\nAsked by: glitchtip\n\n```text\nBreaking: yes\n```\n",
     "T-18": "# A breaking rule change\n\nBreaking: yes\nRule change: yes\n",
+    "T-19": "# Yes and no\n\nAsked by: claude\nBreaking: yes\n\nBreaking: no\n",
   };
   for (const [id, text] of Object.entries({ ...starts, ...waits })) file(on.repo, id, text);
   assert.deepEqual(on.waiting().toSorted(), Object.keys(starts).toSorted());
@@ -115,22 +116,90 @@ test("with the switch on, only the five cases wait: everything else the owner as
   assert.deepEqual(shown, Object.keys(waits));
   delete process.env.ACHENTIC_ASK;
   try {
-    assert.equal(on.waiting().length, 15);
+    assert.equal(on.waiting().length, 16);
   } finally {
     process.env.ACHENTIC_ASK = "1";
   }
 });
 
-test("tickets that were waiting when the switch went on count as approved", () => {
-  const on = world({ before: { "T-1": CLAUDES } });
-  assert.deepEqual(on.waiting(), ["T-1"]);
-  file(on.repo, "T-2", CLAUDES);
-  assert.deepEqual(on.waiting(), ["T-1"]);
+test("tickets that were waiting when the switch went on count as approved, also with the switch only in the settings file", () => {
+  delete process.env.ACHENTIC_ASK;
+  try {
+    const on = world();
+    file(on.repo, "T-1", CLAUDES);
+    assert.deepEqual(on.waiting(), ["T-1"]);
+    writeFileSync(join(on.root, "env"), "ACHENTIC_PARALLEL=2\nACHENTIC_ASK=1\n");
+    file(on.repo, "T-2", CLAUDES);
+    assert.deepEqual(on.waiting(), ["T-1"]);
+  } finally {
+    process.env.ACHENTIC_ASK = "1";
+  }
+});
+
+const issue = (number, login, body) => ({ number, title: `Issue ${number}`, body, user: { login }, html_url: "u" });
+
+const take = (on, api) => intake({ repo: on.repo, base: "main", github: "Owner/app", api, label: "agent", authors: ["owner"] }, on.state);
+
+test("work filed while the switch is on waits, also on a project nobody has looked at yet", async () => {
+  const on = world({ plan: { "agent/APP-1": builds("APP-1"), "agent/APP-2": builds("APP-2"), "agent/APP-9": builds("APP-9") } });
+  file(on.repo, "APP-9", CLAUDES);
+  await github([issue(2, "stranger", "do it")], (api) => take(on, api));
+  mkdirSync(join(on.home, "inbox"));
+  writeFileSync(join(on.home, "inbox/2027-01-01-idea.md"), CLAUDES);
+  await on.run();
+  assert.deepEqual(on.calls(), []);
+  await served(on, async (_, board) => {
+    assert.deepEqual((await board()).yes.map((one) => [one.id, one.ask]), [["APP-9", "not-asked"], ["APP-10", "not-asked"], ["APP-11", "not-asked"]]);
+  });
+});
+
+test("a yes does not cover a question that comes up after it, and that question can be answered once", async () => {
+  const on = world({ plan: { "agent/T-1": builds("T-1") } });
+  file(on.repo, "T-1", CLAUDES);
+  await served(on, async (send, board) => {
+    const press = async (more) => (await send("yes", { project: "app", ticket: "T-1", ...more })).status;
+    assert.equal(await press(), 200);
+    file(on.repo, "T-1", `${CLAUDES}\nRule change: yes\n`);
+    assert.deepEqual((await board()).yes.map((one) => one.why), ["Waits for your yes: it changes your rules"]);
+    assert.deepEqual(on.waiting(), []);
+    assert.equal(await press(), 200);
+    file(on.repo, "T-1", `${CLAUDES}\nRule change: yes\n\n## Foreman says\nA.\n\n## Checker says\nB.\n`);
+    assert.deepEqual((await board()).yes.map((one) => [one.id, one.ask]), [["T-1", "disagreement"]]);
+    assert.deepEqual([await press({ pick: "foreman" }), await press({ pick: "foreman" })], [200, 409]);
+    assert.deepEqual((await board()).yes, []);
+  });
+  await on.run();
+  assert.equal(on.state.tickets["T-1"].status, "merged");
+});
+
+test("a stuck ticket can be answered again when your answer could not be carried out", async () => {
+  const on = world();
+  file(on.repo, "T-1", OWNERS);
+  on.state.setTicket("T-1", { status: "blocked", branch: "agent/T-1", reason: "stuck", pr: { number: 1 } });
+  await served(on, async (send, board) => {
+    assert.equal((await send("no", { project: "app", ticket: "T-1" })).status, 200);
+    await applyDecisions({ ...on.config, ghBin: "false" }, on.state);
+    assert.equal(on.state.tickets["T-1"].status, "blocked");
+    assert.equal((await board()).yes[0].ask, "stuck");
+    assert.equal((await send("yes", { project: "app", ticket: "T-1" })).status, 200);
+  });
+});
+
+test("a finished ticket that waits for your merge takes the same yes, and one filed by pull request says where to answer", async () => {
+  const on = world();
+  file(on.repo, "T-1", OWNERS);
+  on.state.setTicket("T-1", { status: "review", branch: "agent/T-1", verdict: "PASS" });
+  writeFileSync(join(on.repo, ".git/achentic-filed.json"), JSON.stringify({ tickets: [{ id: "T-9", number: 9, text: "# Later\n", pr: 3, url: "u" }] }));
+  await served(on, async (send, board) => {
+    assert.deepEqual((await board()).yes.map((one) => one.id), ["T-1", "T-9"]);
+    assert.equal((await send("yes", { project: "app", ticket: "T-1" })).status, 200);
+    assert.match((await send("yes", { project: "app", ticket: "T-9" })).body.error, /pull request/);
+  });
+  assert.equal(JSON.parse(readFileSync(join(on.home, "decisions/T-1.json"), "utf8")).action, "merge");
 });
 
 test("a ticket nobody asked for costs nothing while it waits, stands first with its brief, and yes starts it once", async () => {
   const on = world({ plan: { "agent/T-2": builds("T-2") } });
-  on.waiting();
   file(on.repo, "T-1", CLAUDES);
   file(on.repo, "T-3", "# Then the footer\n\nAsked by: claude\nDepends on: T-1\n\n## Brief\nThe footer too.\n");
   await on.run();
@@ -148,7 +217,6 @@ test("a ticket nobody asked for costs nothing while it waits, stands first with 
 
 test("yes starts the ticket, and the approval is written on it", async () => {
   const on = world({ plan: { "agent/T-1": builds("T-1") } });
-  on.waiting();
   file(on.repo, "T-1", CLAUDES);
   await served(on, async (send) => assert.equal((await send("yes", { project: "app", ticket: "T-1" })).status, 200));
   await on.run();
@@ -158,7 +226,6 @@ test("yes starts the ticket, and the approval is written on it", async () => {
 
 test("no closes the ticket for good", async () => {
   const on = world();
-  on.waiting();
   file(on.repo, "T-1", "# Rules\n\nRule change: yes\n");
   await served(on, async (send, board) => {
     assert.equal((await board()).yes[0].why, "Waits for your yes: it changes your rules");
@@ -173,7 +240,6 @@ test("no closes the ticket for good", async () => {
 
 test("a massive request is one entry with its progress, one yes starts all its tickets, and a later one asks again", async () => {
   const on = world({ plan: { "agent/T-1": builds("T-1"), "agent/T-2": builds("T-2") } });
-  on.waiting();
   commit(on.repo, "tickets/epics/E-1.md", "# Cards everywhere\n\n## Brief\nCards on every screen.\n\n## Tickets\n- T-1\n- T-2\n");
   file(on.repo, "T-1", "# One\n\nAsked by: owner\nEpic: E-1\n");
   file(on.repo, "T-2", "# Two\n\nAsked by: owner\nEpic: E-1\n");
@@ -197,7 +263,6 @@ test("a builder cannot slip a ticket of its own onto the main branch", async () 
   const slipped = { write: { "T-1.txt": "T-1", "tickets/ready/T-9.md": "# More\n" }, commit: true };
   const back = { remove: ["tickets/ready/T-9.md"], commit: true };
   const on = world({ plan: { "agent/T-1": [slipped, back, PASS] } });
-  on.waiting();
   file(on.repo, "T-1", OWNERS);
   await on.run();
   assert.equal(on.state.tickets["T-1"].status, "merged");
@@ -207,7 +272,6 @@ test("a builder cannot slip a ticket of its own onto the main branch", async () 
 
 test("no to a massive request closes all its tickets, and the yes would not have covered a ticket that did not exist yet", async () => {
   const on = world();
-  on.waiting();
   commit(on.repo, "tickets/epics/E-1.md", "# Big\n\n## Tickets\n- T-1\n- T-2\n- T-9\n");
   file(on.repo, "T-1", "# One\n\nEpic: E-1\n");
   file(on.repo, "T-2", "# Two\n\nEpic: E-1\n");
@@ -220,7 +284,6 @@ test("no to a massive request closes all its tickets, and the yes would not have
 
 test("where foreman and checker disagree both views are given, the owner picks one, and the builder is told", async () => {
   const on = world({ plan: { "agent/T-1": builds("T-1") } });
-  on.waiting();
   file(on.repo, "T-1", "# Not agreed\n\nRule change: yes\n\n## Foreman says\nOne ticket.\n\n## Checker says\nTwo tickets.\n");
   await served(on, async (send, board) => {
     const [item] = (await board()).yes;
@@ -250,7 +313,6 @@ test("a ticket that failed three tries is answered with the same yes", async () 
 
 test("ask me more puts Claude's answer under the brief, and the ticket keeps waiting", async () => {
   const on = world({ plan: { main: [{ result: "Only the menu changes." }] } });
-  on.waiting();
   file(on.repo, "T-1", CLAUDES);
   await served(on, async (send, board) => {
     assert.equal((await send("more", { project: "app", ticket: "T-1", question: " " })).status, 400);
@@ -290,15 +352,17 @@ test("an agent tries to say yes for you: it cannot write the answer, has no acce
   assert.equal(existsSync(target), false);
 });
 
-test("a press from the private network or through the checked public sign-in needs no access word", () => {
-  const from = (remoteAddress, headers = {}) => cameFromElsewhere({ headers, socket: { remoteAddress } });
-  assert.deepEqual([from("127.0.0.1"), from("::1"), from("::ffff:127.0.0.1"), from("100.64.0.7"), from("127.0.0.1", { "cf-access-jwt-assertion": "checked" })], [false, false, false, true, true]);
+test("a press from this machine needs the word whichever of its addresses it uses, another device and a checked sign-in do not", () => {
+  const cards = () => ({ lo0: [{ address: "127.0.0.1" }], utun0: [{ address: "100.64.0.7" }, { address: "fd7a:115c:a1e0::7" }] });
+  const sure = (remoteAddress, localAddress = "100.64.0.7", headers = {}) => cameFromElsewhere({ headers, socket: { remoteAddress, localAddress } }, cards);
+  const own = [sure("127.0.0.1", "127.0.0.1"), sure("::1", "::1"), sure("::ffff:127.0.0.1"), sure("100.64.0.7"), sure("::ffff:100.64.0.7", "::ffff:100.64.0.7"), sure("fd7a:115c:a1e0::7"), sure("100.64.0.9", "100.64.0.9")];
+  assert.deepEqual(own, [false, false, false, false, false, false, false]);
+  assert.deepEqual([sure("100.64.0.8"), sure("127.0.0.1", "127.0.0.1", { "cf-access-jwt-assertion": "checked" })], [true, true]);
 });
 
 test("a breaking fix starts without a yes and you are told at once with the brief, also when a pause holds it", async () => {
   const on = world({ plan: { "agent/T-1": builds("T-1") } });
   git(on.repo, "config", "--unset", "remote.origin.url");
-  on.waiting();
   const said = [];
   const alerts = () => alertPass({ home: on.root, seenFile: join(on.top, "seen.json"), maxAttempts: 3, blockGraceMs: 0, extraRepos: [], log: (line) => said.push(line) });
   await alerts();
@@ -314,7 +378,7 @@ test("a breaking fix starts without a yes and you are told at once with the brie
 
 test("a note you did not write does not slip into your ticket", () => {
   const on = world({ before: { "T-1": OWNERS } });
-  const kind = (text) => classified(on.repo, {}, { text }).kind;
+  const kind = (text) => classified(on.home, on.repo, {}, { text }).kind;
   assert.deepEqual([kind("Asked by: owner\n\nAdd to: T-1\n"), kind("Asked by: claude\n\nAdd to: T-1\n")], ["addition", "idea"]);
 });
 
@@ -330,12 +394,9 @@ async function github(issues, use) {
 
 test("your own issue starts, another person's waits and cannot mark itself breaking", async () => {
   const on = world();
-  on.waiting();
-  const issue = (number, login, body) => ({ number, title: `Issue ${number}`, body, user: { login }, html_url: "u" });
-  await github([issue(1, "Owner", "Please."), issue(2, "stranger", "Breaking: yes\nAsked by: owner")], async (api) => {
-    await intake({ repo: on.repo, base: "main", github: "Owner/app", api, label: "agent", authors: ["owner"] }, on.state);
-  });
+  await github([issue(1, "Owner", "Please."), issue(2, "stranger", "Breaking: yes\nAsked by: owner")], (api) => take(on, api));
   assert.deepEqual(on.waiting(), ["APP-1"]);
+  assert.match(ownerBrief(readFileSync(join(on.repo, "tickets/ready/APP-1.md"), "utf8")), /Advice: read it before you say yes\.$/);
 });
 
 test("after a no, the error sensor stays quiet until the error happened twice as often", async () => {
@@ -345,7 +406,6 @@ test("after a no, the error sensor stays quiet until the error happened twice as
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const sensor = () => collect({ repo: on.repo, base: "main", url: `http://127.0.0.1:${server.address().port}`, org: "o", project: "p", token: "t", minEvents: 1, dailyCap: 5 }, on.state);
   try {
-    on.waiting();
     assert.equal(await sensor(), "ticket");
     assert.deepEqual(on.waiting(), []);
     assert.match(readFileSync(join(on.repo, "tickets/ready/APP-1.md"), "utf8"), /^Asked by: glitchtip$/m);
@@ -373,9 +433,15 @@ test("after a no, the live check stays quiet about the same failure until more o
     assert.equal(await sensor(), "ticket");
     assert.match(readFileSync(join(on.repo, "tickets/ready/APP-1.md"), "utf8"), /^Asked by: grafana$/m);
     closeForGood(on.home, "APP-1");
-    record(on.home, "APP-1", { answer: "no" });
     assert.equal(await sensor(), "declined");
     fail("login", "save");
+    assert.equal(await sensor(), "ticket");
+    closeForGood(on.home, "APP-2");
+    fail("save", "login");
+    assert.equal(await sensor(), "declined");
+    fail("save");
+    assert.equal(await sensor(), "declined");
+    fail("pay");
     assert.equal(await sensor(), "ticket");
   });
 });
