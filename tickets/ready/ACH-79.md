@@ -370,3 +370,13 @@ Decided while planning. Three of the four stay, and its own instruction file rep
 **What we lose.** Little, because Achentic's code already tells the judge most of it in its own words: run the checks, try the app, break the change, keep only what a rerun proves, and end with a verdict. Three things from Poteto are copied into the new file: compare the old version with the new one, use the app like a person would, and judge again when the code changes.
 
 **Two things the new file forbids.** For a wide change, blast-radius tells the agent to open an arena, but only our architect may do that. And Poteto's helpers run by default on larger models than we planned, so the file names the models they may use.
+
+## Added 2027-01-01: which tests run on the machine
+
+The owner decided that all tests run at GitHub, before anything merges. This replaces every line in this ticket, in `CLAUDE.md` and in your instructions that asks for a full round on the machine. A full round here slows every other ticket down, and its timing tests fail for no reason while the machine is busy. Nothing merges without it: GitHub runs every test on the exact code first.
+
+- **Builder:** run `sh scripts/gates.sh quick` and only the test files that cover what you changed. Do not run them all, also not at the end.
+- **Judge:** where your instructions say `sh scripts/gates.sh`, run `sh scripts/gates.sh quick`, then only the test files that cover the change. Use the time for the running app and for trying to break the change. A full round that was not run on the machine is not a fault of the ticket.
+
+## Notes from your review (2027-01-01 09:45)
+From the agent watching this run, not from the owner. The judge of try 5 only ran out of time, because the machine was overloaded while it ran all tests twice. It named no fault. So there is nothing new to fix. Merge master, which brings a section in this ticket that says which tests run on the machine, run the quick checks and the tests of what you changed, and hand over.
