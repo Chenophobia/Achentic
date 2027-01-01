@@ -9,6 +9,7 @@ import { beat } from "./lib/heartbeat.mjs";
 import { billedOn, effortProblem, outputFile, roleEfforts } from "./lib/models.mjs";
 import { held, inboxAdditions, inboxIdeas, parked, queue, recover, runAll, runOnce, tidyUp } from "./lib/pipeline.mjs";
 import { applyDecisions, request, resume, sendBack } from "./lib/decisions.mjs";
+import { acceptList, boardLines, draftList, featureBoard } from "./lib/features.mjs";
 import { freeOf, lowSpace, minFreeGb, shortage, warnFreeGb } from "./lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "./lib/docs.mjs";
 import { GONE_MS, endRest, halt, mirror, noteDescendants, watchCheckout } from "./lib/proc.mjs";
@@ -32,7 +33,7 @@ import { moveUp, pause, readOrder, resume as unpause } from "./lib/order.mjs";
 const MINUTE = 60_000;
 const STOP_LIMIT_MS = 8_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
-const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|decide|review|tidy [--dry-run]|move-records [--yes]|move-pages [--yes]|retry <ticket-id> [--keep] [--note <text>]|cancel <ticket-id>|${RELEASE_USAGE}> --repo <path>
+const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|decide|review|tidy [--dry-run]|features [--draft|--accept]|move-records [--yes]|move-pages [--yes]|retry <ticket-id> [--keep] [--note <text>]|cancel <ticket-id>|${RELEASE_USAGE}> --repo <path>
        orchestrator.mjs limits [total <n>|<project> <n>]
        orchestrator.mjs <pause|resume> <all|project|project/ticket|project/epic>...
        orchestrator.mjs move-up <project>/<ticket> [--both]`;
@@ -327,6 +328,15 @@ async function moveByHand(config, state, move, yes, writes = yes) {
   }
 }
 
+async function features(config, args) {
+  if (args.includes("--accept")) return console.log(`accepted: ${acceptList(config.home)}`);
+  if (args.includes("--draft")) {
+    const draft = await draftList(config);
+    return console.log(`${readFileSync(draft, "utf8")}\ndraft: ${draft}`);
+  }
+  console.log(boardLines(await featureBoard(config.repo, config.home)).join("\n"));
+}
+
 async function checkWaits(config, state) {
   const { lines, ok } = await reportWaits(config, state);
   console.log(lines.join("\n"));
@@ -373,6 +383,7 @@ async function main() {
   }
   if (action === "status") return status(config, state);
   if (action === "decide") return decide(config, state);
+  if (action === "features") return features(config, rest);
   if (action === "release") return console.log((await releaseVersion(config, releaseArgs(rest.toSpliced(flag, 2)))).join("\n"));
   if (action === "tidy") return tidyByHand(config, state, rest.includes("--dry-run"));
   if (action === "move-records") return moveByHand(config, state, moveRecords, rest.includes("--yes"));

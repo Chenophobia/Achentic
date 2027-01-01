@@ -185,7 +185,7 @@ function started(ticket, extra, code) {
 
 test("the builder, the judge, the documentation writer and every researcher have one file with everything in it", () => {
   const files = roles();
-  assert.deepEqual(files.map((agent) => agent.key), ["researcher-architect", "researcher-minimalist", "researcher-scalability", "researcher-sceptic", "researcher-speed", "researcher-user-advocate", "researcher-wildcard", "researcher", "builder", "judge", "docs-writer"]);
+  assert.deepEqual(files.map((agent) => agent.key), ["researcher-architect", "researcher-minimalist", "researcher-scalability", "researcher-sceptic", "researcher-speed", "researcher-user-advocate", "researcher-wildcard", "researcher", "builder", "judge", "docs-writer", "feature-lister"]);
   for (const agent of files) {
     for (const head of ["name", "description", "model", "effort", "tools", "skills"]) assert.match(readFileSync(agent.file, "utf8"), new RegExp(`^${head}:`, "m"), `${agent.key}: ${head}`);
     assert.ok(agent.body.length > 0, `${agent.key} has no instructions`);
