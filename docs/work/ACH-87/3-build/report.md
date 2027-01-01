@@ -26,7 +26,7 @@ patterns, the Biome rule config, an unused import and my judge line are gone.
 - 10: over Achentic itself: keys 0, unsafe code 0, packages 0, in 1.6 s.
 
 ## Gate results
-Green: 40 new tests, 318 more across every file covering the change, gates quick. New tests were red first. All tests run at
+Green: 40 new tests, 315 more across every file covering the change, gates quick. New tests were red first. All tests run at
 GitHub.
 
 ## Behaviour the owner may notice
