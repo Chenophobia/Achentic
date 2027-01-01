@@ -69,13 +69,16 @@ async function control({ interfaces = WITH_PRIVATE, access = { team: "crew", aud
   return { world, said, door, ask };
 }
 
-const READS = ["/", "/icon.svg", "/api/overview", "/api/workforce", "/api/recent", "/api/agents", "/api/memory", "/api/limits", "/api/apps/learn-japanese/tickets", "/api/apps/learn-japanese/tickets/LJA-5"];
+const READS = ["/", "/icon.svg", "/api/overview", "/api/workforce", "/api/recent", "/api/agents", "/api/memory", "/api/limits", "/api/queue", "/api/apps/learn-japanese/tickets", "/api/apps/learn-japanese/tickets/LJA-5"];
 const BUTTONS = [
   ["/login", { token: "open-sesame" }],
   ["/api/apps/learn-japanese/tickets/LJA-5/decision", { action: "restart", note: "again" }],
   ["/api/apps/learn-japanese/tickets/LJA-5/preview", {}],
   ["/api/apps/learn-japanese/preview/stop", {}],
   ["/api/limits", { name: "total", value: 0 }],
+  ["/api/queue/pause", { names: ["all"] }],
+  ["/api/queue/resume", { names: ["all"] }],
+  ["/api/queue/up", { project: "learn-japanese", ticket: "LJA-2" }],
 ];
 
 test("over the home network nothing is read and no button works", async () => {
@@ -85,6 +88,7 @@ test("over the home network nothing is read and no button works", async () => {
   for (const [path, body] of BUTTONS) assert.equal((await ask(word, path, body)).status, 403, path);
   assert.equal(existsSync(join(world.home, "learn-japanese", "decisions", "LJA-5.json")), false);
   assert.equal(existsSync(join(world.home, "workers", "limits.json")), false);
+  assert.equal(existsSync(join(world.home, "workers", "queue.json")), false);
   const page = await ask(home, "/");
   assert.match(page.type, /text\/html/);
   assert.match(page.text, /does not open this way.*private network.*public address.*setup\/SETUP\.md/);
