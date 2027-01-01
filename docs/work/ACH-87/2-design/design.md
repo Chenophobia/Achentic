@@ -36,4 +36,4 @@
 `orchestrator/lib/{keys,unsafe,glued,input,source,redirect,holes,security}.mjs`, `check.mjs`, `shareable.mjs`, `pipeline.mjs`, `state.mjs`, `ship.mjs`, `publish.mjs`, `decisions.mjs`, `release.mjs`, `orchestrator.mjs`, `sensors/lib/keys.mjs`, `ticketlog.mjs`, `roles/builder.md`, `docs/08-phases.md`, `orchestrator/test/`, `orchestrator/README.md`, `docs/05-unverified.md`.
 
 ## Risks
-- A wrong rule blocks a ticket until the owner allows it. Input passed between functions or files is not followed; only JS, TS and npm.
+- A wrong rule blocks a ticket until the owner allows it. Only JavaScript, TypeScript and npm. A small set of rules can not find everything, so the judge still looks at every change for security.

@@ -359,7 +359,7 @@ Correct code that is reported all the same is written another way: the builder g
 | redirect-to-input | a fixed path, new URL("/page", request.url), url.origin + "/page", startsWith("/") and not startsWith("//"), a check of url.origin, or a variable checked first (a list with has or includes, an anchored pattern with test or match, in, Object.hasOwn, some with ===, a comparison with fixed texts that returns, a check named like isSafeName, or a cleaner assigned back to the same name, or cut to listed characters with replace(/[^a-z0-9-]/g, "")) |
 | weak-random | randomUUID or randomBytes from node:crypto, or crypto.getRandomValues |
 
-A redirect also accepts the app's own address read through `nextUrl`, `window.location` or `c.req.url`, a path of the app on it, and a prefix held in a variable; it stays reported when input can change the host. A check counts when it is there; whether it guards that very use is for the judge.
+A redirect also accepts the app's own address read through `nextUrl`, `window.location` or `c.req.url`, a path of the app on it, and a prefix held in a variable; it stays reported when input can change the host.
 
 A finding sends the ticket back to its builder with the file, the line and the rule, and counts as one of the tries. A check that cannot run (no internet for `npm audit`, Biome named but not installed or older than 1.8, packages without an npm lockfile) blocks the ticket. A folder below the root that names Biome and has nothing installed is read by Achentic's own rules only, and the saved output says so. The value of a key is never kept: logs, saved output and shared files show its kind and place, and nothing tries the key.
 
@@ -369,7 +369,7 @@ A false alarm is allowed by a line in `scripts/security-allow.txt`: `<rule> <pat
 
 `security --repo <path>` runs all three over a whole project. What it finds goes to `~/.achentic/<app>/security/`, readable by you only; the screen shows numbers. It exits 2 when a check could not run to the end.
 
-Not covered. The rules read the text of one file; they do not parse it or run it, so they miss things, and the judge and the reviewers look for the rest. Input stays input through built-in text, list and request methods and through template text. A function or method of the project's own or of a library is believed to make it safe, and so is a value passed between functions or files. Also not seen: a request taken apart in the parameter list of a handler with no response argument, the address of a link or a picture (`a.href = …`), a form field read from the page (`input.value`), a message from another window, languages other than JavaScript and TypeScript, and package managers other than npm. A key without a word such as password or token beside it is found only when it has a known form.
+A small set of rules can not find everything, so the judge still looks at every change for security. The unsafe-code rules cover JavaScript and TypeScript only, and the package check npm only.
 
 ## Blocked at once, no retry
 

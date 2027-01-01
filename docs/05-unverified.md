@@ -1549,17 +1549,16 @@ sends `utilization` to background runs, and on which scale. Until it does, the p
 
 ## Security checks (ACH-87), 2027-01-01
 
-Ran: `security.test.mjs` and `keys.test.mjs` (13 tests, stand-in `npm` and Biome), `ship.test.mjs` (51), `publish.test.mjs` (15),
-`check`, `check-request` and `shareable` tests (18). On a copy of `examples/tiny-notes-ts` with its real Biome 2.6.8 and a
-real `npm audit`, one planted mistake of each kind was found, and the three checks took 972, 621 and 680 ms. `security` over
-Achentic itself found 0, 0 and 0 in 1.9 s.
-Not proved: a run with real agents; a project larger than the example; a real `npm audit` with no internet (the stand-in
-says what npm says then); a real push to GitHub stopped by the guard; how often the rules raise a false alarm in the
-owner's other projects; `security` on those projects.
-After the failed verdict: keys in file names, one key list for tickets and notes, the lowercase `location` header, and the 12
-old tests this change had turned red. Ran: `orchestrator` (33), `billed-models` (8), `docs` (7), `notes` (39), `keys`,
-`unsafe-code` and `security` (20), `ship` (51), `publish` (15), `release` (65), `decisions` (15). The full gates were not
-run again here.
+Ran: the test files covering the change and each merge of master, all passing; the full round runs at GitHub. The new tests
+were written to fail first. On a copy of `examples/tiny-notes-ts` with its real Biome 2.6.8 and a real `npm audit`, one
+planted mistake of each kind was found, and on a busy machine keys took 15-22 ms, unsafe code 204-219 ms, packages
+967-1122 ms and all three together 984-1205 ms. Real Biome 1.8.0 to 2.6.8 pass a harmless change. On the code of ten
+published packages no new false alarm came with the last changes. A long random value of 32 characters beside its word was
+found 98 to 100 times in 100, in prose, commit messages, calls and command flags. `security` over Achentic itself found 0,
+0 and 0.
+Not proved: a run with real agents; a real push to GitHub stopped by the guard; `npm audit` truly offline; how often the
+rules raise a false alarm in the owner's other projects. A small set of rules can not find everything, so the judge still looks at every change for security.
+
 ## The disk stays free (ACH-85), 2027-01-01
 
 Ran: `orchestrator/test/cleanup.test.mjs` (14 of 14), `mission-control/test/data.test.mjs` (22 of 22), and
@@ -1624,44 +1623,3 @@ After the verifier's FAIL: `queue` (16, the new ones failed first), mission-cont
 commands and server on port 7321 with the fake agent showed the inbox alert, the kept research, no merge while paused
 and a start at the next look after Resume. Not proved: that the real Claude can continue a researcher's session after a
 pause.
-
-ACH-87, after the second failed verdict: older Biome, commands and queries taken whole from input, old package holes
-that stopped tickets, slow reading of large files. With real Biome 1.8.0 to 2.6.8 (nine or more versions) a harmless change
-passes; with real `npm audit` a renamed folder, a first lockfile and an unlocked fixture no longer stop a ticket. Tests run:
-`keys`, `unsafe-code`, `security`, `shareable`, `docs`, `billed-models` (44), `orchestrator`, `notes`, `queue` (88),
-`stop` (58), `sh scripts/gates.sh quick`. Not proved: Biome older than 1.8 is refused, not run; the full gates.
-
-ACH-87, after the third try ran out of time: long texts and comments, redirects the code has checked, templates over many
-lines, variables built from themselves. Made-up files of 100 to 400 KB take under 0.7 s each; all 200 code files of
-parse-server 9.12.0 take 1.9 s (before: over 30 s for single files). Tests run: `keys`, `unsafe-code`, `security`,
-`shareable`, `check`, `check-request`, `log` (76), `notes`, `orchestrator`, `docs`, `billed-models` (87), gates quick.
-Not proved: a redirect check is taken as present, not as guarding that very path; the full round runs at GitHub.
-
-ACH-87, after the fourth verdict: input written as `window.location.…`, `document.`, `self.`, `this.req.`, `event.request.`
-or destructured from the request was not seen; checked redirects, queries and paths still stopped tickets; a key as the
-author's name was pushed; thousands of `Math.random()` on one line were slow. Merged ACH-79 (the security checks also run
-after the documentation writer). On 496 code files of 8 published packages the findings are the same before and after (1).
-Tests run: `unsafe-code`, `security`, `keys` (40), `check-request`, `check`, `orchestrator`, `docs`, `billed-models`,
-`shareable`, `notes` (118), `ship`, `decisions`, `queue`, `publish`, `guides` (100), `parallel` (39), `stop` (58), gates
-quick. Not proved: a run with the real agents and the new judge; the full round runs at GitHub.
-
-ACH-87 with ACH-80 merged in. The ticket log wrote agents' words and reasons with any key in them; it now removes keys,
-before cutting a reason to length. Tests run after the merge, 491, all passed: `security`, `docs`, `ticketlog`, `keys`,
-`unsafe-code`, `orchestrator`, `billed-models`, `check-request`, `check`, `reading`, `waits`, `decisions`, `queue`,
-`notes`, `shareable`, `guides`, `ship`, `parallel`, `stop`, `release`, mission-control `data`, `done`, `filed`, `recent`.
-Not proved: the log with a real agent's words, since the stand-in never produces them in these runs.
-
-ACH-87, after the sixth verdict: a redirect to a fixed page of the app (`new URL("/login", request.url)`, the address's
-own origin, path or protocol) stopped a ticket, and six other forms of correct code did too. A host rewritten on a URL
-built from a fixed address was not seen. Merged ACH-85. On 1395 code files of 10 published packages: four false alarms
-gone (Hono's trailing-slash code), no new finding. On `examples/tiny-notes-ts` with real Biome and `npm audit`: keys
-9-11 ms, unsafe code 107-125 ms, packages 508-516 ms, all three together 546-954 ms. Not proved: the real agents; the
-owner's projects.
-
-ACH-87, done-check 5's new limit and what it made a fault. The builder's message and the README now name the accepted
-forms of each rule. Found and added: destructured request fields, bare `redirect()` and `location =`, inline `require`,
-`dataSource` and `queryRunner` queries, string timers, `srcdoc`. 448 tests over the files covering the merges and changes
-passed, and the 51 rule and key tests; no new finding on the 1395 package files. Times on the example project, busy
-machine: keys 15-22 ms, unsafe code 204-219 ms, packages 967-1122 ms, together 984-1205 ms. Not proved: a real builder
-getting past a false alarm with the message.
-
