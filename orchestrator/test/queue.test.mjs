@@ -233,3 +233,109 @@ test("a breaking bug in a paused project waits, and one alert is sent for the pa
   pause(on.root, ["app"]);
   assert.equal((await look()).length, 1);
 });
+
+const onBase = (repo, path) => spawnSync("git", ["cat-file", "-e", `main:${path}`], { cwd: repo }).status === 0;
+
+async function passedButPaused(more = []) {
+  const [build, review] = builds("T-1");
+  const on = machine({ "agent/T-1": [build, { ...review, until: "release" }, ...more] });
+  const app = project(on, "app", { "T-1": "# One\n" });
+  const run = runOnce(app.config, app.state);
+  await waitFor(() => on.built().length === 2, "the reviewer at work");
+  pause(on.root, ["app"]);
+  on.release();
+  return { on, app, first: await run };
+}
+
+test("a breaking bug noted in the inbox of a paused project is filed without starting an agent, and the alert is sent", async () => {
+  const on = machine({});
+  const app = project(on, "app");
+  const said = [];
+  const config = { home: on.root, extraRepos: [], blockGraceMs: 600_000, seenFile: join(on.top, "seen.json"), ghBin: "false", maxAttempts: 3, log: (line) => said.push(line) };
+  await alertPass(config);
+  pause(on.root, ["app"]);
+  mkdirSync(join(app.home, "inbox"));
+  writeFileSync(join(app.home, "inbox", "bug.md"), "# Login is broken\n\nBreaking: yes\n");
+  const started = [];
+  pass(on.root, new Map(), { start: (root, one) => started.push(one.name) });
+  assert.deepEqual(started, ["app"]);
+  await runAll(app.config, app.state);
+  assert.equal(parked(app.config, app.state).length, 1);
+  assert.deepEqual(on.built(), []);
+  said.length = 0;
+  await alertPass(config);
+  assert.deepEqual(said.filter((line) => line.startsWith("would post")), ["would post: Breaking bug waits: Login is broken"]);
+});
+
+test("a resume starts a run at once, also when the queue did not look between the pause and the resume", () => {
+  const on = machine({});
+  project(on, "app", { "T-1": "# One\n" });
+  const started = new Map();
+  const look = () => pass(on.root, started, { start: () => {} });
+  assert.deepEqual(look(), ["app"]);
+  assert.deepEqual(look(), []);
+  pause(on.root, ["app"]);
+  resume(on.root, ["app"]);
+  assert.deepEqual(look(), ["app"]);
+});
+
+test("a pause during an arena keeps the research that was done, and resume does not ask for it again", async () => {
+  const research = (name) => ({ when: `Your lens is ${name}:`, result: `${name} proposal`, session: `s-${name}`, until: "release" });
+  const critique = (name) => ({ when: `still the ${name} researcher`, result: `${name} critique` });
+  const judge = { when: "You are the judge", result: "Build the Sceptic design.\n\nWINNER: Sceptic" };
+  const on = machine({ "agent/T-1": [research("Sceptic"), research("Speed"), critique("Sceptic"), critique("Speed"), judge, ...builds("T-1")] });
+  const app = project(on, "app", { "T-1": "# One\n\nArena: sceptic, speed\n" });
+  const run = runOnce(app.config, app.state);
+  await waitFor(() => on.built().length === 2, "both researchers at work");
+  pause(on.root, ["app"]);
+  on.release();
+  assert.equal(await run, "held");
+  resume(on.root, ["app"]);
+  assert.equal(await runOnce(app.config, app.state), "merged");
+  assert.equal(on.built().length, 7);
+});
+
+test("a ticket whose reviewer passes while its project is paused waits, and merges after resume without another agent", async () => {
+  const { on, app, first } = await passedButPaused();
+  assert.equal(first, "held");
+  assert.equal(onBase(app.repo, "T-1.txt"), false);
+  assert.equal(await runOnce(app.config, app.state), "idle");
+  assert.deepEqual(parked(app.config, app.state), [{ id: "T-1", why: "Paused: this project is paused" }]);
+  resume(on.root, ["app"]);
+  assert.equal(await runOnce(app.config, app.state), "merged");
+  assert.equal(onBase(app.repo, "T-1.txt"), true);
+  assert.equal(on.built().length, 2);
+});
+
+test("a passed ticket that no longer fits the base after a pause goes back to the builder", async () => {
+  const { on, app } = await passedButPaused([{ merge: "main", write: { "T-1.txt": "both" }, commit: true }, PASS]);
+  writeFileSync(join(app.repo, "T-1.txt"), "from another ticket");
+  git(app.repo, "add", "-A");
+  git(app.repo, "commit", "-q", "-m", "another ticket");
+  resume(on.root, ["app"]);
+  assert.equal(await runOnce(app.config, app.state), "merged");
+  assert.equal(git(app.repo, "show", "main:T-1.txt"), "both");
+});
+
+test("the oldest is the ticket filed first, also when its number is higher, for the runs as for the list", () => {
+  const on = machine({});
+  const app = project(on, "app");
+  for (const [id, hour] of [["T-99", "09"], ["T-98", "10"]]) {
+    const date = `2027-01-01T${hour}:00:00Z`;
+    writeFileSync(join(app.repo, `tickets/ready/${id}.md`), `# ${id}\n`);
+    git(app.repo, "add", "-A");
+    execFileSync("git", ["commit", "-q", "-m", id], { cwd: app.repo, env: { ...process.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date } });
+  }
+  assert.deepEqual(queue(app.config, app.state), ["T-99", "T-98"]);
+});
+
+test("resume of one project works while all are paused, and what cannot be resumed or named is refused", () => {
+  const on = machine({});
+  const one = project(on, "one", { "T-1": "# One\n" });
+  const two = project(on, "two", { "T-1": "# One\n" });
+  pause(on.root, ["all"]);
+  assert.throws(() => resume(on.root, ["one/T-1"]), /all projects are paused/);
+  resume(on.root, ["one"]);
+  assert.deepEqual([queue(one.config, one.state), queue(two.config, two.state)], [["T-1"], []]);
+  assert.throws(() => pause(on.root, [["one"]]), /Say what/);
+});

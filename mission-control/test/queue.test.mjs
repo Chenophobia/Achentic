@@ -120,6 +120,7 @@ test("pause and resume take all, several or one ticket, and pauses are still the
     assert.deepEqual((await ask("pause", { names: ["first/T-2", "second"] })).body.paused, ["first/T-2", "second"]);
     assert.equal((await ask("pause", { names: [] })).status, 400);
     assert.equal((await ask("pause", { names: ["third"] })).status, 400);
+    assert.equal((await ask("pause", { names: [["first"]] })).status, 400);
   });
   await served({ home, claudeHome }, async (ask) => {
     assert.equal(reasons((await ask()).body).find((line) => line.startsWith("T-2")), "T-2: Paused: this ticket is paused");
