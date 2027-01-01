@@ -71,6 +71,7 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
     every(MINUTE, watch.live, log),
     every(5 * MINUTE, watch.errors, log),
     every(MINUTE, () => Promise.all(projects().map((project) => copies.follow(project))), log),
+    every(5 * MINUTE, () => Promise.all(projects().map((project) => releases.look(project))), log),
   ];
   log(`mission control is open on port ${open}. ${await door.words()}`);
 

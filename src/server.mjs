@@ -37,7 +37,7 @@ export function createPage({ home, hub, door, releases, copies, log = () => {} }
   function projects() {
     return Object.keys(hub.store.projects.value).map((id) => {
       const { name, ais, live, copy, repo } = hub.project(id);
-      return { id, name, ais, repo, url: live?.url, copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] }, releases: releases.recordOf(id).list.slice(-20).map(({ version, at, status, notes }) => ({ version, at, status, notes })), live: releases.liveOf(id)?.version, busy: releases.busy.get(id), notice: notices.get(id) };
+      return { id, name, ais, repo, url: live?.url, copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] }, releases: releases.recordOf(id).list.slice(-20).map(({ version, at, status, notes }) => ({ version, at, status, notes })), live: releases.liveOf(id)?.version, also: releases.also.get(id) ?? [], busy: releases.busy.get(id), notice: notices.get(id) };
     });
   }
 

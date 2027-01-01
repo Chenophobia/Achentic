@@ -36,7 +36,7 @@ test("mission control is closed to strangers, and a computer's key cannot decide
   hub.add({ project: "app", text: "An idea", idea: true, by: "ai" });
   let admitted = "owner";
   const real = createDoor({ tailscale: async () => undefined, say: () => {} });
-  const nobody = { recordOf: () => ({ list: [], held: [] }), liveOf: () => undefined, busy: new Map() };
+  const nobody = { recordOf: () => ({ list: [], held: [] }), liveOf: () => undefined, busy: new Map(), also: new Map() };
   const openPage = async (door) => {
     const page = createPage({ home: shop.home, hub, door, releases: nobody, copies: { states: {} } });
     const port = await page.listen(0, "127.0.0.1");

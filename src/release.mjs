@@ -15,14 +15,15 @@ export function nextVersion(last, level) {
   return last.split(".").map(Number).map((number, place) => (place < at ? number : place === at ? number + 1 : 0)).join(".");
 }
 
-export const notesOf = (requests) => HEADINGS.flatMap(([kind, title]) => {
-  const lines = requests.filter((one) => one.kind === kind).map((one) => `- ${one.title}${one.pull ? ` (#${one.pull})` : ""}`);
+export const notesOf = (requests, also = []) => [...HEADINGS, ["also", "Also in it"]].flatMap(([kind, title]) => {
+  const lines = kind === "also" ? also.map((title) => `- ${title}`) : requests.filter((one) => one.kind === kind).map((one) => `- ${one.title}${one.pull ? ` (#${one.pull})` : ""}`);
   return lines.length > 0 ? [`## ${title}\n\n${lines.join("\n")}`] : [];
 }).join("\n\n") || "Small changes.";
 
 export function createReleases({ home, hub, github, copies, alerts, log = () => {}, everyMs = 2_000 }) {
   const { releases } = hub.store;
   const busy = new Map();
+  const also = new Map();
   const recordOf = (id) => (releases.value[id] ??= { list: [], held: [] });
   const liveOf = (id) => recordOf(id).list.findLast((one) => one.status === "live");
 
@@ -51,6 +52,20 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
     const { held } = recordOf(id);
     const all = hub.store.all().filter((one) => one.project === id && one.status === "merged" && !one.job && !one.version);
     return { fresh: all.filter((one) => !held.includes(one.id)), held: all.filter((one) => held.includes(one.id)) };
+  }
+
+  async function others(project, clone, commit) {
+    const from = liveOf(project.id)?.commit ?? (await runs(project));
+    const lines = from && (await quiet(clone, "log", "--first-parent", "--format=%H %s", `${from}..${commit}`));
+    const known = new Set(hub.store.all().map((one) => one.commit));
+    return (lines || "").split("\n").filter((line) => line && !known.has(line.split(" ")[0])).map((line) => line.slice(line.indexOf(" ") + 1));
+  }
+
+  async function look(project) {
+    if (!project.live) return;
+    const clone = await cloneOf(home, project);
+    await fetched(clone);
+    also.set(project.id, await others(project, clone, `refs/remotes/origin/${project.base}`));
   }
 
   async function plan(id) {
@@ -108,7 +123,7 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
         throw new Error(`The backup failed, so nothing was released: ${error.message}`);
       });
     }
-    const notes = notesOf(requests);
+    const notes = notesOf(requests, await others(project, clone, commit));
     const record = { version, commit, at: Date.now(), status: "starting", notes, requests: requests.map((one) => one.id) };
     if (project.repo) await github.publish(project, { tag: `v${version}`, commit, name: `${project.name} ${version}`, notes });
     recordOf(id).list.push(record);
@@ -134,6 +149,7 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
     for (const one of requests) hub.store.save(Object.assign(one, { version }));
     recordOf(id).held = recordOf(id).held.filter((name) => !record.requests.includes(name));
     releases.save();
+    await look(project).catch((error) => log(error.message));
     if (project.repo) await github.settle(project, `v${version}`, { prerelease: false, make_latest: "true" }).catch((problem) => log(problem.message));
     await alerts.send(project, { title: `New version: ${project.name} ${version}`, text: notes, colour: "blue", facts: { Before: old?.version, Changes: requests.length }, links: { "Open the app": project.live.url, "Release notes": project.repo && `https://github.com/${project.repo}/releases/tag/v${version}` } }).catch((problem) => log(problem.message));
     return record;
@@ -155,10 +171,11 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
       held.push(one.id);
     }
     releases.save();
+    await look(project).catch((error) => log(error.message));
     if (project.repo) await github.settle(project, `v${before.version}`, { make_latest: "true" }).catch((problem) => log(problem.message));
     await alerts.send(project, { title: `Live again: ${project.name} ${before.version}`, text: `Version ${now.version} was taken back.`, colour: "amber", links: { "Open the app": project.live.url } }).catch((problem) => log(problem.message));
     return before;
   });
 
-  return { release, back, waiting, liveOf, recordOf, busy };
+  return { release, back, look, also, waiting, liveOf, recordOf, busy };
 }

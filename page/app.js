@@ -199,17 +199,20 @@ function releases() {
     const waiting = state.requests.filter((one) => one.project === project.id && one.status === "merged" && !one.version && !one.job);
     const held = waiting.filter((one) => one.held);
     const fresh = waiting.filter((one) => !one.held);
+    const also = project.also ?? [];
+    const count = fresh.length + also.length;
     const live = project.releases.filter((one) => one.status === "live");
     const choice = make("select", { "aria-label": "Size" }, make("option", { value: "new" }, "Normal"), make("option", { value: "fix" }, "Small fix"), make("option", { value: "big" }, "Big one"));
     return make("section", {},
       make("h2", {}, project.name),
-      make("p", { class: "soft" }, project.url ? dots(project.live ? `${project.live} is live` : "Live", fresh.length > 0 ? `${fresh.length} new` : "nothing new") : "No live app is set up here."),
+      make("p", { class: "soft" }, project.url ? dots(project.live ? `${project.live} is live` : "Live", count > 0 ? `${count} new` : "nothing new") : "No live app is set up here."),
       project.copy && make("p", { class: "soft" }, project.copy.up ? make("a", { href: project.copy.url, target: "_blank", rel: "noreferrer" }, "Open the test copy") : "The test copy is not running", project.copy.note ? `: ${project.copy.note.split("\n")[0]}` : ""),
       project.busy && make("p", {}, label(project.busy, "blue")),
       project.notice && make("p", { class: "bad words" }, project.notice),
       fresh.length > 0 && [make("h3", {}, "New since then"), ...fresh.map((one) => row(one, make("span")))],
+      also.length > 0 && [make("h3", {}, "Also goes live"), ...also.map((title) => make("div", { class: "row" }, make("span", { class: "name" }, title)))],
       held.length > 0 && [make("h3", {}, "Taken back"), ...held.map((one) => row(one, make("span")))],
-      project.url && !project.busy && state.owner && make("div", { class: "buttons" }, fresh.length > 0 && choice, fresh.length > 0 && press("Release", () => ({ act: "release", project: project.id, level: choice.value }), "main"), held.length > 0 && sure("Release with what was taken back", "Yes, everything", () => ({ act: "release", project: project.id, level: choice.value, withHeld: true })), live.length > 1 && sure("Go back", `Go back to ${live.at(-2).version}?`, () => ({ act: "back", project: project.id }))),
+      project.url && !project.busy && state.owner && make("div", { class: "buttons" }, count > 0 && choice, count > 0 && press("Release", () => ({ act: "release", project: project.id, level: choice.value }), "main"), held.length > 0 && sure("Release with what was taken back", "Yes, everything", () => ({ act: "release", project: project.id, level: choice.value, withHeld: true })), live.length > 1 && sure("Go back", `Go back to ${live.at(-2).version}?`, () => ({ act: "back", project: project.id }))),
       project.releases.length > 0 && [make("h3", {}, "Earlier"), ...project.releases.toReversed().slice(0, 6).map((one) => make("div", { class: "row" }, make("div", {}, make("span", { class: "name" }, one.version), make("span", { class: "soft words" }, one.notes.replace(/^## /gm, "").replace(/\n\n/g, "\n"))), label({ live: day(one.at), failed: "Did not start", starting: "Starting" }[one.status] ?? "Taken back", one.status === "live" ? "green" : one.status === "starting" ? "blue" : "red")))],
     );
   }))];
@@ -309,7 +312,7 @@ function draw(force = false) {
     main.replaceChildren(...[({ "#/tickets": tickets, "#/releases": releases, "#/settings": settings }[page] ?? home)()].flat(3).filter(Boolean));
     if (held && held !== "title") document.getElementById(held)?.focus();
     const waits = waiting().length;
-    const isNew = state.requests.some((one) => one.status === "merged" && !one.version && !one.held && projectOf(one.project).url);
+    const isNew = state.requests.some((one) => one.status === "merged" && !one.version && !one.held && projectOf(one.project).url) || state.projects.some((one) => one.also?.length > 0);
     document.querySelector("nav").replaceChildren(...PAGES.map(([name, link]) => make("a", { href: link, ...(link === page ? { "aria-current": "page" } : {}) }, name, name === "Releases" && isNew && dot("green"), name === "Home" && waits > 0 && make("small", { class: "count" }, waits))));
   }
   const again = opened === request;
