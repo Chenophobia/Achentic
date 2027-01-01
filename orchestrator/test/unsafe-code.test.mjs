@@ -294,6 +294,86 @@ test("one slash and not two keeps a redirect inside the app but not a file insid
   assert.deepEqual((await check(source)).map((one) => one.rule), ["unsafe/path-from-input"]);
 });
 
+const OTHER_SPELLINGS = [
+  'const q = new URLSearchParams(window.location.search).get("q");\nelement.innerHTML = q;',
+  "element.innerHTML = window.location.hash;",
+  "element.innerHTML = document.location.hash;",
+  "element.innerHTML = self.location.search;",
+  "document.write(window.location.hash);",
+  'const next = new URL(window.location.href).searchParams.get("next");\nwindow.location.href = next;',
+  "class Page { go(res) { res.redirect(this.req.query.next); } }",
+  'export async function load(event) {\n  const data = await event.request.formData();\n  element.innerHTML = data.get("a");\n}',
+  'export const load = (event) => redirect(event.url.searchParams.get("next"));',
+  'export const GET = (request) => Response.redirect(request.nextUrl.searchParams.get("next"));',
+  route("const { query } = req;", "res.redirect(query.next);"),
+  route("const { body: sent } = req;", "eval(sent.code);"),
+  "const { hash } = window.location;\nelement.innerHTML = hash;",
+];
+
+test("input is seen however the request or the browser's address is written", async () => {
+  for (const source of OTHER_SPELLINGS) assert.equal((await check(source)).length, 1, source);
+  for (const source of ['element.innerHTML = tab === window.location.hash ? "on" : "off";', "const { pathname } = window.location;\nelement.innerHTML = pathname;", "element.innerHTML = cache.location.name;"]) {
+    assert.deepEqual(await check(source), [], source);
+  }
+});
+
+const NEXT = "const next = req.query.next;";
+const LEAVE = 'return res.redirect("/")';
+const SORTS = 'const SORTS = ["name", "due"];\n';
+const FIELDS = 'const FIELDS = ["name", "deck"];\n';
+const update = (...lines) => FIELDS + route(...lines, 'db.prepare(`UPDATE cards SET ${set.join(", ")} WHERE id = ?`).run(req.params.id);');
+const named = (...lines) => `${PATH}export function file(req) {\n  ${lines.join("\n  ")}\n  return readFileSync(join("files", name));\n}`;
+
+test("correct code that checks its input first does not stop a ticket", async () => {
+  for (const source of [
+    route(NEXT, "const url = new URL(next, APP);", `if (url.origin !== APP) ${LEAVE};`, "res.redirect(next);"),
+    route("const url = new URL(req.query.next, APP);", `if (url.origin !== APP) ${LEAVE};`, "res.redirect(url.href);"),
+    route("const url = new URL(req.query.next);", "if (!HOSTS.has(url.hostname)) return;", "res.redirect(url.toString());"),
+    route(NEXT, `if (next !== "/a" && next !== "/b") ${LEAVE};`, "res.redirect(next);"),
+    route(NEXT, 'if (next !== "/a") {\n    res.status(400);\n    return res.end();\n  }', "res.redirect(next);"),
+    route(NEXT, 'if (next === "/a" || next === "/b") return res.redirect(next);', 'res.redirect("/");'),
+    route(NEXT, 'res.redirect(next === "/a" ? next : "/");'),
+    route(NEXT, `if (!isLocalPath(next)) ${LEAVE};`, "res.redirect(next);"),
+    route(NEXT, "res.redirect(isSafeRedirect(next) ? next : HOME);"),
+    route("let next = req.query.next;", "next = localPath(next);", "res.redirect(next);"),
+    route("const n = Number(req.query.n);", "db.prepare(`SELECT * FROM cards LIMIT ${Math.min(n, 10)}`).all();"),
+    update("const set = FIELDS.filter((field) => field in req.body).map((field) => `${field} = ?`);"),
+    update("const keys = Object.keys(req.body).filter((key) => FIELDS.includes(key));", "const set = keys.map((key) => `${key} = ?`);"),
+    update("const set = [];", "for (const field of FIELDS) if (field in req.body) set.push(`${field} = ?`);"),
+    SORTS + route("const sort = req.query.sort;", "if (!SORTS.includes(sort)) return;", "db.prepare(`SELECT * FROM cards ORDER BY ${sort}`).all();"),
+    named("const name = req.query.name;", 'if (name !== "a.txt" && name !== "b.txt") return;'),
+    named("const name = req.query.name;", "if (!isSafeName(name)) return;"),
+    named("let name = req.query.name;", "name = safeName(name);"),
+    `${PATH}export function page(req) {\n  if (!PAGES.has(req.query.page)) return;\n  return readFileSync(join("files", req.query.page));\n}`,
+  ]) {
+    assert.deepEqual(await check(source), [], source);
+  }
+});
+
+test("what only looks like a check still leaves the finding", async () => {
+  for (const source of [
+    route(NEXT, 'if (next === "/login") log(); ', "res.redirect(next);"),
+    route("let next = req.query.next;", 'if (next === "/login") next = "/";', "res.redirect(next);"),
+    route(NEXT, 'if (next !== "/a") log(next);', "res.redirect(next);"),
+    route(NEXT, `if (!isString(next)) ${LEAVE};`, "res.redirect(next);"),
+    route("let next = req.query.next;", "next = decodeURIComponent(next);", "res.redirect(next);"),
+    route("let next = req.query.next;", "next = next.trim();", "res.redirect(next);"),
+    route(NEXT, "const url = new URL(next, APP);", "log(url.origin);", "res.redirect(next);"),
+    route("const { by, sort } = req.query;", "if (!SORTS.includes(by)) return;", "db.prepare(`SELECT * FROM cards ORDER BY ${sort}`).all();"),
+    route("const columns = Object.keys(req.body).map((key) => `${key} = ?`);", 'db.prepare(`UPDATE cards SET ${columns.join(", ")}`).run();'),
+    route("const columns = Object.keys(req.body).filter((key) => req.body.show.includes(key));", "db.prepare(`SELECT ${columns} FROM cards`).all();"),
+    named("const name = req.query.name;", "if (!exists(name)) return;"),
+  ]) {
+    assert.equal((await check(source)).length, 1, source);
+  }
+});
+
+test("thousands of random numbers on one line are read quickly", async () => {
+  const started = Date.now();
+  await check(`const list = [${"Math.random(),".repeat(15_000)}];`);
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+});
+
 test("an old line becomes a finding when the change lets input reach it", async () => {
   const page = (from) => `import { readFileSync } from "node:fs";\nexport function page(req) {\n  const name = ${from};\n  return readFileSync(name);\n}\n`;
   const found = await check(page("req.query.name"), page('"index.html"'));

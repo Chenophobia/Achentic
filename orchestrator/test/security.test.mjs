@@ -242,6 +242,20 @@ test("a key used as the name of a file stops the ticket and the push, whether th
   }
 });
 
+test("a key used as the author's or committer's name stops the ticket and the push", async () => {
+  for (const who of ["GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"]) {
+    const { repo, config, state } = setup();
+    process.env[who] = KEY.secret;
+    try {
+      branch(repo, { "src/a.js": "export const a = 1;\n" });
+    } finally {
+      delete process.env[who];
+    }
+    assert.match((await securityCheck(config, state, JOB)).message, /keys\/github in commit author:1 \(commit [0-9a-f]{10}\)/);
+    assert.throws(() => guardPush(config, "work"), (error) => /keys\/github in commit author/.test(error.message) && !error.message.includes(KEY.secret));
+  }
+});
+
 test("looking for keys opens no connection and starts no program but git, so no key is ever tried", async () => {
   const { repo, config, state } = setup();
   branch(repo, { "src/key.js": KEY_FILE });
