@@ -1547,6 +1547,30 @@ over three projects (`docs/work/ACH-76/3-build/total-log.txt` on the ticket's br
 Not proved: a run with real agents; the total on real machine readings (the build sandbox refuses `sysctl`); that Claude
 sends `utilization` to background runs, and on which scale. Until it does, the plan's use reads "not known".
 
+## All tests once, at GitHub (ACH-83), 2027-01-01
+
+Ran: the new tests in `orchestrator/test/rounds.test.mjs` with the fake Claude and a fake `gh` that reads a real bare remote,
+and the test files in parts (`docs/work/ACH-83/3-build/report.md`).
+Not proved: anything at the real GitHub. What `gh` reports for a cancelled or timed-out job, that `gh run rerun` and a close and
+reopen start a round again, and that `--match-head-commit` merges under this repository's branch protection are from its
+documented behaviour. No real ticket has gone through it, so there are no times before and after. The `ps` path of the
+process lookup cannot run in the build sandbox, and no full round was timed on an idle machine.
+## The same pages everywhere (ACH-84), 2027-01-01
+
+Run: `sh scripts/gates.sh`; `orchestrator/test/pages.test.mjs` with the fake Claude and a stand-in notes folder; `move-records` and `move-pages` on a copy of Achentic with a fake writer (12 files changed in the preview, page check ok afterwards).
+
+Not proven:
+
+- No real agent ran: what the documentation writer writes, what the judge says about pages, and whether Claude started in a new project knows its rules.
+- The sandbox closing the notes folder to a builder is checked as settings handed to Claude, not by a write that the system refuses.
+- Achentic's own notes are not written. `move-pages` writes them on the owner's side. It also removes `docs/`, which `guides.test.mjs`, `look.test.mjs` and `CLAUDE.md` still read or name, so change those first.
+- `new-project.sh` with a notes folder set was not run by the builder; a judge ran it once with a stubbed `claude`, and it passed.
+
+After merging master: `gates.sh quick`, then `pages`, `docs`, `check-docs`, `billed-models`, `notes`, `agents`, `judge`, `stop`, `limits`, `guides`, `private-names`, `orchestrator`, `parallel`, `decisions` and `check-request` tests, all passing. The full round is left to GitHub.
+
+After merging master a second time: the same files plus `release`, `tidy`, `kept`, `ship`, `reading`, `ticketlog` and the sensor, intake and mission control tests, all passing.
+
+Not proven: the writer that runs after a merge (a clash, or a breaking ticket built while the folder was away) ran with the fake only, and no judge looks at what it writes.
 ## The disk stays free (ACH-85), 2027-01-01
 
 Ran: `orchestrator/test/cleanup.test.mjs` (14 of 14), `mission-control/test/data.test.mjs` (22 of 22), and
@@ -1626,3 +1650,9 @@ at 0.3 GB, ended at 510 MB (before: 1500 MB, never ended). Watching took 0.53% o
 After a second FAIL (a background `head | grep` and a program under `env -i` were never watched): agents now start through a
 launcher that makes macOS hold them responsible. The judge's two runs end within 1 s of passing 0.3 GB, before never.
 `claude --version` starts through it. Not proved: a real agent run through it (sign-in, privacy permissions, hook text).
+## Tailscale confirms the private network (ACH-89), 2027-01-01
+
+Ran: `door`, `origin`, `mission-control`, `loopback-guard`, `proc`, `effort` and `docs` tests (80 of 80), `private-names` (2 of 2),
+`sh scripts/gates.sh quick` and the orchestrator's `drive.mjs all` (41 of 41). The real server with the real program in the
+locked-down environment, where that program gives no answer: the start says so and this machine gets 200. Not proved: a real
+answer from Tailscale, the installed service asking it, a phone or second computer, and `tailscale serve`.

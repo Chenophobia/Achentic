@@ -28,7 +28,8 @@ test("the page's server logs a decision request at once and files where it came 
   const root = tempDir("mc-origin-");
   const { home, claudeHome } = buildDemoHome(root);
   const dir = join(home, "learn-japanese");
-  const door = createDoor({ interfaces: () => ({ utun4: [{ address: "100.64.0.1" }] }) });
+  const tailscale = async () => ({ BackendState: "Running", Self: { TailscaleIPs: ["100.64.0.1"] } });
+  const door = createDoor({ interfaces: () => ({ utun4: [{ address: "100.64.0.1" }] }), tailscale });
   const server = createMissionControl({ home, claudeHome, token: "", door, applyDecisions: false, minFreeGb: 0.001 });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {

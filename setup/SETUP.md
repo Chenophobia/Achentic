@@ -46,7 +46,7 @@ Mission control opens three ways and checks each one itself. Everything else get
 | Private network (Tailscale) | `http://<machine name>:4400`, or the HTTPS address from `tailscale serve` | Tailscale, signed in on this machine and on your phone and computer. Nothing in Achentic |
 | Public address with a login (Cloudflare Tunnel and Access) | `https://<your address>` | Two settings in `~/.achentic/env` |
 
-**Private network.** All of it is yours to do.
+**Private network.** All of it is yours to do. Mission control asks Tailscale's own program (`tailscale status --json`) whether this machine is connected and at which addresses, and opens this way only while Tailscale confirms it.
 
 1. Install Tailscale on this machine, your phone and your computer, and sign all three in to your account.
 2. Open `http://<machine name>:4400` on the phone. For an HTTPS address instead, run `tailscale serve --bg --https=8443 http://127.0.0.1:4400` on this machine. Use `serve`, never `funnel`: funnel is the public internet. A device that has a tag in Tailscale names no user over the HTTPS address, so open the plain one from it.

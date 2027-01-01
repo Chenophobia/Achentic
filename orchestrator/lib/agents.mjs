@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -15,6 +15,8 @@ import { noteSession } from "./records.mjs";
 import { role } from "./roles.mjs";
 import { inScratch } from "./scratch.mjs";
 import { answerOf, recordPlan } from "./plan.mjs";
+import { RULES, projectNotes, reading } from "./pages.mjs";
+import { notesRoot } from "../../sensors/lib/notes.mjs";
 import { dropStep, freeWorker, takeWorker, workerStarted } from "./workers.mjs";
 import { isHard, lineValue } from "../../sensors/lib/tickets.mjs";
 
@@ -67,14 +69,14 @@ function sharedNote(config) {
   ].join(" ")}`;
 }
 
-function sandboxSettings(writable) {
+function sandboxSettings(writable, closed) {
   return {
     sandbox: {
       enabled: true,
       failIfUnavailable: true,
       autoAllowBashIfSandboxed: true,
       allowUnsandboxedCommands: false,
-      filesystem: { denyRead: [...SECRET_DIRS, ...SECRET_FILES], allowWrite: [...userTempDir(), ...writable] },
+      filesystem: { denyRead: [...SECRET_DIRS, ...SECRET_FILES], allowWrite: [...userTempDir(), ...writable], denyWrite: closed },
       network: { allowedDomains: ["registry.npmjs.org"], allowLocalBinding: true },
     },
     permissions: {
@@ -82,13 +84,15 @@ function sandboxSettings(writable) {
         ...SECRET_DIRS.map((path) => `Read(${path}/**)`),
         ...SECRET_FILES.map((path) => `Read(${path})`),
         "Edit(~/.claude/**)",
+        ...closed.map((path) => `Edit(/${path}/**)`),
       ],
     },
   };
 }
 
-function settingsArgs(config, dir, env) {
-  const sandbox = config.sandbox ? sandboxSettings([dir, realpathSync(dir), ...(config.writable ?? [])]) : {};
+function settingsArgs(config, dir, env, draft, closed) {
+  const closedOnly = closed.length > 0 ? { permissions: { deny: closed.map((path) => `Edit(/${path}/**)`) } } : {};
+  const sandbox = config.sandbox ? sandboxSettings([dir, realpathSync(dir), ...(config.writable ?? []), ...(draft === undefined ? [] : [draft])], closed) : closedOnly;
   return ["--settings", JSON.stringify({ ...sandbox, env })];
 }
 
@@ -161,7 +165,6 @@ export function judgePrompt(config, job, { filed, before, copy, asked, hard, pro
     skills: agent.skills.map((skill) => pstackSkill(skill.split(":").at(-1))).join(" and "),
     tryout: tryOut.length > 0 ? agent.say("Try-out", { files: tryOut.join(" and ") }) : agent.say("No try-out"),
     hard: hard ? agent.say("Hard", { interrogate: pstackSkill("interrogate") }) : "",
-    gates: config.gates,
     check: command === undefined ? "" : agent.say("Check declared", { command }),
     documented: documented ? agent.say("Documented") : "",
     proof,
@@ -246,8 +249,12 @@ function levelEnv(effort, helpers) {
   return { CLAUDE_CODE_EFFORT_LEVEL: "", CLAUDE_CODE_SUBAGENT_MODEL: "", ACHENTIC_HELPERS: JSON.stringify(allowed) };
 }
 
-async function send(config, { agent, prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, also = [], id, onStart }) {
-  const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
+async function send(config, { agent, prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, also = [], id, onStart, draft }) {
+  const shaped = existsSync(join(config.repo, "AGENTS.md"));
+  const notes = draft ?? (shaped ? projectNotes(config) : undefined);
+  const closed = draft === undefined && notes !== undefined ? [notesRoot(), `${notesRoot()}.git`] : [];
+  const asked = notes === undefined ? prompt : `${prompt}\n\n${reading(config, notes)}`;
+  const text = `${config.sandbox ? `${asked}\n\n${SANDBOX_NOTE}` : asked}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--effort", effort, "--permission-mode", mode];
   const tracked = config.home !== undefined && config.ticket !== undefined;
   const session = resume ?? id ?? (tracked ? randomUUID() : undefined);
@@ -257,8 +264,9 @@ async function send(config, { agent, prompt, model, effort, mode, tools, helpers
   if (session !== undefined) args.push(resume === undefined ? "--session-id" : "--resume", session);
   args.push(...toolArgs(tools), ...helperArgs(helpers));
   args.push("--max-budget-usd", String(maxUsd));
+  if (shaped) args.push("--append-system-prompt", readFileSync(RULES, "utf8"));
   args.push("--disallowedTools", "Workflow", "SendMessage", "--plugin-dir", WORKER_PLUGIN);
-  args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), ...also, "--output-format", "stream-json", "--verbose");
+  args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), ...also, ...(notes === undefined ? [] : [notes]), "--output-format", "stream-json", "--verbose");
   const env = portEnv(config);
   const level = levelEnv(effort, helpers);
   const settingsEnv = apart ? { ...level, ACHENTIC_ADDED_DIR: config.repo } : level;
@@ -275,7 +283,7 @@ async function send(config, { agent, prompt, model, effort, mode, tools, helpers
         memory.watch(pid);
       };
       const own = { ...env, ...modelEnv(env), ...level, ...seat, ...memory.env, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir };
-      const ran = await run(...asAgent(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv)], own), { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: own, onSpawn: spawned });
+      const ran = await run(...asAgent(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv, draft, closed)], own), { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: own, onSpawn: spawned });
       await memory.stop();
       await endLeft();
       return ran;
@@ -386,7 +394,7 @@ function builderPrompt(config, builder, { ticket, branch, design, report, arena,
 
 function runBuilder(config, job) {
   const builder = role("builder");
-  const prompt = builderPrompt(config, builder, job);
+  const prompt = `${builderPrompt(config, builder, job)}\n\n${builder.say("Tests")}`;
   const own = job.hard ? { ...builder, effort: builder.hardEffort } : builder;
   return claude(config, {
     prompt: job.kept === undefined ? prompt : `${prompt}\n\n${builder.say("Kept work", { kept: job.kept })}`,
@@ -411,7 +419,7 @@ export async function build(config, job) {
   return runBuilder(config, { ...job, session: undefined, continuing: false });
 }
 
-export function judge(config, job, around) {
+export function judge(config, job, around, signal) {
   const agent = role("judge");
   const security = /^yes\b/i.test(lineValue(around.filed, "Security") ?? "");
   return claude(config, {
@@ -421,15 +429,17 @@ export function judge(config, job, around) {
     mode: "default",
     tools: agent.tools,
     also: [around.copy.dir],
+    signal,
     timeoutMs: config.verdictTimeoutMs,
     maxUsd: config.verdictMaxUsd,
   });
 }
 
-export function lookAgain(config, { session, model, effort, changed, since }) {
+export function lookAgain(config, { session, model, effort, changed, since, notes }) {
   const agent = role("judge");
+  const drafted = notes === undefined ? [] : [agent.say("Drafted notes", { draft: notes })];
   return claude(config, {
-    prompt: `${agent.lay("Second look", { changed: changed.join(", "), since })}\n${agent.say("Run ends")}`,
+    prompt: [agent.lay("Second look", { changed: changed.join(", "), since }), ...drafted, agent.say("Run ends")].join("\n"),
     model,
     effort,
     mode: "default",

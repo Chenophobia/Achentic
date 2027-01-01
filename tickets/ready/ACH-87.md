@@ -135,6 +135,14 @@ Each project gets one full security check when it moves to the new line. What it
 - Do not edit gate or CI configuration.
 - Commit locally on the branch `agent/ACH-87`. Do not push.
 
+## Added 2027-01-01, 13:10: fewer and shorter rounds
+
+The owner wants the open tickets to use less. Real faults still count, and nothing merges with less proof.
+
+- **Builder:** keep one section "Since the last verdict" in the build report: the commit that was judged, each finding in one line and what you did about it. Replace it each round.
+- **Judge, when the ticket was judged before:** start with that section. Check each finding, then read what changed since the judged commit (`git diff <commit>..HEAD`) and try to break that and what it touches. The rest of the ticket was judged already, so do not start over there. Fill in the whole checklist all the same, from the earlier proof where nothing changed.
+- **Judge, always:** when you find a fault, finish looking before you answer, and name every fault you know in one verdict. Style, wording and small repetitions are notes.
+
 ## Added 2027-01-01: which tests run on the machine
 
 The owner decided that all tests run at GitHub, before anything merges. This replaces every line in this ticket, in `CLAUDE.md` and in your instructions that asks for a full round on the machine. A full round here slows every other ticket down, and its timing tests fail for no reason while the machine is busy. Nothing merges without it: GitHub runs every test on the exact code first.
@@ -159,3 +167,20 @@ From the agent watching this run, not from the owner. The judge of try 3 ran out
 2. The redirect rule ignores every check the code makes. A redirect to an address from input was reported although the code had checked it first: with a list of allowed pages (`Set.has` and `includes`), with an anchored pattern, and with "starts with / and not with //". The rule for file paths does accept the list and the pattern. So a correct redirect stops a ticket. Accept the same checks for redirects and for the Location header. "Starts with / and not with //" is a correct check for a redirect, but not for a file path, where the report is right.
 
 Then merge master, run the quick checks and the tests of what you changed, and hand over.
+
+## Notes from your review (2027-01-01 13:52)
+From the agent watching this run, not from the owner. The checks themselves hold now. Two faults are left: what mission control shows while the judge works, and the time for large files with markup in the code. Fix both with a test each, in one round. For the second one, look for everything that reads on from a place to the end of an element or expression for each single match, so that no second shape of file has the same problem. Merge master, run the quick checks, the tests of what you changed and the private-names test, write "Since the last verdict" in the report, and hand over.
+
+## Notes from your review (2027-01-01 15:46)
+From the agent watching this run, not from the owner. One fault is left, in the key search. The last verdict names it, and `.verify-evidence/not-covered.md` lists every example I tried on this branch, so you need not search for more. All the unsafe-code forms that judges named in time are found now; leave those rules alone.
+
+Do this in one round:
+
+1. **Fix the whole group, not single sentences.** A long random value that stands directly beside its word is found in files and in commit messages, whatever small thing stands between the two: a space, quotes, backticks, brackets, bold marks, a table line or one joining word. One general rule is better than one rule for each example. Each example in the private file gets a test.
+2. **Keep the harmless list quiet.** Add commit numbers, checksums, version numbers, file names and ordinary long words near such a word. Measure the false alarms on real text too: the guide pages, tickets and commit messages of this repository. The `security` command has to stay at 0 for it.
+3. **What you leave out on purpose** goes into the private file with its reason, and nowhere else.
+4. **Say only what is measured.** The README row, `docs/05-unverified.md` and the report claim what the tests show, without naming what is left out.
+
+Then merge master, run the quick checks, the tests of what you changed and the private-names test, write "Since the last verdict" in the report, and hand over.
+
+For the judge: start with "Since the last verdict" and the private file. A form that is in the private file with a reason, or that nobody named before 13:00 UTC, is a note for that file.

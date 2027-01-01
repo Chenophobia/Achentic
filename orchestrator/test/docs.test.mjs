@@ -6,9 +6,11 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { brokenCommands } from "../lib/docs.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
+import { request } from "../lib/decisions.mjs";
 import { openState } from "../lib/state.mjs";
 import { readTicketLog } from "../lib/ticketlog.mjs";
 import { tempDir } from "./temp.mjs";
+import { OLD_PAGES, oldShape } from "./old-project.mjs";
 import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -17,7 +19,7 @@ const NOTE = "docs/work/001-thing/4-test/documentation.md";
 const PASS = { result: passing("looked fine") };
 const BUILT = { write: { "src/extra.ts": "export const extra = 1;\n" }, commit: true };
 const LINE = "\n### Changed\n\n- The greeting is louder. 001-thing\n";
-const changelog = () => readFileSync(join(template, "CHANGELOG.md"), "utf8");
+const changelog = () => readFileSync(join(OLD_PAGES, "CHANGELOG.md"), "utf8");
 const WRITTEN = { write: { "CHANGELOG.md": changelog() + LINE, [NOTE]: "# Documentation\n" }, commit: true, noNotes: true, session: "writer-1" };
 const LIMIT = { result: "You've hit your session limit · resets 1am (Europe/Lisbon)", error: true };
 
@@ -29,6 +31,7 @@ function setup(plan) {
   const root = tempDir("orchestrator-docs-");
   const repo = join(root, "app");
   cpSync(template, repo, { recursive: true, filter: (path) => !path.includes("node_modules") });
+  oldShape(repo);
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
   writeFileSync(join(repo, "tickets/ready/001-thing.md"), "# Thing\n");
   git(repo, "init", "-q", "-b", "main");
@@ -267,4 +270,48 @@ test("a project can replace the writer's personality with its own file", async (
   const [writer] = writers(calls());
   assert.match(promptOf(writer), /Write like a pilot's checklist\./);
   assert.equal(modelOf(writer), "opus");
+});
+
+const GATE_ON_PAGES = "! grep -q 'greeting is louder' CHANGELOG.md";
+
+function assertPageStopped({ repo, state }) {
+  assert.equal(state.tickets["001-thing"].status, "blocked", state.tickets["001-thing"].reason);
+  assert.match(state.tickets["001-thing"].reason, /then undone because a check failed there[\s\S]*The gates/);
+  assert.doesNotMatch(git(repo, "show", "main:CHANGELOG.md"), /greeting is louder/);
+  assert.equal(git(repo, "status", "--porcelain"), "");
+}
+
+test("a guide page the gates reject does not reach main when the machine merges by itself", async () => {
+  const app = setup([BUILT, PASS, WRITTEN, RIGHT]);
+  gated(app.repo);
+  await runOnce({ ...app.config, gates: "sh gate.sh", autoMerge: true }, app.state);
+  assertPageStopped(app);
+});
+
+test("a guide page the gates reject does not reach main when the owner says merge", async () => {
+  const app = setup([BUILT, PASS, WRITTEN, RIGHT]);
+  const config = { ...app.config, gates: "sh gate.sh" };
+  gated(app.repo);
+  assert.equal(await runOnce(config, app.state), "review");
+  request(app.state.dir, "001-thing", "merge");
+  await runOnce(config, app.state);
+  assertPageStopped(app);
+});
+
+function gated(repo) {
+  writeFileSync(join(repo, "gate.sh"), `${GATE_ON_PAGES}\n`);
+  git(repo, "add", "gate.sh");
+  git(repo, "commit", "-q", "-m", "a gate on the guide pages");
+}
+
+test("a guide page that is no record, such as the readme, is gated on the machine before it reaches main", async () => {
+  const changed = readFileSync(join(OLD_PAGES, "README.md"), "utf8").replace("**Status:** a template.", "**Status:** a template. The greeting is louder.");
+  const readme = { ...WRITTEN, write: { "README.md": changed, [NOTE]: "# Documentation\n" } };
+  const app = setup([BUILT, PASS, readme, RIGHT]);
+  writeFileSync(join(app.repo, "gate.sh"), "! grep -q 'greeting is louder' README.md\n");
+  git(app.repo, "add", "gate.sh");
+  git(app.repo, "commit", "-q", "-m", "a gate on the readme");
+  await runOnce({ ...app.config, gates: "sh gate.sh", autoMerge: true }, app.state);
+  assert.match(app.state.tickets["001-thing"].reason ?? "", /then undone because a check failed there/);
+  assert.doesNotMatch(git(app.repo, "show", "main:README.md"), /greeting is louder/);
 });

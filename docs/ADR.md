@@ -2,6 +2,36 @@
 
 What each merged ticket did, newest first.
 
+## ACH-83: All tests run once, at GitHub
+
+Merged: 2027-01-01 · Short name: Tests at GitHub only · Change: improved · Pull request: #124
+
+Tickets are finished sooner, because all tests run once, at GitHub, while the machine goes on building.
+
+- All tests of a ticket now run at GitHub while the judge tries the app, and nothing merges unless both say yes to exactly the same code.
+- Achentic itself moves to this at the first ticket after the release, and its records should be moved to the notes folder first, or each ticket is tested twice.
+- Nothing has run at the real GitHub yet, so watch the first real ticket closely.
+
+## ACH-89: Mission control asks Tailscale itself who is on the private network
+
+Merged: 2027-01-01 · Short name: private network check · Change: improved · Pull request: #121
+
+Mission control lets in your own devices on the private network because Tailscale itself confirms them.
+
+- Mission control opens over the private network only while Tailscale itself confirms that this machine is connected.
+- It asks Tailscale again every 30 seconds, so the way closes or opens by itself within a minute and the log says why it closed.
+- When Tailscale is missing, disconnected or silent, only the private network closes; the machine itself and the public address keep working.
+
+## ACH-84: Every project explains itself in the same way
+
+Merged: 2027-01-01 · Short name: The same pages everywhere · Change: improved · Pull request: #120
+
+Every project has a README for you and short notes for the agents.
+
+- Every new project now has a README for you, one instruction file for all agents, and a one-line file that points Claude to it.
+- Notes for the agents are drafts until their ticket is merged, and when two tickets change the same sentence it is written again so that both changes stay.
+- Existing projects stay as they are until you move them with a command that first shows every change.
+
 ## ACH-85: The disk stays free, and only what matters is kept
 
 Merged: 2027-01-01 · Short name: Cleaning up · Change: improved · Pull request: #119
