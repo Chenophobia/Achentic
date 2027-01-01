@@ -2,16 +2,6 @@
 
 What each merged ticket did, newest first.
 
-## ACH-88: A command of an agent can not use up the memory
-
-Merged: 2027-01-01 · Short name: memory limit for agents · Change: new · Pull request: #127
-
-A runaway command of an agent is ended by itself before it takes the memory of the whole machine.
-
-- A command of an agent that takes more than 4 GB is now ended within seconds, and the agent is told to do the work in smaller parts.
-- Nothing else on the machine is touched, and the ticket loses no try.
-- macOS now judges `claude` by its own privacy permissions, so a project under Desktop, Documents, Downloads or iCloud may need `claude` to be allowed there once.
-
 ## ACH-87: Every change is checked for security before it goes in
 
 Merged: 2027-01-01 · Short name: Security checks · Change: new · Pull request: #126
