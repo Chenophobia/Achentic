@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-93: Nothing you did not ask for starts without your yes
 
-Merged: 2027-01-01 · Short name: Your yes · Change: new
+Merged: 2027-01-01 · Short name: Your yes · Change: new · Pull request: #129
 
 Nothing you did not ask for is built before you said yes.
 
