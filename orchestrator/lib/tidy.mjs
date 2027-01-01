@@ -16,6 +16,7 @@ const DAY = 86_400_000;
 const STARTING_MS = 5 * 60_000;
 const EVERY_TICKET = { has: () => true };
 export const PREVIEW_HOME = "achentic-preview-";
+const LOGS = /^(orchestrator|keeper|run-\d{4}-\d{2}-\d{2})\.log$/;
 
 const real = (path) => (existsSync(path) ? realpathSync(path) : path);
 const why = (error) => tail(String(error.message ?? error), 3).replaceAll("\n", " ");
@@ -71,9 +72,9 @@ function releaseState(config, state, fail) {
   if (live.problem) fail("live.json", new Error(live.problem));
   try {
     const { releases: all, takenBack = [] } = readReleases(state.dir);
-    const out = all.filter((one) => one.status === (live.deploy ? "live" : "released"));
+    const out = all.filter((one) => one.status === "live");
     const released = new Set(out.flatMap((one) => ticketsAt(config.repo, one.commit)).filter((id) => !takenBack.includes(id)));
-    return { releases: Boolean(live.problem || live.deploy || out.length > 0), released };
+    return { releases: Boolean(live.problem || live.deploy), released };
   } catch (error) {
     fail("the release list", error);
     return { releases: true, released: new Set() };
@@ -185,36 +186,42 @@ function recordItems(config, state, emptied) {
 }
 
 function leftoverItems(state, emptied) {
-  const answers = [...emptied].map((id) => join(state.dir, "answers", `${id}.json`)).filter((path) => existsSync(path));
+  const own = [...emptied]
+    .flatMap((id) => [["answer", join(state.dir, "answers", `${id}.json`)], ["pictures", join(state.dir, "sensor-evidence", id)]])
+    .filter(([, path]) => existsSync(path));
   const log = join(state.dir, "preview.log");
   const previewed = emptied.has(readJson(runningFile(state.dir))?.ticket) && !runningPreview(state.dir) && existsSync(log);
-  return [...answers.map((path) => fileItem("answer", path)), ...(previewed ? [fileItem("preview log", log)] : [])];
+  return [...own.map(([kind, path]) => fileItem(kind, path)), ...(previewed ? [fileItem("preview log", log)] : [])];
 }
 
 function logLineItems(state, { emptied, known }) {
-  const file = join(state.dir, "orchestrator.log");
-  if (emptied.size === 0 || !existsSync(file)) return [];
+  if (emptied.size === 0) return [];
   const others = [...known].filter((id) => !emptied.has(id)).map((id) => new RegExp(`(?<![\\w-])${escaped(id)}(?![\\w-])`));
   const goes = (record) => {
-    const said = record.split("\n").map((line, at) => (at === 0 ? line.slice(line.indexOf(" ") + 1) : line));
-    return said.some((line) => [...emptied].some((id) => aboutTicket(line, id))) && !others.some((other) => said.some((line) => other.test(line)));
+    const [head] = record.split("\n", 1);
+    const said = head.slice(head.indexOf(" ") + 1);
+    return [...emptied].some((id) => aboutTicket(said, id)) && !others.some((other) => other.test(said));
   };
-  const read = () => {
-    const records = readFileSync(file, "utf8").split(/^(?=\d{4}-\d{2}-\d{2}T)/m);
-    const stays = records.filter((record) => !goes(record));
-    return { gone: records.length - stays.length, text: stays.join(""), bytes: Buffer.byteLength(records.join("")) - Buffer.byteLength(stays.join("")) };
-  };
-  const { gone, bytes } = read();
-  if (gone === 0) return [];
-  return [{
-    kind: "log lines",
-    name: `${gone} of released and cancelled tickets`,
-    bytes,
-    remove() {
-      writeFileSync(`${file}.tmp`, read().text);
-      renameSync(`${file}.tmp`, file);
-    },
-  }];
+  return namesIn(state.dir).filter((name) => LOGS.test(name)).flatMap((name) => {
+    const file = join(state.dir, name);
+    const read = () => {
+      const records = readFileSync(file, "utf8").split(/^(?=\d{4}-\d{2}-\d{2}T)/m);
+      const stays = records.filter((record) => !goes(record));
+      return { gone: records.length - stays.length, text: stays.join(""), bytes: Buffer.byteLength(records.join("")) - Buffer.byteLength(stays.join("")) };
+    };
+    const { gone, bytes } = read();
+    if (gone === 0) return [];
+    return [{
+      kind: "log lines",
+      name: `${gone} of released and cancelled tickets in ${name}`,
+      bytes,
+      remove() {
+        if (name !== "orchestrator.log") return writeFileSync(file, read().text);
+        writeFileSync(`${file}.tmp`, read().text);
+        renameSync(`${file}.tmp`, file);
+      },
+    }];
+  });
 }
 
 function keepModels(state, ids) {
@@ -284,6 +291,7 @@ function usage(config, state, sizes = new Map()) {
     } catch {}
   };
   add("saved outputs", () => sizeOf(join(state.dir, "logs")));
+  add("sensor pictures", () => sizeOf(join(state.dir, "sensor-evidence")));
   add("agent records", () => totalSize(recordPaths(config.claudeHome, sessionsOf(state.dir, EVERY_TICKET, state.tickets))));
   for (const id of namesIn(join(state.dir, "worktrees"))) add(`working copy ${id}`, () => sizeOf(join(state.dir, "worktrees", id)));
   add("preview checkout", () => sizeOf(join(state.dir, "preview-tree")));
@@ -378,6 +386,7 @@ function ticketBytes(config, state, id) {
     ...namesIn(logs).filter((file) => file.startsWith(`${id}-`)).map((file) => join(logs, file)),
     ...recordPaths(config.claudeHome, sessionsOf(state.dir, new Set([id]), state.tickets)),
     join(state.dir, "worktrees", id),
+    join(state.dir, "sensor-evidence", id),
   ]);
 }
 
@@ -391,12 +400,10 @@ export function tidyReport(config, state) {
   }
   if (done?.failed?.length) said.push(`warning: clean-up failed, it is tried again at the next merge: ${done.failed.join("; ")}`);
   const merged = mergedTickets(config, state);
-  const local = localBranches(config);
-  const owned = local.filter((branch) => merged.has(ownerOf(branch.name)) && branch.name === `agent/${ownerOf(branch.name)}`);
-  const held = new Set([...owned.map((branch) => `branch ${branch.name}`), ...(done?.held ?? [])]);
+  const held = new Set(done?.held);
   for (const one of held) said.push(`held, has commits the merge did not take: ${one}`);
   const age = (at) => `${Math.max(0, Math.floor((state.now().getTime() - at) / DAY))} days old`;
-  for (const branch of local) if (!merged.has(ownerOf(branch.name)) && !held.has(`branch ${branch.name}`)) said.push(`held, not merged: branch ${branch.name}, ${age(branch.at)}`);
+  for (const branch of localBranches(config)) if (!merged.has(ownerOf(branch.name)) && !held.has(`branch ${branch.name}`)) said.push(`held, not merged: branch ${branch.name}, ${age(branch.at)}`);
   for (const one of done?.unmerged ?? []) said.push(`held, not merged: ${one}`);
   for (const stash of stashes(config)) if (!merged.has(stash.ticket)) said.push(`held, not merged: stash "${stash.name}", ${age(stash.at)}`);
   for (const [id, entry] of Object.entries(state.tickets)) {

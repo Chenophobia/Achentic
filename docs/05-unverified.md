@@ -1548,3 +1548,6 @@ GitHub serves `refs/pull/<n>/head` to this machine's sign-in; the test pushes th
 After merging ACH-81: `cleanup` (16), `notes` (39), `release` (68), `ship` (52), `decisions` (15), `log` (24), `data`
 (22), `preview`, `preview-wait`, `filed`, `mission-control` and `drive.mjs merged` passed. Not proved: the clean-up on a
 project whose records are in the notes folder; no test of its own puts the two together.
+After the second verdict: `cleanup` (18), `log` (24), three release tests, and `tidy` through the command line with its
+output appended to the run log it was cleaning. Not proved: the same while a real keeper writes `keeper.log`. Kept on
+purpose: `waits.json` (the wait checker's one sentence per pair of tickets) and `development.log` (the copy's own output).

@@ -336,8 +336,8 @@ The tidy step runs right after every merge and cancelled ticket, at the start an
 |---|---|
 | A ticket is merged | Its checkout, its preview, its branches here (`agent/<ID>`, `kept/<ID>`, `stale/<ID>-…`) and `agent/<ID>` on GitHub, and the stashes the orchestrator made for it |
 | A pull request without a ticket is merged | Its branch, here and on GitHub |
-| A version is confirmed live | Everything saved inside its tickets: outputs under `logs/`, the agents' session records under `~/.claude`, their lines in `orchestrator.log`. The description stays |
-| A project with no command that puts a version live | Saved outputs only, `ACHENTIC_KEEP_OUTPUTS_DAYS` days after the merge |
+| A version is confirmed live | Everything saved inside its tickets: outputs under `logs/`, the agents' session records under `~/.claude`, their lines in `orchestrator.log`, `run-<date>.log` and `keeper.log`, and a sensor ticket's pictures under `sensor-evidence/`. The description stays |
+| A project with no command that puts a version live | Saved outputs only, `ACHENTIC_KEEP_OUTPUTS_DAYS` days after the merge. `release` only makes a version there, so nothing more goes |
 | A ticket is cancelled (`cancel <ticket-id>`) | All of the above at once. The description stays, marked as cancelled |
 
 - A branch goes only if the merge is proven to hold its last commit. One that is not merged, or got new commits afterwards, stays and is listed by `status`, one on GitHub as the last clean-up saw it. A commit GitHub itself added to the pull request, as "Update branch" does, is fetched before this is judged. A branch without a ticket that any pull request was ever made into, such as `develop`, is taken to be a long-lived one and stays. Each removed branch and stash is first written with its commit to `~/.achentic/<app>/restore.tsv`; `git branch <name> <commit>` or `git stash apply <commit>` brings it back for as long as git holds the commit.
