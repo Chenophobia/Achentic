@@ -16,7 +16,8 @@ Shapes: (a) wait in the build loop for green: second merge path; (b) `--auto` wi
 - `rounds.mjs` reads the checks of a commit and starts a cancelled, timed-out or silent round again once. A round is recorded at
   the push, in `state.rounds`; `setTicket` and `forgetTicket` log one its ticket no longer follows, so no path can drop a line.
 - Watched: tickets in `merging`, and passed ones waiting for the owner while their round runs (no merge, only send back or block).
-- `machine` local merge: the gates run again only when the merged tree differs, beyond records, from the commit that passed them.
+- `machine` local merge: the gates run again when the merged tree differs from the commit they ran on, beyond Achentic's own
+  records. A guide page counts, the changelog too, so pages written after the gates are gated at the merge.
 - "Judged code covers the head": every commit since the judged one joins the base or changes only records.
 - The project's own check (browser drive) stays on the machine: it is the running app, not the test round. Judge does not repeat it.
 Risks: records kept on the branch start the tests again; a wrong reading of GitHub stops merges (never merges on doubt).
