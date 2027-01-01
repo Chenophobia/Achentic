@@ -16,8 +16,8 @@ Three copies of the check list became one (`ownChecks`), and the two ways of run
 - 5: `unsafe-code.test.mjs` (found and fine examples per rule) and the two linter tests.
 - 6, 7, 8: old and new hole, unchanged packages, agent's own allow line, no internet, linter missing.
 - 9: 972, 621 and 680 ms on a copy of `examples/tiny-notes-ts` (real Biome 2.6.8, real `npm audit`).
-- 10: the command test. Over Achentic itself: keys 0, unsafe code 0, packages 0, in 1.9 s. The file is in the temp folder, the
-  only place besides the checkout this build could write; running the command outside puts it under `~/.achentic/`.
+- 10: the command test. Over Achentic itself: keys 0, unsafe code 0, packages 0, in 1.9 s. Its private file went to the temp
+  folder and was removed with the other leftovers; running the command outside the sandbox puts one under `~/.achentic/`.
 
 Output for the planted mistakes on that example (three lines per kind of package hole):
 `keys/github in src/planted-key.ts:2`, `unsafe/input-as-code` and `biome/noGlobalEval in src/planted-code.ts:2`,
