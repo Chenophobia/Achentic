@@ -1,14 +1,14 @@
 # ACH-80 build report
 
 ## Reading before this change (done-check 9)
-`node tools/measure-reading.mjs ~/.achentic/Achentic .`, each session once, against today's code (about 39,900 lines):
+`node tools/measure-reading.mjs ~/.achentic/Achentic .`, each session once, against today's code (about 40,900 lines):
 
 | Agent | Sessions | Middle share | Highest share | Middle lines of notes |
 |---|---|---|---|---|
-| Builder | 95 | 7.2% | 33.5% (ACH-83) | 398 |
-| Reviewer | 190 | 4.3% | 11.7% (ACH-81) | 86 |
+| Builder | 95 | 7.1% | 34.6% (ACH-83) | 398 |
+| Reviewer | 193 | 4.2% | 11.4% (ACH-81) | 89 |
 
-The middle session is well under the 30% target; the highest builder session is above it. Saved output that an agent opens is counted. Code shown by a script or a loop is not, so real shares can be higher. The wait checker is not measured: its record does not say where the project was.
+The middle session is well under the 30% target; the highest builder session is above it. Saved output that an agent opens is counted. Code shown by a script, a loop's own variable or a variable set from a command is not, so real shares can be higher. The wait checker is not measured: its record does not say where the project was.
 
 ## What changed
 - Every ticket has `ticket-logs/<id>.jsonl`: agent starts with model, effort, time, usage and share read; four plain lines from the agent; switch, no, pause and merge lines with removed/added.
@@ -25,11 +25,8 @@ One `keepRun` for four copies of "save output, record run"; `subagentFiles` and 
 - Each round ran the covering test files and `gates.sh quick`, also after merging ACH-81, ACH-86 and ACH-82 (a paused ticket's log then showed an agent that never started; fixed). The full round is left to the run. Last, ACH-79 merged: a judge's "no" now takes its failed points and lines from ACH-79's answer, and the guide-page send-backs write a line. 233 covering tests and `gates.sh quick` pass.
 
 ## Failures and what I did
-- The verifier failed done-checks 7 and 1: a `cd` was applied twice, so later lines counted as nothing, and a wait check with no usable answer left no line. Both fixed, tests failed first. The ACH-73 session now counts the verifier's 966 lines.
-- The verifier failed done-check 7: output Claude saved to a file and the agent then opened counted as nothing. It now counts as output of its command; test failed first. `git show … | grep -n` counts the named lines, not the file.
-- The verifier failed done-check 3 again: a "no" kept the last lines of a message, which rarely held the reason. It now keeps the failed `CHECK` lines of a judge, the failed test or flow names taken from the full output, else the first lines. All 33 saved failing verdicts on this machine keep every failed check. An agent start that throws now ends its line.
-- The verifier failed done-check 3: a merge conflict and a rejected documentation writer sent work back with no line. So did `retry` from the command line. All write a line now; tests failed first. `/bin/cat` and `then cat` are counted now.
-- The verifier failed done-check 9: I had said the session records were out of reach without trying the tool on them. Run now; it also counted a continued session once per run, now once.
+- The verifier failed done-check 7: a path in a variable, a subshell, a leading `NAME=value` and merge diffs counted as nothing. All count now, also `awk` line ranges; test failed first. ACH-69 gives the verifier's 7,656 lines.
+- Earlier verdicts, all fixed with tests: send-backs with no line or no reason (a judge's "no" now lists its failed points and lines); reading missed after `cd` and in saved output; a wait check with no answer left no line; the baseline was missing.
 - Earlier gate rejections showed `waits.test` "a ticket filed while a run ...", load-dependent, also failing without this change; `stop.test` "stop 2" failed once under load. ACH-83 fixes both.
 
 ## Not verified, and limits

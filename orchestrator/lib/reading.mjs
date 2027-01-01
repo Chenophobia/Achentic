@@ -51,15 +51,30 @@ export function sessionFiles(session, claudeHome = process.env.CLAUDE_CONFIG_DIR
   return dir === undefined ? [] : [join(dir, `${session}.jsonl`), ...subagentFiles(join(dir, session))];
 }
 
-const TOKEN = /'[^']*'|"(?:\\.|[^"\\])*"|&&|\|\||[;|\n]|(?:\\.|[^\s'"|;&\\]|&(?!&))+/g;
+const TOKEN = /'[^']*'|"(?:\\.|[^"\\])*"|\$\{\w+\}|&&|\|\||[;|\n()]|(?:\\.|\$\{\w+\}|[^\s'"|;&\\()]|&(?!&))+/g;
 const BREAKS = /^(&&|\|\||;|\n)$/;
+
+const ASSIGNMENT = /^([A-Za-z_]\w*)=(.*)$/;
 
 function commandsIn(command) {
   const commands = [[[]]];
+  const values = new Map();
+  const filled = (word) => word.replace(/\$\{(\w+)\}|\$(\w+)/g, (written, braced, bare) => values.get(braced ?? bare) ?? written);
+  const end = () => {
+    const words = commands.at(-1)[0];
+    for (const word of words[0] === "export" ? words.slice(1) : words) {
+      const set = word.match(ASSIGNMENT);
+      if (!set) break;
+      values.set(set[1], set[2].replace(/^['"]|['"]$/g, ""));
+    }
+  };
   for (const token of command.match(TOKEN) ?? []) {
-    if (BREAKS.test(token)) commands.push([[]]);
-    else if (token === "|") commands.at(-1).push([]);
-    else commands.at(-1).at(-1).push(token.replace(/^['"]|['"]$/g, ""));
+    if (BREAKS.test(token) || token === "(" || token === ")") {
+      end();
+      if (token === "(" || token === ")") commands.push(token);
+      commands.push([[]]);
+    } else if (token === "|") commands.at(-1).push([]);
+    else commands.at(-1).at(-1).push((token.startsWith("'") ? token : filled(token)).replace(/^['"]|['"]$/g, ""));
   }
   return commands;
 }
@@ -69,7 +84,7 @@ const SEARCHES = /^(grep|egrep|rg)$/;
 const KEYWORDS = /^(if|then|elif|else|while|until|do|!|\{|\()$/;
 
 function unwrapped(words) {
-  const at = words.findIndex((word) => !KEYWORDS.test(word));
+  const at = words.findIndex((word) => !KEYWORDS.test(word) && !ASSIGNMENT.test(word));
   const [program = "", ...rest] = at === -1 ? [] : words.slice(at);
   return [basename(program), ...rest];
 }
@@ -124,10 +139,10 @@ function printed(open, output, cwd, only) {
 function patched(open, output, root) {
   let path;
   for (const line of output.split("\n")) {
-    const file = line.match(/^\+\+\+ b\/(.+)$/);
+    const file = line.match(/^(?:\+\+\+ b\/|diff --(?:cc|combined) )(.+)$/);
     if (file) path = open.named(file[1], root);
     else if (line.startsWith("diff --git")) path = undefined;
-    const hunk = path && line.match(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/);
+    const hunk = path && line.match(/^@@+(?: -\S+)+ \+(\d+)(?:,(\d+))? @@/);
     if (hunk) open.lines(path, Number(hunk[1]), Number(hunk[1]) + Number(hunk[2] ?? 1) - 1);
   }
 }
@@ -137,6 +152,10 @@ function rangesOf([program, ...rest], length) {
   if (program === "sed" && rest.includes("-n")) {
     const script = rest.find((word) => !word.startsWith("-"))?.split(";").map((one) => one.trim().match(/^(\d+)(?:,(\d+))?p$/));
     return script?.every(Boolean) ? script.map(([, from, to]) => [Number(from), Number(to ?? from)]) : undefined;
+  }
+  if (program === "awk") {
+    const between = words.match(/^NR ?>= ?(\d+) ?&& ?NR ?<= ?(\d+) /) ?? words.match(/^NR ?== ?(\d+) ?, ?NR ?== ?(\d+) /);
+    return between ? [[Number(between[1]), Number(between[2])]] : undefined;
   }
   if (program !== "head" && program !== "tail") return undefined;
   const count = Number(words.match(/(?:^| )-(?:n ?)?(\d+)/)?.[1]);
@@ -157,7 +176,12 @@ function upTo(open, path, ranges) {
 
 function shell(open, command, output, cwd, root) {
   let here = cwd;
-  for (const [first, ...pipes] of commandsIn(command)) {
+  const outer = [];
+  for (const one of commandsIn(command)) {
+    if (one === "(") outer.push(here);
+    if (one === ")") here = outer.pop() ?? here;
+    if (typeof one === "string") continue;
+    const [first, ...pipes] = one;
     let [program, ...rest] = unwrapped(first);
     let from = here;
     if (program === "git") {
