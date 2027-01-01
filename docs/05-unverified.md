@@ -1557,8 +1557,9 @@ published packages no new false alarm came with the last changes. A long random 
 found 98 to 100 times in 100, in prose, commit messages, calls and command flags. `security` over Achentic itself found 0,
 0 and 0.
 After the eighth verdict: new tests for the stage mission control shows while the judge works and for the time large files
-take; a made-up 277 KB file with 3500 followed values went from 35 s to 3 s, and on 1127 files of npm's own packages the
-findings stayed the same (none).
+take; a made-up 277 KB file with 3500 followed values went from 35 s to 3 s, and on 1364 real files the findings stayed
+the same (none). A real run with a stand-in judge showed the right stage in a real mission control, and the orchestrator's
+check passed 41 of 41 flows. Made-up files with thousands of chained calls or assignments are still slower than in step.
 Not proved: a run with real agents; mission control looked at in a browser; a real push to GitHub stopped by the guard; `npm audit` truly offline; how often the
 rules raise a false alarm in the owner's other projects. A small set of rules can not find everything, so the judge still looks at every change for security.
 

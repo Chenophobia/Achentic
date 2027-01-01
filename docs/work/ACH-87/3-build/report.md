@@ -8,12 +8,14 @@ the judge still looks at every change for security.
 
 ## Since the last verdict
 Judged commit: 600fa48.
-- Mission control showed the builder while the judge worked: the passed security line no longer moves the stage. Test added.
-- Large files with markup took time with the square of their size: a value that ends at its quote or brace is not read further. Test added.
-- The same in other shapes (long chains, a variable built from itself, values passed on or looped over, many redirects): checks
-  are searched only near the name and results are kept per name. Tests added. 3500 values without semicolons: 35 s before, 3 s now.
-- Notes: the crash course picture shows the security checks; the forms named went to the private list.
-- Same findings as the judged code on 1127 files of npm's own packages (none in either). 55 tests in the four security files.
+- Mission control showed the builder while the judge worked: the passed security line no longer moves the stage. Test added;
+  on a real run and server it said `Build` with the judged code and says `Test` now.
+- Large files with markup took four times as long at twice the size: a value now ends at its quote or brace, or where an
+  element closes that it did not open. Tests added. The verdict's files at 160 KB: 24 and 22 ms; a 300 KB drawing, one line changed: 72 ms.
+- The same elsewhere (long chains, self-built variables, values passed on, a large query or page used in many places, many
+  findings in one expression): read once, or only near the name. Tests added. Only made-up files with thousands of chained
+  calls, chained assignments or separately followed variables still take longer than in step with their size.
+- The crash course picture shows the checks. Same findings as the judged code on 1364 real files; 57 tests in the security files.
 ## Removed or simplified
 The check lists and project-line runners became one each; one "checked first" list serves three rules; key search is one pass
 with no file-type special case; five notes key patterns, the Biome rule config and my judge line are gone.
@@ -30,8 +32,7 @@ with no file-type special case; five notes key patterns, the Biome rule config a
 - Real code: 2337 files of 10 published packages, no new finding in code or keys in an earlier round.
 
 ## Gate results
-Gates quick green; the four new test files and the existing ones covering the change. New tests were red first.
-
+Gates quick green, the tests covering the change pass, the orchestrator's check passed 41 of 41 flows.
 ## Behaviour the owner may notice
 - A ticket changing packages on yarn, pnpm or bun, or with no lockfile, is blocked; so is Biome older than 1.8.
 ## Not verified
