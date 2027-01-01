@@ -42,19 +42,26 @@ export function createGithub(api = gh) {
     return { merged: one.merged === true, closed: one.state === "closed" && !one.merged, head: one.head.sha, commit: one.merge_commit_sha, clash: ["dirty", "behind"].includes(one.mergeable_state), mergeable: ["clean", "unstable", "has_hooks"].includes(one.mergeable_state) };
   }
 
-  async function tests(project, sha) {
+  async function tests(project, sha, { logs = true } = {}) {
     const { repo } = project;
     const names = await needed(project);
     const { check_runs: runs } = await api(`repos/${repo}/commits/${sha}/check-runs?per_page=100`);
     const ended = runs.filter((one) => one.status === "completed");
     const bad = ended.filter((one) => BAD.has(one.conclusion));
+    const count = { done: ended.length, total: runs.length };
     if (bad.length > 0) {
+      if (!logs) return { state: "red", ...count };
       const failed = await Promise.all(bad.slice(0, 3).map(async (one) => ({ name: one.name, log: one.app?.slug === "github-actions" ? wrongLines(await api(`repos/${repo}/actions/jobs/${one.id}/logs`, { raw: true }).catch((error) => error.message)) : (one.output?.summary ?? one.conclusion) })));
-      return { state: "red", failed };
+      return { state: "red", failed, ...count };
     }
     const wanted = names.length > 0 ? names : runs.map((one) => one.name);
     const green = wanted.length > 0 && ended.length === runs.length && wanted.every((name) => ended.some((one) => one.name === name));
-    return { state: green ? "green" : "waiting", none: runs.length === 0 };
+    return { state: green ? "green" : "waiting", none: runs.length === 0, ...count };
+  }
+
+  async function progress(project, sha) {
+    const { state, done, total } = await tests(project, sha, { logs: false });
+    return { state, done, total };
   }
 
   async function merge({ repo }, pull, sha, title) {
@@ -84,5 +91,5 @@ export function createGithub(api = gh) {
     await api(`repos/${repo}/releases/${id}`, { method: "PATCH", fields });
   };
 
-  return { open, state, tests, merge, dropBranch, asked, close, publish, settle };
+  return { open, state, tests, progress, merge, dropBranch, asked, close, publish, settle };
 }

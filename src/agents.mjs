@@ -72,7 +72,7 @@ function codex(job, session) {
       if (event.type === "turn.completed") usage = event.usage;
       if (event.type === "turn.failed" || event.type === "error") error = event.error?.message ?? event.message;
       if (event.type === "item.completed" && event.item?.type === "agent_message") text = event.item.text;
-      return event.type === "item.started" && event.item?.type === "command_execution" ? `Runs ${short(event.item.command)}` : undefined;
+      return event.type === "item.started" && event.item?.type === "command_execution" ? running(event.item.command) : event.type === "item.started" && event.item?.type === "file_change" ? { what: "Changes the code" } : undefined;
     },
     read: () => ({ session: id, text: text || String(error ?? ""), failed: usage === undefined, tokens: usage && (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0) }),
   };
@@ -92,7 +92,7 @@ function grok(job, session) {
       if (event.type === "tool_call") text = "";
       if (event.type === "end") ended = event;
       if (event.type === "error") error = event.message;
-      return event.type === "tool_call" ? `Uses ${event.toolName}` : undefined;
+      return event.type === "tool_call" ? { what: "Works", detail: event.toolName } : undefined;
     },
     read: () => ({ session: ended?.sessionId ?? id, text: text || String(error ?? ""), failed: ended === undefined || error !== undefined, tokens: sum(ended?.usage) }),
   };
@@ -103,10 +103,25 @@ const CONNECTORS = { claude, codex, grok };
 const short = (text) => String(text ?? "").split("\n")[0].slice(0, 90);
 const sum = (usage) => usage && Object.entries(usage).reduce((total, [name, count]) => total + (/_?tokens$/i.test(name) && Number.isFinite(count) ? count : 0), 0);
 
+const COMMANDS = [
+  [/\/look\b/, "Looks at the app in the browser"],
+  [/drive\.mjs|playwright|cypress/i, "Runs the browser test"],
+  [/\bgates\b|\blint\b|biome|\btsc\b|eslint/i, "Runs the code checks"],
+  [/vitest|jest|--test\b|\btest\b/i, "Runs tests"],
+  [/git\b.*\bcommit\b/, "Saves the work"],
+  [/git\b.*\b(?:diff|log|show|status)\b/, "Looks at the change"],
+  [/npm(?:\.cmd)? (?:ci|i|install)\b/, "Gets the packages"],
+  [/\bbuild\b/i, "Builds the app"],
+  [/get-content|get-childitem|select-string|\b(?:cat|sed|rg|grep|ls|find|head|tail)\b/i, "Reads the code"],
+];
+
+const running = (command) => ({ what: COMMANDS.find(([pattern]) => pattern.test(command ?? ""))?.[1] ?? "Runs a command", detail: short(String(command ?? "").replace(/^"?\S*(?:powershell|pwsh|bash|sh)(?:\.exe)?"?\s+-\w+\s+/i, "")) });
+
 function doing(name, input = {}) {
-  if (name === "Bash") return `Runs ${short(input.description ?? input.command)}`;
-  if (name === "Edit" || name === "Write") return `Changes ${short(String(input.file_path ?? "").split(/[\\/]/).at(-1))}`;
-  return name === "Read" ? `Reads ${short(String(input.file_path ?? "").split(/[\\/]/).at(-1))}` : "Searches the code";
+  const file = short(String(input.file_path ?? "").split(/[\\/]/).at(-1));
+  if (name === "Bash") return running(input.command);
+  if (name === "Edit" || name === "Write") return { what: "Changes the code", detail: file };
+  return { what: "Reads the code", detail: name === "Read" ? file : undefined };
 }
 
 export function limitEnds(text, now = Date.now()) {
@@ -152,7 +167,7 @@ export async function askAgent(ai, job) {
     onLine(line) {
       try {
         const doingNow = connector.hear(JSON.parse(line));
-        if (doingNow) job.onNote?.(doingNow);
+        job.onNote?.(doingNow);
         note();
       } catch {}
     },

@@ -23,7 +23,7 @@ const HEADERS = {
 };
 const MOST_BYTES = 2_000_000;
 const SOON_MS = 4_000;
-const LISTED = ["id", "project", "title", "status", "by", "kind", "created", "mergedAt", "since", "note", "lane", "pull", "machine", "paused", "version", "stopReason", "after", "job"];
+const LISTED = ["id", "project", "title", "status", "by", "kind", "created", "mergedAt", "since", "note", "now", "tested", "lane", "pull", "machine", "paused", "version", "stopReason", "after", "job"];
 
 const digest = (text) => createHash("sha256").update(String(text)).digest();
 

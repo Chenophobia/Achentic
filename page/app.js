@@ -35,12 +35,12 @@ const day = (at) => new Date(at).toLocaleString([], { day: "numeric", month: "sh
 const money = (cost) => (cost ? `$${cost.toFixed(2)}` : "");
 const projectOf = (id) => state.projects.find((one) => one.id === id) ?? { id, name: id };
 
-const isChecked = (one) => one.note === "Checking" || (one.status === "working" && one.pull && !one.feedback && !one.repairing);
+const isChecked = (one) => one.status === "github" || (one.status === "working" && (one.now ? one.now.phase === "Checking" : one.pull && !one.feedback && !one.repairing));
 
 function look(one) {
   if (one.paused && ["queued", "working", "github"].includes(one.status)) return ["Paused", "amber"];
-  if (one.status === "working") return isChecked(one) ? ["Checking", "violet"] : [["Merging", "Quick checks"].includes(one.note) ? one.note : "Building", "blue"];
   if (one.status === "github") return ["Testing at GitHub", "violet"];
+  if (one.status === "working") return isChecked(one) ? ["Checking", "violet"] : [one.now?.phase ?? "Building", "blue"];
   if (one.status === "merged") return one.version ? [`Live in ${one.version}`, "green"] : [one.held ? "Taken back" : "Merged", one.held ? "amber" : "green"];
   return { idea: ["Waits for your yes", "amber"], queued: ["Queued", ""], stopped: ["Stuck", "red"], dropped: ["Dropped", ""] }[one.status];
 }
@@ -90,12 +90,34 @@ function sure(text, question, input) {
   return button;
 }
 
-function row(one, side, extra) {
-  const time = one.status === "working" && one.since && minutes(state.now - one.since);
-  return make("div", { class: "row" }, make("button", { class: "open", onclick: () => (location.hash = `#/request/${one.id}`) }, make("span", { class: "name" }, one.title), make("span", { class: "soft" }, dots(one.job ? "Before a release" : one.id, projectOf(one.project).name, time, extra))), side);
+const QUIET_MS = 150_000;
+
+function atGithub({ tested }) {
+  if (!tested?.total) return "";
+  if (tested.state === "green") return "GitHub: all tests passed";
+  return tested.state === "red" ? "GitHub: a test failed" : `GitHub: ${tested.done} of ${tested.total} tests done`;
 }
 
-const column = (title, colour, rows, empty) => make("section", {}, make("h2", {}, colour !== undefined && dot(colour), title, rows.length > 0 && make("small", {}, rows.length)), rows.length > 0 ? rows : make("p", { class: "soft empty" }, empty));
+function live(one) {
+  if (one.status === "github") return { what: one.tested?.state === "green" ? "Goes in now" : "Waits for the tests at GitHub", more: [atGithub(one)] };
+  if (one.status !== "working") return undefined;
+  const computer = state.computers.find(({ id }) => id === one.machine);
+  const quiet = one.now?.quiet > QUIET_MS && `no sign of life for ${minutes(one.now.quiet)}`;
+  const who = isChecked(one) ? "Checker" : ["Preparing", "Quick checks"].includes(one.now?.phase) ? "Achentic" : "Builder";
+  return { what: one.note ?? "Works", more: [dots(who, computer?.name ?? one.machine), one.now?.since && `for ${minutes(state.now - one.now.since)}`, quiet, one.pull && atGithub(one)], detail: one.now?.detail };
+}
+
+function nowBox(one) {
+  const now = live(one);
+  return make("div", { class: "live", hidden: !now, "aria-live": "polite" }, now && [make("p", {}, dot(look(one)[1]), now.what), make("p", { class: "soft" }, dots(...now.more)), now.detail && make("p", { class: "soft detail" }, now.detail)]);
+}
+
+function row(one, side, extra) {
+  const now = live(one);
+  return make("div", { class: `row ${look(one)[1] ?? ""}` }, make("button", { class: "open", onclick: () => (location.hash = `#/request/${one.id}`) }, make("span", { class: "name" }, one.title), make("span", { class: "soft" }, dots(one.job ? "Before a release" : one.id, projectOf(one.project).name, extra)), now && make("span", { class: "doing" }, dot(look(one)[1]), now.what), now && make("span", { class: "soft" }, dots(...now.more))), side);
+}
+
+const column = (title, colour, rows, empty) => make("section", { class: colour ?? "" }, make("h2", {}, colour !== undefined && dot(colour), title, rows.length > 0 && make("small", {}, rows.length)), rows.length > 0 ? rows : make("p", { class: "soft empty" }, empty));
 
 const LOOK_ONLY = "You can only look here. Decide in mission control on your PC or your phone.";
 
@@ -104,11 +126,13 @@ function home() {
   const needs = list.filter((one) => ["idea", "stopped"].includes(one.status) && !one.job).map((one) => row(one, state.owner && make("button", { onclick: () => (location.hash = `#/request/${one.id}`) }, "Decide"), one.status === "stopped" ? "Stuck" : one.by === "error" ? "Found in the live app" : "Claude's idea"));
   for (const one of state.computers.filter((computer) => computer.hold?.until > state.now)) needs.push(make("div", { class: "row" }, make("div", {}, make("span", { class: "name" }, `${one.name} waits`), make("span", { class: "soft" }, one.hold.why))));
   for (const one of state.joining) needs.unshift(make("div", { class: "row" }, make("div", {}, make("span", { class: "name" }, `${one.name} wants to help build`), make("span", { class: "soft" }, `Code ${one.code}`)), press("Allow", { act: "allow computer", id: one.id, code: one.code }, "main")));
-  const now = list.filter((one) => ["working", "github"].includes(one.status)).map((one) => row(one, label(...look(one))));
+  const open = list.filter((one) => ["working", "github"].includes(one.status));
+  const shownAs = (some) => some.map((one) => row(one, one.paused && label("Paused", "amber")));
+  const merged = list.filter((one) => one.status === "merged" && !one.job).sort((a, b) => b.mergedAt - a.mergedAt).slice(0, 5).map((one) => row(one, one.version && label(...look(one)), day(one.mergedAt)));
   const queue = state.queue.map((id) => list.find((one) => one.id === id)).map((one, place) => row(one, one.paused ? label("Paused", "amber") : place > 0 && press("Move up", { act: "change", id: one.id, what: "up" }), one.after?.length > 0 && `After ${one.after.join(", ")}`));
   const paused = state.settings.paused && make("p", { class: "buttons" }, label("Everything is paused", "amber"), press("Go on", { act: "set", paused: false }, "main"));
   const where = !state.owner && needs.length > 0 && make("p", { class: "soft" }, LOOK_ONLY);
-  return [paused, where, make("div", { class: "columns board" }, column("Needs you", "amber", needs, "Nothing. Everything runs by itself."), column("Building now", "blue", now, "Nothing is being built."), column("Queue", "", queue, "Nothing waits."))];
+  return [paused, where, make("div", { class: "columns board" }, column("Needs you", "amber", needs, "Nothing. Everything runs by itself."), column("Queue", "", queue, "Nothing waits."), column("Building", "blue", shownAs(open.filter((one) => !isChecked(one))), "Nothing is being built."), column("Checking", "violet", shownAs(open.filter(isChecked)), "Nothing is being checked."), column("Merged", "green", merged, "Nothing yet."))];
 }
 
 function dayName(at) {
@@ -169,7 +193,7 @@ function settings() {
 }
 
 function stage(one) {
-  const at = one.version ? 4 : one.status === "merged" ? 3 : one.status === "github" || isChecked(one) ? 2 : one.status === "working" || one.steps.length > 1 ? 1 : 0;
+  const at = one.version ? 4 : one.status === "merged" ? 3 : isChecked(one) ? 2 : one.status === "working" || one.steps.length > 1 ? 1 : 0;
   return make("div", { class: "bar" }, STAGES.map((name, place) => make("span", { class: `${place <= at ? "done" : ""} ${place === at ? "now" : ""}` }, name)));
 }
 
@@ -205,8 +229,9 @@ async function openRequest(id, again = false) {
   const one = await ask(`/request/${encodeURIComponent(id)}`);
   if (opened !== id) return;
   if (again && dialog.querySelector(".sure")) return;
-  const text = JSON.stringify(one);
-  if (again && dialog.dataset.shown === text) return;
+  const { now, note, tested, ...still } = one;
+  const text = JSON.stringify([still, now?.phase]);
+  if (again && dialog.dataset.shown === text) return dialog.querySelector(".live").replaceWith(nowBox(one));
   dialog.dataset.shown = text;
   const project = projectOf(one.project);
   const [words, colour] = look(one);
@@ -219,8 +244,8 @@ async function openRequest(id, again = false) {
   };
   const at = dialog.scrollTop;
   dialog.replaceChildren(
-    make("div", { class: "top" }, make("div", {}, make("h2", { id: "title" }, one.title), make("p", { class: "soft" }, dots(one.id, project.name, one.machine), " \u00a0", label(words, colour)), one.pull && project.repo && make("a", { class: "soft", href: `https://github.com/${project.repo}/pull/${one.pull}`, target: "_blank", rel: "noreferrer" }, `Pull request ${one.pull}`)), make("button", { class: "plain", "aria-label": "Close", onclick: () => dialog.close() }, "✕")),
-    ...[decisions(one)].filter(Boolean), make("p", { class: "said bad", role: "alert" }), stage(one), tabs, body,
+    make("div", { class: "top" }, make("div", {}, make("h2", { id: "title" }, one.title), make("p", { class: "soft" }, dots(one.id, project.name, state.computers.find(({ id }) => id === one.machine)?.name ?? one.machine), " \u00a0", label(words, colour)), one.pull && project.repo && make("a", { class: "soft", href: `https://github.com/${project.repo}/pull/${one.pull}`, target: "_blank", rel: "noreferrer" }, `Pull request ${one.pull}`)), make("button", { class: "plain", "aria-label": "Close", onclick: () => dialog.close() }, "✕")),
+    ...[decisions(one)].filter(Boolean), make("p", { class: "said bad", role: "alert" }), stage(one), nowBox(one), tabs, body,
   );
   choose(tab);
   if (!dialog.open) dialog.showModal();

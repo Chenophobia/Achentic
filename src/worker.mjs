@@ -56,9 +56,11 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     const scratch = join(folderOf(home, project), "scratch", one.id);
     const branch = branchOf(one);
     const logFile = join(home, "logs", `${one.id}.log`);
+    const enter = (phase, note) => Object.assign(job, { phase, note, detail: undefined, heard: Date.now() });
+    const hears = (said) => Object.assign(job, { heard: Date.now(), ...(said && { note: said.what, detail: said.detail }) });
     const npmCache = join(folderOf(home, project), "npm");
     const env = { PORT: String(job.port), TMPDIR: scratch, TMP: scratch, TEMP: scratch, ...(platform() === "win32" && { npm_config_cache: npmCache }) };
-    const shared = { tree, scratch, signal: job.stop.signal, writable: [realpathSync(clone), scratch, ...(platform() === "win32" ? [npmCache] : [])], env, onNote: (note) => (job.note = note) };
+    const shared = { tree, scratch, signal: job.stop.signal, writable: [realpathSync(clone), scratch, ...(platform() === "win32" ? [npmCache] : [])], env, onNote: hears };
     for (const folder of shared.writable) mkdirSync(folder, { recursive: true });
     mkdirSync(join(home, "logs"), { recursive: true });
     const write = (text) => appendFileSync(logFile, `${new Date().toISOString()} ${text}\n`);
@@ -91,7 +93,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       const at = await git(tree, "merge-base", `refs/remotes/origin/${project.base}`, "HEAD");
       const key = `${project.id} ${at} ${line}`;
       if (!failing.has(key)) {
-        job.note = "Tries the checks without this change";
+        enter("Quick checks", "Tries the checks without this change");
         const plain = `${tree}-plain`;
         const settings = { cwd: plain, env: cleanEnv(env), timeoutMs: 15 * 60_000, signal: job.stop.signal, watch: watch("plain") };
         await dropTree(clone, plain);
@@ -111,7 +113,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
 
     async function rehearse() {
       if (rehearsed.has(project.id)) return;
-      job.note = "Tries every later step once";
+      enter("Preparing", "Tries every later step once");
       const sent = await git(tree, "push", "-q", "--dry-run", "origin", `HEAD:refs/heads/agent/rehearsal`).then(() => undefined, (error) => `it cannot send work to GitHub (${error.message})`);
       const checked = await cannotCheck({ repo: tree });
       const problem = [sent, checked && `its search for unsafe code does not start (${checked})`].filter(Boolean).join(", and ");
@@ -135,7 +137,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       } else if (there && (await quiet(tree, "merge-base", "--is-ancestor", "HEAD", there)) !== undefined) await quiet(tree, "merge", "-q", "--ff-only", there);
       const line = setupLine(tree, project);
       if (!line) return;
-      job.note = "Gets the packages";
+      enter("Preparing", "Gets the packages");
       const outcome = await shell(line, { cwd: tree, env: cleanEnv(env), timeoutMs: 10 * 60_000, signal: job.stop.signal, watch: watch("setup") });
       if (outcome.stopped) throw new Leave("stopped");
       if (outcome.code !== 0) throw new Error(`The project could not be set up (${line}):\n${tail(outcome.stderr || outcome.stdout, 15)}`);
@@ -147,7 +149,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       const look = role === "checker";
       let answer;
       for (let again = false; ; again = true) {
-        job.note = look ? "Checking" : "Building";
+        enter(look ? "Checking" : "Building", look ? "Reads the change" : "Reads the request");
         write(`${role} starts`);
         const lost = again && session !== undefined && answer.ms < NO_START_MS;
         const words = lost ? fresh : again ? "You were cut off. Go on from where you were and finish." : prompt;
@@ -239,7 +241,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
           return;
         }
         const solved = await freshen();
-        job.note = "Quick checks";
+        enter("Quick checks", "Runs the project's code checks");
         const base = `origin/${project.base}`;
         const quick = await quickChecks(tree, base, project, { signal: job.stop.signal, watch: watch("checks"), env, failsAnyway });
         if (quick.stopped) throw new Leave("stopped");
@@ -320,7 +322,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
   }
 
   function begin({ request, project }) {
-    const job = { one: request, project, port: freePort(), stop: new AbortController(), note: "Starting", savedAt: request.head, saved: Date.now() };
+    const job = { one: request, project, port: freePort(), stop: new AbortController(), note: "Starts", phase: "Preparing", savedAt: request.head, saved: Date.now() };
     jobs.set(request.id, job);
     job.done = work(job)
       .catch((error) => log(`${request.id}: ${error.stack}`))
@@ -344,7 +346,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
 
   async function turn() {
     const facts = computer(home);
-    const orders = await hub.ping({ ...facts, slots, ai: ai.kind, free: roomFor(facts), jobs: [...jobs.values()].map(({ one, note }) => ({ request: one.id, claim: one.claim, note })) });
+    const orders = await hub.ping({ ...facts, slots, ai: ai.kind, free: roomFor(facts), jobs: [...jobs.values()].map(({ one, note, detail, phase, heard }) => ({ request: one.id, claim: one.claim, note, detail, phase, quiet: heard && Date.now() - heard })) });
     for (const { request, order } of orders) if (order !== "go on") jobs.get(request)?.stop.abort();
     for (const job of jobs.values()) {
       if (Date.now() - job.saved < SAVE_MS || job.saving || !job.save) continue;

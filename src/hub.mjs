@@ -90,7 +90,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     own.hold = undefined;
     const next = order().find((one) => !active.includes(one.id) && !isPaused(one) && isFree(one) && mayBuild(one, ai) && (one.machine === undefined || one.machine === id));
     if (!next) return undefined;
-    Object.assign(next, { status: "working", machine: id, claim: randomUUID(), note: next.job ? "Checking" : "Starting", since: Date.now() });
+    Object.assign(next, { status: "working", machine: id, claim: randomUUID(), note: "Starts", now: { phase: next.job ? "Checking" : "Preparing", since: Date.now() }, since: Date.now() });
     store.save(next);
     return { request: structuredClone(next), project: project(next.project) };
   }
@@ -105,7 +105,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     return jobs.map((job) => {
       const one = held(id, job);
       if (!one) return { request: job.request, order: "leave" };
-      if (job.note) one.note = job.note;
+      if (job.phase && job.phase !== one.now?.phase) one.now = { phase: job.phase, since: Date.now() };
+      if (job.note) Object.assign(one, { note: job.note, now: { ...one.now, detail: job.detail, quiet: job.quiet } });
       return { request: job.request, order: isPaused(one) ? "pause" : "go on" };
     });
   }
@@ -165,6 +166,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const state = await github.state(where, one.pull);
     if (state.merged) return merged(one, state.commit);
     if (state.closed) return stop(one, "Its pull request was closed at GitHub without merging.");
+    if (one.status === "working" && one.head && (one.tested?.head !== one.head || one.tested.state === "waiting")) one.tested = { head: one.head, ...(await github.progress(where, one.head)) };
     if (one.status !== "github" || !one.ready || isPaused(one)) return;
     if (state.clash) {
       store.step(one, { who: "Achentic", what: "Another change touched the same place. It is adapted." });
@@ -172,6 +174,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     }
     if (state.head !== one.head) return stop(one, "Its branch at GitHub was changed by somebody else, so it was not merged.");
     const tests = await github.tests(where, one.head);
+    one.tested = { head: one.head, state: tests.state, done: tests.done, total: tests.total };
     if (tests.state === "red") {
       one.redTests = (one.redTests ?? 0) + 1;
       if (one.redTests >= 2) one.always = true;

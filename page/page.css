@@ -29,10 +29,20 @@ section > h2 small { margin-left: auto; min-width: 28px; padding: 2px 8px; borde
 section > p, section > h3, section > .buttons { padding: 0 4px; }
 .columns { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
 .board { align-items: stretch; }
+@media (min-width: 720px) { .board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 960px) { .board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1280px) { .board { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; } .board section { padding: 12px; } }
+.doing { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; font-size: 14px; font-weight: 500; }
+.doing .dot, .live .dot { animation: beat 1.6s ease-in-out infinite; }
+@keyframes beat { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .dot { animation: none !important; } }
+.live { background: var(--panel); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+.live p:first-child { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.detail { overflow-wrap: anywhere; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; justify-content: space-between; min-height: 64px; margin-top: 8px; padding: 12px 14px; background: var(--card); border: 1px solid var(--edge); border-radius: 12px; }
 .row:has(.open) { position: relative; }
-.row:has(.open):hover { border-color: var(--soft); }
+.row:has(.open):hover { border-color: var(--tone, var(--soft)); background: color-mix(in srgb, var(--tone, var(--soft)) 7%, var(--card)); }
+.row:has(.open):hover .name { text-decoration: underline; text-decoration-color: var(--tone, var(--soft)); text-underline-offset: 3px; }
 .open::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
 .open ~ button { position: relative; z-index: 1; }
 .days { display: grid; gap: 20px; }
@@ -50,11 +60,17 @@ section > p, section > h3, section > .buttons { padding: 0 4px; }
 .state, .dot { --tone: var(--soft); }
 .blue { --tone: var(--blue); } .violet { --tone: var(--violet); } .green { --tone: var(--green); } .amber { --tone: var(--amber); } .red { --tone: var(--red); }
 button, .button { font: inherit; font-size: 14px; font-weight: 500; color: inherit; background: none; border: 1px solid var(--edge); border-radius: 8px; padding: 0 14px; min-height: 40px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; white-space: nowrap; }
-button:hover, .button:hover { background: var(--hover); }
+button:hover, .button:hover { border-color: var(--tone, var(--soft)); background: color-mix(in srgb, var(--tone, var(--soft)) 12%, var(--card)); }
 button:disabled { opacity: .5; cursor: default; }
 button.main { background: var(--strong); color: var(--on-strong); border-color: var(--strong); }
 button.plain { border-color: transparent; color: var(--soft); }
 button.sure { border-color: var(--red); color: var(--red); }
+button.main:hover { background: color-mix(in srgb, var(--strong) 85%, var(--card)); border-color: transparent; }
+button.sure:hover { border-color: var(--red); background: color-mix(in srgb, var(--red) 10%, var(--card)); }
+button.open:hover { background: none; border-color: transparent; }
+.tabs button:hover { color: var(--text); background: none; border-color: transparent; }
+.tabs button[aria-selected="true"]:hover { border-color: var(--text); }
+section[class] .row { --tone: inherit; }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 input, select { font: inherit; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; width: 100%; min-height: 40px; }
