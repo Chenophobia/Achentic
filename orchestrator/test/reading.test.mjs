@@ -95,6 +95,9 @@ test("what a search or a command printed counts, and a whole file where the reco
   assert.deepEqual(counted(bash("nl -ba src/a.js | sed -n '10,12p'", "    10\tline 10\n    11\tline 11\n    12\tline 12")), { "src/a.js": 3 });
   assert.deepEqual(counted(bash("cat -n src/a.js | grep 'line 7'", "     7\tline 7")), { "src/a.js": 1 });
   assert.deepEqual(counted(bash("tail -n +31 src/a.js", "line 31")), { "src/a.js": 10 });
+  assert.deepEqual(counted(bash("/bin/cat src/c.js", "line 1")), { "src/c.js": 20 });
+  assert.deepEqual(counted(bash("if true; then cat src/c.js; fi", "line 1")), { "src/c.js": 20 });
+  assert.deepEqual(counted(bash("while read x; do /usr/bin/head -3 src/a.js; done", "line 1")), { "src/a.js": 3 });
 });
 
 test("the share of an earlier run is measured although its checkout is gone", () => {

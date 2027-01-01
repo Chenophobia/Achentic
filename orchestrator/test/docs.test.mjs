@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
+import { readTicketLog } from "../lib/ticketlog.mjs";
 import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -90,6 +91,9 @@ test("a writer that touches code loses its work and is asked again", async () =>
   assert.match(promptOf(again), /may not touch, so all of your work was discarded: src\/extra\.ts/);
   assert.equal(again[again.indexOf("--resume") + 1], "writer-1");
   assert.equal(git(repo, "show", "agent/001-thing:src/extra.ts"), "export const extra = 1;");
+  const [said] = readTicketLog(state.dir, "001-thing").filter((line) => line.type === "no");
+  assert.equal(said.who, "documentation check");
+  assert.match(said.reason, /src\/extra\.ts/);
 });
 
 test("documentation that still fails its check after two tries goes back to the builder", async () => {
@@ -101,6 +105,7 @@ test("documentation that still fails its check after two tries goes back to the 
   assert.match(promptOf(all[2]), /rejected it[\s\S]*"we" is on the list of words not to use/);
   assert.match(promptOf(all[3]), /The documentation still fails its check after the documentation writer tried 2 times/);
   assert.match(said(), /attempt 1 · documenting[\s\S]*attempt 1 · documentation failed, sent back to the builder[\s\S]*attempt 2 · documentation passed/);
+  assert.equal(readTicketLog(state.dir, "001-thing").filter((line) => line.type === "no").length, 2);
 });
 
 test("a writer with no note is asked for it", async () => {

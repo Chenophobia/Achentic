@@ -121,6 +121,16 @@ test("the owner's send back is a no with its reason", async () => {
   assert.deepEqual([lines().at(-1).who, lines().at(-1).reason], ["you", "the button is wrong"]);
 });
 
+test("a send back from the command line is a no with its note, with and without keeping the work", async () => {
+  const { config, state, repo, home, lines } = setup([GOOD, PASS]);
+  assert.equal(await runOnce(config, state), "review");
+  const retry = (...args) => execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "retry", "001-thing", ...args, "--repo", repo], { env: { ...process.env, ACHENTIC_HOME: dirname(home), ACHENTIC_TIDY_DOCKER: "off" } });
+  retry("--keep", "--note", "do it again");
+  assert.deepEqual([lines().at(-1).who, lines().at(-1).reason], ["you", "do it again"]);
+  retry();
+  assert.deepEqual([lines().at(-1).who, lines().at(-1).reason], ["you", "Start over"]);
+});
+
 const seen = (home, id, share, merge, at) => {
   note(home, id, { type: "end", run: "r", read: { share: share / 2 } });
   note(home, id, { type: "end", run: "s", read: { share }, at });
