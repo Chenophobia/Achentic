@@ -38,9 +38,7 @@ function labelsOf(raw, expected) {
   if (found.size === expected.length) return expected.map((key) => found.get(key));
 }
 
-function metricsOf(text, state, timeUnixNano) {
-  const metrics = new Map();
-  const starts = new Map();
+function* samplesOf(text) {
   for (const line of text.split("\n")) {
     const sample = SAMPLE.exec(line.trim());
     if (!sample) continue;
@@ -49,8 +47,19 @@ function metricsOf(text, state, timeUnixNano) {
     const asDouble = Number(number);
     if (!spec || !Number.isFinite(asDouble) || asDouble < 0 || (name === "app_info" && asDouble !== 1)) continue;
     const labels = labelsOf(raw, spec.labels);
-    if (!labels) continue;
-    const words = state.words.get(spec.labels[0]);
+    if (labels) yield { name, spec, labels, asDouble };
+  }
+}
+
+function metricsOf(text, state, timeUnixNano) {
+  const samples = [...samplesOf(text)];
+  const versions = new Set(samples.filter(({ name }) => name === "app_info").map(({ labels }) => labels[0]));
+  const version = versions.size === 1 ? versions.values().next().value : state.version;
+  const allowed = state.words && version === state.version ? state.words : new Map([["page", new Set()], ["part", new Set()]]);
+  const metrics = new Map();
+  const starts = new Map();
+  for (const { name, spec, labels, asDouble } of samples) {
+    const words = allowed.get(spec.labels[0]);
     if (words && !words.has(labels[0]) && words.size >= MAX_WORDS) continue;
     words?.add(labels[0]);
     const series = [name, ...labels].join(",");
@@ -64,7 +73,7 @@ function metricsOf(text, state, timeUnixNano) {
     metrics.get(name).set(series, point);
   }
   return {
-    starts,
+    state: { address: state.address, version, words: allowed, starts },
     metrics: [...metrics].map(([name, series]) => {
       const dataPoints = [...series.values()];
       return SCHEMA.get(name).counter
@@ -126,10 +135,9 @@ export function collectNumbers({ hub, env, fetcher }) {
         const text = await readLocal(address);
         if (!text) return;
         const timeUnixNano = (BigInt(Date.now()) * 1_000_000n).toString();
-        const state = previous?.address === address ? previous : { address, words: new Map([["page", new Set()], ["part", new Set()]]) };
-        const { metrics, starts } = metricsOf(text, state, timeUnixNano);
+        const { metrics, state } = metricsOf(text, previous?.address === address ? previous : { address }, timeUnixNano);
         if (metrics.length === 0) return;
-        projects.set(id, { ...state, starts });
+        projects.set(id, state);
         return { resource: { attributes: [attribute("service.name", project.name)] }, scopeMetrics: [{ metrics }] };
       } catch {}
     }));

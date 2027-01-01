@@ -9,18 +9,22 @@ test("only numbers and labels from the guideline reach Grafana", async (t) => {
   const read = [];
   const server = createServer((request, response) => {
     read.push(request.url);
-    const extra = Array.from({ length: 25 }, (_, index) => {
-      const label = `section${index + (count === 4 ? 0 : 25)}`;
+    const extra = Array.from({ length: count === 1 ? 15 : 25 }, (_, index) => {
+      const label = `section${index + (count === 6 ? 25 : 0)}`;
       const pageMetric = index % 2 ? "app_pages_total" : "app_page_seconds_total";
       const partMetric = index % 2 ? "app_slow_requests_total" : "app_request_seconds_total";
-      return `${pageMetric}{page="${label}"} 1\n${partMetric}{part="${label}"} 1`;
+      const page = count === 1 && index === 14 ? "reports" : label;
+      const part = count === 1 && index === 13 ? "reports" : label;
+      return [
+        `${pageMetric}{page="${page}"} 1`,
+        count === 1 && index === 14 ? "" : `${partMetric}{part="${part}"} 1`,
+      ].join("\n");
     }).join("\n");
     response.end(`
 # TYPE app_requests_total counter
 app_requests_total{result="ok", part="study"} ${count}
-app_info{version="v1.2.3"} 1
-app_info{version="1.2.3-rc.1+build.4"} 1
-app_info{version="a1b2c3d"} 1
+app_info{version="${count === 1 ? "1.1.0" : "1.0.0"}"} 1
+${count === 6 ? 'app_info{version="1.2.3-rc.1+build.4"} 1\napp_info{version="a1b2c3d"} 1' : ""}
 app_memory_bytes 64
 app_requests_total{part="study",result="ok",person="alice"} 100
 app_requests_total{part="study",result="alice"} 100
@@ -76,18 +80,17 @@ ${extra}
     for (const [label, first] of [["part", ["study"]], ["page", []]]) {
       const values = new Set(metrics.flatMap(({ sum }) => sum?.dataPoints.flatMap(({ attributes }) =>
         attributes.filter(({ key }) => key === label).map(({ value }) => value.stringValue)) ?? []));
-      const fixed = Array.from({ length: index === 0 ? 15 - first.length : 0 }, (_, number) => `section${number}`);
+      const fixed = Array.from({ length: index === 1 ? 0 : 15 - first.length }, (_, number) => `section${number}`);
+      if (index === 2) fixed[fixed.length - 1] = "reports";
       assert.deepEqual(values, new Set([...first, ...fixed]));
     }
     assert.deepEqual(metrics.map(({ name }) => name), [
       "app_requests_total", "app_info", "app_memory_bytes",
-      ...(index === 0 ? ["app_page_seconds_total", "app_request_seconds_total", "app_pages_total", "app_slow_requests_total"] : []),
+      ...(index === 1 ? [] : ["app_page_seconds_total", "app_request_seconds_total", "app_pages_total", "app_slow_requests_total"]),
     ]);
-    assert.deepEqual(metrics[1].gauge.dataPoints.map(({ attributes, asDouble }) => [attributes, asDouble]), [
-      [[{ key: "version", value: { stringValue: "v1.2.3" } }], 1],
-      [[{ key: "version", value: { stringValue: "1.2.3-rc.1+build.4" } }], 1],
-      [[{ key: "version", value: { stringValue: "a1b2c3d" } }], 1],
-    ]);
+    const versions = [["1.0.0"], ["1.0.0", "1.2.3-rc.1+build.4", "a1b2c3d"], ["1.1.0"]][index];
+    assert.deepEqual(metrics[1].gauge.dataPoints.map(({ attributes, asDouble }) => [attributes, asDouble]),
+      versions.map((stringValue) => [[{ key: "version", value: { stringValue } }], 1]));
     assert.deepEqual(metrics[2].gauge.dataPoints.map(({ attributes, asDouble }) => [attributes, asDouble]), [[[], 64]]);
     const { sum } = metrics[0];
     assert.equal(sum.isMonotonic, true);
