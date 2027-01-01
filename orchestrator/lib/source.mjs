@@ -3,6 +3,9 @@ const OPENERS = { "(": ")", "[": "]", "{": "}" };
 const CLOSERS = new Set([")", "]", "}"]);
 const GOES_ON_BEFORE = /(?:[=(,:[&|?{+\-*/%~^<>!.]|=>|\b(?:return|typeof|await|new|in|of|instanceof|as|extends))\s*$/;
 const GOES_ON_AFTER = /^\s*(?:[.?:&|+*/%=,)\]}`]|-(?!-)|in\b|instanceof\b|as\b)/;
+const CONTENT = /\S/g;
+const BEFORE_A_BODY = /\)(?:\s*:[^{}=;()]*)?\s*(?:=>\s*)?$|(?<![\w$])([\w$]+)\s*=>\s*$/;
+export const CONTROL_BLOCK = /\b(?:if|for|while|switch|catch|with)\s*\([^{}]*\)\s*$|\b(?:else|do|try|finally)\s*$/;
 
 export function mask(source) {
   const out = source.split("");
@@ -117,14 +120,46 @@ export function listAt(code, open) {
   return splitAt(code, range, comma).filter(({ start, end }) => end > start);
 }
 
+function templateEnd(code, open) {
+  for (let at = open + 1; at < code.length; at += 1) {
+    if (code[at] === "`") return at;
+    if (code[at] === "{") at = closing(code, at);
+  }
+  return code.length;
+}
+
 export function expressionEnd(code, start) {
+  CONTENT.lastIndex = start;
+  const content = CONTENT.exec(code)?.index ?? code.length;
   for (let at = start; at < code.length; at += 1) {
     const char = code[at];
     if (char in OPENERS) at = closing(code, at);
+    else if (char === "`") at = templateEnd(code, at);
     else if (char === ";" || char === "," || CLOSERS.has(char)) return at;
-    else if (char === "\n" && code.slice(start, at).trim() !== "" && !GOES_ON_BEFORE.test(code.slice(Math.max(start, at - 40), at)) && !GOES_ON_AFTER.test(code.slice(at, at + 200))) return at;
+    else if (char === "\n" && content < at && !GOES_ON_BEFORE.test(code.slice(Math.max(start, at - 40), at)) && !GOES_ON_AFTER.test(code.slice(at, at + 200))) return at;
   }
   return code.length;
+}
+
+function parametersOf(code, brace) {
+  const from = Math.max(0, brace - 400);
+  const before = code.slice(from, brace);
+  const found = CONTROL_BLOCK.test(before) ? null : BEFORE_A_BODY.exec(before);
+  if (found === null) return undefined;
+  const [, only] = found;
+  return only ?? code.slice(opening(code, from + found.index) + 1, from + found.index);
+}
+
+export function bodyTaking(code, at, name) {
+  const taken = new RegExp(`(?<![\\w$.])${name.replaceAll("$", "\\$")}(?![\\w$])`);
+  let outermost = code.lastIndexOf("\n", at) + 1;
+  for (let open = opening(code, at); open !== -1; open = opening(code, open)) {
+    const parameters = code[open] === "{" ? parametersOf(code, open) : undefined;
+    if (parameters === undefined) continue;
+    if (taken.test(parameters)) return open;
+    outermost = open;
+  }
+  return outermost;
 }
 
 export function blockAround(code, at) {

@@ -45,6 +45,7 @@ const BEARER = /\bBearer[ \t]+(?<value>[^\s"'`\\,;]{16,512})/dg;
 const SETTINGS_FILE = /(?:^|\/)(?:\.env[^/]*|[^/]*\.env|env|\.npmrc)$|\.(?:ya?ml|ini|toml|properties|conf|cfg)$/;
 const SHELL_NAME = /(?:^|[^A-Za-z0-9_])(?:(?:export|ENV|ARG)[ \t]+\w*|[A-Z][A-Z0-9_]*)$/;
 const DIGEST_NAME = /(?:hash|digest|sum|fingerprint|sha-?\d+|etag|integrity)$/i;
+const LONG_ENOUGH_FOR_A_KEY = /\S{12}/;
 const ID_NAME = /(?:[_.-]id|Id|(?<![A-Z])ID)$/;
 const PLACEHOLDER = /example|placeholder|change-?me|your[-_]|dummy|fake|sample|redacted|xxxx|1234567|abcdefg|\*\*\*/i;
 const NOT_A_VALUE = /^(?:sha\d+[-:]|\d{4}-\d\d-\d\dT|[/$~.<]|[a-z][a-z0-9+.-]*:\/\/)|\$\{|\{\{|process\.env|import\.meta|[()[\]{}<>|\\]/;
@@ -87,6 +88,7 @@ function isRealPassword(value, { host }) {
 const isPlaceholder = (value) => new Set(value).size < 6 || /x{6}|\*{3}/i.test(value);
 
 function spansOf(text, { bare }) {
+  if (!LONG_ENOUGH_FOR_A_KEY.test(text)) return [];
   const spans = [];
   const note = (found, kind, what) => {
     const [start, end] = found.indices.groups?.value ?? found.indices[0];

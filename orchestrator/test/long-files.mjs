@@ -1,4 +1,4 @@
-const words = (length, joint) => Array.from({ length: Math.ceil(length / 8) }, (_, at) => `word${at % 1000}`.padEnd(7, "x")).join(joint).slice(0, length);
+const words = (length, joint) => Array.from({ length: Math.ceil(length / (7 + joint.length)) }, (_, at) => `word${at % 1000}`.padEnd(7, "x")).join(joint);
 
 const used = (value) => `import { exec } from "node:child_process";
 import { readFileSync } from "node:fs";

@@ -15,7 +15,7 @@ function bare(code, range) {
   let { start, end } = trimmed(code, range);
   for (;;) {
     const word = /^await\s+/.exec(code.slice(start, end));
-    const type = /(?:\s+(?:as|satisfies)\s+[\w.<>[\]]+|!)$/.exec(code.slice(start, end));
+    const type = /(?:(?<!\s)\s+(?:as|satisfies)\s+[\w.<>[\]]+|!)$/.exec(code.slice(start, end));
     if (word) start += word[0].length;
     else if (type) end -= type[0].length;
     else if (code[start] === "(" && closing(code, start) === end - 1) ({ start, end } = trimmed(code, { start: start + 1, end: end - 1 }));
@@ -54,7 +54,7 @@ function choicesOf(code, range) {
 function joinOf(code, { start, end }) {
   if (code[end - 1] !== ")") return undefined;
   const open = opening(code, end - 1);
-  const before = /\s*\??\.\s*join\s*$/.exec(code.slice(start, open));
+  const before = /(?<!\s)\s*\??\.\s*join\s*$/.exec(code.slice(start, open));
   return before === null ? undefined : bare(code, { start, end: start + before.index });
 }
 
@@ -72,7 +72,7 @@ function pushedTo(file, name, { scope }) {
   return [...text.matchAll(pattern)].flatMap((found) => listAt(file.code, scope.start + found.index + found[0].length - 1));
 }
 
-function repeats(file, { start, end, text }, depth) {
+function repeats(file, { start, end, text }, depth, seen) {
   if (/^(["'])\s*\1\.repeat\s*\(/.test(text)) return true;
   const open = file.code[end - 1] === ")" ? opening(file.code, end - 1) : -1;
   if (open < start || !/\.\s*(?:map|fill)\s*$/.test(file.code.slice(start, open))) return false;
@@ -81,33 +81,35 @@ function repeats(file, { start, end, text }, depth) {
   const arrow = /^(?:async\s+)?(?:\([^()]*\)|[\w$]+)\s*=>\s*/.exec(file.code.slice(given.start, given.end));
   const body = bare(file.code, { start: given.start + (arrow?.[0].length ?? 0), end: given.end });
   const placeholder = /^`[$:?@]\$\{[^`]*\}`$/.test(file.source.slice(body.start, body.end));
-  return placeholder || isConstant(file, body, depth);
+  return placeholder || isConstant(file, body, depth, seen);
 }
 
-function isConstantList(file, range, depth) {
-  if (range.text.startsWith("[") && closing(file.code, range.start) === range.end - 1) return listAt(file.code, range.start).every((one) => isConstant(file, one, depth));
+function isConstantList(file, range, depth, seen) {
+  if (range.text.startsWith("[") && closing(file.code, range.start) === range.end - 1) return listAt(file.code, range.start).every((one) => isConstant(file, one, depth, seen));
   if (IDENTIFIER.test(range.text)) {
     const given = givenTo(file, range.text, range.start);
-    return given !== undefined && isConstant(file, given.declaration.init, depth) && pushedTo(file, range.text, given.declaration).every((one) => isConstant(file, one, depth));
+    return given !== undefined && isConstant(file, given.declaration.init, depth, seen) && pushedTo(file, range.text, given.declaration).every((one) => isConstant(file, one, depth, seen));
   }
-  return repeats(file, range, depth);
+  return repeats(file, range, depth, seen);
 }
 
-export function isConstant(file, range, depth = 0) {
+export function isConstant(file, range, depth = 0, seen = new Set()) {
   if (depth > DEEPEST) return false;
   const next = depth + 1;
   const at = bare(file.code, range);
-  const all = (parts) => parts.every((one) => isConstant(file, one, next));
+  const all = (parts) => parts.every((one) => isConstant(file, one, next, seen));
   if (at.text === "" || QUOTED.test(at.text) || FIXED.test(at.text)) return true;
   if (MAKES_SAFE.test(at.text) && closing(file.code, at.start + at.text.indexOf("(")) === at.end - 1) return true;
   if (IDENTIFIER.test(at.text)) {
     const given = givenTo(file, at.text, at.start);
-    return given !== undefined && all([given.declaration.init, ...given.later.map((one) => one.init)]);
+    if (given === undefined || seen.has(given.declaration)) return given !== undefined;
+    seen.add(given.declaration);
+    return all([given.declaration.init, ...given.later.map((one) => one.init)]);
   }
   const parts = holesOf(file.code, at) ?? choicesOf(file.code, at) ?? piecesOf(file.code, at);
   if (parts !== undefined) return all(parts);
   const joined = joinOf(file.code, at);
-  return isConstantList(file, joined ?? at, next);
+  return isConstantList(file, joined ?? at, next, seen);
 }
 
 function isText(file, range) {
@@ -115,22 +117,23 @@ function isText(file, range) {
   return QUOTED.test(at.text) || holesOf(file.code, at) !== undefined;
 }
 
-export function isGlued(file, range, depth = 0) {
+export function isGlued(file, range, depth = 0, seen = new Set()) {
   if (depth > DEEPEST) return false;
   const next = depth + 1;
   const at = bare(file.code, range);
   const anyLoose = (parts) => parts.some((one) => !isConstant(file, one));
   if (IDENTIFIER.test(at.text)) {
     const given = givenTo(file, at.text, at.start);
-    if (given === undefined || given.declaration.each) return false;
+    if (given === undefined || given.declaration.each || seen.has(given.declaration)) return false;
     const { declaration, later } = given;
-    if ([declaration, ...later].some(({ init }) => isGlued(file, init, next))) return true;
+    seen.add(declaration);
+    if ([declaration, ...later].some(({ init }) => isGlued(file, init, next, seen))) return true;
     return isText(file, declaration.init) && later.some((one) => one.adds && !isConstant(file, one.init));
   }
   const holes = holesOf(file.code, at);
   if (holes !== undefined) return anyLoose(holes);
   const choices = choicesOf(file.code, at);
-  if (choices !== undefined) return choices.some((one) => isGlued(file, one, next));
+  if (choices !== undefined) return choices.some((one) => isGlued(file, one, next, seen));
   const pieces = piecesOf(file.code, at);
   if (pieces !== undefined) return pieces.some((one) => isText(file, one)) && anyLoose(pieces);
   const joined = joinOf(file.code, at);
@@ -172,8 +175,14 @@ export function leadingPieces(file, range, depth = 0) {
   return piecesOf(file.code, at)?.flatMap((one) => leadingPieces(file, one, depth + 1)) ?? [{ range: at }];
 }
 
-export function origin(file, range, depth = 0) {
+export function origin(file, range, stop = () => false, depth = 0) {
   const at = bare(file.code, range);
-  const given = IDENTIFIER.test(at.text) && depth < DEEPEST ? givenTo(file, at.text, at.start) : undefined;
-  return given === undefined ? at : origin(file, given.declaration.init, depth + 1);
+  const given = IDENTIFIER.test(at.text) && depth < DEEPEST && !stop(at) ? givenTo(file, at.text, at.start) : undefined;
+  return given === undefined ? at : origin(file, given.declaration.init, stop, depth + 1);
+}
+
+export function everyChoice(file, range, holds, depth = 0) {
+  const at = bare(file.code, range);
+  const choices = depth < DEEPEST ? choicesOf(file.code, at) : undefined;
+  return choices === undefined ? holds(at) : choices.every((one) => everyChoice(file, one, holds, depth + 1));
 }

@@ -1,4 +1,4 @@
-import { blockAround, closing, expressionEnd, forgetBrackets, listAt, mask, opening, splitAt } from "./source.mjs";
+import { blockAround, bodyTaking, closing, expressionEnd, forgetBrackets, listAt, mask, opening, splitAt } from "./source.mjs";
 
 const INPUT = /(?<![\w$])(?:(?:(?:c|ctx|context)\s*\.\s*)?(?:req|request)\s*\??\.\s*(?:query|queries|params?|body|parseBody|headers?|cookies|url|originalUrl|formData|json|text)|searchParams\s*\??\.\s*(?:get|getAll)|location\s*\.\s*(?:search|hash|href)|window\s*\.\s*name|document\s*\.\s*(?:cookie|referrer|URL))(?![\w$])/g;
 const NAME = /(?<![\w$])[A-Za-z_$][\w$]*/g;
@@ -10,9 +10,16 @@ const COMPARED_BEFORE = /(?:[=!]=|[<>]=?|!|\btypeof)\s*$/;
 const KEPT_BY_METHOD = new Set(["trim", "trimStart", "trimEnd", "toString", "toLowerCase", "toUpperCase", "split", "slice", "substring", "substr", "concat", "normalize", "at", "get", "getAll", "json", "text", "formData"]);
 const KEPT_BY_CALL = new Set(["String", "decodeURIComponent", "decodeURI", "unescape", "URL", "URLSearchParams", "JSON.parse", "url.parse", "querystring.parse", "qs.parse", "join", "resolve", "normalize", "path.join", "path.resolve", "path.normalize", "Object.assign", "Object.fromEntries", "Buffer.from"]);
 const DECODES = new Set(["decodeURIComponent", "decodeURI", "unescape"]);
+const DOTTED = /^[A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*$/;
+const A_PATTERN = /[\w$)]\s*$|\$\/\w*\s*$/;
+const NOT_LITERAL = /^\s*[^"'`\s]|\$\{|\+/;
+const UPWARDS = /^\s*["'`]\.\./;
+const ONE_SLASH = /^\s*(["'`])\/\1\s*$/;
+const TWO_SLASHES = /^\s*(["'`])\/\/\1\s*$/;
+const ONE_SLASH_PATTERN = /\/\^\\\/\(\?!(?:\\\/|\[(?:\\\/|\\\\){2}\])\)[^\n]{0,100}\/\w*\s*$/;
 const WORDS = new Set(["return", "await", "typeof", "in", "of", "case", "yield", "throw", "void"]);
 const DECLARED = /(?<![\w$.])(?:const|let|var)\s+/g;
-const ASSIGNED = /(?<![\w$.]|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)\s*(\+=|\?\?=|\|\|=|=(?![=>]))\s*(?!\{)/g;
+const ASSIGNED = /(?=[A-Za-z_$])(?<![\w$.]|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)\s*(\+=|\?\?=|\|\|=|=(?![=>]))\s*(?!\{)/g;
 const GIVEN = /\s*(?::(?:[^=;]|=>)*)?=(?![=>])\s*/y;
 const TAKEN_FROM = /\s+of\s+/y;
 
@@ -78,17 +85,43 @@ export function declarationOf(file, name, at) {
   return fits.reduce((best, one) => (best === undefined || one.scope.start >= best.scope.start ? one : best), undefined);
 }
 
-export function isChecked({ code, source }, name, { init, scope }) {
-  const word = name.replaceAll("$", "\\$");
-  const rest = { code: code.slice(init.end, scope.end), source: source.slice(init.end, scope.end) };
-  const uses = (pattern) => [...rest.code.matchAll(new RegExp(pattern, "g"))];
-  const argument = (found) => rest.source.slice(found.index + found[0].length, closing(rest.code, found.index + found[0].length - 1));
+const asPattern = (dotted) => dotted.split(/\s*\??\.\s*/).map((one) => one.replaceAll("$", "\\$")).join("\\s*\\??\\.\\s*");
+
+function checksOf({ code, source }, word, from, to) {
+  const rest = code.slice(from, to);
+  const uses = (pattern) => [...rest.matchAll(new RegExp(pattern, "g"))];
+  const passedTo = (method) => uses(`(?<![\\w$.])${word}\\s*\\??\\.\\s*${method}\\s*\\(`).map((found) => {
+    const open = from + found.index + found[0].length - 1;
+    return source.slice(open + 1, closing(code, open));
+  });
+  const testedBy = (pattern) => uses(`\\.\\s*test\\s*\\(\\s*${word}\\s*\\)`).some((found) => pattern.test(source.slice(Math.max(from, from + found.index - 200), from + found.index)));
+  const vetted = uses(`\\.\\s*(?:has|includes)\\s*\\(\\s*${word}\\s*[,)]`).length > 0 || testedBy(A_PATTERN);
+  return { uses, passedTo, testedBy, vetted };
+}
+
+export function isChecked(file, name, { init, scope }) {
+  const word = asPattern(name);
+  const { uses, passedTo, vetted } = checksOf(file, word, init.end, scope.end);
   return (
-    uses(`(?<![\\w$.])${word}\\s*\\.\\s*startsWith\\s*\\(`).some((found) => /^\s*(?:["'`]\.\.|[^"'`\s])|\$\{|\+/.test(argument(found))) ||
-    uses(`(?<![\\w$.])${word}\\s*\\.\\s*includes\\s*\\(`).some((found) => /^\s*["'`]\.\./.test(argument(found))) ||
-    uses(`\\.\\s*(?:has|includes)\\s*\\(\\s*${word}\\s*[,)]`).length > 0 ||
-    uses(`(?<![\\w$])relative\\s*\\([^()]*,\\s*${word}\\s*\\)`).length > 0 ||
-    uses(`\\.\\s*test\\s*\\(\\s*${word}\\s*\\)`).some((found) => /[\w$)]\s*$|\$\/\w*\s*$/.test(rest.source.slice(0, found.index)))
+    vetted ||
+    passedTo("startsWith").some((one) => NOT_LITERAL.test(one) || UPWARDS.test(one)) ||
+    passedTo("includes").some((one) => UPWARDS.test(one)) ||
+    uses(`(?<![\\w$])relative\\s*\\([^()]*,\\s*${word}\\s*\\)`).length > 0
+  );
+}
+
+export function isAllowedAddress(file, { start, text }, end) {
+  if (!DOTTED.test(text)) return false;
+  const [base] = /^[\w$]+/.exec(text);
+  const declaration = declarationOf(file, base, start);
+  const from = declaration?.init.end ?? bodyTaking(file.code, start, base);
+  const { passedTo, testedBy, vetted } = checksOf(file, asPattern(text), from, Math.min(end, declaration?.scope.end ?? end));
+  const prefixes = passedTo("startsWith");
+  return (
+    vetted ||
+    prefixes.some((one) => NOT_LITERAL.test(one)) ||
+    (prefixes.some((one) => ONE_SLASH.test(one)) && prefixes.some((one) => TWO_SLASHES.test(one))) ||
+    testedBy(ONE_SLASH_PATTERN)
   );
 }
 
@@ -202,7 +235,7 @@ export function calls(file, { spaces, names, needs = () => true }) {
 }
 
 export function spacesOf(source, module) {
-  const pattern = `\\bimport\\s+(?:\\*\\s*as\\s+)?([\\w$]+)\\s*(?:,\\s*\\{[^}]*\\}\\s*)?from\\s*["'](?:node:)?${module}["']|([\\w$]+)\\s*=\\s*(?:await\\s+import|require)\\(\\s*["'](?:node:)?${module}["']`;
+  const pattern = `\\bimport\\s+(?:\\*\\s*as\\s+)?([\\w$]+)\\s*(?:,\\s*\\{[^}]*\\}\\s*)?from\\s*["'](?:node:)?${module}["']|(?<![\\w$])([\\w$]+)\\s*=\\s*(?:await\\s+import|require)\\(\\s*["'](?:node:)?${module}["']`;
   return [...source.matchAll(new RegExp(pattern, "g"))].map(([, imported, required]) => imported ?? required);
 }
 

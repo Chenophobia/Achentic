@@ -1,10 +1,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
-import { isConstant, isGlued, leadingPieces, origin, startOf } from "./glued.mjs";
-import { calls, hasInput, importsOf, isChecked, read, spacesOf } from "./input.mjs";
+import { everyChoice, isConstant, isGlued, leadingPieces, origin, startOf } from "./glued.mjs";
+import { calls, hasInput, importsOf, isAllowedAddress, isChecked, read, spacesOf } from "./input.mjs";
 import { run } from "./proc.mjs";
 import { inScratch } from "./scratch.mjs";
-import { expressionEnd, lineAt, listAt, opening } from "./source.mjs";
+import { CONTROL_BLOCK, expressionEnd, lineAt, listAt, opening } from "./source.mjs";
 
 export class CannotRun extends Error {}
 
@@ -122,12 +122,13 @@ function pathFromInput(file) {
 }
 
 function leadsAway(file, value) {
-  const pieces = leadingPieces(file, origin(file, value));
+  const allowed = (range) => isAllowedAddress(file, range, value.end);
+  const pieces = leadingPieces(file, origin(file, value, allowed));
   const first = pieces[0];
   if (first === undefined || (first.text !== undefined && SAFE_START.test(first.text))) return false;
   const decides = first.text === undefined ? first : /^(?:\/{1,2}|https?:\/\/)$/.test(first.text) ? pieces[1] : undefined;
   if (decides?.range === undefined || OWN_ADDRESS.test(file.code.slice(decides.range.start, decides.range.end))) return false;
-  return hasInput(file, decides.range);
+  return !everyChoice(file, decides.range, (one) => !hasInput(file, one) || allowed(origin(file, one, allowed)));
 }
 
 function headerValues(file) {
@@ -164,7 +165,7 @@ function functionAround(code, at) {
   for (let open = opening(code, at); open !== -1; open = opening(code, open)) {
     if (code[open] !== "{") continue;
     const before = code.slice(Math.max(0, open - 400), open);
-    if (/\b(?:if|for|while|switch|catch|with)\s*\([^{}]*\)\s*$|\b(?:else|do|try|finally)\s*$/.test(before)) continue;
+    if (CONTROL_BLOCK.test(before)) continue;
     const named = /(?:\bfunction\s*\*?\s*([\w$]+)|([\w$]+)\s*(?::[^=;{}]*)?=\s*(?:async\s*)?(?:function\b[^(]*)?|(?<![\w$.])([\w$]+))\s*(?:<[^()]*>)?\([^{}]*\)\s*(?::\s*[^{}=;]+)?\s*(?:=>)?\s*$/.exec(before);
     return named?.[1] ?? named?.[2] ?? named?.[3] ?? "";
   }

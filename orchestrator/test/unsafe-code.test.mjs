@@ -206,6 +206,16 @@ test("a file with a very long text or comment is read quickly", async () => {
   }
 });
 
+test("a variable built from itself is judged by what is added to it, and quickly", async () => {
+  const built = (line, count) => `export function rows(db, flag, id) {\n  let sql = "SELECT * FROM cards WHERE 1 = 1";\n${`  ${line}\n`.repeat(count)}  return db.prepare(sql).all();\n}`;
+  const started = Date.now();
+  for (const line of ['sql = sql + " AND a = 1";', 'sql = flag ? sql : "SELECT 1";', 'sql = flag ? sql + " AND a = 1" : sql;']) {
+    assert.deepEqual(await check(built(line, 60)), [], line);
+  }
+  assert.deepEqual((await check(built('sql = sql + " AND id = " + id;', 60))).map((one) => one.rule), ["unsafe/query-from-text"]);
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+});
+
 test("input in a template over many lines is still followed", async () => {
   const entries = Array.from({ length: 12 }, (_, at) => `    <li class="entry">Line number ${at} of the card</li>`).join("\n");
   const page = `\`\n  <ul>\n${entries}\n    <li>\${name}</li>\n  </ul>\n\``;
@@ -254,6 +264,8 @@ test("a redirect is allowed by a choice between the checked address and a fixed 
     `export const go = (req, res) => res.redirect(PAGES.has(req.query.next) ? req.query.next : "/");`,
     route("const { next } = req.query;", 'res.redirect(PAGES.includes(next) ? next : "/");'),
     route('const next = req.query.next ?? "/";', 'if (!PAGES.has(next)) return res.redirect("/");', "const target = next;", "res.redirect(target);"),
+    route('if (!PAGES.has(req.query.next)) return res.redirect("/");', "req.session.save(() => {", "  res.redirect(req.query.next);", "});"),
+    'app.post("/in", async (req: Request, res: Response): Promise<void> => {\n  if (!PAGES.has(req.body.next)) return;\n  if (req.body.next) {\n    save(function () {\n      res.redirect(req.body.next);\n    });\n  }\n});',
   ]) {
     assert.equal(await redirects(source), 0, source);
   }
@@ -271,6 +283,7 @@ test("a check that does not guard the address does not allow the redirect", asyn
     route(next, "res.redirect(next);", "PAGES.has(next);"),
     route(next, 'res.redirect(PAGES.has(next) ? "/" : req.query.other);'),
     `export function first(req) {\n  return PAGES.has(req.query.next);\n}\nexport function go(req, res) {\n  res.redirect(req.query.next);\n}`,
+    'export function routes(app) {\n  app.get("/a", (req, res) => {\n    if (PAGES.has(req.query.next)) res.end();\n  });\n  app.get("/b", (req, res) => {\n    res.redirect(req.query.next);\n  });\n}',
   ]) {
     assert.equal(await redirects(source), 1, source);
   }
