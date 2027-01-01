@@ -299,7 +299,7 @@ This holds even when `ACHENTIC_PARALLEL` is 1: every ticket now gets a port bloc
 
 - Every Claude program, gate run and check gets a temporary folder of its own, `/tmp/ach-…`, as `TMPDIR`; a Claude program also as `CLAUDE_CODE_TMPDIR`. It is removed when that try ends, whatever the outcome. Folders left by a run that was killed are removed when the project's next run starts, once the agents that used them are ended.
 - Before a ticket is started or continued, the free space on the disks of the home folder and of the temporary folder is read. Under `ACHENTIC_MIN_FREE_GB` nothing starts: waiting tickets stay as they are, tickets being built finish, and one alert is posted (`alerts/disk-space.txt`). It clears itself at the next run that finds room.
-- Under `ACHENTIC_WARN_FREE_GB` mission control and `status` warn. `status` also prints the free space and what takes the most.
+- Under `ACHENTIC_WARN_FREE_GB` mission control and `status` warn. `status` also prints the free space, and what took the most at the last clean-up.
 
 ### What is cleaned up, and when
 
@@ -313,7 +313,7 @@ The tidy step runs right after every merge and cancelled ticket, at the start an
 | A project with no command that puts a version live | Saved outputs only, `ACHENTIC_KEEP_OUTPUTS_DAYS` days after the merge |
 | A ticket is cancelled (`cancel <ticket-id>`) | All of the above at once. The description stays, marked as cancelled |
 
-- A branch goes only if the merge is proven to hold its last commit. One that is not merged, or got new commits afterwards, stays and is listed by `status`. A branch without a ticket that any pull request was ever made into, such as `develop`, is taken to be a long-lived one and stays. Each removed branch and stash is first written with its commit to `~/.achentic/<app>/restore.tsv`; `git branch <name> <commit>` or `git stash apply <commit>` brings it back for as long as git holds the commit.
+- A branch goes only if the merge is proven to hold its last commit. One that is not merged, or got new commits afterwards, stays and is listed by `status`, one on GitHub as the last clean-up saw it. A commit GitHub itself added to the pull request, as "Update branch" does, is fetched before this is judged. A branch without a ticket that any pull request was ever made into, such as `develop`, is taken to be a long-lived one and stays. Each removed branch and stash is first written with its commit to `~/.achentic/<app>/restore.tsv`; `git branch <name> <commit>` or `git stash apply <commit>` brings it back for as long as git holds the commit.
 - A ticket that was taken back with `release --back` counts as waiting for a release again, so what is still saved of it stays.
 - Before a ticket's branch goes, its description is copied to `~/.achentic/<app>/descriptions/`, for a ticket whose text the base branch never held.
 - Session records are removed only by the exact session id Achentic noted itself (`sessions.tsv`, `runs.jsonl`). Your own chats are never touched.

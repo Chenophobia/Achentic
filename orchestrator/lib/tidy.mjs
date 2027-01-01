@@ -7,9 +7,9 @@ import { checkoutsOf } from "./development.mjs";
 import { cacheItems, dockerSizes, dockerUsage, imageItems } from "./docker.mjs";
 import { modelsOf, outputFile } from "./models.mjs";
 import { endPreview, runningFile, runningPreview, unstampedBeforeReboot } from "./previews.mjs";
-import { dropCheckout, git, quietGit, readJson, tail } from "./proc.mjs";
+import { dropCheckout, git, lines, namesIn, quietGit, readJson, tail } from "./proc.mjs";
 import { recordPaths, removeRecord, sessionsOf } from "./records.mjs";
-import { aboutTicket, alive } from "./state.mjs";
+import { aboutTicket, alive, openState } from "./state.mjs";
 import { loadLiveConfig, readReleases, ticketsAt } from "./versions.mjs";
 
 const DAY = 86_400_000;
@@ -17,9 +17,7 @@ const STARTING_MS = 5 * 60_000;
 const EVERY_TICKET = { has: () => true };
 export const PREVIEW_HOME = "achentic-preview-";
 
-const lines = (text) => String(text ?? "").split("\n").filter(Boolean);
 const real = (path) => (existsSync(path) ? realpathSync(path) : path);
-const namesIn = (folder) => (existsSync(folder) ? readdirSync(folder) : []);
 const why = (error) => tail(String(error.message ?? error), 3).replaceAll("\n", " ");
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -269,7 +267,7 @@ function clearTickets(state, emptied) {
   }
 }
 
-export async function usage(config, state, sizes) {
+function usage(config, state, sizes = new Map()) {
   const found = [];
   const add = (name, look) => {
     try {
@@ -283,11 +281,7 @@ export async function usage(config, state, sizes) {
   add("preview checkout", () => sizeOf(join(state.dir, "preview-tree")));
   add("development copies", () => sizeOf(checkoutsOf(state.dir)));
   add("release checkout", () => sizeOf(join(state.dir, "release", "tree")));
-  if (config.tidyDocker) {
-    try {
-      for (const { name, bytes } of dockerUsage(sizes ?? (await dockerSizes(config)) ?? new Map())) add(name, () => bytes);
-    } catch {}
-  }
+  for (const { name, bytes } of dockerUsage(sizes)) add(name, () => bytes);
   return found.sort((a, b) => b.bytes - a.bytes);
 }
 
@@ -337,7 +331,7 @@ async function clean(config, state, { dryRun = false, keepState = false } = {}) 
   if (!dryRun) await remove(preview);
   const checkouts = await find("working copies", () => checkoutItems(config, state, stages.done));
   const trees = new Set(checkouts.map((item) => item.tree));
-  const branches = await find("branches", () => branchItems(config, state, { ...stages, freed: (tree) => trees.has(real(tree)) }, fail), { items: [], held: [] });
+  const branches = await find("branches", () => branchItems(config, state, { ...stages, freed: (tree) => trees.has(real(tree)) }, fail), { items: [], held: [], unmerged: [] });
   const items = [
     ...checkouts,
     ...branches.items,
@@ -357,8 +351,8 @@ async function clean(config, state, { dryRun = false, keepState = false } = {}) 
   if (!keepState) remember(config, state, stages.merged);
   keepModels(state, new Set(items.flatMap((item) => (item.kind === "saved output" ? [item.ticket] : []))));
   await remove(items);
-  if (!keepState) clearTickets(state, stages.emptied);
-  writeRecord(config, state, removed, { failed, held: branches.held, usage: await usage(config, state, sizes) });
+  clearTickets(keepState ? openState(state.dir) : state, stages.emptied);
+  writeRecord(config, state, removed, { failed, held: branches.held, unmerged: branches.unmerged, usage: usage(config, state, sizes) });
   return removed;
 }
 
@@ -395,9 +389,11 @@ export function tidyReport(config, state) {
   for (const one of held) said.push(`held, has commits the merge did not take: ${one}`);
   const age = (at) => `${Math.max(0, Math.floor((state.now().getTime() - at) / DAY))} days old`;
   for (const branch of local) if (!merged.has(ownerOf(branch.name)) && !held.has(`branch ${branch.name}`)) said.push(`held, not merged: branch ${branch.name}, ${age(branch.at)}`);
+  for (const one of done?.unmerged ?? []) said.push(`held, not merged: ${one}`);
   for (const stash of stashes(config)) if (!merged.has(stash.ticket)) said.push(`held, not merged: stash "${stash.name}", ${age(stash.at)}`);
   for (const [id, entry] of Object.entries(state.tickets)) {
     if (entry.status === "blocked") said.push(`stuck: ${id}, ${sizeWords(ticketBytes(config, state, id))} on disk, only you can delete it: orchestrator.mjs cancel ${id} --repo ${config.repo}`);
   }
+  if (done?.usage?.length) said.push("takes the most:", ...done.usage.slice(0, 5).map(({ name, bytes }) => `  ${name}: ${sizeWords(bytes)}`));
   return said;
 }

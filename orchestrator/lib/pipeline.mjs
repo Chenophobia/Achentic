@@ -14,7 +14,7 @@ import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { EFFORTS, notALevel } from "./models.mjs";
 import { notify } from "./notify.mjs";
-import { changedFiles, contains, dropCheckout, finding, freezeIfHalted, git, pidsSnapshot, quietGit, reapByCwd, tail, readText } from "./proc.mjs";
+import { changedFiles, contains, dropCheckout, finding, freezeIfHalted, git, namesIn, pidsSnapshot, quietGit, reapByCwd, tail, readText } from "./proc.mjs";
 import { endAgentsOfDeadRuns, sweepScratch } from "./scratch.mjs";
 import { writeShared } from "./shareable.mjs";
 import { admit, capOf, dropStarts, endTicket, isSet, portFor, readLimits, turnWait } from "./workers.mjs";
@@ -1012,8 +1012,6 @@ function undoUnchecked(config, state) {
   }
   state.setUnchecked(undefined);
 }
-
-const namesIn = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
 
 export async function recover(config, state) {
   const log = (line) => state.log(line);

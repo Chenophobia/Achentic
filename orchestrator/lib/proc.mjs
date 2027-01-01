@@ -117,8 +117,18 @@ export function contains(repo, ref, at) {
   return quietGit(repo, "merge-base", "--is-ancestor", ref, at) !== undefined;
 }
 
+export const lines = (text) => String(text ?? "").split("\n").filter(Boolean);
+
+export function namesIn(folder) {
+  try {
+    return readdirSync(folder);
+  } catch {
+    return [];
+  }
+}
+
 export function changedFiles(repo, ...range) {
-  return git(repo, "diff", "--no-renames", "--name-only", ...range).split("\n").filter(Boolean);
+  return lines(git(repo, "diff", "--no-renames", "--name-only", ...range));
 }
 
 function askGit(repo, args) {
@@ -147,7 +157,7 @@ export function readJson(file) {
 }
 
 export function jsonLines(file) {
-  return (readText(file) ?? "").split("\n").filter(Boolean).flatMap((line) => {
+  return lines(readText(file)).flatMap((line) => {
     try {
       return [JSON.parse(line)];
     } catch {

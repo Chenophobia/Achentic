@@ -1531,3 +1531,6 @@ the demo data had no text for it).
 Not proved: anything on a machine with real leftovers, so there is no free space before and after and no list of what was
 really deleted; real Docker, GitHub and Claude session records (the tests use stand-ins); and `lsof` under the installed
 service. After the merge, `orchestrator.mjs tidy --dry-run --repo <path>` on the build machine lists what would go.
+After the verdict's fixes: `cleanup.test.mjs` (16 of 16), `log.test.mjs` (24), `data.test.mjs` (22), three release tests,
+`drive.mjs live-log` (passed), and `tidy` then `status` on a throwaway project with a stand-in `gh`. Not proved: that real
+GitHub serves `refs/pull/<n>/head` to this machine's sign-in; the test pushes that ref into a local repository itself.

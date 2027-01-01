@@ -7,33 +7,34 @@
 - New: `orchestrator.mjs cancel <id>`. Cancelling (also the `reject` decision) now deletes the work for good, without a `stale/` copy.
 - A finished ticket in mission control shows its description, above "Models and runs".
 
+## After the failed verdict (done-check 2, shared helpers, two smaller notes)
+- `status` now names unmerged branches that are only on GitHub, as the last clean-up saw them.
+- A commit GitHub added to a pull request ("Update branch") is fetched before judging, so the merged local branch goes.
+- `lines` and `namesIn` are in `proc.mjs` once. The judge's text leaves `state.json` at the release itself.
+- `status` no longer asks Docker or walks the disk for sizes; it prints what the last clean-up measured.
+
 ## Removed or simplified
-- No more `stale/` copy on cancel. The "version before" rule and preview process handling each have one home now.
+- No more `stale/` copy on cancel. The "version before" rule and preview process handling each have one home. Status's own measuring is gone.
 
 ## Proof, by done-check line (`cleanup.test.mjs` unless named)
 1. "right after a merge…", "a preview started before its ticket merged…".
-2. "a merged branch goes here and on GitHub…", "…has not passed its checks yet keeps its branch".
+2. "a merged branch goes…", "…exists only on GitHub stays and is listed", "a commit GitHub added…", "…has not passed its checks yet…".
 3. "a preview nobody used…", "…before a restart…", "…still being checked out…".
-4. "after a failed release…", "…without putting them live…", "the description is kept…", `release.test.mjs` "release deletes what a ticket saved…". Screen: `.verify-evidence/merged-ticket-{390,820,1440}.png`.
+4. "after a failed release…", "…without putting them live…", "the description is kept…", `release.test.mjs` "release deletes what a ticket saved…".
 5. `release.test.mjs` "a live version leaves only its image and the one before… go back still works".
-6 and 7. "after a failed release…" (app data, backups, mistakes list, settings, cost and time, stuck branch, the owner's chat).
-8. "a cancelled ticket…", "the owner cancels a stuck ticket…", `ship.test.mjs` "a cancel that cannot close the pull request…".
+6 and 7. "after a failed release…". 8. "a cancelled ticket…", "the owner cancels…", `ship.test.mjs` "a cancel that cannot close…".
 9. "the server and status give the free space…". 10. "each clean-up writes down what went…".
 
-Run in this session: `cleanup.test.mjs` 14/14, `data.test.mjs` 22/22, `drive.mjs merged` passed (description shown).
-The full test and browser round is left to the run, as the owner's watcher asked on 2027-01-01.
+Run: `cleanup` 16/16, `log` 24/24, `data` 22/22, three release tests, `drive.mjs live-log` and (earlier) `merged`. The four
+new or extended tests failed before the fix (commit "reproduce the branches…"). The full round is left to the run.
 
 ## Gate failures
-- `drive.mjs merged` failed once: "the finished ticket's description not met". The demo data had no text for LJA-1, so the
-  screen change had never been shown. Added a saved description to the demo data and an assertion to the flow.
+- `drive.mjs merged` failed once: the demo data had no description text. Added it, and an assertion to the flow.
 
 ## Not verified
-- Free space before and after, and the deleted list, on a machine with real leftovers (the ticket's proof wanted). The sandbox
-  cannot delete outside the checkout. After the merge, `tidy --dry-run` on the build machine lists what would go.
-- Real Docker, GitHub, Claude session records and the installed service's `lsof`; the tests use stand-ins.
-- The other test files were not rerun here, and the new tests were not rerun against master.
-- No "before" picture was kept: before, a finished ticket showed no description text there.
+- Free space before and after, and the deleted list, on a machine with real leftovers (the ticket's proof wanted).
+- Real Docker, GitHub (including `refs/pull/<n>/head`), Claude session records and the installed service's `lsof`.
 
 ## For the owner
-- Mission control still says "Rejected" for a cancelled ticket and has no Cancel button; pages are left to their own tickets.
-- Docker images without the `org.opencontainers.image.revision` label are never removed.
+- Mission control still says "Rejected" for a cancelled ticket and has no Cancel button.
+- Before a project's first clean-up, `status` has no "takes the most" list. Unlabelled Docker images are never removed.

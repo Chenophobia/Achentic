@@ -1,12 +1,10 @@
-import { contains, quietGit, run, tail } from "./proc.mjs";
+import { contains, lines, quietGit, run, tail } from "./proc.mjs";
 import { askLive, compareSemver, goingBack, loadLiveConfig, readReleases, sameCommit, versionTags } from "./versions.mjs";
 
 const TIMEOUT_MS = 10 * 60_000;
 const REVISION = "org.opencontainers.image.revision";
 const COMMIT_NAME = /^[0-9a-f]{7,40}$/;
 const UNITS = { B: 1, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12 };
-
-const lines = (text) => String(text ?? "").split("\n").filter(Boolean);
 
 function bytesIn(words) {
   const [, number, unit] = String(words).match(/^([\d.]+)\s*([kKMGT]?B)/) ?? [];

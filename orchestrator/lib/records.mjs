@@ -1,7 +1,7 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, rmdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, rmSync, rmdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { outputFile } from "./models.mjs";
-import { jsonLines, readJson, readText } from "./proc.mjs";
+import { jsonLines, namesIn, readJson, readText } from "./proc.mjs";
 
 const SESSION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NOTED = "sessions.tsv";
@@ -19,14 +19,6 @@ export function sessionsOf(home, ids, tickets = {}) {
   const rows = [...noted, ...ran, ...held].filter(([, session]) => session);
   const shared = new Set(rows.filter(([ticket]) => !ids.has(ticket)).map(([, session]) => session));
   return [...new Set(rows.filter(([ticket, session]) => ids.has(ticket) && !shared.has(session)).map(([, session]) => session))];
-}
-
-function namesIn(folder) {
-  try {
-    return readdirSync(folder);
-  } catch {
-    return [];
-  }
 }
 
 export function recordPaths(claudeHome, sessionIds) {

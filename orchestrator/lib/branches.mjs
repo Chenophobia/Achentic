@@ -1,10 +1,9 @@
 import { defaultBranchOf, gh } from "./gh.mjs";
-import { checkedOut, contains, git, gitRemote, quietGit } from "./proc.mjs";
+import { checkedOut, contains, git, gitRemote, lines, quietGit } from "./proc.mjs";
 import { githubOrigin } from "./versions.mjs";
 
-const PULLS = ["pr", "list", "--state", "all", "--limit", "200", "--json", "headRefName,headRefOid,baseRefName,state,isCrossRepository"];
+const PULLS = ["pr", "list", "--state", "all", "--limit", "200", "--json", "number,headRefName,headRefOid,baseRefName,state,isCrossRepository"];
 
-const lines = (text) => String(text ?? "").split("\n").filter(Boolean);
 const holds = (repo, ref, sha) => ref !== undefined && (ref === sha || contains(repo, sha, ref));
 
 export function ownerOf(name) {
@@ -40,9 +39,19 @@ async function pullRequests(config, fail) {
   }
 }
 
-function tookBy(config, pulls, { name, sha }) {
+async function fetchHead(config, { number, headRefOid }, fail) {
+  if (quietGit(config.repo, "cat-file", "-e", `${headRefOid}^{commit}`) !== undefined) return;
+  try {
+    await gitRemote(config.repo, "fetch", "-q", "--no-tags", "origin", `refs/pull/${number}/head`);
+  } catch (error) {
+    fail(`pull request #${number}`, error);
+  }
+}
+
+async function tookBy(config, pulls, { name, sha }, fail) {
   const merged = pulls.filter((pull) => pull.state === "MERGED" && !pull.isCrossRepository && pull.headRefName === name);
   if (merged.length === 0 || pulls.some((pull) => pull.baseRefName === name || (pull.state === "OPEN" && pull.headRefName === name))) return undefined;
+  for (const pull of merged) await fetchHead(config, pull, fail);
   return merged.some((pull) => holds(config.repo, pull.headRefOid, sha));
 }
 
@@ -69,25 +78,28 @@ export async function branchItems(config, state, { merged, cancelled, known, fre
   const going = [];
   const unproven = [];
   const others = [];
+  const unmerged = [];
   for (const branch of all) {
     const id = ownerOf(branch.name);
     const own = branch.name === `agent/${id}`;
     const proven = () => [config.base, `origin/${config.base}`, state.tickets[id]?.mergedHead].some((ref) => holds(config.repo, ref, branch.sha));
     if (!known.has(id)) others.push(branch);
     else if (cancelled.has(id)) going.push(branch);
-    else if (!merged.has(id)) continue;
-    else if (own) (proven() ? going : unproven).push(branch);
-    else if (!branch.remote) going.push(branch);
+    else if (merged.has(id) && own) (proven() ? going : unproven).push(branch);
+    else if (merged.has(id) && !branch.remote) going.push(branch);
+    else if (branch.remote) unmerged.push(branch);
   }
   const onGitHub = config.merge === "pr" || githubOrigin(config.repo) !== undefined;
   const main = onGitHub && others.length > 0 ? await defaultBranchOf(config) : undefined;
-  const candidates = main === undefined ? [] : others.filter((branch) => branch.name !== main && !open.has(branch.name));
+  const candidates = main === undefined ? [] : others.filter((branch) => branch.name !== main);
   const pulls = onGitHub && candidates.length + unproven.length > 0 ? await pullRequests(config, fail) : [];
   const held = [];
   for (const branch of [...unproven, ...candidates]) {
-    const took = tookBy(config, pulls, branch);
-    if (took) going.push(branch);
-    else if (took === false || unproven.includes(branch)) held.push(label(branch));
+    const took = await tookBy(config, pulls, branch, fail);
+    if (took) {
+      if (!open.has(branch.name)) going.push(branch);
+    } else if (took === false || unproven.includes(branch)) held.push(branch);
+    else if (branch.remote) unmerged.push(branch);
   }
-  return { items: going.map((branch) => item(config, branch)), held };
+  return { items: going.map((branch) => item(config, branch)), held: held.map(label), unmerged: unmerged.map(label) };
 }

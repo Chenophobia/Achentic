@@ -2,7 +2,7 @@ import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from
 import { basename, join } from "node:path";
 import { perTurn } from "../../orchestrator/lib/kept.mjs";
 import { isModel } from "../../orchestrator/lib/models.mjs";
-import { readJson } from "../../orchestrator/lib/proc.mjs";
+import { namesIn, readJson } from "../../orchestrator/lib/proc.mjs";
 
 const SKILL_FILE = /\/(skills|playbooks)\/([^/]+?)(?:\/SKILL)?\.md$/;
 const RECENT_MS = 10 * 60_000;
@@ -170,14 +170,6 @@ function subagents(main, helpers, root) {
   const spare = running.length > 0 ? ran.filter((item) => !taken.has(item)).slice(-running.length) : [];
   const forked = spare.map((item, index) => ({ ...item, description: short(running[index].input?.skill, 120), kind: "skill", done: false }));
   return [...asked, ...forked];
-}
-
-function namesIn(folder) {
-  try {
-    return readdirSync(folder);
-  } catch {
-    return [];
-  }
 }
 
 function sessionIndex(claudeHome) {
