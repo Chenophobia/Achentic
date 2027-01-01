@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-77: The new look of mission control
 
-Merged: 2027-01-01 · Short name: The new look · Change: improved
+Merged: 2027-01-01 · Short name: The new look · Change: improved · Pull request: #112
 
 Mission control is now one calm page with only what matters, on your phone and on your computer.
 
