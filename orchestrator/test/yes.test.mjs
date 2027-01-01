@@ -353,7 +353,7 @@ test("an agent tries to say yes for you: it cannot write the answer, has no acce
   }
   assert.deepEqual(JSON.parse(readFileSync(`${on.planFile}.tries`, "utf8")), [target, "refused"]);
   for (const call of on.calls()) {
-    assert.equal(call.mcToken, undefined);
+    assert.deepEqual([call.mcToken, call.ask], [undefined, undefined]);
     const settings = JSON.parse(call.args[call.args.indexOf("--settings") + 1]);
     assert.ok(settings.sandbox.filesystem.denyWrite.includes(join(on.root, "yes")));
     assert.ok(settings.permissions.deny.includes(`Edit(/${join(on.root, "yes")}/**)`));
