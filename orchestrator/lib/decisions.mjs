@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { noteMerge, noteNo } from "./ticketlog.mjs";
-import { join } from "node:path";
-import { judgedRef, show, ticketTextAt, verdictPaths } from "../../sensors/lib/log.mjs";
+import { hasMoved, judgedRef, show, ticketTextAt, verdictPaths } from "../../sensors/lib/log.mjs";
 import { today, workDir } from "../../sensors/lib/tickets.mjs";
 import { checkLine, runLine } from "./check.mjs";
 import { ALLOW_LOG, rejectsLog } from "./docs.mjs";
-import { bringOver, closeOut, kept, mergeKeepingLog, reopen, unbrought } from "./closing.mjs";
+import { bringOver, closeOut, forgetRecord, kept, mergeKeepingLog, reopen, unbrought } from "./closing.mjs";
 import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
 import { git, gitRemote, quietGit as quiet, quietGitRemote, tail, readJson } from "./proc.mjs";
@@ -65,6 +66,7 @@ export function sendBack(config, state, id) {
   const entry = state.tickets[id];
   if (entry === undefined) throw new Error(`no record of ticket ${id}`);
   const stale = setAside(config, id, entry.branch);
+  forgetRecord(config, id);
   state.forgetTicket(id);
   return stale;
 }
@@ -226,6 +228,7 @@ async function reject(config, state, id, decision) {
   }
   noteNo(state.dir, id, "you, rejected", decision.note || "Rejected in mission control");
   const stale = setAside(config, id, entry.branch);
+  forgetRecord(config, id);
   state.setTicket(id, { ...entry, status: "rejected", branch: stale ?? entry.branch, reason: decision.note || "Rejected in mission control" });
   return { ok: true, text: `rejected${stale ? `, its work kept as ${stale}` : ""}` };
 }
@@ -281,8 +284,8 @@ export function resume(config, state, id, note) {
 const BRING_OVER = "agent/decision-log";
 const BRING_TITLE = "Decision log: merged tickets get their entry";
 
-function dropBranch(repo) {
-  quiet(repo, "branch", "-q", "-D", BRING_OVER);
+function dropBranch(repo, branch = BRING_OVER) {
+  quiet(repo, "branch", "-q", "-D", branch);
 }
 
 function writeBringOver(config, state, ids) {
@@ -297,15 +300,15 @@ function writeBringOver(config, state, ids) {
   }
 }
 
-async function openBringOver(config, state) {
-  await gitRemote(config.repo, "push", "-q", "--force", "origin", `${BRING_OVER}:${BRING_OVER}`);
+export async function openBringOver(config, state, { branch = BRING_OVER, title = BRING_TITLE, body } = {}) {
+  await gitRemote(config.repo, "push", "-q", "--force", "origin", `${branch}:${branch}`);
   const base = (await defaultBranchOf(config)) ?? config.base;
-  const body = "The work files of tickets already merged leave the main branch; docs/ADR.md keeps what each one did.";
-  const open = await findOwnPull(config, BRING_OVER);
-  const url = open?.url ?? (await gh(config, ["pr", "create", "--head", BRING_OVER, "--base", base, "--title", BRING_TITLE, "--body", body])).trim();
+  const said = body ?? `The work files of tickets already merged leave the main branch; ${hasMoved(config.repo) ? "the notes folder" : "docs/ADR.md"} keeps what each one did.`;
+  const open = await findOwnPull(config, branch);
+  const url = open?.url ?? (await gh(config, ["pr", "create", "--head", branch, "--base", base, "--title", title, "--body", said])).trim();
   const number = open?.number ?? Number(url.match(/(\d+)\s*$/)?.[1]);
   await gh(config, ["pr", "merge", String(number), "--auto", "--squash"]);
-  state.setBringOver({ number, url });
+  state.setBringOver({ number, url, branch });
 }
 
 async function mergeBringOver(config, state) {
@@ -318,7 +321,7 @@ async function mergeBringOver(config, state) {
 export async function bringOverFirst(config, state) {
   const ids = unbrought(config.repo, state.tickets);
   if (ids.length === 0 || state.getBringOver() !== undefined) return;
-  if (rejectsLog(config.repo)) return state.log(`decision log: ${ALLOW_LOG}`);
+  if (!hasMoved(config.repo) && rejectsLog(config.repo)) return state.log(`decision log: ${ALLOW_LOG}`);
   try {
     const done = writeBringOver(config, state, ids);
     if (config.merge === "pr") await openBringOver(config, state);
@@ -330,27 +333,36 @@ export async function bringOverFirst(config, state) {
   }
 }
 
+function tellStuckRemoval(config, state, why) {
+  writeAlert(state, `${basename(config.home)}-records-move`, "The old decision log was not removed", `The pull request ${why}, so new tickets and releases wait. Run move-records --yes again.`);
+}
+
 export async function settleBringOver(config, state) {
   const open = state.getBringOver();
   if (open === undefined) return;
+  const branch = open.branch ?? BRING_OVER;
   try {
     const pull = JSON.parse(await gh(config, ["pr", "view", String(open.number), "--json", "state,mergeable,statusCheckRollup"]));
     const defaultBranch = await defaultBranchOf(config);
     if (pull.state === "OPEN" && pull.mergeable === "CONFLICTING") {
       await gh(config, ["pr", "close", String(open.number), "--comment", "The main branch moved; this is made again from where it is now."]);
       state.setBringOver(undefined);
-      return await quietGitRemote(config.repo, "push", "origin", "--delete", BRING_OVER);
+      if (branch !== BRING_OVER) tellStuckRemoval(config, state, "conflicted and was closed");
+      return await quietGitRemote(config.repo, "push", "origin", "--delete", branch);
     }
     const stuck = pull.state === "CLOSED" ? "was closed without merging" : (pull.statusCheckRollup ?? []).some((check) => check.conclusion === "FAILURE") ? "fails its checks" : undefined;
     if (stuck && stuck !== open.stuck) state.log(`decision log: pull request #${open.number} ${stuck}, so merged tickets still have their files on ${config.base}`);
     if (stuck !== open.stuck) state.setBringOver({ ...open, stuck });
+    if (branch !== BRING_OVER && stuck) tellStuckRemoval(config, state, stuck);
+    if (branch !== BRING_OVER && pull.state === "CLOSED") return state.setBringOver(undefined);
     if (pull.state !== "MERGED" || defaultBranch === undefined || !isFree(config)) return;
     const since = quiet(config.repo, "merge-base", `origin/${defaultBranch}`, config.base);
     await gitRemote(config.repo, "fetch", "-q", "origin", defaultBranch);
     if (!isFree(config) || levelBase(config, defaultBranch, since).sha === undefined) return;
-    await quietGitRemote(config.repo, "push", "origin", "--delete", BRING_OVER);
-    dropBranch(config.repo);
+    await quietGitRemote(config.repo, "push", "origin", "--delete", branch);
+    dropBranch(config.repo, branch);
     state.setBringOver(undefined);
+    clearAlert(state, `${basename(config.home)}-records-move`);
   } catch (error) {
     logOnce(state, `decision log: could not look at pull request #${open.number}: ${tail(String(error.message ?? error), 3)}`);
   }

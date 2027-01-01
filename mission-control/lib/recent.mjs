@@ -1,9 +1,9 @@
 import { join } from "node:path";
 import { readText } from "../../orchestrator/lib/proc.mjs";
 import { goodVersions, readReleases, versionTags } from "../../orchestrator/lib/versions.mjs";
-import { LOG, VERDICT_FILE, logAt, verdictPaths } from "../../sensors/lib/log.mjs";
+import { LOG, VERDICT_FILE, hasMoved, logAt, verdictPaths } from "../../sensors/lib/log.mjs";
 import { oneSentence, titleOf } from "../../sensors/lib/tickets.mjs";
-import { git, json, listApps, prOf, ticketFiles } from "./data.mjs";
+import { closedLine, entriesOf, git, json, listApps, prOf, ticketFiles } from "./data.mjs";
 
 const OLD_VERDICT = /^docs\/verdicts\/verdict-(.+)\.md$/;
 
@@ -23,14 +23,14 @@ function landed(app, base, limit) {
 
 function arrived(app, base, id) {
   const first = (...args) => git(app.repo, "log", base, "--first-parent", "-m", "--format=%H|%cI|%s", ...args).split("\n").filter(Boolean).at(-1);
-  const line = first("--diff-filter=A", "--", ...verdictPaths(id)) ?? first(`-S## ${id}: `, "--", LOG);
+  const line = first("--diff-filter=A", "--", ...verdictPaths(id)) ?? (hasMoved(app.repo) ? closedLine(app, base, id) : first(`-S## ${id}: `, "--", LOG));
   return line === undefined ? [] : [{ app, id, ...commitOf(line) }];
 }
 
 function finishedIn(app, limit) {
   const base = json(join(app.dir, "orchestrator.json"), {}).base ?? "main";
   const states = json(join(app.dir, "state.json"), {}).tickets ?? {};
-  const log = logAt(app.repo, base);
+  const log = entriesOf(app, logAt(app.repo, base));
   const judged = landed(app, base, limit);
   const seen = new Set(judged.map((item) => item.id));
   const onlyLogged = log.slice(0, limit).filter((one) => !seen.has(one.id)).flatMap((one) => arrived(app, base, one.id));

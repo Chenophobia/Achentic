@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-81: Your records are kept in one folder you choose
+
+Merged: 2027-01-01 · Short name: Records in one folder · Change: new · Pull request: #115
+
+Your records are kept in one folder you choose.
+
+- Your records move to the folder you choose one project at a time, and only when you say so; until then nothing changes for a project.
+- While that folder cannot be reached, new tickets and releases wait and you get one alert, but a breaking bug is still fixed and its record is written when the folder is back.
+- The folder keeps its own history beside it on the same disk and is not sent anywhere, so a broken disk would still lose it until the backup is built.
+
 ## ACH-76: Achentic sets the number of agents by itself
 
 Merged: 2027-01-01 · Short name: Number of agents · Change: new · Pull request: #113
