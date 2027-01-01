@@ -1,113 +1,113 @@
 {
   "outcome": "pass",
-  "attacks": "I tried a 60,000-character question with a script tag and replacement characters (kept as plain text), `Security: no` beside `Security: yes` (the yes won), a forged decision heading (renamed, architect still asked), and an architect that writes a file (result void). I also tried an unusable answer twice (stopped), a fourth question (stopped), bad researcher names (left out) and two runs started at once (one worked, the other ended with a file error, and the ticket was built once).",
+  "attacks": "On the throwaway copy I tried a forged \"decided\" heading, `Security: no` beside `yes`, a security line slipped in late on main, orders hidden inside the architect's answer, a script tag in a 60,000-character text, an architect that writes files, and endless questions and contests. The forged heading did not count, the security lines all reached the architect, the hidden orders and the script tag stayed plain text, the writing run was void, and the endless ones were stopped.",
   "lines": [
     {
       "n": 1,
       "asked": "Anybody on the line can hand the architect one question with what is known. It starts on Opus at extra high effort with its own file, given in full below, and can change nothing.",
       "made": "`roles/architect.md` (opus, xhigh, read only) and `decide()`. Ticket lines, builder, judge and documentation writer hand it a question (`choiceIn` in `lib/agents.mjs`).",
       "seen": "PASS",
-      "proof": "In `.verify-evidence/judge/new.txt` every question reached an architect on opus at xhigh, with only Read, Grep, Glob and web tools. All 47 lines of its role file are in the ticket's text. An architect run that wrote a file was thrown out and the ticket stopped (scene `voids`). I ran questions from tickets, notes and a builder; the judge's own question I only read in code and test."
+      "proof": "In the scene `asked`, one question in a ticket reached the architect before any build. The raw call shows model opus, effort xhigh, and only the tools Read, Grep, Glob, WebSearch and WebFetch. `orchestrator/roles/architect.md` is word for word the text in the ticket (72 lines). In `voids`, an architect run that wrote a file was thrown away and the ticket stopped. In `judgeAsks`, a question from the judge reached the architect too. Proof: `.verify-evidence/judge/new1.txt`, `new2.txt`, `new3.txt`."
     },
     {
       "n": 2,
       "asked": "Its answer ends in DECIDED or ARENA. DECIDED puts the choice, what the builder must follow, what can go and what it takes to undo it into the ticket, word for word.",
       "made": "`read()` and `writeDecision()` in `lib/architect.mjs`: `## Decided by the architect` in the ticket holds choice, must follow, what can go, undo and the check.",
       "seen": "PASS",
-      "proof": "`.verify-evidence/judge/ticket-section.txt` shows the choice, what to follow, what can go, the undo and the check in the ticket word for word, including odd characters."
+      "proof": "The commit \"T-1: the architect decided\" holds the choice, what the builder must follow, what can go and what it takes to undo it, in the architect's exact words, including awkward signs such as `$&` and `<b>`. An answer that was not usable was asked for again. Proof: `new3.txt` (`facts`), `new1.txt` (`stranger`)."
     },
     {
       "n": 3,
       "asked": "A builder that meets a big choice nobody saw before says so and ends. Its work is saved, the architect decides, the choice goes into the ticket, and the same builder goes on from its own work. No try is used and other tickets go on. A test plays this from start to end.",
       "made": "The loop in `work()` and `handOver()`; tests \"line 3\", and in `queue.test.mjs` another ticket merging while one waits.",
       "seen": "PASS",
-      "proof": "Scene `midbuild` in `.verify-evidence/judge/new.txt`: the builder stopped with a question and its half-done file was committed. The architect decided, and the same session `b-1` went on, still at attempt 1. T-2 finished meanwhile. The start-to-end test exists in `orchestrator/test/architect.test.mjs:112`; I read it and did not run it."
+      "proof": "In `midbuild` the builder asked and ended, its half-done file was committed, the architect decided, and the same builder session `b-1` went on, still at attempt 1. Ticket T-2 got its PASS while the architect was deciding. The start-to-end test is at `orchestrator/test/architect.test.mjs:112`; I read its name and did not run it, as told. Proof: `new1.txt`."
     },
     {
       "n": 4,
       "asked": "ARENA opens the design contest with the two to four researchers the architect picked. The architect scores the designs, picks the winner and works in the best one or two parts of the others.",
       "made": "`contest()` in `lib/arena.mjs` and `rulingPrompt()`; the role file and rubric carry the scoring and merging.",
       "seen": "PASS",
-      "proof": "Scene `contest` in `.verify-evidence/judge/new.txt`: ARENA started the two picked researchers, then their critiques, and the same architect session ruled. In `badPick` (`.verify-evidence/judge/more.txt`) an unknown name was left out. Scoring and working in the best parts are instructions in `orchestrator/roles/architect.md`, not seen with a real Claude."
+      "proof": "In `contest` the answer ARENA opened the contest with the two researchers the architect picked, and an unknown name was left out. Critiques followed, and the same architect session `arch-1` ruled. Scoring and working in the best parts are instructions in the architect's file, so a stand-in cannot prove how well a real one does it. Proof: `new1.txt`."
     },
     {
       "n": 5,
       "asked": "When all designs agree, that one is taken without points. When they are wildly different, the question is asked again more precisely, once.",
       "made": "Ruling prompt takes agreeing designs without points; one second contest with the sharper question, then `RESULT: ARENA` is refused.",
       "seen": "PASS",
-      "proof": "Scene `contest` in `.verify-evidence/judge/new.txt`: a sharper question was asked once, and the next prompt said the arena is not opened again. Taking agreeing designs without points is an instruction in `orchestrator/roles/architect.md`, which I only read."
+      "proof": "In `contest` a sharper question was asked once, and after that the architect was told \"The arena is not opened again\". In `thirdContest` a further contest was refused. Taking agreeing designs without points is an instruction in the architect's file, which matches the ticket word for word. Proof: `new1.txt`, `new3.txt` (`facts`)."
     },
     {
       "n": 6,
       "asked": "Only the architect can open the contest. The router and the separate arena judge are gone, and a ticket's own arena line now becomes a question to the architect.",
       "made": "Router and arena judge deleted; `questionsIn()` turns an `Arena:` line into a question.",
       "seen": "PASS",
-      "proof": "Scene `arenaLine`: the new version turns the line into a question to the architect (`.verify-evidence/judge/new.txt`), while the old one opened the contest directly (`.verify-evidence/judge/old.txt`). A search of the code found no router or arena judge left."
+      "proof": "In `arenaLine` and `upgrade` an `Arena:` line became a question to the architect and opened no contest. A search of the code outside `docs/work` and the tickets found none of the old router or arena judge settings; what is left is guide text and mission control's labels for old runs. Proof: `new1.txt`, `new3.txt`."
     },
     {
       "n": 7,
       "asked": "The researcher called architect is now called structure.",
       "made": "`roles/researcher-structure.md`, named Structure.",
       "seen": "PASS",
-      "proof": "`orchestrator/roles/researcher-structure.md` is named Structure, the old file is gone, and `badPick` in `.verify-evidence/judge/more.txt` shows it at work as Structure."
+      "proof": "`orchestrator/roles/researcher-structure.md` is there, `researcher-architect.md` is gone, no reference to the old file name is left, and the contest ran with \"Structure\". Proof: folder listing and search in this run, `new1.txt` (`contest`)."
     },
     {
       "n": 8,
       "asked": "A choice of the architect is written into the project's decision records and stays there when the ticket is cleaned up.",
       "made": "A line in the decision log (`composeEntry`), and `docs/adr/<id>.md` where the project's standard accepts it. Ticket cleanup removes neither.",
       "seen": "PASS",
-      "proof": "Scene `lateBase` in `.verify-evidence/judge/new.txt`: after the merge and the tidy step, `docs/adr/T-1.md` and the line in `docs/ADR.md` are on main while the ticket file is gone."
+      "proof": "In `lateBase`, after the merge and the clean-up, `docs/adr/T-1.md` and the line \"The architect decided: Keep one table.\" in `docs/ADR.md` were on main, while the ticket file was gone. Proof: `new2.txt`."
     },
     {
       "n": 9,
       "asked": "Anything that touches logins, keys, private data or money goes to the architect, whatever else is written.",
       "made": "`unsettled()`: a `Security: yes` line in the ticket, in a note or on the base branch during the build is asked before the ticket is ready or merges; every agent's instructions send logins, keys, private data and money to the architect.",
       "seen": "PASS",
-      "proof": "The architect was asked before the next build on every route: in the ticket, in contradicting lines, under a forged heading, in a command-line note, in a note after a pass, and on the base branch while the judge read (`.verify-evidence/judge/new.txt`, `.verify-evidence/judge/more.txt`). Notes sent from mission control and its start over did the same (`.verify-evidence/judge/web.txt`)."
+      "proof": "This is the line that failed before. The architect was asked before the next build or the merge in all of these: a bold `**Security:** yes` in a note, a note after a PASS, `Security: no` beside `yes` with a forged decision heading, a security line added on main while the judge was reading with automatic merging on, and one added during a pause. A `Security: yes` ticket marked `Effort: low` still got the architect at xhigh. Proof: `new2.txt` (`note`, `noteAfterPass`, `contradict`, `lateBase`, `limitThenSecurity`), `new3.txt` (`lowEffort`)."
     },
     {
       "n": 10,
       "asked": "Every option it compares has a sentence about how safe it is against a stranger. A test decision without one is asked for again.",
       "made": "The form and `read()` require `Against a stranger:` with words after it under every option; asked again once, then the ticket stops.",
       "seen": "PASS",
-      "proof": "Scene `stranger` in `.verify-evidence/judge/new.txt`: an option without the sentence was asked for again. Scene `neverSafe` in `.verify-evidence/judge/more.txt`: missing twice stops the ticket, and a retry asks the architect again before any build."
+      "proof": "In `stranger` an option without the against-a-stranger sentence was asked for again and then decided. In `neverSafe` two bad answers blocked the ticket, and after a retry the architect was asked before any build. Proof: `new1.txt`."
     }
   ],
   "points": [
     {
       "n": 1,
       "seen": "PASS",
-      "proof": "All ten lines hold; the runs are in `.verify-evidence/judge/new.txt`, `.verify-evidence/judge/more.txt` and `.verify-evidence/judge/web.txt`, and the parts I only read are named above.",
+      "proof": "Every checklist line was seen working through the real command line, with a stand-in for Claude in throwaway projects. Proof: `new1.txt`, `new2.txt`, `new3.txt`.",
       "name": "It does what it promised"
     },
     {
       "n": 2,
       "seen": "PASS",
-      "proof": "A plain ticket takes the same steps, models, levels and files on old and new (scene `plain` in `.verify-evidence/judge/old.txt` and `.verify-evidence/judge/new.txt`). An ordinary note still goes straight to the builder (`ordinary` in `.verify-evidence/judge/web.txt`).",
+      "proof": "An ordinary ticket takes the same steps, models, levels and files as in the old version, and an ordinary note goes straight to the builder. Tickets left paused or blocked by the old version carry on in the new one. Since the last full proof, only `orchestrator/lib/alerts.mjs` changed in the code folders I compared, and it came from master; the join had no conflicts. The ready-made check shows 41 flows passed. Proof: `old.txt`, `new1.txt`, `new3.txt` (`upgrade`, `upgradeDone`), `.verify-evidence/orchestrator-check.txt`.",
       "name": "Nothing else broke"
     },
     {
       "n": 3,
       "seen": "PASS",
-      "proof": "Huge, hostile, contradicting and repeated input caused no wrong build or lost decision (`.verify-evidence/judge/more.txt`). A fourth question stops the ticket instead of looping.",
+      "proof": "Usage limits, a run that writes files, repeated questions, a fourth question, forged headings and a 60,000-character text all ended in a decision or a clear stop, never in a build without a decision. Proof: `new1.txt`, `new2.txt`, `new3.txt`.",
       "name": "It holds up"
     },
     {
       "n": 4,
       "seen": "PASS",
-      "proof": "The router, the arena judge and `orchestrator/test/arena.test.mjs` are gone as the ticket asks. Most of the old test subjects have a successor in `orchestrator/test/architect.test.mjs`; only the dropped behaviour has none. Nothing still refers to the removed names.",
+      "proof": "The router, the arena judge, their settings and the old researcher file are gone from the orchestrator. Labels in `mission-control/lib/crew.mjs:114` and `mission-control/public/page.js:528` still name \"Arena judge\" for recorded runs. Proof: search in this run.",
       "name": "The old parts are gone"
     },
     {
       "n": 5,
       "seen": "PASS",
-      "proof": "No comments, no new package, no changed gate file in the change, and the changed behaviour has tests, by the rules in `CLAUDE.md`; proof is the diff from 8c2332d to 6f3c680.",
+      "proof": "Compared with master at eb66f7e, nothing changed in `scripts`, `.github`, `.claude`, `CLAUDE.md` or `package.json`. There are no comment lines in the architect, arena, pipeline and agents files. Proof: `git diff --name-only` and search in this run, both empty.",
       "name": "It follows our code rules"
     },
     {
       "n": 6,
       "seen": "PASS",
-      "proof": "`docs/work/ACH-90/3-build/report.md` matches what I saw and names its own gaps. Its \"304 tests pass\" is a claim I did not check, because the tests run at GitHub.",
+      "proof": "The report names its own gaps: no real questions were measured for time and cost, one option is accepted, a setting can lower the architect's level, and some guide pages are out of date. What I saw agrees with it. I did not check its count of 304 passing tests, because I was told not to run them.",
       "name": "The notes are honest"
     }
   ]

@@ -1,17 +1,17 @@
 $ node tools/verify/drive.mjs all
-[headcount-390] PASS
 [headcount-1440] PASS
+[headcount-390] PASS
 [workers-390] PASS
 [workers-1440] PASS
 [filed-1440] PASS
 [filed-390] PASS
 [loading-1440] PASS
-[pages] PASS
 [loading-390] PASS
 [arrival-1440] PASS
+[arrival-390] PASS
 [tabs-1440] PASS
 [tabs-390] PASS
-[arrival-390] PASS
+[pages] PASS
 [projects-1440] PASS
 [projects-390] PASS
 [idea] PASS
@@ -25,22 +25,22 @@ $ node tools/verify/drive.mjs all
 [reload-guard] PASS
 [looks] PASS
 [refresh] PASS
-[ticket-popup] PASS
 [needs-you-open-1440] PASS
-2027-01-01T20:02:36.020Z LJA-5: retry done, asked 20:02:35 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
+[ticket-popup] PASS
 [needs-you-open-390] PASS
-2027-01-01T20:02:41.841Z LJA-5: retry done, asked 20:02:41 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
-2027-01-01T20:02:45.857Z LJA-5: restart done, asked 20:02:45 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798833765850
+2027-01-01T20:17:17.711Z LJA-5: retry done, asked 20:17:17 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
+2027-01-01T20:17:19.706Z LJA-5: retry done, asked 20:17:19 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
+2027-01-01T20:17:26.875Z LJA-5: restart done, asked 20:17:26 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798834646863
+2027-01-01T20:17:29.089Z LJA-5: restart done, asked 20:17:28 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798834649081
 [try-again-1440] PASS
-2027-01-01T20:02:51.583Z LJA-5: restart done, asked 20:02:51 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798833771577
+[try-again-390] PASS
 [guard] PASS
 [disk] PASS
-[try-again-390] PASS
 [development-1440] PASS
 [merged] PASS
 [view-only-1440] PASS
-[view-only-390] PASS
 [development-390] PASS
+[view-only-390] PASS
 [waits] PASS
 [memory-real] PASS
 [memory] PASS
