@@ -15,7 +15,7 @@ export const setupLine = (tree, project) => project.setup ?? (existsSync(join(tr
 
 export const rulesLine = (tree, project) => project.gates ?? guessed(tree);
 
-export async function quickChecks(tree, base, project, { signal, watch, env } = {}) {
+export async function quickChecks(tree, base, project, { signal, watch, env, failsAnyway = async () => false } = {}) {
   const line = rulesLine(tree, project);
   const [safe, rules] = await Promise.all([
     securityCheck({ repo: tree, base }),
@@ -23,7 +23,8 @@ export async function quickChecks(tree, base, project, { signal, watch, env } = 
   ]);
   if (rules.stopped) return { stopped: true };
   const found = [];
-  if (rules.code !== 0) found.push(`The project's code checks (${line}) ${rules.timedOut ? "took too long" : "failed"}:\n${tail(`${rules.stdout}\n${rules.stderr}`, 60)}`);
+  const anyway = rules.code !== 0 && !rules.timedOut && (await failsAnyway(line));
+  if (rules.code !== 0 && !anyway) found.push(`The project's code checks (${line}) ${rules.timedOut ? "took too long" : "failed"}:\n${tail(`${rules.stdout}\n${rules.stderr}`, 60)}`);
   if (safe.count > 0) found.push(`The search for keys and unsafe code found ${safe.count}:\n${safe.text}`);
-  return { problem: found.join("\n\n") || undefined, broken: safe.problems.length > 0 ? `The search for keys and unsafe code could not run: ${safe.problems.join("; ")}` : undefined };
+  return { anyway, problem: found.join("\n\n") || undefined, broken: safe.problems.length > 0 ? `The search for keys and unsafe code could not run: ${safe.problems.join("; ")}` : undefined };
 }

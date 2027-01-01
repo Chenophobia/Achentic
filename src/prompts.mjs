@@ -1,6 +1,6 @@
 import { textOf } from "./agents.mjs";
 
-const ports = (port) => `Use only the ports ${port} to ${port + 8} for servers you start. PORT is set to ${port}.`;
+const ports = (port) => `Use only the ports ${port} to ${port + 8} for servers you start. PORT is set to ${port}.${process.platform === "win32" ? " This is Windows: in PowerShell, start npm and npx as npm.cmd and npx.cmd." : ""}`;
 const browser = (port) => [
   `A browser stands ready for everything that is seen on a screen. Browsers you start yourself do not work here. Use it with curl at http://127.0.0.1:${port}/look, sending JSON:`,
   `{"url": "http://127.0.0.1:<port>/", "size": "390x844", "do": [{"click": "text or CSS selector"}, {"type": ["CSS selector", "words"]}, {"press": "Enter"}, {"wait": 500}]}`,

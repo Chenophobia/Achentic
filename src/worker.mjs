@@ -41,6 +41,7 @@ export function readComputer(home) {
 export function createWorker({ home, hub, ai, slots = 2, log = () => {}, computer = readComputer, everyMs = PING_MS }) {
   const running = join(home, "running");
   const jobs = new Map();
+  const failing = new Map();
   let ending = false;
   let started;
 
@@ -53,9 +54,10 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     const scratch = join(folderOf(home, project), "scratch", one.id);
     const branch = branchOf(one);
     const logFile = join(home, "logs", `${one.id}.log`);
-    const env = { PORT: String(job.port), TMPDIR: scratch, TMP: scratch, TEMP: scratch };
-    const shared = { tree, scratch, signal: job.stop.signal, writable: [realpathSync(clone), scratch], env, onNote: (note) => (job.note = note) };
-    mkdirSync(scratch, { recursive: true });
+    const npmCache = join(folderOf(home, project), "npm");
+    const env = { PORT: String(job.port), TMPDIR: scratch, TMP: scratch, TEMP: scratch, ...(platform() === "win32" && { npm_config_cache: npmCache }) };
+    const shared = { tree, scratch, signal: job.stop.signal, writable: [realpathSync(clone), scratch, ...(platform() === "win32" ? [npmCache] : [])], env, onNote: (note) => (job.note = note) };
+    for (const folder of shared.writable) mkdirSync(folder, { recursive: true });
     mkdirSync(join(home, "logs"), { recursive: true });
     const write = (text) => appendFileSync(logFile, `${new Date().toISOString()} ${text}\n`);
     const watch = (name) => join(running, `${one.id}-${name}.json`);
@@ -81,6 +83,28 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       if (leaving.length > 0) return leaving;
       await git(tree, "push", "-q", "--force-with-lease", "origin", `HEAD:refs/heads/${branch}`);
       return [];
+    }
+
+    async function failsAnyway(line) {
+      const at = await git(tree, "merge-base", `refs/remotes/origin/${project.base}`, "HEAD");
+      const key = `${project.id} ${at} ${line}`;
+      if (!failing.has(key)) {
+        job.note = "Tries the checks without this change";
+        const plain = `${tree}-plain`;
+        const settings = { cwd: plain, env: cleanEnv(env), timeoutMs: 15 * 60_000, signal: job.stop.signal, watch: watch("plain") };
+        await dropTree(clone, plain);
+        await git(clone, "worktree", "add", "-q", "--detach", "--force", plain, at);
+        try {
+          const setup = setupLine(plain, project);
+          const ready = setup ? await shell(setup, settings) : { code: 0 };
+          const outcome = ready.code === 0 ? await shell(line, settings) : ready;
+          if (outcome.stopped) throw new Leave("stopped");
+          failing.set(key, ready.code === 0 && !outcome.timedOut && outcome.code !== 0);
+        } finally {
+          await dropTree(clone, plain);
+        }
+      }
+      return failing.get(key);
     }
 
     async function prepare() {
@@ -199,13 +223,14 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         const solved = await freshen();
         job.note = "Quick checks";
         const base = `origin/${project.base}`;
-        const quick = await quickChecks(tree, base, project, { signal: job.stop.signal, watch: watch("checks"), env });
+        const quick = await quickChecks(tree, base, project, { signal: job.stop.signal, watch: watch("checks"), env, failsAnyway });
         if (quick.stopped) throw new Leave("stopped");
         if (quick.problem) {
           feedback = quick.problem;
           await report("failed", { reason: feedback, quick: true, patch: { feedback }, step: { who: "Quick checks", what: "Found something to repair", detail: feedback, bad: true } });
           continue;
         }
+        if (quick.anyway) await report("noted", { step: { who: "Quick checks", what: "They fail on this computer without the change too, so GitHub decides" } });
         if (quick.broken) throw new Error(quick.broken);
         const changes = await git(tree, "diff", "--no-color", "--no-ext-diff", `${base}...HEAD`);
         const { lane, why, deep, screen } = pickLane(filesOf(changes), { careful: project.careful, always: one.always });

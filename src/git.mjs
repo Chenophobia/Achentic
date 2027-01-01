@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { removeAll } from "./files.mjs";
 import { run, tail } from "./run.mjs";
 
-const SAFE = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgsign=false"];
+const SAFE = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"];
 const LIMIT_MS = 120_000;
 
 export async function git(cwd, ...args) {
@@ -26,6 +26,7 @@ async function makeClone(home, project) {
     await git(dirname(clone), "clone", "-q", "--bare", project.url ?? `https://github.com/${project.repo}.git`, clone);
     await git(clone, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
   }
+  await git(clone, "config", "core.autocrlf", "false");
   if ((await quiet(clone, "config", "user.email")) === undefined) {
     await git(clone, "config", "user.name", "Achentic");
     await git(clone, "config", "user.email", "achentic@users.noreply.github.com");
