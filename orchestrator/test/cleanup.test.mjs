@@ -18,6 +18,7 @@ import { runAll, runOnce } from "../lib/pipeline.mjs";
 import { bootTime, endIdlePreview, endPreview, runningPreview } from "../lib/previews.mjs";
 import { watchCheckout } from "../lib/proc.mjs";
 import { openState } from "../lib/state.mjs";
+import { note, readTicketLog, readingLines } from "../lib/ticketlog.mjs";
 import { tidy, tidyReport } from "../lib/tidy.mjs";
 import { passing } from "./passing.mjs";
 import { tempDir } from "./temp.mjs";
@@ -330,6 +331,22 @@ test("once live, its lines leave the run and keeper logs, also one still being w
   assert.equal(existsSync(join(home, "sensor-evidence", "T-1")), false);
   assert.ok(existsSync(join(home, "sensor-evidence", "T-3", "shot.png")), "stuck work keeps its pictures");
   assert.deepEqual(["T-1", "T-3"].map((id) => existsSync(join(home, "checklists", `${id}.json`))), [false, true]);
+});
+
+test("once live, a ticket's log keeps only its numbers, so the reading share still counts it", async () => {
+  const { home, state, config, releasedAs } = released();
+  for (const id of ["T-1", "T-3"]) {
+    note(home, id, { type: "end", run: "r", what: "what it did", why: "why it did it", read: { share: 12 } });
+    note(home, id, { type: "no", who: "gates", reason: "a test failed" });
+  }
+  const text = (id) => readFileSync(join(home, "ticket-logs", `${id}.jsonl`), "utf8");
+  releasedAs("live");
+  await tidy(config, state);
+  assert.doesNotMatch(text("T-1"), /what it did|why it did it|a test failed/);
+  assert.match(text("T-3"), /what it did/, "stuck work keeps its log");
+  assert.match(readingLines(home, 30)[0], /12% of the code over the last 2 tickets/);
+  assert.deepEqual(readTicketLog(home, "T-1", [{ ticket: "T-1", role: "builder", at: "2026-06-01T00:00:00.000Z" }]), []);
+  assert.deepEqual(await tidy(config, state), [], "a second clean-up finds nothing more");
 });
 
 test("a merged branch is not called held before a clean-up has looked at it", () => {
