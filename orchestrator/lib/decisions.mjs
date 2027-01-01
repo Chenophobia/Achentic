@@ -5,10 +5,10 @@ import { hasMoved, judgedRef, show, ticketTextAt, verdictPaths } from "../../sen
 import { today, workDir } from "../../sensors/lib/tickets.mjs";
 import { checkLine, runLine } from "./check.mjs";
 import { ALLOW_LOG, rejectsLog } from "./docs.mjs";
-import { bringOver, closeOut, forgetRecord, kept, mergeKeepingLog, reopen, unbrought } from "./closing.mjs";
+import { bringOver, closeOut, forgetRecord, kept, mergeKeepingLog, onlyRecords, reopen, unbrought } from "./closing.mjs";
 import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
-import { git, gitRemote, quietGit as quiet, quietGitRemote, tail, readJson } from "./proc.mjs";
+import { changedFiles, contains, git, gitRemote, quietGit as quiet, quietGitRemote, tail, readJson } from "./proc.mjs";
 import { appendNote, writeShared } from "./shareable.mjs";
 import { closeMerging, findOwnPull, hasBranch, isFree, logOnce, shipTicket, updating } from "./ship.mjs";
 
@@ -79,19 +79,20 @@ function stop(state, id, entry, reason) {
   return { ok: false, text: reason };
 }
 
-function checksAfterMerge(config, before) {
+function checksAfterMerge(config, before, tested) {
   const { repo } = config;
   const lockChanged = existsSync(join(repo, "package-lock.json")) && git(repo, "diff", "--name-only", before, "HEAD", "--", "package-lock.json") !== "";
   const line = checkLine(config);
+  const proven = tested !== undefined && contains(repo, tested, "HEAD") && onlyRecords(changedFiles(repo, tested, "HEAD"));
   return [
     lockChanged ? ["npm ci", "npm ci"] : undefined,
-    ["The gates", config.gates],
+    proven ? undefined : ["The gates", config.gates],
     line !== undefined ? ["The check", line] : undefined,
   ].filter(Boolean);
 }
 
-async function firstFailure(config, before) {
-  for (const [label, line] of checksAfterMerge(config, before)) {
+async function firstFailure(config, before, tested) {
+  for (const [label, line] of checksAfterMerge(config, before, tested)) {
     const outcome = await runLine(config, line);
     if (outcome.code !== 0 || outcome.timedOut) return `${label} (${line}) failed:\n${tail(outcome.stdout + outcome.stderr, 40)}`;
   }
@@ -111,8 +112,8 @@ function mergeUnchecked(config, state, subject, branch) {
   return before;
 }
 
-async function checkBase(config, state, before) {
-  const failed = await firstFailure(config, before);
+async function checkBase(config, state, before, tested) {
+  const failed = await firstFailure(config, before, tested);
   if (failed) git(config.repo, "reset", "-q", "--hard", before);
   state.setUnchecked(undefined);
   return failed;
@@ -161,7 +162,7 @@ async function merge(config, state, id, decision = {}) {
   } catch {
     return stop(state, id, entry, `Merging ${entry.branch} into ${config.base} had conflicts, so nothing was merged. Start over so the builder begins again from ${config.base}, or merge it by hand.`);
   }
-  const failed = await checkBase(config, state, before);
+  const failed = await checkBase(config, state, before, entry.tested);
   if (failed) return stop(state, id, entry, `Merged into ${config.base}, then undone because a check failed there. ${failed}`);
   state.setTicket(id, { ...entry, status: "merged", mergedBy: who, ...kept(ticketTextAt(repo, entry.branch, id)) });
   return { ok: true, text: `merged into ${config.base}, gates green` };

@@ -189,7 +189,7 @@ test("tests that never start are started once more, and then the ticket is stuck
   const app = await merging();
   app.checks([]);
   app.config.prStuckMs = 0;
-  await syncMerging(app.config, app.state);
+  await looks(app, 2);
   assert.deepEqual(app.asked().filter((call) => /^pr (close|reopen)/.test(call)), ["pr close 1", "pr reopen 1"]);
   await syncMerging(app.config, app.state);
   assert.equal(app.state.tickets[ID].status, "blocked");

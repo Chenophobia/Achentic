@@ -597,12 +597,18 @@ test("ticket step 3: a main branch that moves while a ticket is checked is merge
   assert.equal(logLines(state).filter((line) => line.includes(HOLDING)).length, 2);
 });
 
+function checkOnMain(repo, script) {
+  writeFileSync(join(repo, "scripts/check.sh"), script);
+  writeFileSync(join(repo, ".gitignore"), ".verify-evidence/\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "a check that is slow on main");
+}
+
 test("ticket step 3: two tickets that finish together are never merged at the same time", async () => {
   const plan = { [A]: [commits({ "one.txt": "1" }, { meet: 2 }), PASS], [B]: [commits({ "two.txt": "2" }, { meet: 2 }), PASS] };
   const { repo, config, state } = setup(plan, undefined, { autoMerge: true });
   const checks = join(dirname(repo), "checks-on-main");
-  writeFileSync(join(repo, "scripts/gates.sh"), `[ "$(git branch --show-current)" = main ] || exit 0\necho start >> '${checks}'\nsleep 1\necho end >> '${checks}'\n`);
-  git(repo, "commit", "-qam", "gates: note each check on main");
+  checkOnMain(repo, `[ "$(git branch --show-current)" = main ] || exit 0\necho start >> '${checks}'\nsleep 1\necho end >> '${checks}'\n`);
   assert.equal(await runOnce(config, state), "2 merged");
   assert.equal(readFileSync(checks, "utf8"), "start\nend\nstart\nend\n");
 });
@@ -616,9 +622,7 @@ function ownersTurn(blocksWhen, exit, secondBuildsUntil) {
   };
   const made = setup(plan, undefined, { autoMerge: true, poolPollMs: 50, gatesTimeoutMs: 60_000 });
   const root = dirname(made.repo);
-  const gate = `[ "$(git branch --show-current)" = main ] && ${blocksWhen} || exit 0\ntouch '${root}/checking'\nwhile [ ! -e '${root}/release' ]; do sleep 0.05; done\nexit ${exit}\n`;
-  writeFileSync(join(made.repo, "scripts/gates.sh"), gate);
-  git(made.repo, "commit", "-qam", "gates: one check on main takes a while");
+  checkOnMain(made.repo, `[ "$(git branch --show-current)" = main ] && ${blocksWhen} || exit 0\ntouch '${root}/checking'\nwhile [ ! -e '${root}/release' ]; do sleep 0.05; done\nexit ${exit}\n`);
   return made;
 }
 

@@ -108,12 +108,16 @@ async function howBroken(config, broken) {
   return broken.every((check) => check.conclusion === "STARTUP_FAILURE") ? "never started" : "was cancelled";
 }
 
-async function startAgain(config, number, broken) {
+async function rerun(config, broken) {
   const ids = [...new Set(broken.map(runOf).filter(Boolean))];
   for (const id of ids) await gh(config, ["run", "rerun", id]);
-  if (ids.length > 0) return;
-  await gh(config, ["pr", "close", String(number)]);
-  await gh(config, ["pr", "reopen", String(number)]);
+  return ids.length > 0;
+}
+
+async function reopened(config, round, pull) {
+  if (pull.state !== "CLOSED") await gh(config, ["pr", "close", String(pull.number)]);
+  await gh(config, ["pr", "reopen", String(pull.number)]);
+  return { ...round, reopen: undefined };
 }
 
 function took(since, now) {
@@ -129,7 +133,7 @@ export function roundEnded(state, id, round, how) {
 
 export function leaveRound(state, id, round, why) {
   if (round === undefined || round.ended) return round;
-  return { ...roundEnded(state, id, round, `was left running, ${why},`), left: true };
+  return { ...roundEnded(state, id, round, `was left running, ${why},`), left: true, reopen: undefined };
 }
 
 export function newRound(state, id, before, sha, why) {
@@ -145,6 +149,7 @@ async function stillRunning(config, sha) {
 const pending = (round) => ({ round, outcome: { kind: "pending" } });
 
 export async function lookAtRound(config, state, id, round, pull) {
+  if (round.reopen) return pending(await reopened(config, round, pull));
   if (pull.headRefOid !== round.sha) return pending(round);
   const all = (pull.statusCheckRollup ?? []).filter((check) => check.conclusion !== "SKIPPED");
   const checks = round.again === undefined ? all : all.filter((check) => !(Date.parse(check.completedAt) <= Date.parse(round.again)));
@@ -164,10 +169,10 @@ export async function lookAtRound(config, state, id, round, pull) {
   }
   const how = silent ? "never started" : await howBroken(config, broken);
   if (round.again === undefined) {
-    await startAgain(config, pull.number, broken);
+    const reopen = (await rerun(config, broken)) ? undefined : true;
     roundEnded(state, id, round, how);
     const at = state.now().toISOString();
-    return pending({ sha: round.sha, why: `starting it again after it ${how}`, since: at, again: at });
+    return pending({ sha: round.sha, why: `starting it again after it ${how}`, since: at, again: at, reopen });
   }
   const ended = roundEnded(state, id, round, how);
   if (how !== "ran out of time") return { round: ended, outcome: { kind: "stuck", reason: `The tests at GitHub on ${head} ${how} twice, so nothing proves the change.` } };

@@ -165,7 +165,8 @@ async function numberEntry(config, id, branch, number, sent) {
   await push(config.repo, branch, sentFor(config.repo, branch, sent));
 }
 
-function awaitMerge(state, id, { stuck, round, ...entry }, pr, judged) {
+function awaitMerge(state, id, { stuck, ...entry }, pr, judged) {
+  const round = pr.number === entry.pr?.number ? entry.pr.round : leaveRound(state, id, entry.pr?.round, "a new pull request replaced the closed one");
   const github = entry.proof === "github" ? { judged, round } : {};
   state.setTicket(id, { ...entry, status: "merging", pr: { ...pr, ...github, pushedAt: state.now().toISOString() } });
 }
@@ -174,7 +175,7 @@ async function openPr(config, state, id, entry) {
   const { repo } = config;
   const branch = entry.branch;
   const github = entry.proof === "github";
-  const judged = entry.verdict === undefined ? git(repo, "rev-parse", branch) : entry.judged;
+  const judged = entry.verdict === undefined ? git(repo, "rev-parse", branch) : entry.pr?.judged;
   const fail = (reason) => {
     if (!github || entry.pr === undefined) return blocked(state, id, entry, reason);
     state.log(`ship: ${id}: ${reason}; it is tried again while the run watches the pull request`);
@@ -182,7 +183,7 @@ async function openPr(config, state, id, entry) {
     return { ok: true, text: `pull request #${entry.pr.number} waits for GitHub` };
   };
   try {
-    await push(repo, branch, sentFor(repo, branch, entry.round?.sha));
+    await push(repo, branch, sentFor(repo, branch, entry.pr?.round?.sha));
   } catch (error) {
     return fail(`Could not push ${branch} to origin: ${tail(String(error.message ?? error), 3)}`);
   }
@@ -207,7 +208,7 @@ async function openPr(config, state, id, entry) {
       url = existing.url;
       await gh(config, ["pr", "edit", number, "--title", title, "--body", body]);
     }
-    await numberEntry(config, id, branch, Number(number), entry.round?.sha);
+    await numberEntry(config, id, branch, Number(number), entry.pr?.round?.sha);
     if (!github) await gh(config, ["pr", "merge", number, "--auto", "--squash"]);
   } catch (error) {
     return fail(`gh could not open or auto-merge the pull request for ${branch}: ${tail(String(error.message ?? error), 3)}`);
@@ -246,6 +247,15 @@ const isMerging = (state, id) => state.tickets[id]?.status === "merging";
 
 export function merging(state) {
   return Object.keys(state.tickets).filter((id) => isMerging(state, id));
+}
+
+function isTested(state, id) {
+  const entry = state.tickets[id];
+  return entry?.status === "review" && entry.proof === "github" && state.working[id] === undefined && entry.pr?.round !== undefined && !entry.pr.round.ended;
+}
+
+export function watched(state) {
+  return Object.keys(state.tickets).filter((id) => isMerging(state, id) || isTested(state, id));
 }
 
 export function pollDelay(config, state) {
@@ -384,8 +394,26 @@ async function tryAgain(config, state, id, extra, finding, reason) {
   return notify(config, state, `${id}: blocked`, why);
 }
 
+async function watchRound(config, state, id, pull, sha) {
+  const entry = state.tickets[id];
+  const { pr } = entry;
+  const seen = await lookAtRound(config, state, id, newRound(state, id, pr.round, sha, whyOf(config, sha)), pull);
+  if (state.tickets[id] !== entry) return "changed";
+  if (seen.round !== pr.round) state.setTicket(id, { ...entry, pr: { ...pr, round: seen.round } });
+  const { kind, names, finding, reason } = seen.outcome;
+  if (kind === "failed") await tryAgain(config, state, id, {}, finding, `Pull request #${pr.number}'s checks failed: ${names}`);
+  if (kind === "stuck") {
+    blocked(state, id, state.tickets[id], reason);
+    await notify(config, state, `${id}: blocked`, reason);
+  }
+  return kind;
+}
+
 async function proveAndMerge(config, state, id, pull, target, conflicting) {
-  const { branch, pr } = state.tickets[id];
+  const { status, branch, pr } = state.tickets[id];
+  const untestable = conflicting && (pull.statusCheckRollup ?? []).length === 0;
+  if (pr.round?.reopen || (status === "review" && !untestable)) return watchRound(config, state, id, pull, pr.round.sha);
+  if (status === "review") return undefined;
   const head = sentFor(config.repo, branch, pr.round?.sha);
   const number = String(pr.number);
   if (pull.headRefOid !== head) {
@@ -396,14 +424,8 @@ async function proveAndMerge(config, state, id, pull, target, conflicting) {
   }
   const behind = target !== undefined && !contains(config.repo, target, branch) && changesResult(config.repo, branch, target);
   if (conflicting || behind) return clearConflict(config, state, id, target, conflicting);
-  const seen = await lookAtRound(config, state, id, newRound(state, id, pr.round, head, whyOf(config, head)), pull);
-  if (seen.round !== pr.round) state.setTicket(id, { ...state.tickets[id], pr: { ...pr, round: seen.round } });
-  const { kind, names, reason } = seen.outcome;
-  if (kind === "failed") return tryAgain(config, state, id, {}, seen.outcome.finding, `Pull request #${number}'s checks failed: ${names}`);
-  if (kind === "stuck") {
-    blocked(state, id, state.tickets[id], reason);
-    return notify(config, state, `${id}: blocked`, reason);
-  }
+  const kind = await watchRound(config, state, id, pull, head);
+  if (kind !== "green" && kind !== "pending") return undefined;
   if (!covers(config.repo, [config.base, target], pr.judged, head)) {
     return tryAgain(config, state, id, { verifying: pr.judged ?? "" }, "The code on the branch changed after the judge looked at it.", "The judge looks at the change again");
   }
@@ -436,19 +458,20 @@ async function reconcile(config, state, id, target) {
     state.log(`ship: could not look at pull request #${number} for ${id}: ${tail(String(error.message ?? error), 3)}`);
     return { down: true, stop: false };
   }
+  if (state.tickets[id] !== entry) return { down: false, stop: false };
   if (pull.state === "MERGED") {
     if (!isFree(config)) return { down: false, stop: false };
     const leveled = await settleMerged(config, state, id, entry, pull);
     return { down: false, stop: !leveled };
   }
-  if (pull.state === "CLOSED") {
+  if (pull.state === "CLOSED" && !entry.pr.round?.reopen) {
     blocked(state, id, entry, `pull request #${number} was closed without merging`);
     return { down: false, stop: false };
   }
   const conflicting = pull.mergeStateStatus === "DIRTY" || pull.mergeable === "CONFLICTING";
   if (entry.proof === "github") {
     const after = async () => {
-      if (!isMerging(state, id)) return;
+      if (!watched(state).includes(id)) return;
       try {
         const done = await proveAndMerge(config, state, id, pull, target, conflicting);
         if (isMerging(state, id) && state.tickets[id].stuck?.what === "trouble") mark(state, id, undefined);
@@ -485,17 +508,17 @@ async function level(config) {
 }
 
 export async function syncMerging(config, state) {
-  const ids = merging(state);
+  const ids = watched(state);
   if (ids.length === 0) {
     state.ghDown = false;
     return { down: false, stop: false };
   }
-  const target = await level(config);
+  const target = merging(state).length > 0 ? await level(config) : undefined;
   let down = false;
   let stop = false;
   const waiting = [];
   for (const id of ids) {
-    if (!isMerging(state, id)) continue;
+    if (!watched(state).includes(id)) continue;
     const result = await reconcile(config, state, id, target);
     down = down || result.down;
     stop = stop || result.stop;

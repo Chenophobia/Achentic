@@ -9,8 +9,10 @@ file was run before their new rule that the machine runs only what covers the ch
 - Builder, code helper and judge files, both ticket templates, the ticket form, the two sensors and `template/CLAUDE.md` say what to run.
 - Speed (watcher's notes): fewer `lsof` questions, the real `git`, copied examples; a half-done step on `stop` tests was taken back.
 - New settings: `ACHENTIC_ROUND`, `ACHENTIC_QUICK`, `ACHENTIC_STOP_LIMIT_MS`.
-- After the judge's no: only a clear refusal blocks, any other GitHub trouble waits; a round left running gets its log line;
-  the builder hears the judge's no beside a failed test (the dead branch is gone).
+- After the first no: only a clear refusal blocks; a left round gets its log line; the builder hears the judge beside a failed test.
+- After the second: a close and reopen that fails halfway is finished later; a passed ticket waiting for the owner is watched and a
+  failed test sends it back (`run --all` waits); a local merge runs the gates again only when the merged code is not what passed.
+- Six tests in `parallel.test.mjs` and three in `stop.test.mjs` held a merge open through the gates; they now use the check.
 - Merge with ACH-86: a ticket the owner pauses keeps its round, judged commit and try limit, so Resume calls no second judge.
 - Removed: the folder lookup of "what ran before", the judge's gate run, the advice to run the whole check.
 ## Proof
@@ -33,7 +35,7 @@ file was run before their new rule that the machine runs only what covers the ch
 - Done-check 8 holds where records are kept outside the branch. With `docs/ADR.md` on the branch (here, until `move-records`)
   the records start the tests a second time; the merge waits for them.
 - Nothing ran at the real GitHub: no real ticket, rounds, times or pull request. Which answers count as a refusal is a list.
-- The browser check, `release` and local merges still run on the machine.
+- The browser check (also at a local merge), `release`, and a local merge of changed code still run on the machine.
 - A program older than the ticket that only later moves into its folder is no longer ended.
 - `CLAUDE.md` (pull request of its own): "Run all of them once when the change is finished" and "Done means `sh scripts/gates.sh`
   exits 0" contradict the builder's file.

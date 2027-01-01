@@ -19,7 +19,7 @@ import { changedFiles, contains, dropCheckout, finding, freezeIfHalted, git, pid
 import { endAgentsOfDeadRuns, sweepScratch } from "./scratch.mjs";
 import { writeShared } from "./shareable.mjs";
 import { admit, capOf, dropStarts, endTicket, isSet, portFor, readLimits, turnWait } from "./workers.mjs";
-import { hasBranch, logOnce, merging, openDraft, pollDelay, syncMerging } from "./ship.mjs";
+import { hasBranch, logOnce, openDraft, pollDelay, syncMerging, watched } from "./ship.mjs";
 import { waitChecker } from "./waits.mjs";
 import { candidates, epicOf, heldReason, inOrder, isBreaking, pausedBy, rankOf, readOrder } from "./order.mjs";
 import { addTo, arenaOf, commitTicket, effortOf, forecastIds, inboxEntries, isHard, joinReason, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
@@ -218,7 +218,7 @@ async function verdict(config, state, job, attempt, signal) {
   }
   if (result.verdict === undefined) return block("Verifier gave no VERDICT line");
   if (result.verdict === "FAIL") return retry(`A non-author verifier failed the change:\n\n${result.text}`);
-  return { kind: "pass", verdict: result.verdict, text: result.text };
+  return { kind: "pass", verdict: result.verdict, text: result.text, tested: head };
 }
 
 async function lookBeside(config, state, id, number, round) {
@@ -499,7 +499,7 @@ function resumes(state, id) {
 function earlier(state, id) {
   const entry = state.tickets[id];
   if (entry?.status !== "resume") return undefined;
-  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, verifying: entry.verifying, undocumented: entry.undocumented, kept: entry.kept, plan: entry.plan, planning: entry.planning, passed: entry.passed, heard: entry.heard, proof: entry.proof, last: entry.last, round: entry.pr?.round ?? entry.round };
+  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, verifying: entry.verifying, undocumented: entry.undocumented, kept: entry.kept, plan: entry.plan, planning: entry.planning, passed: entry.passed, heard: entry.heard, proof: entry.proof, last: entry.last, round: entry.pr?.round };
 }
 
 function markStarted(state, job, extra) {
@@ -580,17 +580,18 @@ function resumeTime(config, state, message) {
 }
 
 function proofFields(state, id, result) {
-  const { judged, round, last, pr } = result;
+  const { judged, round, last, pr, tested } = result;
   const mark = state.working[id];
-  if (mark?.proof !== "github") return { proof: mark?.proof };
+  if (mark?.proof !== "github") return { proof: mark?.proof, tested };
   const limit = last ?? mark.last;
-  return { proof: mark.proof, judged, round, limit, pr: pr ?? mark.pr, ...(stops(result) ? { last: limit } : {}) };
+  const opened = pr ?? mark.pr;
+  return { proof: mark.proof, limit, pr: opened && { ...opened, judged, round }, ...(stops(result) ? { last: limit } : {}) };
 }
 
 async function settle(config, state, job, result) {
   if (result.kind === "pass" && autoMerges(config, result) && isPaused(state, job)) {
-    const { kind, verdict, text, attempts, session, judged, round, pr, last } = result;
-    return settle(config, state, job, { kind: "held", others: true, passed: { kind, verdict, text, judged, round, pr, last }, attempts, session });
+    const { kind, verdict, text, attempts, session, judged, round, pr, last, tested } = result;
+    return settle(config, state, job, { kind: "held", others: true, passed: { kind, verdict, text, judged, round, pr, last, tested }, attempts, session });
   }
   if (result.kind === "pass") {
     close(config, state, job, result);
@@ -753,7 +754,7 @@ async function catchUp(local, state, job, result) {
     await notify(local, state, `${job.label}: no longer passes with ${local.base} merged in, sent back to the builder`);
     return retry(`${moved} ${local.base} was merged into your branch without conflicts, but the result no longer passes:\n\n${step.message}`);
   }
-  return catchUp(local, state, job, result);
+  return catchUp(local, state, job, { ...result, tested: git(local.tree, "rev-parse", "HEAD") });
 }
 
 async function landFromTree(config, state, { job, local, result }) {
@@ -1255,8 +1256,8 @@ export async function runAll(config, state, { once = runOnce, sleep = wait } = {
       results.push(result);
       pauses += 1;
       await waitOut(state, sleep, { reason: "daily cap", tickets: queue(config, state) }, nextDayStart(state.now().getTime()));
-    } else if (result === "idle" && merging(state).length > 0) {
-      const waiting = merging(state);
+    } else if (result === "idle" && watched(state).length > 0) {
+      const waiting = watched(state);
       const lastChange = Math.max(...waiting.map((id) => Date.parse(state.tickets[id].updatedAt ?? 0)));
       const named = waiting.map((id) => `${id} (pull request #${state.tickets[id].pr?.number})`).join(", ");
       if (state.now().getTime() - lastChange >= (config.prWaitMs ?? 60 * 60_000)) {
@@ -1268,7 +1269,7 @@ export async function runAll(config, state, { once = runOnce, sleep = wait } = {
     } else {
       results.push(result);
       const goesOn = ["merged", "merging", "resumed", "held"].some((word) => result.includes(word));
-      const freed = ["blocked", "review"].some((word) => result.includes(word)) && queue(config, state).length > 0;
+      const freed = ["blocked", "review"].some((word) => result.includes(word)) && (queue(config, state).length > 0 || watched(state).length > 0);
       if (!goesOn && !freed) return results;
     }
   }

@@ -1537,7 +1537,7 @@ sends `utilization` to background runs, and on which scale. Until it does, the p
 ## All tests once, at GitHub (ACH-83), 2027-01-01
 
 Ran: the new tests in `orchestrator/test/rounds.test.mjs` with the fake Claude and a fake `gh` that reads a real bare remote,
-and the four parts of the full round (`docs/work/ACH-83/3-build/report.md`).
+and the test files in parts (`docs/work/ACH-83/3-build/report.md`).
 Not proved: anything at the real GitHub. What `gh` reports for a cancelled or timed-out job, that `gh run rerun` and a close and
 reopen start a round again, and that `--match-head-commit` merges under this repository's branch protection are from its
 documented behaviour. No real ticket has gone through it, so there are no times before and after. The `ps` path of the

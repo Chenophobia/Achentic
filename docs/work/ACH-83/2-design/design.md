@@ -16,11 +16,14 @@ Shapes: (a) a waiting step in the build loop until GitHub is green, then merge: 
 - Mode per ticket, fixed at its start: `github` needs a pull request flow, a quick gate line, and the project saying so
   (`achentic.json` on the base branch, `{"round":"github"}`, or `ACHENTIC_ROUND`). Anything else is `machine`.
   Saying so is the "private repository was checked" switch: nothing moves over unasked.
-- `rounds.mjs`: reads the checks of a commit, logs each round, starts a cancelled, timed-out or silent one again once.
+- `rounds.mjs`: reads the checks of a commit, logs each round, starts a cancelled, timed-out or silent one again once. A close
+  and reopen is marked on the round first and done on the next look, so a failure between the two is finished later.
+- Watched: tickets in `merging`, and passed ones waiting for the owner while their round runs (no merge, only send back or block).
+- `machine` local merge: the gates run again only when the merged tree differs, beyond records, from the commit that passed them.
 - "Judged code covers the head": every commit since the judged one joins the base or changes only records.
 - The project's own check (browser drive) stays on the machine: it is the running app, not the test round. Judge does not repeat it.
 Files: `rounds.mjs` (new), `pipeline.mjs`, `ship.mjs`, `agents.mjs`, `orchestrator.mjs`, role files, templates, fake `gh`, tests.
-Risks: records are still committed after the tests started (done-check 8 waits for ACH-81, which is not in master);
+Risks: where records stay on the branch (`docs/ADR.md`) they are committed after the tests started and start them again;
 a wrong reading of GitHub's answer could stop merges (never merges on doubt).
 
 ## Removed or simplified
