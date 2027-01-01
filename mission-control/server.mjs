@@ -10,7 +10,7 @@ import { Worker } from "node:worker_threads";
 import { freeOf, lowSpace, minFreeGb, shortage, warnFreeGb } from "../orchestrator/lib/disk.mjs";
 import { steer } from "../orchestrator/lib/workers.mjs";
 import { listApps } from "./lib/data.mjs";
-import { createDoor, doorFrom } from "./lib/door.mjs";
+import { cameFromElsewhere, createDoor, doorFrom } from "./lib/door.mjs";
 import { createMemory, createProbe } from "./lib/memory.mjs";
 import { originOf } from "./lib/origin.mjs";
 
@@ -131,7 +131,8 @@ async function api(config, ask, memory, req, res, path, search) {
   const input = posted ? await readBody(req) : undefined;
   const disk = path === "/api/workforce" ? { disk: shortage(config.home, config) ?? lowSpace(config.home, config), free: freeOf(config.home, config) } : undefined;
   const machine = path === "/api/limits" ? memory.current() : undefined;
-  const { status, payload } = await ask({ method: req.method, path, search, input, from: originOf(req), disk, machine });
+  const sure = Boolean(config.token) || cameFromElsewhere(req);
+  const { status, payload } = await ask({ method: req.method, path, search, input, from: originOf(req), sure, disk, machine });
   write(res, status, payload);
 }
 

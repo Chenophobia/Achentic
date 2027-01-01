@@ -294,7 +294,7 @@ async function askAbout(config, state, nodes, { questions, unstarted = [], signa
   return { answered: answered.length, error };
 }
 
-export function waitChecker(config, state) {
+export function waitChecker(config, state, skip = () => false) {
   const unanswered = new Set();
   let running;
   let controller;
@@ -313,7 +313,7 @@ export function waitChecker(config, state) {
     ask() {
       if (running !== undefined) return running;
       const nodes = graphOf(config.repo, state.tickets, readyTexts(config.repo, state.tickets));
-      const questions = openQuestions(nodes, readAnswers(state.dir)).filter(({ key }) => !unanswered.has(key));
+      const questions = openQuestions(nodes, readAnswers(state.dir)).filter(({ id, key }) => !unanswered.has(key) && !skip(id, nodes.get(id).text));
       if (questions.length === 0) return undefined;
       controller = new AbortController();
       running = look(nodes, questions);

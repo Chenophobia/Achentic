@@ -1,11 +1,12 @@
 import { LOG, VERDICT_FILE, closedText, hasMoved, parseLog } from "../../sensors/lib/log.mjs";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { developmentSettings } from "./development.mjs";
 import { candidates, pausedBy } from "./order.mjs";
 import { TICKETS_END, TICKETS_START, defaultBranchOf, gh, ghFileAt } from "./gh.mjs";
-import { quietGit, readJson, readText, repoTitle, run } from "./proc.mjs";
+import { namesIn, quietGit, readJson, readText, repoTitle, run } from "./proc.mjs";
+import { ownerBrief } from "./yes.mjs";
 import { firstSentence, lineValue, oneSentence, ticketNumber, titleOf } from "../../sensors/lib/tickets.mjs";
 import { changesBetween, loadLiveConfig, readReleases, releaseRef, ticketsBetween } from "./versions.mjs";
 
@@ -143,12 +144,13 @@ function multiLines(tickets) {
 }
 
 function changeFields(release) {
-  return [inlineField("Before", release.before ?? "none"), inlineField("Changes", String(release.changes.length))];
+  return [inlineField("Before", release.before ?? "none"), inlineField("Changes", String(release.changes.length + (release.direct?.length ?? 0)))];
 }
 
 function releasedEmbed(release, now) {
   const notes = release.notesUrl ? `[Release notes](${release.notesUrl})` : "The release notes are on the build machine.";
-  const fields = [...changeFields(release), wideField(`[Open the app](${release.url}) · ${notes}`)];
+  const direct = release.direct?.length > 0 ? [wideField(release.direct.join("\n"))] : [];
+  const fields = [...changeFields(release), ...direct, wideField(`[Open the app](${release.url}) · ${notes}`)];
   return { color: BLUE, title: clip(`New version: ${release.name} ${release.version}`, TITLE_LIMIT), fields, timestamp: now.toISOString() };
 }
 
@@ -285,9 +287,22 @@ function checkBlocked(apps, seen, now, baseline, config, send) {
   );
 }
 
-function heldBugEmbed(b, now) {
-  const fields = [inlineField("Project", b.project), inlineField("Ticket", b.id), wideField("It waits because of a pause. Press Resume to let the fix go on.")];
-  return { color: RED, title: clip(`Breaking bug waits: ${b.shortName}`, TITLE_LIMIT), fields, timestamp: now.toISOString() };
+function breakingEmbed(b, title, now, more = []) {
+  const fields = [inlineField("Project", b.project), inlineField("Ticket", b.id), wideField(b.brief, DISCORD_FIELD_LIMIT), ...more];
+  return { color: RED, title: clip(`${title}: ${b.shortName}`, TITLE_LIMIT), fields, timestamp: now.toISOString() };
+}
+
+async function checkBreakingStarts(apps, now, baseline, send) {
+  for (const app of apps) {
+    const dir = join(app.dir, "tell");
+    for (const name of namesIn(dir)) {
+      const file = join(dir, name);
+      const told = readJson(file);
+      const id = name.replace(/\.json$/, "");
+      const bug = { id, shortName: shortNameOf(ticketText(app.repo, id), told?.title ?? id), project: repoTitle(app.repo, app.name), brief: told?.brief ?? "" };
+      if (baseline || (await send(breakingEmbed(bug, "Breaking fix started", now())))) rmSync(file, { force: true });
+    }
+  }
 }
 
 async function checkHeldBugs(apps, seen, now, baseline, config, send) {
@@ -299,8 +314,9 @@ async function checkHeldBugs(apps, seen, now, baseline, config, send) {
       if (!one.breaking || !waiting || pausedBy(config.home, app.name, one.id, one.epic) === undefined) continue;
       held.add(one.key);
       if (seen.heldBugs[one.key]) continue;
-      const bug = { id: one.id, shortName: shortNameOf(ticketText(app.repo, one.id), one.id), project: repoTitle(app.repo, app.name) };
-      if (baseline || (await send(heldBugEmbed(bug, now())))) seen.heldBugs[one.key] = true;
+      const bug = { id: one.id, shortName: shortNameOf(ticketText(app.repo, one.id), one.id), project: repoTitle(app.repo, app.name), brief: ownerBrief(ticketText(app.repo, one.id) ?? "") };
+      const waits = wideField("It waits because of a pause. Press Resume to let the fix go on.");
+      if (baseline || (await send(breakingEmbed(bug, "Breaking bug waits", now(), [waits])))) seen.heldBugs[one.key] = true;
     }
   }
   for (const key of Object.keys(seen.heldBugs)) if (!held.has(key)) delete seen.heldBugs[key];
@@ -606,6 +622,7 @@ export async function runOnce(config) {
 
   await checkBlocked(apps, seen, now, baseline, config, send);
   await checkHeldBugs(apps, seen, now, baseline, config, send);
+  await checkBreakingStarts(apps, now, baseline, send);
 
   const at = now();
   if (seen.ghCheckedAt === undefined || at.getTime() - Date.parse(seen.ghCheckedAt) >= GH_INTERVAL_MS) {

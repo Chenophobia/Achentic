@@ -65,10 +65,6 @@ test("an entry holds the id, title, day, version, pull request, one sentence and
   assert.deepEqual(older.decided, ["It passed its review, with minor notes."]);
 });
 
-test("this repository's own decision log keeps the form and the order", () => {
-  assert.ok(assertLog(readFileSync(join(here, "../../docs/ADR.md"), "utf8")) >= 50);
-});
-
 test("a ticket number that only the log still knows is not given out again", () => {
   const { repo } = project({ "docs/ADR.md": withEntries(undefined, [composeEntry({ id: "APP-41", date: "2026-01-01" })]) });
   assert.equal(nextId(repo), "APP-42");

@@ -173,12 +173,12 @@ function workLine(t) {
 }
 const waitsOn = (stuck) => (stuck ? `${esc(stuck.text)} · since ${esc(clock(stuck.since))}` : "waiting for GitHub's checks");
 const prLink = (pr) => out(pr.url, `#${esc(pr.number)}`);
-const prLine = (pr, stuck) => (pr ? `Pull request ${prLink(pr)} · ${waitsOn(stuck)}` : "Waiting for GitHub's checks");
+const prLine = ({ pr, stuck, held }) => (held ? esc(held) : pr ? `Pull request ${prLink(pr)} · ${waitsOn(stuck)}` : "Waiting for GitHub's checks");
 const prRef = (pr) => (pr ? (pr.url ? out(pr.url, `Pull request #${esc(pr.number)}`) : `Pull request #${esc(pr.number)}`) : '');
 function homeHtml() {
   const need = needs();
   const running = S.tickets.filter((t) => t.status === 'building' || t.status === 'merging');
-  const rows = running.map((t) => row(`data-open="${esc(keyOf(t))}" data-live`, esc(t.title), workLine(t), stateChip(t), t.status === 'merging' ? `<p class="mb-3 ${C.soft}">${prLine(t.pr, t.stuck)}</p>` : ''));
+  const rows = running.map((t) => row(`data-open="${esc(keyOf(t))}" data-live`, esc(t.title), workLine(t), stateChip(t), t.status === 'merging' ? `<p class="mb-3 ${C.soft}">${prLine(t)}</p>` : ''));
   const paused = S.apps.filter((app) => app.run?.state === 'waiting').map((app) => `<p class="py-3 ${C.soft}">${esc(titleFor(app.name))}: ${esc(waitPhrase(app.run))}</p>`).join('');
   return { head: !S.loaded ? 'Loading…' : need.length ? `${need.length} ${need.length > 1 ? 'things need' : 'thing needs'} you` : 'Nothing needs you', needs: list(need.map(needRow)), now: !S.loaded ? '' : !S.apps.length ? '<p class="py-3">No project has run yet. Run the orchestrator once for a project and it appears here.</p>' : `${list(rows, 'Nothing is being built.')}${paused}` };
 }
@@ -246,7 +246,7 @@ function foundHtml() {
   const all = [...visible()].sort((a, b) => ORDER[a.status] - ORDER[b.status] || String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
   const want = S.find.trim().toLowerCase();
   const hits = all.filter((t) => `${label(t)} ${t.title} ${titleFor(t.app)}`.toLowerCase().includes(want));
-  const pull = (t) => (t.status === 'merging' && t.pr ? `<p class="mb-3 ${C.soft}">${prLine(t.pr, t.stuck)}</p>` : '');
+  const pull = (t) => (t.status === 'merging' ? `<p class="mb-3 ${C.soft}">${prLine(t)}</p>` : '');
   return list(hits.map((t) => row(`data-open="${esc(keyOf(t))}"`, esc(t.title), ticketLine(t), stateChip(t), pull(t))), all.length ? 'No ticket matches.' : 'No tickets yet.');
 }
 
@@ -560,7 +560,7 @@ function story(t) {
   if (p.Design) parts.push(part(1, '', arenaStory(p.Design.arena) + (p.Design.note ? longBlock('design', 'design.md', p.Design.note) : q(t.phase > 1 ? 'No design note was saved for this ticket (it was built before notes were required).' : 'The builder writes its design note here before it changes any code.'))));
   if (p.Build) parts.push(part(2, runTotals(p.Build.runs), p.Build.runs.map(agentCard).join('') + longBlock('report', 'report.md', p.Build.note) + (p.Build.changed.length ? file('changed', `Files changed (${Math.max(0, p.Build.changed.length - 1)})`, p.Build.changed.join('\n')) : '') + (p.Build.runs.length === 0 && !p.Build.note ? q('Nothing built yet.') : '')));
   if (p.Test) parts.push(part(3, runTotals(p.Test.runs), checks(p.Test.checklist) + file('gates', 'gates.txt', p.Test.gates) + file('check', 'check.txt', p.Test.check) + p.Test.runs.map(agentCard).join('') + longBlock('verdict', 'verdict.md', p.Test.verdict) + (!p.Test.gates && !p.Test.verdict && p.Test.runs.length === 0 ? q("Gates, the project's check and the second agent's verdict land here.") : '')));
-  if (p.Deploy) parts.push(part(4, '', (p.Deploy.merged ? `<p>Merged ${esc(when(p.Deploy.merged.at))} as ${esc(p.Deploy.merged.commit)} ${esc(p.Deploy.merged.subject)}</p>` : t.status === 'merging' ? `<p>${prLine(t.pr, t.stuck)}</p>` : p.Deploy.ready ? '<p>Waiting for your decision.</p>' : q('Not reached yet.')) + (p.Deploy.mergedBy ? q(`Merged by ${p.Deploy.mergedBy}.`) : '') + q(t.prMerge ? 'This ticket gets its own pull request. GitHub merges it when its checks pass.' : t.publish ? `The orchestrator merges on this machine only. The end of a run pushes ${t.base ?? 'the base branch'} to ${t.publish} and opens the pull request. Pulling the running copy and restarting the app are still done by a person.` : 'The orchestrator merges on this machine only. Pushing and restarting the app are done by you. GitHub Actions reruns the gates after the push.')));
+  if (p.Deploy) parts.push(part(4, '', (p.Deploy.merged ? `<p>Merged ${esc(when(p.Deploy.merged.at))} as ${esc(p.Deploy.merged.commit)} ${esc(p.Deploy.merged.subject)}</p>` : t.status === 'merging' ? `<p>${prLine(t)}</p>` : p.Deploy.ready ? '<p>Waiting for your decision.</p>' : q('Not reached yet.')) + (p.Deploy.mergedBy ? q(`Merged by ${p.Deploy.mergedBy}.`) : '') + q(t.prMerge ? 'This ticket gets its own pull request. GitHub merges it when its checks pass.' : t.publish ? `The orchestrator merges on this machine only. The end of a run pushes ${t.base ?? 'the base branch'} to ${t.publish} and opens the pull request. Pulling the running copy and restarting the app are still done by a person.` : 'The orchestrator merges on this machine only. Pushing and restarting the app are done by you. GitHub Actions reruns the gates after the push.')));
   if (p.Maintain) parts.push(part(5, '', p.Maintain.sensors.length ? p.Maintain.sensors.map((event) => `<p>${esc(when(event.at))} · ${esc(event.text)}</p>`).join('') : q(t.status === 'merged' ? 'No sensor has reported on this project since the merge.' : 'After the merge, the live check, the error tracker and the uptime check watch the running app.')));
   return parts.join('');
 }
@@ -589,7 +589,7 @@ function verdictBlock(t) {
   const call = Boolean(t.needsDecision), note = (body) => `<div class="${C.note}">${body}</div>`;
   if (t.log) return note(`<b>Decision log</b><p>${entryText(t.log)}</p>${t.pr ? `<p>${prRef(t.pr)}</p>` : ''}`);
   if (t.status === 'proposed') return note(filedLine(t));
-  if (t.status === 'merging') return note(prLine(t.pr, t.stuck));
+  if (t.status === 'merging') return note(prLine(t));
   if (!call) {
     if (t.status === 'paused') return note(`<b>Paused, ${esc(lowerFirst(pausedText(t)))}.</b>${t.reason ? `<p>${esc(t.reason)}</p>` : ''}`);
     return (t.held || (t.status === 'queued' && !t.waits?.length) ? note(`${esc(queuedText(t))}.`) : '') + waitsOnScreen(t);

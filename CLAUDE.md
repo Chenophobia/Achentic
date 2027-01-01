@@ -1,6 +1,6 @@
 # Achentic
 
-This repository is the tooling for an agentic development cycle: an orchestrator script that walks tickets through build, gates and a non-author verdict; sensors that watch live apps; a template for new app repositories. It is not an app itself.
+This repository is the tooling for an agentic development cycle: an orchestrator script that walks tickets through build, gates and a non-author verdict; sensors that watch live apps. It is not an app itself.
 
 Map: [README.md](README.md). How it works: [docs/00-crash-course.md](docs/00-crash-course.md).
 
@@ -10,7 +10,7 @@ Follow [setup/SETUP.md](setup/SETUP.md) from the top. Start by running `sh setup
 
 ## When asked to start a new project
 
-Run `sh setup/new-project.sh <name>`. It creates `~/work/<name>` from `template/`, installs both plugins for it, runs the gates and makes the first commit. Then help write the first ticket from `tickets/TEMPLATE.md`.
+Follow "A new project" in [setup/SETUP.md](setup/SETUP.md). There is no starter kit: the project brings its own code and checks. Then help write the first ticket from `tickets/TEMPLATE.md`.
 
 ## When asked how things are going
 
@@ -32,7 +32,7 @@ Say it again the way one person tells another: no technical words, no file names
 - Never run `sudo`. Print the exact command and let the person run it.
 - Never push straight to a default branch and never merge by hand. The routes that are allowed are in the next section.
 - Check `claude auth status` shows the personal account before any headless run. A work login must not be used for this.
-- Do not edit `template/scripts/`, `template/biome.json`, `template/tsconfig.json` or `template/knip.json` to make something pass. Those are the gates.
+- Do not edit a project's gates (`scripts/`, `biome.json`, `tsconfig.json`, `knip.json`) to make something pass.
 
 ## The owner's standing rules
 
@@ -50,6 +50,7 @@ These hold for every session that works with Achentic, on any machine. The owner
 - A run nobody watches must not stop on a question. When a command is refused or a prompt appears, say so in one line and take the route that needs no approval: add what you found to the ticket and send it back (`orchestrator.mjs retry <id> --keep --note`), and keep the run going. Do not work around the refusal and do not change permission settings. After the account's usage limit a run continues by itself; leave it running.
 - Tickets are built with the newest Claude models, every role and every helper a role starts: the Sonnet roles on the newest Sonnet, the Opus roles on the newest Opus. The owner asked for this on 2026-12-23, after finding that the builds had run for weeks on models two releases old, because the Claude program on the machine was old and its short names `sonnet` and `opus` still meant the models of the day it was installed. Which models the short names mean is set by `ANTHROPIC_DEFAULT_SONNET_MODEL` and `ANTHROPIC_DEFAULT_OPUS_MODEL` in the machine's settings (`claude-sonnet-5-6` and `claude-opus-5-6` on that day). A run reads them when it starts. When newer models come out, change both and tell the owner; do not assume a short name is current, look at what a run was billed on.
 - Everyday work runs at medium effort or lower, and extra high only where the work needs it. The owner set this on 2026-12-30: low or medium for Opus, extra high for whatever is judged to need it, with architecture and security as the examples, and for Sonnet whatever fits. Building and writing code is for Sonnet, or Haiku where the work is simple enough; Opus is for work that needs it. The choice of model and level is the session's, not a question for the owner: save usage where quality does not suffer, and spend more where the work needs it. Until that day every agent ran at high, because Achentic named no level and each agent took over the one in the machine's personal Claude settings. Since ACH-68 the orchestrator gives every role its own level, and the helpers a role starts work at the same one: medium for the builder, the reviewer, the documentation writer and the researchers, low for the routing call, extra high for the judge between designs. `ACHENTIC_<ROLE>_EFFORT` in the machine's settings (`~/.achentic/env`) changes one role, and `sh setup/status.sh` prints every level and where it comes from. `CLAUDE_CODE_EFFORT_LEVEL` no longer reaches the agents of a run. `effortLevel` in `.claude/settings.json` is for sessions that work on this repository by hand. When you file a ticket that needs more, write `Effort: xhigh` in its header and say why in one sentence under Known; where the work is simple, write `Effort: low`.
+- The work cycle stays light, and agents think for themselves. The owner set this on 2027-01-01, after one ticket had gone back to the judge about nine times in a day. A ticket says what must be true at the end, in five checks or fewer when it is small, and leaves the way there to the agent. Every check fits what the ticket touches. When a ticket comes back, the judge looks at the fix and at what it touches, not at everything again. Only a problem that could really happen to the owner sends a ticket back; rare cases, taste and a missing form line do not. Before you add a step, a rule or an agent to the cycle, say what it costs every ticket, and look for one that can go. What stays strict: the builder never judges its own work, all tests run once at GitHub before a merge, ordinary code searches every change for keys and unsafe code, changes to sign-in, permissions, keys, money, the owner's data or deleting get the deep check, and work the owner did not ask for waits for a yes.
 - GitHub workflows: none runs on a schedule, except Dependabot's monthly update. Each check runs once per change: on the pull request, not a second time after the merge.
 - Code: strictly typed, as simple as it can be, no comments, and take something away before adding something. The gates and [docs/02-clean-code-rules.md](docs/02-clean-code-rules.md) hold the details.
 - Screens: clarity before decoration. Every screen works on a phone, a tablet and a computer, with a finger as well as a mouse. Show the owner a before and an after picture of a changed screen.

@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { tempDir } from "./temp.mjs";
 import { oldShape } from "./old-project.mjs";
+import { newProject } from "./project.mjs";
 
-const template = join(dirname(fileURLToPath(import.meta.url)), "../../template");
 
 function git(repo, ...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
@@ -15,9 +14,7 @@ function git(repo, ...args) {
 
 function copy() {
   const repo = tempDir("check-docs-");
-  for (const name of ["scripts", "src", "package.json", "tickets", ".github", "biome.json", "tsconfig.json", "knip.json"]) {
-    cpSync(join(template, name), join(repo, name), { recursive: true });
-  }
+  newProject(repo);
   oldShape(repo);
   git(repo, "init", "-q", "-b", "main");
   git(repo, "config", "user.name", "test");
@@ -42,7 +39,7 @@ function page(repo, path, body, head = "type: reference\ntitle: Extra\nsources: 
   appendFileSync(join(repo, "docs/README.md"), `| [Extra](${path.replace("docs/", "")}) | reference | You look something up. |\n`);
 }
 
-test("the template's own documentation meets the standard", () => {
+test("a project's documentation in the old shape meets the standard", () => {
   const outcome = check(copy());
   assert.equal(outcome.code, 0, outcome.text);
   assert.match(outcome.text, /^docs: ok \(6 pages\)/);
@@ -96,9 +93,9 @@ test("the check and its standard pass Biome once a project lints its scripts fol
   const config = JSON.parse(readFileSync(join(repo, "biome.json"), "utf8"));
   config.files.includes.push("scripts/**");
   writeFileSync(join(repo, "biome.json"), JSON.stringify(config));
-  const { devDependencies } = JSON.parse(readFileSync(join(template, "package.json"), "utf8"));
+  const version = /schemas\/([\d.]+)\//.exec(config.$schema)[1];
   const cache = tempDir("biome-cache-");
-  const outcome = spawnSync("npx", ["--cache", cache, "--yes", `@biomejs/biome@${devDependencies["@biomejs/biome"]}`, "ci", "scripts/check-docs.mjs", "scripts/docs-standard.json"], { cwd: repo, encoding: "utf8", timeout: 120_000 });
+  const outcome = spawnSync("npx", ["--cache", cache, "--yes", `@biomejs/biome@${version}`, "ci", "scripts/check-docs.mjs", "scripts/docs-standard.json"], { cwd: repo, encoding: "utf8", timeout: 120_000 });
   assert.equal(outcome.status, 0, outcome.stdout + outcome.stderr);
 });
 

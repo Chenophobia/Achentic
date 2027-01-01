@@ -1,8 +1,7 @@
 // Starts and stops the one mission-control server and the one headless Chrome a
 // (flow, width) run needs. Everything here is started by the caller and stopped
 // by the caller — never kill by process name, only by the handle returned below.
-// Adapted from examples/tiny-notes with two differences this tool requires: the
-// server is mission control (driven by ACHENTIC_* env, a GET / readiness probe)
+// The server is mission control (driven by ACHENTIC_* env, a GET / readiness probe)
 // and Chrome is launched with its sound muted.
 
 import { spawn } from "node:child_process";

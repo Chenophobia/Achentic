@@ -12,6 +12,7 @@ import { openState } from "./state.mjs";
 import { tidy } from "./tidy.mjs";
 import {
   bumpSemver,
+  directBetween,
   formatSemver,
   githubOrigin,
   goingBack,
@@ -93,11 +94,12 @@ async function project(config) {
 const putBack = (now) => ({ version: now.version?.version ?? "", commit: now.commit });
 const named = (one) => one.version || short(one.commit);
 
-function notesFor(changes, compare) {
+function notesFor(changes, direct, compare) {
   const groups = [false, true].flatMap((again) => GROUPS.flatMap(([change, heading]) => {
     const lines = changes.filter((one) => one.change === change && one.takenBack === again).map((one) => `- ${one.sentence} (${[one.id, one.pr && `#${one.pr}`].filter(Boolean).join(", ")})`);
     return lines.length > 0 ? [`## ${heading}${again ? ", live again" : ""}\n\n${lines.join("\n")}`] : [];
   }));
+  if (direct.length > 0) groups.push(`## Also changed\n\n${direct.map((one) => `- ${one.title} (#${one.number})`).join("\n")}`);
   if (groups.length === 0) groups.push("No ticket is in this version.");
   return [...groups, ...(compare ? [`**All changes:** ${compare}`] : [])].join("\n\n");
 }
@@ -319,7 +321,7 @@ async function planned(config, asked) {
   const held = developed(config);
   const taken = held ?? app.tip;
   const unpushed = app.github && !held ? ticketsBetween(config.repo, app.tip, config.base) : [];
-  const late = held ? ticketsBetween(config.repo, held, app.tip) : [];
+  const late = held ? [...ticketsBetween(config.repo, held, app.tip), ...directBetween(config.repo, held, app.tip).map((one) => `#${one.number}`)] : [];
   const waits = [
     ...(unpushed.length > 0 ? [`merged in the clone but not on GitHub yet, so not in this version: ${unpushed.join(", ")}`] : []),
     ...(late.length > 0 ? [`merged but not running on the development copy yet, so not in this version: ${late.join(", ")}`] : []),
@@ -345,7 +347,8 @@ async function planned(config, asked) {
     plan.nothing = behind || (base !== undefined && waiting.length === 0 && onlyRecords(changedFiles(config.repo, base.commit, taken)));
   }
   plan.changes = await worded(config, plan.changes);
-  plan.notes = notesFor(plan.changes, app.github && from ? `${app.github}/compare/${from}...${tag}` : undefined);
+  plan.direct = plan.only ? [] : directBetween(config.repo, base?.commit, taken);
+  plan.notes = notesFor(plan.changes, plan.direct, app.github && from ? `${app.github}/compare/${from}...${tag}` : undefined);
   return plan;
 }
 
@@ -440,6 +443,7 @@ async function make(config, asked) {
     commit,
     before: (now.version ?? now.settled)?.version,
     changes: changes.map((one) => one.id),
+    direct: plan.direct.map((one) => one.title),
     name: app.name,
     url: app.live.url,
     status: "deploying",

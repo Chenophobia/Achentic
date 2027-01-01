@@ -45,6 +45,8 @@ appendFileSync(
           port: process.env.PORT,
           claudeConfigDir: process.env.CLAUDE_CONFIG_DIR,
           achenticHome: process.env.ACHENTIC_HOME,
+          mcToken: process.env.ACHENTIC_MC_TOKEN,
+          ask: process.env.ACHENTIC_ASK,
           mcPort: process.env.ACHENTIC_MC_PORT,
           mcHost: process.env.ACHENTIC_MC_HOST,
           sonnet: process.env.ANTHROPIC_DEFAULT_SONNET_MODEL,
@@ -84,6 +86,7 @@ if (step.leftover) {
 }
 for (const place of step.stray ?? []) await leaveStray(place === "temp" ? process.env.TMPDIR : process.cwd());
 if (step.dropTemp) rmSync(process.env.TMPDIR, { recursive: true });
+if (step.hungry) await (await import("./hungry.mjs")).hungry(step.hungry);
 if (step.hang) await import("./hang.mjs");
 if (step.nest) execFileSync(GIT, ["init", "-q", step.nest]);
 if (step.snapshot) {

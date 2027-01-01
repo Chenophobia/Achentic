@@ -5,7 +5,8 @@ Judged commit: e4ad19c.
 - A line added on the base branch during a build merged unasked. Fixed: the base ticket is read, and no pass is taken while a line is open, also after the branch caught up.
 - The table test had neither case. Added: a command-line note at all 8 stops and 3 late-line cases; all 11 failed first.
 - Line 9 of this report was untrue for command-line notes. Corrected in the Checklist.
-- `tickets/ready/ACH-94.md` came back with the merge of master. Nothing changed: closing this ticket removes it again.
+- Merged master again. Its removal of the GitHub tests beside the judge stays; my test for a question asked beside them went with it.
+- The finished ticket `ACH-94.md` was still on this branch and would have gone back to master as waiting work. Removed.
 ## What changed and why
 - One read-only architect decides hard-to-undo choices, and only it opens the arena.
 ## Removed or simplified
@@ -13,7 +14,7 @@ Router and arena judge prompts and calls, their model and effort settings, `ACHE
 `Arena: N` parsing, the unknown-lens notice, two builder prompt parts, run state `plan` and `planning`, question keys.
 The standard-matching rule is one function (`accepts`).
 ## Proof
-- The 14 covering test files pass, with `guides` and `private-names`. `sh scripts/gates.sh quick`: exit 0.
+- After the merge: 17 covering test files, 304 tests, all pass, with `guides` and `private-names`. `sh scripts/gates.sh quick`: exit 0.
 - Without the check after catching up, its test case fails.
 ## Gate and test failures met, and how resolved
 - The merged role list in `effort.test.mjs` was in the wrong order; fixed.

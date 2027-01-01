@@ -19,6 +19,7 @@ const SAVE_LIMITS = 6;
 const READ_EVERY_MS = 15_000;
 const FIRST_LOOK_MS = 2_000;
 
+export const draftsFolder = (home) => join(home, "notes-drafts");
 export const notesRoot = () => process.env.ACHENTIC_NOTES?.trim() || undefined;
 function parsed(text) {
   try {
@@ -53,7 +54,7 @@ export function ask(home, request) {
     child.stdin.on("error", () => {});
     child.on("error", () => settle({ away: "unreadable" }));
     child.on("close", () => settle(parsed(out)));
-    child.stdin.end(JSON.stringify({ ...request, root, project: basename(home) }));
+    child.stdin.end(JSON.stringify({ ...request, root, project: basename(home), drafts: draftsFolder(home) }));
   });
 }
 

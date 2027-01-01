@@ -2,10 +2,12 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { answers } from "./development.mjs";
 import { COMMIT, commitKept, kept, keptFor } from "./kept.mjs";
-import { quietGit, run } from "./proc.mjs";
+import { onlyRecords } from "./closing.mjs";
+import { changedFiles, lines, quietGit, run } from "./proc.mjs";
 import { VERDICT_FILE, logAt, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { changeOf, lineValue, oneSentence, ticketChange, ticketNumber, titleOf } from "../../sensors/lib/tickets.mjs";
 
+const DIRECT = /^(?!\S+-\d+: )(.+) \(#(\d+)\)$/;
 const OLD_VERDICT = /^docs\/verdicts\/verdict-(.+)\.md$/;
 const RECORDS_FILE = "releases.json";
 const ASKED_WITHIN_MS = 2_000;
@@ -113,6 +115,16 @@ function judgedAt(repo, ref) {
 export function ticketsBetween(repo, from, to) {
   const before = new Set(ticketsAt(repo, from));
   return ticketsAt(repo, to).filter((id) => !before.has(id)).sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
+}
+
+export function directBetween(repo, from, to) {
+  if (from === undefined) return [];
+  const merged = lines(quietGit(repo, "log", "--first-parent", "--format=%H %s", `${from}..${to}`) ?? "");
+  return merged.flatMap((line) => {
+    const [sha] = line.split(" ", 1);
+    const [, title, number] = line.slice(sha.length + 1).match(DIRECT) ?? [];
+    return title && !onlyRecords(changedFiles(repo, `${sha}^`, sha)) ? [{ title, number: Number(number) }] : [];
+  });
 }
 
 export const described = (entry) => ({ name: entry.shortName ?? entry.title, sentence: entry.sentence, change: changeOf(entry.change, entry.version) });

@@ -19,6 +19,14 @@ const onPrivateNetwork = (address) => isIP(address) !== 0 && PRIVATE_NETWORK.che
 const decoded = (part) => JSON.parse(Buffer.from(part ?? "", "base64url"));
 const fetchKeys = async (url) => (await (await fetch(url, { signal: AbortSignal.timeout(5000) })).json()).keys;
 
+const addressesOf = (interfaces) => Object.values(interfaces()).flat().map((one) => one.address);
+
+export function cameFromElsewhere(req, interfaces = networkInterfaces) {
+  if (req.headers["cf-access-jwt-assertion"] !== undefined) return true;
+  const from = plain(req.socket.remoteAddress);
+  return !LOOPBACK.test(from) && from !== plain(req.socket.localAddress) && !addressesOf(interfaces).includes(from);
+}
+
 function hostOf(req) {
   try {
     return new URL(`http://${req.headers.host ?? ""}`).hostname;
@@ -104,7 +112,7 @@ export function createDoor({ access = {}, interfaces = networkInterfaces, tailsc
   async function straight(req, from) {
     if (!onPrivateNetwork(from)) return false;
     const { addresses } = await confirmed();
-    const onCards = Object.values(interfaces()).flat().map((one) => one.address).filter(onPrivateNetwork);
+    const onCards = addressesOf(interfaces).filter(onPrivateNetwork);
     return addresses.includes(plain(req.socket.localAddress)) && onCards.every((address) => addresses.includes(address));
   }
 

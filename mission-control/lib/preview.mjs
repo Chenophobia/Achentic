@@ -65,7 +65,7 @@ export function startPreview(app, id, ref) {
     cwd: tree,
     detached: true,
     stdio: ["ignore", out, out],
-    env: { ...process.env, HOST: "127.0.0.1", PORT: String(settings.port), PREVIEW_TICKET: id, PREVIEW_BRANCH: ref },
+    env: { ...process.env, ACHENTIC_MC_TOKEN: undefined, HOST: "127.0.0.1", PORT: String(settings.port), PREVIEW_TICKET: id, PREVIEW_BRANCH: ref },
   });
   child.unref();
   writeFileSync(running, `${JSON.stringify({ ticket: id, ref, commit, pid: child.pid, boot: bootTime(), startedAt: new Date().toISOString() }, null, 2)}\n`);

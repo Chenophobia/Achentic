@@ -143,7 +143,7 @@ if (args[0] === "api") {
       number,
       state: "OPEN",
       isDraft: args.includes("--draft"),
-      fromRemote: args.includes("--draft"),
+      fromRemote: true,
       headRefName: option("--head"),
       baseRefName: option("--base"),
       title: option("--title"),

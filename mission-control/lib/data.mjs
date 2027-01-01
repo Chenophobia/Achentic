@@ -1,7 +1,8 @@
 import { existsSync, readdirSync } from "node:fs";
 import { readTicketLog } from "../../orchestrator/lib/ticketlog.mjs";
 import { basename, dirname, join } from "node:path";
-import { addTo, changeOf, filedRecord, forecastIds, inboxEntries, isJudged, joinReason, notWaitingFor, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
+import { classified, yesHold } from "../../orchestrator/lib/yes.mjs";
+import { changeOf, filedRecord, forecastIds, inboxEntries, isJudged, notWaitingFor, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { LOG, closedAt, hasMoved, judgedRef, logAt, readLog, show, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { snapshot } from "../../sensors/lib/notes.mjs";
 import { askLiveOften, releaseStatus, repoWebUrl, ticketsBetween } from "../../orchestrator/lib/versions.mjs";
@@ -13,6 +14,7 @@ import { billedOn, outputFile } from "../../orchestrator/lib/models.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
 import { epicOf, heldReason } from "../../orchestrator/lib/order.mjs";
 import { aboutTicket, runHolds } from "../../orchestrator/lib/state.mjs";
+import { inLine, lineWords, turnOf } from "../../orchestrator/lib/turn.mjs";
 import { FREE_TO_START, USAGE_LIMIT, busyWorkers, capOf, defaultCap, holding, readLimits, ticketsUnderWay, turnWait, ticketSeats } from "../../orchestrator/lib/workers.mjs";
 import { minFreeGb, shortage } from "../../orchestrator/lib/disk.mjs";
 import { waitsOf } from "../../orchestrator/lib/waits.mjs";
@@ -29,6 +31,7 @@ const ROLE_WHO = { builder: "builder", verifier: "verifier", "docs-writer": "doc
 const DAY = 864e5;
 const MINUTE = 60_000;
 const TESTING = /branch checks passed|gates|check|documenting|documentation|verifier|verdict/;
+const ownWords = (line) => line.text.replace(/`.*`/, "");
 const STAGE_PHASE = { arena: 1, gates: 3, check: 3, docs: 3, verifier: 3, landing: 4 };
 
 const read = (file) => readText(file) ?? "";
@@ -62,18 +65,12 @@ export function ticketFiles(repo) {
   return found;
 }
 
-function classified(app, ticketsState, entry) {
-  const target = addTo(entry.text);
-  if (target === undefined) return { ...entry, kind: "idea" };
-  return joinReason(app.repo, ticketsState, target) === undefined ? { ...entry, kind: "addition", target } : { ...entry, kind: "idea" };
-}
-
 function waitFields({ waits, neverStarts } = { waits: [] }) {
   return { waitsFor: waits.map((wait) => wait.on), waits, neverStarts };
 }
 
 function inboxAndWaits(app, ticketsState) {
-  const ideas = inboxEntries(app.dir).map((entry) => classified(app, ticketsState, entry)).filter((entry) => entry.kind === "idea");
+  const ideas = inboxEntries(app.dir).map((entry) => classified(app.dir, app.repo, ticketsState, entry)).filter((entry) => entry.kind === "idea");
   const forecasts = forecastIds(app.repo, ideas.length);
   const views = waitsOf(app.repo, { home: app.dir, states: ticketsState, ideas: ideas.map(({ text }, index) => ({ id: forecasts[index], text })) });
   const inbox = ideas.map((entry, index) => {
@@ -97,7 +94,7 @@ function inboxAndWaits(app, ticketsState) {
 
 function additionsByTarget(app, ticketsState) {
   const additions = {};
-  for (const entry of inboxEntries(app.dir).map((entry) => classified(app, ticketsState, entry))) {
+  for (const entry of inboxEntries(app.dir).map((entry) => classified(app.dir, app.repo, ticketsState, entry))) {
     if (entry.kind !== "addition") continue;
     (additions[entry.target] ??= []).push(titleOf(entry.text, entry.name));
   }
@@ -121,9 +118,9 @@ function phaseOf(app, id, status, said) {
   if (status === "rejected") return 0;
   if (status === "review" || status === "merging") return 4;
   if (status === "building") return STAGE_PHASE[stageOf(said)] ?? (saved(app, id, "2-design/design.md") ? 2 : 1);
-  const sinceStart = said.slice(said.findLastIndex((line) => /started/.test(line.text)) + 1);
+  const sinceStart = said.slice(said.findLastIndex((line) => /started/.test(ownWords(line))) + 1);
   if (sinceStart.some((line) => /branch checks stopped/.test(line.text))) return 2;
-  return sinceStart.some((line) => TESTING.test(line.text)) ? 3 : 2;
+  return sinceStart.some((line) => TESTING.test(ownWords(line))) ? 3 : 2;
 }
 
 function heldBack(entry, nowMs) {
@@ -172,9 +169,10 @@ function holdsOf(app, state, seats) {
   });
   const continuesAt = usageLimit && queued === USAGE_LIMIT && Date.parse(waiting.until) > Date.now() ? waiting.until : undefined;
   return (id, status, text) => {
-    const stopped = status === "queued" ? heldReason(app.dir, id, epicOf(text)) : undefined;
+    const stopped = status === "queued" ? (heldReason(app.dir, id, epicOf(text)) ?? yesHold(app.dir, app.repo, state.tickets, id, text)) : undefined;
     if (stopped !== undefined) return { held: stopped };
     if (status === "queued") return queued === FREE_TO_START ? {} : { held: queued, continuesAt };
+    if (status === "merging" && inLine(state.tickets[id])) return { held: lineWords(id, turnOf(state)) };
     const behind = status === "building" ? state.working?.[id]?.behind : undefined;
     if (behind !== undefined) return { held: turnWait(behind) };
     return stepping.includes(id) ? { held: holding({ ...base, cap, underWay: 0 }) } : {};
@@ -554,7 +552,7 @@ function now(app, claudeHome, lines, list) {
       ticket: id,
       title: found?.title ?? id,
       phase: PHASES[found?.phase ?? 1],
-      since: said.findLast((line) => /started/.test(line.text))?.at,
+      since: said.findLast((line) => /started/.test(ownWords(line)))?.at,
       step: said.at(-1)?.text.replace(/^.*?: /, "") ?? "starting",
       action: liveAction(claudeHome, existsSync(tree) ? tree : app.repo),
       log: liveMerge(app, claudeHome, id, said).slice(-5),

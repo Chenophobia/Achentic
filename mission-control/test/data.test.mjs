@@ -163,6 +163,14 @@ test("a building ticket whose live session is missing shows the orchestrator lin
   assert.ok(log.some((step) => step.who === "orchestrator" && /was not found/.test(step.text)));
 });
 
+test("the words of an ended command do not move the ticket to another phase", () => {
+  const { app, claudeHome } = bareApp("mc-memory-", ({ dir }) => {
+    writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: { "A-1": { status: "blocked", branch: "agent/A-1" } }, days: {} }));
+    writeFileSync(join(dir, "orchestrator.log"), "2026-01-01T00:00:00.000Z A-1: started\n2026-01-01T00:01:00.000Z A-1: ended a command of the builder that used too much memory: `sh scripts/gates.sh` had taken 4.1 GB, the limit is 4.0 GB\n");
+  });
+  assert.equal(tickets(app, claudeHome).find((one) => one.id === "A-1").phase, 2);
+});
+
 test("a ticket whose own pull request is open reads as merging, in the Deploy phase, carrying the pull request and not needing a decision", async () => {
   const { app, claudeHome } = bareApp("mc-merging-", ({ repo, dir }) => {
     writeFileSync(join(repo, "tickets/ready/A-2.md"), "# Two\n\n## Goal\nTwo.\n");
@@ -177,6 +185,17 @@ test("a ticket whose own pull request is open reads as merging, in the Deploy ph
   const detail = await ticket(app, claudeHome, "A-2");
   assert.equal(detail.needsDecision, false, "GitHub, not a person, decides a merging ticket's fate");
   assert.equal(detail.prMerge, true);
+});
+
+test("a finished ticket in the line to merge says which ticket it waits behind", () => {
+  const { app } = bareApp("mc-line-", ({ repo, dir }) => {
+    for (const id of ["A-2", "A-3"]) writeFileSync(join(repo, `tickets/ready/${id}.md`), "# One\n");
+    const entry = (id, lined) => ({ status: "merging", proof: "github", branch: `agent/${id}`, lined });
+    writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: { "A-2": entry("A-2", "2027-01-01T10:02:00Z"), "A-3": entry("A-3", "2027-01-01T10:01:00Z") }, days: {} }));
+  });
+  const held = Object.fromEntries(tickets(app).map(({ id, held }) => [id, held]));
+  assert.equal(held["A-2"], "Waiting for its turn to merge, behind A-3");
+  assert.equal(held["A-3"], "Its turn to merge has come");
 });
 
 test("without the pr setting, a ticket detail reads prMerge as false", async () => {

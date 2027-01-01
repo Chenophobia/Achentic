@@ -136,7 +136,7 @@ export async function moveRecords(config, state, { yes }) {
   return [...list, "Done."];
 }
 
-const TEMPLATE = join(dirname(fileURLToPath(import.meta.url)), "../../template");
+const STANDARD_HOME = join(dirname(fileURLToPath(import.meta.url)), "../standard");
 const PAGES_BRANCH = "agent/pages";
 const PAGES_TITLE = "One shape for the project's pages";
 const FIRST = "first-pages";
@@ -145,8 +145,8 @@ const ROOT_PAGES = ["README.md", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md"];
 
 function takeStandard(repo) {
   mkdirSync(join(repo, "scripts"), { recursive: true });
-  cpSync(join(TEMPLATE, CHECK), join(repo, CHECK));
-  const standard = readJson(join(TEMPLATE, STANDARD));
+  cpSync(join(STANDARD_HOME, CHECK), join(repo, CHECK));
+  const standard = readJson(join(STANDARD_HOME, STANDARD));
   const beside = git(repo, "ls-files", "--", "*.md").split("\n").filter((path) => path && !path.startsWith("docs/") && !ROOT_PAGES.includes(path));
   const own = beside.map((path) => (path.includes("/") ? `${path.split("/")[0]}/` : path));
   standard.ignore = [...new Set([...standard.ignore, ...own])];
@@ -187,7 +187,7 @@ async function prepare(config) {
   const old = oldPages(repo);
   try {
     takeStandard(repo);
-    if (!existsSync(join(repo, "AGENTS.md"))) cpSync(join(TEMPLATE, "AGENTS.md"), join(repo, "AGENTS.md"));
+    if (!existsSync(join(repo, "AGENTS.md"))) cpSync(join(STANDARD_HOME, "AGENTS.md"), join(repo, "AGENTS.md"));
     await writeFirst(config, made.dir, old);
     git(repo, "add", "-A");
     git(repo, "commit", "-q", "--allow-empty", "-m", PAGES_TITLE);

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { copyUninstalled } from "./uninstalled.mjs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -15,10 +14,10 @@ import { pause, resume as unpause } from "../lib/order.mjs";
 import { recover, runOnce, tidyUp } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { passing } from "./passing.mjs";
+import { newProject, PROJECT, STANDARD_HOME } from "./project.mjs";
 import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const template = join(here, "../../template");
 const ID = "001-thing";
 const NOTE = `docs/work/${ID}/4-test/documentation.md`;
 const PASS = { result: passing("looked fine"), session: "judge-1" };
@@ -30,7 +29,7 @@ const REPORT = { [NOTE]: "# Documentation\n" };
 const TOLD = { [NOTE]: "# Documentation\n\n## For the owner\n\nAGENTS.md names a folder that is gone.\n" };
 const feature = (title, what = "It exports.", link = "None.") => `# ${title}\n\n## What it does\n\n${what}\n\n## Why\n\nSo that cards can be kept.\n\n## Files\n\n- \`src/main.ts\`\n\n## Links\n\n${link}\n`;
 const map = (name) => `# Map\n\n- [${name}](features/${name}.md)\n`;
-const readme = () => readFileSync(join(template, "README.md"), "utf8");
+const readme = () => readFileSync(join(PROJECT, "README.md"), "utf8");
 
 process.env.ACHENTIC_NOTES_LIMIT_MS = "60000";
 after(() => delete process.env.ACHENTIC_NOTES);
@@ -43,7 +42,7 @@ function put(root, path, content) {
   writeFileSync(join(root, path), content);
 }
 
-function project(source = template) {
+function project(fill = newProject) {
   const root = tempDir("pages-");
   const repo = join(root, "app");
   const notes = join(root, "disk", "Achentic");
@@ -51,7 +50,7 @@ function project(source = template) {
   mkdirSync(notes, { recursive: true });
   mkdirSync(home, { recursive: true });
   put(notes, "app/decisions.md", "# Decision log\n");
-  copyUninstalled(source, repo);
+  fill(repo);
   process.env.ACHENTIC_NOTES = notes;
   const config = {
     repo,
@@ -100,7 +99,7 @@ function world(plan, ticket = "# Export\n\nIn one sentence: Cards can be exporte
 }
 
 const inbox = (at) => readdirSync(join(at.home, "inbox")).map((name) => text(join(at.home, "inbox", name))).join("\n");
-const under = (at, id, files) => Object.fromEntries(Object.entries(files).map(([path, content]) => [join(at.notes, "app/drafts", id, "new", path), content]));
+const under = (at, id, files) => Object.fromEntries(Object.entries(files).map(([path, content]) => [join(at.home, "notes-drafts", id, "new", path), content]));
 const inbox_ = (at) => (existsSync(join(at.home, "inbox")) ? inbox(at) : "");
 const drafted = (at, files) => ({ next: under(at, `${ID}.next`, files) });
 const after_ = (args, flag) => args[args.indexOf(flag) + 1];
@@ -196,20 +195,21 @@ test("a new feature gets a note and a how-to after the judge's yes, and the note
   await tidyUp(at.config, at.state);
 
   assert.equal(at.note("features/Export-cards.md"), feature("Export cards"));
-  assert.equal(existsSync(join(at.notes, "app/drafts", ID)), false);
+  assert.equal(existsSync(join(at.home, "notes-drafts", ID)), false);
   assert.match(text(join(at.repo, "README.md")), /Export your cards/);
 
   const [builder, judge, writer, look] = at.calls();
-  const folder = join(at.notes, "app");
+  const folder = join(at.home, "notes-copy");
+  for (const call of at.calls()) assert.ok(!`${after_(call, "-p")} ${added(call)}`.includes(at.notes), "no agent is sent to the notes folder itself, macOS would stop it there");
   for (const call of [builder, judge]) {
     assert.match(after_(call, "-p"), new RegExp(`${folder}/architecture\\.md, ${folder}/features/Export-cards\\.md`));
     assert.match(after_(call, "--append-system-prompt"), /Rules for every project/);
     assert.ok(added(call).includes(folder));
-    assert.ok(settingsOf(call).sandbox.filesystem.denyWrite.includes(at.notes));
-    assert.ok(settingsOf(call).permissions.deny.includes(`Edit(/${at.notes}/**)`));
-    assert.ok(!settingsOf(call).sandbox.filesystem.allowWrite.some((path) => path.startsWith(at.notes)));
+    assert.ok(settingsOf(call).sandbox.filesystem.denyWrite.includes(folder));
+    assert.ok(settingsOf(call).permissions.deny.includes(`Edit(/${folder}/**)`));
+    assert.ok(!settingsOf(call).sandbox.filesystem.allowWrite.some((path) => path.startsWith(folder)));
   }
-  const draft = join(at.notes, "app/drafts", `${ID}.next`, "new");
+  const draft = join(at.home, "notes-drafts", `${ID}.next`, "new");
   assert.match(after_(writer, "-p"), /looked fine/);
   assert.ok(added(writer).includes(draft));
   assert.ok(settingsOf(writer).sandbox.filesystem.allowWrite.includes(draft));
@@ -220,13 +220,32 @@ test("a new feature gets a note and a how-to after the judge's yes, and the note
   assert.match(text(join(at.home, "inbox", `${ID}-pages-1.md`)), /Asked by: agent 001-thing[\s\S]*names a folder that is gone/);
 });
 
+test("the copy for the agents follows the notes folder, and the last one is used while the folder is away", async () => {
+  const at = project();
+  const copied = (path) => text(join(at.home, "notes-copy", path));
+  const copy = () => ask(at.home, { op: "copy", to: join(at.home, "notes-copy") });
+  put(at.notes, "app/architecture.md", "# Map\n");
+  put(at.notes, "app/features/a.md", "one");
+  await copy();
+  assert.deepEqual([copied("architecture.md"), copied("features/a.md"), copied("decisions.md")], ["# Map\n", "one", "# Decision log\n"]);
+
+  put(at.notes, "app/architecture.md", "# New map\n");
+  rmSync(join(at.notes, "app/features/a.md"));
+  await copy();
+  assert.deepEqual([copied("architecture.md"), copied("features/a.md")], ["# New map\n", undefined]);
+
+  rmSync(at.notes, { recursive: true });
+  assert.equal((await copy()).away, "unreadable");
+  assert.equal(copied("architecture.md"), "# New map\n");
+});
+
 test("a ticket that changes nothing that matters changes no page, and reads what its list names", async () => {
   const at = world(() => [BUILT, PASS, { write: REPORT, commit: true, noNotes: true }, LOOK_OK], "# New colour\n\n## Read first\n- `features/screens.md`, for the colours\n- src/main.ts\n");
   assert.equal(await runOnce(at.config, at.state), "merged");
   await tidyUp(at.config, at.state);
   assert.equal(existsSync(join(at.notes, "app/features")), false);
   assert.equal(git(at.repo, "show", "main:README.md"), readme().trim());
-  assert.match(after_(at.calls()[0], "-p"), new RegExp(`${at.notes}/app/features/screens\\.md, src/main\\.ts`));
+  assert.match(after_(at.calls()[0], "-p"), new RegExp(`${at.home}/notes-copy/features/screens\\.md, src/main\\.ts`));
 });
 
 test("pages that are wrong twice are left out, the code still merges, and a note is left that files no ticket", async () => {
@@ -253,7 +272,7 @@ test("two drafts of one note keep both changes, and the same sentence is reporte
 
 test("in the sandbox a builder cannot write in the notes folder, and the writer can write its draft", async () => {
   const live = (w) => join(w.notes, "app/features/mine.md");
-  const draft = (w) => join(w.notes, "app/drafts", `${ID}.next`, "new", "features/Export-cards.md");
+  const draft = (w) => join(w.home, "notes-drafts", `${ID}.next`, "new", "features/Export-cards.md");
   const at = world((w) => [{ ...BUILT, tries: [live(w), draft(w)] }, PASS, { write: REPORT, tries: [draft(w)], commit: true, noNotes: true }, LOOK_OK]);
   await runOnce({ ...at.config, writable: [dirname(at.notes)] }, at.state);
   const tried = text(join(at.root, "plan.json.tries")).trim().split("\n").map((line) => JSON.parse(line)[1]);
@@ -478,7 +497,7 @@ test("the reading list takes a path from any kind of list line", async () => {
   const list = "1. features/one.md\n2. [Two](features/two.md)\n- The note features/three.md\n- features/four.md, because of the colours\n* `src/main.ts`.\n- no file here\n";
   const at = world(() => [{ result: "stop", error: true }], `# Colour\n\n## Read first\n${list}`);
   await runOnce(at.config, at.state);
-  const folder = join(at.notes, "app");
+  const folder = join(at.home, "notes-copy");
   const wanted = ["architecture", "features/one", "features/two", "features/three", "features/four"].map((name) => `${folder}/${name}.md`);
   assert.match(after_(at.calls()[0], "-p"), new RegExp(`where they exist: ${[...wanted, "src/main.ts"].join(", ")}\\. `));
 });
@@ -492,8 +511,17 @@ test("a ticket that touches AGENTS.md is stopped, and the draft of a dropped tic
   assert.deepEqual((await ask(at.home, { op: "drafts" })).ids, []);
 });
 
-test("the example app moves to the new pages: every change is shown first, and yes applies it", async () => {
-  const at = project(join(here, "../../examples/tiny-notes"));
+function olderApp(repo) {
+  put(repo, "package.json", '{ "name": "tiny-notes", "type": "module", "scripts": { "start": "node server.js" } }\n');
+  put(repo, "scripts/gates.sh", "#!/bin/sh\n");
+  put(repo, "server.js", "export const notes = [];\n");
+  put(repo, "CLAUDE.md", "## Agent skills\n\nIssues are files.\n");
+  put(repo, "tickets/003-routing-refactor.md", "# Make the request routing readable\n\n## Goal\n\nEvery route is seen at a glance.\n");
+  put(repo, "docs/verdicts/verdict-003.md", "# Independent verification\n\n**Date:** 2026-11-21.\n\n## Verdict: PASS + NOTES\n\nBehaviour is unchanged.\n");
+}
+
+test("an older app moves to the new pages: every change is shown first, and yes applies it", async () => {
+  const at = project(olderApp);
   put(at.repo, "docs/how.md", "# How\n\nOld words.\n");
   put(at.repo, "docs/pic.svg", "<svg/>\n");
   at.commit({ moved: false });
@@ -503,8 +531,8 @@ test("the example app moves to the new pages: every change is shown first, and y
   assert.match(at.note("decisions.md"), /^## 003[\s\S]*/m);
   assert.equal(git(at.repo, "ls-files", "docs/verdicts"), "");
   const page = `# tiny-notes\n\nA small notes app.\n\n**Status:** an example.\n\n## Why\n\nTo try things.\n\n## Requirements\n\nNode 22.\n\n## Install\n\nNothing to install.\n\n## Usage\n\nStart it and write a note.\n\n## Development\n\nRun the gates.\n\n## License\n\nPrivate.\n`;
-  const agents = readFileSync(join(template, "AGENTS.md"), "utf8");
-  const draft = join(at.notes, "app/drafts/first-pages/new");
+  const agents = readFileSync(join(STANDARD_HOME, "AGENTS.md"), "utf8");
+  const draft = join(at.home, "notes-drafts/first-pages/new");
   const planFile = join(at.root, "plan.json");
   writeFileSync(planFile, JSON.stringify([{ write: { "README.md": page, "AGENTS.md": agents, [join(draft, "features/notes.md")]: feature("Notes").replace("src/main.ts", "server.js"), [join(draft, "architecture.md")]: map("notes") } }]));
   process.env.FAKE_PLAN = planFile;

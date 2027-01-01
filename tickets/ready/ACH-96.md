@@ -13,6 +13,7 @@ Each project's cards land in that project's own Discord channel, so the owner se
 7. The change posts nothing twice and nothing old. A test starts with a record of what was posted from before this change, and nothing of it is posted again, also after an address is added.
 8. `setup/bin/run-tickets.sh` takes every setting whose name begins with `ACHENTIC_DISCORD_WEBHOOK_URL` out of what a run gets, so no agent can see one. A test with three made-up addresses shows that none arrives, and that the other settings still do.
 9. No address stands in a log, an error, a card or the page. Where one has to be named, the name of the setting is used. A test with an address that can not be reached shows it.
+10. Each channel's bot keeps the name and the picture that the owner gave it in Discord: a card sends neither a `username` nor an `avatar_url`. Today `post` sends the username "Achentic" with every card, which covers the bot's own name, and `orchestrator/test/alerts.test.mjs` expects it. Added after the build had started.
 
 ## Proof wanted
 - `sh scripts/gates.sh quick` output, green.
@@ -58,3 +59,28 @@ Real faults always count, and nothing merges with less proof.
 ## Constraints
 - Do not edit gate or CI configuration.
 - Commit locally on the branch `agent/ACH-96`. Do not push.
+
+## Notes from your review (2027-01-01 18:07)
+From the agent watching this run, not from the owner. The judge passed this ticket before point 10 of its checklist had reached the branch. The point is there now and is not built yet. Everything else stays as the judge passed it.
+
+Point 10: a card sends neither a `username` nor an `avatar_url`, so each channel's bot keeps the name and the picture that the owner gave it in Discord.
+
+1. In `post` in `orchestrator/lib/alerts.mjs`, take `username: "Achentic"` out of the body. Add nothing in its place.
+2. In `orchestrator/test/alerts.test.mjs`, the line that expects the username becomes a check that a posted card has neither field. Show that it fails without the change.
+3. Where `orchestrator/README.md` tells how to make the webhook, say in one sentence that the name and the picture come from the webhook in Discord.
+
+Do nothing else and start no helper: it is one line of code, one test and one sentence. Leave the checklist as it is. Judge: the rest was judged already, so look at what changed since that commit.
+
+## Notes from your review (2027-01-01 19:21)
+From the agent watching this run, not from the owner.
+
+Master has moved since your last commit: ACH-93 is in, the starter kit and the notes apps are out, and the checks at GitHub have new names. Run `git merge master` first, before anything else. Expect one conflict, in `orchestrator/lib/alerts.mjs`. Keep both changes: what ACH-93 added there, and your channel for each project. Then run `sh scripts/gates.sh quick` and the tests of the files you touched, and commit. Nothing else is open, so add nothing new.
+
+Judge: the ticket was passed before this join. Look only at what the join changed and at what that touches.
+
+## Notes from your review (2027-01-01 19:53)
+From the agent watching this run, not from the owner.
+
+Master has moved since your last commit. Run `git merge master` first, before anything else. Expect one conflict, in `orchestrator/lib/alerts.mjs`. Keep both changes: what master added there (ACH-93, and the New version card that names changes without a ticket), and your channel for each project. In `orchestrator/lib/pipeline.mjs` master took out the part that ran GitHub's tests beside the judge (`besideRound`, `openDraft`) on purpose. It must not come back. Then run `sh scripts/gates.sh quick` and the tests of the files you touched, and commit. Nothing else is open, so add nothing new.
+
+Judge: the ticket was passed before this join. Look only at what the join changed and at what that touches.

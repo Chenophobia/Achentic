@@ -1,6 +1,6 @@
 # Open questions and test log
 
-First what is still open, then a dated log of every test run. In the log, `sandbox/tiny-notes` is the local working copy with full branch history; its final state is published as [examples/tiny-notes](../examples/tiny-notes), with the two verdict files under `docs/verdicts/`.
+First what is still open, then a dated log of every test run. In the log, `sandbox/tiny-notes` is the local working copy with full branch history; it and the starter kit `template/` were removed on 2027-01-01, and are in the Git history before that day.
 
 Rows keep their numbers, because the log refers to them. A row that is not here is closed.
 
@@ -1657,12 +1657,55 @@ After the verifier's FAIL: `queue` (16, the new ones failed first), mission-cont
 commands and server on port 7321 with the fake agent showed the inbox alert, the kept research, no merge while paused
 and a start at the next look after Resume. Not proved: that the real Claude can continue a researcher's session after a
 pause.
+
+## A command of an agent can not use up the memory (ACH-88), 2027-01-01
+
+Ran: `memory.test.mjs` (a real run of the orchestrator with a stand-in agent, beside a second project's run and a program
+started by somebody else), the covering tests, and the browser check (41 of 41). One real run inside the sandbox with a
+program growing about 300 MB a second and the limit at 1 GB: above 1 GB at 13:34:40.6, ended at 13:34:40.9. Watching six
+agents took 0.38% of one processor over 120 s (348 programs on the machine), and 0.6% over 60 s on the final code. Largest normal commands measured: twelve test
+files of this repository 2.5 GB, the browser check under 1 GB, the gates and `npm ci` of the examples and the template
+310 MB or less. Not proved: that a real Claude reads the hook's text after a killed command, a run at the 4 GB default,
+the full test round's peak, and the Linux reader with memory really in swap.
+After the verifier's FAIL (a background script was never watched; some keys were shown): real run with `sh round.sh &`
+at 0.3 GB, ended at 510 MB (before: 1500 MB, never ended). Watching took 0.53% over 90 s.
+After a second FAIL (a background `head | grep` and a program under `env -i` were never watched): agents now start through a
+launcher that makes macOS hold them responsible. The judge's two runs end within 1 s of passing 0.3 GB, before never.
+`claude --version` starts through it. Not proved: a real agent run through it (sign-in, privacy permissions, hook text).
+After a third FAIL (programs one command left in several groups were counted apart): linked now by session, group and starter.
+Real runs at 0.4 GB ended four left-behind workers and two `set -m` jobs and left two separate commands alone. 0.42% over 90 s.
+GitHub's run of all tests then failed once, in `review.test.mjs`: it removed its folder while the orchestrator it had started was
+still writing there. Reproduced by slowing that tidy-up, gone with a wait for the lock (8 runs of 8 pass). Not proved: GitHub itself.
 ## Tailscale confirms the private network (ACH-89), 2027-01-01
 
 Ran: `door`, `origin`, `mission-control`, `loopback-guard`, `proc`, `effort` and `docs` tests (80 of 80), `private-names` (2 of 2),
 `sh scripts/gates.sh quick` and the orchestrator's `drive.mjs all` (41 of 41). The real server with the real program in the
 locked-down environment, where that program gives no answer: the start says so and this machine gets 200. Not proved: a real
 answer from Tailscale, the installed service asking it, a phone or second computer, and `tailscale serve`.
+
+## Your yes before unasked work is built (ACH-93), 2027-01-01
+
+Ran: the covering test files, the new `yes` tests among them (607 of 607), `private-names`, `sh scripts/gates.sh quick` and the
+orchestrator's `drive.mjs all` (41 of 41). The real server on port 7350 with the fake agent took each of the five cases from
+waiting to its answer, with the switch only in the settings file. The first verdict's three faults were reproduced with the
+judge's own probes and are gone on the same probes. Not proved: a real Claude answering a question, a real agent stopped by
+the real sandbox, the installed queue service, a phone, a request over the machine's own network address on a real network,
+the Cloudflare sign-in, and the alert reaching Discord.
+
+After ACH-83 was merged into the branch: 225 and 371 covering tests, `drive.mjs all` (41 of 41), and a throwaway probe that took
+a yes-approved ticket through a pull request on a stand-in GitHub, with and without GitHub tests and with records moved or not
+(8 of 8 merged, local main level). After ACH-94 was merged in too: 240 and 205 covering tests and `drive.mjs all` (41 of 41).
+After ACH-87 was merged in too: 195 and 158 covering tests, `sh scripts/gates.sh quick`, the security check on this ticket's
+changes (nothing found) and the flows `needs-you-open` and `waits`. The judge's probes and the pull request probe were not run
+again.
+Not proved: the same against the real GitHub.
+
+GitHub then ran all tests on that state and 2 of 1294 failed: a page load wrote the list of what was already waiting, and
+the page writer's sandbox had a folder closed. After the fix: 160 and 192 covering tests, `sh scripts/gates.sh quick` and
+the flow `needs-you-open`. Not proved: all tests together, and the page writer on the real sandbox.
+
+After ACH-88 was merged in: 161 covering tests, its memory tests (15 passed, 1 skipped), `sh scripts/gates.sh quick` and the
+flow `needs-you-open`. Not proved: a real Claude started through the memory guard with this ticket's settings.
 
 ## The feature list (ACH-94), 2027-01-01
 
@@ -1671,3 +1714,19 @@ Ran: `features` (orchestrator 6, mission control 1), `effort`, `log`, `private-n
 (94 of 94), `sh scripts/gates.sh quick` and `drive.mjs all` (41 of 41). On the demo project the command wrote a draft,
 took it over and showed all four states. Not proved: a run with the real Claude, how good its list of a real project is,
 and a release of a real project moving a feature to live.
+
+## The starter kit and the notes apps are gone, and GitHub's checks have topics, 2027-01-01
+
+Removed `template/`, `examples/` and `setup/new-project.sh`, with their three checks. The files `move-pages` gives a project are
+now in `orchestrator/standard/`. `scripts/gates.sh <topic>` runs one of eight topics; GitHub runs all eight side by side. A
+failed topic waits for the end of GitHub's run, because its log can be read only then. Ran on the machine: the tests of the
+changed files and `sh scripts/gates.sh quick`; GitHub ran all tests on the pull request. Not proved: a real ticket sent back
+by a failed topic, and a new project set up by the steps in `setup/SETUP.md`.
+
+## Finished tickets go out one after another, and their tests run once, 2027-01-01
+
+Why: between 17:34 and 18:54 UTC four tickets cost 15 full runs at GitHub, six of them only because another ticket had merged.
+A ticket's branch is now pushed when its turn to merge has come, after it took in the base and the judge passed the result.
+Ran: the tests of `ship`, `rounds`, `parallel`, `publish`, `decisions`, `review` and mission control's `data` and `queue`, and
+`sh scripts/gates.sh quick`; GitHub ran all tests on the pull request. Not proved: real tickets lining up at the real GitHub,
+and the change from a run of the old version that left several pull requests open (they are finished one after another).

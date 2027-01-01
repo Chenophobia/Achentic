@@ -41,7 +41,7 @@ If the apps run in Docker, the DSN host must be reachable from their containers,
 
 ## 3. The app's side
 
-The app posts errors itself, with `fetch`, to GlitchTip's Sentry-compatible endpoint. No SDK, so the template keeps zero runtime dependencies. `examples/tiny-notes-ts` shows it; it was added by the orchestrator from ticket 005.
+The app posts errors itself, with `fetch`, to GlitchTip's Sentry-compatible endpoint. No SDK, so an app needs no extra dependency for it.
 
 Rules the example follows, and yours should:
 

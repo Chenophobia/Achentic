@@ -202,7 +202,7 @@ function noteOnTicket(config, id, decision) {
 function carryOn(state, id, note) {
   const entry = state.tickets[id];
   const finding = [entry.finding ?? entry.reason, note].filter(Boolean).join("\n\n") || undefined;
-  state.setTicket(id, { status: "resume", branch: entry.branch, session: entry.session, attempts: entry.attempts, kept: entry.kept, finding, reason: "Sent back to the builder on the same branch" });
+  state.setTicket(id, { status: "resume", branch: entry.branch, session: entry.session, attempts: entry.attempts, kept: entry.kept, pr: entry.pr, finding, reason: "Sent back to the builder on the same branch" });
 }
 
 function retry(config, state, id, decision) {
