@@ -11,8 +11,7 @@
 - Slow after a move: one queue read of this history started 1,028 git processes (7.0 s), now 6 (0.1 s), then 0.
   A whole ticket run: 533 processes, 11.6 s, against 484, 12.0 s not moved (one run each).
 - A second move keeps what the folder says; a log line no entry keeps stops it before anything is written.
-- More key shapes (checksums still saved); a save waits for another project's Git lock.
-- `master` is merged in, through ACH-76.
+- More key shapes (checksums still saved); a save waits for another project's Git lock. `master` is merged in.
 
 ## Removed or simplified
 - One way to start `decide` from mission control, one function that raises folder alerts.
