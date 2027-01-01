@@ -72,7 +72,7 @@ You can always get in on this machine, at http://localhost:4400. Then:
 
 | What you see | What to do |
 |---|---|
-| "Mission control does not open this way" over the private network | Check that Tailscale is connected on both ends (`tailscale status`). Use the Tailscale name or address, not the home network one |
+| "Mission control does not open this way" over the private network | Check that Tailscale is connected on both ends (`tailscale status`). Use the Tailscale name or address, not the home network one. If your home network itself uses addresses from 100.64 to 100.127, only the HTTPS address from `tailscale serve` opens |
 | The same at the public address | The log says once why: no team name and tag set, made for another application (check the tag), run out, the team's key could not be read (the machine could not reach Cloudflare), or it did not come through a tunnel on this machine (point the tunnel at `http://localhost:4400`). Correct it and restart |
 | Cloudflare lets you in, and later does not | Sign out at `https://<team>.cloudflareaccess.com/cdn-cgi/access/logout` and sign in again |
 | The page asks for an access word you do not have | It is the line `ACHENTIC_MC_TOKEN` in `~/.achentic/env`. Change it or take it out, then restart |

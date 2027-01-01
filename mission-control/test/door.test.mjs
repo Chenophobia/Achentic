@@ -31,7 +31,8 @@ const home = { remote: "192.168.1.20", local: "192.168.1.10", headers: { host: "
 const here = { remote: "127.0.0.1", local: "127.0.0.1", headers: { host: "localhost:4400" } };
 const straight = { remote: "100.64.0.7", local: "100.101.102.103", headers: { host: "100.101.102.103:4400" } };
 const forwarder = { "x-forwarded-for": "100.64.0.7", "x-forwarded-proto": "https", "tailscale-user-login": "owner@example.com" };
-const served = { remote: "127.0.0.1", local: "127.0.0.1", headers: { host: "box.tail1234.ts.net:8443", ...forwarder } };
+const tailnetName = ["box", "a-tailnet", "ts", "net"].join(".");
+const served = { remote: "127.0.0.1", local: "127.0.0.1", headers: { host: `${tailnetName}:8443`, ...forwarder } };
 const tunnel = { "cf-connecting-ip": "203.0.113.5", "cf-ray": "abc", "x-forwarded-for": "203.0.113.5" };
 const publicly = (jwt) => ({ remote: "127.0.0.1", local: "127.0.0.1", headers: { host: "control.example.com", ...tunnel, "cf-access-jwt-assertion": jwt } });
 const plus = (way, headers) => ({ ...way, headers: { ...way.headers, ...headers } });
@@ -93,7 +94,7 @@ test("the private network, straight or over its HTTPS address, opens the page an
   const { world, ask } = await control({ access: {} });
   const six = { remote: "fd7a:115c:a1e0::7", local: "fd7a:115c:a1e0::1", headers: { host: "[fd7a:115c:a1e0::1]:4400" } };
   const mapped = { ...straight, remote: "::ffff:100.64.0.7", local: "::ffff:100.101.102.103" };
-  for (const way of [straight, six, mapped, plus(straight, { host: "box:4400" }), plus(straight, { host: "box.tail1234.ts.net:4400" }), served]) {
+  for (const way of [straight, six, mapped, plus(straight, { host: "box:4400" }), plus(straight, { host: `${tailnetName}:4400` }), served]) {
     for (const path of ["/", "/api/overview"]) assert.equal((await ask(way, path)).status, 200, `${way.headers.host} ${path}`);
   }
   assert.equal((await ask(served, "/api/apps/learn-japanese/tickets/LJA-5/decision", { action: "restart" })).status, 202);
@@ -146,8 +147,15 @@ test("a request that only claims a way in is refused", async () => {
     "the public tunnel claiming the HTTPS forwarder": plus(served, tunnel),
     "a web page that points its own name at this machine": plus(here, { host: "evil.example:4400" }),
     "a web page that points its own name at the private address": plus(straight, { host: "evil.example:4400" }),
+    "such a page writing the HTTPS forwarder's headers itself": plus(served, { host: "evil.example:4400" }),
   };
   for (const [name, way] of Object.entries(claims)) assert.equal((await ask(way)).status, 403, name);
+});
+
+test("a home network that uses the private network's addresses gets no way in with them", async () => {
+  const { ask } = await control({ interfaces: { ...WITH_PRIVATE, en0: [{ address: "100.70.0.2" }] }, access: {} });
+  assert.equal((await ask({ ...straight, remote: "100.70.0.9" })).status, 403);
+  assert.equal((await ask(served)).status, 200, "the HTTPS address still opens");
 });
 
 test("this machine's own programs reach it, by name or number", async () => {

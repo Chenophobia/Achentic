@@ -11,17 +11,17 @@
 3. Ask the Tailscale program about every caller. Depends on finding that program from a background service; if it is missing, the owner is shut out.
 4. **Chosen:** `lib/door.mjs` answers one question, may this request in:
    - public: the token's signature, team, application and time all check out;
-   - private: both ends of the connection are private-network addresses on the tunnel, or this machine's Tailscale HTTPS forwarder names a signed-in user;
+   - private: the request asks for a name no public web page has, and either both ends of the connection are private-network addresses on the tunnel (while no ordinary network card uses that range), or this machine's Tailscale HTTPS forwarder names a signed-in user;
    - this machine: loopback, nothing forwarded, and a local host name.
    Everything else gets 403. The host name is checked so that a web page cannot point its own name at the machine.
    The access word stays a second lock, not a way in. The private way needs no setting; the public way needs two.
 
 ## Removed or simplified
 - `reporter.mjs`, `lib/machines.mjs`, `test/machines.test.mjs`, `/api/machines` and its body limit and name rule.
-- `byHand` in the headcount and on the page, the Machines section, its styles and its session rows, the demo report.
+- `byHand` in the headcount and on the page, the "Other machines" section and its session rows, the demo report.
 
 ## Files
-`mission-control/`: `lib/door.mjs` (new), `server.mjs`, `lib/worker.mjs`, `lib/workforce.mjs`, `lib/origin.mjs`, `public/index.html`,
+`mission-control/`: `lib/door.mjs` (new), `server.mjs`, `lib/worker.mjs`, `lib/workforce.mjs`, `lib/origin.mjs`, `public/page.js` (the new look, merged in during the work),
 `test/` (new `door.test.mjs`; others lose the machine parts), `README.md`. Also `scripts/preview.mjs`, `tools/verify/flows.mjs`,
 `setup/SETUP.md`, `docs/05-unverified.md`.
 

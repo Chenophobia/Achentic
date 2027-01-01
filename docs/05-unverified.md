@@ -1518,10 +1518,12 @@ the `Bash(...)` patterns of a file do not limit which commands run, as before.
 
 ## Mission control opens only for somebody who is signed in (ACH-82), 2027-01-01
 
-Ran: ten tests in `door.test.mjs` (with the check taken out of the server, the five refusal tests fail), the mission
-control tests with `effort.test.mjs` and `proc.test.mjs` after merging master (313 of 313), and the same page, reading and
-button over each way in against a made-up home: this machine, the private network straight and over its HTTPS address, and
-the public address with a sign-in answer 200 and 202; the home network and the public address without a sign-in answer 403.
-On the build machine the server names the private network at start.
+Ran: eleven tests in `door.test.mjs` (with the check taken out of the server, the refusal tests fail), the mission control
+tests with `effort.test.mjs` and `proc.test.mjs`, `drive.mjs all` with the new look (41 of 41), `sh scripts/gates.sh`, and
+the same page, reading and button over each way in against a made-up home: this machine, the private network straight and
+over its HTTPS address, and the public address with a sign-in answer 200 and 202; the home network and the public address
+without a sign-in answer 403. On the build machine the server names the private network at start. A second agent was asked
+to get past the check; what it found is closed and tested.
 Not proved: a phone or a second computer over the private network, a real Cloudflare Access sign-in (the tests make their
-own keys), what Tailscale's HTTPS forwarder really sends, and the installed service after a release.
+own keys), what Tailscale's HTTPS forwarder really sends, a web page in a real browser trying to reach it, a hostile
+device on the home network that forges its address, and the installed service after a release.
