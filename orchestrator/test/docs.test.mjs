@@ -303,3 +303,15 @@ function gated(repo) {
   git(repo, "add", "gate.sh");
   git(repo, "commit", "-q", "-m", "a gate on the guide pages");
 }
+
+test("a guide page that is no record, such as the readme, is gated on the machine before it reaches main", async () => {
+  const changed = readFileSync(join(OLD_PAGES, "README.md"), "utf8").replace("**Status:** a template.", "**Status:** a template. The greeting is louder.");
+  const readme = { ...WRITTEN, write: { "README.md": changed, [NOTE]: "# Documentation\n" } };
+  const app = setup([BUILT, PASS, readme, RIGHT]);
+  writeFileSync(join(app.repo, "gate.sh"), "! grep -q 'greeting is louder' README.md\n");
+  git(app.repo, "add", "gate.sh");
+  git(app.repo, "commit", "-q", "-m", "a gate on the readme");
+  await runOnce({ ...app.config, gates: "sh gate.sh", autoMerge: true }, app.state);
+  assert.match(app.state.tickets["001-thing"].reason ?? "", /then undone because a check failed there/);
+  assert.doesNotMatch(git(app.repo, "show", "main:README.md"), /greeting is louder/);
+});

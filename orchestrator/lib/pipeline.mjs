@@ -372,7 +372,8 @@ async function settlePages(config, state, job, attempt, passed) {
   }
   await notify(config, state, `${tag} · ${written.dropped ? "documentation dropped, the guide pages stay as they were" : "documentation passed"}`, written.dropped ?? "");
   if (pagesShape(config.repo)) tellForeman(state, job, written);
-  return byOthers({ ...passed, passedAt: git(config.repo, "rev-parse", "HEAD"), notes: pageNotes(written), unwritten: written.unwritten });
+  const withPages = config.proof === "github" ? { passedAt: git(config.repo, "rev-parse", "HEAD") } : {};
+  return byOthers({ ...passed, ...withPages, notes: pageNotes(written), unwritten: written.unwritten });
 }
 
 function progress(label, step) {

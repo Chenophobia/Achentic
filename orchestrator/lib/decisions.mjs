@@ -87,7 +87,8 @@ function checksAfterMerge(config, before, passedAt) {
   const { repo } = config;
   const lockChanged = existsSync(join(repo, "package-lock.json")) && git(repo, "diff", "--name-only", before, "HEAD", "--", "package-lock.json") !== "";
   const line = checkLine(config);
-  const proven = passedAt !== undefined && contains(repo, passedAt, "HEAD") && onlyRecords(changedFiles(repo, passedAt, "HEAD"));
+  const since = passedAt !== undefined && contains(repo, passedAt, "HEAD") ? changedFiles(repo, passedAt, "HEAD") : undefined;
+  const proven = since !== undefined && !since.includes("CHANGELOG.md") && onlyRecords(since);
   return [
     lockChanged ? ["npm ci", "npm ci"] : undefined,
     proven ? undefined : ["The gates", config.gates],
