@@ -2,16 +2,6 @@
 
 What each merged ticket did, newest first.
 
-## ACH-82: Mission control opens only for somebody who is signed in
-
-Merged: 2027-01-01 · Short name: Signed in only · Change: improved · Pull request: #114
-
-Only you can open mission control, and it shows only the machine Achentic runs on.
-
-- Mission control opens only on the machine itself, over your private Tailscale network, or at a public address after a Cloudflare sign-in; the home network address no longer opens it.
-- The access word stays as an extra lock on top and no longer lets anybody in by itself.
-- Mission control shows only the machine it runs on, and the program that reported from other computers is gone.
-
 ## ACH-77: The new look of mission control
 
 Merged: 2027-01-01 · Short name: The new look · Change: improved · Pull request: #112
