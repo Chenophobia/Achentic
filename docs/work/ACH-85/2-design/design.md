@@ -1,5 +1,4 @@
 # ACH-85 design
-
 ## Found
 - `tidy.mjs` already removes merged checkouts, branches, stashes, old outputs, dead preview homes and build cache, but only at the start and end of a run.
 - It deletes a merged ticket's branch even if it holds commits the merge never took. Nothing deletes agent sessions, Docker images, cancelled work or idle previews.
@@ -32,10 +31,9 @@
 - Preview process handling moves to `orchestrator/lib/previews.mjs`; tidy and mission control stop keeping their own.
 
 ## Files
-orchestrator: lib/{tidy,previews(new),records(new),versions,release,decisions,ship,pipeline,agents,disk}.mjs, orchestrator.mjs, tests, README.
-mission-control: lib/{preview,data,worker,watcher}.mjs, server.mjs, public/index.html (description on a finished ticket), tests, README.
-sensors/lib/log.mjs, setup/status.sh, docs/05-unverified.md.
-
+orchestrator: lib/{tidy,branches(new),docker(new),previews(new),records(new),versions,release,decisions,ship,pipeline,agents,disk,proc,state}.mjs, orchestrator.mjs, tests, README.
+mission-control: lib/{preview,data,worker,watcher}.mjs, server.mjs, public/page.js (description on a finished ticket), test data, README.
+sensors/lib/log.mjs, tools/verify/flows.mjs, docs/05-unverified.md. `setup/status.sh` needed no change.
 ## Risks
 - Every delete is for good. Any doubt (no proof, gh or docker unreachable, unreadable file) keeps and reports.
 - Docker images without the revision label are never removed. Cancelled tickets from before keep their `stale/` copy.

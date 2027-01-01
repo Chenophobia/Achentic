@@ -736,6 +736,7 @@ async function merged({ cdp, sizes, screenshot, mutateHome }) {
     await screenshot(`row-${width}`);
     await open(cdp, key, `#found [data-open="${key}"]`);
     await says(cdp, "#dverd", ["Decision log"]);
+    await says(cdp, "#dfolds pre", ["# Kana drill"], "the finished ticket's description");
     await openFolds(cdp);
     const shown = await seen(cdp, "#detail");
     for (const part of ["Kana drill", "A round runs against the clock.", "Pull request #12", "New", "$4.30", "Opus 5.6"]) expectThat(`the finished ticket to show ${part} at ${width}`, shown.includes(part), shown);

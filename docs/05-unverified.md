@@ -1522,3 +1522,12 @@ Ran: `sh scripts/gates.sh`, `drive.mjs all` (76 of 76), and a replay of made-up 
 over three projects (`docs/work/ACH-76/3-build/total-log.txt` on the ticket's branch).
 Not proved: a run with real agents; the total on real machine readings (the build sandbox refuses `sysctl`); that Claude
 sends `utilization` to background runs, and on which scale. Until it does, the plan's use reads "not known".
+
+## The disk stays free (ACH-85), 2027-01-01
+
+Ran: `orchestrator/test/cleanup.test.mjs` (14 of 14), `mission-control/test/data.test.mjs` (22 of 22), and
+`drive.mjs merged` in headless Chrome outside the sandbox (passed with the description on a finished ticket; failed when
+the demo data had no text for it).
+Not proved: anything on a machine with real leftovers, so there is no free space before and after and no list of what was
+really deleted; real Docker, GitHub and Claude session records (the tests use stand-ins); and `lsof` under the installed
+service. After the merge, `orchestrator.mjs tidy --dry-run --repo <path>` on the build machine lists what would go.
