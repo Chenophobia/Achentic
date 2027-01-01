@@ -309,6 +309,28 @@ test("a ticket whose reviewer passes while its project is paused waits, and merg
   assert.equal(on.built().length, 2);
 });
 
+test("a project paused after the judge's pass holds the documentation writer, and resume goes on with the writer without judging again", async () => {
+  const [build, review] = builds("T-1");
+  const note = { write: { "docs/work/T-1/4-test/documentation.md": "# Documentation\n" }, commit: true, noNotes: true };
+  const on = machine({ "agent/T-1": [build, { ...review, until: "release" }, note] });
+  const app = project(on, "app", { "T-1": "# One\n" });
+  writeFileSync(join(app.repo, "scripts/docs-standard.json"), "{}\n");
+  writeFileSync(join(app.repo, "scripts/check-docs.mjs"), "\n");
+  git(app.repo, "add", "-A");
+  git(app.repo, "commit", "-q", "-m", "guide pages are checked");
+
+  const run = runOnce(app.config, app.state);
+  await waitFor(() => on.built().length === 2, "the judge at work");
+  pause(on.root, ["app"]);
+  on.release();
+  assert.equal(await run, "held");
+  assert.equal(on.built().length, 2);
+
+  resume(on.root, ["app"]);
+  assert.equal(await runOnce(app.config, app.state), "merged");
+  assert.equal(on.built().length, 3);
+});
+
 test("a passed ticket that no longer fits the base after a pause goes back to the builder", async () => {
   const { on, app } = await passedButPaused([{ merge: "main", write: { "T-1.txt": "both" }, commit: true }, PASS]);
   writeFileSync(join(app.repo, "T-1.txt"), "from another ticket");
