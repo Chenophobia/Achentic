@@ -161,7 +161,7 @@ function wideFieldsOf(post) {
 }
 
 function assertCardShape(post, { color }) {
-  assert.equal(post.username, "Achentic");
+  assert.deepEqual(["username", "avatar_url"].filter((field) => field in post), []);
   assert.equal(post.content, "");
   assert.deepEqual(post.allowed_mentions, { parse: [] });
   assert.equal(post.flags, undefined);

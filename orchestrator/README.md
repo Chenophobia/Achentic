@@ -643,7 +643,7 @@ Run it with `node orchestrator/alerts.mjs` (long-running; stop it with Ctrl-C) o
 | `ACHENTIC_ALERT_BLOCK_GRACE` | `600` | Seconds a ticket must stay blocked with the same reason before it is posted |
 | `ACHENTIC_NOTIFY_SEEN` | `~/.achentic/alerts.seen.json` | What has already been posted, so a restart posts nothing twice. On its very first run, with no such file, the watcher takes the current state of everything as the starting point and posts nothing |
 
-The webhook URL is a secret: anyone who has it can post to the channel. Create it once in your Discord server's channel settings → Integrations → Webhooks, and paste it into `~/.achentic/env` as `ACHENTIC_DISCORD_WEBHOOK_URL=…`. Messages are sent with mentions and link previews switched off.
+The webhook URL is a secret: anyone who has it can post to the channel. Create it once in your Discord server's channel settings → Integrations → Webhooks, and paste it into `~/.achentic/env` as `ACHENTIC_DISCORD_WEBHOOK_URL=…`. The name and the picture a card appears under come from the webhook in Discord. Messages are sent with mentions and link previews switched off.
 
 ## State
 

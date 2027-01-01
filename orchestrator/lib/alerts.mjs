@@ -206,7 +206,7 @@ function channelFor(config, folder) {
 
 async function post(config, folder, embed, log) {
   const { setting, url } = channelFor(config, folder);
-  const body = { username: "Achentic", content: "", embeds: [embed], allowed_mentions: { parse: [] } };
+  const body = { content: "",embeds: [embed], allowed_mentions: { parse: [] } };
   if (!url) {
     log(`would post: ${embed.title}`);
     return true;

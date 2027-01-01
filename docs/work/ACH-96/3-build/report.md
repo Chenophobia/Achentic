@@ -29,8 +29,8 @@ None.
 - The watcher pass shows new version, blocked and alert-file cards; the other kinds are shown by tests only.
 
 ## Since the last verdict
-- Judged: `f51c975`.
-- "The words of the checklist changed": `50f34cc` had added a point 10 on this branch. The ticket file is back to `master`'s words. Point 10 (cards send no `username` or `avatar_url`) is not built; only the foreman can add it.
+- Judged: `c82cd6c` (the ticket file was already back to `master`'s words).
+- Point 10 was not built: `post` no longer sends `username` (it never sent `avatar_url`), the card-shape check expects neither, and `orchestrator/README.md` says where the name and picture come from. With the old line, 4 tests failed on `username`; now all pass.
 
 ## For the documentation writer
 - `orchestrator/README.md` (alerts and settings table) and `setup/SETUP.md` step 7: a project gets its own channel with `ACHENTIC_DISCORD_WEBHOOK_URL_<FOLDER>` (folder under `~/.achentic`, capitals, `_` for anything but A-Z and 0-9), then the watcher is restarted. Empty or unset means the common address.
@@ -49,6 +49,7 @@ There is a private note in `.verify-evidence/private-note.md`.
 7. Record shape unchanged; test "adding a project's address posts nothing again that the one channel already got".
 8. Loop in `setup/bin/run-tickets.sh`; test "no Discord address reaches the run, whatever its project, and the other settings do".
 9. Failure lines in `post`; the test of line 6.
+10. `post` sends no `username` or `avatar_url`; `assertCardShape` in `orchestrator/test/alerts.test.mjs`.
 
 ## Beyond the checklist
 The longest-folder-name rule for alert files.
