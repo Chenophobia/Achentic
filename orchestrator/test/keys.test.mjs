@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { keyCheck, redact } from "../lib/keys.mjs";
+import { holdsKey } from "../../sensors/lib/keys.mjs";
 import { EXAMPLES, NAMED, hex, mixed } from "./made-up-keys.mjs";
 
 const found = (text, path = "src/config.js") => keyCheck([{ path, added: text.split("\n").map((line, at) => [at + 1, line]) }]);
@@ -47,4 +48,12 @@ const HARMLESS = [
 
 test("harmless texts are not taken for keys", () => {
   for (const [text, path] of HARMLESS) assert.deepEqual(found(text, path), [], text);
+});
+
+test("a note is refused for every form of key a ticket is stopped for, and for the looser forms only notes watch", () => {
+  for (const [kind, { text }] of Object.entries(EXAMPLES)) assert.ok(holdsKey(text), kind);
+  for (const { text, secret } of NAMED) assert.ok(holdsKey(text), text.replaceAll(secret, "<value>"));
+  assert.ok(holdsKey(`the token is ${hex(64)}`), "a bare long hex value");
+  assert.ok(holdsKey(`https://${hex(32)}@errors.example.test/4`), "an error tracker address");
+  assert.ok(!holdsKey(`commit ${hex(40)}`));
 });

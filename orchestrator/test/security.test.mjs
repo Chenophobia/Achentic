@@ -189,6 +189,35 @@ test("a key anywhere in what would be pushed stops the push, even when a later c
   guardPush(config, "main");
 });
 
+test("a key used as the name of a file stops the ticket and the push, whether the file is empty, new or renamed", async () => {
+  const name = `src/${KEY.secret}.txt`;
+  const added = (text) => (repo) => commit(repo, { [name]: text });
+  const renamed = (repo) => {
+    git(repo, "mv", "src/old.txt", name);
+    git(repo, "commit", "-q", "-m", "rename");
+  };
+  for (const [before, change] of [[{}, added("")], [{}, added("some words\n")], [{ "src/old.txt": "the same words\n" }, renamed]]) {
+    const { root, repo, config, state } = setup([], before);
+    git(root, "init", "-q", "--bare", "origin.git");
+    git(repo, "remote", "add", "origin", join(root, "origin.git"));
+    git(repo, "push", "-q", "origin", "main");
+    git(repo, "switch", "-q", "-c", "work");
+    change(repo);
+    const step = await securityCheck(config, state, JOB);
+    assert.equal(step.kind, "retry");
+    assert.match(step.message, /keys\/github in src\/\[key: github\]\.txt:1 \(commit [0-9a-f]{10}\): a GitHub token in the file's name/);
+    assert.ok(!step.message.includes(KEY.secret));
+    assert.throws(() => guardPush(config, "work"), (error) => /keys\/github/.test(error.message) && !error.message.includes(KEY.secret));
+    assert.equal((await checkProject(config)).lines[0], "keys: 1 found");
+    git(repo, "push", "-q", "origin", "work");
+    commit(repo, { [name]: "changed\n" });
+    guardPush(config, "work");
+    git(repo, "rm", "-q", name);
+    git(repo, "commit", "-q", "-m", "remove");
+    guardPush(config, "work");
+  }
+});
+
 test("looking for keys opens no connection and starts no program but git, so no key is ever tried", async () => {
   const { repo, config, state } = setup();
   branch(repo, { "src/key.js": KEY_FILE });
