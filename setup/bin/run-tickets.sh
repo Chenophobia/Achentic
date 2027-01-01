@@ -28,7 +28,7 @@ exec env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" SHELL=/bin/sh PATH="$PATH"
     set -eu
     settings="${ACHENTIC_HOME:-$HOME/.achentic}/env"
     if [ -f "$settings" ]; then set -a; . "$settings"; set +a; fi
-    unset ACHENTIC_DISCORD_WEBHOOK_URL
+    for setting in $(env | sed -n "s/^\(ACHENTIC_DISCORD_WEBHOOK_URL[A-Za-z0-9_]*\)=.*/\1/p"); do unset "$setting"; done
     export ACHENTIC_SANDBOX=1 ACHENTIC_AUTO_MERGE=notes
     export ACHENTIC_PARALLEL="${ACHENTIC_PARALLEL:-2}" ACHENTIC_DAILY_CAP="${ACHENTIC_DAILY_CAP:-8}"
     if [ -z "${ACHENTIC_PORT_BASE:-}" ]; then
