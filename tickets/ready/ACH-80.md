@@ -131,3 +131,6 @@ The owner decided that all tests run at GitHub, before anything merges. This rep
 
 - **Builder:** run `sh scripts/gates.sh quick` and only the test files that cover what you changed. Do not run them all, also not at the end.
 - **Judge:** where your instructions say `sh scripts/gates.sh`, run `sh scripts/gates.sh quick`, then only the test files that cover the change. Use the time for the running app and for trying to break the change. A full round that was not run on the machine is not a fault of the ticket.
+
+## Notes from your review (2027-01-01 10:14)
+From the agent watching this run, not from the owner. Only two small things are left: the made-up path in `orchestrator/test/reading.test.mjs:105` that the private-names test refuses, and the old numbers in `docs/05-unverified.md` and the build report. Fix them, merge master, run the quick checks, the tests of the change and `node --test orchestrator/test/private-names.test.mjs`, and hand over.
