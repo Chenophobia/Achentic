@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { brokenCommands } from "../lib/docs.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
+import { readTicketLog } from "../lib/ticketlog.mjs";
 import { tempDir } from "./temp.mjs";
 import { passing } from "./passing.mjs";
 import { copyUninstalled } from "./uninstalled.mjs";
@@ -41,6 +42,7 @@ function setup(plan) {
   process.env.FAKE_PLAN = planFile;
   const config = {
     repo,
+    home: join(root, "state"),
     base: "main",
     gates: "true",
     claudeBin: join(here, "fake-claude.mjs"),
@@ -83,6 +85,7 @@ test("a key the documentation writer puts on a page sends the ticket back to its
   const sentBack = promptOf(calls()[4]);
   assert.match(sentBack, /keys\/github in CHANGELOG\.md:\d+/);
   assert.ok(!sentBack.includes(key));
+  assert.deepEqual(readTicketLog(state.dir, "001-thing").filter((line) => line.type === "no").map((line) => line.who).slice(0, 1), ["security checks"]);
 });
 
 test("the documentation writer starts after the judge passed the code, gets what the judge saw, and the same judge looks at the pages", async () => {
@@ -125,6 +128,9 @@ test("a writer that touches code loses its work and is asked again", async () =>
   for (const path of ["src/extra.ts", "docs/AGENTS.md", ".cursor/skills/verify-app/SKILL.md", "src/SKILL.md", "orchestrator/roles/judge.md", "orchestrator/arena/rubric.md"]) assert.ok(promptOf(again).includes(path), path);
   assert.equal(resumed(again), "writer-1");
   assert.equal(git(repo, "show", "agent/001-thing:src/extra.ts"), "export const extra = 1;");
+  const [said] = readTicketLog(state.dir, "001-thing").filter((line) => line.type === "no");
+  assert.equal(said.who, "documentation check");
+  assert.match(said.reason, /src\/extra\.ts/);
 });
 
 test("a writer that moves a code file into a page loses its work", async () => {
@@ -175,6 +181,7 @@ test("pages that fail their check twice are dropped with a note, and the builder
   assert.match(promptOf(calls()[3]), /rejected it[\s\S]*"we" is on the list of words not to use/);
   assert.equal(onBranch(repo), changelog().trimEnd());
   assert.match(verdictFile(repo), /## A note on the guide pages[\s\S]*merged as they were[\s\S]*list of words not to use/);
+  assert.deepEqual(readTicketLog(state.dir, "001-thing").filter((line) => line.type === "no").map((line) => line.who), ["documentation check", "documentation check"]);
 });
 
 test("a writer run that fails twice leaves the guide pages as they were, and the passed ticket still merges", async () => {
@@ -184,6 +191,7 @@ test("a writer run that fails twice leaves the guide pages as they were, and the
   assert.equal(writers(calls()).length, 2);
   assert.equal(builders(calls()).length, 1);
   assert.match(verdictFile(repo), /## A note on the guide pages[\s\S]*run failed: the writer crashed/);
+  assert.equal(readTicketLog(state.dir, "001-thing").filter((line) => line.who === "documentation writer").length, 2);
 });
 
 test("a command that was rejected once and left in place is not merged", async () => {
@@ -204,6 +212,7 @@ test("a page the judge finds wrong goes back to the writer with the reason, and 
   const { repo, config, state, calls } = setup([BUILT, PASS, WRITTEN, WRONG, page("\n### Changed\n\n- The greeting is new. 001-thing\n"), RIGHT]);
   assert.equal(await runOnce(config, state), "review");
   assert.match(promptOf(calls()[4]), /read your pages and found them wrong[\s\S]*It is not/);
+  assert.match(readTicketLog(state.dir, "001-thing").find((line) => line.who === "judge, on the pages").reason, /It is not/);
   assert.equal(builders(calls()).length, 1);
   assert.match(onBranch(repo), /The greeting is new/);
 });

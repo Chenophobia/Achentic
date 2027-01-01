@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { runOnce } from "../lib/pipeline.mjs";
 import { checkProject, guardPush, securityCheck } from "../lib/security.mjs";
 import { openState } from "../lib/state.mjs";
+import { note, noteNo, readTicketLog } from "../lib/ticketlog.mjs";
 import { EXAMPLES } from "./made-up-keys.mjs";
 import { passing } from "./passing.mjs";
 import { tempDir } from "./temp.mjs";
@@ -158,6 +159,18 @@ test("one planted mistake of each kind sends the ticket back with file, line and
   const said = [...everyFile(join(root, "state")), ...everyFile(config.home), join(root, "plan.json.calls")];
   assert.ok(said.some((path) => readFileSync(path, "utf8").includes("[key: github]")), "the gates printed the file");
   for (const path of said) assert.ok(!readFileSync(path, "utf8").includes(KEY.secret), path);
+  const noes = readTicketLog(config.home, "001-thing").filter((line) => line.type === "no" && line.who === "security checks");
+  assert.equal(noes.length, 3);
+  assert.match(noes[0].reason, /keys\/github in src\/key\.js:2/);
+});
+
+test("the ticket log keeps no key, from an agent's words or from a reason its length limit would cut in two", () => {
+  const dir = tempDir("ticket-log-");
+  note(dir, "001-thing", { type: "end", what: `kept ${KEY.secret}`, read: [{ file: "a", why: KEY.secret }] });
+  const said = readFileSync(everyFile(dir)[0], "utf8");
+  assert.ok(said.includes("kept [key: github]") && !said.includes(KEY.secret));
+  noteNo(dir, "001-thing", "gates", `${"a ".repeat(145)}${KEY.secret}`);
+  for (const path of everyFile(dir)) assert.ok(!readFileSync(path, "utf8").includes(KEY.secret.slice(0, 8)), path);
 });
 
 test("a hole that was there before gives a note and does not stop the ticket, and a moderate one is left alone", async () => {

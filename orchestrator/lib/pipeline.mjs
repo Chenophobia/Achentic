@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { build, judge, lookAgain, measured, noCommitMessage } from "./agents.mjs";
+import { build, judge, keepRun, lookAgain, noCommitMessage } from "./agents.mjs";
+import { note, noteNo } from "./ticketlog.mjs";
 import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { arena } from "./arena.mjs";
 import { CHECK_FAILURE_LABEL, checkLine, runLine, setupLine } from "./check.mjs";
@@ -50,6 +51,7 @@ const appOf = (state) => basename(state.dir);
 
 const ok = () => ({ kind: "ok" });
 const retry = (message) => ({ kind: "retry", message });
+const failedRun = (head, output) => ({ ...retry(`${head}:\n${finding(output)}`), output: `${head}:\n${output}` });
 const refused = (message, brief) => ({ ...retry(message), no: true, brief });
 const block = (message) => ({ kind: "block", message });
 const pause = (message) => ({ kind: "pause", message });
@@ -120,7 +122,7 @@ async function projectLine(config, state, job, { name, label, line, evidence }) 
   if (evidence !== undefined) writeEvidence(config.repo, evidence, text);
   if (outcome.code === 0 && !outcome.timedOut) return ok();
   const reason = outcome.timedOut ? "timed out" : `exited ${outcome.code}`;
-  return retry(`${label} (${line}) ${reason}:\n${finding(outcome.stdout + outcome.stderr)}`);
+  return failedRun(`${label} (${line}) ${reason}`, outcome.stdout + outcome.stderr);
 }
 
 function ownChecks(config, state, job) {
@@ -213,18 +215,8 @@ async function watchRequests(config, state, job, tag, line, signal, who) {
   }
 }
 
-function record(state, id, role, attempt, model, result, log) {
-  state.saveOutput(log ?? `${id}-${role}-${attempt}.json`, result.raw ?? "");
-  state.recordRun({
-    ticket: id,
-    role,
-    attempt,
-    model,
-    log,
-    cwd: result.cwd,
-    ...measured(result),
-    verdict: result.verdict,
-  });
+function record(state, id, role, attempt, model, result, log = `${id}-${role}-${attempt}.json`) {
+  keepRun(state, log, { ticket: id, role, attempt, model, log, cwd: result.cwd, verdict: result.verdict }, result);
 }
 
 async function watched(config, state, job, tag, who, task) {
@@ -318,7 +310,7 @@ async function settlePages(config, state, job, attempt, passed) {
     return byOthers({ ...pause(`The documentation writer stopped at the account's limit: ${written.error}`), finding, judged: { ...judged, head } });
   }
   await notify(config, state, `${tag} · ${written.dropped ? "documentation dropped, the guide pages stay as they were" : "documentation passed"}`, written.dropped ?? "");
-  const checked = git(config.repo, "rev-parse", "HEAD") === head ? { kind: "ok" } : await securityCheck(config, state, job);
+  const checked = git(config.repo, "rev-parse", "HEAD") !== head ? await runChecks(config, state, tag, [["security checks", () => securityCheck(config, state, job)]]) : ok();
   if (checked.kind !== "ok") return byOthers(checked);
   return byOthers({ ...passed, notes: pageNotes(written) });
 }
@@ -337,6 +329,7 @@ async function runChecks(config, state, tag, checks) {
   for (const [label, perform] of checks) {
     step = await perform();
     await notify(config, state, `${tag} · ${progress(label, step)}`, step.kind === "retry" || step.kind === "block" ? step.message : "");
+    if (step.kind === "retry") noteNo(config.home, config.ticket, label, step.brief || step.output || step.message);
     if (step.kind !== "ok") break;
   }
   return step;
@@ -390,6 +383,7 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
     if (!result.ok) return { step: block(`Builder run failed: ${result.error}`), session };
     if (!hasCommit(config)) {
       await notify(config, state, `${tag} · no commit after being continued, sent back`);
+      noteNo(config.home, config.ticket, "orchestrator", noCommitMessage());
       return { step: retry(noCommitMessage()), session };
     }
   }
@@ -616,6 +610,7 @@ function refusal(config, state, job) {
 async function taken(config, state, job) {
   const reason = refusal(config, state, job);
   if (reason === undefined) return false;
+  noteNo(state.dir, job.id, "orchestrator, the ticket stops", reason);
   state.setTicket(job.id, { ...state.tickets[job.id], status: "blocked", branch: job.branch, reason });
   await notify(config, state, `${job.label}: blocked`, reason);
   return true;
@@ -645,9 +640,11 @@ async function settle(config, state, job, result) {
     const byOwner = result.kind === "held";
     const notBefore = byOwner ? undefined : resumeTime(config, state, result.message);
     state.setTicket(job.id, { status: "resume", branch: job.branch, reason: byOwner ? HELD_REASON : result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying, judged: result.judged, last: result.last, noes: result.noes, kept: kept ?? (byOwner ? result.kept : undefined), plan: result.plan, planning: result.planning, passed: result.passed, heard: state.working[job.id]?.heard });
+    note(state.dir, job.id, { type: "pause", reason: byOwner ? HELD_REASON : result.message.split("\n")[0], until: notBefore });
     await notify(config, state, `${job.label}: ${byOwner ? "waits for Resume" : "paused, it continues by itself"}`, byOwner ? HELD_REASON : `Continues at ${notBefore}.\n${result.message}`);
     return byOwner ? "held" : "paused";
   }
+  noteNo(state.dir, job.id, "orchestrator, the ticket stops", result.message);
   state.setTicket(job.id, { status: "blocked", branch: job.branch, reason: result.message, attempts: result.attempts, session: result.session, kept });
   await notify(config, state, `${job.label}: blocked`, result.message);
   return "blocked";
@@ -733,6 +730,7 @@ async function treeOrBlock(config, state, job) {
     return treeFor(config, state, job);
   } catch (error) {
     const reason = `Could not make a checkout for the ticket: ${error.message}`;
+    noteNo(state.dir, job.id, "orchestrator, the ticket stops", reason);
     state.setTicket(job.id, { status: "blocked", branch: job.branch, reason });
     await notify(config, state, `${job.label}: blocked`, reason);
     return undefined;
@@ -779,6 +777,7 @@ async function catchUp(local, state, job, result) {
     const files = changedFiles(local.tree, "--diff-filter=U");
     quietGit(local.tree, "merge", "--abort");
     await notify(local, state, `${job.label}: conflicts with ${local.base}, sent back to the builder`);
+    noteNo(state.dir, job.id, "merge conflict", `Conflicts with ${local.base} in ${files.join(", ")}`);
     return retry(`${moved} Your branch now conflicts with it. Run git merge ${local.base} on this branch, resolve every conflict so that both your change and theirs keep working, and commit the merge. Do not rebase and do not discard their work. The files in conflict: ${files.join(", ")}.`);
   }
   if (!recheck) {
@@ -791,11 +790,13 @@ async function catchUp(local, state, job, result) {
     if (step.kind === "ok") continue;
     if (step.kind === "block") return { ...result, ...step };
     await notify(local, state, `${job.label}: no longer passes with ${local.base} merged in, sent back to the builder`);
+    noteNo(state.dir, job.id, "checks after other tickets merged", step.output ?? step.message);
     return refused(`${moved} ${local.base} was merged into your branch without conflicts, but the result no longer passes:\n\n${step.message}`);
   }
   if (!rejudge) return catchUp(local, state, job, result);
   await notify(local, state, `${job.label}: the code changed after the verdict, judging it again`);
   const again = await verdict(local, state, job, result.attempts);
+  if (again.kind === "retry") noteNo(state.dir, job.id, "judge after other tickets merged", again.brief || again.message);
   if (again.kind === "retry") return refused(`${moved} ${local.base} was merged into your branch without conflicts, and the result was judged again.\n\n${again.message}`, again.brief);
   if (again.kind !== "pass") return byOthers({ ...again, attempts: stops(again) ? result.attempts - 1 : result.attempts, session: result.session, noes: result.noes });
   return catchUp(local, state, job, { ...result, verdict: again.verdict, text: again.text });
@@ -811,6 +812,7 @@ async function landFromTree(config, state, { job, local, result }) {
     return await land(config, state, job.id, status);
   } catch (error) {
     await dropTree(config, state, local, job.id);
+    noteNo(state.dir, job.id, "orchestrator, the ticket stops", error.message);
     state.setTicket(job.id, { status: "blocked", branch: job.branch, reason: `The orchestrator failed on this ticket: ${error.message}` });
     await notify(config, state, `${job.label}: blocked`, error.message);
     return "blocked";
@@ -1138,6 +1140,7 @@ async function recoverTicket(config, state, id, mark) {
   if (!hasBranch(config.repo, branch)) return state.end(id);
   if (git(repo, "branch", "--show-current") === branch) rmSync(resolve(repo, git(repo, "rev-parse", "--git-path", "index.lock")), { force: true });
   const kept = savedCommit(config, state, repo, id, mark);
+  note(state.dir, id, { type: "pause", reason: "The run was stopped" });
   state.setTicket(id, { status: "resume", branch, reason: "The run was stopped", ...progress, kept, verifying: kept === undefined ? mark.verifying : undefined });
   const at = git(config.repo, "rev-parse", "--short", branch);
   return state.log(`${id}: stopped, its work is on branch ${branch} at ${at}${kept === undefined ? "" : " with the unfinished changes in that commit"}, it continues ${own ? "at the next run" : "from there"}`);

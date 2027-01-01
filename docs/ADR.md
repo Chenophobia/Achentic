@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-80: Every ticket tells you who decided what, and why
+
+Merged: 2027-01-01 · Short name: A log on every ticket · Change: new · Pull request: #118
+
+You can read on every ticket who decided what, and why.
+
+- Every ticket now keeps a log in plain words of who worked on it, what they decided, why, and how it ended.
+- How much of the code each agent reads is counted as an estimate, and you are warned when a project's last ten tickets average more than 30 percent.
+- Older tickets show only what was recorded at the time, and the log says so instead of guessing.
+
 ## ACH-79: The judge goes by one checklist and six points
 
 Merged: 2027-01-01 · Short name: Six points for the judge · Change: improved · Pull request: #117
