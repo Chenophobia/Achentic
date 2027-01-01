@@ -154,7 +154,7 @@ A pull request never waits without a word:
 A repository that has `scripts/docs-standard.json` and `scripts/check-docs.mjs` gets one more agent run per attempt, after the gates and the check pass and before the verifier. A repository without them is built as before.
 
 - The standard is one JSON file: the pages a repository may have, the H2 sections of each kind of page in order, the front matter (`type`, `title`, `sources`), the words not to use and the length limits. `node scripts/check-docs.mjs` checks a repository against it. Both files are copied from `template/scripts/` and are protected like the gates.
-- The writer's personality is `orchestrator/roles/docs-writer.md`, in the same shape as an arena lens. A project replaces it with its own `tickets/roles/docs-writer.md`; a `model:` line there picks the model.
+- The writer's file is `orchestrator/roles/docs-writer.md`, see [Agent files](#agent-files). A project replaces its voice with its own `tickets/roles/docs-writer.md`; a `model:` or `effort:` line there replaces the built-in one (a machine's `ACHENTIC_DOCS_EFFORT` still wins over `effort:`), and its tools stay the built-in ones.
 - The writer reads the ticket, the design note, the build report and the diff. The orchestrator runs `node scripts/check-docs.mjs --affected <base>` first and tells it which pages list a changed file in their `sources`. It corrects what the change made untrue, adds the changelog line, and writes `docs/work/<ticket>/4-test/documentation.md`: what it changed, the evidence, what it did not verify.
 - It may touch Markdown only, and never `CLAUDE.md`, `tickets/`, `.claude/`, `.github/` or another ticket's notes. If it touches anything else its commits are thrown away and it is asked again.
 - After it, the orchestrator runs the check and saves the output as `4-test/docs.txt`. On a failure the writer gets the output and one more try in the same session. If the check still fails, the finding goes to the builder as any other failed check does.
@@ -247,7 +247,7 @@ What goes wrong and what happens: a researcher that fails or returns nothing is 
 
 | Part | Where | How to change it |
 |---|---|---|
-| Lenses | [`arena/lenses/*.md`](arena/lenses/) | One file per lens: `name:` in the front matter, then what to argue for. Built in: minimalist, sceptic, scalability, speed, user-advocate, architect, wildcard. An app adds or replaces lenses in its own `tickets/arena/lenses/` |
+| Lenses | [`roles/researcher-*.md`](roles/) | One file per lens: its settings in the front matter, then what to argue for. What every researcher is told is in [`roles/researcher.md`](roles/researcher.md). Built in: minimalist, sceptic, scalability, speed, user-advocate, architect, wildcard. An app adds or replaces lenses in its own `tickets/arena/lenses/` |
 | Default order | `ACHENTIC_ARENA_LENSES` | `Arena: N` takes the first N of this list |
 | Rubric | [`arena/rubric.md`](arena/rubric.md) | What the judge scores. It always scores net simplicity, scalability and speed, so every decision weighs them even when no lens argues for them. An app replaces it with `tickets/arena/rubric.md` |
 | Model per lens | `model:` in a lens file | That researcher runs on that model |
@@ -323,11 +323,11 @@ Environment variables, all optional.
 | `ACHENTIC_VERDICT_MAX_USD` | `8` | Same for one verifier run |
 | `ACHENTIC_DOCS_MAX_USD` | `5` | Same for one documentation writer run |
 | `ACHENTIC_DOCS_MINUTES` | `20` | Timeout for one documentation writer run |
-| `ACHENTIC_DOCS_MODEL` | the builder's model | Model for the documentation writer, unless its role file names one |
-| `ACHENTIC_BUILDER_MODEL` | `sonnet` | Model for the builder |
-| `ACHENTIC_VERIFIER_MODEL` | `opus` | Model for the verifier |
+| `ACHENTIC_DOCS_MODEL` | `sonnet`, from its file | Model for the documentation writer, unless the project's own file names one |
+| `ACHENTIC_BUILDER_MODEL` | `sonnet`, from its file | Model for the builder |
+| `ACHENTIC_VERIFIER_MODEL` | `opus`, from its file | Model for the verifier |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` | set by the repository in `lib/models.mjs` | The models `sonnet`, `opus` and `haiku` mean for every agent and helper. See [setup/SETUP.md](../setup/SETUP.md#which-models-the-builds-use) |
-| `ACHENTIC_BUILDER_EFFORT`, `ACHENTIC_VERIFIER_EFFORT`, `ACHENTIC_DOCS_EFFORT`, `ACHENTIC_ARENA_EFFORT` | `medium` | Effort level for the builder, the verifier (and the wait checker), the documentation writer and the researchers. See "How hard each agent thinks" |
+| `ACHENTIC_BUILDER_EFFORT`, `ACHENTIC_VERIFIER_EFFORT`, `ACHENTIC_DOCS_EFFORT`, `ACHENTIC_ARENA_EFFORT` | from the agent's file | Effort level for the builder, the verifier (and the wait checker), the documentation writer and the researchers. See "How hard each agent thinks" |
 | `ACHENTIC_JUDGE_EFFORT` | `xhigh` | Effort level for the arena judge |
 | `ACHENTIC_ROUTER_EFFORT` | `low` | Effort level for the routing call |
 | `ACHENTIC_PR_STUCK_MINUTES` | 10 | How long a pull request may stay in a conflict the run cannot clear before its ticket goes back to the builder or is blocked, and how long one may show no check before it is named. See "When two tickets meet" |
@@ -337,11 +337,11 @@ Environment variables, all optional.
 | `ACHENTIC_ARENA_AUTO` | off | `1` sends every ticket without an `Arena:` line through the routing call |
 | `ACHENTIC_ARENA_LENSES` | `minimalist,sceptic,scalability,speed,user-advocate` | Order that `Arena: N` picks from |
 | `ACHENTIC_ARENA_CRITIQUE` | on | `0` skips the critique round |
-| `ACHENTIC_ARENA_MODEL` | the builder's model | Model for researchers without a `model:` of their own |
+| `ACHENTIC_ARENA_MODEL` | `opus`, from their files | Model for researchers, unless a project's own lens names one |
 | `ACHENTIC_JUDGE_MODEL` | the verifier's model | Model for the arena judge |
 | `ACHENTIC_ROUTER_MODEL` | the arena model | Model for the routing call |
-| `ACHENTIC_ARENA_MAX_USD` | `3` | Cap for each research, critique and routing run. The judge uses `ACHENTIC_VERDICT_MAX_USD` |
-| `ACHENTIC_ARENA_MINUTES` | `15` | Timeout for each research, critique and routing run |
+| `ACHENTIC_ARENA_MAX_USD` | `8`, from the researcher files; routing `3` | Cap for each research, critique and routing run. The judge uses `ACHENTIC_VERDICT_MAX_USD` |
+| `ACHENTIC_ARENA_MINUTES` | `15`, from the researcher files | Timeout for each research, critique and routing run |
 | `ACHENTIC_GATES_MINUTES` | `10` | Gates and check timeout |
 | `ACHENTIC_AUTO_MERGE` | unset | `1` merges a plain PASS into the base branch on this machine, after gates on the base; PASS+NOTES and blocked tickets wait for you. `notes` merges PASS+NOTES too; the notes stay in the ticket's `4-test/verdict.md` |
 | `ACHENTIC_PAUSE_MINUTES` | 30 | Fallback wait after the builder hits the account's usage limit, used only when the limit message names no time, or one more than six hours off. Otherwise the ticket continues one minute past the time the message names, in the zone it names or the machine's own |
@@ -352,13 +352,28 @@ Environment variables, all optional.
 | `ACHENTIC_HEARTBEAT_URL` | unset | Pinged with the result after every run. See [sensors/uptime-kuma](../sensors/uptime-kuma/README.md) |
 | `ACHENTIC_CLAUDE_BIN` | `claude` | Used by the tests to substitute a fake |
 
+## Agent files
+
+The builder, the judge (called the verifier in the code), the documentation writer and each researcher have one file in [`roles/`](roles/). The front matter holds the settings, the text below it holds the instructions, and a `## ` heading starts a text used only in that situation. `{name}` is filled in at the start. The files are read at every start, so a change counts from the next agent. `git log` of a file is its history, and mission control's `/api/agents` lists them all.
+
+| Setting | What it does |
+|---|---|
+| `name`, `description`, `order` | What the agent is called and where it stands in the list |
+| `model`, `effort`, `hard-effort` | Which model, and how hard it thinks; `hard-effort` is for a ticket marked `Hardness: hard` |
+| `tools` | Every tool the agent has. One that is not listed cannot be used |
+| `skills` | The skills it is started with |
+| `helpers`, `helper-effort`, `<helper>-tools` | The only helpers it may start, their models, level and tools. A larger model and pstack's arena are refused |
+| `max-usd`, `minutes` | A researcher's limit per round |
+
+The environment notes every agent gets (the sandbox, its ports) are added by the orchestrator. The arena judge, the routing call and the wait checker have no file yet.
+
 ## How hard each agent thinks
 
-Every agent is started with an effort level: `low`, `medium`, `high` or `xhigh`. The helpers it starts work at the same level. The level is chosen in this order, the first that says something wins:
+Every agent is started with an effort level: `low`, `medium`, `high` or `xhigh`. The builder's helpers work at `low`; the helpers of any other agent work at its level. The level is chosen in this order, the first that says something wins:
 
 1. The ticket's `Effort:` line, for every role that works on the ticket except the documentation writer.
 2. The role's `ACHENTIC_<ROLE>_EFFORT` setting on the machine. An empty one counts as not set.
-3. The repository's level for the role: `medium`, but `xhigh` for the arena judge and `low` for the routing call.
+3. The level in the agent's file (`effort:`, or `hard-effort:` for a ticket marked `Hardness: hard`); `xhigh` for the arena judge and `low` for the routing call, which have no file.
 
 A setting that is not a level ends `run` and `waits` at the start with a sentence that names it. A ticket whose `Effort:` line says anything else is blocked when it is taken up, before an agent has started. The level replaces what the orchestrator's own environment and the Claude settings files say, so `CLAUDE_CODE_EFFORT_LEVEL` is no longer used. Every record in `runs.jsonl` has the level in `effort`.
 
@@ -418,7 +433,7 @@ A merge makes no version. Changes collect on the base branch until the owner ask
 - **The number** counts on from the highest version tag the project has; a project without one gets 1.0.0. When nothing was merged since the last version, the command says so and makes none.
 - **What is released** is the tip of the base branch: on GitHub the tip of `origin/<base>`. Tickets merged in the clone but not on GitHub yet are named and wait. A project with a [development copy](#development-copies) releases the commit that copy is running: newer tickets are named and wait, `--only` takes only tickets the copy has, and a copy that is down releases nothing.
 - **The notes** list each ticket that is not in the live version once, by its plain sentence, id and pull request, under New, Improved and Fixed, and end with the link that compares the two versions.
-- **A taken-back change** is one that left production with `--back`, or that a version which was live holds and the running commit does not (an app moved back by hand). It stays taken back until a release that carries it, agreed to, is confirmed live: a release that fails does not count, even when its commit keeps running, and its yes is not reused. What never ran is not taken back: after a failed release or `--back`, the commit the app names decides what left. Only when it names none can a failed version not be ruled out, and the next `--back` counts its tickets too. `status`, the Overview and `--dry-run` list taken-back changes apart from what waits for the first time. A full release that would carry one is refused, naming it, and changes nothing; `--with-taken-back` agrees, and the notes then list it under "New, live again", "Improved, live again" or "Fixed, live again". `--only` leaves it out unless it is named, and naming it agrees to it.
+- **A taken-back change** is one that left production with `--back`, or that a version which was live holds and the running commit does not (an app moved back by hand). It stays taken back until a release that carries it, agreed to, is confirmed live: a release that fails does not count, even when its commit keeps running, and its yes is not reused. What never ran is not taken back: after a failed release or `--back`, the commit the app names decides what left. Only when it names none can a failed version not be ruled out, and the next `--back` counts its tickets too. `status`, the project page and `--dry-run` list taken-back changes apart from what waits for the first time. A full release that would carry one is refused, naming it, and changes nothing; `--with-taken-back` agrees, and the notes then list it under "New, live again", "Improved, live again" or "Fixed, live again". `--only` leaves it out unless it is named, and naming it agrees to it.
 - **On GitHub** the version is a tag and a GitHub release with those notes, a pre-release until it is live and then the latest. When the base is not on GitHub, or `live.json` says `"push": false`, nothing is pushed and `gh` is not called: the tag is in the clone and the notes are in `<home>/<app>/releases/`.
 - **Putting it live** is the project's own, in `<home>/<app>/live.json`:
 
@@ -440,14 +455,14 @@ An app in Docker, whose images a GitHub workflow builds from the version tag (`p
 ```
 
 - **When it does not come up**, the version before is put live with the same command, the release stays a pre-release whose notes say why, the command ends with an error that names what is live, and its changes wait for the next release. The reason holds, for each of the two outputs of the failing command, its last three lines that are not progress of Docker, Compose or git, and up to three earlier lines that look like an error. A line in a shape it does not know stays.
-- **When putting the old one back fails too** (in a release or in `--back`), no version is named as live: `status` and the Overview say it is not known what is live, and why, until the app names its commit and its address answers within two seconds, or a later release or `--back` succeeds.
-- **What is live** is asked in one place by `status`, the Overview, `--dry-run`, `release`, `--only` and `--back`: the commit the app names (its `commit` command has two seconds), else the one last put back, else the last version confirmed live. While it is not known what is live, that commit counts only when the address answers too. With an unreadable or incomplete `live.json`, `status` and the Overview say it is not known what is live, and why. When the commit is no version, the notes count from the newest version it contains.
+- **When putting the old one back fails too** (in a release or in `--back`), no version is named as live: `status` and the project page say it is not known what is live, and why, until the app names its commit and its address answers within two seconds, or a later release or `--back` succeeds.
+- **What is live** is asked in one place by `status`, the project page, `--dry-run`, `release`, `--only` and `--back`: the commit the app names (its `commit` command has two seconds), else the one last put back, else the last version confirmed live. While it is not known what is live, that commit counts only when the address answers too. With an unreadable or incomplete `live.json`, `status` and the project page say it is not known what is live, and why. When the commit is no version, the notes count from the newest version it contains.
 - **A project without `deploy`** shows its version as "released", never as "is live". Without `deploy`, the version and the notes are made and nothing is put live.
 - **`--back`** puts the version before the live one live (the one it replaced, when the release is on record), checked the same way. When the app runs something that is no good version, it puts the recorded live version back. It leaves the data as it is.
 - **`--only`** builds what is live plus those tickets in a checkout of its own, runs the gates and the project's check there, and leaves the base branch alone. When the commit that runs holds a taken-back change, it builds on the newest version without one. When a ticket does not apply without the ones that wait, or a check fails, the reason is named and nothing changes. The next full release lists only the tickets that still waited.
 - **One at a time.** A second release of the same project is refused, a release of Achentic is refused while a run is active on the machine, or when that cannot be checked (`pgrep` fails or is killed), and a ticket's builder or reviewer cannot release a real project.
 
-`status` and mission control's Overview card show the live version, the changes that wait and the ones taken back, by their short names.
+`status` and mission control's project page show the live version, the changes that wait and the ones taken back, by their short names.
 
 ## Alerts to Discord
 

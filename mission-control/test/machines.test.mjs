@@ -84,7 +84,7 @@ test("a report from another machine shows up in mission control with its counts"
   assert.equal(machine.working, 1);
   assert.equal(machine.helpers, 1);
   assert.equal(machine.sessions.length, 2);
-  const page = await (await fetch(`${base}/`)).text();
+  const page = await (await fetch(`${base}/page.js`)).text();
   assert.match(page, /id="ovmachines"/);
   assert.match(page, /\/api\/machines/);
 });

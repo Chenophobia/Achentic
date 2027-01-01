@@ -54,6 +54,16 @@ Effort: xhigh
 ## Tests while you build
 While you build, run only the test files that cover the code you changed, and only the browser flows of the screens you changed. Run everything once, when the change is finished and before the last commit. If something fails then, fix it and run only what failed again. If a test fails only because its time ran out, run it alone first, before you look for a fault.
 
+
+## Added 2027-01-01: Two tests that fail only on a busy machine
+
+Measured on 2027-01-01 with six tickets at once, when a full round took 16 minutes. These two failed in the rounds of two tickets that had nothing to do with them, and both passed when they ran alone. One ticket lost a try, and another about 50 minutes.
+
+- `orchestrator/test/waits.test.mjs`: "a ticket filed while a run with nothing else to build waits for the check is started before the check ends". It gives a hanging check 8 real seconds (`verdictTimeoutMs: 8000`) and expects a ticket to start before that. On the busy machine the time was over first.
+- `orchestrator/test/stop.test.mjs`: "stop 2: two tickets built side by side are both saved, each with its own unfinished file". It failed on the same busy machine. Find out which time it depends on.
+
+With the work on the slowest tests, make both independent of how fast the machine is: wait for the thing that has to happen, not for a fixed time. They must still fail when the behaviour they test is broken. Look for other tests with the same weakness, and name in the report how you searched.
+
 ## Constraints
 - What works today keeps working while this is built. A project that is not touched behaves as before after the next release.
 - An agent that is unsure takes the most likely meaning, says so in its report and goes on.

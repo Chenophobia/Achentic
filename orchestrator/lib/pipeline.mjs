@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { NO_COMMIT_MESSAGE, build, judge, measured } from "./agents.mjs";
+import { build, judge, measured, noCommitMessage } from "./agents.mjs";
 import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { arena } from "./arena.mjs";
 import { CHECK_FAILURE_LABEL, checkLine, runLine, setupLine } from "./check.mjs";
@@ -21,7 +21,7 @@ import { admit, capOf, dropStarts, endTicket, isSet, portFor, readLimits, turnWa
 import { hasBranch, merging, pollDelay, syncMerging } from "./ship.mjs";
 import { waitChecker } from "./waits.mjs";
 import { candidates, epicOf, inOrder, pausedBy, rankOf, readOrder, releaseGoing } from "./order.mjs";
-import { addTo, arenaOf, commitTicket, effortOf, forecastIds, inboxEntries, joinReason, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
+import { addTo, arenaOf, commitTicket, effortOf, forecastIds, inboxEntries, isHard, joinReason, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 import { askFiled } from "./filed.mjs";
 
 const PROTECTED = [
@@ -208,7 +208,7 @@ async function verdict(config, state, job, attempt) {
   state.note(job.id, { verifying: head });
   const result = await judge(config, job);
   if (result.held) return held;
-  record(state, job.id, "verifier", attempt, config.verifierModel, { ...result, cwd: config.tree });
+  record(state, job.id, "verifier", attempt, result.model, { ...result, cwd: config.tree });
   if (!result.ok && LIMIT.test(result.error)) return { ...pause(`The verifier stopped at the account's limit: ${result.error}`), verifying: head };
   if (!result.ok) return block(`Verifier run failed: ${result.error}`);
   const moved = git(config.repo, "rev-parse", "HEAD") !== head;
@@ -270,7 +270,7 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
   await notify(config, state, `${tag} · building`);
   let result = await runBuild(config, state, job, tag, { feedback, session });
   if (result.held) return { step: { kind: "held" }, session };
-  record(state, job.id, "builder", attempt, config.builderModel, { ...result, cwd: config.tree });
+  record(state, job.id, "builder", attempt, result.model, { ...result, cwd: config.tree });
   session = result.session ?? session;
   if (!result.ok && LIMIT.test(result.error)) return { step: pause(`The builder stopped at the account's limit: ${result.error}`), session };
   if (!result.ok) return { step: block(`Builder run failed: ${result.error}`), session };
@@ -278,13 +278,13 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
     await notify(config, state, `${tag} · ended without a commit, continued once`);
     result = await runBuild(config, state, job, tag, { session, continuing: true });
     if (result.held) return { step: { kind: "held" }, session };
-    record(state, job.id, "builder-continued", attempt, config.builderModel, { ...result, cwd: config.tree });
+    record(state, job.id, "builder-continued", attempt, result.model, { ...result, cwd: config.tree });
     session = result.session ?? session;
     if (!result.ok && LIMIT.test(result.error)) return { step: pause(`The builder stopped at the account's limit: ${result.error}`), session };
     if (!result.ok) return { step: block(`Builder run failed: ${result.error}`), session };
     if (!hasCommit(config)) {
       await notify(config, state, `${tag} · no commit after being continued, sent back`);
-      return { step: retry(NO_COMMIT_MESSAGE), session };
+      return { step: retry(noCommitMessage()), session };
     }
   }
   const line = checkLine(config);
@@ -478,7 +478,7 @@ function jobFor(config, id) {
   const title = titleOf(text, id);
   const asked = arenaOf(text) ?? (config.arenaAuto ? { auto: true } : undefined);
   const { lenses, unknown } = lensesFor(config, asked);
-  return { id, title, ticket, epic: epicOf(text), effort: effortOf(text), lenses, routed: asked?.auto === true, unknownLenses: unknown, branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
+  return { id, title, ticket, epic: epicOf(text), effort: effortOf(text), hard: isHard(text), lenses, routed: asked?.auto === true, unknownLenses: unknown, branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
 }
 
 function refusal(config, state, job) {

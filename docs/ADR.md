@@ -2,6 +2,26 @@
 
 What each merged ticket did, newest first.
 
+## ACH-77: The new look of mission control
+
+Merged: 2027-01-01 · Short name: The new look · Change: improved · Pull request: #112
+
+Mission control is now one calm page with only what matters, on your phone and on your computer.
+
+- Mission control is now one calm column of text with Home, Queue, Projects and Settings, and Releases appears once its own ticket is built.
+- The mine theme is gone completely, and the page follows the light or dark setting of your device.
+- The use of the Claude plan is told in words, without a percentage, because no real number is available.
+
+## ACH-78: Every agent has one file you can read and change
+
+Merged: 2027-01-01 · Short name: One file per agent · Change: new · Pull request: #111
+
+You can read and change what each agent is told, in one file per agent.
+
+- Every agent on the line now has one file with its instructions, model, effort and tools, and a change to it counts from the next agent that starts.
+- The builder may only start two small helpers, one that searches and one that writes code, and a ticket marked hard makes the builder think at extra high.
+- A project's own file can change an agent's voice, model and effort but never its tools, and a setting on the machine wins over the built-in file only when it is set.
+
 ## ACH-73: The number of workers at work is right everywhere
 
 Merged: 2026-12-31 · Short name: The right number of workers · Change: fixed · Pull request: #106
