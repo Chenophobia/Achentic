@@ -24,7 +24,7 @@ async function serve({ home, claudeHome }) {
   const base = `http://127.0.0.1:${port}`;
   const get = async (path) => (await fetch(`${base}${path}`)).json();
   const page = async () => {
-    const [apps] = await Promise.all([get("/api/overview"), get("/api/workforce"), get("/api/machines")]);
+    const [apps] = await Promise.all([get("/api/overview"), get("/api/workforce")]);
     await Promise.all(apps.map((app) => get(`/api/apps/${app.name}/tickets`)));
     await Promise.all(apps.map((app) => get(`/api/apps/${app.name}/monitoring`)));
   };

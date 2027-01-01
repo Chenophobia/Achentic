@@ -25,11 +25,6 @@ function roleOf(member) {
   return CREW_ROLES.has(member.role) ? member.role : "dev";
 }
 
-function byHand(machines) {
-  const busy = (machines ?? []).filter((machine) => machine.online && machine.working > 0).map((machine) => ({ name: machine.name, working: machine.working, helpers: machine.helpers ?? 0 }));
-  return { working: busy.reduce((sum, machine) => sum + machine.working, 0), helpers: busy.reduce((sum, machine) => sum + machine.helpers, 0), machines: busy };
-}
-
 function waits(ticket) {
   if (ticket.status === "paused") return true;
   if (ticket.status === "queued") return Boolean(ticket.held);
@@ -39,7 +34,7 @@ function waits(ticket) {
 
 const onlyWaits = (tickets) => tickets.some(waits) && !tickets.some((ticket) => ["building", "merging"].includes(ticket.status) && !waits(ticket));
 
-export function headcount(apps, machines = []) {
+export function headcount(apps) {
   const found = Object.fromEntries(ROLES.map((role) => [role.id, { working: 0, tickets: [] }]));
   const on = (role, app, id) => {
     if (!found[role].tickets.some((ticket) => ticket.app === app && ticket.id === id)) found[role].tickets.push({ app, id });
@@ -58,7 +53,7 @@ export function headcount(apps, machines = []) {
     found.sensors.working += (app.sensors ?? []).length;
   }
   const roles = ROLES.map((role) => ({ ...role, ...found[role.id] }));
-  return { roles, total: roles.reduce((sum, role) => sum + (NOT_AGENTS.has(role.id) ? 0 : role.working), 0), byHand: byHand(machines) };
+  return { roles, total: roles.reduce((sum, role) => sum + (NOT_AGENTS.has(role.id) ? 0 : role.working), 0) };
 }
 
 export function createHistory({ everyMs = 30_000, keep = 120 } = {}) {
