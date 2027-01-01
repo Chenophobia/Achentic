@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { cleanEnv, family, sleep } from "./run.mjs";
+import { openGroups } from "./windows.mjs";
 
 const PLACES = [
   process.env.ACHENTIC_CHROME,
@@ -68,6 +69,7 @@ export async function startLook({ port, folder, watch, ports = [port - 9, port -
   const profile = join(folder, "browser");
   mkdirSync(profile, { recursive: true });
   const args = ["--headless=new", "--remote-debugging-pipe", "--mute-audio", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-dev-shm-usage", "--use-mock-keychain", `--user-data-dir=${profile}`, "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1", ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), "about:blank"];
+  if (process.platform === "win32") await openGroups();
   const since = Date.now();
   const child = spawn(chrome, args, { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], detached: process.platform !== "win32", windowsHide: true, env: cleanEnv() });
   child.on("error", () => {});

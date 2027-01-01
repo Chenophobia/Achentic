@@ -104,15 +104,16 @@ export function workshop(t, { project = {}, files = {} } = {}) {
   const log = (text) => logs.push(text);
   const open = (more = {}) => createHub({ home, github: createGithub(github.api), alerts, log, ...more });
   const workers = [];
+  const ends = [];
   function worker(hub, { name = "mac-mini", folder = home, ...more } = {}) {
     const made = createWorker({ home: folder, hub: localLine(hub, name), ai: { kind: "claude", command: [process.execPath, AGENT], unboxed: true }, slots: 4, log, computer: () => ({ disk: 100, memory: 100 }), everyMs: 20, ...more });
     workers.push(made);
     return made;
   }
   t.after(async () => {
-    await Promise.all(workers.map((one) => one.stop()));
+    await Promise.all([...workers.map((one) => one.stop()), ...ends.map((end) => end())]);
     if (t.passed === false) console.log(logs.join("\n"));
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
   const plan = (id, steps) => writeFileSync(join(agents, `${id}.json`), JSON.stringify(steps));
   const calls = () => (existsSync(join(agents, "calls.jsonl")) ? readFileSync(join(agents, "calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
@@ -129,5 +130,5 @@ export function workshop(t, { project = {}, files = {} } = {}) {
     inSeed("push", "-q", origin, "HEAD:main");
   };
   const main = (path) => at(origin)("show", `main:${path}`);
-  return { root, origin, home, agents, github, sent, logs, open, worker, plan, calls, reaches, commit, main, git: at(origin) };
+  return { ends, root, origin, home, agents, github, sent, logs, open, worker, plan, calls, reaches, commit, main, git: at(origin) };
 }

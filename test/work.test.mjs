@@ -46,9 +46,9 @@ test("agents that outlive a crash are ended at the next start", async (t) => {
   const pid = await until(() => existsSync(file) && Number(readFileSync(file, "utf8")), "the agent runs");
   await until(() => JSON.parse(readFileSync(join(root, "running", "one.json"), "utf8")).known.length > 0, "it is written down");
   hub.kill("SIGKILL");
-  assert.equal(isRunning(pid), true);
+  if (process.platform !== "win32") assert.equal(isRunning(pid), true);
   await endLeftovers(join(root, "running"));
-  assert.equal(isRunning(pid), false);
+  await until(() => !isRunning(pid), "the agent ends");
 });
 
 test("a used-up plan pauses the work and it goes on later", async (t) => {

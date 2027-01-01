@@ -19,7 +19,7 @@ test("the test copy shows the newest merge and keeps the last good one", async (
   const project = { id: "app", name: "App", base: "main", url: shop.origin, copy: { command: "exec node app.cjs", port, data: join(shop.root, "data"), startWithinMinutes: 0.2 } };
   const told = [];
   const copies = createCopies({ home: shop.home, tell: (_, message) => told.push(message) });
-  t.after(() => copies.stop());
+  shop.ends.push(() => copies.stop());
   await copies.follow(project);
   const said = async () => (await fetch(`http://127.0.0.1:${port}/`, { headers: { connection: "close" } })).text();
   assert.equal(await said(), "one");

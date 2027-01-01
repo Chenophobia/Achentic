@@ -4,6 +4,7 @@ import { uptime } from "node:os";
 import { delimiter, dirname, join, sep } from "node:path";
 import { promisify } from "node:util";
 import { readJson, removeAll, writeJson } from "./files.mjs";
+import { addToGroup, endGroup, openGroups } from "./windows.mjs";
 
 const ask = promisify(execFile);
 const WINDOWS = process.platform === "win32";
@@ -120,7 +121,10 @@ export function family(file, { folder, since = Date.now(), root, known = [] } = 
     return table.filter(mine);
   }
 
+  const group = WINDOWS && file && root !== undefined ? addToGroup(String(root), root).catch(() => false) : undefined;
+
   async function end() {
+    if ((await group) && (await endGroup(String(root)))) return file && removeAll(file);
     for (const name of ["SIGTERM", "SIGKILL"]) {
       const deadline = Date.now() + GRACE_MS;
       do {
@@ -132,7 +136,7 @@ export function family(file, { folder, since = Date.now(), root, known = [] } = 
         await sleep(150);
       } while (Date.now() < deadline);
     }
-    if (file) removeAll(file);
+    return file && removeAll(file);
   }
 
   keep();
@@ -158,6 +162,7 @@ function tooBig(alive, root, limitKb) {
 export async function run(command, args, options = {}) {
   const { cwd, env = process.env, timeoutMs, idleMs, signal: stop, input, onLine, onSpawn, watch, memoryGb = 4 } = options;
   const [file, list] = program(command, args);
+  if (WINDOWS && watch) await openGroups();
   const since = Date.now();
   const child = spawn(file, list, { cwd, env, detached: !WINDOWS, windowsHide: true, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
   const outcome = { code: undefined, stdout: "", stderr: "", timedOut: false, stopped: false };
