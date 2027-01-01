@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-94: You see every feature of a project and where it stands
+
+Merged: 2027-01-01 · Short name: The feature matrix · Change: new · Pull request: #125
+
+You see what each project can do and what is on its way.
+
+- Every project now has a list of its features that shows where each one stands, worked out from the tickets, merges and releases.
+- Claude can write a project's first list as a draft, and nothing uses it until you have corrected and accepted it.
+- A removed feature leaves the list as soon as the removing ticket is merged, and the decision log keeps when and why.
+
 ## ACH-83: All tests run once, at GitHub
 
 Merged: 2027-01-01 · Short name: Tests at GitHub only · Change: improved · Pull request: #124

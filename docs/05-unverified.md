@@ -1661,3 +1661,11 @@ Ran: `door`, `origin`, `mission-control`, `loopback-guard`, `proc`, `effort` and
 `sh scripts/gates.sh quick` and the orchestrator's `drive.mjs all` (41 of 41). The real server with the real program in the
 locked-down environment, where that program gives no answer: the start says so and this machine gets 200. Not proved: a real
 answer from Tailscale, the installed service asking it, a phone or second computer, and `tailscale serve`.
+
+## The feature list (ACH-94), 2027-01-01
+
+Ran: `features` (orchestrator 6, mission control 1), `effort`, `log`, `private-names`, `decisions`, `release`, `docs`,
+`guides` and `mission-control` tests (182 of 182), the sensor tests with `run-tickets`, `ticketlog`, `board` and `data`
+(94 of 94), `sh scripts/gates.sh quick` and `drive.mjs all` (41 of 41). On the demo project the command wrote a draft,
+took it over and showed all four states. Not proved: a run with the real Claude, how good its list of a real project is,
+and a release of a real project moving a feature to live.
