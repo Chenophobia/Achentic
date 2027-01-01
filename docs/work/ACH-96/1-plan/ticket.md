@@ -59,3 +59,14 @@ Real faults always count, and nothing merges with less proof.
 ## Constraints
 - Do not edit gate or CI configuration.
 - Commit locally on the branch `agent/ACH-96`. Do not push.
+
+## Notes from your review (2027-01-01 18:07)
+From the agent watching this run, not from the owner. The judge passed this ticket before point 10 of its checklist had reached the branch. The point is there now and is not built yet. Everything else stays as the judge passed it.
+
+Point 10: a card sends neither a `username` nor an `avatar_url`, so each channel's bot keeps the name and the picture that the owner gave it in Discord.
+
+1. In `post` in `orchestrator/lib/alerts.mjs`, take `username: "Achentic"` out of the body. Add nothing in its place.
+2. In `orchestrator/test/alerts.test.mjs`, the line that expects the username becomes a check that a posted card has neither field. Show that it fails without the change.
+3. Where `orchestrator/README.md` tells how to make the webhook, say in one sentence that the name and the picture come from the webhook in Discord.
+
+Do nothing else and start no helper: it is one line of code, one test and one sentence. Leave the checklist as it is. Judge: the rest was judged already, so look at what changed since that commit.

@@ -27,11 +27,11 @@ $ node tools/verify/drive.mjs all
 [refresh] PASS
 [ticket-popup] PASS
 [needs-you-open-1440] PASS
-2027-01-01T18:02:44.187Z LJA-5: retry done, asked 18:02:44 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
+2027-01-01T18:10:37.353Z LJA-5: retry done, asked 18:10:37 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
 [needs-you-open-390] PASS
-2027-01-01T18:02:48.339Z LJA-5: retry done, asked 18:02:48 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
-2027-01-01T18:02:53.943Z LJA-5: restart done, asked 18:02:53 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798826573938
-2027-01-01T18:02:58.112Z LJA-5: restart done, asked 18:02:57 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798826578106
+2027-01-01T18:10:41.633Z LJA-5: retry done, asked 18:10:41 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
+2027-01-01T18:10:47.094Z LJA-5: restart done, asked 18:10:46 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798827047089
+2027-01-01T18:10:51.450Z LJA-5: restart done, asked 18:10:51 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798827051445
 [try-again-1440] PASS
 [guard] PASS
 [disk] PASS
