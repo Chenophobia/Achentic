@@ -12,6 +12,7 @@ Judged commit: aa632da.
 - False alarms: commit ids, checksums, versions, file names and long words near such a word are tested as quiet; no new finding on
   the repository, its messages and added lines, or installed npm packages.
 - The README, notes and this report claimed more than was found: they now say what is measured.
+- Merged master: its new draft push, made while the judge works, goes through the same push guard.
 
 ## Checklist
 1. `ownChecks` in `pipeline.mjs` runs `securityCheck` (`security.mjs`) after gates and project check, also on re-checks and after the documentation writer; no project setup.
@@ -33,7 +34,6 @@ Judged commit: aa632da.
 ## Removed or simplified
 Check lists and project-line runners became one each; one "checked first" list serves three rules; five notes key patterns and three key search patterns are gone.
 ## Gate results and behaviour
-Gates quick green, covering tests pass, the orchestrator's check passed 41 of 41 flows. A ticket changing packages on yarn, pnpm or
-bun, or with no lockfile, is blocked; so is Biome older than 1.8.
+Gates quick green, covering tests pass, the project check passed 41 of 41 flows. Changing packages on yarn, pnpm or bun, or with no lockfile, is blocked; so is Biome older than 1.8.
 ## Not verified
 Real agents; mission control in a browser; a real push stopped by the guard; `npm audit` truly offline; the owner's other projects.

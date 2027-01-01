@@ -1562,7 +1562,8 @@ After the ninth verdict: five forms judges had named are found and have tests; o
 differ on 1937 real files.
 After the eleventh try: a random value directly beside its word, before or after it, is found by one rule, with a test for
 each spelling; 32 random characters were found 200 times in 200 in each of 21 spellings. That rule added no finding on this
-repository's files, its commit messages and added lines, or the npm packages installed on the machine.
+repository's files, its commit messages and added lines, or the npm packages installed on the machine. After merging master,
+the tests of the merged gate and push code and the orchestrator's check (41 of 41 flows) passed.
 Not proved: a run with real agents; mission control looked at in a browser; a real push to GitHub stopped by the guard; `npm audit` truly offline; how often the
 rules raise a false alarm in the owner's other projects. A small set of rules can not find everything, so the judge still looks at every change for security.
 
