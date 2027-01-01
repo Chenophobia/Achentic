@@ -11,6 +11,7 @@ const ANSWER_MS = 5000;
 const DEFAULT_LIMIT_GB = 4;
 const GB = 1024 ** 3;
 const SHOWN_CHARS = 300;
+const SYSTEM_STARTER = 1;
 const NO_KEY_IN = [/^-[A-Za-z]{1,2}$/, /^--[a-z][a-z-]*$/, /^[\w./-]+\.(?:[cm]?[jt]sx?|json|sh|py|md|txt|log|ya?ml|html|css|rb|go|rs|swift)$/];
 
 const LAUNCH = `
@@ -47,13 +48,20 @@ export function asAgent(command, args, env = process.env) {
 }
 
 const DARWIN_READER = `
-import ctypes, json, sys
+import ctypes, json, os, sys
 libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
 system = ctypes.CDLL(None)
 pids = (ctypes.c_int * 16384)()
 info = (ctypes.c_uint32 * 34)()
 usage = (ctypes.c_uint64 * 64)()
+lasting = (ctypes.c_uint64 * 7)()
 responsible = getattr(libproc, "responsibility_get_pid_responsible_for_pid", None) or getattr(system, "responsibility_get_pid_responsible_for_pid", None)
+
+def session(pid):
+    try:
+        return os.getsid(pid)
+    except OSError:
+        return None
 
 def look(_):
     rows = []
@@ -61,7 +69,10 @@ def look(_):
         if libproc.proc_pidinfo(pid, 3, ctypes.c_uint64(0), info, 136) != 136:
             continue
         read = libproc.proc_pid_rusage(pid, 2, usage) == 0
-        rows.append({"pid": pid, "ppid": info[4], "pgid": info[25], "owner": responsible and responsible(pid), "start": usage[10] if read else 0, "bytes": usage[9] if read else None})
+        row = {"pid": pid, "ppid": info[4], "pgid": info[25], "sid": session(pid), "owner": responsible and responsible(pid), "start": usage[10] if read else 0, "bytes": usage[9] if read else None}
+        if libproc.proc_pidinfo(pid, 17, ctypes.c_uint64(0), lasting, 56) == 56:
+            row["id"], row["starter"] = lasting[2], lasting[3]
+        rows.append(row)
     return rows
 
 def argv(about):
@@ -131,7 +142,7 @@ export function linuxReader(root = "/proc") {
     const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
     const status = text(name, "status");
     const bytes = status === "" ? null : (kilobytes(status, "VmRSS") + kilobytes(status, "VmSwap")) * 1024;
-    return [{ pid: Number(name), ppid: Number(fields[1]), pgid: Number(fields[2]), start: Number(fields[19]), bytes }];
+    return [{ pid: Number(name), ppid: Number(fields[1]), pgid: Number(fields[2]), sid: Number(fields[3]), start: Number(fields[19]), bytes }];
   };
   return {
     look: async () => readdirSync(root).filter((name) => /^\d+$/.test(name)).flatMap(row),
@@ -151,29 +162,33 @@ export function shownCommand([first = "", ...rest]) {
   return line.length > SHOWN_CHARS ? `${line.slice(0, SHOWN_CHARS)}…` : line;
 }
 
-function familyOf(command, table) {
-  const alive = table.filter(({ pid, start }) => command.get(pid) === start);
-  const family = withFamily(new Set(alive.map(({ pid }) => pid)), table);
-  for (const { pid, start } of family) command.set(pid, start);
-  return family;
+const keyOf = ({ id, pid, start }) => id ?? `${pid}:${start}`;
+
+function rootOf(joined, key) {
+  while (joined.has(key)) key = joined.get(key);
+  return key;
+}
+
+function linkTogether(joined, one, other) {
+  const [from, to] = [rootOf(joined, one), rootOf(joined, other)];
+  if (from !== to) joined.set(from, to);
 }
 
 function commandsOf(agent, table) {
   const self = table.find(({ pid }) => pid === agent.pid);
   if (self === undefined || (agent.start ??= self.start) !== self.start) return [];
   const rest = table.filter(({ pid }) => pid !== agent.pid);
-  const programs = new Map(rest.map((one) => [one.pid, one]));
-  const own = (one) => one !== undefined && (one.ppid === agent.pid || (one.owner === agent.pid && one.start >= agent.start));
-  const known = ({ pid, start }) => [...agent.commands.values()].some((command) => command.get(pid) === start);
-  for (const one of rest) {
-    if (!own(one) || own(programs.get(one.ppid)) || known(one)) continue;
-    const group = one.pgid === agent.pid ? one.pid : one.pgid;
-    if (!agent.commands.has(group)) agent.commands.set(group, new Map());
-    agent.commands.get(group).set(one.pid, one.start);
+  const seeds = rest.filter((one) => agent.members.has(keyOf(one)) || one.ppid === agent.pid || (one.owner === agent.pid && one.start >= agent.start));
+  const family = withFamily(new Set(seeds.map(({ pid }) => pid)), rest);
+  const parents = new Map(family.map((one) => [one.pid, keyOf(one)]));
+  for (const one of family) {
+    const key = keyOf(one);
+    const starter = one.starter ?? parents.get(one.ppid);
+    agent.members.add(key);
+    if (starter !== undefined && starter !== SYSTEM_STARTER && starter !== keyOf(self)) linkTogether(agent.joined, key, starter);
+    for (const lead of [one.pgid, one.sid]) if (lead && lead !== agent.pid) linkTogether(agent.joined, key, `group ${lead}`);
   }
-  const found = [...agent.commands].map(([group, command]) => ({ group, command, family: familyOf(command, rest) })).filter(({ family }) => family.length > 0);
-  agent.commands = new Map(found.map(({ group, command }) => [group, command]));
-  return found;
+  return [...Map.groupBy(family, (one) => rootOf(agent.joined, keyOf(one)))].map(([key, members]) => ({ key, family: members }));
 }
 
 function signal(family, name) {
@@ -184,8 +199,11 @@ function signal(family, name) {
   }
 }
 
-async function end(agent, reader, command) {
-  const again = async () => familyOf(command, (await reader.look()).filter(({ pid }) => pid !== agent.pid));
+async function end(agent, reader, key) {
+  const again = async () => {
+    const commands = commandsOf(agent, await reader.look());
+    return commands.find((command) => command.key === rootOf(agent.joined, key))?.family ?? [];
+  };
   const first = await again();
   const bytes = sizeOf(first);
   if (bytes <= agent.limit) return;
@@ -218,8 +236,8 @@ export function createWatch({ reader = systemReader, everyMs = EVERY_MS } = {}) 
       const table = await open.look();
       if (!table.some(({ bytes }) => bytes !== null)) throw new Error("no size of any program could be read");
       for (const agent of agents) {
-        for (const { command, family } of commandsOf(agent, table)) {
-          if (sizeOf(family) > agent.limit) await end(agent, open, command);
+        for (const { key, family } of commandsOf(agent, table)) {
+          if (sizeOf(family) > agent.limit) await end(agent, open, key);
         }
       }
     } catch (error) {
@@ -255,7 +273,7 @@ export function createWatch({ reader = systemReader, everyMs = EVERY_MS } = {}) 
   return {
     stop,
     add({ pid, limit, ended, blind }) {
-      const agent = { pid, limit, ended, blind, commands: new Map() };
+      const agent = { pid, limit, ended, blind, members: new Set(), joined: new Map() };
       agents.add(agent);
       if (agents.size === 1) schedule();
       return async () => {

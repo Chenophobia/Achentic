@@ -155,7 +155,7 @@ test("on Linux what is in swap counts too", async () => {
   writeFileSync(join(root, "12/status"), "Name:\ta\nVmRSS:\t  500 kB\nVmSwap:\t 1500 kB\n");
   writeFileSync(join(root, "12/cmdline"), "node\0x.js\0");
   const reader = linuxReader(root);
-  assert.deepEqual(await reader.look(), [{ pid: 12, ppid: 1, pgid: 12, start: 4711, bytes: 2000 * 1024 }]);
+  assert.deepEqual(await reader.look(), [{ pid: 12, ppid: 1, pgid: 12, sid: 12, start: 4711, bytes: 2000 * 1024 }]);
   assert.deepEqual(await reader.argv(12), ["node", "x.js"]);
 });
 
@@ -212,7 +212,7 @@ const FORMS = {
   },
   "a command list": (program, folder) => `cd "${folder}" && ${program} &`,
   "a group": (program, folder) => `(cd "${folder}"; ${program}; echo done) &`,
-  "only programs of the system": () => `(head -c 300000000 /dev/zero | LC_ALL=C tr '\\0' a; sleep 40) | grep x >/dev/null 2>&1 &`,
+  "only programs of the system": () => `(head -c 300000000 /dev/zero; sleep 40) | grep x >/dev/null 2>&1 &`,
   "a cleared environment": (program) => `env -i ${program} &`,
 };
 
@@ -348,6 +348,16 @@ test("programs with one starter count together, its own starter is remembered, a
   assert.deepEqual([...new Set(found.ended.map((one) => one.bytes))], [130]);
   await waitFor(() => ![first, second, third].some(alive), "the three of one command ended", 5000);
   assert.deepEqual([agent, served, fourth, other].map(alive), [true, true, true, true]);
+});
+
+test("programs whose starter's id is lost still count together by their session, not by the agent's", async () => {
+  const [agent, first, second, third, fourth] = Array.from({ length: 5 }, sleeper);
+  const program = (pid, sid, bytes) => ({ pid, ppid: 1, pgid: pid, sid, start: 6, bytes, starter: 1, owner: agent });
+  const self = { pid: agent, ppid: 1, pgid: agent, sid: agent, start: 5, bytes: 500, starter: 2 };
+  const found = await watched(() => [self, program(first, 900, 60), program(second, 900, 60), program(third, agent, 70), program(fourth, agent, 70)], { agent });
+  assert.deepEqual([...new Set(found.ended.map((one) => one.bytes))], [120]);
+  await waitFor(() => ![first, second].some(alive), "the two of one session ended", 5000);
+  assert.deepEqual([agent, third, fourth].map(alive), [true, true, true]);
 });
 
 test("an agent started through the launcher keeps its number, arguments, folder, signals and locale", () => {

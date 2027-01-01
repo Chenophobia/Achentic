@@ -362,7 +362,7 @@ This holds even when `ACHENTIC_PARALLEL` is 1: every ticket now gets a port bloc
 
 ## Memory of the agents' commands
 
-While an agent is at work, the run reads every 2 seconds how much memory each command of that agent and its helpers takes, the command counted together with everything it started. The number is the physical footprint on macOS, which `top` shows and which includes what was moved to the disk (`VmRSS` plus `VmSwap` on Linux). A command above `ACHENTIC_COMMAND_MEMORY_GB` is ended at once with everything it started (SIGKILL).
+While an agent is at work, the run reads every 2 seconds how much memory each command of that agent and its helpers takes. One command is every program it started that shares its session or process group, or has the same starter, directly or through others the run has seen; their memory is added up. The number is the physical footprint on macOS, which `top` shows and which includes what was moved to the disk (`VmRSS` plus `VmSwap` on Linux). A command above `ACHENTIC_COMMAND_MEMORY_GB` is ended at once with everything it started (SIGKILL).
 
 - Only programs that one of the run's own agents started are ever ended. Nothing is picked by name, folder or size, and the agent, the run, mission control and previews are never candidates. A process number that has gone to another program is recognised by its start time.
 - The agent goes on in the same session. A hook hands it the command, the memory, the limit and the advice to work in parts; every helper reads it once. No try is counted and the ticket is not paused or blocked.
@@ -370,6 +370,7 @@ While an agent is at work, the run reads every 2 seconds how much memory each co
 - If the memory cannot be read, nothing is ended and the log says so once. macOS needs `/usr/bin/python3`, which comes with the command line tools.
 - A background command is still watched after its shell has gone, macOS's own programs and a cleared environment included. Each agent is started through a small launcher that makes macOS hold the agent responsible for everything it starts.
 - **For the owner:** macOS therefore judges `claude` by its own privacy permissions, not by those of the program that started the run. A project under Desktop, Documents, Downloads or iCloud may need `claude` to be allowed there.
+- **One limit of the adding up:** programs that each moved into a session of their own are counted apart when macOS can not tell that they share a starter, because each had a different one that ended before the run's first look, or it ended before the program had finished starting.
 - **Not covered:** a program that macOS itself starts on request (`open`, `launchctl`) is not the agent's. On Linux a command whose shell has gone is not watched.
 
 ## Room on the disk
