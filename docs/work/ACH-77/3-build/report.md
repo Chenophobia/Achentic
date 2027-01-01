@@ -21,14 +21,18 @@ tests of chamber widths, Done groups, the role row and the overlays.
 - The queue was sorted by number: a ticket could stand above the one it waits for (`look.test.mjs`, the verifier's case).
 - Both tests were committed failing first. Added the Claude plan words to Settings, dropped four unused test stand-ins,
   and fixed the "Overview" and "wall" leftovers and a lost space.
+## After the second FAIL
+- Removed: a `renderRail` test title, the comments in the three browser-check files, an unused view-only style rule,
+  and the "Workers page" and "Overview" mentions in two guides.
+- Going from a project's page to Home announced old items as new, and the plan line claimed room before any data.
+  Both have tests, committed failing first. Master is merged in (`6c52096`).
 ## Gate failures
-- After the fix: mission-control tests and `guides.test.mjs` 308 of 308, `drive all` 41 of 41. The full gates were left
-  to the orchestrator, as its note asked.
+- After these fixes: mission-control tests and `guides.test.mjs` 309 of 309, `drive all` 41 of 41. Full gates: left to
+  the orchestrator, as its note asked.
 - Two full gate runs during the fix ended 923 of 925 with six tickets building: `waits.test.mjs` "a ticket filed while a
   run..." and `stop.test.mjs` "stop 2: two tickets built side by side..." (ACH-83 covers them).
-- A first new update mark broke two tests in `build.test.mjs` (12-character hash). It now hashes the three hashes.
-- Earlier: one gates run was cut off by my ten-minute limit (rerun green), and one `drive all` had `pages` 390 time out
-  waiting for a load under test load (inferred); it passed alone, then all 41.
+- Earlier: a first update mark broke two `build.test.mjs` tests (hash length), one gates run hit my time limit, and
+  `pages` 390 once timed out under test load (inferred). All passed after.
 ## Not verified, and for the owner
 - No "before" pictures: this run had no way to drive the old page.
 - The Claude plan line says room unless a run is held by the limit, so a restart time shows only while one is. Whoever
