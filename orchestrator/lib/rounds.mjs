@@ -1,14 +1,17 @@
 import { join } from "node:path";
 import { onlyRecords } from "./closing.mjs";
 import { gh } from "./gh.mjs";
-import { changedFiles, contains, finding, git, quietGit, readText } from "./proc.mjs";
+import { changedFiles, contains, finding, git, quietGit, readText, tail } from "./proc.mjs";
 
 const VIEW = "number,state,url,mergeable,mergeStateStatus,statusCheckRollup,mergedBy,mergedAt,headRefOid,isDraft";
 const PASSED = new Set(["SUCCESS", "NEUTRAL"]);
 const FAILED = new Set(["FAILURE", "ERROR"]);
 const RUNNING = new Set(["PENDING", "EXPECTED"]);
 const OUT_OF_TIME = /exceeded the maximum execution time/i;
-const TIMED = /(?:✔|✖|ok \d+ -)\s+(.+?)\s+\((\d+(?:\.\d+)?)ms\)/;
+const SPEC_TIMED = /(?:✔|✖)\s+(.+?)\s+\((\d+(?:\.\d+)?)ms\)/;
+const TAP_NAME = /\bok \d+ - (.+?)(?: # .*)?$/;
+const TAP_TIME = /\sduration_ms: (\d+(?:\.\d+)?)$/;
+const WORKFLOW_RUN = /\/actions\/runs\/\d+/;
 const SLOWEST = 10;
 const REFUSED = /\[(remote )?rejected\]|permission denied|permission to \S+ denied|repository not found|returned error: 4\d\d|HTTP 4\d\d|GraphQL: /i;
 const PASSING = /rate limit|too quickly|something went wrong|timed? ?out|(returned error:|HTTP) (408|429)/i;
@@ -82,15 +85,27 @@ export async function failureDetail(config, failed) {
   return lines.join("\n\n");
 }
 
-async function slowest(config, checks) {
+function timesIn(log) {
   const timed = [];
-  for (const id of new Set(checks.map(runOf).filter(Boolean))) {
-    for (const line of (await runText(config, id, "--log")).split("\n")) {
-      const match = TIMED.exec(line);
-      if (match) timed.push({ name: match[1], ms: Number(match[2]) });
-    }
+  let name;
+  for (const line of log.split(/\r?\n/)) {
+    const spec = SPEC_TIMED.exec(line);
+    if (spec) timed.push({ name: spec[1], ms: Number(spec[2]) });
+    name = TAP_NAME.exec(line)?.[1] ?? name;
+    const tap = TAP_TIME.exec(line);
+    if (tap && name) timed.push({ name, ms: Number(tap[1]) });
+    if (tap) name = undefined;
   }
-  return timed.sort((a, b) => b.ms - a.ms).slice(0, SLOWEST).map(({ name, ms }) => `- ${Math.round(ms / 1000)} s: ${name}`).join("\n");
+  return timed;
+}
+
+async function slowest(config, checks) {
+  const logs = [];
+  for (const id of new Set(checks.map(runOf).filter(Boolean))) logs.push(await runText(config, id, "--log"));
+  const log = logs.join("\n");
+  const timed = timesIn(log).sort((a, b) => b.ms - a.ms).slice(0, SLOWEST);
+  if (timed.length === 0) return `The log names no test times. Its last lines:\n${tail(log, 30)}`;
+  return `The slowest ones:\n${timed.map(({ name, ms }) => `- ${Math.round(ms / 1000)} s: ${name}`).join("\n")}`;
 }
 
 function resultOf(check) {
@@ -152,16 +167,16 @@ export async function lookAtRound(config, state, id, round, pull) {
   if (round.reopen) return pending(await reopened(config, round, pull));
   if (pull.headRefOid !== round.sha) return pending(round);
   const all = (pull.statusCheckRollup ?? []).filter((check) => check.conclusion !== "SKIPPED");
-  const checks = round.again === undefined ? all : all.filter((check) => !(Date.parse(check.completedAt) <= Date.parse(round.again)));
-  const silent = checks.length === 0 && state.now().getTime() - Date.parse(round.since) >= (config.prStuckMs ?? 10 * 60_000);
-  if (checks.length === 0 && !silent) return pending(round);
+  const checks = round.again === undefined ? all : all.filter((check) => resultOf(check) === undefined || !(Date.parse(check.completedAt) <= Date.parse(round.again)));
+  const ran = checks.some((check) => WORKFLOW_RUN.test(check.detailsUrl ?? ""));
+  const silent = !ran && state.now().getTime() - Date.parse(round.since) >= (config.prStuckMs ?? 10 * 60_000);
   const failed = checks.filter((check) => FAILED.has(resultOf(check)));
   const head = round.sha.slice(0, 7);
   if (failed.length > 0) {
     const detail = `GitHub ran all tests on ${head} and they failed:\n\n${await failureDetail(config, failed)}`;
     return { round: roundEnded(state, id, round, `failed (${namesOf(failed)})`), outcome: { kind: "failed", names: namesOf(failed), finding: detail } };
   }
-  if (checks.some((check) => resultOf(check) === undefined)) return pending(round);
+  if (ran ? checks.some((check) => resultOf(check) === undefined) : !silent) return pending(round);
   const broken = checks.filter((check) => !PASSED.has(resultOf(check)));
   if (broken.length === 0 && !silent) {
     if (await stillRunning(config, round.sha)) return pending(round);
@@ -176,6 +191,6 @@ export async function lookAtRound(config, state, id, round, pull) {
   }
   const ended = roundEnded(state, id, round, how);
   if (how !== "ran out of time") return { round: ended, outcome: { kind: "stuck", reason: `The tests at GitHub on ${head} ${how} twice, so nothing proves the change.` } };
-  const detail = `GitHub ran out of time twice on ${head}. Make the tests faster. The slowest ones:\n${await slowest(config, broken)}`;
+  const detail = `GitHub ran out of time twice on ${head}. Make the tests faster. ${await slowest(config, broken)}`;
   return { round: ended, outcome: { kind: "failed", names: "out of time", finding: detail } };
 }

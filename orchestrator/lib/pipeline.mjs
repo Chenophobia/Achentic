@@ -307,8 +307,8 @@ async function besideRound(config, state, job, attempt) {
   state.note(job.id, { pr, round });
   const stop = new AbortController();
   const done = new AbortController();
-  const judging = verdict(config, state, job, attempt, stop.signal).finally(() => done.abort());
-  judging.catch(() => {});
+  const verdictRun = verdict(config, state, job, attempt, stop.signal).finally(() => done.abort());
+  verdictRun.catch(() => {});
   let outcome;
   for (;;) {
     const last = done.signal.aborted;
@@ -320,7 +320,7 @@ async function besideRound(config, state, job, attempt) {
   }
   const answered = done.signal.aborted;
   if (!answered) stop.abort();
-  const judged = await judging;
+  const judged = await verdictRun;
   if (judged.kind !== "pass") round = leaveRound(state, job.id, round, "the change did not pass the judge");
   const seen = { pr, round };
   if (outcome.kind === "stuck") return { ...block(outcome.reason), ...seen };
