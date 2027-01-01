@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { checklistItems, verifierAsk } from "./checklist.mjs";
 import { chosen, modelEnv, modelsOf } from "./models.mjs";
-import { freezeIfHalted, portEnv, run } from "./proc.mjs";
+import { freezeIfHalted, git, portEnv, run } from "./proc.mjs";
 import { role } from "./roles.mjs";
 import { inScratch } from "./scratch.mjs";
 import { answerOf, recordPlan } from "./plan.mjs";
@@ -280,8 +280,11 @@ export async function build(config, job) {
   return runBuilder(config, { ...job, session: undefined, continuing: false });
 }
 
+const stateOf = (repo) => `${git(repo, "rev-parse", "HEAD")}\n${git(repo, "status", "--porcelain")}`;
+
 async function judged(config, { id, effort, prompt, session }) {
   const agent = role("judge");
+  const before = stateOf(config.repo);
   const result = await claude(config, {
     prompt,
     ...chosen(config, id, "verifier", agent, effort),
@@ -292,7 +295,7 @@ async function judged(config, { id, effort, prompt, session }) {
     maxUsd: config.verdictMaxUsd,
   });
   const verdict = [...result.text.matchAll(VERDICT_LINE)].at(-1)?.[1];
-  return { ...result, verdict };
+  return { ...result, verdict, moved: stateOf(config.repo) !== before };
 }
 
 export function judge(config, { id, ticket, branch, effort }) {

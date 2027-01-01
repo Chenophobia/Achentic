@@ -9,7 +9,7 @@ import { changesResult, closeOut, commitStaged, mergeKeepingLog, reopen } from "
 import { applyDecisions, autoMerges, bringOverFirst, fileAgain, pending as pendingDecisions, settleBringOver, shipOrMerge } from "./decisions.mjs";
 import { shortage } from "./disk.mjs";
 import { tidy } from "./tidy.mjs";
-import { ALLOW_LOG, document, documented, freshNotes, rejectsLog, writePages } from "./docs.mjs";
+import { ALLOW_LOG, VOID, document, documented, freshNotes, rejectsLog, writePages } from "./docs.mjs";
 import { pagesShape } from "./pages.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
@@ -206,10 +206,7 @@ async function verdict(config, state, job, attempt) {
   record(state, job.id, "verifier", attempt, result.model, { ...result, cwd: config.tree });
   if (!result.ok && LIMIT.test(result.error)) return { ...pause(`The verifier stopped at the account's limit: ${result.error}`), verifying: head };
   if (!result.ok) return block(`Verifier run failed: ${result.error}`);
-  const moved = git(config.repo, "rev-parse", "HEAD") !== head;
-  if (moved || git(config.repo, "status", "--porcelain") !== "") {
-    return block("Verifier changed the repository; its verdict is void");
-  }
+  if (result.moved) return block(VOID);
   if (result.verdict === undefined) return block("Verifier gave no VERDICT line");
   if (result.verdict === "FAIL") return retry(`A non-author verifier failed the change:\n\n${result.text}`);
   return { kind: "pass", verdict: result.verdict, text: result.text, judge: result.session };

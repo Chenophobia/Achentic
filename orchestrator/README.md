@@ -69,7 +69,7 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 3. Creates `agent/<ticket-id>` from the base branch.
 4. Runs the builder: `claude -p "/pstack:poteto-mode …"` on the ticket.
 5. Checks the branch: there is a commit, the tree is clean, no protected file changed, and the builder's design note and build report exist.
-6. Runs the gates, then the project's check if the app declares one (`ACHENTIC_CHECK`, else `scripts/check.sh`, else `tools/verify/drive.mjs all`), then the documentation writer if the app has the documentation standard (see "The documentation writer").
+6. Runs the gates, then the project's check if the app declares one (`ACHENTIC_CHECK`, else `scripts/check.sh`, else `tools/verify/drive.mjs all`), then the documentation writer if the app has the documentation standard (see "The documentation writer"; with a `notes` section it runs after step 7 instead).
 7. Runs the verifier in a new process with a different model. It cannot edit; if the repository changed while it ran, the verdict is void.
 8. On PASS or PASS+NOTES: saves the ticket, the gate output, the check output and the verdict under `docs/work/<ID>/`, commits them on the branch, marks the ticket `review`. A second commit then writes the ticket's entry into the decision log, `docs/ADR.md`, and takes `docs/work/<ID>/` and the ticket file out of the branch (see "The decision log", also for the one case where it cannot). Once the branch is merged, the entry on the base branch is what keeps the ticket out of the queue. In these files, and in what is sent to a pull request, paths inside the checkout are cut to relative ones and the home folder is written as `~`; the files under `~/.achentic/` keep the full paths.
 9. On a failed check, gate, verify or verdict: resumes the builder's session with the finding and tries again, three attempts in total.
@@ -107,7 +107,7 @@ A run that was killed or crashed could not do any of this, so the next run (or `
 
 The work files stay in the branch until the review has passed. They remain readable afterwards in the branch's commits and in the pull request. A ticket that is sent back gets them back before its builder continues. Two open ticket branches both add to the log, and in a project with a `CHANGELOG.md` often a line at the same place in it. Every merge the orchestrator makes joins both by itself, so neither ticket goes back to its builder: the log's entries are put in order, and each changelog line stays in the section it was written into. The changelog is joined only when both sides added lines and neither changed or removed one; anything else is a real conflict. A merge by hand reports a conflict, resolved by keeping both.
 
-A project with the documentation standard must list `docs/ADR.md` under `ignore` in `scripts/docs-standard.json`; until it does, its ticket files stay where they are. `status` (and `sh setup/status.sh`) and a line across the top of mission control say so until the line is there. That file is one of the project's gates, so the orchestrator never adds the line itself. A project made from `template/` needs it too.
+A project with the documentation standard must list `docs/ADR.md` under `ignore` in `scripts/docs-standard.json`; until it does, its ticket files stay where they are. `status` (and `sh setup/status.sh`) and a line across the top of mission control say so until the line is there. That file is one of the project's gates, so the orchestrator never adds the line itself.
 
 Tickets merged before the log existed are brought over by themselves, before the project's next ticket starts, as one change on the same road as a ticket's (a local merge, or a pull request from `agent/decision-log`).
 
@@ -178,7 +178,7 @@ A pull request never waits without a word:
 
 ## The documentation writer
 
-A repository that has `scripts/docs-standard.json` and `scripts/check-docs.mjs` gets one more agent run per attempt, after the gates and the check pass and before the verifier. A repository without them is built as before.
+A repository that has `scripts/docs-standard.json` and `scripts/check-docs.mjs` gets one more agent run per attempt, after the gates and the check pass and before the verifier. A repository without them is built as before. A standard with a `notes` section changes the order and the rules below: see [Pages and notes](#pages-and-notes).
 
 - The standard is one JSON file: the pages a repository may have, the H2 sections of each kind of page in order, the front matter (`type`, `title`, `sources`), the words not to use and the length limits. `node scripts/check-docs.mjs` checks a repository against it. Both files are copied from `template/scripts/` and are protected like the gates.
 - The writer's file is `orchestrator/roles/docs-writer.md`, see [Agent files](#agent-files). A project replaces its voice with its own `tickets/roles/docs-writer.md`; a `model:` or `effort:` line there replaces the built-in one (a machine's `ACHENTIC_DOCS_EFFORT` still wins over `effort:`), and its tools stay the built-in ones.
@@ -579,7 +579,8 @@ A ticket that continues, after a pause or through `retry --keep`, has its builde
 A project whose `scripts/docs-standard.json` has a `notes` section uses the one shape of pages. Other projects work as before.
 
 - The documentation writer runs after the judge's yes. It changes `README.md` and a draft of the notes. The same judge then looks at the pages.
-- After two wrong tries the code merges without the new text, and a note goes into the project's inbox.
+- After two wrong tries, or a writer run that fails, the code merges without the new text, and a note goes into the project's inbox.
+- A judge that changes the repository during its look at the pages voids the verdict, as during its first look.
 - A draft is `<ACHENTIC_NOTES>/<project>/drafts/<ticket>/`. It is saved with the decision log entry at the merge, and dropped when the ticket file is gone.
 - A note in the inbox with `Asked by: agent <id>` stays there. It files no ticket.
 - Each agent of a project with `AGENTS.md` is given the map and the notes under the ticket's `## Read first`, or else the note of its `Feature:`. Only the documentation writer can write in the notes folder, and only its draft.

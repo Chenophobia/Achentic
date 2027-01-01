@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { portEnv, readJson, readText, run, tail } from "./proc.mjs";
@@ -36,7 +36,9 @@ export function reading(config, folder) {
 export function leaveNote(state, id, title, body, at = new Date()) {
   const folder = join(state.dir, "inbox");
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, `${id}-pages.md`), `Asked by: agent ${id}\nSeen: ${at.toISOString()}\n\n# ${title}\n\n${body}\n`);
+  let number = 1;
+  while (existsSync(join(folder, `${id}-pages-${number}.md`))) number += 1;
+  writeFileSync(join(folder, `${id}-pages-${number}.md`), `Asked by: agent ${id}\nSeen: ${at.toISOString()}\n\n# ${title}\n\n${body}\n`);
   state.log(`${id}: left a note, ${title}`);
 }
 

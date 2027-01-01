@@ -5,6 +5,7 @@ import { CHECK, STANDARD, leaveNote, pageCheck, pagesShape, projectNotes } from 
 import { ask as notesAsk } from "../../sensors/lib/notes.mjs";
 import { chosen } from "./models.mjs";
 import { withOwn } from "./roles.mjs";
+import { LIMIT } from "./limits.mjs";
 import { git, loosePaths, portEnv, readJson, readText, run } from "./proc.mjs";
 import { LOG } from "../../sensors/lib/log.mjs";
 import { workDir } from "../../sensors/lib/tickets.mjs";
@@ -12,6 +13,7 @@ import { workDir } from "../../sensors/lib/tickets.mjs";
 const OWN = "tickets/roles/docs-writer.md";
 const OFF_LIMITS = ["AGENTS.md", "CLAUDE.md", "docs/ADR.md", "tickets/", ".claude/", ".github/"];
 const ROUNDS = 2;
+export const VOID = "Verifier changed the repository; its verdict is void";
 
 export function documented(config) {
   return existsSync(join(config.repo, STANDARD)) && existsSync(join(config.repo, CHECK));
@@ -166,14 +168,23 @@ export async function writePages(config, state, job, attempt, passed, { again = 
       maxUsd: config.docsMaxUsd ?? config.verdictMaxUsd,
     });
     record(config, state, job, attempt, round, level.model, result);
-    if (!result.ok) return { kind: "failed", error: result.error };
+    if (!result.ok && LIMIT.test(result.error)) return { kind: "failed", error: result.error };
+    if (!result.ok) {
+      finding = `The documentation writer's run failed: ${result.error}`;
+      break;
+    }
     session = result.session;
     finding = (await inspect(config, state, job, writer, before, note, forPages)) ?? (await badDraft(config, state, job, draft));
     if (finding?.away) return lost(finding.away);
     if (finding !== undefined) continue;
     const look = await judgePages(config, { id: job.id, effort: job.effort, session: passed.judge, before: start, notes: draft });
     record(config, state, job, attempt, `${round}-look`, look.model, look);
-    if (!look.ok) return { kind: "failed", error: look.error };
+    if (look.moved) return { kind: "block", message: VOID };
+    if (!look.ok && LIMIT.test(look.error)) return { kind: "failed", error: look.error };
+    if (!look.ok) {
+      finding = `The judge's look at the pages failed: ${look.error}`;
+      break;
+    }
     if (look.verdict !== undefined && look.verdict !== "FAIL") {
       toForeman(config, state, job, note);
       return { kind: "ok" };
@@ -184,8 +195,8 @@ export async function writePages(config, state, job, attempt, passed, { again = 
   git(config.repo, "clean", "-fdq");
   const dropped = draft === undefined ? {} : await notesAsk(config.home, { op: "drop", draft: job.id });
   if (dropped.away) return lost(dropped.away);
-  leaveNote(state, job.id, "Merged without new pages", `The documentation writer tried ${ROUNDS} times and the pages were still wrong:\n\n${finding}`);
-  return { kind: "ok", left: true };
+  if (!again) leaveNote(state, job.id, "Merged without new pages", `The pages were not accepted, so the code merges without them:\n\n${finding}`);
+  return { kind: "ok", left: finding };
 }
 
 export async function freshNotes(config, state, job, attempt, passed) {
@@ -202,8 +213,10 @@ export async function freshNotes(config, state, job, attempt, passed) {
   const start = git(config.repo, "rev-parse", "HEAD");
   const written = await writePages(config, state, job, attempt, passed, { again: `${writer.say("Again", { files: conflicts.join(", ") })}\n\n${earlier}`, ready: rebased });
   if (written.kind === "ok" && !written.left) return written;
+  const why = written.left ?? written.message ?? written.error;
+  leaveNote(state, job.id, "A note holds both texts", `Another ticket changed the same sentence, and the rewrite was not accepted. Both texts are merged, so read ${conflicts.join(", ")}.\n\n${why}`);
   git(config.repo, "reset", "-q", "--hard", start);
   git(config.repo, "clean", "-fdq");
   const restored = await notesAsk(config.home, { op: "restore", draft: job.id, base, files });
-  return restored.away ? lost(restored.away) : { kind: "failed", error: written.error ?? "the pages were still wrong" };
+  return restored.away ? lost(restored.away) : { kind: "failed", error: why };
 }

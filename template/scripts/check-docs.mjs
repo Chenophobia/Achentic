@@ -243,7 +243,9 @@ function checkPage(path) {
     report(
       path,
       1,
-      "is not part of the documentation tree in scripts/docs-standard.json; move it under docs/ or to docs/archive/",
+      notesAt === -1
+        ? "is not part of the documentation tree in scripts/docs-standard.json; move it under docs/ or to docs/archive/"
+        : "is not a note page; use features/, reference/, architecture.md or runbook.md",
     );
     return { path, targets: [] };
   }
@@ -323,9 +325,7 @@ function checkMap(checked) {
 }
 
 function notePages() {
-  return readdirSync(root, { recursive: true }).filter(
-    (path) => path.endsWith(".md") && ruleFor(path) !== undefined,
-  );
+  return readdirSync(root, { recursive: true }).filter((path) => path.endsWith(".md"));
 }
 
 function pages() {

@@ -56,10 +56,12 @@ The six phases a ticket goes through: [08-phases.md](08-phases.md).
  │            ▼
  ├──── CHECK      the project's check, if any       no tokens
  │            ▼
- │    documentation writer, if the project has the standard
+ │    documentation writer, if the project has the standard without notes
  │            ▼
  └──── VERIFIER   claude -p, Opus, fresh process    uses tokens
               │ PASS
+              ▼
+       with notes: the documentation writer runs here, and the verifier looks at its pages
               ▼
        merge: on the machine, or a pull request GitHub merges when its checks pass
 

@@ -24,6 +24,13 @@
 - `rules.md` no longer contradicts the writer; three repeats merged; four guide pages corrected.
 - `treeFor` now adds to `config.writable` instead of replacing it.
 
+## After the second verdict
+- The judge's look at the pages is voided when the judge changes the repository, as its first look is.
+- Each note for the foreman gets its own file; a failed rewrite says that both texts were merged.
+- The notes check refuses a page outside the known places.
+- A writer or page-look run that fails no longer holds back judged code; a usage limit still pauses.
+- Guide pages show the new order. The new tests no longer run `npm ci`.
+
 ## Failures and fixes
 - One Biome import order in the template page check. Fixed.
 - The example app failed the check while old docs/ were still there. They now go before the check.
