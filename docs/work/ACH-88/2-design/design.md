@@ -22,12 +22,10 @@
   note folder names its command; walk up to the orphaned top, never past a program that started before the agent or shows
   another environment. Rejected: session id (each Claude shell starts its own), folder (the ticket forbids it).
 - Over the limit: look again, log and write the note, freeze (SIGSTOP), look again, SIGKILL. No grace: 300 MB/s.
-- The agent itself and everything that is not below it is never a candidate: nothing is picked by name or folder.
-- Every helper of an agent gets each note once (by `agent_id`), so the one that ran the command surely reads it.
+- The agent itself is never a candidate, nothing is picked by name or folder; each helper gets each note once (`agent_id`).
 - Shown command: program, flags, file names; every other word is `…`. A list of key shapes failed twice, so the rule now
   names what may be shown, not what may not.
 - Setting `ACHENTIC_COMMAND_MEMORY_GB`, default 4.
-
 ## Removed or simplified
 Nothing could go: no code watches memory per command today; the watch reuses `withFamily`, `holdsKey` and the worker plugin.
 
