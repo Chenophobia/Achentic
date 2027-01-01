@@ -1297,6 +1297,7 @@ test("release deletes what a ticket saved once its version is live, and nothing 
   const w = world();
   const saved = join(w.dir, "logs", "AP-1-builder-1.json");
   put(w.dir, "logs/AP-1-builder-1.json", "{}");
+  put(w.dir, "state.json", JSON.stringify({ tickets: { "AP-1": { status: "merged", verdict: "PASS", finding: "what the judge said" } }, days: {} }));
   w.squash("AP-1", "Change: new");
   writeFileSync(join(w.base, "stuck-1.0.0"), "");
   assert.equal((await w.release()).code, 1);
@@ -1304,4 +1305,5 @@ test("release deletes what a ticket saved once its version is live, and nothing 
   rmSync(join(w.base, "stuck-1.0.0"));
   await w.ok();
   assert.equal(existsSync(saved), false);
+  assert.equal(JSON.parse(read(join(w.dir, "state.json"))).tickets["AP-1"].finding, undefined);
 });

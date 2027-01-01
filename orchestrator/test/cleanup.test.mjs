@@ -149,6 +149,54 @@ test("a merged branch goes here and on GitHub, with or without a ticket; unmerge
   assert.match(report, /held, not merged: branch open-work/);
 });
 
+function onGitHub(root, repo, config, names, pulls) {
+  const origin = join(root, "origin.git");
+  git(root, "init", "-q", "--bare", "-b", "main", origin);
+  git(repo, "remote", "add", "origin", origin);
+  git(repo, "push", "-q", "origin", "main", ...names);
+  const gh = join(root, "gh");
+  put(gh, "prs.json", JSON.stringify(pulls));
+  process.env.FAKE_GH = gh;
+  return { origin, config: { ...config, merge: "pr", ghBin: join(here, "fake-gh.mjs") } };
+}
+
+test("a branch that is not merged and exists only on GitHub stays and is listed", async () => {
+  const { root, repo, state, config } = project({ "tickets/ready/T-5.md": "# Five\n" });
+  const names = ["from-the-phone", "agent/T-5"];
+  for (const name of names) branch(repo, name);
+  const open = { number: 1, state: "OPEN", headRefName: "from-the-phone", baseRefName: "main" };
+  const remote = onGitHub(root, repo, config, names, [open]);
+  for (const name of names) git(repo, "branch", "-q", "-D", name);
+  state.setTicket("T-5", { status: "blocked", branch: "agent/T-5" });
+  await tidy(remote.config, state);
+  assert.deepEqual(onOrigin(repo), ["agent/T-5", "from-the-phone", "main"]);
+  const report = tidyReport(config, state);
+  for (const name of names) assert.ok(report.includes(`held, not merged: branch on GitHub ${name}`), report.join("\n"));
+});
+
+test("a commit GitHub added to a pull request, as Update branch does, does not keep the merged branch here", async () => {
+  const { root, repo, state, config } = project({ "tickets/ready/T-1.md": "# One\n" });
+  const names = ["agent/T-1", "docs-typo"];
+  for (const name of names) branch(repo, name);
+  const origin = join(root, "origin.git");
+  const remote = onGitHub(root, repo, config, names, []);
+  const github = join(root, "github");
+  git(root, "clone", "-q", origin, github);
+  git(github, "config", "user.name", "github");
+  git(github, "config", "user.email", "github@localhost");
+  const pulls = names.map((name, at) => {
+    git(github, "switch", "-q", name);
+    const headRefOid = commit(github, { [`added-${at}.txt`]: "by GitHub" }, "Update branch");
+    git(github, "push", "-q", "origin", `HEAD:refs/pull/${at + 1}/head`, `:refs/heads/${name}`);
+    return { number: at + 1, state: "MERGED", headRefName: name, baseRefName: "main", headRefOid };
+  });
+  put(join(root, "gh"), "prs.json", JSON.stringify(pulls));
+  state.setTicket("T-1", { status: "merged", branch: "agent/T-1", mergedHead: pulls[0].headRefOid });
+  await tidy(remote.config, state);
+  assert.deepEqual(heads(repo), ["main"]);
+  assert.doesNotMatch(tidyReport(config, state).join("\n"), /held/);
+});
+
 test("a preview nobody used for an hour ends, and opening it again starts it", async (context) => {
   const { root, repo, home } = project();
   const app = { name: "app", dir: home, repo };
@@ -368,11 +416,13 @@ test("the server and status give the free space and what takes the most, and war
   assert.equal(answer.free, 20);
   assert.equal(answer.usage[0].name, "app: saved outputs");
 
-  const env = { ...process.env, ACHENTIC_HOME: join(root, "home"), ACHENTIC_TIDY_DOCKER: "off", ACHENTIC_WARN_FREE_GB: "1000000" };
+  const asked = join(root, "docker-asked");
+  const env = { ...process.env, ACHENTIC_HOME: join(root, "home"), ACHENTIC_DOCKER_BIN: script(root, "docker", `touch "${asked}"`), ACHENTIC_WARN_FREE_GB: "1000000" };
   const said = execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "status", "--repo", repo], { env, encoding: "utf8" });
   assert.match(said, /^free on the disk: [\d.]+ GB$/m);
   assert.match(said, /^warning: Only /m);
   assert.match(said, /^takes the most:\n {2}saved outputs: /m);
+  assert.equal(existsSync(asked), false, "status does not wait for Docker");
 });
 
 test("each clean-up writes down what went and how much came free; one that fails is a warning and is tried again", async () => {
