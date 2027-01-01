@@ -6,9 +6,10 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { checklistItems, verifierAsk } from "./checklist.mjs";
-import { effortFor, modelEnv, modelsOf } from "./models.mjs";
+import { chosen, modelEnv, modelsOf } from "./models.mjs";
 import { freezeIfHalted, portEnv, run } from "./proc.mjs";
 import { noteSession } from "./records.mjs";
+import { role } from "./roles.mjs";
 import { inScratch } from "./scratch.mjs";
 import { dropStep, freeWorker, takeWorker, workerStarted } from "./workers.mjs";
 
@@ -17,48 +18,10 @@ const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstac
 const WORKER_PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "../worker-plugin");
 const SEAT_POLL_MS = 1000;
 
-const SHARED_TOOLS = [
-  "Bash(node *)",
-  "Bash(npm *)",
-  "Bash(npx *)",
-  "Bash(curl *)",
-  "Bash(sh scripts/*)",
-  "Bash(PORT=* node *)",
-  "Bash(PORT=* npm *)",
-  "Bash(lsof *)",
-  "Bash(pgrep *)",
-  "Bash(kill *)",
-  "Bash(sleep *)",
-  "Bash(cat *)",
-  "Bash(ls *)",
-  "Bash(grep *)",
-  "Bash(wc *)",
-  "Bash(diff *)",
-];
-
-const BUILDER_TOOLS = [...SHARED_TOOLS, "Bash(git *)"];
-
-const VERIFIER_TOOLS = [
-  ...SHARED_TOOLS,
-  "Bash(git diff *)",
-  "Bash(git log *)",
-  "Bash(git show *)",
-  "Bash(git status *)",
-];
-
-export const WRITER_TOOLS = [
-  ...SHARED_TOOLS,
-  "Bash(git add *)",
-  "Bash(git mv *)",
-  "Bash(git rm *)",
-  "Bash(git commit *)",
-  "Bash(git diff *)",
-  "Bash(git log *)",
-  "Bash(git show *)",
-  "Bash(git status *)",
-];
-
 export const READ_ONLY_TOOLS = [
+  "Read",
+  "Glob",
+  "Grep",
   "Bash(cat *)",
   "Bash(ls *)",
   "Bash(grep *)",
@@ -74,27 +37,6 @@ export const READ_ONLY_TOOLS = [
 
 const SECRET_DIRS = ["~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gh", "~/Library/Keychains"];
 const SECRET_FILES = ["~/.netrc", "~/.claude/.credentials.json"];
-
-const RUN_ENDS_NOTE = [
-  "Your run ends with your last message. A helper, a monitor or a command you left running in the background is stopped the moment your run ends, whether or not it was done.",
-  "Run every helper in the foreground and wait for it to finish inside this run. Never end a turn to wait for a completion notification.",
-].join(" ");
-
-export const NO_COMMIT_MESSAGE = [
-  "Your run ended without a commit.",
-  "Whatever you left in the background was stopped.",
-  "Do what is left yourself, in the foreground, and commit.",
-].join(" ");
-
-const STOPPED_NOTE = "You were stopped before you finished. Go on with the ticket from where you left off.";
-
-function keptNote(kept) {
-  return [
-    "Work from before this ticket stopped is in this checkout, unfinished and unchecked. Do not start again: read it, keep what works, and finish it.",
-    `git status shows what was not committed, and git show ${kept} shows it as it was when the ticket stopped.`,
-    "If git log lists that commit, it was made in the middle of a merge and may hold conflict markers.",
-  ].join(" ");
-}
 
 const SANDBOX_NOTE = [
   "You are running inside an operating-system sandbox: commands can write only inside this repository and the temp folder,",
@@ -147,95 +89,40 @@ function settingsArgs(config, dir, env) {
 
 const VERDICT_LINE = /^VERDICT: (PASS\+NOTES|PASS|FAIL)\s*$/gm;
 
-function arenaNote(arena, design) {
-  if (arena === undefined) return [];
-  if (arena.decision === undefined) {
-    return [
-      `Researchers proposed competing designs for this ticket in ${arena.dir}, and no judge chose between them.`,
-      `Read every file there before you write ${design}, pick the best or combine them, and record in ${design} each proposal in a line and why the winner won.`,
-    ];
-  }
-  return [
-    `The design for this ticket was already decided by an arena of researchers and a judge: read ${arena.decision} first; the proposals behind it are beside it in ${arena.dir}.`,
-    `Build that design and do not reopen the choice. In ${design} summarise it, and record anything the code forced you to do differently and why.`,
-  ];
+const slashed = (agent) => agent.skills.map((skill) => `/${skill} `).join("");
+
+export function noCommitMessage() {
+  return role("builder").say("No commit");
 }
 
-function checkRequestNote(check) {
-  if (check === undefined) return [];
-  return [
-    `The orchestrator runs ${check} after you, outside the sandbox, and saves it to .verify-evidence/orchestrator-check.txt, but you do not have to wait until then to see it.`,
-    "While you build, you can ask for that same check to run, as often as you need, up to six times this try: write an empty file at .verify-evidence/check-request (make the folder first if it is not there), or put one flow's name in it, letters, digits and dashes only, to run just that flow, then wait for the matching result.",
-    `The shell line for waiting is: mkdir -p .verify-evidence; N=$(( $(ls .verify-evidence/check-result-*.txt 2>/dev/null | wc -l) + 1 )); : > .verify-evidence/check-request; while [ ! -f ".verify-evidence/check-result-$N.txt" ]; do sleep 2; done; cat ".verify-evidence/check-result-$N.txt"`,
-    "Read that result and any screenshots in .verify-evidence/ before you decide you are done. On a ticket that changes a screen, ask for this check and read its result before you say you are done.",
-  ];
+function checkNote(agent, check) {
+  return check === undefined ? "" : agent.say("Check", { command: check });
 }
-
-const CHECK_FIX_SENTENCE =
-  "Before you commit this fix, have the check run on it and read the answer; a failing flow can be asked for by its name, the same way as before.";
 
 function failedCheck(check, feedback) {
   return check !== undefined && feedback !== undefined && feedback.startsWith(`${CHECK_FAILURE_LABEL} (`);
 }
 
 export function buildPrompt({ ticket, branch, design, report, arena, check }) {
-  return [
-    `/pstack:poteto-mode Implement the ticket in ${ticket}.`,
-    "Treat the ticket text as the task definition. Read CLAUDE.md first.",
-    "Work only inside this repository.",
-    `Branch ${branch} is already checked out: commit there, do not switch branches, do not push.`,
-    RUN_ENDS_NOTE,
-    `Design before you build: once you have traced the code, and before changing it, write ${design} (under 40 lines):`,
-    "what you found, the shapes you considered, the one you chose and why, the files you expect to touch, the risks.",
-    "Subtract before you add: before writing new code, look for what this ticket lets you delete, merge or simplify in the code it touches, so the codebase ends leaner and not only larger, and do that first.",
-    `Give ${design} a section headed Removed or simplified that lists it, or says in one line why nothing could go.`,
-    ...arenaNote(arena, design),
-    ...checkRequestNote(check),
-    `When the work is done write ${report} (under 40 lines): what changed and why, what you removed or simplified, how you proved it, every gate failure and how you resolved it, what you could not verify.`,
-    "Commit both notes with the change. Leave the working tree clean. Stop every process you start.",
-    "End with one short paragraph naming the playbook you followed.",
-  ].join(" ");
+  const builder = role("builder");
+  const decided = arena?.decision === undefined ? "Arena undecided" : "Arena decided";
+  const note = arena === undefined ? "" : builder.say(decided, { ...arena, design });
+  return `${slashed(builder)}${builder.say("", { ticket, branch, design, report, arena: note, check: checkNote(builder, check) })}`;
 }
 
-function retryPrompt(feedback, check) {
-  return [
-    ...(failedCheck(check, feedback) ? [CHECK_FIX_SENTENCE] : []),
-    "The orchestrator rejected the change. Its finding is below; treat it as a bug report against your work.",
-    "Fix it on the same branch with the Bug fix playbook, commit, leave the working tree clean,",
-    "stop every process you start, and end with the same short report.",
-    ...(check !== undefined ? [checkRequestNote(check).join(" ")] : []),
-    "",
-    feedback,
-  ].join("\n");
+function retryPrompt(builder, feedback, check) {
+  const said = [failedCheck(check, feedback) ? builder.say("Check fix") : "", builder.say("Retry"), checkNote(builder, check)];
+  return `${said.filter(Boolean).join(" ")}\n\n${feedback}`;
 }
 
 function nudgePrompt(message, check) {
-  return [message, ...(check !== undefined ? [checkRequestNote(check).join(" ")] : [])].join("\n\n");
+  return [message, checkNote(role("builder"), check)].filter(Boolean).join("\n\n");
 }
 
 export function verdictPrompt(ticket, branch, base, check) {
-  return [
-    "/pstack:poteto-mode You are the independent verifier for a change you did not write.",
-    `The change is branch ${branch} compared with ${base} (ticket: ${ticket}); the checkout is already on that branch.`,
-    "Give the non-author live verdict that pstack's Shipping playbook requires.",
-    RUN_ENDS_NOTE,
-    "Rules: do not edit, commit or revert anything in this repository.",
-    "Run sh scripts/gates.sh.",
-    check !== undefined
-      ? `Then run the project's own check, ${check} (or, if you cannot run it yourself, read the orchestrator's run of it in .verify-evidence/orchestrator-check.txt).`
-      : "This project declares no check beyond the gates.",
-    "Check the ticket's done-check on the running app yourself, then try to break the change with real runs the author did not make.",
-    `The author's design note and build report are in docs/work/: read them, and say where the code does not match what they claim.`,
-    "If scripts/docs-standard.json exists, a documentation writer who is not the author updated the documentation after the build and left a note in docs/work/: read what it changed in README.md, CHANGELOG.md and docs/, and say where a page no longer matches the code or leaves out what this change made a reader need.",
-    "Check that the change subtracts before it adds: say where it adds code that duplicates something the repository already had, where it leaves existing code dead or unneeded, and where it added beside old code it could have replaced.",
-    "The gates already catch unused files and exports and copy-pasted blocks, so trust their output for those and look for what they cannot see: near-duplicates, and code that still runs but no longer needs to.",
-    "Judge the code against CLAUDE.md's standards; for any type assertion or other escape hatch the change adds, say whether it is sound.",
-    "Keep only findings a rerun proves. Stop every process you start and confirm none is left.",
-    "Reply with the verdict as markdown: what you ran, what you found, what you could not check.",
-    verifierAsk(checklistItems()),
-    "If the change passes, add at most three lines that start with DECIDED: and each hold one plain sentence on what was decided, written for the owner and not for a programmer. They go into the project's decision log.",
-    "End your reply with exactly one line: VERDICT: PASS, VERDICT: PASS+NOTES, or VERDICT: FAIL.",
-  ].join(" ");
+  const agent = role("judge");
+  const ran = check === undefined ? agent.say("No check") : agent.say("Check declared", { command: check });
+  return `${slashed(agent)}${agent.say("", { ticket, branch, base, check: ran, checklist: verifierAsk(checklistItems()) })}`;
 }
 
 function parse(outcome) {
@@ -280,20 +167,38 @@ async function seated(config, signal, lens, work) {
   }
 }
 
-async function claude(config, { prompt, model, effort, mode, tools, resume, timeoutMs, maxUsd, signal, lens, apart = false }) {
+function toolArgs(tools) {
+  const present = [...new Set(tools.map((tool) => tool.split("(")[0]))];
+  const approved = tools.filter((tool) => tool.includes("(") || tool.startsWith("Web"));
+  return ["--tools", ...present, "--allowedTools", ...approved, "--strict-mcp-config"];
+}
+
+function helperArgs(helpers) {
+  if (helpers.length === 0) return [];
+  const defined = helpers.map(({ name, model, effort, tools, prompt }) => [name, { description: prompt, prompt, model, effort, tools }]);
+  return ["--agents", JSON.stringify(Object.fromEntries(defined))];
+}
+
+function levelEnv(effort, helpers) {
+  if (helpers.length === 0) return { CLAUDE_CODE_EFFORT_LEVEL: effort, ACHENTIC_HELPERS: "" };
+  const allowed = Object.fromEntries(helpers.map(({ name, model }) => [name, model]));
+  return { CLAUDE_CODE_EFFORT_LEVEL: "", CLAUDE_CODE_SUBAGENT_MODEL: "", ACHENTIC_HELPERS: JSON.stringify(allowed) };
+}
+
+async function claude(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false }) {
   const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
-  const args = ["-p", text, "--model", model, "--permission-mode", mode];
+  const args = ["-p", text, "--model", model, "--effort", effort, "--permission-mode", mode];
   const session = resume ?? (config.home === undefined ? undefined : randomUUID());
   const noted = (id) => {
     if (config.home !== undefined && id !== undefined) noteSession(config.home, config.ticket, id);
   };
   if (session !== undefined) args.push(resume === undefined ? "--session-id" : "--resume", session);
-  args.push("--allowedTools", ...tools);
+  args.push(...toolArgs(tools), ...helperArgs(helpers));
   args.push("--max-budget-usd", String(maxUsd));
   args.push("--disallowedTools", "Workflow", "SendMessage", "--plugin-dir", WORKER_PLUGIN);
   args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), "--output-format", "json");
   const env = portEnv(config);
-  const level = { CLAUDE_CODE_EFFORT_LEVEL: effort };
+  const level = levelEnv(effort, helpers);
   const settingsEnv = apart ? { ...level, ACHENTIC_ADDED_DIR: config.repo } : level;
   return seated(config, signal, lens, async (seat, taken) => {
     const started = Date.now();
@@ -309,7 +214,7 @@ async function claude(config, { prompt, model, effort, mode, tools, resume, time
     });
     const said = parse(outcome);
     if (said.session !== session) noted(said.session);
-    return { ...said, effort, wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
+    return { ...said, model, effort, wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
   });
 }
 
@@ -325,33 +230,35 @@ export function ask(config, { engine = "claude", ...request }) {
   return send(config, request);
 }
 
-function continuePrompt(prompt, feedback, kept) {
+function continuePrompt(builder, prompt, feedback, kept) {
   if (feedback === undefined) return prompt;
   return [
     prompt,
     "",
-    ...(kept === undefined ? ["An earlier attempt at this ticket is already committed on this branch. Do not start again: read it, keep what works, and finish it."] : []),
-    "This is where it stood when it stopped:",
+    ...(kept === undefined ? [builder.say("Committed work")] : []),
+    builder.say("Stood"),
     "",
     feedback,
   ].join("\n");
 }
 
-function builderPrompt(config, { ticket, branch, design, report, arena, feedback, session, continuing, kept }) {
+function builderPrompt(config, builder, { ticket, branch, design, report, arena, feedback, session, continuing, kept }) {
   const check = checkLine(config);
-  if (continuing) return nudgePrompt(NO_COMMIT_MESSAGE, check);
-  if (session === undefined) return continuePrompt(buildPrompt({ ticket, branch, design, report, arena, check }), feedback, kept);
-  return feedback === undefined ? nudgePrompt(STOPPED_NOTE, check) : retryPrompt(feedback, check);
+  if (continuing) return nudgePrompt(noCommitMessage(), check);
+  if (session === undefined) return continuePrompt(builder, buildPrompt({ ticket, branch, design, report, arena, check }), feedback, kept);
+  return feedback === undefined ? nudgePrompt(builder.say("Stopped"), check) : retryPrompt(builder, feedback, check);
 }
 
 function runBuilder(config, job) {
-  const prompt = builderPrompt(config, job);
+  const builder = role("builder");
+  const prompt = builderPrompt(config, builder, job);
+  const own = job.hard ? { ...builder, effort: builder.hardEffort } : builder;
   return claude(config, {
-    prompt: job.kept === undefined ? prompt : `${prompt}\n\n${keptNote(job.kept)}`,
-    model: config.builderModel,
-    effort: effortFor(config, "builder", job.effort),
+    prompt: job.kept === undefined ? prompt : `${prompt}\n\n${builder.say("Kept work", { kept: job.kept })}`,
+    ...chosen(config, job.id, "builder", own, job.effort),
     mode: "acceptEdits",
-    tools: BUILDER_TOOLS,
+    tools: builder.tools,
+    helpers: builder.helpers,
     resume: job.session,
     timeoutMs: config.buildTimeoutMs,
     maxUsd: config.buildMaxUsd,
@@ -368,13 +275,13 @@ export async function build(config, job) {
   return runBuilder(config, { ...job, session: undefined, continuing: false });
 }
 
-export async function judge(config, { ticket, branch, effort }) {
+export async function judge(config, { id, ticket, branch, effort }) {
+  const agent = role("judge");
   const result = await claude(config, {
     prompt: verdictPrompt(ticket, branch, config.base, checkLine(config)),
-    model: config.verifierModel,
-    effort: effortFor(config, "verifier", effort),
+    ...chosen(config, id, "verifier", agent, effort),
     mode: "default",
-    tools: VERIFIER_TOOLS,
+    tools: agent.tools,
     timeoutMs: config.verdictTimeoutMs,
     maxUsd: config.verdictMaxUsd,
   });

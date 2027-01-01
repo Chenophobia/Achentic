@@ -159,7 +159,7 @@ test("two open pull requests filing one number are both said, on the cards and u
   await world.ask();
   const cards = world.board();
   assert.deepEqual(cards.map((one) => [one.id, one.forecastId, one.number, one.twice]), [["ACH-2", "ACH-2", 2, [8]], ["ACH-2.pr8", "ACH-2", 2, [7]]]);
-  const page = loadPage({ hash: "#ach" });
+  const page = loadPage({ hash: "#ach/queue" });
   page.S.apps = [{ name: "ach", now: [], run: { state: "idle" } }];
   page.S.tickets = cards.map((one) => ({ ...one, app: "ach" }));
   assert.equal(page.sandbox.needs().filter((one) => one.k === "twice").length, 2);

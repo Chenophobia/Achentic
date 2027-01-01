@@ -205,7 +205,7 @@ test("readings repeat on their own, never faster than asked, and stop with the s
 
 test("by default a reading is taken often enough for a fifteen second page and no oftener than the budget allows", () => {
   const source = readFileSync(new URL("../lib/memory.mjs", import.meta.url), "utf8");
-  const page = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../public/page.js", import.meta.url), "utf8");
   const every = Number(/const EVERY_MS = (\d+)/.exec(source)[1]);
   const poll = Number(/setInterval\(pollMac, (\d+)\)/.exec(page)[1]);
   assert.ok(every >= 8000 && every + poll < Number(/const MAC_STALE_MS = (\d+)/.exec(page)[1]));

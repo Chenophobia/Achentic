@@ -113,7 +113,7 @@ test("a ticket merged with only its decision log entry left is finished at the t
   ]);
 });
 
-test("the wall and the finished list give a merged ticket the same pull request address", () => {
+test("the ticket list and the finished list give a merged ticket the same pull request address", () => {
   const own = newWorld();
   const log = (...entries) => `# Decision log\n\n${entries.map(([id, pr]) => `## ${id}: ${id}\n\nMerged: 2026-12-22${pr ? ` · Pull request: #${pr}` : ""}\n\nDone.\n`).join("\n")}`;
   const apps = [
@@ -121,9 +121,9 @@ test("the wall and the finished list give a merged ticket the same pull request 
     addApp(own, "lab", { origin: "https://gitlab.example/someone/lab.git", files: { "docs/ADR.md": log(["L-1", 7]) } }),
   ];
   const address = `https://github.com/someone/hub/pull/7`;
-  const wall = apps.flatMap((app) => tickets({ ...app, name: basename(app.dir) }).map((item) => [item.id, item.pr?.url]));
+  const listed = apps.flatMap((app) => tickets({ ...app, name: basename(app.dir) }).map((item) => [item.id, item.pr?.url]));
   const recent = finished(own.home).map((item) => [item.id, item.url]);
-  for (const found of [wall, recent]) assert.deepEqual(Object.fromEntries(found), { "H-1": address, "H-2": address, "L-1": undefined });
+  for (const found of [listed, recent]) assert.deepEqual(Object.fromEntries(found), { "H-1": address, "H-2": address, "L-1": undefined });
 });
 
 test("the tidy-up saving old tickets again does not make them the ones finished last", async () => {
