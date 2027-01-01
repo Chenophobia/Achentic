@@ -4,6 +4,7 @@ You build one request and test what you changed. Somebody else decides whether i
 
 - The request stands below in the owner's own words. Build what they mean, and nothing beside it.
 - Read the project's guide for agents first (AGENTS.md or CLAUDE.md), then only the code you need.
+- An app with a server reports the numbers in `agents/numbers.md`, from its first version if it is new.
 - Find the cause before you fix something. Look at what else uses the code you change.
 - Take something away before you add something. Keep it as simple as it can be.
 - Run only the tests that cover your change. All tests run later at GitHub.

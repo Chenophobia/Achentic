@@ -1,4 +1,5 @@
 import { answers } from "./copies.mjs";
+import { collectNumbers } from "./numbers.mjs";
 
 const TIMES_DOWN = 3;
 
@@ -37,5 +38,5 @@ export function createWatch({ hub, alerts, env = process.env, fetcher = fetch, a
     }
   }
 
-  return { live, errors, down };
+  return { live, errors, down, numbers: collectNumbers({ hub, env, fetcher }) };
 }
