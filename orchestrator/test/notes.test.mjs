@@ -6,12 +6,13 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createMissionControl } from "../../mission-control/server.mjs";
 import { composeEntry, hasMoved, logAt, markMoved, readLog, ticketTextAt, withEntries } from "../../sensors/lib/log.mjs";
-import { lookAtNotes, queueRecord, queuedNames } from "../../sensors/lib/notes.mjs";
+import { ask, lookAtNotes, queueRecord, queuedNames } from "../../sensors/lib/notes.mjs";
 import { bringOverFirst, sendBack, settleBringOver } from "../lib/decisions.mjs";
 import { moveRecords } from "../lib/move.mjs";
 import { held, queue, runAll, runOnce, tidyUp } from "../lib/pipeline.mjs";
 import { release, releaseArgs } from "../lib/release.mjs";
 import { openState } from "../lib/state.mjs";
+import { setLimit } from "../lib/workers.mjs";
 import { releaseStatus, ticketsAt, ticketsBetween } from "../lib/versions.mjs";
 import { tempDir } from "./temp.mjs";
 
@@ -413,9 +414,10 @@ test("tickets published in one pull request are all found in history", async () 
   assert.deepEqual(logAt(at.repo, "main").map((entry) => entry.id).sort(), [ID, "002-two"]);
 });
 
-test("a breaking ticket starts although the only place is held by a ticket waiting for the folder", async () => {
+async function breakingPastAWaitingTicket(limit) {
   const other = { write: { "urgent.txt": "x" }, commit: true };
   const at = world({ plan: (notes) => [{ ...GOOD, remove: [join(notes, "app/decisions.md")] }, other, PASS, PASS], extra: { poolPollMs: 50 } });
+  limit(dirname(at.home));
   await move(at);
   const saved = note(at, "decisions.md");
   const run = runOnce(at.config, at.state);
@@ -430,7 +432,11 @@ test("a breaking ticket starts although the only place is held by a ticket waiti
   await run;
 
   assert.equal(first, "merged");
-});
+}
+
+test("a breaking ticket starts although the only place is held by a ticket waiting for the folder", () => breakingPastAWaitingTicket(() => {}));
+
+test("a breaking ticket starts although the waiting ticket holds the only agent of the total", () => breakingPastAWaitingTicket((root) => setLimit(root, "total", 1)));
 
 test("a run that waits for the folder does not end because mission control holds the lock for a moment", async () => {
   const at = world();
@@ -558,4 +564,121 @@ test("a removal of the old log that fails its checks can be run again", async ()
   at.state.setBringOver({ number: 4, url: "u", branch: "agent/records-moved", stuck: "fails its checks" });
 
   assert.deepEqual(await move(at), ["These records have already moved."]);
+});
+
+const FAKE_TOKEN = ["ghp", "_", "Ab1".repeat(12)].join("");
+
+test("a key on a Feature or Epic line never reaches an alert or a file name", async () => {
+  for (const label of ["Feature", "Epic"]) {
+    const at = world({ ticket: TICKET.replace(new RegExp(`^${label}: .*$`, "m"), `${label}: ${FAKE_TOKEN}`) });
+    await move(at);
+
+    assert.equal(await runOnce(at.config, at.state), "merged");
+
+    assert.match(at.alert("app-notes-unsaved"), /tickets\/001-thing\.md/, label);
+    assert.equal(at.alert("app-notes-unsaved").includes(FAKE_TOKEN), false, label);
+    assert.deepEqual(filesUnder(at.notes).filter((file) => file.includes(FAKE_TOKEN)), [], label);
+  }
+});
+
+test("a move never prints a key that a finished ticket's Feature line holds", async () => {
+  const at = world({ ticket: TICKET.replace("Feature: Pond watch", `Feature: ${FAKE_TOKEN}`) });
+  git(at.repo, "rm", "-q", `tickets/ready/${ID}.md`);
+  git(at.repo, "commit", "-q", "-m", `${ID}: the work files leave the branch`);
+
+  const shown = (await move(at, false)).join("\n");
+
+  assert.equal(shown.includes(FAKE_TOKEN), false);
+  await assert.rejects(move(at), (error) => /tickets\/001-thing\.md looks like it holds a key/.test(error.message) && !error.message.includes(FAKE_TOKEN));
+});
+
+test("the shapes of the keys in use are refused, and what only looks alike is saved", async () => {
+  const at = world();
+  await move(at);
+  const hex = (length) => "0123456789abcdef".repeat(4).slice(0, length);
+  const mixed = (length) => "aB3dE6gH9jK2mN5pQ8sT1vW4yZ7".repeat(4).slice(0, length);
+  const save = (text) => ask(at.home, { op: "save", files: { "releases/one.md": `${text}\n` }, message: "one" });
+  const keys = {
+    "Grafana service account": ["glsa", mixed(32), hex(8)].join("_"),
+    "Grafana Cloud": ["glc", mixed(48)].join("_"),
+    Tailscale: ["tskey", "auth", "kAbc123CNTRL", mixed(32)].join("-"),
+    npm: ["npm", mixed(36)].join("_"),
+    GlitchTip: `the token is ${hex(64)}`,
+    "error tracker address": `https://${hex(32)}@errors.example.test/4`,
+    "password with signs": ["password", "Hunter-two!longone9"].join(": "),
+  };
+  const harmless = [`image sha256:${hex(64)}`, `commit ${hex(40)}`, "password: ask the owner for it", "https://errors.example.test/4"];
+
+  for (const [name, value] of Object.entries(keys)) assert.deepEqual(await save(value), { refused: "app/releases/one.md" }, name);
+  for (const value of harmless) assert.deepEqual(await save(value), { saved: true }, value);
+});
+
+test("a save waits while another project writes to the folder's history", async () => {
+  const at = world();
+  await move(at);
+  const lock = `${at.notes}.git/index.lock`;
+  writeFileSync(lock, "");
+
+  const saving = ask(at.home, { op: "save", files: { "releases/one.md": "x\n" }, message: "one" });
+  const freed = setTimeout(() => rmSync(lock), 2000);
+
+  assert.deepEqual(await saving, { saved: true });
+  clearTimeout(freed);
+});
+
+test("running the move again keeps a correction made in the folder, and says so", async () => {
+  const log = "# Decision log\n\n## 000-old: An old one\n\nMerged: 2026-01-02\n\nIt was done long ago.\n";
+  const at = world({ files: { "docs/ADR.md": log } });
+  await move(at);
+  git(at.repo, "revert", "--no-edit", "HEAD");
+  put(at.notes, "app/decisions.md", note(at, "decisions.md").replace("long ago", "in spring"));
+
+  assert.match((await move(at, false)).join("\n"), /kept as the folder says it: 000-old/);
+  await move(at);
+
+  assert.match(note(at, "decisions.md"), /It was done in spring\./);
+  assert.doesNotMatch(note(at, "decisions.md"), /long ago/);
+  assert.equal(existsSync(join(at.repo, "docs/ADR.md")), false);
+});
+
+test("a log line that would be lost keeps the old log, also when the move is tried again", async () => {
+  const log = "# Decision log\n\n## 000-old: An old one\n\nMerged: 2026-01-02\nA line in an odd place\nIt was done.\n";
+  const at = world({ files: { "docs/ADR.md": log } });
+
+  await assert.rejects(move(at), /did not arrive/);
+  await assert.rejects(move(at), /did not arrive/);
+
+  assert.equal(existsSync(join(at.repo, "docs/ADR.md")), true);
+});
+
+function gitsStarted(at, work) {
+  const trace = join(at.root, "git-trace.json");
+  writeFileSync(trace, "");
+  process.env.GIT_TRACE2_EVENT = trace;
+  try {
+    work();
+  } finally {
+    delete process.env.GIT_TRACE2_EVENT;
+  }
+  return text(trace).split("\n").filter((line) => line.includes('"event":"start"')).length;
+}
+
+test("reading the queue starts no more git with many finished tickets than with one, and none when nothing changed", async () => {
+  const at = world();
+  await move(at);
+  merge(at, "002-a", "002-a: More (#2)");
+  put(at.repo, "tickets/ready/009-next.md", "# Next\n\nDepends on: 002-a\n");
+  const withOne = gitsStarted(at, () => queue(at.config, at.state));
+  for (const id of ["003-b", "004-c", "005-d", "006-e"]) merge(at, id, `${id}: More (#3)`);
+
+  let ready;
+  const withFive = gitsStarted(at, () => (ready = queue(at.config, at.state)));
+  const again = gitsStarted(at, () => queue(at.config, at.state));
+
+  assert.deepEqual(ready, [ID, "009-next"]);
+  assert.deepEqual([withFive, again], [withOne, 0]);
+
+  const plain = world();
+  queue(plain.config, plain.state);
+  assert.equal(gitsStarted(plain, () => queue(plain.config, plain.state)), 0);
 });
