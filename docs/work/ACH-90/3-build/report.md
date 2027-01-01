@@ -19,7 +19,7 @@ Router and arena judge prompts and calls, their model and effort settings, `ACHE
 `plan` and `planning`. The standard-matching rule is one function (`accepts`).
 
 ## Proof
-- The tests for A to F were added first and failed on fbe7a48's code, then passed.
+- 11 new tests, covering A to F, fail on fbe7a48 (its old one-line parser stubbed in as `choiceIn`) and pass now.
 - Covering test files: last runs all pass (274 orchestrator, 386 log, docs, ship and mission control, 19 queue).
 - `sh scripts/gates.sh quick`: exit 0. The project check, run through the check request: 41 flows passed.
 
