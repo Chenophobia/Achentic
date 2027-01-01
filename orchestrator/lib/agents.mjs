@@ -10,6 +10,7 @@ import { chosen, modelEnv, modelsOf } from "./models.mjs";
 import { projectFiles, sessionFiles, shareRead } from "./reading.mjs";
 import { LOG_AGAIN, LOG_ASK, MISSING, complete, noteStart, note, wordsIn } from "./ticketlog.mjs";
 import { freezeIfHalted, portEnv, run } from "./proc.mjs";
+import { noteSession } from "./records.mjs";
 import { role } from "./roles.mjs";
 import { inScratch } from "./scratch.mjs";
 import { answerOf, recordPlan } from "./plan.mjs";
@@ -247,8 +248,12 @@ function levelEnv(effort, helpers) {
 async function send(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, also = [], id, onStart }) {
   const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--effort", effort, "--permission-mode", mode];
-  if (resume !== undefined) args.push("--resume", resume);
-  else if (id !== undefined) args.push("--session-id", id);
+  const tracked = config.home !== undefined && config.ticket !== undefined;
+  const session = resume ?? id ?? (tracked ? randomUUID() : undefined);
+  const noted = (one) => {
+    if (tracked && one !== undefined) noteSession(config.home, config.ticket, one);
+  };
+  if (session !== undefined) args.push(resume === undefined ? "--session-id" : "--resume", session);
   args.push(...toolArgs(tools), ...helperArgs(helpers));
   args.push("--max-budget-usd", String(maxUsd));
   args.push("--disallowedTools", "Workflow", "SendMessage", "--plugin-dir", WORKER_PLUGIN);
@@ -256,21 +261,25 @@ async function send(config, { prompt, model, effort, mode, tools, helpers = [], 
   const env = portEnv(config);
   const level = levelEnv(effort, helpers);
   const settingsEnv = apart ? { ...level, ACHENTIC_ADDED_DIR: config.repo } : level;
-  return seated(config, signal, lens, async (seat, taken) => {
+  const stop = AbortSignal.any([signal, config.signal].filter(Boolean));
+  return seated(config, stop, lens, async (seat, taken) => {
     onStart?.();
     const started = Date.now();
+    noted(session);
     const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
       const spawned = (pid) => {
         onSpawn(pid);
         taken(pid);
       };
-      const ran = await run(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      const ran = await run(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv)], { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
       await endLeft();
       return ran;
     });
     const { answer, limits } = answerOf(outcome.stdout);
     if (config.home !== undefined) recordPlan(dirname(config.home), limits);
-    return { ...parse(outcome, answer), model, effort, wallMs: Date.now() - started, raw: answer || outcome.stderr };
+    const said = parse(outcome, answer);
+    if (said.session !== session) noted(said.session);
+    return { ...said, model, effort, wallMs: Date.now() - started, raw: answer || outcome.stderr };
   });
 }
 

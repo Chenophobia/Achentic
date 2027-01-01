@@ -566,7 +566,7 @@ function story(t) {
 }
 function mergedWork(t) {
   const rows = t.runs.map((run) => `<li class="py-2"><b class="font-medium">${esc(runName(run))}</b><span class="${C.sub}">${esc(runFacts(run))}</span></li>`);
-  return fold('runs', 'Models and runs', t.models.length ? `<p class="${C.soft}">${esc(t.models.join('; '))}</p>${list(rows)}` : `<p class="${C.soft}">No run of this ticket was recorded on this machine.</p>`);
+  return longBlock('ticket', 'ticket.md', t.description) + fold('runs', 'Models and runs', t.models.length ? `<p class="${C.soft}">${esc(t.models.join('; '))}</p>${list(rows)}` : `<p class="${C.soft}">No run of this ticket was recorded on this machine.</p>`);
 }
 const memberRow = (one) => `<li class="flex items-baseline gap-3 py-1">${dot(one.state === 'working' ? C.blue : C.grey)}<span class="min-w-0">${esc(one.name)}${one.task ? ` › ${esc(one.task)}` : ''}<span class="${C.sub}">${esc(roleName(memberRole(one)))}${one.model ? ` · ${esc(one.model)}` : ''}${one.state === 'working' ? '' : ` · ${esc(one.state)}`}</span></span></li>`;
 function isLive(t) {

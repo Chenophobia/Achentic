@@ -8,11 +8,12 @@ import { gh } from "./gh.mjs";
 import { changedFiles, contains, dropCheckout, git, gitRemote, isUnder, quietGit, quietGitRemote, realOf, repoTitle, run, tail } from "./proc.mjs";
 import { writeShared } from "./shareable.mjs";
 import { openState } from "./state.mjs";
+import { tidy } from "./tidy.mjs";
 import {
   bumpSemver,
-  compareSemver,
   formatSemver,
   githubOrigin,
+  goingBack,
   askLive,
   listed,
   loadLiveConfig,
@@ -389,6 +390,21 @@ async function restore(config, app, previous, failure, tried) {
   return `${app.name} ${named(previous)} is live again.`;
 }
 
+async function cleanUp(config) {
+  try {
+    const state = openState(config.home);
+    if (!state.lock()) return ["A run is going on, so it does the clean-up."];
+    try {
+      await tidy(config, state, { keepState: true });
+    } finally {
+      state.unlock();
+    }
+  } catch (error) {
+    config.log(`release: the clean-up failed, it is tried again at the next merge: ${error.message}`);
+  }
+  return [];
+}
+
 async function goLive(config, plan, record, previous) {
   const { app, version, tag, notes } = plan;
   const { live, records, name } = app;
@@ -399,7 +415,7 @@ async function goLive(config, plan, record, previous) {
     carried(config, records, record.commit);
     writeReleases(config.home, records);
     await editRelease(config, app, tag, undefined, "--prerelease=false", "--latest");
-    return [`${name} ${version} is live at ${live.url}`, ...plan.waits, "", notes];
+    return [`${name} ${version} is live at ${live.url}`, ...(await cleanUp(config)), ...plan.waits, "", notes];
   }
   Object.assign(record, { status: "failed", reason: problem });
   const left = previous ? await restore(config, app, previous, `${name} ${version} did not go live: ${problem}`, record.commit) : "There is no version before it to put back.";
@@ -453,12 +469,8 @@ async function goBack(config) {
   const { live, records, name } = app;
   if (!live.deploy) throw new Error("this project has no command that puts a version live; nothing was changed");
   const now = await askLive(config.repo, config.home);
-  const from = now.version ?? now.settled;
+  const { from, target } = goingBack(records, now);
   if (!from) throw new Error("there is no version yet; nothing was changed");
-  const unconfirmed = now.running === undefined ? records.unknown !== undefined : !sameCommit(from.commit, now.running);
-  const before = records.releases.findLast((one) => one.version === from.version && one.status === "live")?.before;
-  const earlier = now.good.find((one) => one.version === before) ?? now.good.find((one) => compareSemver(one.semver, from.semver) < 0);
-  const target = !now.version || unconfirmed ? from : earlier;
   if (!target) throw new Error(`there is no version before ${from.version}; nothing was changed`);
   const current = putBack(now);
   const gone = now.said ? [now.said] : [now.commit, records.tried].filter(Boolean);
