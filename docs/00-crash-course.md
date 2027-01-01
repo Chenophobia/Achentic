@@ -56,6 +56,8 @@ The six phases a ticket goes through: [08-phases.md](08-phases.md).
  │            ▼
  ├──── CHECK      the project's check, if any       no tokens
  │            ▼
+ ├──── SECURITY   keys, unsafe code, package holes  no tokens
+ │            ▼
  └──── JUDGE      claude -p, Opus, fresh process    uses tokens
               │ PASS
               ▼

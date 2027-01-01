@@ -6,6 +6,7 @@ import { carryChangelog, onlyRecords } from "./closing.mjs";
 import { answers, developmentSettings, developmentStatus } from "./development.mjs";
 import { gh } from "./gh.mjs";
 import { changedFiles, contains, dropCheckout, git, gitRemote, isUnder, quietGit, quietGitRemote, realOf, repoTitle, run, tail } from "./proc.mjs";
+import { guardPush } from "./security.mjs";
 import { writeShared } from "./shareable.mjs";
 import { openState } from "./state.mjs";
 import { tidy } from "./tidy.mjs";
@@ -162,6 +163,7 @@ function writeNotes(config, tag, notes) {
 }
 
 async function publishVersion(config, app, { tag, version, commit, notes }) {
+  if (app.github) guardPush(config, commit);
   git(config.repo, "tag", tag, commit);
   if (!app.github) return writeNotes(config, tag, notes);
   noteRelease(config, tag, notes);

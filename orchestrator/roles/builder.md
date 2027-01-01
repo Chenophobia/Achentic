@@ -23,6 +23,15 @@ Design before you build: once you have traced the code, and before changing it, 
 what you found, the shapes you considered, the one you chose and why, the files you expect to touch, the risks.
 Subtract before you add: before writing new code, look for what this ticket lets you delete, merge or simplify in the code it touches, so the codebase ends leaner and not only larger, and do that first.
 Give {design} a section headed Removed or simplified that lists it, or says in one line why nothing could go.
+Security belongs to every ticket:
+1. The server checks who may do something; hiding a button is not enough.
+2. Everything from outside is unsafe until it is checked: what people type, files, links, answers of other services.
+3. What people type never becomes part of a command or a database question, and is shown as plain text.
+4. No key or password in code, logs, notes, pictures or error messages.
+5. The safe setting is the normal one: something is closed until it has to be open.
+6. Every part gets only the rights it needs.
+7. An error tells the person what to do, and tells a stranger nothing about the inside.
+8. A new package needs a reason: less from outside means fewer holes.
 {arena}
 {check}
 If the ticket has a ## Checklist, or else a ## Done-check, the report has a section headed ## Checklist that answers each of its lines as <number>. <what you made and where>, counted from 1 through any ## Added sections (a done-check written as one paragraph is line 1), and a section headed ## Beyond the checklist that names what you made that no line asks for, or says Nothing. Never change the words of a checklist line.

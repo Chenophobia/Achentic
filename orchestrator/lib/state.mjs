@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { kept } from "./kept.mjs";
+import { redact } from "./keys.mjs";
 
 export function alive(pid) {
   try {
@@ -115,10 +116,17 @@ export function lockAt(lock, { run = false } = {}) {
   };
 }
 
+const SAID = ["reason", "finding"];
+
+function withoutKeys(entry) {
+  const said = SAID.filter((name) => typeof entry[name] === "string").map((name) => [name, redact(entry[name])]);
+  return { ...entry, ...Object.fromEntries(said) };
+}
+
 export const aboutTicket = (text, id) => text.startsWith(`${id} `) || text.startsWith(`${id}:`) || text.includes(` ${id}:`) || text.includes(` ${id} `);
 
 export function writeLog(dir, message, at = new Date()) {
-  const line = `${at.toISOString()} ${message}`;
+  const line = `${at.toISOString()} ${redact(message)}`;
   try {
     appendFileSync(join(dir, "orchestrator.log"), `${line}\n`);
   } catch (error) {
@@ -193,7 +201,7 @@ export function openState(dir, { now = () => new Date() } = {}) {
     },
     now,
     note(id, patch) {
-      data.working[id] = { ...data.working[id], ...patch };
+      data.working[id] = { ...data.working[id], ...withoutKeys(patch) };
       save();
     },
     end(id) {
@@ -219,7 +227,7 @@ export function openState(dir, { now = () => new Date() } = {}) {
       save();
     },
     setTicket(id, entry, stillWorking) {
-      data.tickets[id] = { ...entry, updatedAt: now().toISOString() };
+      data.tickets[id] = { ...withoutKeys(entry), updatedAt: now().toISOString() };
       if (stillWorking === undefined) delete data.working[id];
       else data.working[id] = stillWorking;
       save();
@@ -242,7 +250,7 @@ export function openState(dir, { now = () => new Date() } = {}) {
       );
     },
     saveOutput(name, text) {
-      writeFileSync(join(dir, "logs", name), text);
+      writeFileSync(join(dir, "logs", name), typeof text === "string" ? redact(text) : text);
     },
     getPublished() {
       return data.publish;

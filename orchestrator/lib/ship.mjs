@@ -9,6 +9,7 @@ import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
 import { changedFiles, checkedOut, contains, dropCheckout, git, gitRemote, quietGit, quietGitRemote, reapByCwd, tail } from "./proc.mjs";
 import { clashes, covers, failureDetail, lookAtRound, noteFinished, refusedBy, roundLine, startRound, stuckLimit, viewPull } from "./rounds.mjs";
+import { guardPush } from "./security.mjs";
 import { judgedRef, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -149,7 +150,7 @@ function sentFor(repo, branch, sent) {
 
 export async function openDraft(config, state, id, branch, sent, code) {
   const existing = await findOwnPull(config, branch);
-  await push(config.repo, branch, sent);
+  await push(config, branch, sent);
   const pr = existing ?? (await createPull(config, branch, titleFor(config.repo, branch, id), "All tests run here while the judge looks at the change.", "--draft"));
   startRound(config, state, id, sent, pr.number, code);
   if (existing !== undefined && !existing.isDraft) await gh(config, ["pr", "ready", String(existing.number), "--undo"]);
@@ -162,8 +163,10 @@ function bodyFor(config, id, branch, htmlUrl) {
   return [`Verdict and the verifier's notes:`, "", verdict.trimEnd(), "", `Ticket files: ${htmlUrl}/tree/${judged}/${workDir(id)}`].join("\n");
 }
 
-async function push(repo, branch, from = branch) {
+async function push(config, branch, from = branch) {
+  const { repo } = config;
   const what = `${from}:refs/heads/${branch}`;
+  guardPush(config, from, branch);
   try {
     await gitRemote(repo, "push", "origin", what);
   } catch {
@@ -179,7 +182,7 @@ async function numberEntry(config, id, branch, number, sent) {
     git(config.repo, "switch", config.base);
   }
   const head = sentFor(config.repo, branch, sent);
-  await push(config.repo, branch, head);
+  await push(config, branch, head);
   return head;
 }
 
@@ -202,7 +205,7 @@ async function openPr(config, state, id, entry) {
   const started = (sha, pull) => github && startRound(config, state, id, sha, pull);
   const first = sentFor(repo, branch, state.rounds[id]?.sha);
   try {
-    await push(repo, branch, first);
+    await push(config, branch, first);
     if (entry.pr !== undefined) started(first, entry.pr.number);
   } catch (error) {
     return fail(`Could not push ${branch} to origin: ${tail(String(error.message ?? error), 3)}`);
@@ -337,7 +340,7 @@ function filesInConflict(config, branch, target) {
 }
 
 async function sendUp(config, state, id, branch, sha) {
-  await push(config.repo, branch, sha);
+  await push(config, branch, sha);
   const { proof, pr } = state.tickets[id];
   if (proof === "github") startRound(config, state, id, sha, pr.number);
 }

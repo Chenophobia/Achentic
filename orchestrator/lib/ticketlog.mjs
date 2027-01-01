@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { redact } from "./keys.mjs";
 import { jsonRows } from "./jsonl.mjs";
 import { kept } from "./kept.mjs";
 import { modelWords } from "./models.mjs";
@@ -38,7 +39,8 @@ export function note(dir, id, event) {
   if (dir === undefined || id === undefined) return;
   try {
     mkdirSync(folder(dir), { recursive: true });
-    appendFileSync(fileOf(dir, id), `${JSON.stringify({ at: new Date().toISOString(), ...event })}\n`);
+    const withoutKeys = (_, value) => (typeof value === "string" ? redact(value) : value);
+    appendFileSync(fileOf(dir, id), `${JSON.stringify({ at: new Date().toISOString(), ...event }, withoutKeys)}\n`);
   } catch (error) {
     console.error(`ticket log not written: ${error.message}`);
   }
@@ -63,7 +65,7 @@ function reasonIn(text) {
 }
 
 export function noteNo(dir, id, who, reason) {
-  note(dir, id, { type: "no", who, reason: reasonIn(String(reason)) });
+  note(dir, id, { type: "no", who, reason: reasonIn(redact(String(reason))) });
 }
 
 export function changeBetween(repo, ...range) {
