@@ -108,7 +108,7 @@ test("a run ends a command of its agent that grows past the limit, tells the age
   await waitFor(() => !ended.some(alive), "the commands and everything they started gone", 5000);
 
   const words = heard.map((one) => contextIn(one.first));
-  assert.match(words[0], /ended a command of this run because it used too much memory: `.*grow\.mjs 900 .*` had taken \d+\.\d GB, the limit is 0\.2 GB\. Do the same work with less memory, for example in parts\./);
+  assert.match(words[0], /ended a command of this run because it used too much memory: `node .*grow\.mjs … .*pids` had taken \d+\.\d GB, the limit is 0\.2 GB\. Do the same work with less memory, for example in parts\./);
   assert.equal(withoutSizes(words[1]), withoutSizes(words[0]));
   assert.equal(heard[0].again, "");
   assert.equal(contextIn(heard[0].helper), words[0]);
@@ -118,10 +118,10 @@ test("a run ends a command of its agent that grows past the limit, tells the age
   assert.equal(state.tickets["001-thing"].attempts, 1);
   const logged = read(first.own("orchestrator.log")).split("\n").filter((line) => line.includes("used too much memory"));
   assert.equal(logged.length, 2);
-  assert.match(logged[0], /^\d{4}-\d\d-\d\d.*001-thing: ended a command of the builder .*grow\.mjs 900.*had taken \d+\.\d GB/);
+  assert.match(logged[0], /^\d{4}-\d\d-\d\d.*001-thing: ended a command of the builder .*grow\.mjs.*had taken \d+\.\d GB/);
   const lines = read(first.own("ticket-logs/001-thing.jsonl")).split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((line) => line.type === "memory");
   assert.equal(lines.length, 2);
-  assert.match(lines[0].reason, /grow\.mjs 900.*had taken \d+\.\d GB/);
+  assert.match(lines[0].reason, /grow\.mjs.*had taken \d+\.\d GB/);
   assert.ok(lines[0].at);
 
   const others = pidsIn(theirs);
@@ -154,8 +154,9 @@ test("on Linux what is in swap counts too", async () => {
   writeFileSync(join(root, "12/stat"), "12 (a b) S 1 12 12 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 4711 0 0\n");
   writeFileSync(join(root, "12/status"), "Name:\ta\nVmRSS:\t  500 kB\nVmSwap:\t 1500 kB\n");
   writeFileSync(join(root, "12/cmdline"), "node\0x.js\0");
+  writeFileSync(join(root, "12/environ"), "A=1\0ACHENTIC_MEMORY_NOTES=/x/notes\0");
   const reader = linuxReader(root);
-  assert.deepEqual(await reader.look(), [{ pid: 12, ppid: 1, pgid: 12, start: 4711, bytes: 2000 * 1024 }]);
+  assert.deepEqual(await reader.look(), [{ pid: 12, ppid: 1, pgid: 12, start: 4711, bytes: 2000 * 1024, mark: "/x/notes" }]);
   assert.deepEqual(await reader.argv(12), ["node", "x.js"]);
 });
 

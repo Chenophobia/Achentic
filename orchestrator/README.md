@@ -366,9 +366,10 @@ While an agent is at work, the run reads every 2 seconds how much memory each co
 
 - Only programs below one of the run's own agents are ever ended. Nothing is picked by name, folder or size, and the agent, the run, mission control and previews are never candidates. A process number that has gone to another program is recognised by its start time.
 - The agent goes on in the same session. A hook hands it the command, the memory, the limit and the advice to work in parts; every helper reads it once. No try is counted and the ticket is not paused or blocked.
-- The ticket's log and `orchestrator.log` get a line per ended command. A command line with a key in it is cut to the program's name.
+- The ticket's log and `orchestrator.log` get a line per ended command. It shows the program, its flags and file names; every other word is shown as `…`, so no value that could be a key is written down. The agent reads the same words.
 - If the memory cannot be read, nothing is ended and the log says so once. macOS needs `/usr/bin/python3`, which comes with the command line tools.
-- A background program whose parent is gone before the next look is recognised by a setting it inherited from its agent. macOS hides that for its own programs (`sh`, `grep`, `tail` and the like), so one of those, orphaned that fast, is only ended when the agent ends, as any left-behind process.
+- A background command whose shell is gone before the next look is recognised by a setting its programs inherited from the agent. One program that shows it is enough: the shells and scripts above it are taken with it.
+- **Not covered:** macOS hides the settings of its own programs. A background command made only of those (`grep`, `head`, `tail` started by `sh` or `zsh`), whose shell has exited before the next look, is not watched. When the agent ends it is ended with the other left-behind programs, if it runs in the ticket's checkout or temporary folder.
 
 ## Room on the disk
 

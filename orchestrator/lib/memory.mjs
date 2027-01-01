@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { withFamily } from "./proc.mjs";
@@ -11,15 +11,8 @@ const ANSWER_MS = 5000;
 const DEFAULT_LIMIT_GB = 4;
 const GB = 1024 ** 3;
 const SHOWN_CHARS = 300;
-const NAMES_A_KEY = new RegExp([
-  /(?:token|secret|passw(?:or)?d|pwd|[_-]key|apikey|cookie|authorization)["']?\s*[=:]\s*\S/,
-  /(?:^|\s)--?[\w-]*(?:token|secret|passw(?:or)?d|key)[= ]\S/,
-  /(?:^|\s)(?:-u|--user)[= ]?[^\s:]+:\S/,
-  /(?:mysql|mariadb|sshpass)[\w-]*\s(?:.*\s)?-p\s?\S/,
-  /bearer \S{8}/,
-  /:\/\/[^/\s:@]+:[^/\s@]+@/,
-].map(({ source }) => source).join("|"), "i");
-const CHECKED_CHARS = 4000;
+const MARK = "ACHENTIC_MEMORY_NOTES";
+const NO_KEY_IN = [/^-[A-Za-z]{1,2}$/, /^--[a-z][a-z-]*$/, /^[\w./-]+\.(?:[cm]?[jt]sx?|json|sh|py|md|txt|log|ya?ml|html|css|rb|go|rs|swift)$/];
 
 const DARWIN_READER = `
 import ctypes, json, sys
@@ -28,39 +21,47 @@ system = ctypes.CDLL(None)
 pids = (ctypes.c_int * 16384)()
 info = (ctypes.c_uint32 * 34)()
 usage = (ctypes.c_uint64 * 64)()
+text = ctypes.create_string_buffer(1 << 20)
+marks = {}
+
+def strings(pid):
+    size = ctypes.c_size_t(len(text))
+    if system.sysctl((ctypes.c_int * 3)(1, 49, int(pid)), 3, text, ctypes.byref(size), None, ctypes.c_size_t(0)) != 0:
+        return 0, []
+    raw = ctypes.string_at(text, size.value)
+    parts = raw[4:].split(b"\\0")[1:]
+    while parts and not parts[0]:
+        parts.pop(0)
+    return int.from_bytes(raw[:4], sys.byteorder), [part.decode("utf-8", "replace") for part in parts]
+
+def mark(key):
+    if key in marks:
+        return marks[key]
+    count, parts = strings(key[0])
+    if not any(parts[count:]):
+        return None
+    return next((part.partition("=")[2] for part in parts[count:] if part.startswith("${MARK}=")), "")
 
 def look(_):
+    global marks
     rows = []
     for pid in pids[:libproc.proc_listallpids(pids, ctypes.sizeof(pids))]:
         if libproc.proc_pidinfo(pid, 3, ctypes.c_uint64(0), info, 136) != 136:
             continue
         read = libproc.proc_pid_rusage(pid, 2, usage) == 0
         rows.append({"pid": pid, "ppid": info[4], "pgid": info[25], "start": usage[10] if read else 0, "bytes": usage[9] if read else None})
+    for row in rows:
+        row["mark"] = mark((row["pid"], row["start"]))
+    marks = {(row["pid"], row["start"]): row["mark"] for row in rows if row["mark"] is not None}
     return rows
-
-def strings(pid):
-    size = ctypes.c_size_t(1 << 20)
-    text = ctypes.create_string_buffer(size.value)
-    if system.sysctl((ctypes.c_int * 3)(1, 49, int(pid)), 3, text, ctypes.byref(size), None, ctypes.c_size_t(0)) != 0:
-        return 0, []
-    raw = text.raw[:size.value]
-    parts = raw[4:].split(b"\\0")[1:]
-    while parts and not parts[0]:
-        parts.pop(0)
-    return int.from_bytes(raw[:4], sys.byteorder), [part.decode("utf-8", "replace") for part in parts]
 
 def argv(about):
     count, parts = strings(about)
     return parts[:count]
 
-def marked(about):
-    pid, _, entry = about.partition(" ")
-    count, parts = strings(pid)
-    return entry in parts[count:]
-
 for line in sys.stdin:
     what, _, about = line.strip().partition(" ")
-    print(json.dumps({"look": look, "argv": argv, "marked": marked}[what](about)), flush=True)
+    print(json.dumps({"look": look, "argv": argv}[what](about)), flush=True)
 `;
 
 export function darwinReader(python = "/usr/bin/python3") {
@@ -92,7 +93,6 @@ export function darwinReader(python = "/usr/bin/python3") {
   return {
     look: () => ask("look"),
     argv: (pid) => ask(`argv ${pid}`),
-    marked: (pid, entry) => ask(`marked ${pid} ${entry}`),
     close: () => {
       child.stdin.end();
       return exited;
@@ -109,28 +109,30 @@ export function linuxReader(root = "/proc") {
     }
   };
   const kilobytes = (status, name) => Number(new RegExp(`^${name}:\\s+(\\d+) kB`, "m").exec(status)?.[1] ?? 0);
+  const markOf = (environ) => (environ === "" ? null : environ.split("\0").find((entry) => entry.startsWith(`${MARK}=`))?.slice(MARK.length + 1) ?? "");
   const row = (name) => {
     const stat = text(name, "stat");
     if (stat === "") return [];
     const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
     const status = text(name, "status");
     const bytes = status === "" ? null : (kilobytes(status, "VmRSS") + kilobytes(status, "VmSwap")) * 1024;
-    return [{ pid: Number(name), ppid: Number(fields[1]), pgid: Number(fields[2]), start: Number(fields[19]), bytes }];
+    return [{ pid: Number(name), ppid: Number(fields[1]), pgid: Number(fields[2]), start: Number(fields[19]), bytes, mark: markOf(text(name, "environ")) }];
   };
   return {
     look: async () => readdirSync(root).filter((name) => /^\d+$/.test(name)).flatMap(row),
     argv: async (pid) => text(pid, "cmdline").split("\0").filter(Boolean),
-    marked: async (pid, entry) => text(pid, "environ").split("\0").includes(entry),
     close: async () => {},
   };
 }
 
 export const systemReader = () => (process.platform === "darwin" ? darwinReader() : linuxReader());
 
-export function shownCommand(argv) {
-  const line = argv.join(" ").replace(/\s+/g, " ").trim().slice(0, CHECKED_CHARS);
-  if (line === "") return "a program whose command line was not readable";
-  if (holdsKey(line) || NAMES_A_KEY.test(line)) return `${basename(argv[0])} (the rest of the command line is left out, it holds a key)`;
+export function shownCommand([first = "", ...rest]) {
+  const name = basename(first.trim().split(/\s/)[0]);
+  if (name === "") return "a program whose command line was not readable";
+  const words = rest.map((word) => (NO_KEY_IN.some((shape) => shape.test(word)) || (word.startsWith("/") && existsSync(word)) ? word : "…"));
+  const line = [name, ...words.filter((word, at) => word !== "…" || words[at - 1] !== "…")].join(" ");
+  if (holdsKey(line)) return `${name} …`;
   return line.length > SHOWN_CHARS ? `${line.slice(0, SHOWN_CHARS)}…` : line;
 }
 
@@ -141,20 +143,32 @@ function familyOf(command, table) {
   return family;
 }
 
-async function commandsOf(agent, table, reader) {
+function topOf(orphan, programs, agent) {
+  let top = orphan;
+  for (let up = programs.get(top.ppid); up && up.start >= agent.start && (up.mark === null || up.mark === agent.marker); up = programs.get(top.ppid)) top = up;
+  return top;
+}
+
+function commandsOf(agent, table) {
   const self = table.find(({ pid }) => pid === agent.pid);
   if (self === undefined || (agent.start ??= self.start) !== self.start) return [];
   const rest = table.filter(({ pid }) => pid !== agent.pid);
   for (const { pid, ppid, pgid, start } of rest) {
-    if ((ppid !== agent.pid && ppid !== 1) || agent.commands.some((command) => command.get(pid) === start)) continue;
-    let own = ppid === agent.pid || pgid === agent.pid;
-    if (!own && start >= agent.start && !agent.asked.has(`${pid}:${start}`)) {
-      agent.asked.add(`${pid}:${start}`);
-      own = await reader.marked(pid, `ACHENTIC_MEMORY_NOTES=${agent.marker}`);
-    }
-    if (own) agent.commands.push(new Map([[pid, start]]));
+    const own = ppid === agent.pid || (ppid === 1 && pgid === agent.pid);
+    if (own && !agent.commands.some((command) => command.get(pid) === start)) agent.commands.push(new Map([[pid, start]]));
   }
   const found = agent.commands.map((command) => ({ command, family: familyOf(command, rest) })).filter(({ family }) => family.length > 0);
+  const claimed = new Set(found.flatMap(({ family }) => family.map(({ pid }) => pid)));
+  const programs = new Map(rest.map((one) => [one.pid, one]));
+  for (const one of rest) {
+    if (!one.mark || one.mark !== agent.marker || claimed.has(one.pid)) continue;
+    const top = topOf(one, programs, agent);
+    if (top.ppid !== 1) continue;
+    const command = new Map([[top.pid, top.start]]);
+    const family = familyOf(command, rest);
+    for (const { pid } of family) claimed.add(pid);
+    found.push({ command, family });
+  }
   agent.commands = found.map(({ command }) => command);
   return found;
 }
@@ -201,7 +215,7 @@ export function createWatch({ reader = systemReader, everyMs = EVERY_MS } = {}) 
       const table = await open.look();
       if (!table.some(({ bytes }) => bytes !== null)) throw new Error("no size of any program could be read");
       for (const agent of agents) {
-        for (const { command, family } of await commandsOf(agent, table, open)) {
+        for (const { command, family } of commandsOf(agent, table)) {
           if (sizeOf(family) > agent.limit) await end(agent, open, command);
         }
       }
@@ -238,7 +252,7 @@ export function createWatch({ reader = systemReader, everyMs = EVERY_MS } = {}) 
   return {
     stop,
     add({ pid, marker, limit, ended, blind }) {
-      const agent = { pid, marker, limit, ended, blind, commands: [], asked: new Set() };
+      const agent = { pid, marker, limit, ended, blind, commands: [] };
       agents.add(agent);
       if (agents.size === 1) schedule();
       return async () => {
@@ -273,7 +287,7 @@ export function guardMemory(config, dir, who) {
   };
   const blind = (why) => config.log?.(`${about}: the memory of the agents' commands cannot be read, so none is ended: ${why}`);
   return {
-    env: { ACHENTIC_MEMORY_NOTES: notes },
+    env: { [MARK]: notes },
     watch(pid) {
       stop = watch.add({ pid, marker: notes, limit, ended, blind });
     },

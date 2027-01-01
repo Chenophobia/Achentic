@@ -1621,3 +1621,6 @@ agents took 0.38% of one processor over 120 s (348 programs on the machine), and
 files of this repository 2.5 GB, the browser check under 1 GB, the gates and `npm ci` of the examples and the template
 310 MB or less. Not proved: that a real Claude reads the hook's text after a killed command, a run at the 4 GB default,
 the full test round's peak, and the Linux reader with memory really in swap.
+After the verifier's FAIL (a background script was never watched; some keys were shown): real run with `sh round.sh &`
+at 0.3 GB, ended at 510 MB (before: 1500 MB, never ended). Watching took 0.53% over 90 s. Measured and still open: a
+background `head | grep` whose shell has exited is not ended, in `sh` or `zsh`, because macOS hides their settings.

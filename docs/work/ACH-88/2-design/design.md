@@ -17,12 +17,15 @@
 ## Chosen
 - `lib/memory.mjs`: one watch per run process. A command is a child of an agent (or an orphan left in the agent's own
   process group) with its family by `withFamily`. Its members are remembered with their start time, so a reused
-  number is never signalled and an orphan stays counted. An orphan never seen with its parent is the agent's only if its
-  environment holds that agent's note folder (found in review).
+  number is never signalled and an orphan stays counted.
+- Orphans never seen with their parent (found by review and verifier): any program whose environment holds the agent's
+  note folder names its command; walk up to the orphaned top, never past a program that started before the agent or shows
+  another environment. Rejected: session id (each Claude shell starts its own), folder (the ticket forbids it).
 - Over the limit: look again, log and write the note, freeze (SIGSTOP), look again, SIGKILL. No grace: 300 MB/s.
 - The agent itself and everything that is not below it is never a candidate: nothing is picked by name or folder.
 - Every helper of an agent gets each note once (by `agent_id`), so the one that ran the command surely reads it.
-- Command line with a key: only the program's name is shown (`holdsKey` plus flag/bearer/URL-password forms).
+- Shown command: program, flags, file names; every other word is `…`. A list of key shapes failed twice, so the rule now
+  names what may be shown, not what may not.
 - Setting `ACHENTIC_COMMAND_MEMORY_GB`, default 4.
 
 ## Removed or simplified
@@ -33,6 +36,6 @@ Nothing could go: no code watches memory per command today; the watch reuses `wi
 `test/memory.test.mjs`, `test/fake-claude.mjs`, `mission-control/lib/data.mjs` (phase words), READMEs, SETUP.md, docs.
 
 ## Risks
-- macOS hides the environment of its own programs, so such an orphan of `sh` or `grep` waits for the left-behind cleanup.
+- Open gap: a background command made only of macOS system programs, its shell gone within one look, is not watched.
 - Needs `/usr/bin/python3` on macOS (comes with the command line tools git needs). Without it: nothing ended, one log line.
 - The hook text reaching a real Claude cannot be run here (no network to the model).
