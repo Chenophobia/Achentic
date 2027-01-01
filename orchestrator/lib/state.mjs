@@ -42,6 +42,8 @@ function numberIn(file) {
 
 const living = (pid) => pid > 0 && alive(pid);
 
+export const lockHeld = (dir) => living(numberIn(pidOf(dir)));
+
 export function runHolds(dir) {
   const pid = numberIn(pidOf(dir));
   return living(pid) && !existsSync(errandOf(dir)) && numberIn(pidOf(dir)) === pid;
