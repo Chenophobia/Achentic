@@ -40,7 +40,10 @@ const CHANGES = {
   "Security: yes added": { ticket: (was) => `${was}\n\nSecurity: yes`, wanted: "This ticket touches logins, keys, private data or money." },
   "the Architect: line changed": { ticket: () => "Architect: how are passwords stored?", wanted: "how are passwords stored?" },
   "a new question from the builder": { asks: ask("which queue?"), wanted: "which queue?" },
+  "a note from the command line": { note: "Security: yes\nArchitect: where do we keep the sign-in codes?", wanted: "where do we keep the sign-in codes?" },
 };
+const SIGN_IN = "where do we keep the sign-in codes?";
+const SECURITY = CHANGES["Security: yes added"].wanted;
 
 function git(repo, ...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
@@ -95,9 +98,9 @@ async function walk(stop, change) {
 
   if (change.ticket) made.change(change.ticket(ticket));
   made.play([DECIDES, ...ROUNDS, RULING, ...(change.asks ? [change.asks] : []), stop.repair ?? GOOD, PASS]);
-  if (stop.status === "blocked") resume(config, state, ID);
-  else if (stop.status === "held") writeFileSync(pauseFile, paused([]));
-  else {
+  if (change.note || stop.status === "blocked") resume(config, state, ID, change.note);
+  if (stop.status === "held") writeFileSync(pauseFile, paused([]));
+  else if (state.tickets[ID].notBefore) {
     const later = Date.parse(state.tickets[ID].notBefore) + 1000;
     state.now = () => new Date(later);
   }
@@ -110,6 +113,9 @@ async function walk(stop, change) {
   const asked = after.findIndex((call, at) => at >= from && isArchitect(call) && call[1].includes(change.wanted));
   const built = after.findIndex((call, at) => at >= from && isBuilder(call));
   assert.ok(asked >= 0 && asked < built, `the architect is asked "${change.wanted}" before the next build (architect ${asked}, build ${built})`);
+  if (change.note) {
+    for (const words of [SECURITY, change.note]) assert.ok(after[asked][1].includes(words), `the architect is sent "${words}"`);
+  }
 
   const sent = calls.filter(isArchitect).map((call) => call[1]);
   assert.ok(sent.some((prompt) => prompt.includes(stop.first ?? FILED)), "the first question reached the architect");
@@ -126,5 +132,28 @@ test("line 9: wherever a run stops and whatever changes meanwhile, every questio
     for (const [what, change] of Object.entries(CHANGES)) {
       await t.test(`stopped at ${where}, then ${what}`, () => walk(stop, change));
     }
+  }
+});
+
+const AGAIN = { write: { "after.txt": "y" }, commit: true };
+const BODY = "Keep a list.\n\nShow it.";
+const added = (repo) => ({ theirs: [repo, `tickets/ready/${ID}.md`, `# Thing\n\nSecurity: yes\nArchitect: ${SIGN_IN}\n\n${BODY}\n`] });
+const LATE = {
+  "while the judge reads it": { ends: "review", plan: (repo) => [GOOD, { ...PASS, ...added(repo) }] },
+  "while the judge reads it, with auto-merge": { ends: "merged", settings: { autoMerge: true }, plan: (repo) => [GOOD, { ...PASS, ...added(repo) }] },
+  "while the merged branch is judged again": { ends: "merged", settings: { autoMerge: true }, plan: (repo) => [{ ...GOOD, theirs: [repo, "other.mjs", "export {};\n"] }, PASS, { ...PASS, ...added(repo) }] },
+};
+
+test("line 9: a line that reaches the base branch after the last build is answered before the ticket is ready or merges", async (t) => {
+  for (const [when, late] of Object.entries(LATE)) {
+    await t.test(when, async () => {
+      const { config, state, play, calls } = setup(BODY, { parallel: 2, ...late.settings });
+      play([...late.plan(config.repo), DECIDES, AGAIN, PASS, PASS]);
+      assert.equal(await runOnce(config, state), late.ends);
+      const made = calls();
+      const asked = made.findIndex((call) => isArchitect(call) && call[1].includes(SIGN_IN) && call[1].includes(SECURITY));
+      assert.ok(asked >= 0, "the architect is asked");
+      assert.ok(made.slice(asked).some(isBuilder), "the builder goes on with the decision");
+    });
   }
 });
