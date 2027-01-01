@@ -14,10 +14,13 @@ const UNNAMED = "no feature named";
 const TICKET_ID = /^(?:[A-Z][A-Z0-9]*-\d+|\d+-[\w-]+)$/;
 const STATES = { planned: "planned", building: "being built", merged: "on the test copy", live: "live" };
 const HEADER = [
-  "# The first list of features. It is a draft: nothing uses it until you accept it.",
+  "# The first list of features. While this file is named features-draft.md it is a draft, and nothing uses it.",
   "# One feature on each line: - Name (TN-1, TN-4). No ids means it was there before any ticket.",
-  "# Correct the names, add or delete lines, then run: orchestrator.mjs features --accept --repo <checkout>",
+  "# To accept a draft, correct the names, add or delete lines, then run: orchestrator.mjs features --accept --repo <checkout>",
 ];
+
+const key = (name) => name.toLowerCase();
+const featureName = (name) => (name && key(name) !== UNNAMED ? name : undefined);
 
 function parseList(text = "") {
   return String(text).split("\n").flatMap((line) => {
@@ -26,7 +29,7 @@ function parseList(text = "") {
     const [, before, inside = ""] = said.match(/^(.*?)\s*\(([^()]*)\)$/) ?? [];
     const ids = inside.split(",").map((id) => id.trim());
     const listsIds = Boolean(before) && ids.every((id) => TICKET_ID.test(id));
-    const name = namedIn(`Feature: ${listsIds ? before : said}`, "Feature");
+    const name = featureName(namedIn(`Feature: ${listsIds ? before : said}`, "Feature"));
     return name ? [{ name, ids: listsIds ? ids : [] }] : [];
   });
 }
@@ -44,12 +47,14 @@ const statesOf = (home) => readJson(join(home, "state.json"))?.tickets ?? {};
 
 function knownTickets(repo, home) {
   const states = statesOf(home);
-  const known = new Map(readLog(repo).map((entry) => [entry.id, {
+  const merged = readLog(repo).toReversed().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const known = new Map(merged.map((entry, mergedAs) => [entry.id, {
+    mergedAs,
     id: entry.id,
     title: entry.title,
     sentence: entry.sentence,
-    feature: lineValue(entry.more, "Feature"),
-    removes: lineValue(entry.more, "Removes feature"),
+    feature: featureName(lineValue(entry.more, "Feature")),
+    removes: featureName(lineValue(entry.more, "Removes feature")),
     change: changeOf(entry.change, entry.version),
     stage: "merged",
   }]));
@@ -63,8 +68,9 @@ function knownTickets(repo, home) {
       id,
       title: titleOf(text, id),
       sentence: oneSentence(text),
-      feature: namedIn(text, "Feature"),
-      removes: namedIn(text, "Removes feature"),
+      mergedAs: Infinity,
+      feature: featureName(namedIn(text, "Feature")),
+      removes: featureName(namedIn(text, "Removes feature")),
       change: ticketChange(text),
       stage: status === "merged" ? "merged" : status === undefined ? "planned" : "building",
     });
@@ -109,14 +115,12 @@ function row(name, tickets, stands) {
   };
 }
 
-const key = (name) => name.toLowerCase();
-const numberOf = (ticket) => ticketNumber(ticket.id) ?? 0;
-
 function featureRows(listed, tickets, cancelled) {
   const known = new Set([...tickets.map((one) => one.id), ...cancelled]);
   const wasThere = (entry) => entry !== undefined && (entry.ids.length === 0 || entry.ids.some((id) => !known.has(id)));
   const named = tickets.map((one) => ({ ...one, of: one.removes ?? one.feature ?? listed.find((entry) => entry.ids.includes(one.id))?.name }));
-  const removed = new Map(named.filter((one) => one.removes && finished(one)).map((one) => [key(one.removes), numberOf(one)]));
+  const removals = named.filter((one) => one.removes && finished(one)).sort((a, b) => a.mergedAs - b.mergedAs);
+  const removed = new Map(removals.map((one) => [key(one.removes), one.mergedAs]));
   const groups = new Map(listed.filter((entry) => !removed.has(key(entry.name))).map((entry) => [key(entry.name), { name: entry.name, entry, tickets: [] }]));
   const unnamed = [];
   for (const one of named) {
@@ -125,7 +129,7 @@ function featureRows(listed, tickets, cancelled) {
       continue;
     }
     const of = key(one.of);
-    if (removed.has(of) && numberOf(one) <= removed.get(of)) continue;
+    if (finished(one) && one.mergedAs <= removed.get(of)) continue;
     if (!groups.has(of)) groups.set(of, { name: one.of, tickets: [] });
     groups.get(of).tickets.push(one);
   }
@@ -152,7 +156,14 @@ export function boardLines({ draft, features }) {
   return lines;
 }
 
+function refuseToReplace(file) {
+  if (existsSync(file)) throw new Error(`${file} already exists. Correct it by hand, or move or delete it to write a new one.`);
+}
+
 export async function draftList(config) {
+  const draft = join(config.home, DRAFT);
+  refuseToReplace(draft);
+  refuseToReplace(join(config.home, ACCEPTED));
   const agent = role("feature-lister");
   const tickets = knownTickets(config.repo, config.home).map((one) => `${one.id}: ${one.title}. ${one.sentence ?? ""}`);
   const result = await ask(config, {
@@ -168,9 +179,8 @@ export async function draftList(config) {
   if (!result.ok) throw new Error(`No draft was written: the feature lister failed (${result.error || "no answer"}).`);
   const listed = parseList(result.text);
   if (listed.length === 0) throw new Error("No draft was written: the feature lister's answer holds no feature lines.");
-  const draft = join(config.home, DRAFT);
   const lines = listed.map(({ name, ids }) => `- ${name}${ids.length > 0 ? ` (${ids.join(", ")})` : ""}`);
-  writeFileSync(draft, `${[...HEADER, "", ...lines].join("\n")}\n`);
+  writeFileSync(draft, `${[...HEADER, "", ...lines].join("\n")}\n`, { flag: "wx" });
   return draft;
 }
 
@@ -178,6 +188,7 @@ export function acceptList(home) {
   const draft = join(home, DRAFT);
   if (parseList(readText(draft)).length === 0) throw new Error(`There is no draft with features to accept in ${draft}. Write one with features --draft.`);
   const accepted = join(home, ACCEPTED);
+  refuseToReplace(accepted);
   renameSync(draft, accepted);
   return accepted;
 }

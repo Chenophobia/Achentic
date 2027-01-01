@@ -2,7 +2,7 @@ import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { LOG, VERDICT_FILE, closedAt, composeEntry, hasMoved, judgedRef, logAt, readLog, show, ticketPaths, unionLog, verdictPaths, withEntries, withoutEntry, workDir } from "../../sensors/lib/log.mjs";
 import { dropRecord, queueRecord, queuedRecord } from "../../sensors/lib/notes.mjs";
-import { namedIn, previewPath, ticketNumber, today }from "../../sensors/lib/tickets.mjs";
+import { namedIn, previewPath, ticketNumber, today } from "../../sensors/lib/tickets.mjs";
 import { rejectsLog } from "./docs.mjs";
 import { changedFiles, git, quietGit, readText } from "./proc.mjs";
 import { writeShared } from "./shareable.mjs";

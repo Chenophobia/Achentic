@@ -329,6 +329,8 @@ async function moveByHand(config, state, move, yes, writes = yes) {
 }
 
 async function features(config, args) {
+  const others = args.toSpliced(args.indexOf("--repo"), 2);
+  if (others.some((arg) => arg !== "--draft" && arg !== "--accept")) throw new Error(USAGE);
   if (args.includes("--accept")) return console.log(`accepted: ${acceptList(config.home)}`);
   if (args.includes("--draft")) {
     const draft = await draftList(config);

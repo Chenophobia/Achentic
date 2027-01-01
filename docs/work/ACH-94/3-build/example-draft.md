@@ -5,9 +5,9 @@ helper from the ticket titles alone, then put through the real command with a st
 
 ```
 $ features --draft
-# The first list of features. It is a draft: nothing uses it until you accept it.
+# The first list of features. While this file is named features-draft.md it is a draft, and nothing uses it.
 # One feature on each line: - Name (TN-1, TN-4). No ids means it was there before any ticket.
-# Correct the names, add or delete lines, then run: orchestrator.mjs features --accept --repo <checkout>
+# To accept a draft, correct the names, add or delete lines, then run: orchestrator.mjs features --accept --repo <checkout>
 
 - Kana drill (LJA-1)
 - Review queue (LJA-2)
@@ -25,7 +25,7 @@ $ features --draft
 - Offline review mode (LJA-16)
 
 $ features --accept
-accepted: <example>/home/learn-japanese/features.md
+accepted: <data>/learn-japanese/features.md
 $ features
 Kana drill: live since 1.2.0 · 1 of 1 finished · LJA-1
 Review queue: being built · 0 of 1 finished · LJA-2
