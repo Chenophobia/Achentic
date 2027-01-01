@@ -26,9 +26,9 @@ Long verifier prompt, `CHECK` parser, seven review items, two "docs writer faile
 ## Beyond the checklist
 Mission control's live role after the docs step, auto-merge off during a rejudge, a pause holds judge and writer.
 ## Proof and gate failures
-This round: judge and docs tests 46 of 46 (the 3 new failed first), pause tests 11, mission control 28,
-`gates.sh quick`. Earlier rounds: parallel 39, ship 51, notes, queue 16. The verdict's own full gate run passed with
-1038 tests. Full round and project check are left to the run.
+The 3 newest tests failed first. Now: judge, docs, agents 48 of 48, effort and mission control 44, `gates.sh quick`.
+Earlier: parallel 39, ship 51, notes, queue 16. Try 5's judge timed out on a full machine and named no fault.
+The full round is GitHub's, as the ticket now says; the project check is left to the run.
 ## Could not verify
 - No real judge or writer ran here, no app with screens was judged, and the two real judged tickets are missing.
 - GitHub's CRLF is the verdict's knowledge, not fetched. The command check accepts a script from any named folder.
