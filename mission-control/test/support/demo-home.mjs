@@ -125,7 +125,7 @@ function learnJapanese(root, home, claudeHome) {
     "3-build/report.md": "Added the scheduler and wired the review queue to it. 14 files touched.\n",
     "4-test/gates.txt": "$ sh scripts/gates.sh\ngate: typecheck (strict)\ngate: lint and format\ngate: no comments\ngate: unused files, exports and dependencies\ngate: duplication\ngate: tests\n212 tests passed\ngates: ok\n\nexit 0\n",
     "4-test/check.txt": "$ node tools/verify/drive.mjs all\n[auth] PASS\n[review] PASS\ndrive: 2 flow(s) passed\n\nexit 0\n",
-    "4-test/verdict.md": "Due cards come back on schedule. Two minor notes: the empty state is plain, and the due count lags one refresh.\n\nLINE 1: PASS - a card rated Good came back on its due day\nLINE 2: DOES NOT APPLY - the empty queue could not be reached with a fresh user\nPOINT 1: PASS - no assertion or any added\nPOINT 2: PASS - none added\nPOINT 4: PASS - the hand-rolled interval table was deleted\nPOINT 5: PASS - nothing repeats the old scheduler\nPOINT 6: PASS - the report matches the diff\nVERDICT: PASS+NOTES\n",
+    "4-test/verdict.md": "Due cards come back on schedule. Two minor notes: the empty state is plain, and the due count lags one refresh.\n\nLINE 1: PASS - a card rated Good came back on its due day\nLINE 2: DOES NOT APPLY - the empty queue could not be reached with a fresh user\nPOINT 1: PASS - the scheduled card came back when the ticket said\nPOINT 2: PASS - the review queue works as before\nPOINT 4: PASS - the hand-rolled interval table was deleted\nPOINT 5: PASS - nothing repeats the old scheduler\nPOINT 6: PASS - the report matches the diff\nVERDICT: PASS+NOTES\n",
   });
   branchWith(repo, "LJA-5", {
     "2-design/design.md":
@@ -146,12 +146,12 @@ function learnJapanese(root, home, claudeHome) {
       "LINE 8: PASS - the score screen's share button copies a plain-text summary",
       "LINE 9: PASS - a screen reader announces the correct or incorrect state",
       "LINE 10: PASS - the deck switch preserves kana-only filtering",
-      "POINT 1: PASS - no new any, every prop typed",
-      "POINT 2: PASS - none added",
+      "POINT 1: PASS - every line above was seen on the running app",
+      "POINT 2: PASS - card review behaves the same on the old and the new copy",
       "POINT 4: PASS - the old flashcard timer util was deleted, this reuses the shared one",
       "POINT 5: PASS - no duplicate state between the drill and the score screen",
       "POINT 6: PASS - the report matches the diff",
-      "POINT 3: DOES NOT APPLY - no public API changed",
+      "POINT 3: DOES NOT APPLY - the drill takes nothing from anyone but its one learner",
       "VERDICT: FAIL",
       "",
     ].join("\n"),
