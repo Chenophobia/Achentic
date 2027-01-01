@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 const folder = process.env.FAKE_AGENTS;
@@ -18,7 +18,7 @@ writeFileSync(used, String(turn + 1));
 appendFileSync(join(folder, "calls.jsonl"), `${JSON.stringify({ id, role, turn, session, resumed: args.includes("--resume"), prompt, secrets: Object.keys(process.env).filter((name) => /TOKEN|KEY|WEBHOOK|ACHENTIC_HUB/.test(name)) })}\n`);
 const git = (...words) => execFileSync("git", words, { encoding: "utf8" });
 const end = (result, more = {}) => {
-  console.log(JSON.stringify({ type: "result", session_id: session, result, usage: { input_tokens: 10, output_tokens: 5 }, total_cost_usd: 0.01, ...more }));
+  writeSync(1, `${JSON.stringify({ type: "result", session_id: session, result, usage: { input_tokens: 10, output_tokens: 5 }, total_cost_usd: 0.01, ...more })}\n`);
   process.exit(more.is_error ? 1 : 0);
 };
 

@@ -1,21 +1,13 @@
 import assert from "node:assert/strict";
-import { createServer } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createCopies, unsafeData } from "../src/copies.mjs";
 import { workshop } from "./support.mjs";
 
-const freePort = () => new Promise((resolve) => {
-  const server = createServer().listen(0, "127.0.0.1", () => {
-    const { port } = server.address();
-    server.close(() => resolve(port));
-  });
-});
-
 test("the test copy shows the newest merge and keeps the last good one", async (t) => {
   const app = (text) => `require("http").createServer((_, res) => res.end("${text}")).listen(process.env.PORT, process.env.HOST);\n`;
   const shop = workshop(t, { files: { "app.cjs": app("one") } });
-  const port = await freePort();
+  const port = 21_000 + (process.pid % 9_000);
   const project = { id: "app", name: "App", base: "main", url: shop.origin, copy: { command: "exec node app.cjs", port, data: join(shop.root, "data"), startWithinMinutes: 0.2 } };
   const told = [];
   const copies = createCopies({ home: shop.home, tell: (_, message) => told.push(message) });

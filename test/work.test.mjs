@@ -18,6 +18,7 @@ const isRunning = (pid) => {
 test("a stop and a start lose nothing and leave no agent running", async (t) => {
   const shop = workshop(t);
   const first = shop.open();
+  const lock = () => writeFileSync(join(shop.home, "work", "app", "clone", "worktrees", "AP-1", "index.lock"), "");
   shop.plan("AP-1", { builder: [{ write: { "half.txt": "half\n" }, child: true, waitFor: "never" }, { write: { "half.txt": "whole\n" } }] });
   first.add({ project: "app", text: "Write it" });
   const before = shop.worker(first);
@@ -26,6 +27,7 @@ test("a stop and a start lose nothing and leave no agent running", async (t) => 
   await until(() => existsSync(waits), "the builder works");
   const pids = [readFileSync(waits, "utf8"), readFileSync(join(shop.agents, "AP-1.child"), "utf8")].map(Number);
   assert.deepEqual(pids.map(isRunning), [true, true]);
+  lock();
   await before.stop();
   assert.deepEqual(pids.map(isRunning), [false, false]);
   assert.equal(shop.git("show", "agent/AP-1:half.txt"), "half\n");

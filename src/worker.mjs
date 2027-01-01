@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, realpathSync, statfsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { freemem, platform, totalmem } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { askAgent } from "./agents.mjs";
 import { quickChecks, setupLine } from "./checks.mjs";
 import { removeAll } from "./files.mjs";
@@ -68,6 +68,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
 
     async function saveWork() {
       if (one.job || !existsSync(tree)) return;
+      removeAll(resolve(tree, await git(tree, "rev-parse", "--git-path", "index.lock")));
       const unsettled = await quiet(tree, "diff", "--name-only", "--diff-filter=U");
       if (unsettled === "" && (await git(tree, "status", "--porcelain")) !== "") {
         await git(tree, "add", "-A");
@@ -83,6 +84,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     }
 
     async function prepare() {
+      if (existsSync(join(tree, ".git"))) await saveWork();
       await fetched(clone);
       const there = await commitAt(clone, `refs/remotes/origin/${branch}`);
       if (one.job) {
