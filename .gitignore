@@ -1,7 +1,3 @@
 node_modules/
-.verify-evidence/
 .DS_Store
-sandbox/
-
-sensors/glitchtip/.env
 .claude/launch.json

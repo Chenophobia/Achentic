@@ -217,7 +217,7 @@ async function openRequest(id, again = false) {
   };
   const at = dialog.scrollTop;
   dialog.replaceChildren(
-    make("div", { class: "top" }, make("div", {}, make("h2", { id: "title" }, one.title), make("p", { class: "soft" }, dots(one.id, project.name, one.machine), " ", label(words, colour)), one.pull && project.repo && make("a", { class: "soft", href: `https://github.com/${project.repo}/pull/${one.pull}`, target: "_blank", rel: "noreferrer" }, `Pull request ${one.pull}`)), make("button", { class: "plain", "aria-label": "Close", onclick: () => dialog.close() }, "✕")),
+    make("div", { class: "top" }, make("div", {}, make("h2", { id: "title" }, one.title), make("p", { class: "soft" }, dots(one.id, project.name, one.machine), " \u00a0", label(words, colour)), one.pull && project.repo && make("a", { class: "soft", href: `https://github.com/${project.repo}/pull/${one.pull}`, target: "_blank", rel: "noreferrer" }, `Pull request ${one.pull}`)), make("button", { class: "plain", "aria-label": "Close", onclick: () => dialog.close() }, "✕")),
     stage(one), tabs, body, ...[decisions(one)].flat().filter(Boolean), make("p", { class: "said bad", role: "alert" }),
   );
   choose(tab);

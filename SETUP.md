@@ -1,0 +1,56 @@
+# Set up
+
+Every computer needs [Node](https://nodejs.org) 22 or newer, [Git](https://git-scm.com), and at least one of these programs, signed in with your own account: `claude`, `codex` (ChatGPT) or `grok`. Chrome or Edge lets the checker see the screens. On Windows use Git for Windows.
+
+Keys and sign-ins are yours to make and paste. No agent does that.
+
+## The hub
+
+This is the computer that is always on. It also needs the GitHub program `gh`, signed in.
+
+1. Get the code: `git clone https://github.com/Chenophobia/Achentic.git`
+2. Put your settings into `~/.achentic/env`, one `NAME=value` a line:
+
+   | Setting | What for |
+   |---|---|
+   | `ACHENTIC_DISCORD_WEBHOOK_URL` | messages; add `_<REPOSITORY>` for a channel of its own |
+   | `ACHENTIC_MC_ACCESS_TEAM`, `ACHENTIC_MC_ACCESS_AUD` | the public address of mission control, behind Cloudflare Access |
+   | `ACHENTIC_PAGE` | that address, for the links in messages |
+   | `ACHENTIC_GLITCHTIP_URL`, `ACHENTIC_GLITCHTIP_TOKEN` | errors of the live apps |
+   | `ACHENTIC_PORT` | the port, 4410 if left out |
+
+3. Name a project: `node achentic.mjs project budget --repo you/budget --key BU --name "Budget"`
+4. Start it with the computer: `node achentic.mjs at-login hub`, then run the line it prints.
+
+Mission control is at `http://<the hub's Tailscale address>:4410`. Opened on the hub itself it only shows things; decisions need a signed-in device of yours.
+
+## Another computer
+
+1. In mission control open Settings, give the computer a name and press Add.
+2. On that computer get the code, and put the two lines that are shown into `.achentic/env` in your home folder.
+3. Choose the AI: `node achentic.mjs computer --ai codex --slots 2`
+4. Start it: `node achentic.mjs at-login helper`
+
+In Settings choose which AI may build which project. Until you do, only Claude builds.
+
+Claude closes its commands in on macOS and Linux, but not on native Windows. There Achentic refuses to start Claude unless you allow it: `node achentic.mjs computer --ai claude --unboxed`. ChatGPT needs nothing extra.
+
+## A project
+
+Achentic runs `npm ci` and `npm run gates` when the project has them. Anything else stands in `~/.achentic/hub/projects.json`:
+
+| Field | Meaning |
+|---|---|
+| `gates`, `setup` | other commands for the quick checks and for getting the packages |
+| `careful` | paths that always get the full lane |
+| `ais` | who may build: `claude`, `codex`, `grok` |
+| `copy` | the test copy: `command`, `port`, `data`, `production`, `url` |
+| `live` | the live app: `url`, `deploy`, `commit`, `backup`. `deploy` and `backup` get the version and the commit added, `commit` prints what is running |
+| `glitchtip` | `organisation/project` |
+
+The project's repository needs tests that run on pull requests and that GitHub requires before a merge.
+
+## Ways to ask
+
+- Tell your AI in any chat. It runs `node achentic.mjs add budget "what you want"` on the hub.
+- From anywhere else: push a branch named `request/anything` whose newest commit message is the request.

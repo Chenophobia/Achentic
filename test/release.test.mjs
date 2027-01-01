@@ -19,7 +19,7 @@ async function shopWithLiveApp(t) {
   const script = join(shop.root, "deploy.mjs");
   const broken = join(shop.root, "broken");
   writeFileSync(script, `import { existsSync, readFileSync, writeFileSync } from "node:fs";\nconst commit = process.argv[3];\nif (existsSync(${JSON.stringify(broken)}) && readFileSync(${JSON.stringify(broken)}, "utf8") === process.argv[2]) { console.error("it does not start"); process.exit(1); }\nwriteFileSync(${JSON.stringify(running)}, commit);\n`);
-  const project = { live: { commit: ["cat", running], url: `http://127.0.0.1:${server.address().port}`, deploy: [process.execPath, script], liveWithinMinutes: 1 } };
+  const project = { live: { commit: [process.execPath, "-p", `require("fs").readFileSync(${JSON.stringify(running)}, "utf8")`], url: `http://127.0.0.1:${server.address().port}`, deploy: [process.execPath, script], liveWithinMinutes: 1 } };
   const file = join(shop.home, "projects.json");
   const all = JSON.parse(readFileSync(file, "utf8"));
   Object.assign(all.app, project);

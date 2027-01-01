@@ -140,7 +140,8 @@ export async function askAgent(ai, job) {
     if (now && now !== session) job.onSession?.((session = now));
   };
   note();
-  const outcome = await run(ai.command ?? ai.kind, connector.args, {
+  const [program, ...before] = [ai.command ?? ai.kind].flat();
+  const outcome = await run(program, [...before, ...connector.args], {
     cwd: job.tree,
     input: connector.input,
     env: cleanEnv({ ...job.env, ACHENTIC_AGENT: "1" }, known.keys),

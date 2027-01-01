@@ -2,12 +2,13 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createGithub } from "../src/github.mjs";
 import { createHub } from "../src/hub.mjs";
 import { localLine } from "../src/line.mjs";
 import { createWorker } from "../src/worker.mjs";
 
-const AGENT = new URL("./fake-agent.mjs", import.meta.url).pathname;
+const AGENT = fileURLToPath(new URL("./fake-agent.mjs", import.meta.url));
 const IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
 
 export async function until(work, what = "it", ms = 30_000) {
@@ -104,7 +105,7 @@ export function workshop(t, { project = {}, files = {} } = {}) {
   const open = (more = {}) => createHub({ home, github: createGithub(github.api), alerts, log, ...more });
   const workers = [];
   function worker(hub, { name = "mac-mini", folder = home, ...more } = {}) {
-    const made = createWorker({ home: folder, hub: localLine(hub, name), ai: { kind: "claude", command: AGENT, unboxed: true }, slots: 4, log, computer: () => ({ disk: 100, memory: 100 }), everyMs: 20, ...more });
+    const made = createWorker({ home: folder, hub: localLine(hub, name), ai: { kind: "claude", command: [process.execPath, AGENT], unboxed: true }, slots: 4, log, computer: () => ({ disk: 100, memory: 100 }), everyMs: 20, ...more });
     workers.push(made);
     return made;
   }
@@ -121,6 +122,12 @@ export function workshop(t, { project = {}, files = {} } = {}) {
     if (one.status === "stopped" && !statuses.includes("stopped")) throw new Error(`${id} stopped: ${one.stopReason}\n${logs.join("\n")}`);
     return statuses.includes(one.status) && one;
   }, `${id} is ${statuses.join(" or ")}`);
+  const commit = (name, text) => {
+    inSeed("pull", "-q", origin, "main");
+    writeFileSync(join(seed, name), text);
+    inSeed("commit", "-qam", "change");
+    inSeed("push", "-q", origin, "HEAD:main");
+  };
   const main = (path) => at(origin)("show", `main:${path}`);
-  return { root, origin, home, agents, github, sent, logs, open, worker, plan, calls, reaches, main, git: at(origin) };
+  return { root, origin, home, agents, github, sent, logs, open, worker, plan, calls, reaches, commit, main, git: at(origin) };
 }

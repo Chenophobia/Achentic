@@ -64,7 +64,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   }
 
   const machine = (id) => {
-    store.machines.value[id] ??= { id, name: id };
+    store.machines.value[id] ??= { id, name: id === "mac-mini" ? "Mac mini" : id };
     return store.machines.value[id];
   };
   const isOn = (id) => Date.now() - (live.get(id)?.seen ?? 0) < OFFLINE_MS;
@@ -319,7 +319,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   function computers() {
     const ids = new Set([...Object.keys(store.machines.value), ...live.keys()]);
     return [...ids].map((id) => {
-      const { key, ...known } = store.machines.value[id] ?? { id, name: id };
+      const { key, ...known } = store.machines.value[id] ?? machine(id);
       const { ai, free: room, memory, disk, version, slots, seen } = live.get(id) ?? {};
       return { ...known, ai, room, memory, disk, version, slots, seen, on: isOn(id), helper: key !== undefined };
     });

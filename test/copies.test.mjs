@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:net";
+import { join } from "node:path";
+import { test } from "node:test";
+import { createCopies, unsafeData } from "../src/copies.mjs";
+import { workshop } from "./support.mjs";
+
+const freePort = () => new Promise((resolve) => {
+  const server = createServer().listen(0, "127.0.0.1", () => {
+    const { port } = server.address();
+    server.close(() => resolve(port));
+  });
+});
+
+test("the test copy shows the newest merge and keeps the last good one", async (t) => {
+  const app = (text) => `require("http").createServer((_, res) => res.end("${text}")).listen(process.env.PORT, process.env.HOST);\n`;
+  const shop = workshop(t, { files: { "app.cjs": app("one") } });
+  const port = await freePort();
+  const project = { id: "app", name: "App", base: "main", url: shop.origin, copy: { command: "exec node app.cjs", port, data: join(shop.root, "data"), startWithinMinutes: 0.2 } };
+  const told = [];
+  const copies = createCopies({ home: shop.home, tell: (_, message) => told.push(message) });
+  t.after(() => copies.stop());
+  await copies.follow(project);
+  const said = async () => (await fetch(`http://127.0.0.1:${port}/`, { headers: { connection: "close" } })).text();
+  assert.equal(await said(), "one");
+  shop.commit("app.cjs", app("two"));
+  await copies.follow(project);
+  assert.equal(await said(), "two");
+  shop.commit("app.cjs", "process.exit(3);\n");
+  await copies.follow(project);
+  assert.equal(await said(), "two");
+  assert.equal(told.length, 1);
+  assert.match(unsafeData({ data: "/data/live/test", production: ["/data/live"] }), /overlap/);
+});
