@@ -1,6 +1,4 @@
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parentPort, workerData } from "node:worker_threads";
@@ -15,6 +13,7 @@ import { agentFiles } from "./agents.mjs";
 import { refreshNotes } from "../../sensors/lib/notes.mjs";
 import { hasMoved } from "../../sensors/lib/log.mjs";
 import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./data.mjs";
+import { applySoon } from "./decide.mjs";
 import { createMachines } from "./machines.mjs";
 import { monitoring, settings } from "./monitoring.mjs";
 import { startPreview, stopPreview } from "./preview.mjs";
@@ -25,24 +24,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const RUN_COMMAND_DEFAULT = "node orchestrator/orchestrator.mjs run --all --repo {repo}";
 
 const reply = (status, body) => ({ status, payload: JSON.stringify(body) });
-
-function childEnv(config) {
-  const env = { ...process.env, ACHENTIC_HOME: config.home };
-  delete env.ACHENTIC_BASE;
-  delete env.ACHENTIC_GATES;
-  return env;
-}
-
-function orchestrator(config, app, ...args) {
-  return [join(here, "../../orchestrator/orchestrator.mjs"), ...args, "--repo", app.repo];
-}
-
-function applySoon(config, app) {
-  if (existsSync(join(app.dir, "lock"))) return false;
-  const child = spawn(process.execPath, orchestrator(config, app, "decide"), { env: childEnv(config), detached: true, stdio: "ignore" });
-  child.unref();
-  return true;
-}
 
 function decide(config, app, id, input, from) {
   const found = tickets(app).find((item) => item.id === id);

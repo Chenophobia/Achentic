@@ -2,11 +2,10 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { basename, join } from "node:path";
 import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { hasMoved, judgedRef, show, ticketTextAt, verdictPaths } from "../../sensors/lib/log.mjs";
-import { dropRecord } from "../../sensors/lib/notes.mjs";
 import { today, workDir } from "../../sensors/lib/tickets.mjs";
 import { checkLine, runLine } from "./check.mjs";
 import { ALLOW_LOG, rejectsLog } from "./docs.mjs";
-import { bringOver, closeOut, kept, mergeKeepingLog, reopen, unbrought } from "./closing.mjs";
+import { bringOver, closeOut, forgetRecord, kept, mergeKeepingLog, reopen, unbrought } from "./closing.mjs";
 import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
 import { git, gitRemote, quietGit as quiet, quietGitRemote, tail, readJson } from "./proc.mjs";
@@ -66,7 +65,7 @@ export function sendBack(config, state, id) {
   const entry = state.tickets[id];
   if (entry === undefined) throw new Error(`no record of ticket ${id}`);
   const stale = setAside(config, id, entry.branch);
-  dropRecord(config.home, id);
+  forgetRecord(config, id);
   state.forgetTicket(id);
   return stale;
 }
@@ -223,7 +222,7 @@ async function reject(config, state, id, decision) {
     appendNote(config, to, `Rejected (${stamp(decision.at)})`, decision.note || "Rejected in mission control.", `${id}: rejected in mission control`);
   }
   const stale = setAside(config, id, entry.branch);
-  dropRecord(config.home, id);
+  forgetRecord(config, id);
   state.setTicket(id, { ...entry, status: "rejected", branch: stale ?? entry.branch, reason: decision.note || "Rejected in mission control" });
   return { ok: true, text: `rejected${stale ? `, its work kept as ${stale}` : ""}` };
 }

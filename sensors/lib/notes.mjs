@@ -10,9 +10,11 @@ const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "notes-io.mjs");
 const PERMISSION = "open System Settings > Privacy & Security > Files & Folders and allow node to use removable volumes";
 const AWAY = {
   silent: ["The notes folder does not answer", `macOS may be asking whether Achentic may use that disk. On this computer, answer the question on the screen, or ${PERMISSION}.`],
-  unreadable: ["The notes folder cannot be read", `Connect its disk. If macOS refused access, ${PERMISSION}. New tickets and releases wait until it is back.`],
+  unreadable: ["The notes folder cannot be read", `Connect its disk. If macOS refused access, ${PERMISSION}. New tickets and releases wait until it is back. After a change of ACHENTIC_NOTES, restart the services.`],
   unset: ["The notes folder is not set", "A project's records have moved, but ACHENTIC_NOTES is empty. Set it in ~/.achentic/env on this computer."],
 };
+const MISSING = ["The notes of a project are missing", "Its decisions.md is not in the notes folder. Restore it from the folder's history, or run move-records --yes again. Its new tickets and releases wait."];
+const SAVE_LIMITS = 6;
 const READ_EVERY_MS = 15_000;
 const FIRST_LOOK_MS = 2_000;
 
@@ -39,12 +41,12 @@ export function ask(home, request) {
       child.stdout.destroy();
       child.unref();
       resolve({ away: "silent" });
-    }, Number(process.env.ACHENTIC_NOTES_LIMIT_MS) || 10_000);
+    }, (Number(process.env.ACHENTIC_NOTES_LIMIT_MS) || 10_000) * (request.op === "save" ? SAVE_LIMITS : 1));
     const settle = (answer) => {
       clearTimeout(timer);
       resolve(answer);
     };
-    child.stdout.on("data", (chunk) => {
+    child.stdout.setEncoding("utf8").on("data", (chunk) => {
       out += chunk;
     });
     child.stdin.on("error", () => {});
@@ -54,14 +56,17 @@ export function ask(home, request) {
   });
 }
 
-function told(state, away) {
-  if (away) writeAlert(state, "notes-folder", ...AWAY[away]);
-  else clearAlert(state, "notes-folder");
+function told(state, home, away) {
+  const own = `${basename(home)}-notes-missing`;
+  if (away === "missing") writeAlert(state, own, ...MISSING);
+  else if (away) writeAlert(state, "notes-folder", ...AWAY[away]);
+  else clearAlert(state, own);
+  if (!away || away === "missing") clearAlert(state, "notes-folder");
   return away;
 }
 
 export async function lookAtNotes(home, state) {
-  return told(state, (await ask(home, { op: "look" })).away);
+  return told(state, home, (await ask(home, { op: "look" })).away);
 }
 
 export async function notesAway(config, state) {
@@ -82,6 +87,7 @@ export function queueRecord(home, name, item) {
 }
 
 export function queuedRecord(home, name) {
+  if (home === undefined) return undefined;
   const file = itemFile(home, name);
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
 }
@@ -126,16 +132,19 @@ let delivering = Promise.resolve();
 
 async function deliverNow(home, state, ready) {
   const refused = [];
+  const failed = [];
   for (const name of queuedNames(home)) {
     const item = queuedRecord(home, name);
     if (item === undefined || !ready(name, item)) continue;
     const answer = await ask(home, { op: "save", ...saving(home, item) });
-    if (answer.away) return told(state, answer.away);
-    if (answer.refused) refused.push(answer.refused);
+    if (answer.away) return told(state, home, answer.away);
+    if (answer.refused) refused.push(`looks like it holds a key: ${answer.refused}`);
+    else if (answer.failed) failed.push(`could not be written: ${name}`);
     else if (JSON.stringify(queuedRecord(home, name)) === JSON.stringify(item)) dropRecord(home, name);
   }
-  const key = `${basename(home)}-notes-refused`;
-  if (refused.length > 0) writeAlert(state, key, "A note was not saved, because it looks like it holds a key", `Note: ${refused.join(", ")}`);
+  const key = `${basename(home)}-notes-unsaved`;
+  const unsaved = [...refused, ...failed];
+  if (unsaved.length > 0) writeAlert(state, key, "A record was not saved to the notes folder", unsaved.join("\n"));
   else if (queuedNames(home).length === 0) clearAlert(state, key);
   return undefined;
 }
@@ -163,7 +172,7 @@ export async function refreshNotes({ repo, dir: home }, everyMs = READ_EVERY_MS)
     held.pending = ask(home, { op: "read" }).then((answer) => {
       held.at = Date.now();
       held.pending = undefined;
-      told({ dir: home, log: () => {} }, answer.away);
+      told({ dir: home, log: () => {} }, home, answer.away);
       if (!answer.away) held.value = { entries: parseLog(answer.log).entries, tickets: answer.tickets };
     });
   }

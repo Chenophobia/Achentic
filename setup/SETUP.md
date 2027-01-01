@@ -105,7 +105,7 @@ Optional. It keeps decision logs, release notes and ticket descriptions off this
 
 1. Make an empty folder on the disk you want. Achentic never makes it, so that an unplugged disk is not replaced by a folder on the internal one.
 2. Write `ACHENTIC_NOTES=<that folder>` into `~/.achentic/env` yourself. The path stays on this Mac; never put it into a repository.
-3. The disk is not encrypted, so keys never go into the folder. Code refuses to save a note that looks like it holds one.
+3. Keys never go into the folder. Code refuses to save a note that looks like it holds one.
 4. Restart the services, then move one project at a time: `sh setup/bin/with-env.sh node orchestrator/orchestrator.mjs move-records --repo <app-repo>` shows every change, and `--yes` does it.
 5. The first time a background service opens an external disk, macOS may ask whether it may. Only you can allow it: answer on the Mac's own screen, or open System Settings > Privacy & Security > Files & Folders and allow `node` to use removable volumes. Until somebody answers, a read hangs; Achentic gives up on it, carries on showing the page, and sends one alert saying this.
 

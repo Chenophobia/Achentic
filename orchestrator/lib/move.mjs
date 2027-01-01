@@ -15,7 +15,8 @@ function refusal(config, state) {
   const { repo, base } = config;
   if (notesRoot() === undefined) return "ACHENTIC_NOTES is empty; set it in ~/.achentic/env to the folder for notes and records";
   if (git(repo, "status", "--porcelain") !== "" || git(repo, "branch", "--show-current") !== base) return `${repo} must be clean and on ${base}`;
-  if (state.getBringOver() !== undefined) return `wait until pull request #${state.getBringOver().number} has merged`;
+  const open = state.getBringOver();
+  if (open !== undefined && !(open.branch === BRANCH && open.stuck)) return `wait until pull request #${open.number} has merged`;
   const waiting = ([, entry]) => ["merging", "review"].includes(entry.status) || (entry.status === "blocked" && entry.verdict !== undefined);
   const busy = [...Object.keys(state.working), ...Object.entries(state.tickets).filter(waiting).map(([id]) => id)];
   if (busy.length > 0) return `${busy.join(", ")} must be merged or sent back first`;
@@ -71,6 +72,7 @@ async function incomplete(config, { log, request }) {
   const saved = await ask(config.home, request);
   if (saved.away) return `the folder is ${saved.away}`;
   if (saved.refused) return `${saved.refused} looks like it holds a key`;
+  if (saved.failed) return "the folder cannot be written";
   const back = await ask(config.home, { op: "read" });
   if (back.away) return `the folder is ${back.away}`;
   const lost = (log ?? "").split("\n").filter((line) => line.trim() !== "" && !back.log.includes(line));

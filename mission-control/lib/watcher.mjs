@@ -1,12 +1,11 @@
-import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { workerData } from "node:worker_threads";
 import { ASK_EVERY_MS, askFiled, levelFiled } from "../../orchestrator/lib/filed.mjs";
 import { lookAtNotes, refreshNotes, waitingRecords } from "../../sensors/lib/notes.mjs";
 import { filedRecord } from "../../sensors/lib/tickets.mjs";
 import { json, listApps } from "./data.mjs";
+import { applySoon } from "./decide.mjs";
 
 async function lookForFiled(config, app, everyMs, levelled) {
   const { base = "main", publish } = json(join(app.dir, "orchestrator.json"), {});
@@ -17,12 +16,10 @@ async function lookForFiled(config, app, everyMs, levelled) {
   await levelFiled(project);
 }
 
-const ORCHESTRATOR = join(dirname(fileURLToPath(import.meta.url)), "../../orchestrator/orchestrator.mjs");
-
 async function writeWaiting(config, app) {
-  if (config.viewOnly || existsSync(join(app.dir, "lock")) || existsSync(join(config.home, "alerts", `${app.name}-notes-refused.txt`)) || waitingRecords(app.dir).length === 0) return;
-  if (await lookAtNotes(app.dir, { dir: app.dir, log: () => {} })) return;
-  spawn(process.execPath, [ORCHESTRATOR, "decide", "--repo", app.repo], { env: { ...process.env, ACHENTIC_HOME: config.home }, detached: true, stdio: "ignore" }).unref();
+  if (config.viewOnly || config.applyDecisions === false || existsSync(join(app.dir, "lock"))) return;
+  if (existsSync(join(config.home, "alerts", `${app.name}-notes-unsaved.txt`)) || waitingRecords(app.dir).length === 0) return;
+  if (!(await lookAtNotes(app.dir, { dir: app.dir, log: () => {} }))) applySoon(config, app);
 }
 
 async function lookAtRecords(config, app) {

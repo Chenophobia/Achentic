@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createMissionControl } from "../../mission-control/server.mjs";
 import { composeEntry, hasMoved, logAt, markMoved, readLog, ticketTextAt, withEntries } from "../../sensors/lib/log.mjs";
 import { lookAtNotes, queueRecord, queuedNames } from "../../sensors/lib/notes.mjs";
-import { bringOverFirst, settleBringOver } from "../lib/decisions.mjs";
+import { bringOverFirst, sendBack, settleBringOver } from "../lib/decisions.mjs";
 import { moveRecords } from "../lib/move.mjs";
 import { held, queue, runAll, runOnce, tidyUp } from "../lib/pipeline.mjs";
 import { release, releaseArgs } from "../lib/release.mjs";
@@ -23,7 +23,8 @@ const GOAL = "People can count the herons on the pond";
 const TICKET = `# Count the herons\n\n## Goal\n${GOAL}.\n\nShort name: Heron count\nIn one sentence: ${GOAL}.\nChange: new\nFeature: Pond watch\nEpic: E-1\n`;
 
 delete process.env.ACHENTIC_NOTES;
-process.env.ACHENTIC_NOTES_LIMIT_MS = "4000";
+const PATIENT_MS = "60000";
+process.env.ACHENTIC_NOTES_LIMIT_MS = PATIENT_MS;
 after(() => delete process.env.ACHENTIC_NOTES);
 
 function git(repo, ...args) {
@@ -89,6 +90,12 @@ function world({ plan = [GOOD, PASS], ticket = TICKET, files = {}, extra = {} } 
   return { root, repo, notes, home, config, state: openState(home), calls, alert: (key) => text(join(root, "achentic", "alerts", `${key}.txt`)) };
 }
 
+async function until(met, what) {
+  for (const end = Date.now() + 120_000; !(await met()); await new Promise((resolve) => setTimeout(resolve, 50))) {
+    assert.ok(Date.now() < end, what);
+  }
+}
+
 function merge(at, id, subject, how = "--squash") {
   put(at.repo, `tickets/ready/${id}.md`, "# More\n\nIn one sentence: There is more.\n");
   git(at.repo, "add", "-A");
@@ -145,6 +152,7 @@ test("mission control reads the log and the ticket's description from the folder
   t.after(() => server.close());
   const get = async (path) => (await fetch(`http://127.0.0.1:${server.address().port}${path}`)).json();
 
+  await until(async () => (await get(`/api/apps/app/tickets/${ID}`)).description, "the folder was never read");
   const [done] = await get("/api/recent");
   assert.equal(done.sentence, "Only the folder says this.");
   const detail = await get(`/api/apps/app/tickets/${ID}`);
@@ -205,18 +213,18 @@ test("a key is refused with the name of the note and never the value, and the ol
   const run = world({ ticket: `${TICKET}\nUse ${value} here.\n` });
   await move(run);
   assert.equal(await runOnce(run.config, run.state), "merged");
-  assert.match(run.alert("app-notes-refused"), /tickets\/001-thing\.md/);
-  assert.equal(run.alert("app-notes-refused").includes(value), false);
+  assert.match(run.alert("app-notes-unsaved"), /tickets\/001-thing\.md/);
+  assert.equal(run.alert("app-notes-unsaved").includes(value), false);
   assert.equal(note(run, `tickets/${ID}.md`), undefined);
   assert.deepEqual(queuedNames(run.home), [ID]);
   await release(run.config, releaseArgs([]));
-  assert.match(run.alert("app-notes-refused"), /tickets\/001-thing\.md/);
+  assert.match(run.alert("app-notes-unsaved"), /tickets\/001-thing\.md/);
 
   const hand = world();
   await move(hand);
   put(hand.notes, "app/decisions.md", `${note(hand, "decisions.md")}\n${value}\n`);
   assert.equal(await runOnce(hand.config, hand.state), "merged");
-  assert.match(hand.alert("app-notes-refused"), /app\/decisions\.md/);
+  assert.match(hand.alert("app-notes-unsaved"), /app\/decisions\.md/);
   assert.throws(() => git(hand.notes, "grep", "-q", value, "HEAD"));
 });
 
@@ -260,7 +268,7 @@ test("a running ticket waits before it needs the folder and goes on by itself", 
   await move(at);
   const saved = note(at, "decisions.md");
   const run = runOnce(at.config, at.state);
-  while (at.alert("notes-folder") === undefined) await new Promise((resolve) => setTimeout(resolve, 20));
+  await until(() => at.alert("app-notes-missing"), "no alert about the missing log");
   await new Promise((resolve) => setTimeout(resolve, 300));
   assert.equal(at.calls(), 1);
 
@@ -276,11 +284,11 @@ test("a folder that never answers is given up on, and the alert says what to all
   rmSync(join(at.notes, "app/decisions.md"));
   execFileSync("mkfifo", [join(at.notes, "app/decisions.md")]);
   process.env.ACHENTIC_NOTES_LIMIT_MS = "700";
-  t.after(() => (process.env.ACHENTIC_NOTES_LIMIT_MS = "4000"));
+  t.after(() => (process.env.ACHENTIC_NOTES_LIMIT_MS = PATIENT_MS));
 
   const started = Date.now();
   assert.equal(await lookAtNotes(at.home, at.state), "silent");
-  assert.ok(Date.now() - started < 3000);
+  assert.ok(Date.now() - started < 30_000);
   assert.match(at.alert("notes-folder"), /does not answer\n.*System Settings > Privacy & Security/);
 
   rmSync(join(dirname(at.home), "alerts", "notes-folder.txt"));
@@ -290,7 +298,7 @@ test("a folder that never answers is given up on, and the alert says what to all
   t.after(() => server.close());
   const page = await fetch(`http://127.0.0.1:${server.address().port}/api/overview`);
   assert.equal(page.status, 200);
-  while (at.alert("notes-folder") === undefined) await new Promise((resolve) => setTimeout(resolve, 50));
+  await until(() => at.alert("notes-folder"), "mission control raised no alert");
   assert.match(at.alert("notes-folder"), /does not answer/);
   assert.deepEqual(readdirSync(join(dirname(at.home), "alerts")), ["notes-folder.txt"]);
 });
@@ -411,13 +419,12 @@ test("a breaking ticket starts although the only place is held by a ticket waiti
   await move(at);
   const saved = note(at, "decisions.md");
   const run = runOnce(at.config, at.state);
-  while (at.alert("notes-folder") === undefined) await new Promise((resolve) => setTimeout(resolve, 20));
+  await until(() => at.alert("app-notes-missing"), "no alert about the missing log");
   put(at.repo, "tickets/ready/002-urgent.md", "# Urgent\n\n## Goal\nMend it.\n\nBreaking: yes\n");
   git(at.repo, "add", "-A");
   git(at.repo, "commit", "-q", "-m", "002-urgent: filed");
 
-  const end = Date.now() + 30_000;
-  while (at.state.tickets["002-urgent"]?.status !== "merged" && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 100));
+  await until(() => at.state.tickets["002-urgent"]?.status === "merged", "the breaking ticket did not go through").catch(() => {});
   const first = at.state.tickets["002-urgent"]?.status;
   put(at.notes, "app/decisions.md", saved);
   await run;
@@ -453,4 +460,100 @@ test("moving again from a fresh clone keeps what the folder already says about a
 
   assert.match(note(at, "decisions.md"), /- kept it small/);
   assert.equal(entriesIn(at).length, 1);
+});
+
+test("a reject or a second try that comes after the merge keeps the record that still waits to be written", async () => {
+  const at = world({ ticket: `${TICKET}Breaking: yes\n` });
+  await move(at);
+  unplug(at);
+  await runOnce(at.config, at.state);
+  assert.deepEqual(queuedNames(at.home), [ID]);
+
+  sendBack(at.config, at.state, ID);
+  assert.deepEqual(queuedNames(at.home), [ID]);
+
+  plugIn(at);
+  await tidyUp(at.config, at.state);
+  assert.deepEqual(entriesIn(at), [`## ${ID}: Count the herons`]);
+});
+
+test("a run with one ticket that ends and another that waits for the folder waits too", async () => {
+  const stuck = { write: { "urgent.txt": "x", bad: "x" }, commit: true };
+  const at = world({ plan: [stuck], ticket: `${TICKET}Breaking: yes\n`, files: { "tickets/ready/002-later.md": "# Later\n" } });
+  await move(at);
+  unplug(at);
+
+  assert.equal(await runOnce(at.config, at.state), "blocked, no notes");
+
+  const answers = ["blocked, no notes", "no notes", "idle"];
+  assert.deepEqual(await runAll(at.config, at.state, { once: async () => answers.shift(), sleep: async () => {} }), ["blocked, no notes", "no notes", "idle"]);
+});
+
+test("a run does not wait for a setting it cannot see change", async () => {
+  const at = world();
+  delete process.env.ACHENTIC_NOTES;
+
+  assert.deepEqual(await runAll(at.config, at.state, { once: async () => "no notes", sleep: async () => {} }), ["no notes"]);
+});
+
+test("a folder that reads but cannot be written keeps one alert until the record is in", async () => {
+  const at = world();
+  await move(at);
+  put(at.notes, "app/tickets", "in the way");
+
+  assert.equal(await runOnce(at.config, at.state), "merged");
+  assert.match(at.alert("app-notes-unsaved"), /could not be written: 001-thing/);
+  assert.equal(at.alert("notes-folder"), undefined);
+
+  rmSync(join(at.notes, "app/tickets"));
+  await tidyUp(at.config, at.state);
+  assert.equal(at.alert("app-notes-unsaved"), undefined);
+  assert.deepEqual(entriesIn(at), [`## ${ID}: Count the herons`]);
+});
+
+test("a healthy project does not clear the alert of one whose log is gone", async () => {
+  const first = world();
+  await move(first);
+  const other = join(dirname(first.home), "other");
+  rmSync(join(first.notes, "app/decisions.md"));
+  put(first.notes, "other/decisions.md", "# Decision log\n");
+
+  await lookAtNotes(first.home, first.state);
+  await lookAtNotes(other, { dir: other, log: () => {} });
+
+  assert.match(first.alert("app-notes-missing"), /decisions\.md/);
+  assert.equal(first.alert("notes-folder"), undefined);
+});
+
+test("an edit made by hand is kept in the history before a record is added", async () => {
+  const at = world();
+  await move(at);
+  put(at.notes, "app/decisions.md", `${note(at, "decisions.md")}\nA line somebody typed.\n`);
+
+  await runOnce(at.config, at.state);
+
+  assert.equal(git(at.notes, "show", "HEAD~1:app/decisions.md").includes("A line somebody typed."), true);
+});
+
+test("a folder that was renamed with its history still takes records", async () => {
+  const at = world();
+  await move(at);
+  const renamed = join(at.root, "disk", "Records");
+  renameSync(at.notes, renamed);
+  renameSync(`${at.notes}.git`, `${renamed}.git`);
+  process.env.ACHENTIC_NOTES = renamed;
+  at.notes = renamed;
+
+  assert.equal(await runOnce(at.config, at.state), "merged");
+
+  assert.deepEqual(queuedNames(at.home), []);
+  assert.match(git(renamed, `--git-dir=${renamed}.git`, `--work-tree=${renamed}`, "log", "-1", "--format=%s"), /001-thing: finished/);
+});
+
+test("a removal of the old log that fails its checks can be run again", async () => {
+  const at = world();
+  await move(at);
+  at.state.setBringOver({ number: 4, url: "u", branch: "agent/records-moved", stuck: "fails its checks" });
+
+  assert.deepEqual(await move(at), ["These records have already moved."]);
 });

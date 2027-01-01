@@ -1,6 +1,6 @@
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { LOG, VERDICT_FILE, composeEntry, hasMoved, judgedRef, logAt, readLog, show, ticketPaths, unionLog, verdictPaths, withEntries, withoutEntry, workDir } from "../../sensors/lib/log.mjs";
+import { LOG, VERDICT_FILE, closedAt, composeEntry, hasMoved, judgedRef, logAt, readLog, show, ticketPaths, unionLog, verdictPaths, withEntries, withoutEntry, workDir } from "../../sensors/lib/log.mjs";
 import { dropRecord, queueRecord, queuedRecord } from "../../sensors/lib/notes.mjs";
 import { lineValue, previewPath, ticketNumber, today } from "../../sensors/lib/tickets.mjs";
 import { rejectsLog } from "./docs.mjs";
@@ -166,13 +166,17 @@ export function closeOut(config, id, { date, pr } = {}) {
   commitStaged(repo, `${id}: decision log entry, the work files leave the branch`);
 }
 
+export function forgetRecord(config, id) {
+  if (queuedRecord(config.home, id) && !closedAt(config.repo, config.base).has(id)) dropRecord(config.home, id);
+}
+
 export function reopen(config, id) {
   const { repo } = config;
   if (onDisk(repo, id).verdict !== undefined || !readLog(repo).some((entry) => entry.id === id)) return;
   const ref = judgedRef(repo, "HEAD", id);
   const paths = workPaths(id).filter((path) => git(repo, "ls-tree", "--name-only", ref, "--", path) !== "");
   if (paths.length > 0) git(repo, "checkout", ref, "--", ...paths);
-  dropRecord(config.home, id);
+  forgetRecord(config, id);
   const log = readText(join(repo, LOG));
   if (log !== undefined) {
     const left = withoutEntry(log, id);

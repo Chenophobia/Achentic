@@ -22,7 +22,7 @@ import { hasBranch, merging, pollDelay, syncMerging } from "./ship.mjs";
 import { openWaits, waitChecker } from "./waits.mjs";
 import { addTo, arenaOf, commitTicket, effortOf, forecastIds, inboxEntries, isHard, isJudged, joinReason, lineValue, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 import { closedAt, hasMoved } from "../../sensors/lib/log.mjs";
-import { deliver, lookAtNotes, notesAway, queuedNames } from "../../sensors/lib/notes.mjs";
+import { deliver, lookAtNotes, notesAway, notesRoot, queuedNames } from "../../sensors/lib/notes.mjs";
 import { askFiled } from "./filed.mjs";
 
 const PROTECTED = [
@@ -263,6 +263,11 @@ async function notesBack(config, state, job) {
   } while (await lookAtNotes(config.home, state));
 }
 
+const afterNotes = (config, state, job, perform) => async () => {
+  await notesBack(config, state, job);
+  return perform();
+};
+
 const breaking = (text) => lineValue(text, "Breaking") === "yes";
 
 function startsWithoutNotes(config, state, id) {
@@ -305,15 +310,9 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
     ["branch checks", () => inspect(config, job)],
     ["gates", () => command(config, state, job, "Gates", config.gates)],
     ...(line !== undefined ? [["check", () => check(config, state, job)]] : []),
-    ...(documented(config) ? [["documentation", async () => byOthers(await writeDocs(config, state, job, attempt))]] : []),
-    ["verifier", async () => byOthers(await verdict(config, state, job, attempt))],
+    ...(documented(config) ? [["documentation", afterNotes(config, state, job, async () => byOthers(await writeDocs(config, state, job, attempt)))]] : []),
+    ["verifier", afterNotes(config, state, job, async () => byOthers(await verdict(config, state, job, attempt)))],
   ];
-  const needsNotes = checks.findIndex(([name]) => name === "documentation" || name === "verifier");
-  const [name, perform] = checks[needsNotes];
-  checks[needsNotes] = [name, async () => {
-    await notesBack(config, state, job);
-    return perform();
-  }];
   const step = await runChecks(config, state, tag, checks);
   return { step, session };
 }
@@ -324,7 +323,7 @@ async function reverify(config, state, job, attempt, headAtPause) {
   const checks = [
     ...(changed ? [["gates", () => command(config, state, job, "Gates", config.gates)]] : []),
     ...(changed && checkLine(config) !== undefined ? [["check", () => check(config, state, job)]] : []),
-    ["verifier", async () => byOthers(await verdict(config, state, job, attempt))],
+    ["verifier", afterNotes(config, state, job, async () => byOthers(await verdict(config, state, job, attempt)))],
   ];
   return await runChecks(config, state, tag, checks);
 }
@@ -899,7 +898,8 @@ async function fleetBuild(config, state, checker) {
     await stopQueue();
     dropStarts(rootOf(state), appOf(state));
   }
-  return summary(outcomes) || (away ? "no notes" : "skipped");
+  const held = away && startable(config, state, away).length < queue(config, state).length;
+  return [summary(outcomes), held && "no notes"].filter(Boolean).join(", ") || "skipped";
 }
 
 function summary(outcomes) {
@@ -1141,8 +1141,9 @@ export async function runAll(config, state, { once = runOnce, sleep = wait } = {
   const checker = waitChecker(config, state);
   for (let pauses = 0; ; ) {
     const result = await once(config, state, checker);
-    if (result === "no notes" || (result === "locked" && results.at(-1) === "no notes")) {
-      if (results.at(-1) !== "no notes") results.push("no notes");
+    const waitsForNotes = (word) => word?.endsWith("no notes") && notesRoot() !== undefined;
+    if (waitsForNotes(result) || (result === "locked" && waitsForNotes(results.at(-1)))) {
+      if (result !== "locked" && result !== results.at(-1)) results.push(result);
       await waitOut(state, sleep, { reason: "notes folder", tickets: queue(config, state) }, state.now().getTime() + (config.notesPollMs ?? 30_000));
     } else if (result.includes("paused")) {
       if (pauses >= (config.maxPauses ?? 0)) {

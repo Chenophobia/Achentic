@@ -39,12 +39,13 @@ function notesIn(folder) {
 }
 
 function git(root, ...args) {
-  const own = ["-c", "user.name=Achentic", "-c", "user.email=achentic@localhost", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"];
+  const beside = existsSync(`${root}.git`) ? [`--git-dir=${root}.git`, `--work-tree=${root}`] : [];
+  const own = [...beside, "-c", "user.name=Achentic", "-c", "user.email=achentic@localhost", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"];
   return execFileSync("git", [...own, "-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
 function openHistory(root) {
-  if (!existsSync(join(root, ".git"))) {
+  if (!existsSync(join(root, ".git")) && !existsSync(`${root}.git`)) {
     const sameDisk = statSync(dirname(root)).dev === statSync(root).dev;
     execFileSync("git", ["init", "-q", ...(sameDisk ? [`--separate-git-dir=${root}.git`] : []), root], { stdio: "ignore" });
   }
@@ -59,37 +60,65 @@ function write(file, text) {
   renameSync(`${file}.tmp`, file);
 }
 
-function save({ root, project, first, preamble, entries = [], onlyNew, files = {}, create = {}, message }) {
-  statSync(root);
+function commit(root, paths, message) {
+  if (paths.length === 0) return;
+  git(root, "add", "-f", "--", ...paths);
+  if (git(root, "status", "--porcelain", "--untracked-files=no", "--", ...paths) !== "") git(root, "commit", "-q", "-m", message, "--", ...paths);
+}
+
+function connected(root) {
+  if (readdirSync(root).length === 0) throw new Error("the disk is not there");
+}
+
+function store(root, project, wanted, message) {
+  openHistory(root);
+  const paths = Object.keys(wanted).map((path) => relative(root, join(root, project, path)));
+  commit(root, paths.filter((path) => existsSync(join(root, path))), `${project}: as it stood before`);
+  for (const [path, text] of Object.entries(wanted)) write(join(root, project, path), text);
+  commit(root, paths, message);
+}
+
+function record({ root, project, first, preamble,entries = [], onlyNew, files = {}, create = {}, message }) {
   const home = join(root, project);
   const log = join(home, "decisions.md");
-  if (!first && !existsSync(log)) return { away: "unreadable" };
   const missing = Object.entries(create).filter(([path]) => !existsSync(join(home, path)));
   const wanted = { ...Object.fromEntries(missing), ...files };
   const before = read(log);
   const held = new Set(onlyNew ? parseLog(before).entries.map((entry) => entry.id) : []);
   const added = entries.filter((entry) => !held.has(entry.id));
   if (added.length > 0 || first) wanted["decisions.md"] = withEntries(before ?? preamble, added);
-  const refused = Object.entries(wanted).find(([, text]) => holdsKey(text));
+  const refused = Object.entries(wanted).find(([path, text]) => holdsKey(text) || holdsKey(read(join(home, path)) ?? ""));
   if (refused) return { refused: relative(root, join(home, refused[0])) };
-  openHistory(root);
-  const paths = Object.entries(wanted).map(([path, text]) => {
-    write(join(home, path), text);
-    return relative(root, join(home, path));
-  });
-  if (paths.length === 0) return { saved: true };
-  git(root, "add", "-f", "--", ...paths);
-  if (git(root, "status", "--porcelain", "--untracked-files=no", "--", ...paths) !== "") git(root, "commit", "-q", "-m", message, "--", ...paths);
+  store(root, project, wanted, message);
   return { saved: true };
 }
 
-function load({ root, project }) {
-  const home = join(root, project);
-  return { log: readFileSync(join(home, "decisions.md"), "utf8"), tickets: notesIn(join(home, "tickets")), releases: notesIn(join(home, "releases")) };
+function save(request) {
+  const { root, project, first } = request;
+  statSync(root);
+  if (!first) connected(root);
+  if (!first && !existsSync(join(root, project, "decisions.md"))) return { away: "missing" };
+  try {
+    return record(request);
+  } catch {
+    return { failed: true };
+  }
+}
+
+function logOf({ root, project }) {
+  connected(root);
+  return read(join(root, project, "decisions.md"));
+}
+
+function load(request) {
+  const log = logOf(request);
+  if (log === undefined) return { away: "missing" };
+  const home = join(request.root, request.project);
+  return { log, tickets: notesIn(join(home, "tickets")), releases: notesIn(join(home, "releases")) };
 }
 
 const OPS = {
-  look: ({ root, project }) => (readFileSync(join(root, project, "decisions.md")), {}),
+  look: (request) => (logOf(request) === undefined ? { away: "missing" } : {}),
   read: load,
   save,
 };
