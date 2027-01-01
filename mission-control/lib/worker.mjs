@@ -16,7 +16,6 @@ import { refreshNotes } from "../../sensors/lib/notes.mjs";
 import { hasMoved } from "../../sensors/lib/log.mjs";
 import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./data.mjs";
 import { applySoon } from "./decide.mjs";
-import { createMachines } from "./machines.mjs";
 import { monitoring, settings } from "./monitoring.mjs";
 import { startPreview, stopPreview } from "./preview.mjs";
 import { queueBoard } from "./queue.mjs";
@@ -118,9 +117,9 @@ function asks(home) {
   return said.length > 0 ? said.join(" · ") : undefined;
 }
 
-function workforce(config, machines, history, disk) {
+function workforce(config, history, disk) {
   const apps = listApps(config.home).map((app) => ({ name: app.name, tickets: tickets(app, config.claudeHome), running: runHolds(app.dir), sensors: sensorKinds(settings(app)) }));
-  const count = headcount(apps, machines.list());
+  const count = headcount(apps);
   history.record(count);
   return { ...count, history: history.list(), build: buildInfo(config), ...disk, ask: asks(config.home) };
 }
@@ -138,20 +137,15 @@ function buildInfo({ buildFile, startedAt }) {
   return { hash: said === undefined ? page() : said.trim(), startedAt };
 }
 
-async function api(config, machines, history, { method, path, search, input, from, disk, machine }) {
+async function api(config, history, { method, path, search, input, from, disk, machine }) {
   const read = method === "GET";
   if (path === "/api/overview") return reply(200, withRunCommand(config, await overviewNow(config.home, config.claudeHome)));
   if (path === "/api/recent" && read) return reply(200, finished(config.home));
-  if (path === "/api/workforce" && read) return reply(200, workforce(config, machines, history, disk));
-  if (path === "/api/machines" && read) return reply(200, machines.list());
+  if (path === "/api/workforce" && read) return reply(200, workforce(config, history, disk));
   if (path === "/api/agents" && read) return reply(200, agentFiles());
   if (path === "/api/limits") return limits(config, method, input, machine);
   if (path === "/api/queue" && read) return reply(200, queueBoard(config.home, config.claudeHome));
   if (path.startsWith("/api/queue/") && method === "POST") return steerQueue(config, path.slice("/api/queue/".length), input);
-  if (path.startsWith("/api/machines/") && method === "POST") {
-    if (!machines.record(decodeURIComponent(path.slice("/api/machines/".length)), input)) return reply(429, { error: "Too many machines report here already." });
-    return reply(202, { ok: true });
-  }
   const [, , kind, name, ...parts] = path.split("/").map(decodeURIComponent);
   const app = kind === "apps" ? listApps(config.home).find((item) => item.name === name) : undefined;
   if (app === undefined) return reply(404, { error: "No such project." });
@@ -160,7 +154,6 @@ async function api(config, machines, history, { method, path, search, input, fro
 }
 
 keepReads();
-const machines = createMachines();
 const history = createHistory({ everyMs: workerData.workforceSampleMs });
 
 parentPort.on("message", async (message) => {
@@ -168,7 +161,7 @@ parentPort.on("message", async (message) => {
   let answer;
   try {
     await Promise.all(listApps(workerData.home).map((app) => refreshNotes(app)));
-    answer = await api(workerData, machines, history, message);
+    answer = await api(workerData, history, message);
   } catch (error) {
     answer = reply(400, { error: error.message });
   }

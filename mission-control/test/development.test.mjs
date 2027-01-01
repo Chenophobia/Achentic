@@ -12,7 +12,6 @@ const CHANGES = [
   "/api/apps/learn-japanese/tickets/LJA-5/decision",
   "/api/apps/learn-japanese/tickets/LJA-5/preview",
   "/api/apps/learn-japanese/preview/stop",
-  "/api/machines/laptop",
 ];
 
 function world() {

@@ -1547,6 +1547,18 @@ After the failed verdict: keys in file names, one key list for tickets and notes
 old tests this change had turned red. Ran: `orchestrator` (33), `billed-models` (8), `docs` (7), `notes` (39), `keys`,
 `unsafe-code` and `security` (20), `ship` (51), `publish` (15), `release` (65), `decisions` (15). The full gates were not
 run again here.
+## Mission control opens only for somebody who is signed in (ACH-82), 2027-01-01
+
+Ran: eleven tests in `door.test.mjs` (with the check taken out of the server, the refusal tests fail), the mission control
+tests with `effort.test.mjs` and `proc.test.mjs`, `drive.mjs all` with the new look (41 of 41), `sh scripts/gates.sh`, and
+the same page, reading and button over each way in against a made-up home: this machine, the private network straight and
+over its HTTPS address, and the public address with a sign-in answer 200 and 202; the home network and the public address
+without a sign-in answer 403. On the build machine the server names the private network at start. A second agent was asked
+to get past the check; what it found is closed and tested. After merging ACH-76, ACH-81 and ACH-86: the covering tests (516 of 516) and
+`drive.mjs all` (41 of 41); the full gates were left to the orchestrator.
+Not proved: a phone or a second computer over the private network, a real Cloudflare Access sign-in (the tests make their
+own keys), what Tailscale's HTTPS forwarder really sends, a web page in a real browser trying to reach it, a hostile
+device on the home network that forges its address, and the installed service after a release.
 ## The queue starts by itself (ACH-86), 2027-01-01
 
 Ran, one file at a time with `--test-concurrency=3`: `orchestrator/test/queue` (9), `parallel` (39), `orchestrator` (33),
