@@ -285,3 +285,8 @@ The rest of what you have built stays as it is. Take new pictures of what change
 Judge: hold the built pages next to the design at the end of the ticket, on a phone and a computer. A clear difference in spacing, sizes or words fails the ticket.
 
 Tests: never run `sh scripts/gates.sh` without a word behind it, and not all files of a test folder at once. Together they take more than ten minutes here and are cut off. Run `sh scripts/gates.sh quick` and only the test files that cover what you changed, each with `--test-timeout=120000`. GitHub runs all tests once before the merge.
+
+## Notes from your review (2027-01-01 20:48)
+From the agent watching this run, for something the owner saw on 2027-01-01 at 20:48.
+
+One more small thing, new at the end of check 2 and explained under Known: a busy ticket says "This agent's own record was not found on this machine" while its agent waits for a helper. Show what the helper does instead, with the one test that is named there.
