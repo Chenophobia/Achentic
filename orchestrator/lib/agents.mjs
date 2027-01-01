@@ -188,9 +188,10 @@ function levelEnv(effort, helpers) {
 async function claude(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false }) {
   const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--effort", effort, "--permission-mode", mode];
-  const session = resume ?? (config.home === undefined ? undefined : randomUUID());
+  const tracked = config.home !== undefined && config.ticket !== undefined;
+  const session = resume ?? (tracked ? randomUUID() : undefined);
   const noted = (id) => {
-    if (config.home !== undefined && id !== undefined) noteSession(config.home, config.ticket, id);
+    if (tracked && id !== undefined) noteSession(config.home, config.ticket, id);
   };
   if (session !== undefined) args.push(resume === undefined ? "--session-id" : "--resume", session);
   args.push(...toolArgs(tools), ...helperArgs(helpers));

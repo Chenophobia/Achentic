@@ -211,7 +211,8 @@ function restart(config, state, id, decision) {
 async function reject(config, state, id, decision) {
   const { repo } = config;
   const entry = state.tickets[id] ?? {};
-  if (entry.status === "merging") await closeMerging(config, state, id, decision);
+  if (entry.status === "merged") return { ok: false, text: "already merged, so nothing was deleted" };
+  if (entry.status === "merging" && !(await closeMerging(config, state, id, decision))) return { ok: false, text: "its pull request could not be closed, so nothing was deleted" };
   const from = `tickets/ready/${id}.md`;
   const to = `tickets/rejected/${id}.md`;
   if (existsSync(join(repo, from))) {

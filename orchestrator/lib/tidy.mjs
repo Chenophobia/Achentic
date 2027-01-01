@@ -52,7 +52,7 @@ function mergedTickets(config, state) {
   const logged = new Map(logAt(config.repo, config.base).map((entry) => [entry.id, entry]));
   const ids = [...new Set([...Object.keys(state.tickets), ...logged.keys()])].filter((id) => {
     const status = state.tickets[id]?.status;
-    return status === "merged" || (logged.has(id) && (status === undefined || status === "review"));
+    return status === "merged" || (logged.has(id) && (status === undefined || (status === "review" && state.getUnchecked() === undefined)));
   });
   return new Map(ids.map((id) => [id, { record: state.tickets[id], entry: logged.get(id) }]));
 }
@@ -67,18 +67,15 @@ function knownTickets(config, state) {
   return new Set([...Object.keys(state.tickets), ...logAt(config.repo, config.base).map((entry) => entry.id), ...files]);
 }
 
-function releasing(state, fail) {
+function releaseState(config, state, fail) {
   const live = loadLiveConfig(state.dir);
   if (live.problem) fail("live.json", new Error(live.problem));
-  return Boolean(live.problem || live.deploy);
-}
-
-function confirmedLive(config, state, fail) {
   try {
-    return new Set(readReleases(state.dir).releases.filter((one) => one.status === "live").flatMap((one) => ticketsAt(config.repo, one.commit)));
+    const out = readReleases(state.dir).releases.filter((one) => one.status === (live.deploy ? "live" : "released"));
+    return { releases: Boolean(live.problem || live.deploy || out.length > 0), released: new Set(out.flatMap((one) => ticketsAt(config.repo, one.commit))) };
   } catch (error) {
     fail("the release list", error);
-    return new Set();
+    return { releases: true, released: new Set() };
   }
 }
 
@@ -86,9 +83,8 @@ function stagesOf(config, state, fail) {
   const idle = ([id]) => state.working[id] === undefined;
   const merged = new Map([...mergedTickets(config, state)].filter(idle));
   const cancelled = new Map(Object.entries(state.tickets).filter(([, record]) => record.cancelled).filter(idle));
-  const releases = releasing(state, fail);
-  const live = releases ? confirmedLive(config, state, fail) : new Set();
-  const emptied = new Set([...cancelled.keys(), ...[...merged.keys()].filter((id) => live.has(id))]);
+  const { releases, released } = releaseState(config, state, fail);
+  const emptied = new Set([...cancelled.keys(), ...[...merged.keys()].filter((id) => released.has(id))]);
   return { merged, cancelled, done: new Set([...merged.keys(), ...cancelled.keys()]), releases, emptied, known: knownTickets(config, state) };
 }
 

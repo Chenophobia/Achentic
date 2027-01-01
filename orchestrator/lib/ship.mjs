@@ -427,8 +427,10 @@ export async function closeMerging(config, state, id, decision) {
   const number = entry.pr?.number;
   try {
     if (number !== undefined) await gh(config, ["pr", "close", String(number), "--comment", decision.note || "Rejected in mission control."]);
-    await quietGitRemote(config.repo, "push", "origin", "--delete", entry.branch);
   } catch (error) {
     state.log(`ship: could not close pull request #${number} for ${id}: ${tail(String(error.message ?? error), 3)}`);
+    return false;
   }
+  await quietGitRemote(config.repo, "push", "origin", "--delete", entry.branch);
+  return true;
 }

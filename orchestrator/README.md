@@ -277,7 +277,7 @@ Every ticket, with or without an arena: the builder is told to look first for wh
 - An arena researcher, judge or routing call that changed the repository.
 - A branch for the ticket that already exists.
 
-A blocked ticket stays out of the queue until `retry`, which keeps the old branch as `stale/<ticket-id>-<time>`, or Try again in mission control, which continues on its branch (Start over there does what `retry` does). A rejected ticket moves to `tickets/rejected/` and never runs again.
+A blocked ticket stays out of the queue until `retry`, which keeps the old branch as `stale/<ticket-id>-<time>`, or Try again in mission control, which continues on its branch (Start over there does what `retry` does). A rejected ticket moves to `tickets/rejected/`, never runs again, and its work is deleted (see "What is cleaned up, and when").
 
 ## Nothing a ticket's build can touch the live mission control
 
@@ -294,9 +294,27 @@ This holds even when `ACHENTIC_PARALLEL` is 1: every ticket now gets a port bloc
 
 - Every Claude program, gate run and check gets a temporary folder of its own, `/tmp/ach-…`, as `TMPDIR`; a Claude program also as `CLAUDE_CODE_TMPDIR`. It is removed when that try ends, whatever the outcome. Folders left by a run that was killed are removed when the project's next run starts, once the agents that used them are ended.
 - Before a ticket is started or continued, the free space on the disks of the home folder and of the temporary folder is read. Under `ACHENTIC_MIN_FREE_GB` nothing starts: waiting tickets stay as they are, tickets being built finish, and one alert is posted (`alerts/disk-space.txt`). It clears itself at the next run that finds room.
-- At the start and end of every run the tidy step removes what merged tickets left: their checkout, their branches (`agent/<ID>`, `stale/<ID>-…`, `kept/<ID>`), the stashes the orchestrator made for them, the pull request's branch on GitHub, and, `ACHENTIC_KEEP_OUTPUTS_DAYS` days after the merge, their saved outputs under `logs/`. Each removed branch and stash is first written with its commit to `~/.achentic/<app>/restore.tsv`; `git branch <name> <commit>` or `git stash apply <commit>` brings it back for as long as git holds the commit.
-- It also removes preview home folders that no running preview uses and, when Docker answers and `ACHENTIC_TIDY_DOCKER` is not `off`, Docker's build cache older than a day. No image, container or volume is touched.
-- Nothing of a ticket that is not recorded as merged is touched, nor any branch or stash the orchestrator did not make, nor the base branch. `status` (and `sh setup/status.sh`) says when the step last ran, what it last removed, and what is held that is not merged, with its age. Mission control's bottom strip shows the free space at all times.
+- Under `ACHENTIC_WARN_FREE_GB` mission control and `status` warn. `status` also prints the free space and what takes the most.
+
+### What is cleaned up, and when
+
+The tidy step runs right after every merge and cancelled ticket, at the start and end of every run, and when a release is confirmed live. It works out what may go from what is on disk, so a step that failed is tried again by the next one.
+
+| When | What goes |
+|---|---|
+| A ticket is merged | Its checkout, its preview, its branches here (`agent/<ID>`, `kept/<ID>`, `stale/<ID>-…`) and `agent/<ID>` on GitHub, and the stashes the orchestrator made for it |
+| A pull request without a ticket is merged | Its branch, here and on GitHub |
+| A version is confirmed live | Everything saved inside its tickets: outputs under `logs/`, the agents' session records under `~/.claude`, their lines in `orchestrator.log`. The description stays |
+| A project with no command that puts a version live | Saved outputs only, `ACHENTIC_KEEP_OUTPUTS_DAYS` days after the merge |
+| A ticket is cancelled (Reject) | All of the above at once. The description stays, marked as cancelled |
+
+- A branch goes only if the merge is proven to hold its last commit. One that is not merged, or got new commits afterwards, stays and is listed by `status`. Each removed branch and stash is first written with its commit to `~/.achentic/<app>/restore.tsv`; `git branch <name> <commit>` or `git stash apply <commit>` brings it back for as long as git holds the commit.
+- Session records are removed only by the exact session id Achentic noted itself (`sessions.tsv`, `runs.jsonl`). Your own chats are never touched.
+- After a release, only the Docker images of the live version and the one before it stay. An image counts as the app's only when its `org.opencontainers.image.revision` label is a commit of the repository; images without that label are left alone. An image a container uses stays.
+- Also removed: preview home folders that no running preview uses, and Docker's build cache older than a day. `ACHENTIC_TIDY_DOCKER=off` keeps the step away from Docker.
+- Never removed: work that is not merged (a stuck ticket is listed with its size), tickets that wait for a release, app data and backups, settings, and the cost and time of each run (`runs.jsonl`).
+- Each clean-up appends what it removed, how much came free and what failed to `~/.achentic/<app>/cleanup.log`. A failure shows as a warning in `status`.
+- Mission control ends a preview nobody has had a connection to for an hour. Opening it starts it again.
 
 ## Settings
 
@@ -313,8 +331,9 @@ Environment variables, all optional.
 | `ACHENTIC_LIVE_POLL_MS` | `5000` | How often `release` asks whether the released commit is running, in milliseconds |
 | `ACHENTIC_DAILY_CAP` | `3` | Tickets started per day; continuing a ticket paused at the account's usage limit does not count. The launcher in `setup/bin/` raises it to 8, the keeper to 80 |
 | `ACHENTIC_MIN_FREE_GB` | `10` | Free space in GB under which no ticket is started or continued. See "Room on the disk" |
-| `ACHENTIC_KEEP_OUTPUTS_DAYS` | `7` | Days after the merge for which a ticket's saved outputs are kept. See "Room on the disk" |
-| `ACHENTIC_TIDY_DOCKER` | unset | `off` keeps the tidy step away from Docker's build cache |
+| `ACHENTIC_WARN_FREE_GB` | `25` | Free space in GB under which mission control and `status` warn |
+| `ACHENTIC_KEEP_OUTPUTS_DAYS` | `7` | For a project with no command that puts a version live: days after the merge for which saved outputs are kept |
+| `ACHENTIC_TIDY_DOCKER` | unset | `off` keeps the tidy step away from Docker |
 | `ACHENTIC_PARALLEL` | `1` | Tickets built at the same time, until a cap is set for the project. See "How much is worked on at once" |
 | `ACHENTIC_PORT_BASE` | `4510` | First port handed to a ticket's own block of ten, whether it builds alone or alongside others |
 | `ACHENTIC_TREE_SETUP` | `npm ci` when there is a lockfile | Command that prepares a ticket's checkout when building several at once |

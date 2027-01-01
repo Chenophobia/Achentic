@@ -1,4 +1,5 @@
 import { renameSync, writeFileSync } from "node:fs";
+import { uptime } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readJson, run } from "./proc.mjs";
@@ -11,9 +12,13 @@ const LSOF_MS = 10_000;
 
 export const runningFile = (dir) => join(dir, "preview-running.json");
 
+export const bootTime = () => Math.round(Date.now() / 1000 - uptime());
+
+const beforeReboot = (record) => record.boot !== undefined && Math.abs(record.boot - bootTime()) > 60;
+
 export function runningPreview(dir) {
   const now = readJson(runningFile(dir));
-  return now?.pid > 0 && alive(now.pid) ? now : undefined;
+  return now?.pid > 0 && !beforeReboot(now) && alive(now.pid) ? now : undefined;
 }
 
 export function amendPreview(dir, pid, patch) {
@@ -59,7 +64,7 @@ export async function endPreview(dir) {
 
 export async function endIdlePreview(dir, { now = Date.now(), lsofBin = "lsof" } = {}) {
   const running = readJson(runningFile(dir));
-  if (!(running?.pid > 0)) return false;
+  if (!(running?.pid > 0) || beforeReboot(running)) return false;
   if (!alive(running.pid)) {
     if (!alive(-running.pid)) amendPreview(dir, running.pid, { pid: undefined });
     return false;

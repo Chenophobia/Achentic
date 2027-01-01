@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, openSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { amendPreview, runningFile, runningPreview, stopPreview } from "../../orchestrator/lib/previews.mjs";
+import { amendPreview, bootTime, runningFile, runningPreview, stopPreview } from "../../orchestrator/lib/previews.mjs";
 import { git, quietGit, readJson, readText, tail } from "../../orchestrator/lib/proc.mjs";
 
 const TAIL_LINES = 30;
@@ -67,6 +67,6 @@ export function startPreview(app, id, ref) {
     env: { ...process.env, HOST: "127.0.0.1", PORT: String(settings.port), PREVIEW_TICKET: id, PREVIEW_BRANCH: ref },
   });
   child.unref();
-  writeFileSync(running, `${JSON.stringify({ ticket: id, ref, commit, pid: child.pid, startedAt: new Date().toISOString() }, null, 2)}\n`);
+  writeFileSync(running, `${JSON.stringify({ ticket: id, ref, commit, pid: child.pid, boot: bootTime(), startedAt: new Date().toISOString() }, null, 2)}\n`);
   return { ticket: id, commit };
 }

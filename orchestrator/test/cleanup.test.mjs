@@ -1,0 +1,329 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { ticket as ticketView } from "../../mission-control/lib/data.mjs";
+import { previewFor, startPreview } from "../../mission-control/lib/preview.mjs";
+import { watchPreviews } from "../../mission-control/lib/watcher.mjs";
+import { createMissionControl } from "../../mission-control/server.mjs";
+import { withEntries } from "../../sensors/lib/log.mjs";
+import { composeEntry } from "../lib/closing.mjs";
+import { applyDecisions, request } from "../lib/decisions.mjs";
+import { lowSpace, shortage } from "../lib/disk.mjs";
+import { runOnce } from "../lib/pipeline.mjs";
+import { endIdlePreview, endPreview, runningPreview } from "../lib/previews.mjs";
+import { openState } from "../lib/state.mjs";
+import { tidy, tidyReport } from "../lib/tidy.mjs";
+import { tempDir } from "./temp.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const OURS = "11111111-1111-4111-8111-111111111111";
+const WAITING = "22222222-2222-4222-8222-222222222222";
+const STUCK = "33333333-3333-4333-8333-333333333333";
+const OWNERS = "44444444-4444-4444-8444-444444444444";
+
+function git(repo, ...args) {
+  return execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+function put(root, path, text = path) {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), text);
+}
+
+function commit(repo, files, message) {
+  for (const [path, text] of Object.entries(files)) put(repo, path, text);
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "--allow-empty", "-m", message);
+  return git(repo, "rev-parse", "HEAD");
+}
+
+function branch(repo, name) {
+  git(repo, "switch", "-q", "-c", name, "main");
+  const sha = commit(repo, { [`${name.replaceAll("/", "-")}.txt`]: name }, name);
+  git(repo, "switch", "-q", "main");
+  return sha;
+}
+
+function project(files = {}) {
+  const root = tempDir("cleanup-");
+  const repo = join(root, "app");
+  mkdirSync(repo);
+  git(repo, "init", "-q", "-b", "main");
+  git(repo, "config", "user.name", "test");
+  git(repo, "config", "user.email", "test@localhost");
+  commit(repo, { "scripts/gates.sh": "true\n", ...files }, "init");
+  const home = join(root, "home", "app");
+  const claudeHome = join(root, "claude");
+  const state = openState(home);
+  put(home, "repo", repo);
+  const config = { repo, home, claudeHome, base: "main", gates: "sh scripts/gates.sh", gatesTimeoutMs: 20_000, dailyCap: 3 };
+  return { root, repo, home, claudeHome, state, config };
+}
+
+function script(root, name, body) {
+  const file = join(root, name);
+  writeFileSync(file, `#!/bin/sh\n${body}\n`);
+  chmodSync(file, 0o755);
+  return file;
+}
+
+const heads = (repo) => git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").split("\n").sort();
+const onOrigin = (repo) => git(repo, "ls-remote", "--heads", "origin").split("\n").map((line) => line.split("refs/heads/")[1]).sort();
+
+function record(claudeHome, session) {
+  put(claudeHome, `projects/slug/${session}.jsonl`);
+  put(claudeHome, `projects/slug/${session}/subagents/agent.jsonl`);
+  put(claudeHome, `file-history/${session}/file`);
+}
+
+const recorded = (claudeHome, session) => [`projects/slug/${session}.jsonl`, `projects/slug/${session}`, `file-history/${session}`].map((path) => existsSync(join(claudeHome, path)));
+
+test("right after a merge its checkout and branch are gone while the run goes on, and every session of a ticket is noted", async () => {
+  const { repo, home, root, state, config } = project({ "tickets/ready/T-1.md": "# One\n", "tickets/ready/T-2.md": "# Two\n", "package.json": '{"scripts":{"gates":"sh scripts/gates.sh"}}\n' });
+  const pass = { result: "VERDICT: PASS" };
+  const planFile = join(root, "plan.json");
+  writeFileSync(planFile, JSON.stringify({
+    "agent/T-1": [{ write: { "one.txt": "1" }, commit: true }, pass],
+    "agent/T-2": [{ until: { file: "home/app/orchestrator.log", has: "tidy: removed" }, write: { "two.txt": "2" }, commit: true }, pass],
+  }));
+  process.env.FAKE_PLAN = planFile;
+  await runOnce({ ...config, claudeBin: join(here, "fake-claude.mjs"), builderModel: "sonnet", verifierModel: "opus", autoMerge: true, parallel: 2, portBase: 7350, portBlock: 1, dailyCap: 5, buildMaxUsd: 6, verdictMaxUsd: 4, maxAttempts: 1, buildTimeoutMs: 60_000, verdictTimeoutMs: 20_000 }, state);
+  const said = readFileSync(join(home, "orchestrator.log"), "utf8");
+  const removed = said.search(/tidy: removed .*agent\/T-1/);
+  assert.ok(removed >= 0 && removed < said.search(/T-2 .*branch checks passed/), said);
+  assert.equal(existsSync(join(home, "worktrees", "T-1")), false);
+  assert.deepEqual(heads(repo), ["main"]);
+  const passed = readFileSync(`${planFile}.calls`, "utf8").trim().split("\n").map((line) => JSON.parse(line).args);
+  const noted = readFileSync(join(home, "sessions.tsv"), "utf8");
+  for (const args of passed) assert.match(noted, new RegExp(`^T-[12]\t${args[args.indexOf("--session-id") + 1]}$`, "m"));
+});
+
+test("a preview started before its ticket merged ends at the merge, one opened afterwards stays", async (context) => {
+  const { repo, home, state, config } = project();
+  const preview = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+  context.after(() => preview.kill("SIGKILL"));
+  const started = (at) => put(home, "preview-running.json", JSON.stringify({ pid: preview.pid, ticket: "T-1", startedAt: at }));
+  state.setTicket("T-1", { status: "merged", mergedAt: "2026-06-01T00:00:00.000Z" });
+  git(repo, "worktree", "add", "-q", "--detach", join(home, "preview-tree"), "main");
+  started("2026-06-02T00:00:00.000Z");
+  await tidy(config, state);
+  assert.ok(runningPreview(home) && existsSync(join(home, "preview-tree")));
+  started("2026-05-31T00:00:00.000Z");
+  await tidy(config, state);
+  assert.equal(runningPreview(home), undefined);
+  assert.equal(existsSync(join(home, "preview-tree")), false);
+});
+
+test("a merged branch goes here and on GitHub, with or without a ticket; unmerged or newer work stays and is listed", async () => {
+  const { root, repo, state, config } = project({ "tickets/ready/T-1.md": "# One\n", "tickets/ready/T-2.md": "# Two\n" });
+  const origin = join(root, "origin.git");
+  git(root, "init", "-q", "--bare", "-b", "main", origin);
+  git(repo, "remote", "add", "origin", origin);
+  const names = ["agent/T-1", "agent/T-2", "docs-typo", "reused", "open-work"];
+  const tips = Object.fromEntries(names.map((name) => [name, branch(repo, name)]));
+  for (const name of ["kept/T-1", "stale/T-1-123"]) branch(repo, name);
+  git(repo, "push", "-q", "origin", "main", ...names);
+  for (const name of ["agent/T-2", "reused"]) {
+    git(repo, "switch", "-q", name);
+    commit(repo, { "later.txt": name }, "after the merge");
+    git(repo, "push", "-q", "origin", name);
+  }
+  git(repo, "switch", "-q", "main");
+  for (const id of ["T-1", "T-2"]) state.setTicket(id, { status: "merged", branch: `agent/${id}`, mergedHead: tips[`agent/${id}`] });
+  const gh = join(root, "gh");
+  const merged = ["docs-typo", "reused"].map((name, at) => ({ number: at + 1, state: "MERGED", headRefName: name, baseRefName: "main", headRefOid: tips[name] }));
+  put(gh, "prs.json", JSON.stringify(merged));
+  process.env.FAKE_GH = gh;
+  await tidy({ ...config, merge: "pr", ghBin: join(here, "fake-gh.mjs") }, state);
+  const left = ["agent/T-2", "main", "open-work", "reused"];
+  assert.deepEqual(heads(repo), left);
+  assert.deepEqual(onOrigin(repo), left);
+  const report = tidyReport(config, state).join("\n");
+  for (const name of ["agent/T-2", "reused"]) assert.ok(report.includes(`held, has commits the merge did not take: branch on GitHub ${name}`), report);
+  assert.match(report, /held, not merged: branch open-work/);
+});
+
+test("a preview nobody used for an hour ends, and opening it again starts it", async (context) => {
+  const { root, repo, home } = project();
+  const app = { name: "app", dir: home, repo };
+  const connection = join(root, "connection");
+  const lsofBin = script(root, "lsof", `echo p1\n[ -f "${connection}" ] && echo 'n127.0.0.1:7351->127.0.0.1:50000'\nexit 0`);
+  put(home, "preview.json", JSON.stringify({ command: "exec sleep 30", port: 7351 }));
+  context.after(() => endPreview(home));
+  startPreview(app, "T-1", "main");
+  const later = (minutes) => endIdlePreview(home, { lsofBin, now: Date.now() + minutes * 60_000 });
+  assert.equal(await later(59), false);
+  writeFileSync(connection, "");
+  await later(120);
+  assert.ok(runningPreview(home), "a preview with a visitor stays however old it is");
+  execFileSync("rm", [connection]);
+  assert.equal(await later(150), false, "the hour counts from the last visit");
+  assert.equal(await later(181), true);
+  assert.equal((await previewFor(app, "T-1", "main")).showing, undefined);
+  startPreview(app, "T-1", "main");
+  assert.equal((await previewFor(app, "T-1", "main")).showing, "T-1");
+  const path = process.env.PATH;
+  process.env.PATH = `${root}:${path}`;
+  const running = JSON.parse(readFileSync(join(home, "preview-running.json"), "utf8"));
+  put(home, "preview-running.json", JSON.stringify({ ...running, startedAt: new Date(0).toISOString() }));
+  const stop = watchPreviews({ home: dirname(home) }, 50);
+  context.after(() => {
+    stop();
+    process.env.PATH = path;
+  });
+  for (const end = Date.now() + 10_000; runningPreview(home) && Date.now() < end; ) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(runningPreview(home), undefined, "mission control ends it without being asked");
+});
+
+function released() {
+  const made = project({ "tickets/ready/T-1.md": "# One\n\n## Goal\nThe first thing.\n", "tickets/ready/T-2.md": "# Two\n", "tickets/ready/T-3.md": "# Three\n", "docs/decisions.md": "a rule\n" });
+  const { repo, home, claudeHome, state } = made;
+  const merge = (id) => {
+    git(repo, "rm", "-q", `tickets/ready/${id}.md`);
+    const log = join(repo, "docs/ADR.md");
+    return commit(repo, { "docs/ADR.md": withEntries(existsSync(log) ? readFileSync(log, "utf8") : undefined, [composeEntry({ id, date: "2026-06-01" })]) }, `${id} merged`);
+  };
+  const first = merge("T-1");
+  merge("T-2");
+  branch(repo, "agent/T-3");
+  for (const id of ["T-1", "T-2"]) state.setTicket(id, { status: "merged", mergedAt: "2026-06-01T00:00:00.000Z", verdict: "PASS" });
+  state.setTicket("T-3", { status: "blocked", branch: "agent/T-3" });
+  for (const [id, session] of [["T-1", OURS], ["T-2", WAITING], ["T-3", STUCK]]) {
+    state.saveOutput(`${id}-builder-1.json`, JSON.stringify({ session_id: session }));
+    state.recordRun({ ticket: id, role: "builder", attempt: 1, session, costUsd: 2, wallMs: 60_000 });
+    record(claudeHome, session);
+    state.log(`${id} Thing: attempt 1 · building`);
+  }
+  record(claudeHome, OWNERS);
+  for (const path of ["data/app.db", "backups/app.db", "mistakes.md"]) put(home, path);
+  put(home, "live.json", JSON.stringify({ name: "App", deploy: ["true"] }));
+  const releasedAs = (status) => put(home, "releases.json", JSON.stringify({ releases: [{ version: "1.0.0", commit: first, status }] }));
+  return { ...made, releasedAs };
+}
+
+const outputOf = (home, id) => existsSync(join(home, "logs", `${id}-builder-1.json`));
+
+test("after a failed release nothing is deleted, after a live one everything inside its tickets and nothing else", async () => {
+  const { repo, home, claudeHome, state, config, releasedAs } = released();
+  releasedAs("failed");
+  await tidy(config, state);
+  assert.ok(outputOf(home, "T-1"));
+  assert.deepEqual(recorded(claudeHome, OURS), [true, true, true]);
+
+  releasedAs("live");
+  await tidy(config, state);
+  assert.equal(outputOf(home, "T-1"), false);
+  assert.deepEqual(recorded(claudeHome, OURS), [false, false, false]);
+  assert.doesNotMatch(readFileSync(join(home, "orchestrator.log"), "utf8"), / T-1 Thing/);
+  assert.equal(state.tickets["T-1"].verdict, undefined);
+
+  for (const [id, session] of [["T-2", WAITING], ["T-3", STUCK]]) {
+    assert.ok(outputOf(home, id), id);
+    assert.deepEqual(recorded(claudeHome, session), [true, true, true], id);
+    assert.match(readFileSync(join(home, "orchestrator.log"), "utf8"), new RegExp(`${id} Thing`));
+  }
+  assert.deepEqual(recorded(claudeHome, OWNERS), [true, true, true], "the owner's own chat");
+  assert.ok(heads(repo).includes("agent/T-3"));
+  for (const path of ["data/app.db", "backups/app.db", "mistakes.md", "live.json", "releases.json"]) assert.ok(existsSync(join(home, path)), path);
+  assert.ok(existsSync(join(repo, "docs/decisions.md")));
+  const numbers = readFileSync(join(home, "runs.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(numbers.map((run) => [run.ticket, run.costUsd, run.wallMs]), ["T-1", "T-2", "T-3"].map((id) => [id, 2, 60_000]));
+
+  const view = await ticketView({ name: "app", dir: home, repo }, claudeHome, "T-1");
+  assert.match(view.description, /The first thing\./);
+  assert.equal(view.cost, 2);
+  assert.match(tidyReport(config, state).join("\n"), /^stuck: T-3, \d+ KB on disk, only you can delete it/m);
+});
+
+test("a project that releases versions without putting them live keeps a waiting ticket and empties a released one", async () => {
+  const { home, state, config, releasedAs } = released();
+  put(home, "live.json", JSON.stringify({ name: "App" }));
+  releasedAs("released");
+  await tidy(config, state);
+  assert.equal(outputOf(home, "T-1"), false);
+  assert.ok(outputOf(home, "T-2"), "it waits for the next version, however old");
+});
+
+test("a preview record from before a restart of the machine never stops the program that took its number", async (context) => {
+  const { home } = project();
+  const other = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+  context.after(() => other.kill("SIGKILL"));
+  put(home, "preview.json", JSON.stringify({ command: "true", port: 7352 }));
+  put(home, "preview-running.json", JSON.stringify({ pid: other.pid, ticket: "T-1", boot: 1, startedAt: new Date(0).toISOString() }));
+  assert.equal(await endIdlePreview(home), false);
+  assert.equal(await endPreview(home), false);
+  assert.doesNotThrow(() => process.kill(other.pid, 0));
+});
+
+test("a ticket whose merge on this machine has not passed its checks yet keeps its branch", async () => {
+  const { repo, state, config } = project({ "docs/ADR.md": withEntries(undefined, [composeEntry({ id: "T-1", date: "2026-06-01" })]) });
+  git(repo, "branch", "agent/T-1");
+  state.setTicket("T-1", { status: "review", branch: "agent/T-1" });
+  state.setUnchecked({ before: git(repo, "rev-parse", "HEAD"), subject: "Merge agent/T-1" });
+  await tidy(config, state);
+  assert.ok(heads(repo).includes("agent/T-1"));
+});
+
+test("a cancelled ticket is cleaned up at once and stays as a description marked cancelled", async () => {
+  const { repo, home, claudeHome, state, config } = project({ "tickets/ready/T-4.md": "# Four\n\n## Goal\nThe fourth thing.\n" });
+  branch(repo, "agent/T-4");
+  git(repo, "worktree", "add", "-q", join(home, "worktrees", "T-4"), "agent/T-4");
+  state.setTicket("T-4", { status: "blocked", branch: "agent/T-4" });
+  state.saveOutput("T-4-builder-1.json", "{}");
+  state.recordRun({ ticket: "T-4", role: "builder", attempt: 1, session: OURS });
+  record(claudeHome, OURS);
+  request(home, "T-4", "reject");
+  await applyDecisions(config, state);
+  await tidy(config, state);
+  assert.deepEqual(heads(repo), ["main"]);
+  assert.equal(existsSync(join(home, "worktrees", "T-4")), false);
+  assert.equal(existsSync(join(home, "logs", "T-4-builder-1.json")), false);
+  assert.deepEqual(recorded(claudeHome, OURS), [false, false, false]);
+  const view = await ticketView({ name: "app", dir: home, repo }, claudeHome, "T-4");
+  assert.match(view.phases.Plan.text, /The fourth thing\.[\s\S]*## Cancelled/);
+});
+
+test("the server and status give the free space and what takes the most, and warn below 25 GB", async (context) => {
+  const { root, repo, home, state, config } = project();
+  state.saveOutput("T-9-builder-1.json", "x".repeat(5000));
+  await tidy(config, state);
+  const limits = { minFreeGb: 10, warnFreeGb: 25 };
+  assert.match(lowSpace(home, { ...limits, freeGb: () => 20 }), /Only 20 GB is free .*under 25 GB/);
+  assert.equal(shortage(home, { ...limits, freeGb: () => 20 }), undefined);
+  assert.equal(lowSpace(home, { ...limits, freeGb: () => 25 }), undefined);
+
+  const server = createMissionControl({ ...limits, home: join(root, "home"), claudeHome: "", freeGb: () => 20 });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  context.after(() => server.close());
+  const answer = await (await fetch(`http://127.0.0.1:${server.address().port}/api/workforce`)).json();
+  assert.match(answer.disk, /under 25 GB/);
+  assert.equal(answer.free, 20);
+  assert.equal(answer.usage[0].name, "app: saved outputs");
+
+  const env = { ...process.env, ACHENTIC_HOME: join(root, "home"), ACHENTIC_TIDY_DOCKER: "off", ACHENTIC_WARN_FREE_GB: "1000000" };
+  const said = execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "status", "--repo", repo], { env, encoding: "utf8" });
+  assert.match(said, /^free on the disk: [\d.]+ GB$/m);
+  assert.match(said, /^warning: Only /m);
+  assert.match(said, /^takes the most:\n {2}saved outputs: /m);
+});
+
+test("each clean-up writes down what went and how much came free; one that fails is a warning and is tried again", async () => {
+  const { root, repo, home, state, config } = project();
+  branch(repo, "agent/T-1");
+  state.setTicket("T-1", { status: "merged", mergedHead: git(repo, "rev-parse", "agent/T-1") });
+  const broken = join(root, "broken");
+  writeFileSync(broken, "");
+  const dockerBin = script(root, "docker", `case "$1 $2" in\n"system df") printf 'Build Cache\\t2GB\\n';;\n"builder prune") [ -f "${broken}" ] && { echo no >&2; exit 1; }; echo 'Total: 1.5GB';;\nesac`);
+  await tidy({ ...config, tidyDocker: true, dockerBin }, state);
+  assert.deepEqual(heads(repo), ["main"], "the rest of the clean-up goes on");
+  assert.match(tidyReport(config, state).join("\n"), /warning: clean-up failed, it is tried again at the next merge: Docker build cache/);
+  execFileSync("rm", [broken]);
+  await tidy({ ...config, tidyDocker: true, dockerBin }, state);
+  assert.doesNotMatch(tidyReport(config, state).join("\n"), /warning/);
+  const written = readFileSync(join(home, "cleanup.log"), "utf8");
+  assert.match(written, /removed 1: branch agent\/T-1.*failed: Docker build cache/);
+  assert.match(written, /freed 1\.5 GB, removed 1: Docker build cache/);
+});

@@ -183,6 +183,12 @@ Set it up once per project in `~/.achentic/<app>/preview.json`:
 
 Output goes to `~/.achentic/<app>/preview.log`, shown on the page while the preview starts.
 
+A preview ends by itself when its ticket is merged, and after an hour in which nothing was connected to its port (mission control looks every four seconds with `lsof`). Opening it again starts it.
+
+## Room on the disk
+
+The page warns under `ACHENTIC_WARN_FREE_GB` (25) and, under `ACHENTIC_MIN_FREE_GB` (10), says that no ticket starts. `/api/workforce` answers with `free`, the warning as `disk`, and `usage`: what took the most at each project's last clean-up. A finished ticket shows its description; once its version is live that is all that is left of it.
+
 ## Development copies
 
 A project with a [development copy](../orchestrator/README.md#development-copies) shows on its project page whether the copy is up, which ticket it is at and why it is down, with a link that opens it. On a finished ticket, Preview opens the copy at the ticket's `Preview:` path once the copy has that ticket; until then, and without a copy, it starts a preview as above.

@@ -9,7 +9,7 @@ const BY_SESSION = ["file-history", "session-env", "tasks"];
 
 export function noteSession(home, ticket, sessionId) {
   mkdirSync(home, { recursive: true });
-  appendFileSync(join(home, NOTED), `${ticket ?? "-"}\t${sessionId}\n`);
+  appendFileSync(join(home, NOTED), `${ticket}\t${sessionId}\n`);
 }
 
 export function sessionsOf(home, ids, tickets = {}) {

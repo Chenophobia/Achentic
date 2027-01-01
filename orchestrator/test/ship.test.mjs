@@ -95,7 +95,8 @@ function squashMergeOnGitHub(setupResult, branch, mergedBy = "octocat") {
   git(work, "commit", "-q", "-m", `squash of ${branch}`);
   git(work, "push", "-q", "origin", "main");
   const prs = JSON.parse(readFileSync(join(gh, "prs.json"), "utf8"));
-  savePrs(gh, prs.map((pull) => (pull.headRefName === branch ? { ...pull, state: "MERGED", mergedBy } : pull)));
+  const headRefOid = git(work, "rev-parse", `origin/${branch}`);
+  savePrs(gh, prs.map((pull) => (pull.headRefName === branch ? { ...pull, state: "MERGED", mergedBy, headRefOid } : pull)));
 }
 
 test("without the setting, or with it set to local, auto-merge still merges on the machine as before", async () => {
@@ -606,6 +607,20 @@ test("rejecting a merging ticket closes its pull request with a comment and dele
   assert.equal(state.tickets[ID].status, "rejected");
   assert.equal(prs()[0].state, "CLOSED");
   assert.ok(!git(origin, "branch", "-a").includes(`agent/${ID}`));
+});
+
+test("a cancel that cannot close the pull request, as when GitHub has merged it already, deletes nothing", async () => {
+  const { config, state, gh } = setup([GOOD, PASS], { config: { merge: "pr" } });
+  assert.equal(await runOnce(config, state), "merging");
+  writeFileSync(join(gh, "down"), "");
+  request(state.dir, ID, "reject");
+  await applyDecisions(config, state);
+  assert.equal(state.tickets[ID].status, "merging");
+  assert.equal(state.tickets[ID].cancelled, undefined);
+  state.setTicket(ID, { ...state.tickets[ID], status: "merged" });
+  request(state.dir, ID, "reject");
+  await applyDecisions(config, state);
+  assert.equal(state.tickets[ID].status, "merged");
 });
 
 test("ticket step 7: with pull requests too, a clashing ticket goes back to its builder while another finished one is sent off", async () => {

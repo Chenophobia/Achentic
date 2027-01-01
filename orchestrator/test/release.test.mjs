@@ -1237,3 +1237,53 @@ test("what a real git pull prints is progress", async () => {
 
   assert.equal(w.records().releases[0].reason, "the command that puts it live exited 1: the service did not start");
 });
+
+function imagesOn(w) {
+  const list = join(w.base, "images.json");
+  const docker = join(w.base, "docker.mjs");
+  writeFileSync(docker, `#!/usr/bin/env node
+import { readFileSync, writeFileSync } from "node:fs";
+const images = JSON.parse(readFileSync(${JSON.stringify(list)}, "utf8"));
+const args = process.argv.slice(2);
+const said = args.slice(0, 2).join(" ");
+if (said === "image ls") console.log(images.filter((one) => one.revision).map((one) => one.tag).join(" ").replaceAll(" ", String.fromCharCode(10)));
+if (said === "image inspect") for (const one of images.filter((image) => args.includes(image.tag))) console.log([one.tag, one.revision, 5, JSON.stringify([one.tag])].join(String.fromCharCode(9)));
+if (said === "image rm") writeFileSync(${JSON.stringify(list)}, JSON.stringify(images.filter((one) => !args.includes(one.tag))));
+`);
+  chmodSync(docker, 0o755);
+  const all = () => JSON.parse(read(list) || "[]");
+  const add = (tag, revision) => writeFileSync(list, JSON.stringify([...all(), { tag, revision }]));
+  return { add, tags: () => all().map((one) => one.tag), settings: { ACHENTIC_TIDY_DOCKER: "on", ACHENTIC_DOCKER_BIN: docker, CLAUDE_CONFIG_DIR: join(w.base, "claude") } };
+}
+
+test("a live version leaves only its image and the one before, other programs' images stay, and go back still works", async () => {
+  const w = world();
+  const images = imagesOn(w);
+  images.add("postgres:16");
+  images.add("other:1", "abcdef0123456");
+  const go = async (...args) => {
+    const done = await w.command(["release", ...args], images.settings);
+    assert.equal(done.code, 0, done.stderr);
+    return done.stdout;
+  };
+  for (const [at, id] of ["AP-1", "AP-2", "AP-3"].entries()) {
+    images.add(`app:${at}`, w.squash(id, "Change: new"));
+    await go();
+  }
+  assert.deepEqual(images.tags(), ["postgres:16", "other:1", "app:1", "app:2"]);
+  assert.match(await go("--back"), /App 1\.1\.0 is live again/);
+  assert.equal(w.now(), w.tagged("v1.1.0"));
+});
+
+test("release deletes what a ticket saved once its version is live, and nothing when the release fails", async () => {
+  const w = world();
+  const saved = join(w.dir, "logs", "AP-1-builder-1.json");
+  put(w.dir, "logs/AP-1-builder-1.json", "{}");
+  w.squash("AP-1", "Change: new");
+  writeFileSync(join(w.base, "stuck-1.0.0"), "");
+  assert.equal((await w.release()).code, 1);
+  assert.ok(existsSync(saved));
+  rmSync(join(w.base, "stuck-1.0.0"));
+  await w.ok();
+  assert.equal(existsSync(saved), false);
+});
