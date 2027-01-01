@@ -1676,7 +1676,11 @@ the Cloudflare sign-in, and the alert reaching Discord.
 After ACH-83 was merged into the branch: 225 and 371 covering tests, `drive.mjs all` (41 of 41), and a throwaway probe that took
 a yes-approved ticket through a pull request on a stand-in GitHub, with and without GitHub tests and with records moved or not
 (8 of 8 merged, local main level). After ACH-94 was merged in too: 240 and 205 covering tests and `drive.mjs all` (41 of 41).
+After ACH-87 was merged in too: 195 and 158 covering tests, `sh scripts/gates.sh quick`, the security check on this ticket's
+changes (nothing found) and the flows `needs-you-open` and `waits`. The judge's probes and the pull request probe were not run
+again.
 Not proved: the same against the real GitHub.
+
 ## The feature list (ACH-94), 2027-01-01
 
 Ran: `features` (orchestrator 6, mission control 1), `effort`, `log`, `private-names`, `decisions`, `release`, `docs`,

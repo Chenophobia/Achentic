@@ -1,14 +1,15 @@
 # ACH-93 build report
 
 ## Since the last verdict
-Judged commit: 89db554. No code finding: master had moved on and conflicted. Merged twice.
-- ACH-83 (tests once at GitHub): `pipeline.mjs`, my `inspect` call kept beside master's quick-checks line;
-  `ACH-87.md` is master's text and holds both review notes.
-- ACH-94 (features), merged while the first merge was being checked: the usage line keeps `features` and `answer`;
-  `sensors/lib/tickets.mjs` keeps my functions and master's `namedIn`. Its new agent starts by the one launcher.
-- After ACH-83: the judge's probes `first.py` and `main.py` give its second-round results (`merge-*.txt`), and a
-  yes-approved ticket through a pull request, GitHub or machine tests, records moved or not, merged 8 of 8 with
-  local main level (`probe-pr.txt`; one owner-asked control ended unlevel once, level on reruns).
+Judged commit: 89db554. No code finding: master had moved on and conflicted. Merged each time.
+- ACH-83 (tests once at GitHub): `pipeline.mjs`, my `inspect` call kept beside master's quick-checks line.
+- ACH-94 (features): the usage line keeps `features` and `answer`; `sensors/lib/tickets.mjs` keeps my functions
+  and master's `namedIn`. Its new agent starts by the one launcher.
+- ACH-87 (security check): my branch check runs first, then master's gates, project check and security check, then
+  the verifier; the usage line keeps `security` and `answer`. The later ACH-90 note came in without conflict.
+- After ACH-83: the judge's probes gave its second-round results, and a yes-approved ticket through a pull request,
+  GitHub or machine tests, records moved or not, merged 8 of 8 with local main level (one owner-asked control ended
+  unlevel once, level on reruns). Neither was run again after the later merges.
 ## What changed and why
 With `ACHENTIC_ASK=1`, work the owner did not ask for waits for one press; without it nothing waits.
 `orchestrator/lib/yes.mjs` holds the reasons and answers, mission control lists them with a brief and takes
@@ -17,10 +18,11 @@ With `ACHENTIC_ASK=1`, work the owner did not ask for waits for one press; witho
 Two copies of `classified`, four of `## Constraints`, the section reader, the atomic write, two address lookups
 and two "waits on you" listings are one each. The first-look list and its timestamp are gone.
 ## How it was proved
-- On the final code: `sh scripts/gates.sh quick` green; the tests covering the second merge, 240 and 205, none
-  failed (after the first merge 225 and 371); `node tools/verify/drive.mjs all`, 41 flows passed.
-- Before the merge, the real server took all five cases, switch only in the settings file (`five-cases.txt`), and
-  the three faults of the first verdict were reproduced and then gone on the judge's probes (`repro/`).
+- On the final code: `sh scripts/gates.sh quick` green; 195 tests (yes, security, orchestrator, check, judge and
+  others) and 158 (tests at GitHub, shipping, waits, alerts, queue board) passed; the security check on this diff
+  found nothing; the flows `needs-you-open` and `waits` passed.
+- Before the merges: the real server took all five cases, switch only in the settings file, and the first verdict's
+  three faults were reproduced, then gone. Those saved outputs are no longer in the checkout.
 ## Gate failures
 None.
 ## Could not verify
