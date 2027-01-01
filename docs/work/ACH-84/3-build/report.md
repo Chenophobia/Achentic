@@ -1,0 +1,31 @@
+# ACH-84 build report
+
+## Changed
+- A new project has README.md, AGENTS.md and a one-line CLAUDE.md; shared rules are in `orchestrator/rules.md`, given to every agent.
+- AGENTS.md is protected. The page check has a `--notes` mode and the limits of the ticket.
+- With a `notes` section in the standard, the writer runs after the judge, into a draft saved at the merge; the judge looks at the pages.
+- Every agent is given the map and the reading list; only the writer can write notes, and only its draft.
+- New command `move-pages`. Old-shape projects work as before.
+
+## Removed or simplified
+- Template: CHANGELOG.md, four pages under docs/, and the copied rules in CLAUDE.md.
+
+## Proof
+- `sh scripts/gates.sh`: exit 0, 1001 tests pass, `gates: ok`.
+- New tests in `orchestrator/test/pages.test.mjs` cover lines 1 to 9, 12, 13 and 14.
+- Copy of Achentic: `move-records`, then `move-pages` preview and `--yes`, with a fake writer.
+- A second agent reviewed the diff; its findings on code were fixed and the gates run again.
+
+## Failures and fixes
+- One Biome import order in the template page check. Fixed.
+- The example app failed the check while old docs/ were still there. They now go before the check.
+
+## Not verified, and for the owner
+- No real agent ran (no network to the API here): lines 1, 7, 11, 14 and 16 are shown with the fake only.
+- Line 8: the refused write is shown as settings handed to Claude, not by a real refusal.
+- Line 16: Achentic's notes are not written. Run `move-records`, then `move-pages`, after the release.
+- Before running that on Achentic: `guides.test.mjs` reads `docs/05-unverified.md`, `look.test.mjs` reads `docs/08-phases.md`, and `CLAUDE.md` names pages under docs/. They need their own ticket and pull request.
+- Achentic's CLAUDE.md still needs its pull request to point to AGENTS.md.
+- With pull-request merging, two tickets still merging at once keep both texts without a rewrite.
+- A note for the foreman lies in the project's inbox and files no ticket; nothing shows it yet.
+- Sessions started by hand in a new project see AGENTS.md, not `orchestrator/rules.md`.

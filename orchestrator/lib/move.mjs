@@ -1,8 +1,13 @@
-import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { ask as askAgent } from "./agents.mjs";
+import { chosen } from "./models.mjs";
+import { STANDARD, projectNotes } from "./pages.mjs";
+import { withOwn } from "./roles.mjs";
 import { unbrought } from "./closing.mjs";
 import { openBringOver } from "./decisions.mjs";
-import { git, readText } from "./proc.mjs";
+import { git, quietGit, readJson, readText, run, tail } from "./proc.mjs";
 import { releaseList } from "./release.mjs";
 import { LOG, closedAt, closedEntries, composeEntry, hasMoved, logBlocks, markMoved, parseLog, withEntries } from "../../sensors/lib/log.mjs";
 import { ask, namedIn, notesRoot, ticketNote } from "../../sensors/lib/notes.mjs";
@@ -124,4 +129,109 @@ export async function moveRecords(config, state, { yes }) {
   for (const one of plan.releases) rmSync(one.old);
   if (plan.log !== undefined) await removeLog(config, state);
   return [...list, "Done."];
+}
+
+const TEMPLATE = join(dirname(fileURLToPath(import.meta.url)), "../../template");
+const PAGES_BRANCH = "agent/pages";
+const PAGES_TITLE = "One shape for the project's pages";
+const FIRST = "first-pages";
+const STANDARD_FILES = ["scripts/check-docs.mjs", STANDARD];
+const ROOT_PAGES = ["README.md", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md"];
+
+function takeStandard(repo) {
+  mkdirSync(join(repo, "scripts"), { recursive: true });
+  cpSync(join(TEMPLATE, "scripts/check-docs.mjs"), join(repo, "scripts/check-docs.mjs"));
+  const standard = readJson(join(TEMPLATE, STANDARD));
+  const beside = git(repo, "ls-files", "--", "*.md").split("\n").filter((path) => path && !path.startsWith("docs/") && !ROOT_PAGES.includes(path));
+  const own = beside.map((path) => (path.includes("/") ? `${path.split("/")[0]}/` : path));
+  standard.ignore = [...new Set([...standard.ignore, ...own])];
+  writeFileSync(join(repo, STANDARD), `${JSON.stringify(standard, null, 2)}\n`);
+}
+
+async function pagesProblem(config, draft) {
+  for (const args of [[], ["--notes", draft]]) {
+    const outcome = await run("node", ["scripts/check-docs.mjs", ...args], { cwd: config.repo, timeoutMs: config.gatesTimeoutMs });
+    if (outcome.code !== 0) return tail(outcome.stdout + outcome.stderr, 60);
+  }
+  return undefined;
+}
+
+function removeOld(repo) {
+  writeFileSync(join(repo, "CLAUDE.md"), "@AGENTS.md\n");
+  const old = git(repo, "ls-files", "--", "docs", "CHANGELOG.md").split("\n").filter((path) => path.endsWith(".md") && path !== LOG && !path.startsWith("docs/work/"));
+  if (old.length > 0) git(repo, "rm", "-r", "-q", "-f", "--ignore-unmatch", "--", ...old);
+}
+
+async function writeFirst(config, draft) {
+  const writer = withOwn("docs-writer", join(config.repo, "tickets/roles/docs-writer.md"));
+  const first = writer.say("First pages", { voice: writer.say("Voice"), standard: STANDARD, script: "scripts/check-docs.mjs", draft });
+  let finding;
+  let session;
+  for (let round = 1; round <= 2; round += 1) {
+    const result = await askAgent(config, {
+      engine: writer.engine,
+      prompt: finding === undefined ? first : `${writer.say("Rejected")}\n\n${finding}`,
+      ...chosen(config, FIRST, "docs", writer),
+      mode: "acceptEdits",
+      tools: writer.tools,
+      resume: session,
+      draft,
+      timeoutMs: config.buildTimeoutMs,
+      maxUsd: config.buildMaxUsd,
+    });
+    if (!result.ok) throw new Error(`the documentation writer failed: ${result.error}`);
+    session = result.session;
+    const strayed = git(config.repo, "status", "--porcelain").split("\n").map((line) => line.trim().replace(/^\S+\s+/, "")).filter((path) => path && !path.endsWith(".md") && !STANDARD_FILES.includes(path));
+    if (strayed.length > 0) throw new Error(`the documentation writer changed files that are not pages: ${strayed.join(", ")}`);
+    removeOld(config.repo);
+    finding = await pagesProblem(config, draft);
+    if (finding === undefined) return;
+  }
+  throw new Error(`the pages still fail their check:\n${finding}`);
+}
+
+async function prepare(config) {
+  const { repo, base, home } = config;
+  const made = await ask(home, { op: "draft", draft: FIRST });
+  if (made.away) throw new Error(`the notes folder cannot be read (${made.away})`);
+  git(repo, "switch", "-q", "-C", PAGES_BRANCH, base);
+  try {
+    takeStandard(repo);
+    if (!existsSync(join(repo, "AGENTS.md"))) cpSync(join(TEMPLATE, "AGENTS.md"), join(repo, "AGENTS.md"));
+    await writeFirst(config, made.dir);
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "--allow-empty", "-m", PAGES_TITLE);
+  } catch (error) {
+    git(repo, "reset", "-q", "--hard");
+    git(repo, "clean", "-fdq");
+    git(repo, "switch", "-q", base);
+    git(repo, "branch", "-q", "-D", PAGES_BRANCH);
+    throw error;
+  }
+  git(repo, "switch", "-q", base);
+  const { files } = await ask(home, { op: "drafted", draft: FIRST });
+  const notes = Object.entries(files).map(([name, text]) => `new note ${name}\n${text}`);
+  return [git(repo, "diff", base, PAGES_BRANCH), ...notes, "Nothing in use was changed. Run it again with --yes to apply exactly this."];
+}
+
+async function apply(config, state) {
+  const { repo, base, home } = config;
+  if (quietGit(repo, "merge-base", "--is-ancestor", base, PAGES_BRANCH) === undefined) throw new Error(`${base} has moved since the preview; run it without --yes again. Nothing was changed.`);
+  const saved = await ask(home, { op: "save", draft: FIRST, message: `${basename(home)}: first notes` });
+  if (!saved.saved) throw new Error(`the notes could not be saved (${saved.away ?? saved.refused ?? "the folder cannot be written"}). Nothing else was changed.`);
+  if (config.merge === "pr") await openBringOver(config, state, { branch: PAGES_BRANCH, title: PAGES_TITLE, body: "The pages take their one shape; what was still true in docs/ is now in the notes folder." });
+  else {
+    git(repo, "merge", "-q", "--no-edit", PAGES_BRANCH);
+    git(repo, "branch", "-q", "-d", PAGES_BRANCH);
+  }
+  return ["Done."];
+}
+
+export async function movePages(config, state, { yes }) {
+  const { repo, base } = config;
+  if (projectNotes(config) === undefined) throw new Error("set ACHENTIC_NOTES and run move-records first. Nothing was changed.");
+  if (git(repo, "status", "--porcelain") !== "" || git(repo, "branch", "--show-current") !== base) throw new Error(`${repo} must be clean and on ${base}. Nothing was changed.`);
+  if (!yes) return prepare(config);
+  if (quietGit(repo, "rev-parse", "--verify", "-q", `refs/heads/${PAGES_BRANCH}`) === undefined) throw new Error("run it without --yes first and read what it would do. Nothing was changed.");
+  return apply(config, state);
 }

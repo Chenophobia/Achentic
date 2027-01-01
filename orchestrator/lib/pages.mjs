@@ -1,0 +1,40 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { readJson, readText } from "./proc.mjs";
+import { hasMoved } from "../../sensors/lib/log.mjs";
+import { fileName, notesRoot } from "../../sensors/lib/notes.mjs";
+import { lineValue } from "../../sensors/lib/tickets.mjs";
+
+export const STANDARD = "scripts/docs-standard.json";
+export const RULES = join(dirname(fileURLToPath(import.meta.url)), "../rules.md");
+
+const NOTE = /^(?:(?:features|reference)\/|architecture\.md|runbook\.md)/;
+
+export const pagesShape = (repo) => readJson(join(repo, STANDARD))?.notes !== undefined;
+
+export function projectNotes(config) {
+  const root = notesRoot();
+  return root !== undefined && config.home !== undefined && hasMoved(config.repo) ? join(root, basename(config.home)) : undefined;
+}
+
+function wanted(ticket) {
+  const section = ticket.split(/^##[ \t]+Read first[ \t]*$/m)[1]?.split(/^## /m)[0] ?? "";
+  const listed = [...section.matchAll(/^\s*[-*]\s+`?([^`\s]+)/gm)].map((found) => found[1]);
+  if (listed.length > 0) return listed;
+  const feature = lineValue(ticket, "Feature");
+  return feature ? [`features/${fileName(feature)}.md`] : [];
+}
+
+export function reading(config, folder) {
+  const ticket = readText(join(config.repo, "tickets/ready", `${config.ticket}.md`)) ?? "";
+  const paths = ["architecture.md", ...wanted(ticket)].map((path) => (NOTE.test(path) ? join(folder, path) : path));
+  return `The notes of this project are in ${folder}. Before you read code, read the map and then these, where they exist: ${[...new Set(paths)].join(", ")}. Read more only when a correct result needs it.`;
+}
+
+export function leaveNote(state, id, title, body, at = new Date()) {
+  const folder = join(state.dir, "inbox");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, `${id}-pages.md`), `Asked by: agent ${id}\nSeen: ${at.toISOString()}\n\n# ${title}\n\n${body}\n`);
+  state.log(`${id}: left a note, ${title}`);
+}

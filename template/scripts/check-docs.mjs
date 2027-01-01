@@ -1,17 +1,21 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = process.cwd();
+const repo = process.cwd();
+const notesAt = process.argv.indexOf("--notes");
+const root = notesAt === -1 ? repo : process.argv[notesAt + 1];
 const standard = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "docs-standard.json"), "utf8"),
 );
+const baseAt = process.argv.indexOf("--base");
+const rules = notesAt === -1 ? standard.pages : standard.notes.pages;
 const problems = [];
 const report = (file, line, message) => problems.push(`${file}:${line}: ${message}`);
 const git = (...args) =>
-  execFileSync("git", args, { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
+  execFileSync("git", args, { cwd: repo, encoding: "utf8" }).split("\n").filter(Boolean);
 const under = (path, prefix) => (prefix.endsWith("/") ? path.startsWith(prefix) : path === prefix);
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const slug = (title) =>
@@ -23,7 +27,7 @@ const slug = (title) =>
 
 function ruleFor(path) {
   const direct = path.startsWith("docs/") && path.split("/").length === 2;
-  return standard.pages.find((page) =>
+  return rules.find((page) =>
     page.match.endsWith("/") ? path.startsWith(page.match) && !direct : path === page.match,
   );
 }
@@ -247,6 +251,7 @@ function checkPage(path) {
   checkFrontMatter(page, rule);
   checkHeadingShape(page);
   checkSections(page, rule);
+  if (notesAt !== -1) checkFiles(page, rule);
   checkFences(page);
   const targets = checkLinks(page).map((target) =>
     normalize(join(dirname(path), target.split("#")[0])),
@@ -257,7 +262,39 @@ function checkPage(path) {
   return { path, targets, sources: page.front.sources };
 }
 
+function held(ref, path) {
+  return spawnSync("git", ["cat-file", "-e", `${ref}:${path}`], { cwd: repo }).status === 0;
+}
+
+function addedSince(path) {
+  if (baseAt === -1) return false;
+  const base = process.argv[baseAt + 1];
+  return held(base, path) && !held(git("merge-base", base, "HEAD")[0], path);
+}
+
+function checkFiles(page, rule) {
+  if (!rule.headings?.includes("Files")) return;
+  let inside = false;
+  let found = 0;
+  for (const { line, text } of page.body) {
+    if (text.startsWith("## ")) inside = text === "## Files";
+    const named = inside ? text.match(/^\s*[-*]\s+`([^`]+)`/) : null;
+    if (!named) continue;
+    found += 1;
+    if (!existsSync(join(repo, named[1])) && !addedSince(named[1]))
+      report(page.path, line, `names the file ${named[1]}, which is gone`);
+  }
+  if (found === 0) report(page.path, 1, "lists no file under Files, as a path in backticks");
+}
+
+function notePages() {
+  return readdirSync(root, { recursive: true }).filter(
+    (path) => path.endsWith(".md") && ruleFor(path) !== undefined,
+  );
+}
+
 function pages() {
+  if (notesAt !== -1) return notePages();
   return git("ls-files", "--cached", "--others", "--exclude-standard", "--", "*.md")
     .filter((path) => existsSync(join(root, path)))
     .filter((path) => !standard.ignore.some((prefix) => under(path, prefix)));
@@ -284,7 +321,7 @@ function affected(base) {
 }
 
 function check() {
-  for (const path of standard.required)
+  for (const path of notesAt === -1 ? standard.required : [])
     if (!existsSync(join(root, path))) report(path, 1, "is required and missing");
   const checked = pages().map(checkPage);
   const index = checked.find((page) => page.path === "docs/README.md");

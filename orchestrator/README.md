@@ -573,3 +573,14 @@ node orchestrator/orchestrator.mjs retry MA-4 --keep --note "The flow's test rec
 The same builder session continues on the same branch with the last finding and your note, and the gates, the project's check and the verifier run again. If the session cannot be resumed, a new one starts on the same branch. Without `--keep`, `retry` sets the branch aside and starts from the base as before.
 
 A ticket that continues, after a pause or through `retry --keep`, has its builder's unfinished work back. When the ticket stopped, whatever the builder had not committed was committed as "unfinished work, kept when the ticket stopped"; the continue undoes that commit, so the changes are uncommitted in the checkout again and the builder is told they are unchecked. A commit made in the middle of a merge stays on the branch. Merging a stopped ticket by hand leaves that work out and keeps it on the branch `kept/<id>`; if the merge does not go through, the continue still brings it back, as conflicts where it clashes with what the base has brought in since, and deletes that branch. After a merge that did go through, or a `retry` without `--keep`, the branch stays until you delete it. What an arena, verifier or documentation writer left behind is kept this way only when the run was stopped.
+
+## Pages and notes
+
+A project whose `scripts/docs-standard.json` has a `notes` section uses the one shape of pages. Other projects work as before.
+
+- The documentation writer runs after the judge's yes. It changes `README.md` and a draft of the notes. The same judge then looks at the pages.
+- After two wrong tries the code merges without the new text, and a note goes into the project's inbox.
+- A draft is `<ACHENTIC_NOTES>/<project>/drafts/<ticket>/`. It is saved with the decision log entry at the merge, and dropped when the ticket file is gone.
+- A note in the inbox with `Asked by: agent <id>` stays there. It files no ticket.
+- Each agent of a project with `AGENTS.md` is given the map and the notes under the ticket's `## Read first`, or else the note of its `Feature:`. Only the documentation writer can write in the notes folder, and only its draft.
+- `node scripts/check-docs.mjs` checks `README.md` and `AGENTS.md`. With `--notes <folder>` it checks the notes.

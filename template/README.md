@@ -1,6 +1,6 @@
 # app-template
 
-Starting point for an app that agents build: TypeScript strict, deterministic gates, CI and a fixed documentation tree.
+Starting point for an app that agents build: TypeScript strict, deterministic gates and CI.
 
 **Status:** a template. Replace this line with where the app runs and how finished it is.
 
@@ -19,8 +19,6 @@ Agents build faster than a person can review. This template makes the checks do 
 npm ci
 ```
 
-A copy of this folder also needs the steps in [Start from this template](docs/how-to/start-from-this-template.md).
-
 ## Usage
 
 ```sh check
@@ -36,13 +34,7 @@ npm run gates
 npm run docs
 ```
 
-`npm run gates` prints `gates: ok` when every gate in [Gates](docs/reference/gates.md) passes. `npm run docs` checks the documentation against `scripts/docs-standard.json`.
-
-## Documentation
-
-- [Index of every page](docs/README.md)
-- [Architecture](docs/architecture.md)
-- [Gates](docs/reference/gates.md)
+`npm run gates` prints `gates: ok` when every gate passes. `npm run docs` checks this page and `AGENTS.md` against `scripts/docs-standard.json`.
 
 ## License
 

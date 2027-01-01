@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -11,6 +11,8 @@ import { freezeIfHalted, portEnv, run } from "./proc.mjs";
 import { role } from "./roles.mjs";
 import { inScratch } from "./scratch.mjs";
 import { answerOf, recordPlan } from "./plan.mjs";
+import { RULES, projectNotes, reading } from "./pages.mjs";
+import { notesRoot } from "../../sensors/lib/notes.mjs";
 import { dropStep, freeWorker, takeWorker, workerStarted } from "./workers.mjs";
 
 const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstack");
@@ -62,14 +64,14 @@ function sharedNote(config) {
   ].join(" ")}`;
 }
 
-function sandboxSettings(writable) {
+function sandboxSettings(writable, closed) {
   return {
     sandbox: {
       enabled: true,
       failIfUnavailable: true,
       autoAllowBashIfSandboxed: true,
       allowUnsandboxedCommands: false,
-      filesystem: { denyRead: [...SECRET_DIRS, ...SECRET_FILES], allowWrite: [...userTempDir(), ...writable] },
+      filesystem: { denyRead: [...SECRET_DIRS, ...SECRET_FILES], allowWrite: [...userTempDir(), ...writable], denyWrite: closed },
       network: { allowedDomains: ["registry.npmjs.org"], allowLocalBinding: true },
     },
     permissions: {
@@ -77,13 +79,15 @@ function sandboxSettings(writable) {
         ...SECRET_DIRS.map((path) => `Read(${path}/**)`),
         ...SECRET_FILES.map((path) => `Read(${path})`),
         "Edit(~/.claude/**)",
+        ...closed.map((path) => `Edit(/${path}/**)`),
       ],
     },
   };
 }
 
-function settingsArgs(config, dir, env) {
-  const sandbox = config.sandbox ? sandboxSettings([dir, realpathSync(dir), ...(config.writable ?? [])]) : {};
+function settingsArgs(config, dir, env, draft, closed) {
+  const closedOnly = closed.length > 0 ? { permissions: { deny: closed.map((path) => `Edit(/${path}/**)`) } } : {};
+  const sandbox = config.sandbox ? sandboxSettings([dir, realpathSync(dir), ...(config.writable ?? []), ...(draft === undefined ? [] : [draft])], closed) : closedOnly;
   return ["--settings", JSON.stringify({ ...sandbox, env })];
 }
 
@@ -185,14 +189,19 @@ function levelEnv(effort, helpers) {
   return { CLAUDE_CODE_EFFORT_LEVEL: "", CLAUDE_CODE_SUBAGENT_MODEL: "", ACHENTIC_HELPERS: JSON.stringify(allowed) };
 }
 
-async function claude(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false }) {
-  const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
+async function claude(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, draft }) {
+  const shaped = existsSync(join(config.repo, "AGENTS.md"));
+  const notes = draft ?? (shaped ? projectNotes(config) : undefined);
+  const closed = draft === undefined && notes !== undefined ? [notesRoot(), `${notesRoot()}.git`] : [];
+  const asked = notes === undefined ? prompt : `${prompt}\n\n${reading(config, notes)}`;
+  const text = `${config.sandbox ? `${asked}\n\n${SANDBOX_NOTE}` : asked}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--effort", effort, "--permission-mode", mode];
   if (resume !== undefined) args.push("--resume", resume);
   args.push(...toolArgs(tools), ...helperArgs(helpers));
   args.push("--max-budget-usd", String(maxUsd));
+  if (shaped) args.push("--append-system-prompt", readFileSync(RULES, "utf8"));
   args.push("--disallowedTools", "Workflow", "SendMessage", "--plugin-dir", WORKER_PLUGIN);
-  args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), "--output-format", "stream-json", "--verbose");
+  args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), ...(notes === undefined ? [] : [notes]), "--output-format", "stream-json", "--verbose");
   const env = portEnv(config);
   const level = levelEnv(effort, helpers);
   const settingsEnv = apart ? { ...level, ACHENTIC_ADDED_DIR: config.repo } : level;
@@ -203,7 +212,7 @@ async function claude(config, { prompt, model, effort, mode, tools, helpers = []
         onSpawn(pid);
         taken(pid);
       };
-      const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir, settingsEnv)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir, settingsEnv, draft, closed)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
       await endLeft();
       return ran;
     });
@@ -277,6 +286,22 @@ export async function judge(config, { id, ticket, branch, effort }) {
     ...chosen(config, id, "verifier", agent, effort),
     mode: "default",
     tools: agent.tools,
+    timeoutMs: config.verdictTimeoutMs,
+    maxUsd: config.verdictMaxUsd,
+  });
+  const verdict = [...result.text.matchAll(VERDICT_LINE)].at(-1)?.[1];
+  return { ...result, verdict };
+}
+
+export async function judgePages(config, { id, effort, session, before, notes }) {
+  const agent = role("judge");
+  const drafted = notes === undefined ? "" : agent.say("Drafted notes", { draft: notes });
+  const result = await claude(config, {
+    prompt: agent.say("Pages", { before, notes: drafted }),
+    ...chosen(config, id, "verifier", agent, effort),
+    mode: "default",
+    tools: agent.tools,
+    resume: session,
     timeoutMs: config.verdictTimeoutMs,
     maxUsd: config.verdictMaxUsd,
   });

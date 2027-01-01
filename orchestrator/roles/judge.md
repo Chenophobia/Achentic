@@ -37,3 +37,13 @@ This project declares no check beyond the gates.
 Just above the VERDICT line give the review checklist: lines of the exact form CHECK <key>: PASS - <reason>, CHECK <key>: FAIL - <reason> or CHECK <key>: N/A - <reason>, with the reason in one plain sentence on the same line.
 PASS means a run or the diff proved it, N/A means it does not apply or you could not check it and the reason says which, and any FAIL means the verdict is FAIL.
 Give every one of these, in this order, and no others: {items}.
+
+## Pages
+The documentation writer has now written the pages for the change you passed. Look only at the pages, not at the code again.
+Read git diff {before}..HEAD -- README.md. {notes}
+Check each new statement against the code and against what you saw in the running app. Change nothing.
+A page fails when a statement is wrong, when something that changed how the app is used is missing, or when it was written although nothing that matters changed. Say what is wrong, page by page.
+End with one line: VERDICT: PASS or VERDICT: FAIL
+
+## Drafted notes
+The notes are a draft: compare {draft} with the folder named base beside it.

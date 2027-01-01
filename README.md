@@ -66,3 +66,20 @@ node mission-control/server.mjs # the same and more in a browser: http://localho
 | [tickets/](tickets) | This repository's own tickets |
 | [scripts/gates.sh](scripts/gates.sh) | This repository's gates: no comments, every test |
 | [CLAUDE.md](CLAUDE.md) | What Claude Code does in this repository, and what it leaves to you |
+
+## How a project explains itself
+
+A new project has three pages beside its code:
+
+- `README.md` is for you: what the app is, how to start it, and how to do the common things.
+- `AGENTS.md` is what every agent reads first: only what is special about this app. Only you approve a change.
+- `CLAUDE.md` is one line that points to `AGENTS.md`.
+
+The rules that hold for every project stand in [orchestrator/rules.md](orchestrator/rules.md). The notes for the agents, one per feature, are in the folder named by `ACHENTIC_NOTES`.
+
+To move an existing project to this shape, move its records first, then its pages. Each command shows what it would do, and changes nothing you use until you add `--yes`:
+
+```sh
+node orchestrator/orchestrator.mjs move-records --repo <path>
+node orchestrator/orchestrator.mjs move-pages --repo <path>
+```

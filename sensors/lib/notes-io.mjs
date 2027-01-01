@@ -1,13 +1,16 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { holdsKey } from "./keys.mjs";
 import { withEntries } from "./log.mjs";
 import { readText } from "../../orchestrator/lib/proc.mjs";
 
+const STUB = /^# .*\n?$/;
 const STALE_LOCK_MS = 120_000;
 const LOCK_LOOK_MS = 100;
 const LOCK_LOOKS = 150;
+const PAGE = /^(?:(?:features|reference)\/.+|architecture|runbook)\.md$/;
 
 function notesIn(folder) {
   if (!existsSync(folder)) return {};
@@ -49,28 +52,93 @@ function commit(root, paths, message) {
   if (git(root, "status", "--porcelain", "--untracked-files=no", "--", ...paths) !== "") git(root, "commit", "-q", "-m", message, "--", ...paths);
 }
 
+function pagesIn(folder) {
+  if (!existsSync(folder)) return {};
+  const names = readdirSync(folder, { recursive: true }).filter((name) => PAGE.test(name));
+  return Object.fromEntries(names.map((name) => [name, readText(join(folder, name))]).filter(([, text]) => !STUB.test(text)));
+}
+
+const draftOf = ({ root, project, draft }) => join(root, project, "drafts", draft);
+
+function mergeText(current, base, own, union) {
+  const scratch = mkdtempSync(join(tmpdir(), "achentic-merge-"));
+  try {
+    const files = [current, base, own].map((text, at) => {
+      writeFileSync(join(scratch, String(at)), text ?? "");
+      return join(scratch, String(at));
+    });
+    return execFileSync("git", ["merge-file", "-p", ...(union ? ["--union"] : []), ...files], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    return undefined;
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+function merged(request, union) {
+  const dir = draftOf(request);
+  const current = pagesIn(join(request.root, request.project));
+  const base = pagesIn(join(dir, "base"));
+  const own = pagesIn(join(dir, "new"));
+  const pages = {};
+  const gone = [];
+  const conflicts = [];
+  for (const name of new Set([...Object.keys(base), ...Object.keys(own)])) {
+    const was = base[name];
+    const now = current[name];
+    const next = own[name];
+    if (next === was || next === now) continue;
+    if (next === undefined) {
+      if (now === was) gone.push(name);
+    } else if (now === was || now === undefined) pages[name] = next;
+    else {
+      const both = mergeText(now, was, next, union);
+      if (both === undefined) conflicts.push(name);
+      else pages[name] = both;
+    }
+  }
+  return { pages, gone, conflicts, current };
+}
+
+function writePages(folder, pages) {
+  mkdirSync(folder, { recursive: true });
+  for (const [name, text] of Object.entries(pages)) write(join(folder, name), text);
+}
+
+function fill(request, base, own) {
+  const dir = draftOf(request);
+  rmSync(dir, { recursive: true, force: true });
+  writePages(join(dir, "base"), base);
+  writePages(join(dir, "new"), own);
+  return { dir: join(dir, "new") };
+}
+
 function connected(root) {
   if (readdirSync(root).length === 0) throw new Error("the disk is not there");
 }
 
-function store(root, project, wanted, message) {
+function store(root, project, wanted, message, gone) {
   openHistory(root);
-  const paths = Object.keys(wanted).map((path) => relative(root, join(root, project, path)));
+  const paths = [...Object.keys(wanted), ...gone].map((path) => relative(root, join(root, project, path)));
   commit(root, paths.filter((path) => existsSync(join(root, path))), `${project}: as it stood before`);
   for (const [path, text] of Object.entries(wanted)) write(join(root, project, path), text);
+  for (const path of gone) rmSync(join(root, project, path), { force: true });
   commit(root, paths, message);
 }
 
-function record({ root, project, preamble, entries = [], files = {}, create = {}, message }) {
+function record({ root, project, preamble, entries = [], files = {}, create = {}, message, draft }) {
   const home = join(root, project);
   const log = join(home, "decisions.md");
   const missing = Object.entries(create).filter(([path]) => !existsSync(join(home, path)));
-  const wanted = { ...Object.fromEntries(missing), ...files };
+  const drafted = draft !== undefined && existsSync(draftOf({ root, project, draft }));
+  const { pages = {}, gone = [] } = drafted ? merged({ root, project, draft }, true) : {};
+  const wanted = { ...Object.fromEntries(missing), ...files, ...pages };
   const before = readText(log);
   if (entries.length > 0 || before === undefined) wanted["decisions.md"] = withEntries(before ?? preamble, entries);
   const refused = Object.entries(wanted).find(([path, text]) => holdsKey(text) || holdsKey(readText(join(home, path)) ?? ""));
   if (refused) return { refused: relative(root, join(home, refused[0])) };
-  store(root, project, wanted, message);
+  store(root, project, wanted, message, gone);
+  if (drafted) rmSync(draftOf({ root, project, draft }), { recursive: true, force: true });
   return { saved: true };
 }
 
@@ -107,6 +175,36 @@ const OPS = {
     return { log: readText(join(root, project, "decisions.md")) };
   },
   save,
+  draft: (request) => {
+    connected(request.root);
+    const current = pagesIn(join(request.root, request.project));
+    return fill(request, current, current);
+  },
+  drafted: (request) => {
+    const files = pagesIn(join(draftOf(request), "new"));
+    const base = pagesIn(join(draftOf(request), "base"));
+    return { files, base, refused: Object.keys(files).find((name) => holdsKey(files[name])) };
+  },
+  restore: (request) => {
+    connected(request.root);
+    return fill(request, request.base, request.files);
+  },
+  rebase: (request) => {
+    connected(request.root);
+    const { pages, gone, conflicts, current } = merged(request, false);
+    if (conflicts.length > 0) return { conflicts };
+    const own = { ...current, ...pages };
+    for (const name of gone) delete own[name];
+    return fill(request, current, own);
+  },
+  drop: (request) => {
+    rmSync(draftOf(request), { recursive: true, force: true });
+    return {};
+  },
+  drafts: ({ root, project }) => {
+    const folder = join(root, project, "drafts");
+    return { ids: existsSync(folder) ? readdirSync(folder) : [] };
+  },
 };
 
 const request = JSON.parse(readFileSync(0, "utf8"));

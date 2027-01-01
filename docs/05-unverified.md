@@ -1533,3 +1533,14 @@ Ran: `sh scripts/gates.sh`, `drive.mjs all` (76 of 76), and a replay of made-up 
 over three projects (`docs/work/ACH-76/3-build/total-log.txt` on the ticket's branch).
 Not proved: a run with real agents; the total on real machine readings (the build sandbox refuses `sysctl`); that Claude
 sends `utilization` to background runs, and on which scale. Until it does, the plan's use reads "not known".
+
+## The same pages everywhere (ACH-84), 2027-01-01
+
+Run: `sh scripts/gates.sh`; `orchestrator/test/pages.test.mjs` with the fake Claude and a stand-in notes folder; `move-records` and `move-pages` on a copy of Achentic with a fake writer (12 files changed in the preview, page check ok afterwards).
+
+Not proven:
+
+- No real agent ran: what the documentation writer writes, what the judge says about pages, and whether Claude started in a new project knows its rules.
+- The sandbox closing the notes folder to a builder is checked as settings handed to Claude, not by a write that the system refuses.
+- Achentic's own notes are not written. `move-pages` writes them on the owner's side. It also removes `docs/`, which `guides.test.mjs`, `look.test.mjs` and `CLAUDE.md` still read or name, so change those first.
+- `new-project.sh` with a notes folder set was not run.

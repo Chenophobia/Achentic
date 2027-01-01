@@ -9,7 +9,8 @@ import { changesResult, closeOut, commitStaged, mergeKeepingLog, reopen } from "
 import { applyDecisions, autoMerges, bringOverFirst, fileAgain, pending as pendingDecisions, settleBringOver, shipOrMerge } from "./decisions.mjs";
 import { shortage } from "./disk.mjs";
 import { tidy } from "./tidy.mjs";
-import { ALLOW_LOG, document, documented, rejectsLog } from "./docs.mjs";
+import { ALLOW_LOG, document, documented, freshNotes, rejectsLog, writePages } from "./docs.mjs";
+import { pagesShape } from "./pages.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { EFFORTS, notALevel } from "./models.mjs";
@@ -22,7 +23,7 @@ import { hasBranch, merging, pollDelay, syncMerging } from "./ship.mjs";
 import { openWaits, waitChecker } from "./waits.mjs";
 import { addTo, arenaOf, commitTicket, effortOf, forecastIds, inboxEntries, isHard, isJudged, joinReason, lineValue, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 import { closedAt, hasMoved } from "../../sensors/lib/log.mjs";
-import { deliver, lookAtNotes, notesAway, notesRoot, queuedNames } from "../../sensors/lib/notes.mjs";
+import { ask, deliver, lookAtNotes, notesAway, notesRoot, queuedNames, queuedRecord } from "../../sensors/lib/notes.mjs";
 import { askFiled } from "./filed.mjs";
 
 const PROTECTED = [
@@ -33,6 +34,7 @@ const PROTECTED = [
   "biome.json",
   "tsconfig.json",
   "knip.json",
+  "AGENTS.md",
   "CLAUDE.md",
   ".github/",
   ".claude/",
@@ -210,12 +212,13 @@ async function verdict(config, state, job, attempt) {
   }
   if (result.verdict === undefined) return block("Verifier gave no VERDICT line");
   if (result.verdict === "FAIL") return retry(`A non-author verifier failed the change:\n\n${result.text}`);
-  return { kind: "pass", verdict: result.verdict, text: result.text };
+  return { kind: "pass", verdict: result.verdict, text: result.text, judge: result.session };
 }
 
-async function writeDocs(config, state, job, attempt) {
+async function writeDocs(config, state, job, attempt, passed) {
   await notify(config, state, `${job.label}: attempt ${attempt} · documenting`);
-  const step = await document(config, state, job, attempt);
+  const step = passed === undefined ? await document(config, state, job, attempt) : await writePages(config, state, job, attempt, passed);
+  if (step.kind === "away") return { ...pause(`The documentation writer waits: ${step.error}`), finding: "The notes folder was away while the pages were written. Change nothing." };
   if (step.kind !== "failed") return step;
   if (!LIMIT.test(step.error)) return block(`Documentation writer run failed: ${step.error}`);
   return { ...pause(`The documentation writer stopped at the account's limit: ${step.error}`), finding: "The documentation writer stopped at the account's limit before it finished. Check that your change is committed and the working tree is clean, and change nothing else." };
@@ -278,11 +281,31 @@ function startable(config, state, away) {
   return queue(config, state).filter((id) => !away || startsWithoutNotes(config, state, id));
 }
 
-async function keepNotes(config, state) {
+async function dropLeftDrafts(config, state) {
+  if (!hasMoved(config.repo) || !pagesShape(config.repo)) return;
+  const { ids = [] } = await ask(config.home, { op: "drafts" });
+  const live = (id) => id === "first-pages" || state.working[id] !== undefined || queuedRecord(config.home, id) !== undefined || existsSync(join(config.repo, "tickets/ready", `${id}.md`));
+  for (const id of ids.filter((one) => !live(one))) await ask(config.home, { op: "drop", draft: id });
+}
+
+async function deliverRecords(config, state) {
   await deliver(config.home, state, (name, item) => {
     const status = state.tickets[name]?.status;
     return item.entry === undefined || status === "merged" || closedAt(config.repo, config.base).has(name);
   });
+}
+
+async function keepNotes(config, state) {
+  await deliverRecords(config, state);
+  await dropLeftDrafts(config, state);
+}
+
+async function pagesAfter(config, state, job, attempt, tag, step) {
+  if (step.kind !== "pass" || !documented(config) || !pagesShape(config.repo)) return step;
+  const verifying = git(config.repo, "rev-parse", "HEAD");
+  const written = await runChecks(config, state, tag, [["documentation", afterNotes(config, state, job, async () => byOthers(await writeDocs(config, state, job, attempt, step)))]]);
+  if (written.kind === "ok") return step;
+  return written.kind === "pause" ? { ...written, verifying } : written;
 }
 
 async function attemptOnce(config, state, job, attempt, feedback, session) {
@@ -310,10 +333,10 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
     ["branch checks", () => inspect(config, job)],
     ["gates", () => command(config, state, job, "Gates", config.gates)],
     ...(line !== undefined ? [["check", () => check(config, state, job)]] : []),
-    ...(documented(config) ? [["documentation", afterNotes(config, state, job, async () => byOthers(await writeDocs(config, state, job, attempt)))]] : []),
+    ...(documented(config) && !pagesShape(config.repo) ? [["documentation", afterNotes(config, state, job, async () => byOthers(await writeDocs(config, state, job, attempt)))]] : []),
     ["verifier", afterNotes(config, state, job, async () => byOthers(await verdict(config, state, job, attempt)))],
   ];
-  const step = await runChecks(config, state, tag, checks);
+  const step = await pagesAfter(config, state, job, attempt, tag, await runChecks(config, state, tag, checks));
   return { step, session };
 }
 
@@ -325,7 +348,7 @@ async function reverify(config, state, job, attempt, headAtPause) {
     ...(changed && checkLine(config) !== undefined ? [["check", () => check(config, state, job)]] : []),
     ["verifier", afterNotes(config, state, job, async () => byOthers(await verdict(config, state, job, attempt)))],
   ];
-  return await runChecks(config, state, tag, checks);
+  return pagesAfter(config, state, job, attempt, tag, await runChecks(config, state, tag, checks));
 }
 
 async function work(config, state, job, earlier = {}) {
@@ -514,6 +537,9 @@ function resumeTime(config, state, message) {
 
 async function settle(config, state, job, result) {
   if (result.kind === "pass") {
+    await deliverRecords(config, state);
+    const fresh = await freshNotes(config, state, job, result.attempts, result);
+    if (fresh.kind !== "ok") state.log(`${job.id}: the notes were not written again; at the merge both texts are kept`);
     close(config, state, job, result);
     const decision = { id: job.id, action: "merge", by: `the orchestrator (verdict ${result.verdict}, auto-merge on)` };
     const finding = `A non-author verifier passed the change (${result.verdict}):\n\n${result.text}`;

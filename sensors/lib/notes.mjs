@@ -107,7 +107,7 @@ export function dropRecord(home, name) {
   if (home !== undefined) rmSync(itemFile(home, name), { force: true });
 }
 
-const fileName = (text) => text.replace(/[^\p{L}\p{N}_-]+/gu, "-");
+export const fileName = (text) => text.replace(/[^\p{L}\p{N}_-]+/gu, "-");
 
 export function namedIn(ticket, label) {
   const value = lineValue(ticket, label);
@@ -131,7 +131,7 @@ export function ticketNote({ entry, ticket, epic }) {
 function saving(home, item) {
   if (item.entry === undefined) return item;
   const { entry, note, stubs } = ticketNote(item);
-  return { entries: [entry], files: note, create: stubs, message: `${basename(home)} ${entry.id}: finished` };
+  return { entries: [entry], draft: entry.id, files: note, create: stubs, message: `${basename(home)} ${entry.id}: finished` };
 }
 
 let delivering = Promise.resolve();
