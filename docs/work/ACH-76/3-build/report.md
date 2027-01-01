@@ -25,6 +25,12 @@
   arena, docs and orchestrator tests pass; `drive.mjs all` 76 of 76. One effort test (role file history) failed
   only while the merge was uncommitted and passes after the commit.
 
+## Merge of master (ACH-77, the new look)
+- The old page is gone. The corrected numbers moved to Settings (`public/page.js`); the "Workers page" above is that
+  section now. No new CSS classes, so `page.css` is unchanged. `/#/workers` still leads there.
+- The `workers` flow keeps this ticket's assertions with the new navigation. 139 covering tests pass; `drive.mjs all` 41 of 41.
+- `before-*.png` show the old Workers page (2.9.0); `after-*.png` show Settings in the new look.
+
 ## Gate failures
 - The first try timed out. In this round no test failed after the fix. I did not run all tests or `scripts/gates.sh`,
   as told; `waits.test.mjs` and `stop.test.mjs` (named by the watcher) were not run by me.

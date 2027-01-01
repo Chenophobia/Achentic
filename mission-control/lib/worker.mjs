@@ -137,7 +137,8 @@ const shortHash = (text) => createHash("sha1").update(text).digest("hex").slice(
 
 function buildInfo({ buildFile, startedAt }) {
   const said = buildFile ? readText(buildFile) : undefined;
-  return { hash: said === undefined ? kept(join(here, "../public/index.html"), shortHash) : said.trim(), startedAt };
+  const page = () => shortHash(["index.html", "page.js", "page.css"].map((file) => kept(join(here, "../public", file), shortHash)).join());
+  return { hash: said === undefined ? page() : said.trim(), startedAt };
 }
 
 async function api(config, machines, history, { method, path, search, input, from, disk, machine }) {
