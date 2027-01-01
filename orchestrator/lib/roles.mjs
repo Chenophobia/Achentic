@@ -23,12 +23,15 @@ function parse(file) {
 
 const list = (text = "") => text.split(",").map((item) => item.trim()).filter(Boolean);
 
-export function fill(text, values = {}) {
+function filled(text, values = {}) {
   return text
     .split("\n")
     .map((line) => line.replace(/\{([a-z]+)\}/g, (slot, name) => (Object.hasOwn(values, name) ? String(values[name]) : slot)))
-    .filter((line) => line !== "")
-    .join(" ");
+    .filter((line) => line !== "");
+}
+
+export function fill(text, values) {
+  return filled(text, values).join(" ");
 }
 
 function levelIn(file, head, name) {
@@ -47,6 +50,7 @@ function agent(key, file, head, parts) {
     engine: head.engine,
     effort: levelIn(file, head, "effort"),
     hardEffort: levelIn(file, head, "hard-effort"),
+    securityEffort: levelIn(file, head, "security-effort"),
     tools: list(head.tools),
     skills: list(head.skills),
     helpers: list(head.helpers).map((entry) => {
@@ -58,6 +62,7 @@ function agent(key, file, head, parts) {
     order: Number(head.order ?? Number.MAX_SAFE_INTEGER),
     body: parts.get(""),
     say: (part, values) => fill(parts.get(part) ?? "", values),
+    lay: (part, values) => filled(parts.get(part) ?? "", values).join("\n"),
   };
 }
 

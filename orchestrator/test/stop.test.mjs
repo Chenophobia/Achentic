@@ -7,13 +7,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parentOf } from "../lib/proc.mjs";
 import { alive } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CLI = join(here, "../orchestrator.mjs");
 const HANG = `node ${join(here, "hang.mjs")}`;
 const ID = "T-1";
 const BRANCH = `agent/${ID}`;
-const PASS = { result: "looked fine\n\nVERDICT: PASS" };
+const PASS = { result: passing("looked fine") };
 const GOOD = { write: { "feature.txt": "x" }, commit: true };
 const STUCK = { hang: true };
 const HALF = { write: { "half.txt": "half done\n" }, hang: true };
@@ -763,11 +764,11 @@ const noteOf = (text) => ({ write: { [`docs/work/${ID}/4-test/documentation.md`]
 test("left 3: what a builder, a documentation writer and a reviewer leave behind is ended before the next step", async (t) => {
   const plan = [
     { ...GOOD, stray: ["temp", "checkout"], dropTemp: true },
-    { ...noteOf("one\n"), stray: ["temp", "checkout"] },
     { result: "no\n\nVERDICT: FAIL", stray: ["temp", "checkout"] },
     { write: { "feature.txt": "y" }, commit: true },
-    noteOf("two\n"),
     PASS,
+    { write: { "guide.md": "# Guide\n", [`docs/work/${ID}/4-test/documentation.md`]: "one\n" }, commit: true, stray: ["temp", "checkout"] },
+    { result: "PAGES: PASS" },
   ];
   const app = project(plan, { files: { ...DOCS, "scripts/gates.sh": LOOK_GATES } });
   assert.equal(await app.run().ended, 0);

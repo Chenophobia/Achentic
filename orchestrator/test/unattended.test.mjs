@@ -8,10 +8,11 @@ import { resume } from "../lib/decisions.mjs";
 import { runAll, runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PASS = { result: "looked fine\n\nVERDICT: PASS" };
-const NOTES = { result: "fine, one rough edge\n\nVERDICT: PASS+NOTES" };
+const PASS = { result: passing("looked fine") };
+const NOTES = { result: passing("fine, one rough edge", "PASS+NOTES") };
 const FAIL = { result: "crashes on empty input\n\nVERDICT: FAIL" };
 const GOOD = { write: { "feature.txt": "x" }, commit: true };
 const FIX = { write: { "fix.txt": "y" }, commit: true };

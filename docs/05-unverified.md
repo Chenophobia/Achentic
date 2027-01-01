@@ -1534,6 +1534,12 @@ over three projects (`docs/work/ACH-76/3-build/total-log.txt` on the ticket's br
 Not proved: a run with real agents; the total on real machine readings (the build sandbox refuses `sysctl`); that Claude
 sends `utilization` to background runs, and on which scale. Until it does, the plan's use reads "not known".
 
+## Six points for the judge (ACH-79), 2027-01-01
+
+Ran: the test files that cover the change, all with stand-in agents, after merging master. 34 of the 35 tests that
+`judge.test.mjs` and `docs.test.mjs` then held failed on the code before the change. Not proved: anything with a real judge
+or a real documentation writer, so no real ticket was judged on an app with screens or without; whether a real judge writes
+its rows in the form the code reads; whether its sandbox lets it start both copies; and that a planted hole is found.
 ## Mission control opens only for somebody who is signed in (ACH-82), 2027-01-01
 
 Ran: eleven tests in `door.test.mjs` (with the check taken out of the server, the refusal tests fail), the mission control

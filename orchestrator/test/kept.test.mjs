@@ -8,11 +8,12 @@ import { applyDecisions, request, resume, sendBack } from "../lib/decisions.mjs"
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ID = "T-1";
 const BRANCH = `agent/${ID}`;
-const PASS = { result: "looked fine\n\nVERDICT: PASS" };
+const PASS = { result: passing("looked fine") };
 const LIMIT = { result: "You've hit your session limit · resets 1am (Europe/Lisbon)", error: true };
 const HALF = { write: { "one.txt": "half one\n", "two.txt": "half two\n", "new/file.txt": "new, no newline" } };
 const CUT = { ...HALF, ...LIMIT };
@@ -266,7 +267,7 @@ for (const [mode, extra] of MODES) {
 }
 
 test("what a verifier left behind is not handed to the builder as its work", async () => {
-  const { config, state } = setup([{ write: { "done.txt": "d" }, commit: true }, { write: { "scratch.txt": "s" }, result: "VERDICT: PASS" }]);
+  const { config, state } = setup([{ write: { "done.txt": "d" }, commit: true }, { write: { "scratch.txt": "s" }, result: passing("") }]);
   assert.equal(await runOnce(config, state), "blocked");
   assert.match(state.tickets[ID].reason, /Verifier changed the repository/);
   assert.equal(state.tickets[ID].kept, undefined);

@@ -14,12 +14,14 @@ import { logLeftover, pollDelay, syncMerging, updating } from "../lib/ship.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
 import { waitFor } from "./wait-for.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const GOOD = { write: { "feature.txt": "x" }, commit: true };
 const FIX = { write: { "fix.txt": "y" }, commit: true };
-const PASS = { result: "looked fine\n\nVERDICT: PASS" };
-const PASS_AGAIN = { result: "looked fine after the fix\n\nVERDICT: PASS" };
+const PASS = { when: "^# Judge", result: passing("looked fine") };
+const FIRST_PASS = { result: passing("looked fine") };
+const PASS_AGAIN = { result: passing("looked fine after the fix") };
 const ID = "001-thing";
 
 function git(repo, ...args) {
@@ -316,6 +318,7 @@ test("a ticket file that never reached GitHub does not come back through the nex
   squashMergeOnGitHub(setupResult, "agent/002-other");
   setPr(state.tickets["003-third"].pr.number, { mergeStateStatus: "DIRTY", mergeable: "CONFLICTING" });
   await runOnce(config, state);
+  await runOnce(config, state);
   assert.equal(state.tickets["002-other"].status, "merged");
   assert.doesNotMatch(git(repo, "ls-tree", "-r", "--name-only", "main"), /tickets\/ready\/002-other|docs\/work\/002-other/);
   assert.doesNotMatch(git(origin, "ls-tree", "-r", "--name-only", "agent/003-third"), /tickets\/ready\/002-other|docs\/work\/002-other/);
@@ -426,7 +429,7 @@ test("when levelling the base after a merge cannot be done cleanly, the base is 
 });
 
 test("a failing check on the pull request sends the ticket back to the builder with the check's name and log, and it ships again on the same pull request", async () => {
-  const setupResult = setup([GOOD, PASS, FIX, PASS_AGAIN], { config: { merge: "pr" } });
+  const setupResult = setup([GOOD, FIRST_PASS, FIX, PASS_AGAIN], { config: { merge: "pr" } });
   const { repo, config, state, gh, setPr } = setupResult;
   assert.equal(await runOnce(config, state), "merging");
   const number = state.tickets[ID].pr.number;
@@ -439,7 +442,7 @@ test("a failing check on the pull request sends the ticket back to the builder w
 });
 
 test("a failing check on the pull request tells the resumed builder the same check-on-request instructions as the first message, but not the check's own fix-it sentence", async () => {
-  const setupResult = setup([GOOD, PASS, FIX, PASS_AGAIN], { config: { merge: "pr" }, checkScript: "exit 0\n" });
+  const setupResult = setup([GOOD, FIRST_PASS, FIX, PASS_AGAIN], { config: { merge: "pr" }, checkScript: "exit 0\n" });
   const { config, state, gh, setPr, calls } = setupResult;
   assert.equal(await runOnce(config, state), "merging");
   const number = state.tickets[ID].pr.number;
@@ -504,7 +507,8 @@ test("when GitHub reports the pull request needs the base merged in, the branch 
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "filed while the pull request was open");
   setPr(number, { mergeStateStatus: "DIRTY" });
-  assert.equal(await runOnce(config, state), "idle");
+  assert.equal(await runOnce(config, state), "merging");
+  assert.equal(setupResult.calls().length, 3, "the new code was judged, and no builder was called");
   assert.equal(state.tickets[ID].status, "merging");
   assert.equal(git(repo, "show", `agent/${ID}:other.txt`), "o");
   assert.equal(prs().length, 1);
@@ -585,7 +589,7 @@ test("a commit the base holds that GitHub lacks, and that ACHENTIC_PUBLISH is no
 });
 
 test("a ticket restarted from scratch after a stale push force-with-leases its branch back to origin", async () => {
-  const plan = [GOOD, PASS, { write: { "feature2.txt": "x2" }, commit: true }, { result: "looked fine again\n\nVERDICT: PASS" }];
+  const plan = [GOOD, PASS, { write: { "feature2.txt": "x2" }, commit: true }, { result: passing("looked fine again") }];
   const setupResult = setup(plan, { config: { merge: "pr" } });
   const { repo, config, state, prs } = setupResult;
   assert.equal(await runOnce(config, state), "merging");
@@ -684,12 +688,14 @@ async function sideBySide(changelog) {
   const second = state.tickets["002-other"].pr.number;
   setPr(second, { mergeable: "CONFLICTING" });
   await syncMerging(config, state);
+  assert.equal(state.tickets["002-other"].status, "resume");
+  assert.equal(await runOnce(config, state), "merging");
   setPr(second, { mergeable: "MERGEABLE" });
   assert.equal(state.tickets["002-other"].status, "merging");
   squashMergeOnGitHub(setupResult, "agent/002-other");
   await syncMerging(config, state);
   assert.equal(state.tickets["002-other"].status, "merged");
-  assert.equal(calls().length, 4, "no builder or reviewer was called again");
+  assert.equal(calls().length, 5, "only the judge was called again, for the code the base brought");
   return { log: git(origin, "show", "main:docs/ADR.md"), changelog: changelog ? git(origin, "show", "main:CHANGELOG.md") : "" };
 }
 
@@ -784,8 +790,9 @@ test("a base that also brought a source file has the gates and the check run aga
   commitOnGitHub(setupResult, { "docs/ADR.md": otherEntry(), "source.txt": "s\n" });
   await syncMerging(config, state);
   assert.equal(gates(), before + 1);
+  assert.match(logOf(state), /main brought new code after the verdict, judging it again/);
+  assert.equal(await runOnce(config, state), "merging");
   assert.equal(git(origin, "show", `agent/${ID}:source.txt`), "s");
-  assert.match(logOf(state), /brought up to date with main and pushed; gates and check run again and passed/);
 });
 
 async function changelogClash(extra = {}) {

@@ -15,9 +15,10 @@ import { openState } from "../lib/state.mjs";
 import { setLimit } from "../lib/workers.mjs";
 import { releaseStatus, ticketsAt, ticketsBetween } from "../lib/versions.mjs";
 import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PASS = { result: "looked fine\n\nDECIDED: kept it small\n\nVERDICT: PASS" };
+const PASS = { result: passing("looked fine\n\nDECIDED: kept it small") };
 const GOOD = { write: { "feature.txt": "x" }, commit: true };
 const ID = "001-thing";
 const GOAL = "People can count the herons on the pond";
