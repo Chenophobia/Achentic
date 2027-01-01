@@ -1560,6 +1560,8 @@ After the eighth verdict: new tests for the stage mission control shows while th
 take; a made-up 277 KB file with 3500 followed values went from 35 s to 3 s, and on 1364 real files the findings stayed
 the same (none). A real run with a stand-in judge showed the right stage in a real mission control, and the orchestrator's
 check passed 41 of 41 flows. Made-up files with thousands of chained calls or assignments are still slower than in step.
+After the ninth verdict: five forms judges had named are found and have tests; old and new findings, keys included, did not
+differ on 1937 real files.
 Not proved: a run with real agents; mission control looked at in a browser; a real push to GitHub stopped by the guard; `npm audit` truly offline; how often the
 rules raise a false alarm in the owner's other projects. A small set of rules can not find everything, so the judge still looks at every change for security.
 
