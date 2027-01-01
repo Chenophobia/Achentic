@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createAlerts } from "../src/alerts.mjs";
 import { createGithub } from "../src/github.mjs";
-import { createReleases } from "../src/release.mjs";
-import { workshop } from "./support.mjs";
+import { readJson, writeJson } from "../src/files.mjs";
+import { SELF, SELF_PROJECT, createReleases } from "../src/release.mjs";
+import { runningPage, supervise, switchFile, treeFor } from "../src/supervise.mjs";
+import { until, workshop } from "./support.mjs";
 
 async function shopWithLiveApp(t) {
   const shop = workshop(t);
@@ -88,4 +90,78 @@ test("a message reaches the project's own Discord channel", async () => {
   await alerts.send({ id: "app", name: "App", repo: "t/my-app" }, { title: "AP-1: is stuck", text: "why", colour: "red" });
   await alerts.send({ id: "b", name: "B", repo: "t/b" }, { title: "x" });
   assert.deepEqual(sent.map(([url, { embeds }]) => [url, embeds[0].title]), [["own", "AP-1: is stuck"], ["all", "x"]]);
+});
+
+test("Achentic looks at master and counts only changes since the installed version", async (t) => {
+  const shop = workshop(t);
+  const installed = shop.git("rev-parse", "main").trim();
+  shop.git("branch", "-m", "main", "master");
+  const hub = shop.open({ ownProject: { ...SELF_PROJECT, url: shop.origin, live: { url: "http://localhost" } } });
+  const merged = (title, commit) => hub.store.save(Object.assign(hub.add({ project: SELF, text: title }), { status: "merged", commit }));
+  const old = merged("Already installed", installed);
+  const releases = createReleases({ home: shop.home, hub, self: { switching: () => false } });
+  releases.recover({ current: { commit: installed, version: "installed" } });
+  await releases.look(hub.project(SELF));
+  assert.equal(old.version, "installed");
+  assert.deepEqual(releases.waiting(SELF).fresh, []);
+  await assert.rejects(releases.release(SELF), /Everything that is merged is live already/);
+
+  const next = shop.git("commit-tree", "master^{tree}", "-p", "master", "-m", "New change").trim();
+  shop.git("update-ref", "refs/heads/master", next);
+  const fresh = merged("New change", next);
+  await releases.look(hub.project(SELF));
+  assert.deepEqual(releases.waiting(SELF).fresh.map((one) => one.id), [fresh.id]);
+  assert.deepEqual(releases.also.get(SELF), []);
+});
+
+test("the supervisor brings mission control back when the new hub cannot start", async (t) => {
+  const { root, home, ends } = workshop(t);
+  const current = { commit: "a".repeat(40), version: "1.0.0" };
+  const program = join(root, "achentic.mjs");
+  const trigger = join(root, "release");
+  const page = join(root, "page");
+  const file = switchFile(home);
+  writeJson(file, { current });
+  writeFileSync(program, `
+    import { createServer } from "node:http";
+    import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+    const installed = JSON.parse(process.env.ACHENTIC_RUNNING);
+    const page = ${JSON.stringify(page)};
+    const trigger = ${JSON.stringify(trigger)};
+    const server = createServer((_, res) => res.end(JSON.stringify({ achentic: installed })));
+    server.listen(existsSync(page) ? Number(readFileSync(page)) : Number(process.env.ACHENTIC_TEST_PORT) || 0, "127.0.0.1", () => {
+      const { port } = server.address();
+      writeFileSync(page, String(port));
+      process.send({ ready: true, port });
+    });
+    process.on("message", ({ stop }) => { if (stop) process.exit(0); });
+    setInterval(() => {
+      if (!existsSync(trigger)) return;
+      const target = JSON.parse(readFileSync(trigger, "utf8"));
+      unlinkSync(trigger);
+      process.send({ change: { target } });
+    }, 20);
+  `);
+  const control = new AbortController();
+  const staysUp = supervise({ home, program, what: "hub", within: 2_000, again: 20, signal: control.signal });
+  ends.push(async () => { control.abort(); await staysUp; });
+  const port = await until(() => Number(existsSync(page) && readFileSync(page)), "the hub opens", 5_000);
+  assert.equal(await runningPage(port, current.commit), true);
+  for (const [letter, program, reason] of [
+    ["b", "This version has a syntax error.\n", /SyntaxError/],
+    ["c", 'process.on("SIGTERM", () => {}); setInterval(() => {}, 50);\n', /did not answer/],
+  ]) {
+    const target = { commit: letter.repeat(40), version: "1.1.0" };
+    const tree = treeFor(home, target.commit);
+    mkdirSync(tree, { recursive: true });
+    writeFileSync(join(tree, "achentic.mjs"), program);
+    writeJson(trigger, target);
+    const result = await until(() => {
+      const result = readJson(file).result;
+      return result?.target.commit === target.commit && result;
+    }, "the attempted switch finishes", 5_000);
+    await until(() => runningPage(port, current.commit), "the previous hub answers again", 5_000);
+    assert.match(result.why, reason);
+    assert.deepEqual(readJson(file).current, current);
+  }
 });
