@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-94: You see every feature of a project and where it stands
 
-Merged: 2027-01-01 · Short name: The feature matrix · Change: new
+Merged: 2027-01-01 · Short name: The feature matrix · Change: new · Pull request: #125
 
 You see what each project can do and what is on its way.
 
