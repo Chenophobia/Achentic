@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { READ_ONLY_TOOLS, ask, measured } from "./agents.mjs";
-import { chosen } from "./models.mjs";
+import { READ_ONLY_TOOLS, ask, filesAtStart, keepRun, readBy } from "./agents.mjs";
+import { note } from "./ticketlog.mjs";
+import { chosen, modelWords } from "./models.mjs";
 import { git, readJson, readText } from "./proc.mjs";
 import { role } from "./roles.mjs";
 import { commitTicket, dependsOn, fenced, isJudged, needsFrom, notWaitingFor, ticketNumber } from "../../sensors/lib/tickets.mjs";
@@ -257,8 +258,12 @@ function groupsIn(reply, unstarted) {
 const togetherKey = (nodes, unstarted) => hashOf(...unstarted.map((id) => [id, withoutWaits(nodes.get(id).text)]));
 
 async function askAbout(config, state, nodes, { questions, unstarted = [], signal }) {
+  const project = filesAtStart(config);
+  const since = Date.now();
   const reviewer = role("judge");
+  let began = false;
   const result = await ask(config, {
+    onStart: () => (began = true),
     prompt: waitsPrompt(config.repo, nodes, questions, unstarted),
     ...chosen(config, "waits", "verifier", reviewer),
     mode: "default",
@@ -269,15 +274,24 @@ async function askAbout(config, state, nodes, { questions, unstarted = [], signa
     apart: true,
   });
   const log = `waits-${Date.now()}.json`;
-  state.saveOutput(log, result.raw);
-  state.recordRun({ ticket: "waits", role: "wait-checker", attempt: 1, log, model: result.model, ...measured(result) });
+  keepRun(state, log, { ticket: "waits", role: "wait-checker", attempt: 1, log, model: result.model }, result);
   const reply = result.ok ? replyIn(result.text) : undefined;
-  const answered = questions.map((question) => [question, answerIn(reply, question)]).filter(([, answer]) => answer !== undefined);
+  const heard = questions.map((question) => [question, answerIn(reply, question)]);
+  const answered = heard.filter(([, answer]) => answer !== undefined);
+  const error = result.ok ? "the answer could not be read" : result.error.split("\n")[0];
   const groups = groupsIn(reply, unstarted);
+  const { models, effort, costUsd, turns, tokens, wallMs: durationMs } = result;
+  const line = { type: "agent", agent: "wait checker", model: modelWords(models, result.model) ?? result.model, effort, costUsd, turns, tokens, durationMs, read: readBy(project, result.session, since), done: true, ok: result.ok };
+  for (const [{ id, on }, answer] of began ? heard : []) {
+    const said = answer
+      ? { why: answer.reason, proof: "its reading of both tickets and the code", result: "the answer was saved" }
+      : { why: error, proof: "none", result: "the wait stays and is asked about again later" };
+    note(state.dir, id, { ...line, what: `does it wait for ${on}: ${answer?.answer ?? "no answer"}`, ...said });
+  }
   const found = Object.fromEntries(answered.map(([question, answer]) => [nameOf(question), answer]));
   if (unstarted.length > 0 && groups !== undefined) found[TOGETHER] = { key: togetherKey(nodes, unstarted), groups };
   if (Object.keys(found).length > 0) saveAnswers(state.dir, found);
-  return { answered: answered.length, error: result.ok ? "the answer could not be read" : result.error.split("\n")[0] };
+  return { answered: answered.length, error };
 }
 
 export function waitChecker(config, state) {
