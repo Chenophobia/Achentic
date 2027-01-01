@@ -21,11 +21,6 @@ export const stuckLimit = (config) => config.prStuckMs ?? 10 * 60_000;
 
 export const clashes = (pull) => pull.mergeStateStatus === "DIRTY" || pull.mergeable === "CONFLICTING";
 
-export function sentBefore(repo, sent, built) {
-  const content = (ref) => quietGit(repo, "rev-parse", `${ref}^{tree}`, `${ref}^`);
-  return sent !== undefined && content(sent) === content(built) ? sent : built;
-}
-
 export function refusedBy(error) {
   const said = String(error.message ?? error).replace(/^[\s\S]*?(exited \d+: |\n)/, "");
   return REFUSED.test(said) && !PASSING.test(said);
@@ -69,22 +64,23 @@ export function covers(repo, bases, passedAt, head) {
   });
 }
 
-export function causeOf(repo, base, before, sha, code) {
+function causeOf(repo, base, before, sha) {
   if (before === sha) return "a new pull request";
-  if (before === undefined || quietGit(repo, "cat-file", "-e", before) === undefined) return code;
+  if (before === undefined) return "the builder's change";
+  if (quietGit(repo, "cat-file", "-e", before) === undefined) return "the builder's fix";
   const bases = [base, `origin/${base}`].filter((ref) => quietGit(repo, "rev-parse", "-q", "--verify", ref) !== undefined);
   const added = (...less) => lines(git(repo, "rev-list", sha, `^${before}`, ...less)).length;
   if (added(...bases.map((ref) => `^${ref}`)) < added()) return `the join with ${base}`;
   const changed = changedFiles(repo, before, sha);
   if (onlyRecords(changed)) return "the records";
-  return changed.some(isCode) ? code : "the guide pages";
+  return changed.some(isCode) ? "the builder's fix" : "the guide pages";
 }
 
-export function startRound(config, state, id, sha, pull, code = "a change on the branch") {
+export function startRound(config, state, id, sha, pull) {
   const last = state.rounds[id];
   if (last?.sha === sha && last.pull === pull && !last.left) return;
   state.endRound(id, "was replaced by a newer push");
-  const why = last?.sha === sha && last.pull === pull ? last.why : causeOf(config.repo, config.base, last?.sha, sha, code);
+  const why = last?.sha === sha && last.pull === pull ? last.why : causeOf(config.repo, config.base, last?.sha, sha);
   state.setRound(id, { sha, before: last?.sha, pull, why, since: state.now().toISOString() });
 }
 

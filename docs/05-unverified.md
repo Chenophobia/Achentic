@@ -1722,3 +1722,11 @@ now in `orchestrator/standard/`. `scripts/gates.sh <topic>` runs one of eight to
 failed topic waits for the end of GitHub's run, because its log can be read only then. Ran on the machine: the tests of the
 changed files and `sh scripts/gates.sh quick`; GitHub ran all tests on the pull request. Not proved: a real ticket sent back
 by a failed topic, and a new project set up by the steps in `setup/SETUP.md`.
+
+## Finished tickets go out one after another, and their tests run once, 2027-01-01
+
+Why: between 17:34 and 18:54 UTC four tickets cost 15 full runs at GitHub, six of them only because another ticket had merged.
+A ticket's branch is now pushed when its turn to merge has come, after it took in the base and the judge passed the result.
+Ran: the tests of `ship`, `rounds`, `parallel`, `publish`, `decisions`, `review` and mission control's `data` and `queue`, and
+`sh scripts/gates.sh quick`; GitHub ran all tests on the pull request. Not proved: real tickets lining up at the real GitHub,
+and the change from a run of the old version that left several pull requests open (they are finished one after another).

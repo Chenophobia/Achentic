@@ -14,6 +14,7 @@ import { billedOn, outputFile } from "../../orchestrator/lib/models.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
 import { epicOf, heldReason } from "../../orchestrator/lib/order.mjs";
 import { aboutTicket, runHolds } from "../../orchestrator/lib/state.mjs";
+import { inLine, lineWords, turnOf } from "../../orchestrator/lib/turn.mjs";
 import { FREE_TO_START, USAGE_LIMIT, busyWorkers, capOf, defaultCap, holding, readLimits, ticketsUnderWay, turnWait, ticketSeats } from "../../orchestrator/lib/workers.mjs";
 import { minFreeGb, shortage } from "../../orchestrator/lib/disk.mjs";
 import { waitsOf } from "../../orchestrator/lib/waits.mjs";
@@ -171,6 +172,7 @@ function holdsOf(app, state, seats) {
     const stopped = status === "queued" ? (heldReason(app.dir, id, epicOf(text)) ?? yesHold(app.dir, app.repo, state.tickets, id, text)) : undefined;
     if (stopped !== undefined) return { held: stopped };
     if (status === "queued") return queued === FREE_TO_START ? {} : { held: queued, continuesAt };
+    if (status === "merging" && inLine(state.tickets[id])) return { held: lineWords(id, turnOf(state)) };
     const behind = status === "building" ? state.working?.[id]?.behind : undefined;
     if (behind !== undefined) return { held: turnWait(behind) };
     return stepping.includes(id) ? { held: holding({ ...base, cap, underWay: 0 }) } : {};

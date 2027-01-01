@@ -56,13 +56,13 @@ export function candidates(repo, app, states) {
     .sort((a, b) => ticketNumber(a) - ticketNumber(b))
     .map((id) => {
       const text = readText(join(dir, `${id}.md`)) ?? "";
-      return { id, key: `${app}/${id}`, number: ticketNumber(id), filedAt: filed.get(id) ?? Number.MAX_SAFE_INTEGER, breaking: isBreaking(text), epic: epicOf(text), needs: openWaits(repo, text), text };
+      return { id, key: `${app}/${id}`, number: ticketNumber(id), filedAt: filed.get(id) ?? Number.MAX_SAFE_INTEGER, breaking: isBreaking(text), front: states[id]?.front === true, epic: epicOf(text), needs: openWaits(repo, text), text };
     });
   const needed = new Set(found.flatMap(({ id, needs }) => needs.filter((on) => on !== id)));
   return found.map((one) => ({ ...one, waitedFor: needed.has(one.id) }));
 }
 
-export const rankOf = (one, up) => (one.breaking ? 0 : up.includes(one.key) ? 1 : 2);
+export const rankOf = (one, up) => (one.front ? -1 : one.breaking ? 0 : up.includes(one.key) ? 1 : 2);
 
 function placeOf(one, up) {
   return [rankOf(one, up), up.includes(one.key) ? up.indexOf(one.key) : up.length, one.waitedFor ? 0 : 1, one.filedAt, one.number];

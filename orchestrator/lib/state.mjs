@@ -252,6 +252,13 @@ export function openState(dir, { now = () => new Date() } = {}) {
     saveOutput(name, text) {
       writeFileSync(join(dir, "logs", name), typeof text === "string" ? redact(text) : text);
     },
+    get turn() {
+      return data.turn;
+    },
+    setTurn(id) {
+      data.turn = id;
+      save();
+    },
     getPublished() {
       return data.publish;
     },

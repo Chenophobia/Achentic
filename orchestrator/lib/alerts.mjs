@@ -144,12 +144,13 @@ function multiLines(tickets) {
 }
 
 function changeFields(release) {
-  return [inlineField("Before", release.before ?? "none"), inlineField("Changes", String(release.changes.length))];
+  return [inlineField("Before", release.before ?? "none"), inlineField("Changes", String(release.changes.length + (release.direct?.length ?? 0)))];
 }
 
 function releasedEmbed(release, now) {
   const notes = release.notesUrl ? `[Release notes](${release.notesUrl})` : "The release notes are on the build machine.";
-  const fields = [...changeFields(release), wideField(`[Open the app](${release.url}) · ${notes}`)];
+  const direct = release.direct?.length > 0 ? [wideField(release.direct.join("\n"))] : [];
+  const fields = [...changeFields(release), ...direct, wideField(`[Open the app](${release.url}) · ${notes}`)];
   return { color: BLUE, title: clip(`New version: ${release.name} ${release.version}`, TITLE_LIMIT), fields, timestamp: now.toISOString() };
 }
 

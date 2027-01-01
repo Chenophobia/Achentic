@@ -15,7 +15,7 @@ Checks: `npm run gates`
 - `src/` the app
 - `test/` its tests
 
-More: the notes of this project, on the disk named in the setting `ACHENTIC_NOTES`, in the folder with this project's name. Read `architecture.md` and the notes of the features you are about to change.
+More: the notes of this project. The folder is named in your task; without a name there, it is the folder of this project on the disk in the setting `ACHENTIC_NOTES`. Read `architecture.md` and the notes of the features you are about to change.
 
 ## Rules only this app has
 
