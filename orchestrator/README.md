@@ -120,7 +120,7 @@ sh setup/bin/with-env.sh node orchestrator/orchestrator.mjs move-records --repo 
 sh setup/bin/with-env.sh node orchestrator/orchestrator.mjs move-records --repo <app-repo> --yes   # does it
 ```
 
-The command writes the decision log, the descriptions of finished tickets and the release notes, reads them back, and only then removes `docs/ADR.md` (a commit on the base branch, or a pull request) and `~/.achentic/<app>/releases/`. It refuses while a ticket is being built or waits for a merge. A key in any of it refuses the whole move. A hand edit in the folder is committed to its history before Achentic writes over that file. A ticket whose description is not in Git history is named in the plan and gets its log entry only. The move is marked in the clone's own Git config (`achentic.recordsMoved`), so run it again after cloning the project anew; what the folder already says about a ticket stays. If the pull request that removes the log is closed or conflicts, an alert says to run the command again.
+The command writes the decision log, the descriptions of finished tickets and the release notes, reads them back, and only then removes `docs/ADR.md` (a commit on the base branch, or a pull request) and `~/.achentic/<app>/releases/`. It refuses while a ticket is being built or waits for a merge. A key in any of it refuses the whole move. A hand edit in the folder is committed to its history before Achentic writes over that file. A ticket whose description is not in Git history is named in the plan and gets its log entry only. The move is marked in the clone's own Git config (`achentic.recordsMoved`), so run it again after cloning the project anew. A second run never rewrites what the folder already says about a ticket: the plan names the entries that differ from the old log, and they are kept. If the pull request that removes the log is closed or conflicts, an alert says to run the command again.
 
 ```
 <the folder>/
@@ -132,7 +132,7 @@ The command writes the decision log, the descriptions of finished tickets and th
     releases/releases.md  releases/v<version>.md
 ```
 
-The folder is a Git repository of its own, with its history in `<the folder>.git` beside it and no remote. Code looks for keys before it saves anything; a refused note is named in an alert, never its content, and stays queued. A saved record leaves `~/.achentic/<app>/notes-outbox/`, which holds only what has not been written yet.
+The folder is a Git repository of its own, with its history in `<the folder>.git` beside it and no remote. Code looks for keys before it saves anything, by their shape and against the keys in this machine's settings (a key of a shape it does not know can still get in); a refused note is named in an alert, never its content, and stays queued. A saved record leaves `~/.achentic/<app>/notes-outbox/`, which holds only what has not been written yet.
 
 After the move, which tickets a commit holds is read from Git history: the merge that removed `tickets/ready/<id>.md`, a squash subject `<id>: … (#<n>)`, or a local `Merge agent/<id>`. Release notes take their words from the folder. No entry is written to `docs/ADR.md` on the base branch; a version cut before the move still has its own copy of the log, which is read, and which a fix released onto it keeps up to date.
 

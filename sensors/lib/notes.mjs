@@ -1,10 +1,12 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { clearAlert, writeAlert } from "../../orchestrator/lib/alertfiles.mjs";
+import { holdsKey } from "./keys.mjs";
 import { LOG, hasMoved, parseLog } from "./log.mjs";
 import { lineValue } from "./tickets.mjs";
+import { readJson } from "../../orchestrator/lib/proc.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "notes-io.mjs");
 const PERMISSION = "open System Settings > Privacy & Security > Files & Folders and allow node to use removable volumes";
@@ -87,9 +89,7 @@ export function queueRecord(home, name, item) {
 }
 
 export function queuedRecord(home, name) {
-  if (home === undefined) return undefined;
-  const file = itemFile(home, name);
-  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
+  return home === undefined ? undefined : readJson(itemFile(home, name));
 }
 
 export function queuedNames(home) {
@@ -98,7 +98,7 @@ export function queuedNames(home) {
 }
 
 export function waitingRecords(home) {
-  const tickets = existsSync(join(home, "state.json")) ? parsed(readFileSync(join(home, "state.json"), "utf8")).tickets : undefined;
+  const tickets = readJson(join(home, "state.json"))?.tickets;
   return queuedNames(home).filter((name) => queuedRecord(home, name)?.entry === undefined || tickets?.[name]?.status === "merged");
 }
 
@@ -110,7 +110,7 @@ const fileName = (text) => text.replace(/[^\p{L}\p{N}_-]+/gu, "-");
 
 export function ticketNote({ entry, ticket, epic }) {
   const { id, title } = entry;
-  const named = (label, dir, value) => value && { label, name: value, path: `${dir}/${fileName(value)}.md` };
+  const named = (label, dir, value) => value && !holdsKey(value) && { label, name: value, path: `${dir}/${fileName(value)}.md` };
   const related = [named("Epic", "epics", lineValue(ticket, "Epic")), named("Feature", "features", lineValue(ticket, "Feature"))].filter(Boolean);
   const links = (from) => related.map((one) => `${one.label}: [${one.name}](${from}${one.path})`);
   const decision = `Decision: [${title}](../decisions.md#${encodeURIComponent(`${id}: ${title}`)})`;

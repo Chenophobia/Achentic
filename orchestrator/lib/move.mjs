@@ -4,7 +4,7 @@ import { unbrought } from "./closing.mjs";
 import { openBringOver } from "./decisions.mjs";
 import { git, readText } from "./proc.mjs";
 import { releaseList } from "./release.mjs";
-import { LOG, closedAt, closedEntries, closedText, composeEntry, hasMoved, markMoved, parseLog } from "../../sensors/lib/log.mjs";
+import { LOG, closedAt, closedEntries, composeEntry, hasMoved, logBlocks, markMoved, parseLog, withEntries } from "../../sensors/lib/log.mjs";
 import { ask, notesRoot, ticketNote } from "../../sensors/lib/notes.mjs";
 import { lineValue } from "../../sensors/lib/tickets.mjs";
 
@@ -30,8 +30,13 @@ function releaseFiles(home) {
   return names.map((name) => ({ old: join(dir, name), path: `releases/${name}`, text: readFileSync(join(dir, name), "utf8") }));
 }
 
-function planned(config) {
+const asWritten = (entry) => withEntries(undefined, [entry]);
+
+async function planned(config) {
   const { repo, home } = config;
+  const folder = await ask(home, { op: "held", moved: hasMoved(repo) });
+  if (folder.away) throw new Error(`the notes folder cannot be read (${folder.away}). Nothing was changed.`);
+  const there = new Map(parseLog(folder.log).entries.map((entry) => [entry.id, entry]));
   const log = readText(join(repo, LOG));
   const { preamble, entries } = parseLog(log);
   const history = closedAt(repo, "HEAD");
@@ -39,28 +44,33 @@ function planned(config) {
   if (log === undefined && !hasMoved(repo)) {
     for (const entry of closedEntries(repo, "HEAD")) logged.set(entry.id, entry);
   }
-  const request = { op: "save", first: true, onlyNew: log === undefined, preamble, entries: [], files: {}, create: { "../mistakes.md": "# Mistakes\n" }, message: `${basename(home)}: records move here` };
+  const request = { op: "save", first: true, preamble, entries: [], files: {}, create: { "../mistakes.md": "# Mistakes\n" }, message: `${basename(home)}: records move here` };
   const bare = [];
+  const corrected = [];
   for (const id of new Set([...logged.keys(), ...history.keys()])) {
-    const ticket = closedText(repo, "HEAD", id);
+    const ticket = history.get(id)?.text;
     if (ticket === undefined) bare.push(id);
     const epic = lineValue(ticket, "Epic");
     const { entry, note, stubs } = ticketNote({ entry: logged.get(id) ?? composeEntry({ id, ticket }), ticket, epic: epic && readText(join(repo, "tickets/epics", `${basename(epic)}.md`)) });
-    if (logged.has(id)) request.entries.push(entry);
+    if (logged.has(id) && !there.has(id)) request.entries.push(entry);
+    else if (logged.has(id) && asWritten(there.get(id)) !== asWritten(entry)) corrected.push(id);
     Object.assign(request.create, note, stubs);
   }
   const releases = releaseFiles(home);
   for (const { path, text } of releases) request.files[path] = text;
   const list = releaseList(home);
   if (list !== undefined) request.files["releases/releases.md"] = list;
-  return { log, releases, request, bare };
+  return { log, releases, request, bare, corrected, total: logged.size, existing: folder.log !== undefined };
 }
 
-function changes(config, { log, releases, request, bare }) {
+function changes(config, { log, releases, request, bare, corrected, total, existing }) {
   const folder = basename(config.home);
-  const written = ["decisions.md", ...Object.keys(request.files), ...Object.keys(request.create)];
+  const rewritten = request.entries.length > 0 || !existing ? ["decisions.md"] : [];
+  const written = [...rewritten, ...Object.keys(request.files), ...Object.keys(request.create)];
   return [
-    `${request.entries.length} decision log entries, into the folder ${folder} of the notes folder`,
+    `${total} decision log entries, into the folder ${folder} of the notes folder`,
+    ...(existing ? ["the folder has records already; a note that is there stays as it is"] : []),
+    ...(log !== undefined && corrected.length > 0 ? [`kept as the folder says it: ${corrected.join(", ")}`] : []),
     ...written.map((path) => `write ${path.startsWith("../") ? path.slice(3) : `${folder}/${path}`}`),
     ...(log !== undefined ? [`remove ${LOG} from the repository (${config.merge === "pr" ? "through a pull request" : `a commit on ${config.base}`})`] : []),
     ...releases.map((one) => `remove ${one.old}`),
@@ -68,14 +78,16 @@ function changes(config, { log, releases, request, bare }) {
   ];
 }
 
-async function incomplete(config, { log, request }) {
+async function incomplete(config, { log, request, corrected, existing }) {
   const saved = await ask(config.home, request);
   if (saved.away) return `the folder is ${saved.away}`;
   if (saved.refused) return `${saved.refused} looks like it holds a key`;
   if (saved.failed) return "the folder cannot be written";
   const back = await ask(config.home, { op: "read" });
   if (back.away) return `the folder is ${back.away}`;
-  const lost = (log ?? "").split("\n").filter((line) => line.trim() !== "" && !back.log.includes(line));
+  const [preamble, ...blocks] = logBlocks(log);
+  const carried = [existing ? "" : preamble, ...blocks.filter((block) => !corrected.includes(block.split(": ", 1)[0]))];
+  const lost = carried.join("\n").split("\n").filter((line) => line.trim() !== "" && !back.log.includes(line));
   if (lost.length > 0) return `${lost.length} line(s) of ${LOG} did not arrive`;
   const written = (path) => back[dirname(path)][basename(path, ".md")];
   const wrong = Object.keys(request.files).filter((path) => written(path) !== request.files[path]);
@@ -99,7 +111,7 @@ async function removeLog(config, state) {
 export async function moveRecords(config, state, { yes }) {
   const refused = refusal(config, state);
   if (refused) throw new Error(`${refused}. Nothing was changed.`);
-  const plan = planned(config);
+  const plan = await planned(config);
   if (hasMoved(config.repo) && plan.log === undefined && plan.releases.length === 0) return ["These records have already moved."];
   const list = changes(config, plan);
   if (!yes) return [...list, "Nothing was changed. Run it again with --yes to do this."];

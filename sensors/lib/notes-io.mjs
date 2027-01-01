@@ -1,47 +1,30 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { parseLog, withEntries } from "./log.mjs";
+import { holdsKey } from "./keys.mjs";
+import { withEntries } from "./log.mjs";
+import { readText } from "../../orchestrator/lib/proc.mjs";
 
-const KEYS = [
-  /sk-ant-[A-Za-z0-9_-]{16,}/,
-  /\bsk-(?:proj-)?[A-Za-z0-9_-]{32,}/,
-  /\bgh[pousr]_[A-Za-z0-9]{30,}/,
-  /\bgithub_pat_[A-Za-z0-9_]{40,}/,
-  /\bAKIA[0-9A-Z]{16}\b/,
-  /\bAIza[0-9A-Za-z_-]{35}/,
-  /\bxox[abprs]-[A-Za-z0-9-]{10,}/,
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
-  /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/,
-  /discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]{20,}/,
-  /(?:password|passwd|secret|token|api[_-]?key)["']?\s*[=:]\s*["']?(?=[\w/+-]*\d)(?=[\w/+-]*[A-Za-z])[\w/+-]{16,}/i,
-];
-const SECRET_NAME = /TOKEN|SECRET|PASSWORD|_KEY|APIKEY|WEBHOOK|_DSN|HEARTBEAT_URL/;
 const STALE_LOCK_MS = 120_000;
-
-function holdsKey(text) {
-  const own = Object.entries(process.env).some(([name, value]) => SECRET_NAME.test(name) && value.length >= 12 && text.includes(value));
-  return own || KEYS.some((shape) => shape.test(text));
-}
-
-function read(file) {
-  try {
-    return readFileSync(file, "utf8");
-  } catch (error) {
-    if (error.code === "ENOENT") return undefined;
-    throw error;
-  }
-}
+const LOCK_LOOK_MS = 100;
+const LOCK_LOOKS = 150;
 
 function notesIn(folder) {
   if (!existsSync(folder)) return {};
-  return Object.fromEntries(readdirSync(folder).filter((name) => name.endsWith(".md")).map((name) => [name.slice(0, -3), read(join(folder, name))]));
+  return Object.fromEntries(readdirSync(folder).filter((name) => name.endsWith(".md")).map((name) => [name.slice(0, -3), readText(join(folder, name))]));
 }
 
 function git(root, ...args) {
   const beside = existsSync(`${root}.git`) ? [`--git-dir=${root}.git`, `--work-tree=${root}`] : [];
   const own = [...beside, "-c", "user.name=Achentic", "-c", "user.email=achentic@localhost", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"];
-  return execFileSync("git", [...own, "-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  for (let look = 1; ; look += 1) {
+    try {
+      return execFileSync("git", [...own, "-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    } catch (error) {
+      if (look === LOCK_LOOKS || !String(error.stderr).includes("index.lock")) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_LOOK_MS);
+    }
+  }
 }
 
 function openHistory(root) {
@@ -78,16 +61,14 @@ function store(root, project, wanted, message) {
   commit(root, paths, message);
 }
 
-function record({ root, project, first, preamble,entries = [], onlyNew, files = {}, create = {}, message }) {
+function record({ root, project, preamble, entries = [], files = {}, create = {}, message }) {
   const home = join(root, project);
   const log = join(home, "decisions.md");
   const missing = Object.entries(create).filter(([path]) => !existsSync(join(home, path)));
   const wanted = { ...Object.fromEntries(missing), ...files };
-  const before = read(log);
-  const held = new Set(onlyNew ? parseLog(before).entries.map((entry) => entry.id) : []);
-  const added = entries.filter((entry) => !held.has(entry.id));
-  if (added.length > 0 || first) wanted["decisions.md"] = withEntries(before ?? preamble, added);
-  const refused = Object.entries(wanted).find(([path, text]) => holdsKey(text) || holdsKey(read(join(home, path)) ?? ""));
+  const before = readText(log);
+  if (entries.length > 0 || before === undefined) wanted["decisions.md"] = withEntries(before ?? preamble, entries);
+  const refused = Object.entries(wanted).find(([path, text]) => holdsKey(text) || holdsKey(readText(join(home, path)) ?? ""));
   if (refused) return { refused: relative(root, join(home, refused[0])) };
   store(root, project, wanted, message);
   return { saved: true };
@@ -107,7 +88,7 @@ function save(request) {
 
 function logOf({ root, project }) {
   connected(root);
-  return read(join(root, project, "decisions.md"));
+  return readText(join(root, project, "decisions.md"));
 }
 
 function load(request) {
@@ -120,6 +101,11 @@ function load(request) {
 const OPS = {
   look: (request) => (logOf(request) === undefined ? { away: "missing" } : {}),
   read: load,
+  held: ({ root, project, moved }) => {
+    if (moved) connected(root);
+    else statSync(root);
+    return { log: readText(join(root, project, "decisions.md")) };
+  },
   save,
 };
 

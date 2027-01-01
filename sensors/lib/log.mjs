@@ -1,6 +1,6 @@
 import { basename, join } from "node:path";
-import { gitKept, kept } from "../../orchestrator/lib/kept.mjs";
-import { git, quietGit } from "../../orchestrator/lib/proc.mjs";
+import { gitKept, kept, refsKept } from "../../orchestrator/lib/kept.mjs";
+import { git, gitBlobs, quietGit } from "../../orchestrator/lib/proc.mjs";
 import { lineValue, oneSentence, ticketChange, titleOf } from "./tickets.mjs";
 
 export const LOG = "docs/ADR.md";
@@ -10,7 +10,7 @@ const META = /^Merged: (\d{4}-\d{2}-\d{2})(?: · Short name: (.+?))?(?: · (Chan
 
 const MOVED = "achentic.recordsMoved";
 
-export const hasMoved = (repo) => gitKept(repo, "records moved", () => quietGit(repo, "config", "--local", "--get", MOVED) === "true");
+export const hasMoved = (repo) => refsKept(repo, "records moved", () => quietGit(repo, "config", "--local", "--get", MOVED) === "true");
 
 export function markMoved(repo) {
   git(repo, "config", "--local", MOVED, "true");
@@ -51,8 +51,10 @@ function parseEntry(block) {
   };
 }
 
-export function parseLog(text = "") {
-  const [preamble, ...blocks] = String(text).split(HEADING);
+export const logBlocks = (text = "") => String(text).split(HEADING);
+
+export function parseLog(text) {
+  const [preamble, ...blocks] = logBlocks(text);
   return { preamble: preamble.trimEnd() || PREAMBLE, entries: blocks.map(parseEntry) };
 }
 
@@ -134,7 +136,16 @@ function closedBefore(repo, sha) {
     const id = (subject.match(SQUASHED) ?? subject.match(MERGED_HERE))?.slice(1).find(Boolean);
     if (id && !found.has(id) && !still.has(id)) found.set(id, { id, commit, at, subject });
   }
-  return new Map([...found].sort(([, a], [, b]) => Date.parse(b.at) - Date.parse(a.at)));
+  return withTexts(repo, new Map([...found].sort(([, a], [, b]) => Date.parse(b.at) - Date.parse(a.at))));
+}
+
+function withTexts(repo, found) {
+  const keyOf = ({ commit, id }) => `${repo}\n${commit}\n${id}`;
+  const unread = [...found.values()].filter((one) => !closedTexts.has(keyOf(one)));
+  const texts = gitBlobs(repo, unread.map(({ commit, id }) => `${commit}^:tickets/ready/${id}.md`));
+  unread.forEach((one, index) => closedTexts.set(keyOf(one), texts[index]));
+  for (const one of found.values()) one.text = closedTexts.get(keyOf(one));
+  return found;
 }
 
 export function closedAt(repo, ref) {
@@ -148,29 +159,25 @@ export function closedAt(repo, ref) {
 }
 
 export function closedText(repo, ref, id) {
-  const closed = closedAt(repo, ref).get(id);
-  if (closed === undefined) return undefined;
-  const key = `${repo}\n${closed.commit}\n${id}`;
-  if (!closedTexts.has(key)) closedTexts.set(key, show(repo, `${closed.commit}^`, `tickets/ready/${id}.md`));
-  return closedTexts.get(key);
+  return closedAt(repo, ref).get(id)?.text;
 }
 
 export function closedEntries(repo, ref) {
-  return [...closedAt(repo, ref).values()].map(({ id, at, subject }) => {
+  return [...closedAt(repo, ref).values()].map(({ id, at, subject, text }) => {
     const [, , title, pr] = subject.match(SQUASHED) ?? [];
-    const ticket = closedText(repo, ref, id) ?? (title && `# ${title}\n`);
+    const ticket = text ?? (title && `# ${title}\n`);
     return composeEntry({ id, ticket, date: at.slice(0, 10), pr: Number(pr ?? subject.match(/\(#(\d+)\)$/)?.[1]) || undefined });
   });
 }
 
-function withClosed(repo, ref, logged = []) {
-  if (!hasMoved(repo)) return logged;
+function joined(closed, logged) {
   const ids = new Set(logged.map((entry) => entry.id));
-  return [...closedEntries(repo, ref).filter((entry) => !ids.has(entry.id)), ...logged];
+  return [...closed.filter((entry) => !ids.has(entry.id)), ...logged];
 }
 
 export function readLog(repo) {
-  return withClosed(repo, "HEAD", kept(join(repo, LOG), entriesIn));
+  const logged = kept(join(repo, LOG), entriesIn) ?? [];
+  return hasMoved(repo) ? joined(refsKept(repo, "closed entries", () => closedEntries(repo, "HEAD")), logged) : logged;
 }
 
 export function show(repo, ref, path) {
@@ -178,7 +185,8 @@ export function show(repo, ref, path) {
 }
 
 export function logAt(repo, ref) {
-  return withClosed(repo, ref, entriesIn(show(repo, ref, LOG)));
+  const logged = entriesIn(show(repo, ref, LOG));
+  return hasMoved(repo) ? joined(closedEntries(repo, ref), logged) : logged;
 }
 
 export function judgedRef(repo, ref, id) {
