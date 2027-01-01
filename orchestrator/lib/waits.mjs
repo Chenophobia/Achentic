@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { READ_ONLY_TOOLS, ask, measured } from "./agents.mjs";
-import { effortFor } from "./models.mjs";
+import { chosen } from "./models.mjs";
 import { git, readJson, readText } from "./proc.mjs";
+import { role } from "./roles.mjs";
 import { commitTicket, dependsOn, fenced, isJudged, needsFrom, notWaitingFor, ticketNumber } from "../../sensors/lib/tickets.mjs";
 
 const ANSWERS = ["needed", "part", "not needed"];
@@ -256,10 +257,10 @@ function groupsIn(reply, unstarted) {
 const togetherKey = (nodes, unstarted) => hashOf(...unstarted.map((id) => [id, withoutWaits(nodes.get(id).text)]));
 
 async function askAbout(config, state, nodes, { questions, unstarted = [], signal }) {
+  const reviewer = role("judge");
   const result = await ask(config, {
     prompt: waitsPrompt(config.repo, nodes, questions, unstarted),
-    model: config.verifierModel,
-    effort: effortFor(config, "verifier"),
+    ...chosen(config, "waits", "verifier", reviewer),
     mode: "default",
     tools: READ_ONLY_TOOLS,
     timeoutMs: config.verdictTimeoutMs,
@@ -269,7 +270,7 @@ async function askAbout(config, state, nodes, { questions, unstarted = [], signa
   });
   const log = `waits-${Date.now()}.json`;
   state.saveOutput(log, result.raw);
-  state.recordRun({ ticket: "waits", role: "wait-checker", attempt: 1, log, model: config.verifierModel, ...measured(result) });
+  state.recordRun({ ticket: "waits", role: "wait-checker", attempt: 1, log, model: result.model, ...measured(result) });
   const reply = result.ok ? replyIn(result.text) : undefined;
   const answered = questions.map((question) => [question, answerIn(reply, question)]).filter(([, answer]) => answer !== undefined);
   const groups = groupsIn(reply, unstarted);

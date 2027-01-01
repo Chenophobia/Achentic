@@ -150,7 +150,7 @@ test("two tickets never get the same ports, in any project, nor the port set asi
 });
 
 const callHook = (seat, home, input, env = {}) =>
-  execFileSync(process.execPath, [hook], { input: JSON.stringify(input), encoding: "utf8", env: { ...process.env, ...env, ACHENTIC_SEAT: seat, ACHENTIC_SEAT_ROOT: home } });
+  execFileSync(process.execPath, [hook], { input: JSON.stringify(input), encoding: "utf8", env: { ...process.env, ACHENTIC_HELPERS: "", ...env, ACHENTIC_SEAT: seat, ACHENTIC_SEAT_ROOT: home } });
 
 test("a helper is counted, refused at once when the total is used up, and freed however it ends", () => {
   const home = root();
@@ -233,7 +233,7 @@ test("the plugin handed to every agent runs that hook when a helper starts and e
   const { hooks } = JSON.parse(readFileSync(join(here, "../worker-plugin/hooks/hooks.json"), "utf8"));
   assert.deepEqual(Object.keys(hooks), ["PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStop"]);
   for (const [entry] of Object.values(hooks)) assert.match(entry.hooks[0].command, /helper-hook\.mjs/);
-  assert.equal(hooks.PreToolUse[0].matcher, "Agent|Task|Skill");
+  assert.equal(hooks.PreToolUse[0].matcher, "Agent|Task|Skill|Read");
 });
 
 test("no helper starts while less disk is free than the limit", () => {

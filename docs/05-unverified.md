@@ -1499,6 +1499,14 @@ against a local stand-in for the service: a forked project skill at a full total
 a forked skill built into Claude Code, which has no file and is not counted; whether one started by a helper shows in the
 header.
 
+## One file per agent (ACH-78), 2027-01-01
+
+Ran: `sh scripts/gates.sh` with the fake Claude, and one arena ticket with the code before and after, to compare what each
+agent is started with (`docs/work/ACH-78/3-build/arguments.md`). Not proved: anything with the real Claude. Its help and
+documentation are the only source for `--tools`, for `model`, `effort` and `tools` in `--agents`, for a helper following
+its own level while `CLAUDE_CODE_EFFORT_LEVEL` is empty, and for the hook's `subagent_type` and `file_path`. In the sandbox
+the `Bash(...)` patterns of a file do not limit which commands run, as before.
+
 ## Achentic sets the number of agents (ACH-76), 2027-01-01
 
 Ran: `sh scripts/gates.sh`, `drive.mjs all` (76 of 76), and a replay of made-up readings through the real `steer` and `admit`

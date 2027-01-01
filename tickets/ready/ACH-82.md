@@ -32,6 +32,16 @@ Change: improved
 
 Effort: xhigh
 
+
+## Added 2027-01-01: Test only what you changed while you build
+
+The owner decided this on 2027-01-01, after agents had run all tests up to five times for one ticket.
+
+- While you build, run only the test files that cover the code you changed, and only the browser flows of the screens you changed.
+- Run everything once, when the change is finished and before the last commit: `sh scripts/gates.sh`, and the full browser check if the ticket changes a screen. The line in `CLAUDE.md` that the tests must pass before a commit means this last commit.
+- If something fails in that full round, fix it and run only what failed again. The orchestrator runs everything again after you, and that stays as it is.
+- Several tickets are built at once on the same machine. If a test fails only because its time ran out, run it alone first, before you look for a fault.
+
 ## Constraints
 - What works today keeps working while this is built. A project that is not touched behaves as before after the next release.
 - An agent that is unsure takes the most likely meaning, says so in its report and goes on.
