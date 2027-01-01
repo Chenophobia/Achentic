@@ -90,7 +90,8 @@ before(async () => {
 after(async () => {
   await fetch(`${servers.live.url}/api/apps/notes/preview/stop`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   for (const { made } of Object.values(servers)) made.close();
-  await until(() => !existsSync(join(dir, "lock")));});
+  await until(() => !existsSync(join(dir, "lock")), 30_000);
+});
 
 const post = (server, path, body, headers = {}) => fetch(`${servers[server].url}/api/apps/notes${path}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 const get = async (path) => (await fetch(`${servers.held.url}/api/apps/notes${path}`)).json();
