@@ -13,8 +13,8 @@ Shapes: (a) wait in the build loop for green: second merge path; (b) `--auto` wi
 - Mode per ticket, fixed at its start: `github` needs a pull request flow, a quick gate line, and the project saying so
   (`achentic.json` on the base branch, `{"round":"github"}`, or `ACHENTIC_ROUND`). Anything else is `machine`.
   Saying so is the "private repository was checked" switch: nothing moves over unasked.
-- `rounds.mjs`: reads the checks of a commit, logs each round, starts a cancelled, timed-out or silent one again once. A close
-  and reopen is marked on the round first and done on the next look, so a failure between the two is finished later.
+- `rounds.mjs` reads the checks of a commit and starts a cancelled, timed-out or silent round again once. A round is recorded at
+  the push, in `state.rounds`; `setTicket` and `forgetTicket` log one its ticket no longer follows, so no path can drop a line.
 - Watched: tickets in `merging`, and passed ones waiting for the owner while their round runs (no merge, only send back or block).
 - `machine` local merge: the gates run again only when the merged tree differs, beyond records, from the commit that passed them.
 - "Judged code covers the head": every commit since the judged one joins the base or changes only records.
