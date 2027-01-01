@@ -21,6 +21,8 @@ The earlier attempt had committed nothing: the branch was at master. Built from 
   meant to run out, and two 8 s hanging checks in `waits.test.mjs`.
 - A second model attacked the merge proof; its five findings are fixed, each but the stale-main and try-limit ones with a test.
 
+- `drive.mjs all` through the orchestrator, on the final code: 41 flows passed.
+
 ## Gates and failures
 `gates.sh quick` passed. New tests failed while being written (wrong log field, quoting, an error matched on its last 3 lines); fixed.
 
