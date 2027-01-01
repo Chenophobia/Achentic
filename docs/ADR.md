@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-79: The judge goes by one checklist and six points
 
-Merged: 2027-01-01 · Short name: Six points for the judge · Change: improved
+Merged: 2027-01-01 · Short name: Six points for the judge · Change: improved · Pull request: #117
 
 A finished ticket merges only when every point was tried and passed.
 
