@@ -80,6 +80,13 @@ test("the long parts of an open ticket are folded, and a fold that was opened st
   assert.match(page.html("#dstep"), /aria-current="step"[^]*Checking/);
 });
 
+test("the queue lists what can start now first, and never a ticket above the one it waits for", () => {
+  const ticket = (number, ...waitsFor) => ({ app: "demo", id: `A-${number}`, number, title: `Ticket ${number}`, status: "queued", phase: 0, waitsFor });
+  const tickets = [ticket(7), ticket(10), ticket(11, "A-7", "A-10"), ticket(14), ticket(40, "A-42"), ticket(41, "A-40"), ticket(42)];
+  const page = at("#/queue", { tickets });
+  assert.deepEqual([...page.html("#qlist").matchAll(/data-open="demo\/A-(\d+)"/g)].map((found) => Number(found[1])), [7, 10, 14, 42, 11, 40, 41]);
+});
+
 test("nothing of the mine theme is served or described", () => {
   const theme = /chamber|galler|crystal|gold bar|bars? of gold|\brails?\b|role shapes?|\bmine\b|\bgems?\b|\bcarts?\b/i;
   for (const [name, text] of [["index.html", html], ["page.js", script], ["page.css", style], ["README.md", read("../README.md")], ["docs/08-phases.md", read("../../docs/08-phases.md")]]) assert.doesNotMatch(text, theme, name);
