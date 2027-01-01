@@ -1,0 +1,107 @@
+{
+  "outcome": "pass",
+  "attacks": "On the throwaway copy I tried addresses carrying a user name and secret, malformed and unreachable addresses to force error messages, folder names with special characters and the name `constructor`, two projects with overlapping names, and a multi-line setting to slip an address past the launcher; nothing leaked, went to a wrong channel or crashed. Signing in and opening somebody else's data do not apply, because the change adds no page or request.",
+  "lines": [
+    {
+      "n": 1,
+      "asked": "A project can have a Discord address of its own in `~/.achentic/env`. The name of the setting is `ACHENTIC_DISCORD_WEBHOOK_URL_` and the name of the project's folder under `~/.achentic`, in capitals, with an underscore for every character that is no letter or digit: `my-app` has `ACHENTIC_DISCORD_WEBHOOK_URL_MY_APP`.",
+      "made": "`channelFor` in `orchestrator/lib/alerts.mjs`; test \"every kind of card goes to its own project's channel and to no other\" (`my-app`, `_MY_APP`).",
+      "seen": "PASS",
+      "proof": "In pass.txt, folder `my-app` posted to the address in `..._MY_APP`, `my.app 2+0` to `..._MY_APP_2_0` and `Abc9` to `..._ABC9`."
+    },
+    {
+      "n": 2,
+      "asked": "Every card about a project goes to that address and to no other: blocked, held by a pause, merged, new version, not up yet, down and back up of its live app, and an alert file that names the project. A test with two projects and two made-up addresses shows it for each kind of card.",
+      "made": "Every `send` names its folder; the same test and \"a merge read from a clone, or of a watched repository that is a project's, …\".",
+      "seen": "PASS",
+      "proof": "pass.txt part A: blocked, held by a pause, merged, new version, not up yet, down, back up and alert-file cards of `my-app` and `notes` each arrived only at their own address; the test \"every kind of card goes to its own project's channel and to no other\" covers the same kinds with two projects."
+    },
+    {
+      "n": 3,
+      "asked": "A project without an address of its own, or with an empty one, posts to `ACHENTIC_DISCORD_WEBHOOK_URL` as today.",
+      "made": "Fallback in `channelFor`; test \"without an address of its own, and for a card of no project, the common channel is used\".",
+      "seen": "PASS",
+      "proof": "pass.txt part A: project `plain`, whose own setting is empty, got all its cards at the common address; in part D a project with no setting at all (`constructor`) did too."
+    },
+    {
+      "n": 4,
+      "asked": "A card that belongs to no project, such as a service of the machine that is down, goes to `ACHENTIC_DISCORD_WEBHOOK_URL`.",
+      "made": "Machine cards carry no folder; same test as 3.",
+      "seen": "PASS",
+      "proof": "pass.txt parts A and C: \"Down: Backup service\" and its \"Back up\" arrived only at the common address."
+    },
+    {
+      "n": 5,
+      "asked": "With no address at all a card is written to the log as today. With only a project's address set, that project's cards are posted and the others are written to the log.",
+      "made": "Test \"with only a project's address its cards are posted and the others are logged\".",
+      "seen": "PASS",
+      "proof": "pass.txt part C: with no address all 6 cards were logged as \"would post\"; with only `my-app`'s address, its card was posted and the other 5 were logged."
+    },
+    {
+      "n": 6,
+      "asked": "When one channel refuses a card or does not answer, the cards for the other channels still go out in the same pass, and the refused one is tried again as today. It is not posted in another channel instead.",
+      "made": "Test \"a channel that refuses or does not answer holds back only its own cards, and no address is logged\".",
+      "seen": "PASS",
+      "proof": "pass.txt part C: with one channel answering 429, one hanging, one unreachable and two malformed, the `notes` and common cards still went out in the same pass; the failed ones were tried again, never posted elsewhere, and arrived once each after repair."
+    },
+    {
+      "n": 7,
+      "asked": "The change posts nothing twice and nothing old. A test starts with a record of what was posted from before this change, and nothing of it is posted again, also after an address is added.",
+      "made": "Record shape unchanged; test \"adding a project's address posts nothing again that the one channel already got\".",
+      "seen": "PASS",
+      "proof": "pass.txt part B: the old version wrote the record after posting 14 cards; the new one posted 0 with the same address, 0 after addresses were added, and then only new events, once each; the test \"adding a project's address posts nothing again that the one channel already got\" covers it with an equivalent record."
+    },
+    {
+      "n": 8,
+      "asked": "`setup/bin/run-tickets.sh` takes every setting whose name begins with `ACHENTIC_DISCORD_WEBHOOK_URL` out of what a run gets, so no agent can see one. A test with three made-up addresses shows that none arrives, and that the other settings still do.",
+      "made": "Loop in `setup/bin/run-tickets.sh`; test \"no Discord address reaches the run, whatever its project, and the other settings do\".",
+      "seen": "PASS",
+      "proof": "run-env.txt: six settings with the prefix in the settings file, including quoted, exported, lower-case and multi-line ones, and none reached the run, while `ACHENTIC_FOO` and `OTHER_KEY` did; the old version let five through; a test with three made-up addresses exists."
+    },
+    {
+      "n": 9,
+      "asked": "No address stands in a log, an error, a card or the page. Where one has to be named, the name of the setting is used. A test with an address that can not be reached shows it.",
+      "made": "Failure lines in `post`; the test of line 6.",
+      "seen": "PASS",
+      "proof": "pass.txt: unreachable, malformed, user-name-carrying, hanging and refusing addresses were logged only by setting name, and a search of all new logs and cards found no address; page.txt: none in mission control's home page, its overview data or its server log; the test \"a channel that refuses or does not answer…\" uses an unreachable address."
+    }
+  ],
+  "points": [
+    {
+      "n": 1,
+      "seen": "PASS",
+      "proof": "All nine lines were seen working on the running watcher and launcher, with output in `.verify-evidence/judge/pass.txt`, `run-env.txt` and `page.txt`.",
+      "name": "It does what it promised"
+    },
+    {
+      "n": 2,
+      "seen": "PASS",
+      "proof": "orchestrator-check.txt shows 41 flows passed, exit 0; with one address the new version carried on from the old version's record and posted nothing extra.",
+      "name": "Nothing else broke"
+    },
+    {
+      "n": 3,
+      "seen": "PASS",
+      "proof": "Hanging, refusing and malformed channels, odd folder names, overlapping project names and repeated passes caused no crash, lost card or double card; every pass exited 0.",
+      "name": "It holds up"
+    },
+    {
+      "n": 4,
+      "seen": "PASS",
+      "proof": "The ticket names nothing to remove; the single-name `unset` was replaced by the prefix loop, every card goes through the one `post`, and I found no unused or copied code in the diff.",
+      "name": "The old parts are gone"
+    },
+    {
+      "n": 5,
+      "seen": "PASS",
+      "proof": "The change is small, adds no comments and no dependency, and touches no gate, workflow, `CLAUDE.md` or `.claude/` file; the ticket file is identical to master.",
+      "name": "It follows our code rules"
+    },
+    {
+      "n": 6,
+      "seen": "PASS",
+      "proof": "The report's routing, longest-name rule, failure lines and stated limits match what I saw; the hanging channel it lists as not tried behaves as it predicted, with a 10-second limit.",
+      "name": "The notes are honest"
+    }
+  ]
+}
