@@ -21,9 +21,12 @@ const MAX_BYTES = 64 * 1024;
 const attribute = (key, stringValue) => ({ key, value: { stringValue } });
 
 function labelValue(key, value) {
-  if (key === "result") return ["ok", "refused", "failed"].includes(value);
-  if (key === "version") return value.length <= 64 && (VERSION.test(value) || COMMIT.test(value));
-  return WORD.test(value);
+  if (key === "result") return ["ok", "refused", "failed"].includes(value) ? value : undefined;
+  if (key === "version") {
+    if (value.startsWith("sha-") && COMMIT.test(value.slice(4))) return value.slice(4);
+    return value.length <= 64 && (VERSION.test(value) || COMMIT.test(value)) ? value : undefined;
+  }
+  return WORD.test(value) ? value : undefined;
 }
 
 function labelsOf(raw, expected) {
@@ -31,8 +34,9 @@ function labelsOf(raw, expected) {
   for (const pair of raw?.trim() ? raw.replace(/,\s*$/, "").split(",") : []) {
     const label = /^\s*([a-z]+)\s*=\s*"([^"]*)"\s*$/.exec(pair);
     if (!label) return;
-    const [, key, value] = label;
-    if (!expected.includes(key) || found.has(key) || !labelValue(key, value)) return;
+    const [, key, rawValue] = label;
+    const value = labelValue(key, rawValue);
+    if (!expected.includes(key) || found.has(key) || value === undefined) return;
     found.set(key, value);
   }
   if (found.size === expected.length) return expected.map((key) => found.get(key));
