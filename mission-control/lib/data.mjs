@@ -1,7 +1,8 @@
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { addTo, changeOf, filedRecord, forecastIds, inboxEntries, isJudged, joinReason, notWaitingFor, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
-import { LOG, judgedRef, logAt, readLog, show, ticketTextAt } from "../../sensors/lib/log.mjs";
+import { LOG, closedAt, hasMoved, judgedRef, logAt, readLog, show, ticketTextAt } from "../../sensors/lib/log.mjs";
+import { snapshot } from "../../sensors/lib/notes.mjs";
 import { askLiveOften, releaseStatus, repoWebUrl, ticketsBetween } from "../../orchestrator/lib/versions.mjs";
 import { developmentStatus } from "../../orchestrator/lib/development.mjs";
 import { checklist, checklistItems, spentLine } from "../../orchestrator/lib/checklist.mjs";
@@ -188,6 +189,17 @@ function aheadOfHead(repo, branch) {
   return base === "" || base !== tip;
 }
 
+export function entriesOf(app, known) {
+  const noted = hasMoved(app.repo) ? (snapshot(app.dir)?.entries ?? []) : [];
+  const ids = new Set(noted.map((entry) => entry.id));
+  return [...known.filter((entry) => !ids.has(entry.id)), ...noted].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+export function closedLine(app, ref, id, hash = "%H") {
+  const closed = closedAt(app.repo, ref).get(id);
+  return closed && git(app.repo, "log", "-1", `--format=${hash}|%cI|%s`, closed.commit);
+}
+
 function onBase(app, id) {
   const base = json(join(app.dir, "orchestrator.json"), {}).base ?? "main";
   return verdictPaths(id).some((path) => git(app.repo, "cat-file", "-t", `${base}:${path}`) === "blob") || logAt(app.repo, base).some((entry) => entry.id === id);
@@ -308,7 +320,7 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
   const files = ticketFiles(app.repo);
   const running = runningTickets(app, lines);
   const decided = Object.fromEntries(pending(app.dir).map((decision) => [decision.id, decision]));
-  const logged = new Map(readLog(app.repo).map((entry) => [entry.id, entry]));
+  const logged = new Map(entriesOf(app, readLog(app.repo)).map((entry) => [entry.id, entry]));
   const ids = [...new Set([...Object.keys(files), ...Object.keys(state.tickets), ...logged.keys()])].sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
   const configured = previewSettings(app) !== undefined;
   const additions = additionsByTarget(app, state.tickets);
@@ -365,7 +377,7 @@ function merge(app, id, branch) {
   }
   const landed =
     verdictPaths(id).map((path) => git(app.repo, "log", "-1", "--diff-filter=AM", "--format=%h|%cI|%s", "--", path)).find(Boolean) ||
-    git(app.repo, "log", "-1", "--format=%h|%cI|%s", `-S## ${id}: `, "--", LOG);
+    (hasMoved(app.repo) ? closedLine(app, "HEAD", id, "%h") : git(app.repo, "log", "-1", "--format=%h|%cI|%s", `-S## ${id}: `, "--", LOG));
   if (!landed) return undefined;
   const [commit, at, subject] = landed.split("|");
   return { commit, at, subject, branch };
@@ -416,7 +428,7 @@ export async function ticket(app, claudeHome, id) {
       ? withPath(await previewFor(app, id, merged ? merged.commit : summary.branch), path)
       : undefined;
   const crew = crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building", ticketSeats(dirname(app.dir), app.name));
-  if (summary.log) return { ...summary, description: text, crew, preview, developmentUrl, runs: runs.map(({ role, attempt, round, lens, model, effort, wallMs, costUsd }) => ({ role, attempt, round, lens, model, effort, wallMs, costUsd })) };
+  if (summary.log) return { ...summary, description: snapshot(app.dir)?.tickets[id] ?? text, crew, preview, developmentUrl, runs: runs.map(({ role, attempt, round, lens, model, effort, wallMs, costUsd }) => ({ role, attempt, round, lens, model, effort, wallMs, costUsd })) };
   const verdictText = verdictPaths(id).map((path) => read(join(app.repo, path)) || fromBranch(app, id, path)).find(Boolean) ?? "";
   const base = summary.branch ? git(app.repo, "merge-base", "HEAD", summary.branch) : "";
   const gates = saved(app, id, "4-test/gates.txt") || read(join(app.dir, "logs", `${id}-gates.txt`));

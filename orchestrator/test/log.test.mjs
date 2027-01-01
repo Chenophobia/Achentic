@@ -4,9 +4,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSy
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parseLog, unionLog, withEntries } from "../../sensors/lib/log.mjs";
+import { composeEntry, parseLog, unionLog, withEntries } from "../../sensors/lib/log.mjs";
 import { nextId, today } from "../../sensors/lib/tickets.mjs";
-import { bringOver, closeOut, composeEntry } from "../lib/closing.mjs";
+import { bringOver, closeOut } from "../lib/closing.mjs";
 import { applyDecisions, request, shipOrMerge } from "../lib/decisions.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";

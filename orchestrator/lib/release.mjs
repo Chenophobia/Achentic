@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { checkLine, runLine, setupLine } from "./check.mjs";
 import { carryChangelog, onlyRecords } from "./closing.mjs";
 import { answers, developmentSettings, developmentStatus } from "./development.mjs";
@@ -26,8 +26,10 @@ import {
   versionTags,
   waitingSince,
   writeReleases,
+  described,
 } from "./versions.mjs";
-import { LOG, logAt, show, withEntries } from "../../sensors/lib/log.mjs";
+import { LOG, hasMoved, logAt, show, withEntries } from "../../sensors/lib/log.mjs";
+import { deliver, notedEntries, notesAway, queueRecord } from "../../sensors/lib/notes.mjs";
 
 const CHANGELOG = "CHANGELOG.md";
 const GROUPS = [["new", "New"], ["improved", "Improved"], ["fixed", "Fixed"]];
@@ -130,7 +132,29 @@ async function backUp(config, live, version, commit) {
   }
 }
 
+function noteRelease(config, tag, notes) {
+  if (hasMoved(config.repo)) queueRecord(config.home, `release-${tag}`, { files: { [`releases/${tag}.md`]: `${notes}\n` }, message: `${basename(config.home)}: notes of ${tag}` });
+}
+
+export function releaseList(home) {
+  const { releases } = readReleases(home);
+  if (releases.length === 0) return undefined;
+  const line = (one) => `- [${one.version}](v${one.version}.md) · ${one.at.slice(0, 10)} · ${one.status} · ${one.changes.map((id) => `[${id}](../tickets/${id}.md)`).join(", ") || "no tickets"}`;
+  return `# Releases\n\nNewest first.\n\n${releases.toReversed().map(line).join("\n")}\n`;
+}
+
+async function keepReleaseList(config) {
+  if (!hasMoved(config.repo)) return;
+  const list = releaseList(config.home);
+  if (list !== undefined) queueRecord(config.home, "releases", { files: { "releases/releases.md": list }, message: `${basename(config.home)}: the list of releases` });
+  await deliver(config.home, stateOf(config), (name, item) => item.entry === undefined);
+}
+
+const stateOf = (config) => ({ dir: config.home, log: config.log ?? (() => {}) });
+
 function writeNotes(config, tag, notes) {
+  noteRelease(config, tag, notes);
+  if (hasMoved(config.repo)) return `the notes folder, releases/${tag}.md`;
   mkdirSync(join(config.home, "releases"), { recursive: true });
   const file = join(config.home, "releases", `${tag}.md`);
   writeFileSync(file, `${notes}\n`);
@@ -140,6 +164,7 @@ function writeNotes(config, tag, notes) {
 async function publishVersion(config, app, { tag, version, commit, notes }) {
   git(config.repo, "tag", tag, commit);
   if (!app.github) return writeNotes(config, tag, notes);
+  noteRelease(config, tag, notes);
   try {
     await gitRemote(config.repo, "push", "-q", "origin", `refs/tags/${tag}`);
     const shown = app.live.deploy ? "--prerelease" : "--latest";
@@ -153,6 +178,7 @@ async function publishVersion(config, app, { tag, version, commit, notes }) {
 
 async function editRelease(config, app, tag, notes, ...args) {
   if (!app.github) return notes === undefined ? undefined : writeNotes(config, tag, notes);
+  if (notes !== undefined) noteRelease(config, tag, notes);
   try {
     await gh(config, ["release", "edit", tag, ...(notes === undefined ? [] : ["--notes", notes]), ...args]);
   } catch (error) {
@@ -276,6 +302,12 @@ function developed(config) {
   return commit;
 }
 
+async function worded(config, changes) {
+  if (!hasMoved(config.repo)) return changes;
+  const noted = await notedEntries(config.home);
+  return changes.map((one) => (noted.has(one.id) ? { ...one, ...described(noted.get(one.id)) } : one));
+}
+
 async function planned(config, asked) {
   const app = await project(config);
   const now = await askLive(config.repo, config.home);
@@ -310,6 +342,7 @@ async function planned(config, asked) {
     const behind = held !== undefined && base !== undefined && contains(config.repo, taken, base.commit);
     plan.nothing = behind || (base !== undefined && waiting.length === 0 && onlyRecords(changedFiles(config.repo, base.commit, taken)));
   }
+  plan.changes = await worded(config, plan.changes);
   plan.notes = notesFor(plan.changes, app.github && from ? `${app.github}/compare/${from}...${tag}` : undefined);
   return plan;
 }
@@ -457,5 +490,15 @@ async function goBack(config) {
 
 export function release(config, asked) {
   if (asked.dryRun) return dryRun(config, asked);
-  return locked(config, () => (asked.back ? goBack(config) : make(config, asked)));
+  return locked(config, async () => {
+    if (!asked.back) {
+      const away = await notesAway(config, stateOf(config));
+      if (away) throw new Error(`the notes folder is not ready (${away}); nothing was released`);
+    }
+    try {
+      return await (asked.back ? goBack(config) : make(config, asked));
+    } finally {
+      await keepReleaseList(config);
+    }
+  });
 }

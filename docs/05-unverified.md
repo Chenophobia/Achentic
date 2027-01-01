@@ -1471,6 +1471,17 @@ overflowed at 1180 to 1440 wide with the Workers button. Both fixed; `sh scripts
 
 Ran: all test folders (810 pass), `sh scripts/gates.sh` (ok), the `ticket` and `ticket-popup` browser flows, and Claude Code 2.1.212 against a local stand-in for the service: agents and an Opus helper worked at the level Achentic gave, over `max` in the environment, `high` in the personal settings and `xhigh` in the project's. Not proved: anything against the real service, including whether it runs `claude-haiku-5-5` for this account.
 
+## Records in one folder (ACH-81), 2027-01-01
+
+Ran: `orchestrator/test/notes.test.mjs` (39 of 39, with stand-in folders and agents), the test files of the pipeline,
+decisions, alerts, releases, shipping and mission control's data and service, the `ticket-popup` browser flow, and
+`move-records` on a throwaway clone of this repository: 76 log entries, no line lost. One queue read of that moved
+clone started 1,028 git processes (7.0 s) before the fix for the review's finding, and 6 (0.1 s), then 0, after it.
+A whole run of one ticket with stand-in agents: 484 git processes and 12.0 s not moved, 533 and 11.6 s moved (one run
+each). Not rerun after that fix: release, shipping, side-by-side and mission control tests. Not proved: a real
+external disk, the macOS permission question, a launchd service, a real GitHub squash merge, publish or removal pull
+request, stopping a moved project's run, and the key check against every kind of key.
+
 ## Try again carries on (ACH-72) — 2026-12-31
 
 Ran: all test folders (876 pass), `drive.mjs all` (73 of 73, with the new `try-again` flow at 1440, 1100 and 390), `sh scripts/gates.sh`.
@@ -1534,3 +1545,6 @@ service. After the merge, `orchestrator.mjs tidy --dry-run --repo <path>` on the
 After the verdict's fixes: `cleanup.test.mjs` (16 of 16), `log.test.mjs` (24), `data.test.mjs` (22), three release tests,
 `drive.mjs live-log` (passed), and `tidy` then `status` on a throwaway project with a stand-in `gh`. Not proved: that real
 GitHub serves `refs/pull/<n>/head` to this machine's sign-in; the test pushes that ref into a local repository itself.
+After merging ACH-81: `cleanup` (16), `notes` (39), `release` (68), `ship` (52), `decisions` (15), `log` (24), `data`
+(22), `preview`, `preview-wait`, `filed`, `mission-control` and `drive.mjs merged` passed. Not proved: the clean-up on a
+project whose records are in the notes folder; no test of its own puts the two together.

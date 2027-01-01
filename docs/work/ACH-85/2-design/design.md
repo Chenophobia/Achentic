@@ -8,7 +8,7 @@
 ## Shapes considered
 1. Hooks that delete at each event (merge, release, cancel). Fast, but a missed or failed delete is never retried.
 2. A second clean-up module for release. Two rules about what stays; they drift.
-3. **Chosen:** `tidy` stays the one clean-up and derives everything from what is on disk (state, releases.json, git). Events only call it. It is idempotent, so a failure retries at the next call.
+3. **Chosen,** over both: `tidy` stays the one clean-up and derives everything from what is on disk (state, releases.json, git). Events only call it. It is idempotent, so a failure retries at the next call.
 
 ## What goes, by ticket stage
 | stage | checkout, branches, preview | saved outputs | sessions, log lines, notes |
@@ -34,7 +34,6 @@
 ## Files
 orchestrator: lib/{tidy,branches(new),docker(new),previews(new),records(new),versions,release,decisions,ship,pipeline,agents,disk,proc,state}.mjs, orchestrator.mjs, tests, README.
 mission-control: lib/{preview,data,worker,watcher,transcript}.mjs, server.mjs, public/page.js (description on a finished ticket), test data, README.
-sensors/lib/log.mjs, tools/verify/flows.mjs, docs/05-unverified.md. `setup/status.sh` needed no change.
+tools/verify/flows.mjs, docs/05-unverified.md. `setup/status.sh` needed no change.
 ## Risks
-- Every delete is for good. Any doubt (no proof, gh or docker unreachable, unreadable file) keeps and reports.
-- Docker images without the revision label are never removed. Cancelled tickets from before keep their `stale/` copy.
+- Every delete is for good. Any doubt (no proof, gh or docker unreachable, unreadable file) keeps and reports. Docker images without the revision label stay, and cancelled tickets from before keep their `stale/` copy.

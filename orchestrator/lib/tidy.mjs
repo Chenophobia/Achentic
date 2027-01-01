@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { logAt, ticketTextAt } from "../../sensors/lib/log.mjs";
+import { logAt, show, ticketPaths, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { branchItems, localBranches, ownerOf } from "./branches.mjs";
 import { kept } from "./closing.mjs";
 import { checkoutsOf } from "./development.mjs";
@@ -245,12 +245,20 @@ function remember(config, state, merged) {
   }
 }
 
+function textAt(repo, ref, id) {
+  const text = ticketTextAt(repo, ref, id);
+  if (text !== undefined) return text;
+  const [filed] = ticketPaths(id);
+  const removed = quietGit(repo, "log", "-1", "--full-history", "--diff-filter=D", "--format=%H", ref, "--", filed);
+  return removed ? show(repo, `${removed}^`, filed) : undefined;
+}
+
 function keepDescriptions(config, state, done) {
   for (const id of done) {
     const file = join(state.dir, "descriptions", `${id}.md`);
     if (existsSync(file)) continue;
     const refs = [state.tickets[id]?.branch, config.base].filter(Boolean);
-    const text = refs.map((ref) => ticketTextAt(config.repo, ref, id)).find((found) => found !== undefined);
+    const text = refs.map((ref) => textAt(config.repo, ref, id)).find((found) => found !== undefined);
     if (text === undefined) continue;
     mkdirSync(join(state.dir, "descriptions"), { recursive: true });
     writeFileSync(file, `${text}\n`);

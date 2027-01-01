@@ -115,11 +115,13 @@ export function ticketsBetween(repo, from, to) {
   return ticketsAt(repo, to).filter((id) => !before.has(id)).sort((a, b) => (ticketNumber(a) ?? 0) - (ticketNumber(b) ?? 0));
 }
 
+export const described = (entry) => ({ name: entry.shortName ?? entry.title, sentence: entry.sentence, change: changeOf(entry.change, entry.version) });
+
 export function changesBetween(repo, from, to) {
   const log = new Map(logAt(repo, to).map((entry) => [entry.id, entry]));
   return ticketsBetween(repo, from, to).map((id) => {
     const entry = log.get(id);
-    if (entry) return { id, name: entry.shortName ?? entry.title, sentence: entry.sentence, change: changeOf(entry.change, entry.version), pr: entry.pr };
+    if (entry) return { id, ...described(entry), pr: entry.pr };
     const text = ticketTextAt(repo, to, id) ?? "";
     const name = lineValue(text, "Short name") || titleOf(text, id);
     return { id, name, sentence: oneSentence(text) || name, change: ticketChange(text), pr: undefined };
