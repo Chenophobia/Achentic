@@ -331,10 +331,10 @@ Every ticket of every project gets three checks of Achentic's own after the gate
 | Check | Looks at | Stops the ticket when |
 |---|---|---|
 | Keys | every line, message and new file name of every commit the branch adds | it finds a key of a known form, or a long random value beside a name such as password or token |
-| Unsafe code | changed JavaScript and TypeScript: six rules in [lib/unsafe.mjs](lib/unsafe.mjs), plus Biome's security rules where the project has Biome | the ticket brings a finding the base did not have |
-| Packages | `npm audit` on the lockfile, only when the ticket changes the packages | the ticket brings a hole of level high or critical; one that was there before gives a note |
+| Unsafe code | changed JavaScript and TypeScript: six rules in [lib/unsafe.mjs](lib/unsafe.mjs), plus the security rules of the project's own Biome (1.8 or newer) where it has Biome | the ticket brings a finding the base did not have |
+| Packages | `npm audit` on the lockfile, only when the ticket changes the packages | the ticket brings a hole of level high or critical; one that was there before gives a note. Where the base had no lockfile, npm works one out for it, to tell old from new |
 
-A finding sends the ticket back to its builder with the file, the line and the rule, and counts as one of the tries. A check that cannot run (no internet for `npm audit`, Biome named but not installed, packages without an npm lockfile) blocks the ticket. A folder below the root that names Biome and has nothing installed is read by Achentic's own rules only, and the saved output says so. The value of a key is never kept: logs, saved output and shared files show its kind and place, and nothing tries the key.
+A finding sends the ticket back to its builder with the file, the line and the rule, and counts as one of the tries. A check that cannot run (no internet for `npm audit`, Biome named but not installed or older than 1.8, packages without an npm lockfile) blocks the ticket. A folder below the root that names Biome and has nothing installed is read by Achentic's own rules only, and the saved output says so. The value of a key is never kept: logs, saved output and shared files show its kind and place, and nothing tries the key.
 
 Before every push the commits that are not yet on GitHub are searched for keys again, and a hit stops the push. A key has to leave the history; deleting it in a later commit is not enough. The notes folder refuses the same forms ([lib/keys.mjs](lib/keys.mjs)) and some looser ones of its own.
 

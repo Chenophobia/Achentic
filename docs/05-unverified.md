@@ -1573,3 +1573,9 @@ After the verifier's FAIL: `queue` (16, the new ones failed first), mission-cont
 commands and server on port 7321 with the fake agent showed the inbox alert, the kept research, no merge while paused
 and a start at the next look after Resume. Not proved: that the real Claude can continue a researcher's session after a
 pause.
+
+ACH-87, after the second failed verdict: older Biome, commands and queries taken whole from input, old package holes
+that stopped tickets, slow reading of large files. With real Biome 1.8.0 to 2.6.8 (nine or more versions) a harmless change
+passes; with real `npm audit` a renamed folder, a first lockfile and an unlocked fixture no longer stop a ticket. Tests run:
+`keys`, `unsafe-code`, `security`, `shareable`, `docs`, `billed-models` (44), `orchestrator`, `notes`, `queue` (88),
+`stop` (58), `sh scripts/gates.sh quick`. Not proved: Biome older than 1.8 is refused, not run; the full gates.

@@ -5,35 +5,35 @@ Every ticket now gets three checks after the project's own: keys, unsafe code, p
 and rule; a check that cannot run blocks it; every push is searched for keys first. New: `orchestrator.mjs security --repo <path>`,
 the protected `scripts/security-allow.txt`, security rules for the builder, simple attacks for the judge.
 
-## After the failed verdict
-- 12 old tests were red. One expected list lacked the new step; two fixtures copied `template/`, which names Biome, with nothing
-  installed. They now share `test/uninstalled.mjs`; the check is as strict as before. Missed because I ran only files I had
-  picked by name, not every file that runs the pipeline.
-- A key as a file name was pushed: only contents and messages were searched. New names (empty and renamed too) are now searched.
-- Two key lists: the notes guard now uses the shared one and keeps only looser shapes of its own. It refuses more than before.
-- A lowercase `location:` header was missed. In the same rule, `searchParams.set("location", …)` was a false alarm.
+## After the failed verdicts
+- First: 12 old tests red, a key as a file name pushed, two key lists, a lowercase `location:` header missed.
+- Older Biome blocked harmless changes: our config used words it does not know. The check now asks in a way 1.8 and newer answer.
+- `execSync(req.body.command)` and `db.query(req.body.sql)` passed: only glued text counted. Also `c.req.query()` (Hono).
+- Old package holes stopped tickets: renamed folder, first lockfile, an untouched fixture without a lockfile.
+- A 1 MB file took minutes (bracket rescans): 156 s, now 0.35 s. A UUID beside `tokenId` was a key. CR-only files misnumbered.
 
 ## Removed or simplified
-Three copies of the check list became one, two ways of running a project line became one, five notes key patterns are gone.
+Three copies of the check list and two ways of running a project line became one each; five notes key patterns, the Biome rule
+config, its JSON reading and an unused import are gone.
+
 ## Proof, by done-check line
-- 1, 2: `security.test.mjs`, "one planted mistake of each kind": nothing set up in the project, three tries, then blocked.
-- 3: `keys.test.mjs`: 32 forms found by both guards, 19 harmless texts left alone by the ticket check.
-- 4: push guard, file names, "value is in no file" and "no connection, no program but git" tests.
-- 5: `unsafe-code.test.mjs` (found and fine examples per rule) and the two linter tests.
-- 6, 7, 8: old and new hole, unchanged packages, agent's own allow line, no internet, linter missing.
-- 9: 972, 621 and 680 ms on a copy of `examples/tiny-notes-ts` (real Biome 2.6.8, real `npm audit`).
-- 10: over Achentic itself: keys 0, unsafe code 0, packages 0. A scan of the whole history (140 commits) hits 7 lines, all
-  made-up test values; they are already on GitHub and stop no push.
+- 1, 2: `security.test.mjs`: nothing set up in the project, three tries, then blocked. Real Biome 1.8.0 to 2.6.8: harmless passes.
+- 3, 4: `keys.test.mjs`: 32 forms found, 22 harmless texts left alone; push guard, file names, no network, no value in any file.
+- 5: `unsafe-code.test.mjs`; on the example with real Biome, every command and query sample of the verdict was found.
+- 6: real `npm audit`: renamed folder, first lockfile and fixture pass with notes; a new bad package still stops.
+- 7, 8: agent's own allow line, no internet, linter missing or passing over a file.
+- 9: on a copy of `examples/tiny-notes-ts`, 1.8 to 2.2 s, on a busy machine.
+- 10: over Achentic itself: keys 0, unsafe code 0, packages 0. The whole history hits 7 made-up test values, already on GitHub.
 
 ## Gate results
-Green after the fix: `orchestrator` 33, `billed-models` 8, `docs` 7, `notes` 39, `keys`, `unsafe-code`, `security` 20, `ship` 51,
-`publish` 15, `release` 65, `decisions` 15, gates quick. The new tests were committed red first. The full round is left to the
-run, as its watcher asked; the verdict's round found no other failure.
+Green: `keys`, `unsafe-code`, `security`, `shareable`, `docs`, `billed-models` (44 together), `orchestrator`, `notes`, `queue`
+(88), `stop` (58), gates quick; after the last two small rule changes the new files again (27). Tests were red first. The full
+round is left to the run, as its watcher asked.
 
 ## Behaviour the owner may notice
-- A ticket that changes packages in a project on yarn, pnpm or bun, or with no lockfile, is now blocked.
+- A ticket that changes packages on yarn, pnpm or bun, or with no lockfile, is blocked; so is Biome older than 1.8.
 - A folder below the root that names Biome with nothing installed is read by Achentic's own rules only, and the output says so.
 
 ## Not verified
-Real agents; a real push to GitHub stopped by the guard; `npm audit` truly offline; how often the rules are wrong on other
-projects; input passed between functions or files (not followed by design).
+Real agents; a real push stopped by the guard; `npm audit` truly offline; Biome 1.6 and 1.7; input passed between functions or
+files (not followed by design). False alarms on other projects: something called `client` that is no database would be flagged.

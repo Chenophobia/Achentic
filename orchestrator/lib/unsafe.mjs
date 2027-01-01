@@ -11,8 +11,8 @@ export class CannotRun extends Error {}
 const CODE_FILE = /\.[cm]?[jt]sx?$/;
 const BIOME_LIMIT_MS = 50_000;
 const SHELL = /^["'`](?:\/(?:usr\/)?bin\/)?(?:sh|bash|zsh|dash|cmd|cmd\.exe|powershell)["'`]$/;
-const SQLITE_NAME = /(?<![\w$])(?:db|database|sqlite|[\w$]*(?:Db|DB|Database))\s*\??$/;
-const DATABASE_NAME = /(?<![\w$])(?:db|dbClient|database|sqlite|sql|conn|connection|pool|client|trx|tx|prisma|knex|sequelize|pg|mysql|[\w$]*(?:Db|DB|Database|Pool|Connection))\s*\??$/;
+const SQLITE_NAME = /(?<![\w$])(?:db|database|sqlite|[\w$]*(?:Db|DB|Database))(?:\s*\(\s*\))?\s*\??$/;
+const DATABASE_NAME = /(?<![\w$])(?:db|dbClient|database|sqlite|sql|conn|connection|pool|client|trx|tx|prisma|knex|sequelize|pg|mysql|[\w$]*(?:Db|DB|Database|Pool|Connection))(?:\s*\(\s*\))?\s*\??$/;
 const TAKES_SQL = { query: DATABASE_NAME, prepare: DATABASE_NAME, exec: DATABASE_NAME, execute: DATABASE_NAME, raw: DATABASE_NAME, unsafe: DATABASE_NAME, all: SQLITE_NAME, run: SQLITE_NAME, each: SQLITE_NAME, $queryRawUnsafe: /(?:)/, $executeRawUnsafe: /(?:)/ };
 const ROW_WORDS = /^[\s(]*(?:select|insert|update|delete|replace|with|merge|call)\s/i;
 const TABLE_WORDS = /^[\s(]*(?:create|alter|drop|truncate|grant)\s/i;
