@@ -1,4 +1,4 @@
-import { LOG, VERDICT_FILE, parseLog } from "../../sensors/lib/log.mjs";
+import { LOG, VERDICT_FILE, closedText, hasMoved, parseLog } from "../../sensors/lib/log.mjs";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -343,7 +343,8 @@ async function loggedInfo(config, repo, pull, id) {
 }
 
 async function mergedTicketInfo(config, repo, pull, id) {
-  const logged = await loggedInfo(config, repo, pull, id);
+  const moved = hasMoved(repo);
+  const logged = moved ? undefined : await loggedInfo(config, repo, pull, id);
   if (logged) return logged;
   let text;
   try {
@@ -351,7 +352,7 @@ async function mergedTicketInfo(config, repo, pull, id) {
   } catch {
     text = undefined;
   }
-  return ticketInfoFrom(text, pull, id);
+  return ticketInfoFrom(text || (moved ? closedText(repo, pull.mergeCommit?.oid, id) : undefined), pull, id);
 }
 
 const baseOf = (app) => readJson(join(app.dir, "orchestrator.json"))?.base ?? "main";

@@ -32,9 +32,10 @@ function startOrder(list, up) {
 
 const working = (crew = []) => crew.filter((member) => member.state === "working" && (member.lead || member.auto)).map(({ name, model }) => ({ name, model }));
 
-function whyWaits({ app, id, epic, needs, ticket }, titles) {
+function whyWaits({ app, id, epic, needs, ticket, notesAway }, titles) {
   const held = heldReason(app.dir, id, epic);
   if (held !== undefined) return held;
+  if (notesAway) return "Waiting for the notes folder";
   if (ticket.neverStarts !== undefined) return ticket.neverStarts;
   if (needs.length > 0) return `Waits for ${needs.map((need) => `${titles.has(need) ? `"${titles.get(need)}" ` : ""}(${need})`).join(" and ")}`;
   if (ticket.status === "paused") return USAGE_LIMIT;
@@ -50,6 +51,7 @@ export function queueBoard(home, claudeHome) {
   const titles = new Map();
   for (const app of apps) {
     const states = readJson(join(app.dir, "state.json"))?.tickets ?? {};
+    const away = readJson(join(app.dir, "waiting.json"))?.reason === "notes folder";
     const open = new Map(candidates(app.repo, app.name, states).map((one) => [one.id, one]));
     const filed = filedTimes(app.repo);
     const list = tickets(app, claudeHome);
@@ -63,7 +65,9 @@ export function queueBoard(home, claudeHome) {
       else if (ticket.status === "building") building.push({ ...item, agents: working(ticket.crew), why: ticket.held });
       else if (["merging", "review", "blocked"].includes(ticket.status)) building.push({ ...item, agents: [], why: "Your yes or its pull request is being carried out" });
       else if (open.has(ticket.id) && ["queued", "paused"].includes(ticket.status)) {
-        waiting.push({ ...open.get(ticket.id), filedAt: filed.get(ticket.id) ?? Number.MAX_SAFE_INTEGER, app, item, ticket });
+        const one = open.get(ticket.id);
+        const notesAway = away && !one.breaking && states[ticket.id] === undefined;
+        waiting.push({ ...one, notesAway, filedAt: filed.get(ticket.id) ?? Number.MAX_SAFE_INTEGER, app, item, ticket });
       }
     }
   }

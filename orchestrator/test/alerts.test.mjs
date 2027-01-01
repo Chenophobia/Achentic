@@ -6,8 +6,7 @@ import { dirname, join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runOnce } from "../lib/alerts.mjs";
-import { composeEntry } from "../lib/closing.mjs";
-import { withEntries } from "../../sensors/lib/log.mjs";
+import { composeEntry, markMoved, withEntries } from "../../sensors/lib/log.mjs";
 import { repoWebUrl, writeReleases } from "../lib/versions.mjs";
 import { notify } from "../lib/notify.mjs";
 import { collect } from "../../sensors/lib/errors.mjs";
@@ -912,6 +911,26 @@ test("a Merged card keeps the ticket's short name and sentence once only its dec
   const [merged] = cards("Merged");
   assert.equal(embedOf(merged).title, "Merged: Disk stays free");
   assert.ok(wideFieldsOf(merged).includes("Test runs clean up after themselves."));
+});
+
+test("a Merged card of a project whose log has moved is written from the clone's history, never from docs/ADR.md", async () => {
+  const w = liveWorld("v-moved-", { live: null });
+  const c = clock("2026-12-21T09:00:00.000Z");
+  const { config } = baseConfig(w.home, w.seenFile, c);
+  addCommit(w.repo, "AP-1", "# A thing\n\nShort name: Moved thing\nIn one sentence: It reads the clone.\n");
+  git(w.repo, "rm", "-q", "tickets/ready/AP-1.md");
+  git(w.repo, "commit", "-q", "-m", "AP-1: A thing (#2)");
+  const oid = git(w.repo, "rev-parse", "HEAD");
+  markMoved(w.repo);
+  const stale = composeEntry({ id: "AP-1", ticket: "# Stale\n\nIn one sentence: A stale copy.\n", date: "2026-12-21" });
+  setContents(w.gh, [{ ref: oid, path: "docs/ADR.md", body: withEntries(undefined, [stale]) }]);
+  setPrs(w.gh, [mergedPr(2, "AP-1", oid, "AP-1: thing")]);
+
+  await runOnce(config);
+
+  const [merged] = cards("Merged");
+  assert.equal(embedOf(merged).title, "Merged: Moved thing");
+  assert.ok(wideFieldsOf(merged).includes("It reads the clone."));
 });
 
 test("the first pass of the new watcher posts no card for a pull request merged before it started, also with live.json", async () => {

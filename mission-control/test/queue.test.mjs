@@ -84,8 +84,8 @@ test("one list over all projects: what needs a yes, what is being built and by w
   });
 });
 
-test("a paused project and a release that goes out first are given as the reason", async () => {
-  const { home, claudeHome, first } = twoProjects();
+test("a paused project, a release that goes out first and a missing notes folder are given as the reason", async () => {
+  const { home, claudeHome, first, second } = twoProjects();
   await served({ home, claudeHome }, async (ask) => {
     const paused = await ask("pause", { names: ["second"] });
     assert.equal(paused.status, 200);
@@ -94,6 +94,9 @@ test("a paused project and a release that goes out first are given as the reason
     release.lock();
     assert.deepEqual(reasons((await ask()).body).filter((line) => line.startsWith("T-")), ["T-2: A release goes out first", "T-3: A release goes out first"]);
     release.unlock();
+    writeFileSync(join(second.dir, "waiting.json"), '{"reason":"notes folder"}');
+    const resumed = await ask("resume", { names: ["second"] });
+    assert.deepEqual(reasons(resumed.body).filter((line) => line.startsWith("S-")), ["S-1: Waiting for a free place", "S-2: Waiting for the notes folder"]);
   });
 });
 

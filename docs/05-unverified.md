@@ -1471,6 +1471,17 @@ overflowed at 1180 to 1440 wide with the Workers button. Both fixed; `sh scripts
 
 Ran: all test folders (810 pass), `sh scripts/gates.sh` (ok), the `ticket` and `ticket-popup` browser flows, and Claude Code 2.1.212 against a local stand-in for the service: agents and an Opus helper worked at the level Achentic gave, over `max` in the environment, `high` in the personal settings and `xhigh` in the project's. Not proved: anything against the real service, including whether it runs `claude-haiku-5-5` for this account.
 
+## Records in one folder (ACH-81), 2027-01-01
+
+Ran: `orchestrator/test/notes.test.mjs` (39 of 39, with stand-in folders and agents), the test files of the pipeline,
+decisions, alerts, releases, shipping and mission control's data and service, the `ticket-popup` browser flow, and
+`move-records` on a throwaway clone of this repository: 76 log entries, no line lost. One queue read of that moved
+clone started 1,028 git processes (7.0 s) before the fix for the review's finding, and 6 (0.1 s), then 0, after it.
+A whole run of one ticket with stand-in agents: 484 git processes and 12.0 s not moved, 533 and 11.6 s moved (one run
+each). Not rerun after that fix: release, shipping, side-by-side and mission control tests. Not proved: a real
+external disk, the macOS permission question, a launchd service, a real GitHub squash merge, publish or removal pull
+request, stopping a moved project's run, and the key check against every kind of key.
+
 ## Try again carries on (ACH-72) — 2026-12-31
 
 Ran: all test folders (876 pass), `drive.mjs all` (73 of 73, with the new `try-again` flow at 1440, 1100 and 390), `sh scripts/gates.sh`.
@@ -1527,7 +1538,8 @@ sends `utilization` to background runs, and on which scale. Until it does, the p
 
 Ran, one file at a time with `--test-concurrency=3`: `orchestrator/test/queue` (9), `parallel` (39), `orchestrator` (33),
 `alerts` (26), `update-running-copy` (7), `install-services` (7), `run-tickets` with `keep-running` (9),
-`mission-control/test/queue` (5), `data` (22), and `sh scripts/gates.sh quick`. All passed. In `queue.test.mjs` the real
+`mission-control/test/queue` (5), `data` (22), and `sh scripts/gates.sh quick`. All passed. After merging ACH-81:
+`notes` (39), `queue`, `parallel`, `orchestrator` and the mission-control `queue` tests again, all passed. In `queue.test.mjs` the real
 service took a ticket from an empty queue to a merge without a command, with the fake Claude. The full round is left to
 the run. Not proved: launchd loading the service or starting it after a restart of the machine (only the plist's text is
 tested), a run or a pause with the real Claude, and the queue over this machine's own projects.

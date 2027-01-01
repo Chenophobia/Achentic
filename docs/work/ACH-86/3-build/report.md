@@ -11,6 +11,11 @@ Goal: an approved ticket starts by itself when a place is free, and you can chan
 ## Removed or simplified
 - `setup/bin/keep-tickets-running.sh`, its test and its fake-node states. The service replaces them.
 - The account-limit pause and the owner's pause share one path. Runs and the queue list share one ticket reader.
+- In the merge, ACH-81's own "is it breaking" and "may it start without notes" helpers went into that reader.
+
+## Merge with ACH-81 (notes folder)
+- The queue list gives "Waiting for the notes folder" as a reason; its test line failed before the change.
+- Not handled: a ticket already waiting for the notes folder keeps its place if its project is paused then.
 
 ## To do after the release
 - Run `sh setup/bin/install-services.sh`, then the printed `launchctl` lines for `com.achentic.queue`. Until then no run
