@@ -101,11 +101,12 @@ test("the share of an earlier run is measured although its checkout is gone", ()
   const { repo } = project(FILES);
   const home = tempDir("claude-");
   const state = tempDir("state-");
-  writeFileSync(join(state, "runs.jsonl"), `${JSON.stringify({ ticket: "X-1", role: "builder", session: "s-2" })}\n`);
+  writeFileSync(join(state, "runs.jsonl"), `${JSON.stringify({ ticket: "X-1", role: "builder", session: "s-2" })}\n`.repeat(2) + '{"ticket":"waits","role":"wait-checker","session":"s-3"}\n');
   record("/gone/tree", [read("/gone/tree", "src/a.js", 1, 25)], join(home, "projects", "p", "s-2.jsonl"));
+  record("/gone/tree", [read("/gone/tree", "src/a.js", 1, 25)], join(home, "projects", "p", "s-3.jsonl"));
   const tool = fileURLToPath(new URL("../../tools/measure-reading.mjs", import.meta.url));
   const said = execFileSync(process.execPath, [tool, state, repo], { env: { ...process.env, CLAUDE_CONFIG_DIR: home }, encoding: "utf8" });
-  assert.equal(said, "X-1 builder: 25% (25 of 100 lines), notes 0\n");
+  assert.equal(said, "X-1 builder: 25% (25 of 100 lines), notes 0\nall builder: 1 sessions, middle 25%, highest 25% (X-1), middle notes 0\n");
 });
 
 test("only what was read since this run began counts", () => {

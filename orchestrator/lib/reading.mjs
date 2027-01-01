@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, matchesGlob, relative, resolve } from "node:path";
+import { jsonRows } from "./jsonl.mjs";
 import { git, readText } from "./proc.mjs";
 
 const NOTES = /\.md$/i;
@@ -206,13 +207,7 @@ export function linesRead(records, project, since = 0) {
   const open = opener(project, seen);
   for (const record of records) {
     const uses = new Map();
-    for (const text of (readText(record) ?? "").split("\n").filter(Boolean)) {
-      let row;
-      try {
-        row = JSON.parse(text);
-      } catch {
-        continue;
-      }
+    for (const row of jsonRows(readText(record))) {
       if (!Array.isArray(row.message?.content) || Date.parse(row.timestamp) < since) continue;
       for (const block of row.message.content) {
         if (block.type === "tool_use") uses.set(block.id, block);

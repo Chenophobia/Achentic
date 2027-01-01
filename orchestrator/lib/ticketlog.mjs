@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { jsonRows } from "./jsonl.mjs";
 import { kept } from "./kept.mjs";
 import { modelWords } from "./models.mjs";
 import { isCode, projectFiles } from "./reading.mjs";
@@ -27,15 +28,7 @@ export const complete = (words) => WORDS.every((word) => words[word] !== undefin
 const folder = (dir) => join(dir, "ticket-logs");
 const fileOf = (dir, id) => join(folder(dir), `${id}.jsonl`);
 
-const parsed = (line) => {
-  try {
-    return [JSON.parse(line)];
-  } catch {
-    return [];
-  }
-};
-
-const eventsIn = (file) => (kept(file) ?? "").split("\n").filter(Boolean).flatMap(parsed);
+const eventsIn = (file) => jsonRows(kept(file));
 
 export function note(dir, id, event) {
   if (dir === undefined || id === undefined) return;

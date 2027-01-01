@@ -1520,8 +1520,11 @@ the `Bash(...)` patterns of a file do not limit which commands run, as before.
 
 Ran: `sh scripts/gates.sh` (ok, 922 tests) with stand-in agents and made-up session records. `drive.mjs all` passed 76 of 76,
 and on the final code 75 of 76: `board` failed once on a scroll position and passed run alone. Not proved: a real run with
-real agents, that the real Claude program accepts `--session-id` with the other arguments, the share today's agents read
-(`node tools/measure-reading.mjs` has only met made-up records), and the log of a real ticket.
+real agents, that the real Claude program accepts `--session-id` with the other arguments, and the log of a real ticket.
+
+`node tools/measure-reading.mjs ~/.achentic/Achentic .` on this machine's run list and session records: builder 91 sessions,
+middle 7.4%, highest 29.1%; reviewer 163 sessions, middle 3.9%, highest 11%. Not proved: old runs are counted against
+today's code, code shown by a script or a loop is not counted, and the wait checker is left out.
 
 `waits.test.mjs`, "a ticket filed while a run with nothing else to build waits", depends on the load of the machine: with 26
 copies at once it failed every time, with and without ACH-80. Its 8 s limit on the hanging check is real time.

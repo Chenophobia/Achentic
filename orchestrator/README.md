@@ -551,4 +551,4 @@ Each ticket has a log in `~/.achentic/<app>/ticket-logs/<ID>.jsonl`. Code writes
 
 The share counts lines read with `Read`, printed by a search or shown by a shell command, helpers included, against every tracked line of code at the start of the run. Notes (`.md`), lock files, generated files and `docs/work/` are not code. A ticket that changes more than half the code files, or adds `architecture.md`, is left out of the project's share. The wait checker adds its line to each ticket it answered about.
 
-`node tools/measure-reading.mjs ~/.achentic/<app> <checkout>` prints the share of runs made before the log, from their session records, against the code as it is now.
+`node tools/measure-reading.mjs ~/.achentic/<app> <checkout>` prints the share of runs made before the log, from their session records, against the code as it is now, each session once, with a summary per role. The wait checker is left out: its record does not say where the project was.

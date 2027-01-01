@@ -1,4 +1,5 @@
 import { existsSync, readdirSync } from "node:fs";
+import { jsonRows } from "../../orchestrator/lib/jsonl.mjs";
 import { readTicketLog } from "../../orchestrator/lib/ticketlog.mjs";
 import { basename, dirname, join } from "node:path";
 import { addTo, changeOf, filedRecord, forecastIds, inboxEntries, isJudged, joinReason, notWaitingFor, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
@@ -38,15 +39,7 @@ function publishBranch(config) {
   return raw === undefined || raw === "off" ? undefined : raw;
 }
 
-function jsonLines(file) {
-  return read(file).split("\n").filter(Boolean).flatMap((line) => {
-    try {
-      return [JSON.parse(line)];
-    } catch {
-      return [];
-    }
-  });
-}
+const jsonLines = (file) => jsonRows(read(file));
 
 export function logLines(dir) {
   return read(join(dir, "orchestrator.log")).split("\n").filter(Boolean).map((line) => {
