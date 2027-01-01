@@ -105,8 +105,8 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
     }
   }
 
-  const release = (id, { level = "new", withHeld = false } = {}) => once(id, hub.project(id).name, async () => {
-    if (!(level in LEVELS)) throw new Refused("A release is new, fix or big");
+  const release = (id, { level = "new", withHeld = false, from } = {}) => once(id, hub.project(id).name, async () => {
+    if (!Object.hasOwn(LEVELS, level)) throw new Refused("A release is new, fix or big");
     const { project, clone, commit, fresh, held } = await plan(id);
     if (held.length > 0 && !withHeld) throw new Refused(`These were taken back and are still in the code: ${held.map((one) => `${one.id} ${one.title}`).join("; ")}. Say yes to them, or let them be repaired first.`);
     const requests = [...fresh, ...held];
@@ -146,7 +146,10 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
       throw new Error(`Version ${version} did not start. ${back}\n${error.message}`);
     }
     record.status = "live";
-    for (const one of requests) hub.store.save(Object.assign(one, { version }));
+    for (const one of requests) {
+      one.version = version;
+      hub.store.step(one, { who: "You", what: `Released in version ${version}`, from });
+    }
     recordOf(id).held = recordOf(id).held.filter((name) => !record.requests.includes(name));
     releases.save();
     await look(project).catch((error) => log(error.message));
@@ -155,7 +158,7 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
     return record;
   });
 
-  const back = (id) => once(id, hub.project(id).name, async () => {
+  const back = (id, { from } = {}) => once(id, hub.project(id).name, async () => {
     const project = hub.project(id);
     const { list, held } = recordOf(id);
     const now = liveOf(id);
@@ -167,7 +170,7 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
     now.status = "taken back";
     for (const one of now.requests.map((name) => hub.store.requests.get(name)).filter(Boolean)) {
       one.version = undefined;
-      hub.store.step(one, { who: "You", what: `Took version ${now.version} back` });
+      hub.store.step(one, { who: "You", what: `Took version ${now.version} back`, from });
       held.push(one.id);
     }
     releases.save();
