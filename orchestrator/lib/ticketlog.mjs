@@ -4,11 +4,15 @@ import { jsonRows } from "./jsonl.mjs";
 import { kept } from "./kept.mjs";
 import { modelWords } from "./models.mjs";
 import { isCode, projectFiles } from "./reading.mjs";
-import { git, tail } from "./proc.mjs";
+import { git } from "./proc.mjs";
 
 const RECENT_TICKETS = 10;
 const WHOLE_CODE = 0.5;
-const REASON_CHARS = 600;
+const REASON_CHARS = 1200;
+const REASON_LINE_CHARS = 300;
+const REASON_LINES = 12;
+const FAILED = [/^CHECK [^:]+: FAIL\b/, /^(✖ (?!failing tests:)|not ok \d)/, /^\[[\w.-]+\] FAIL/];
+const DURATION = / \([\d.]+ms\)$/;
 const WORDS = ["what", "why", "proof", "result"];
 const WORD_LINE = /^[ \t*>`-]*LOG-(WHAT|WHY|PROOF|RESULT)[ \t*]*:[ \t*]*(.*?)[ \t*]*$\n?/gim;
 export const MISSING = "missing: the agent did not say";
@@ -51,8 +55,15 @@ export function noteStart(dir, id, start) {
   note(dir, id, { type: "start", ...start });
 }
 
+function reasonIn(text) {
+  const lines = text.split("\n").map((line) => line.trim().replace(DURATION, "")).filter(Boolean);
+  const failed = FAILED.map((pattern) => lines.filter((line) => pattern.test(line))).find((found) => found.length > 0);
+  const said = failed ? [...new Set([lines[0], ...failed])] : lines.slice(0, REASON_LINES);
+  return said.map((line) => line.slice(0, REASON_LINE_CHARS)).join("\n").slice(0, REASON_CHARS);
+}
+
 export function noteNo(dir, id, who, reason) {
-  note(dir, id, { type: "no", who, reason: tail(String(reason), 12).slice(0, REASON_CHARS) });
+  note(dir, id, { type: "no", who, reason: reasonIn(String(reason)) });
 }
 
 export function changeBetween(repo, ...range) {

@@ -47,6 +47,7 @@ const appOf = (state) => basename(state.dir);
 
 const ok = () => ({ kind: "ok" });
 const retry = (message) => ({ kind: "retry", message });
+const failedRun = (head, output) => ({ ...retry(`${head}:\n${finding(output)}`), output: `${head}:\n${output}` });
 const block = (message) => ({ kind: "block", message });
 const pause = (message) => ({ kind: "pause", message });
 const byOthers = (step) => ({ ...step, others: true });
@@ -91,7 +92,7 @@ async function command(config, state, job, label, line) {
   keep(state, job, "gates", line, outcome);
   if (outcome.code === 0 && !outcome.timedOut) return ok();
   const reason = outcome.timedOut ? "timed out" : `exited ${outcome.code}`;
-  return retry(`${label} (${line}) ${reason}:\n${finding(outcome.stdout + outcome.stderr)}`);
+  return failedRun(`${label} (${line}) ${reason}`, outcome.stdout + outcome.stderr);
 }
 
 async function check(config, state, job) {
@@ -104,7 +105,7 @@ async function check(config, state, job) {
   writeFileSync(join(config.repo, ".verify-evidence/orchestrator-check.txt"), `$ ${line}\n${output}\nexit ${outcome.code}\n`);
   if (outcome.code === 0 && !outcome.timedOut) return ok();
   const reason = outcome.timedOut ? "timed out" : `exited ${outcome.code}`;
-  return retry(`${CHECK_FAILURE_LABEL} (${line}) ${reason}:\n${finding(output)}`);
+  return failedRun(`${CHECK_FAILURE_LABEL} (${line}) ${reason}`, output);
 }
 
 const REQUEST_WORD = /^[A-Za-z0-9-]+$/;
@@ -226,7 +227,7 @@ async function runChecks(config, state, tag, checks) {
   for (const [label, perform] of checks) {
     step = await perform();
     await notify(config, state, `${tag} · ${progress(label, step)}`, step.kind === "retry" || step.kind === "block" ? step.message : "");
-    if (step.kind === "retry") noteNo(config.home, config.ticket, label, step.message);
+    if (step.kind === "retry") noteNo(config.home, config.ticket, label, step.output ?? step.message);
     if (step.kind !== "ok") break;
   }
   return step;
@@ -668,7 +669,7 @@ async function catchUp(local, state, job, result) {
     const step = await verify();
     if (step.kind === "ok") continue;
     await notify(local, state, `${job.label}: no longer passes with ${local.base} merged in, sent back to the builder`);
-    noteNo(state.dir, job.id, "checks after other tickets merged", step.message);
+    noteNo(state.dir, job.id, "checks after other tickets merged", step.output ?? step.message);
     return retry(`${moved} ${local.base} was merged into your branch without conflicts, but the result no longer passes:\n\n${step.message}`);
   }
   return catchUp(local, state, job, result);

@@ -17,13 +17,13 @@ const FAIL = { result: "crashes on empty input\n\nVERDICT: FAIL" };
 const GOOD = { write: { "feature.txt": "a\nb\nc\n" }, remove: ["old.js"], commit: true, usage: { input_tokens: 5, output_tokens: 7 }, modelUsage: { "claude-sonnet-5-6": { costUSD: 1 } } };
 const AGAIN = { write: { "more.txt": "d\n" }, commit: true };
 
-function setup(plan, extra = {}) {
+function setup(plan, extra = {}, gate = "test ! -e bad") {
   const root = tempDir("ticketlog-");
   const repo = join(root, "app");
   const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
   mkdirSync(join(repo, "scripts"), { recursive: true });
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
-  writeFileSync(join(repo, "scripts/gates.sh"), "test ! -e bad\n");
+  writeFileSync(join(repo, "scripts/gates.sh"), `${gate}\n`);
   writeFileSync(join(repo, "package.json"), "{}\n");
   writeFileSync(join(repo, "old.js"), "1\n2\n");
   writeFileSync(join(repo, "big.js"), "x\n".repeat(20));
@@ -165,7 +165,7 @@ test("a judge's no says which checks failed, out of a full-length verdict", asyn
 test("a gate's no names the gate and the tests that failed in real test output", async () => {
   const broken = { ...GOOD, write: { ...GOOD.write, "broken.test.mjs": suite(["the total adds up", "the page opens"]) } };
   const mended = { ...AGAIN, remove: ["broken.test.mjs"] };
-  const { config, state, lines } = setup([broken, mended, PASS], { gates: "test ! -e broken.test.mjs || env -u NODE_TEST_CONTEXT node --test --test-reporter=spec broken.test.mjs" });
+  const { config, state, lines } = setup([broken, mended, PASS], {}, "test ! -e broken.test.mjs || env -u NODE_TEST_CONTEXT node --test --test-reporter=spec broken.test.mjs");
   assert.equal(await runOnce(config, state), "review");
   const no = lines().find((line) => line.type === "no");
   assert.match(no.reason, /^Gates \(.*\) exited 1:\n/);
@@ -176,17 +176,19 @@ test("a gate's no names the gate and the tests that failed in real test output",
 test("the failed test is named although the shortened finding left it out", async () => {
   const noise = Array.from({ length: 200 }, (_, n) => `error: could not apply ${n}`).join("\n");
   const output = `${noise}\n✖ the one that really failed (3.1ms)\n${Array.from({ length: 30 }, () => "done").join("\n")}\n`;
-  const { config, state, lines } = setup([{ ...GOOD, write: { ...GOOD.write, bad: output } }, { ...AGAIN, remove: ["bad"] }, PASS], { gates: "test ! -e bad || { cat bad; exit 1; }" });
+  const { config, state, lines } = setup([{ ...GOOD, write: { ...GOOD.write, bad: output } }, { ...AGAIN, remove: ["bad"] }, PASS], {}, "test ! -e bad || { cat bad; exit 1; }");
   assert.equal(await runOnce(config, state), "review");
   assert.match(lines().find((line) => line.type === "no").reason, /✖ the one that really failed/);
 });
 
 test("an agent that cannot be started does not stay at work", async () => {
   const { config, state, lines, root } = setup([GOOD]);
-  assert.equal(await runOnce({ ...config, tryRoot: join(root, "missing") }, state), "blocked");
+  const locked = join(root, "locked");
+  mkdirSync(locked, { mode: 0o500 });
+  await assert.rejects(runOnce({ ...config, tryRoot: locked }, state), /EACCES/);
   const [first] = lines();
   assert.deepEqual([first.agent, first.done, first.ok], ["builder", true, false]);
-  assert.match(first.what, /^no answer: .*ENOENT/);
+  assert.match(first.what, /^no answer: .*EACCES/);
 });
 
 const seen = (home, id, share, merge, at) => {

@@ -26,6 +26,7 @@ One `keepRun` for four copies of "save output, record run"; `subagentFiles` and 
 - After merging ACH-81 (conflicts in `worker.mjs` and `decisions.mjs`, both sides kept): `ticketlog`, `decisions`, `mission-control`, `notes` tests (79) and `gates.sh quick` pass.
 
 ## Failures and what I did
+- The verifier failed done-check 3 again: a "no" kept the last lines of a message, which rarely held the reason. It now keeps the failed `CHECK` lines of a judge, the failed test or flow names taken from the full output, else the first lines. All 33 saved failing verdicts on this machine keep every failed check. An agent start that throws now ends its line.
 - The verifier failed done-check 3: a merge conflict and a rejected documentation writer sent work back with no line. So did `retry` from the command line. All write a line now; tests failed first. `/bin/cat` and `then cat` are counted now.
 - The verifier failed done-check 9: I had said the session records were out of reach without trying the tool on them. Run now; it also counted a continued session once per run, now once.
 - Earlier gate rejections showed `waits.test` "a ticket filed while a run ...", load-dependent, also failing without this change; `stop.test` "stop 2" failed once under load. ACH-83 fixes both.

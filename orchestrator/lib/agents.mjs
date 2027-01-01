@@ -250,7 +250,7 @@ async function claude(config, request) {
   const project = filesAtStart(config);
   const since = Date.now();
   noteStart(config.home, config.ticket, { run, agent, model, effort });
-  const { words, ...result } = await withWords(config, { ...request, id: run });
+  const { words = {}, thrown, ...result } = await withWords(config, { ...request, id: run }).catch((error) => ({ ok: false, error: error.message, thrown: error }));
   const missing = result.ok ? MISSING : `no answer: ${result.error.split("\n")[0].slice(0, 200)}`;
   const { ok, models, costUsd, turns, tokens, wallMs } = result;
   note(config.home, config.ticket, {
@@ -265,6 +265,7 @@ async function claude(config, request) {
     read: readBy(project, result.session ?? request.resume ?? run, since),
     ...Object.fromEntries(["what", "why", "proof", "result"].map((key) => [key, words[key] ?? missing])),
   });
+  if (thrown) throw thrown;
   return result;
 }
 
