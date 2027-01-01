@@ -49,6 +49,15 @@ test("Settings holds the agent limits and the state of the machine", () => {
   assert.match(page.html("#machine"), /42 GB free/);
 });
 
+test("Settings says in words whether the Claude plan has room and when it starts again", () => {
+  const page = at("#/settings");
+  assert.match(page.html("#plan"), /No run is held by the plan's limit\./);
+  page.S.apps = [{ ...APP, run: { state: "waiting", reason: "account limit", until: "2027-01-01T05:00:00Z" } }];
+  page.sandbox.renderAll();
+  assert.match(page.html("#plan"), /No room for more work\. It starts again [^<]*\d:00/);
+  assert.doesNotMatch(page.html("#plan"), /%/);
+});
+
 test("two hundred tickets are all listed and the search narrows them", () => {
   const tickets = Array.from({ length: 200 }, (_, n) => ({ app: "demo", id: `A-${n}`, title: `Ticket ${n}`, status: "merged", phase: 5 }));
   const page = at("#/tickets", { tickets });

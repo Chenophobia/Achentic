@@ -1505,3 +1505,5 @@ Ran: `sh scripts/gates.sh` (922 tests, exit 0), `drive.mjs all` in headless Chro
 first, made while the tests ran beside it, `pages` timed out waiting for a load and passed alone), and
 `mission-control/styles/build.sh`, which left `page.css` unchanged. Not proved: a real phone or tablet, Safari, the page
 with this machine's own projects and agents, and a screen reader.
+After the verdict's fixes: the mission-control tests and `guides.test.mjs` (308 passed) and `drive.mjs all` (41 passed);
+the full gates were not run again here.

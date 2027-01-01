@@ -27,17 +27,17 @@ async function shown(stuck) {
   S.detail = { key: S.sel, app: app.name, ticket: await ticket(app, claudeHome, "AT-4") };
   sandbox.renderDetail();
   const text = (html) => html.replace(/<[^>]+>/g, "");
-  return { wall: text(sandbox.homeHtml().now), popup: text(nodes.get("#dverd").innerHTML) };
+  return { home: text(sandbox.homeHtml().now), popup: text(nodes.get("#dverd").innerHTML) };
 }
 
 test("Home and the pop-up say what holds a pull request and what the run does about it, and stop saying it once it can merge", async (t) => {
   const stuck = await shown(STUCK);
   const line = /Pull request #42 · Conflicts with main in CHANGELOG\.md\. The run cannot clear it and keeps trying · since \d\d?:\d\d/;
-  assert.match(stuck.wall, line);
+  assert.match(stuck.home, line);
   assert.match(stuck.popup, line);
   t.diagnostic(`pop-up: ${stuck.popup}`);
   const clear = await shown(undefined);
-  assert.match(clear.wall, /Pull request #42 · waiting for GitHub's checks/);
+  assert.match(clear.home, /Pull request #42 · waiting for GitHub's checks/);
   assert.equal(clear.popup, "Pull request #42 · waiting for GitHub's checks");
-  assert.doesNotMatch(clear.wall, /Conflicts/);
+  assert.doesNotMatch(clear.home, /Conflicts/);
 });

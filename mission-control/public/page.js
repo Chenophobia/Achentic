@@ -219,7 +219,15 @@ function queueRow(t) {
   return row(`data-open="${esc(keyOf(t))}"`, esc(t.title), [label(t), many() ? titleFor(t.app) : '', queueReason(t)].filter(Boolean).map(esc).join(' · '), stateChip(t), below ? `<div class="mb-3 ${C.waits}">${below}</div>` : '');
 }
 function queued() {
-  return visible().filter((t) => ['queued', 'paused', 'proposed', 'waiting'].includes(t.status)).sort((a, b) => (a.number ?? 1e9) - (b.number ?? 1e9) || String(a.app).localeCompare(String(b.app)));
+  const left = visible().filter((t) => ['queued', 'paused', 'proposed', 'waiting'].includes(t.status)).sort((a, b) => (a.number ?? 1e9) - (b.number ?? 1e9) || String(a.app).localeCompare(String(b.app)));
+  const unplaced = new Set(left.map((t) => `${t.app}/${label(t)}`)), order = [];
+  const free = (t) => !t.waitsFor?.some((on) => unplaced.has(`${t.app}/${on}`));
+  while (left.length) {
+    const next = left.find((t) => t.status === 'queued' && !t.waitsFor?.length) ?? left.find(free) ?? left[0];
+    unplaced.delete(`${next.app}/${label(next)}`);
+    order.push(...left.splice(left.indexOf(next), 1));
+  }
+  return order;
 }
 function projectTabs(seg) {
   if (S.apps.length < 2) return '';
@@ -469,8 +477,10 @@ const PAGES = {
   },
   settings: {
     nav: 'settings', seg: 'settings',
-    frame: () => `${h1('Settings')}${section('Agent limits', '<div id="wlist"></div>')}${section('Agents at work', '<div id="census"></div>')}${section('This machine', `<div id="machine"></div><details class="${C.fold}" data-d="settings|mac"${S.det['settings|mac'] ? ' open' : ''}><summary id="bmac" class="${C.summary}"></summary><div id="mbody" class="pb-4"></div></details>`)}${section('Other machines', '<div id="ovmachines"></div>')}${section('More', '<div id="activity"></div>')}`,
+    frame: () => `${h1('Settings')}${section('Agent limits', '<div id="wlist"></div>')}${section('Agents at work', '<div id="census"></div>')}${section('Claude plan', '<div id="plan"></div>')}${section('This machine', `<div id="machine"></div><details class="${C.fold}" data-d="settings|mac"${S.det['settings|mac'] ? ' open' : ''}><summary id="bmac" class="${C.summary}"></summary><div id="mbody" class="pb-4"></div></details>`)}${section('Other machines', '<div id="ovmachines"></div>')}${section('More', '<div id="activity"></div>')}`,
     fill: () => {
+      const limited = S.apps.find((app) => app.run?.state === 'waiting' && app.run.reason === 'account limit');
+      put('#plan', `<p class="py-3">${limited ? `No room for more work. It starts again ${esc(when(limited.run.until))}.` : "No run is held by the plan's limit."}</p>`);
       renderWorkers();
       put('#census', censusHtml());
       put('#machine', S.loaded ? facts([['Disk', S.wf?.free === undefined ? 'not known' : `${esc(S.wf.free)} GB free`], ...moneyRows(S.apps)]) : '<p>Loading…</p>');

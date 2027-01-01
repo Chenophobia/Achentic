@@ -22,7 +22,9 @@ Menu: Home, Queue, Projects, Settings. Releases waits for its ticket. Soft text 
 - Overview: project page (app, version, development copy, money, tickets by phase, errors); machines and activity: Settings.
 - Workers: Settings. All tickets: Queue, "All tickets", with search.
 - ?: goes, there are no drawings to explain; roles and states are written as words.
-- Update bar, warnings, preview waiting page, sign-in: kept (warnings on Home).
+- Update bar, warnings, preview waiting page, sign-in: kept (warnings on Home). The update mark covers all three files.
+- Queue order: what can start now by number, then the rest, each after what it waits for.
+- Claude plan (Settings): room or the restart time, in words, from each project's waiting run.
 
 ## Removed or simplified
 Canvas wall, carts and sparks, role and crystal shapes, legend, hover tips, role pinning, needs panel, phone bottom

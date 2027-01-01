@@ -23,13 +23,24 @@ Flows `board`, `needs-you`, `done`, `overview`, `ticket`, `phone`, `tablet`, `ti
 `projects`, `looks`, `refresh` and a new `ticket-popup`. The 1100 px width went with the chambers. Tests of chamber widths,
 Done groups, the role row and the overlays went with those drawings.
 
+## After the verifier's FAIL
+- Open pages missed updates: the mark hashed `index.html` only. It now covers `page.js` and `page.css` (`update.test.mjs`).
+- The queue was sorted by number: a ticket could stand above the one it waits for (`look.test.mjs`, the verifier's case).
+- Both tests were committed failing first. Added the Claude plan words to Settings, dropped four unused test stand-ins,
+  and fixed the "Overview" and "wall" leftovers and a lost space.
+
 ## Gate failures
+- After the fix: mission-control tests and `guides.test.mjs` 308 of 308, `drive all` 41 of 41. The full gates were left to
+  the orchestrator, as its note asked.
+- Two earlier full gate runs during the fix ended 923 of 925 with six tickets building: `waits.test.mjs` "a ticket filed
+  while a run..." and `stop.test.mjs` "stop 2: two tickets built side by side..." (ACH-83 covers them).
+- A first version of the new mark broke two tests in `build.test.mjs` (12-character hash). The mark hashes the three hashes.
 - The first gates run hit my ten-minute command limit and was cut off. Run again without it: `gates: ok`, 922 of 922.
 - First `drive all`: 40 of 41, `pages` 390 "loading its data not met within 15000ms", with tests running beside it.
   `pages` alone passed, then all 41. Load is the likely cause (inferred).
 
 ## Not verified, and for the owner
 - No "before" pictures: this run had no way to drive the old page.
-- The use of the Claude plan is not a section of its own; only the waiting phrase at a usage limit shows. Room and window
-  start come with ACH-76, which is not merged here. Whoever merges second keeps ACH-76's corrected numbers.
+- "Room" means no run is held by the limit; the window's start is known only while one is. Whoever merges second of this
+  and ACH-76 keeps ACH-76's corrected numbers.
 - A real phone or tablet, Safari, a screen reader, this machine's live data.

@@ -14,12 +14,6 @@ function fakeNode() {
     children: [],
     dataset: {},
     className: "",
-    get firstChild() { return node.children[0] ?? null; },
-    get nextSibling() {
-      if (!node.parent) return null;
-      const at = node.parent.children.indexOf(node);
-      return node.parent.children[at + 1] ?? null;
-    },
     classList: {
       add: (...names) => names.forEach((name) => classes.add(name)),
       remove: (...names) => names.forEach((name) => classes.delete(name)),
@@ -42,13 +36,6 @@ function fakeNode() {
     querySelectorAll: () => [],
     closest: () => null,
     appendChild(child) { child.parent = node; node.children.push(child); return child; },
-    insertBefore(child, ref) {
-      if (child.parent) child.parent.children = child.parent.children.filter((one) => one !== child);
-      const at = ref ? node.children.indexOf(ref) : node.children.length;
-      node.children.splice(at < 0 ? node.children.length : at, 0, child);
-      child.parent = node;
-      return child;
-    },
     remove() { if (node.parent) node.parent.children = node.parent.children.filter((one) => one !== node); },
     focus() {},
     open: false,
@@ -129,7 +116,6 @@ export function loadPage({ hash = "", search = "", now = () => Date.now() } = {}
     location,
     history,
     sessionStorage: fakeStorage(),
-    matchMedia: () => ({ matches: false }),
     fetch: () => Promise.reject(new Error("no network in test")),
     setTimeout,
     clearTimeout,
