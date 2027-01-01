@@ -3,8 +3,8 @@
 ## What changed and why
 The judge works from `orchestrator/roles/judge.md`, answers every checklist line and six points, and code reads all
 of them. It gets the old version beside the new one. The docs writer runs after a pass; the same judge reads its pages.
-Master was merged twice (ACH-78, ACH-77): judge, writer and builder wording moved into their role files,
-`models.mjs` and `lenses.mjs` are master's, and `roles.mjs` gained `security-effort` and a line-keeping `lay`.
+Master is merged up to ACH-76: judge, writer and builder wording moved into their role files, `models.mjs` and
+`lenses.mjs` are master's, and `roles.mjs` gained `security-effort` and a line-keeping `lay`.
 
 ## Removed or simplified
 The long verifier prompt, the `CHECK` parser, seven review checklist items, both "docs writer failed" stops, and
@@ -21,14 +21,16 @@ Mission control's live role after the docs step. Review fixes: auto-merge is off
 judged again; a crashed docs writer no longer blocks a passed ticket; bold verdicts are read.
 
 ## Proof and gate failures
-After both merges, the covering test files, one file or small group at a time: 441 of 441. `drive.mjs all`: 41 flows
-passed. The judge's prompt was rendered and read. Before the merges, 34 of 35 judge and docs tests failed on old code.
-After the first merge 7 tests failed: judge helpers I had added (5, taken out again), my line 4 test expecting the old
-refused list (as did one in `parallel.test.mjs`), and agent history before the merge was committed. Large rounds hit a
-10 minute command limit and were split. The two load-sensitive tests named to me passed.
+After the ACH-76 merge: 338 of 339 in `orchestrator/test`, 82 of 82 in `mission-control/test`, `drive.mjs all` 41
+flows, then `ticket-popup` again after fixing demo proofs that did not match their points. The one failure is the
+load-sensitive `waits.test.mjs` "a ticket filed while a run with nothing else to build…", left as it is.
+`stop.test.mjs` last passed (58 of 58) before that merge. `gates.sh quick` passes. The judge's prompt was rendered and
+read. Before the merges, 34 of 35 judge and docs tests failed on old code. After the first merge 7 tests failed: judge
+helpers I had added (5, taken out), two tests expecting the old refused list, and agent history before the commit.
+Earlier tries ran out of time in long test rounds; the rejection named no fault in the change.
 
 ## Could not verify
-- `sh scripts/gates.sh` and all tests were left to the orchestrator, as asked; only its comment search was run.
+- The full round (`sh scripts/gates.sh`, every test) is left to the run, as asked.
 - No real judge or writer ran. The two real judged tickets are missing, and so is proof a real judge finds a hole.
 - The judge's helper models and levels are asked of it, not enforced; on a security ticket a helper inherits xhigh.
 - No before and after picture: no layout changed, and no flow pictures the review table whose row names changed.
