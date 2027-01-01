@@ -167,14 +167,33 @@ export function isHard(text) {
   return /^Hardness:[ \t]*hard[ \t]*\.?[ \t]*$/im.test(text);
 }
 
-export function arenaOf(text) {
-  const line = text.match(/^(?:Arena|Crew):[ \t]*(.+)$/im)?.[1]?.trim();
-  if (line === undefined || line.startsWith("<")) return undefined;
-  if (/^auto\b/i.test(line)) return { auto: true };
-  const count = Number(line.match(/^\d+\b/)?.[0]);
-  if (!Number.isNaN(count)) return count >= 2 ? { count } : undefined;
-  const names = line.split(",").map((name) => name.trim()).filter(Boolean);
-  return names.length >= 2 ? { names } : undefined;
+const LEADING_MARKS = /^(?:[\s>#*_`+-]|\d+[.)]|\[[ xX]\])+/;
+const TRAILING_MARKS = /(?<![\s*_`])[\s*_`]+$/;
+
+const CLOSING_MARKS = /^[*_`]+(?=\s|$)/;
+
+export function unmarked(line) {
+  const lead = line.match(LEADING_MARKS)?.[0] ?? "";
+  const rest = line.slice(lead.length).trimEnd();
+  return /[*_`]/.test(lead) ? rest.replace(TRAILING_MARKS, "") : rest;
+}
+
+export const markedValue = (line) => line.slice(line.indexOf(":") + 1).replace(CLOSING_MARKS, "").trim();
+
+export function markedValues(text, label) {
+  const marked = new RegExp(`^(?:${label})[\\s*_\`]*:`, "i");
+  return String(text ?? "").split("\n").map(unmarked).filter((line) => marked.test(line)).map(markedValue);
+}
+
+export const isSecurity = (text) => markedValues(text, "Security").some((value) => /^[*_~"'`\s]*yes(?![a-z0-9])/i.test(value));
+
+export const DECIDED = "Decided by the architect";
+
+export function architectChoices(text = "") {
+  return text
+    .split(/^## /m)
+    .filter((section) => section.startsWith(`${DECIDED}\n`))
+    .flatMap((section) => section.split(/^### The choice$/m)[1]?.split(/^### /m)[0].trim().replace(/\s+/g, " ") || []);
 }
 
 export function commitTicket(repo, id, text, subject) {

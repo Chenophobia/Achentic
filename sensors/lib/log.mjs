@@ -1,7 +1,7 @@
 import { basename, join } from "node:path";
 import { gitKept, kept, refsKept } from "../../orchestrator/lib/kept.mjs";
 import { git, gitBlobs, quietGit } from "../../orchestrator/lib/proc.mjs";
-import { lineValue, namedIn, oneSentence, ticketChange, titleOf } from "./tickets.mjs";
+import { architectChoices, lineValue, namedIn, oneSentence, ticketChange, titleOf } from "./tickets.mjs";
 
 export const LOG = "docs/ADR.md";
 const PREAMBLE = "# Decision log\n\nWhat each merged ticket did, newest first.";
@@ -106,8 +106,9 @@ export function composeEntry({ id, ticket = "", verdict = "", date, pr }) {
   const decided = [...verdict.matchAll(/^DECIDED:[ \t]*(.+?)\s*$/gm)].map((match) => match[1]).slice(-3);
   const word = [...verdict.matchAll(/^VERDICT: (\S+)\s*$/gm)].at(-1)?.[1];
   if (decided.length === 0 && REVIEWED[word]) decided.push(REVIEWED[word]);
+  const chosen = architectChoices(ticket).map((choice) => `The architect decided: ${choice}`);
   const more = ["Feature", "Removes feature"].flatMap((label) => (namedIn(ticket, label) ? [`${label}: ${namedIn(ticket, label)}`] : [])).join("\n");
-  return { id, title, date, ...(shortName ? { shortName } : {}), change: ticketChange(ticket), pr, sentence, decided, ...(more ? { more } : {}) };
+  return { id, title, date, ...(shortName ? { shortName } : {}), change: ticketChange(ticket), pr, sentence, decided: [...chosen, ...decided], ...(more ? { more } : {}) };
 }
 
 const histories = new Map();

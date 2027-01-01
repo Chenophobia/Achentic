@@ -7,7 +7,7 @@ The owner looks for the place to release and there is none: today a release is a
 The owner sees what is new in each project and puts it live, or takes it back, from the page.
 
 ## Done-check (must be able to pass or fail)
-1. Releases is an entry in the menu, with a dot when something is ready. It shows one row per project: the live version, how many changes are new, and a Release button when there are any.
+1. Releases is an entry in the menu, with a dot when something is ready. It shows one row per project: the live version, how many changes are new, and a Release button when there are any. On a wide screen the projects stand side by side, each with its list of what is new below it.
 2. Opening a row shows what is new in plain sentences under New, Improved and Fixed, and the past versions.
 3. Release shows the next number, which can be made a small fix or a big one, and the list, and asks once more. Then each step shows until the version is live, or the old one is back with the reason. Go back works the same way.
 4. When a release cannot start, for example because Achentic is building, the page says why and nothing changes. Two presses make one release.
@@ -75,13 +75,13 @@ dialog::backdrop{background:rgb(0 0 0/.4)}
 ### Page
 
 ````html
-<header class="mx-auto flex max-w-2xl items-center justify-between px-5 pt-[max(1.5rem,env(safe-area-inset-top))] sm:pt-8">
+<header class="mx-auto flex max-w-[110rem] items-center justify-between px-5 lg:px-12 pt-[max(1.5rem,env(safe-area-inset-top))] sm:pt-8">
 <a href="#home" aria-label="Achentic, home" class="flex min-h-11 items-center gap-2 font-semibold"><svg viewBox="0 20 240 200" class="h-5 w-6" aria-hidden="true"><path fill="light-dark(#b8862d,#d9b15f)" d="M42.8 210L9.2 126L53.2 126L64.8 155L114.8 30L158.8 30L86.8 210Z"/><path fill="currentColor" d="M164.8 45L230.8 210L186.8 210L142.8 100Z"/></svg>Achentic</a>
 <nav id="nav" aria-label="Pages" class="fixed inset-x-0 bottom-0 z-10 flex justify-around border-t border-line bg-page pb-[env(safe-area-inset-bottom)] text-sm sm:static sm:gap-6 sm:border-0 sm:pb-0"></nav>
 </header>
-<main id="main" class="mx-auto max-w-2xl px-5 pt-10 pb-32 sm:pt-16"></main>
-<p class="mx-auto max-w-2xl px-5 pb-28 text-sm text-soft sm:pb-10">Design draft. Everything shown is made up.</p>
-<dialog id="dlg" aria-labelledby="dlgt" class="m-0 mt-auto max-h-[88dvh] w-full max-w-none overflow-y-auto rounded-t-2xl border border-line bg-page p-6 text-ink sm:m-auto sm:max-w-2xl sm:rounded-2xl sm:p-8"></dialog>
+<main id="main" class="mx-auto max-w-[110rem] px-5 lg:px-12 pt-10 pb-32 sm:pt-12"></main>
+<p class="mx-auto max-w-[110rem] px-5 lg:px-12 pb-28 text-sm text-soft sm:pb-10">Design draft. Everything shown is made up.</p>
+<dialog id="dlg" aria-labelledby="dlgt" class="m-0 mt-auto max-h-[88dvh] w-full max-w-none overflow-y-auto rounded-t-2xl border border-line bg-page p-6 text-ink sm:m-auto sm:max-w-2xl sm:rounded-2xl sm:p-8 lg:max-w-5xl"></dialog>
 <div id="toast" role="status" class="pointer-events-none fixed inset-x-0 bottom-20 z-20 flex justify-center px-5 sm:bottom-8"></div>
 
 ````
@@ -98,18 +98,18 @@ const apps=[
 const app=id=>apps.find(a=>a.id===id);
 const steps=['Queued','Building','Checking','Merged','Live'];
 let tickets=[
-{id:'FI-28',app:'budget',t:'Read payments from a PDF',s:'Stuck',time:'2 h 10 min',cost:'$14.30',why:'Three tries failed. Some banks send the PDF as a picture, and the app cannot read those yet.',fix:'Try again with a tool that reads pictures. The finished work is kept.',no:'You keep typing these payments in by hand.'},
-{id:'JA-52',app:'words',t:'Remember the last deck',s:'ask',why:'The app always opens on the first deck, so you look for yours each time.',fix:'It opens on the deck you used last. One small ticket.',no:'You keep choosing your deck by hand.'},
-{id:'FI-31',app:'budget',t:'Show spending per month',s:'Building',sum:'A page with one total for each month, so you see where your money goes.',tries:[['Building the page with the totals','22 min']],time:'22 min',cost:'$4.10',who:[['Builder','Sonnet, medium effort','Writing the chart'],['Researcher','Sonnet, medium effort','Reading how payments are stored'],['Researcher','Sonnet, medium effort','Comparing two layouts']],costs:[['Design','6 min','$1.20'],['Building, try 1','16 min','$2.90']],check:[['Each month shows one total',1],['It works on a phone',0],['Old payments are counted',0]]},
-{id:'JA-49',app:'words',t:'Export my cards',s:'Building',sum:'A button that saves all your cards in a file you can open in Excel.',tries:[['Adding the export button','9 min']],time:'9 min',cost:'$1.80',who:[['Builder','Sonnet, medium effort','Adding the export button']],costs:[['Building, try 1','9 min','$1.80']],check:[['The file opens in Excel',0],['Every deck is in it',0]]},
-{id:'FI-30',app:'budget',t:'Edit a payment',s:'Checking',sum:'You can change the amount, the date and the name of a payment you already saved.',tries:[['Built the edit screen','31 min','Cancel still changed the amount.'],['Made Cancel undo everything','9 min']],time:'48 min',cost:'$7.90',who:[['Judge','Opus, medium effort','Trying it on a phone'],['Helper','Sonnet, medium effort','Reading the tests'],['Builder','Sonnet, medium effort','Finished after two tries']],costs:[['Building, try 1','31 min','$5.10'],['Tests','2 min','Free'],['Checking, try 1','4 min','$0.90'],['Building, try 2','9 min','$1.40'],['Checking, try 2','2 min','$0.50']],check:[['A changed amount is saved',1],['The total follows',1],['Cancel changes nothing',0]]},
-{id:'FI-33',app:'budget',t:'The login page does not open',s:'Queued',note:'Breaking bug, always first',bug:1},
-{id:'JA-50',app:'words',t:'Save cards to a file',s:'Queued'},
-{id:'FI-32',app:'budget',t:'Sort by amount',s:'Queued'},
-{id:'JA-51',app:'words',t:'Choose which deck to save',s:'Queued',needs:'JA-50'},
-{id:'JA-48',app:'words',t:'The streak stays after midnight',s:'Merged',time:'31 min',cost:'$3.20',day:'Today'},
+{id:'BU-28',app:'budget',t:'Read payments from a PDF',s:'Stuck',time:'2 h 10 min',cost:'$14.30',why:'Three tries failed. Some banks send the PDF as a picture, and the app cannot read those yet.',fix:'Try again with a tool that reads pictures. The finished work is kept.',no:'You keep typing these payments in by hand.'},
+{id:'WO-52',app:'words',t:'Remember the last deck',s:'ask',why:'The app always opens on the first deck, so you look for yours each time.',fix:'It opens on the deck you used last. One small ticket.',no:'You keep choosing your deck by hand.'},
+{id:'BU-31',app:'budget',t:'Show spending per month',s:'Building',sum:'A page with one total for each month, so you see where your money goes.',tries:[['Building the page with the totals','22 min']],time:'22 min',cost:'$4.10',who:[['Builder','Sonnet, medium effort','Writing the chart'],['Researcher','Sonnet, medium effort','Reading how payments are stored'],['Researcher','Sonnet, medium effort','Comparing two layouts']],costs:[['Design','6 min','$1.20'],['Building, try 1','16 min','$2.90']],check:[['Each month shows one total',1],['It works on a phone',0],['Old payments are counted',0]]},
+{id:'WO-49',app:'words',t:'Export my cards',s:'Building',sum:'A button that saves all your cards in a file you can open in Excel.',tries:[['Adding the export button','9 min']],time:'9 min',cost:'$1.80',who:[['Builder','Sonnet, medium effort','Adding the export button']],costs:[['Building, try 1','9 min','$1.80']],check:[['The file opens in Excel',0],['Every deck is in it',0]]},
+{id:'BU-30',app:'budget',t:'Edit a payment',s:'Checking',sum:'You can change the amount, the date and the name of a payment you already saved.',tries:[['Built the edit screen','31 min','Cancel still changed the amount.'],['Made Cancel undo everything','9 min']],time:'48 min',cost:'$7.90',who:[['Judge','Opus, medium effort','Trying it on a phone'],['Helper','Sonnet, medium effort','Reading the tests'],['Builder','Sonnet, medium effort','Finished after two tries']],costs:[['Building, try 1','31 min','$5.10'],['Tests','2 min','Free'],['Checking, try 1','4 min','$0.90'],['Building, try 2','9 min','$1.40'],['Checking, try 2','2 min','$0.50']],check:[['A changed amount is saved',1],['The total follows',1],['Cancel changes nothing',0]]},
+{id:'BU-33',app:'budget',t:'The login page does not open',s:'Queued',note:'Breaking bug, always first',bug:1},
+{id:'WO-50',app:'words',t:'Save cards to a file',s:'Queued'},
+{id:'BU-32',app:'budget',t:'Sort by amount',s:'Queued'},
+{id:'WO-51',app:'words',t:'Choose which deck to save',s:'Queued',needs:'WO-50'},
+{id:'WO-48',app:'words',t:'The streak stays after midnight',s:'Merged',time:'31 min',cost:'$3.20',day:'Today'},
 {id:'AC-12',app:'achentic',t:'A page for the queue',s:'Merged',time:'1 h 5 min',cost:'$6.10',day:'Yesterday'},
-{id:'FI-29',app:'budget',t:'Add a payment by photo',s:'Live',time:'1 h 20 min',cost:'$9.40',day:'Today'}];
+{id:'BU-29',app:'budget',t:'Add a payment by photo',s:'Live',time:'1 h 20 min',cost:'$9.40',day:'Today'}];
 let rule={t:'A button cannot be pressed twice while it is saving',why:'Two tickets made this mistake: "Save a card" and "Add a payment".',fix:'The judge checks for it in every project.',no:'It can happen again.'};
 const rules=[['No comments in the code','All projects'],['No copied code','All projects'],['Remove before you add','All projects'],['The database layout may not change','Words app']];
 const paused=new Set(), waiting=new Set();
@@ -119,14 +119,18 @@ const btn='inline-flex min-h-11 items-center justify-center rounded-lg px-4 text
 const h1=(t,sub='')=>`<h1 tabindex="-1" class="text-2xl font-semibold tracking-tight">${t}</h1>${sub?`<p class="mt-1 text-soft">${sub}</p>`:''}`;
 const sec=(t,body)=>`<section class="mt-10"><h2 class="mb-1 text-sm text-soft">${t}</h2>${body}</section>`;
 const list=rows=>`<ul class="divide-y divide-line">${rows.join('')}</ul>`;
+const wide=rows=>`<ul class="divide-y divide-line lg:grid lg:grid-cols-2 lg:gap-x-14 lg:divide-y-0 xl:grid-cols-3 lg:*:border-b lg:*:border-line">${rows.join('')}</ul>`;
+const col=(t,n,body)=>`<section class="min-w-0 max-lg:not-first:mt-10"><h2 class="mb-2 flex items-baseline gap-2 text-lg font-semibold tracking-tight">${t}<span class="text-sm font-normal text-soft">${n||''}</span></h2>${body}</section>`;
+const small=r=>`<li class="flex justify-between gap-4 py-2 text-sm"><span>${r[0]}</span><span class="text-soft">${r[1]}</span></li>`;
+const none=t=>`<p class="py-3 text-soft">${t}</p>`;
 const dot=c=>`<span class="size-2 flex-none rounded-full ${c}"></span>`;
 const colour={Stuck:'bg-red-500',Building:'bg-blue-500',Checking:'bg-violet-500',Queued:'bg-neutral-400',Merged:'bg-emerald-500',Live:'bg-emerald-500',ask:'bg-amber-500',Ready:'bg-amber-500',Planned:'bg-neutral-400'};
 const word={ask:'Needs your yes',Ready:'Ready for release'};
 const card='relative -mx-3 flex items-center justify-between gap-4 rounded-lg px-3 py-3.5 hover:bg-hover';
 const row=(attr,title,sub,right='')=>`<li class="${card}"><button ${attr} class="min-w-0 flex-1 text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-blue-500"><span class="block">${title}</span><span class="mt-0.5 block text-sm text-soft">${sub}</span></button>${right.startsWith('<button')?`<span class="relative z-10 flex flex-none">${right}</span>`:right}</li>`;
-const link=(href,title,sub,right='')=>`<li><a href="#${href}" class="-mx-3 flex min-h-11 items-center justify-between gap-4 rounded-lg px-3 py-3.5 hover:bg-hover"><span><span class="block">${title}</span>${sub?`<span class="mt-0.5 block text-sm text-soft">${sub}</span>`:''}</span><span class="flex flex-none items-center gap-2 text-sm text-soft">${right}<span aria-hidden="true">›</span></span></a></li>`;
+const link=(href,title,sub,right='')=>`<li><a href="#${href}" data-link="${href}" class="-mx-3 flex min-h-11 items-center justify-between gap-4 rounded-lg px-3 py-3.5 hover:bg-hover"><span><span class="block">${title}</span>${sub?`<span class="mt-0.5 block text-sm text-soft">${sub}</span>`:''}</span><span class="flex flex-none items-center gap-2 text-sm text-soft">${right}<span aria-hidden="true">›</span></span></a></li>`;
 const status=s=>`<span class="flex flex-none items-center gap-2 text-sm text-soft">${dot(colour[s])}${word[s]||s}</span>`;
-const back=(href,t)=>`<a href="#${href}" class="${quiet} mb-3"><span aria-hidden="true" class="mr-1">‹</span>${t}</a>`;
+const back=(href,t)=>`<a href="#${href}" class="${quiet} mb-3 ${href==='controls'?'lg:hidden':''}"><span aria-hidden="true" class="mr-1">‹</span>${t}</a>`;
 
 const needs=()=>[...[...of('Stuck'),...of('ask')].map(t=>row(`data-ask="${t.id}"`,t.t,t.id+' · '+app(t.app).name+(t.s==='Stuck'?' · Stuck':' · Claude\'s idea'),`<button data-ask="${t.id}" tabindex="-1" class="${plain}">Decide</button>`)),...(rule?[row('data-ask="rule"','A new rule','All projects',`<button data-ask="rule" tabindex="-1" class="${plain}">Decide</button>`)]:[])];
 
@@ -136,15 +140,11 @@ const tabs=(items,on)=>`<div class="${items.length>4?'grid grid-cols-4 gap-x-2 s
 
 const pages={
 home(){
- const now=[...of('Building'),...of('Checking')],need=needs();
- return h1(need.length?`${need.length} ${need.length>1?'things need':'thing needs'} you`:'Nothing needs you')+(need.length?`<div class="mt-4">${list(need)}</div>`:'')+
- sec('Building now',now.length?list(now.map(t=>row(`data-open="${t.id}"`,t.t,`${t.id} · ${app(t.app).name} · ${t.time}`,status(t.s)))):'<p class="py-3">Nothing is being built.</p>')},
-queue(){
- const q=of('Queued');
- return h1('Queue')+`<div class="mt-4">${q.length?list(q.map((t,i)=>row(`data-open="${t.id}"`,t.t,t.id+' · '+app(t.app).name+(paused.has(t.app)?' · Paused':t.needs&&tk(t.needs)?.s==='Queued'?` · After "${tk(t.needs).t}"`:t.note?' · '+t.note:''),canUp(i,q)?`<button data-up="${t.id}" aria-label="Move up: ${t.t}" class="${quiet} mx-0">Move up</button>`:''))):'<p class="py-3 text-soft">Nothing is waiting.</p>'}</div><a href="#tickets" class="${quiet} mt-6">All tickets</a>`},
-tickets(){return back('queue','Queue')+h1('All tickets')+`<label class="sr-only" for="find">Search tickets</label><input id="find" type="search" placeholder="Search" class="mt-5 h-11 w-full rounded-lg border border-line bg-page px-3 text-base"><div id="found" class="mt-3">${found('')}</div>`},
-releases(){return h1('Releases')+`<div class="mt-4">${list(apps.map(a=>row(`data-rel="${a.id}"`,a.name,waiting.has(a.id)?'Waits for "Export my cards"':`${a.version} is live · ${a.news.length?a.news.length+' new':'nothing new'}`,waiting.has(a.id)?`<button data-cancel="${a.id}" class="${plain}">Cancel</button>`:a.news.length?`<button data-release="${a.id}" class="${solid}">Release</button>`:'')))}</div>`},
-projects(){return h1('Projects')+`<div class="mt-4">${list(apps.map(a=>link(a.id,a.name,paused.has(a.id)?'Paused':`${tickets.filter(t=>t.app===a.id&&/ing$/.test(t.s)).length||'Nothing'} being built`,a.errors?dot('bg-red-500')+a.errors+' error':dot('bg-emerald-500')+'Fine')))}</div>`},
+ const now=[...of('Building'),...of('Checking')],need=needs(),q=of('Queued');
+ return `<h1 tabindex="-1" class="sr-only">Home</h1><div class="lg:grid lg:grid-cols-2 lg:gap-x-14 lg:gap-y-12 xl:grid-cols-3">${col('Needs you',need.length,need.length?list(need):none('Nothing needs you.'))}${col('Building now',now.length,now.length?list(now.map(t=>row(`data-open="${t.id}"`,t.t,`${t.id} · ${app(t.app).name} · ${t.time}`,status(t.s)))):none('Nothing is being built.'))}${col('Queue',q.length,q.length?list(q.map((t,i)=>row(`data-open="${t.id}"`,t.t,t.id+' · '+app(t.app).name+(paused.has(t.app)?' · Paused':t.needs&&tk(t.needs)?.s==='Queued'?` · After "${tk(t.needs).t}"`:t.note?' · '+t.note:''),canUp(i,q)?`<button data-up="${t.id}" aria-label="Move up: ${t.t}" class="${quiet} mx-0">Move up</button>`:''))):none('Nothing is waiting.'))}</div>`},
+tickets(){return h1('Finished tickets')+`<label class="sr-only" for="find">Search tickets</label><input id="find" type="search" placeholder="Search" class="mt-5 h-11 w-full max-w-md rounded-lg border border-line bg-page px-3 text-base"><div id="found" class="mt-3">${found('')}</div>`},
+releases(){return h1('Releases')+`<div class="mt-4 lg:grid lg:grid-cols-2 lg:gap-x-14 lg:gap-y-10 xl:grid-cols-3">${apps.map(a=>`<section class="min-w-0 border-line max-lg:not-last:border-b"><ul>${row(`data-rel="${a.id}"`,a.name,waiting.has(a.id)?'Waits for "Export my cards"':`${a.version} is live · ${a.news.length?a.news.length+' new':'nothing new'}`,waiting.has(a.id)?`<button data-cancel="${a.id}" class="${plain}">Cancel</button>`:a.news.length?`<button data-release="${a.id}" class="${solid}">Release</button>`:'')}</ul><ul class="hidden border-t border-line pt-2 lg:block">${a.news.map(small).join('')}</ul></section>`).join('')}</div>`},
+projects(){return h1('Projects')+`<div class="mt-4 lg:grid lg:grid-cols-2 lg:gap-x-14 lg:gap-y-10 xl:grid-cols-3">${apps.map(a=>`<section class="min-w-0 border-line max-lg:not-last:border-b"><ul>${link(a.id,a.name,paused.has(a.id)?'Paused':`${tickets.filter(t=>t.app===a.id&&/ing$/.test(t.s)).length||'Nothing'} being built`,a.errors?dot('bg-red-500')+a.errors+' error':dot('bg-emerald-500')+'Fine')}</ul><ul class="hidden border-t border-line pt-2 lg:block">${[['Live version',a.version],['New since then',a.news.length||'Nothing'],['Features',a.features.length],['Cost, last 7 days',a.cost]].map(small).join('')}</ul></section>`).join('')}</div>`},
 controls(){const used=apps.reduce((n,a)=>n+a.limit,0);return h1('Settings')+`<div class="mt-4">${list([link('agents','Agents','',used+' of 8 given out'),link('pausing','Pause','',paused.size?paused.size+' paused':'Nothing paused'),link('computer','Mac mini','',dot('bg-emerald-500')+'Has room'),link('plan','Claude plan and cost','',dot('bg-emerald-500')+'Has room'),link('rules','Rules','',rule?dot('bg-amber-500')+'1 needs you':rules.length),link('languages','Languages','',dot('bg-amber-500')+'1 has gaps')])}</div>`},
 agents(){const used=apps.reduce((n,a)=>n+a.limit,0);return back('controls','Settings')+h1('Agents',`${used} of 8 given out, 6 at work`)+`<div class="mt-4">${list(apps.map(a=>`<li class="flex items-center justify-between py-2.5"><span>${a.name}</span><span class="flex items-center"><button data-less="${a.id}" ${a.limit?'':'disabled'} aria-label="Fewer agents for ${a.name}" class="size-11 rounded-lg text-xl hover:bg-hover disabled:opacity-30">−</button><span class="w-8 text-center tabular-nums">${a.limit}</span><button data-more="${a.id}" aria-label="More agents for ${a.name}" class="size-11 rounded-lg text-xl hover:bg-hover">+</button></span></li>`))}</div>`},
 pausing(){return back('controls','Settings')+h1('Pause','Agents finish their step first')+`<div class="mt-4">${list([{id:'all',name:'All projects'},...apps].map(a=>{const off=a.id==='all'?paused.size===apps.length:paused.has(a.id);return `<li class="flex items-center justify-between py-2.5"><span>${a.name}${off?'<span class="ml-2 text-sm text-soft">Paused</span>':''}</span><button data-pause="${a.id}" aria-label="${off?'Resume':'Pause'} ${a.name}" class="${plain}">${off?'Resume':'Pause'}</button></li>`}))}</div>`},
@@ -155,27 +155,30 @@ plan(){return back('controls','Settings')+h1('The Claude plan has room','The nex
 };
 const views=[['','Overview'],['-features','Features'],['-hive','Hive']];
 function project(a,v){
- const n=tickets.filter(t=>t.app===a.id&&/ing$/.test(t.s)).length;
- const body={'':()=>list([row(`data-rel="${a.id}"`,'Version '+a.version,a.news.length?a.news.length+' new since then':'Nothing new since then',a.news.length&&!waiting.has(a.id)?`<button data-release="${a.id}" class="${solid}">Release</button>`:''),row(`data-err="${a.id}"`,'App',a.up+' up in 7 days',`<span class="flex items-center gap-2 text-sm text-soft">${dot(a.errors?'bg-red-500':'bg-emerald-500')}${a.errors?'1 error':'Running'}</span>`),pair(['Being built',n||'Nothing']),pair(['Cost, last 7 days',a.cost])]),
- '-features':()=>list(a.features.map((f,i)=>row(`data-feature="${a.id}/${i}"`,f[0],f[1]==='Building'?`${a.id==='words'?3:1} of ${f[2]} tickets finished`:f[2]+(f[2]>1?' tickets':' ticket'),status(f[1])))),
- '-hive':()=>`<canvas id="hive" role="img" aria-label="Features of ${a.name} and how they connect. The Features tab lists them." class="mt-2 h-[46vh] max-h-[460px] w-full cursor-grab touch-pan-y"></canvas><div class="flex items-center justify-between"><p class="text-sm text-soft">Drag to turn. Press a dot to open it.</p><span class="flex"><button id="zo" aria-label="Zoom out" class="size-11 rounded-lg text-xl hover:bg-hover">−</button><button id="zi" aria-label="Zoom in" class="size-11 rounded-lg text-xl hover:bg-hover">+</button></span></div>`}[v]();
+ const mine=tickets.filter(t=>t.app===a.id),now=mine.filter(t=>/ing$/.test(t.s)),done=mine.filter(t=>t.day),rows=ts=>list(ts.map(t=>row(`data-open="${t.id}"`,t.t,t.id+(t.day?' · '+t.day:' · '+t.time),status(t.s))));
+ const body={'':()=>`<div class="mt-6 lg:grid lg:grid-cols-2 lg:gap-x-14 lg:gap-y-12 xl:grid-cols-3">${col('Now','',list([row(`data-rel="${a.id}"`,'Version '+a.version,a.news.length?a.news.length+' new since then':'Nothing new since then',a.news.length&&!waiting.has(a.id)?`<button data-release="${a.id}" class="${solid}">Release</button>`:''),row(`data-err="${a.id}"`,'App',a.up+' up in 7 days',`<span class="flex items-center gap-2 text-sm text-soft">${dot(a.errors?'bg-red-500':'bg-emerald-500')}${a.errors?'1 error':'Running'}</span>`),pair(['Cost, last 7 days',a.cost])]))}${col('Being built',now.length,now.length?rows(now):none('Nothing is being built.'))}${col('Finished',done.length,done.length?rows(done):none('Nothing yet.'))}</div>`,
+ '-features':()=>wide(a.features.map((f,i)=>row(`data-feature="${a.id}/${i}"`,f[0],f[1]==='Building'?`${a.id==='words'?3:1} of ${f[2]} tickets finished`:f[2]+(f[2]>1?' tickets':' ticket'),status(f[1])))),
+ '-hive':()=>`<canvas id="hive" role="img" aria-label="Features of ${a.name} and how they connect. The Features tab lists them." class="mt-2 h-[46vh] w-full lg:h-[calc(100dvh-22rem)] lg:min-h-96 cursor-grab touch-pan-y"></canvas><div class="flex items-center justify-between"><p class="text-sm text-soft">Drag to turn. Press a dot to open it.</p><span class="flex"><button id="zo" aria-label="Zoom out" class="size-11 rounded-lg text-xl hover:bg-hover">−</button><button id="zi" aria-label="Zoom in" class="size-11 rounded-lg text-xl hover:bg-hover">+</button></span></div>`}[v]();
  return back('projects','Projects')+h1(a.name)+`<div class="mt-3">${tabs(views.map(x=>[x[0],x[1],a.id+x[0]]),v)}</div><div class="mt-2">${body}</div>`}
-const found=q=>{const r=tickets.filter(t=>(t.t+t.id+app(t.app).name).toLowerCase().includes(q.toLowerCase()));return r.length?list(r.map(t=>row(t.why?`data-ask="${t.id}"`:`data-open="${t.id}"`,t.t,t.id+' · '+app(t.app).name+(t.day?' · '+t.day:''),status(t.s)))):'<p class="py-4 text-soft">No ticket matches.</p>'};
+const days=['Today','Yesterday'];
+const found=q=>{const r=[...of('Live'),...of('Merged')].sort((a,b)=>days.indexOf(a.day)-days.indexOf(b.day)).filter(t=>(t.t+t.id+app(t.app).name).toLowerCase().includes(q.toLowerCase()));return r.length?wide(r.map(t=>row(t.why?`data-ask="${t.id}"`:`data-open="${t.id}"`,t.t,t.id+' · '+app(t.app).name+(t.day?' · '+t.day:''),status(t.s)))):'<p class="py-4 text-soft">No ticket matches.</p>'};
 function canUp(i,q){return i>0&&!q[i].bug&&!q[i-1].bug}
 
-const nav=[['home','Home'],['queue','Queue'],['releases','Releases'],['projects','Projects'],['controls','Settings']];
-const parent={tickets:'queue',agents:'controls',pausing:'controls',plan:'controls',rules:'controls',languages:'controls',computer:'controls'};
+const nav=[['home','Home'],['tickets','Tickets'],['releases','Releases'],['projects','Projects'],['controls','Settings']];
+const parent={agents:'controls',pausing:'controls',plan:'controls',rules:'controls',languages:'controls',computer:'controls'};
 let stop=()=>{};
 function draw(focus){
  stop();stop=()=>{};
  const key=location.hash.slice(1)||'home', m=key.match(/^([a-z]+)(-hive|-features)?$/), a=m&&app(m[1]), page=a?'project':pages[key]?key:'home';
- $('#main').innerHTML=a?project(a,m[2]||''):pages[page]();
+ const set=page==='controls'||parent[page]==='controls';
+ $('#main').innerHTML=a?project(a,m[2]||''):set?`<div class="lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-20"><div class="${page==='controls'?'':'max-lg:hidden'}">${pages.controls()}</div><div class="max-w-3xl ${page==='controls'?'max-lg:hidden':''}">${pages[page==='controls'?'agents':page]()}</div></div>`:pages[page]();
  const on=a?'projects':parent[page]||page;
  $('#nav').innerHTML=nav.map(n=>`<a href="#${n[0]}" ${n[0]===on?'aria-current="page"':''} class="flex min-h-14 items-center px-2 sm:min-h-11 sm:px-0 ${n[0]===on?'font-medium':'text-soft hover:text-ink'}">${n[1]}${n[0]==='releases'&&apps.some(a=>a.news.length)?`<span class="ml-1.5 size-1.5 rounded-full bg-emerald-500"></span><span class="sr-only">, something is ready</span>`:''}</a>`).join('');
+ if(set)$(`[data-link="${page==='controls'?'agents':page}"]`).classList.add('lg:bg-hover');
  if($('#hive'))stop=hive($('#hive'),a);
- if(focus){scrollTo(0,0);$('h1').focus({preventScroll:true})}}
+ if(focus){scrollTo(0,0);[...document.querySelectorAll('h1')].find(h=>h.offsetParent).focus({preventScroll:true})}}
 const dlg=$('#dlg');
-function show(title,body,fixed='',from=''){dlg.innerHTML=`<div class="flex min-h-0 flex-col ${fixed?'h-[calc(88dvh-3rem)] sm:h-[min(34rem,80dvh)]':''}"><div class="flex flex-none items-start justify-between gap-4"><div>${from?`<button data-from-run class="${quiet} -mt-2">‹ ${from}</button>`:''}<h2 id="dlgt" class="text-xl font-semibold tracking-tight">${title}</h2></div><button data-close aria-label="Close" class="-mt-2 -mr-2 size-11 flex-none rounded-lg text-xl text-soft hover:bg-hover">×</button></div>${fixed}<div id="pane" class="${fixed?'-mx-3 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3':''}">${body}</div></div>`;if(!dlg.open)dlg.showModal()}
+function show(title,body,fixed='',from=''){dlg.innerHTML=`<div class="flex min-h-0 flex-col ${fixed?'h-[calc(88dvh-3rem)] sm:h-[min(34rem,80dvh)] lg:h-[min(46rem,80dvh)]':''}"><div class="flex flex-none items-start justify-between gap-4"><div>${from?`<button data-from-run class="${quiet} -mt-2">‹ ${from}</button>`:''}<h2 id="dlgt" class="text-xl font-semibold tracking-tight">${title}</h2></div><button data-close aria-label="Close" class="-mt-2 -mr-2 size-11 flex-none rounded-lg text-xl text-soft hover:bg-hover">×</button></div>${fixed}<div id="pane" class="${fixed?'-mx-3 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3':''}">${body}</div></div>`;if(!dlg.open)dlg.showModal()}
 let timer;
 function toast(t,undo){clearTimeout(timer);$('#toast').innerHTML=`<div class="pointer-events-auto flex min-h-11 items-center gap-4 rounded-lg bg-ink px-4 text-sm text-page"><span>${t}</span>${undo?'<button id="undo" class="min-h-11 font-medium underline">Undo</button>':''}</div>`;if(undo)$('#undo').onclick=()=>{undo();$('#toast').innerHTML='';draw()};timer=setTimeout(()=>$('#toast').innerHTML='',6000)}
 const facts=rows=>`<dl class="mt-6 space-y-4">${rows.map(r=>`<div><dt class="text-sm text-soft">${r[0]}</dt><dd class="mt-0.5">${r[1]}</dd></div>`).join('')}</dl>`;
@@ -264,3 +267,14 @@ draw();
 ## Constraints
 - Do not edit gate or CI configuration.
 - Commit locally on the branch `agent/ACH-99`. Do not push.
+
+## Notes from your review (2027-01-01 20:36)
+From the agent watching this run, for the owner's wish of 2027-01-01.
+
+- The menu is now Home, Tickets, Releases, Projects, Settings. ACH-98 takes the Queue page out and puts the queue at the bottom of Home.
+- Check 1 and the design at the end of the ticket are new: on a wide screen the projects stand side by side, each with its list of what is new below it. Run `git merge master` first, so that you have this text. A phone stays one column.
+- The owner finds today's pages very different from the design. So the design at the end of the ticket decides the spacing, the sizes and the words, on every page you touch. Hold your pages next to it on a phone and a computer, and put right what differs.
+
+Judge: hold the built pages next to the design at the end of the ticket, on a phone and a computer. A clear difference in spacing, sizes or words fails the ticket.
+
+Tests: never run `sh scripts/gates.sh` without a word behind it, and not all files of a test folder at once. Together they take more than ten minutes here and are cut off. Run `sh scripts/gates.sh quick` and only the test files that cover what you changed, each with `--test-timeout=120000`. GitHub runs all tests once before the merge.

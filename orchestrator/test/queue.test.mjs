@@ -14,6 +14,7 @@ import { pass } from "../queue.mjs";
 import { tempDir } from "./temp.mjs";
 import { waitFor } from "./wait-for.mjs";
 import { passing } from "./passing.mjs";
+import { SECTIONS, answer } from "./decided.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CLI = join(here, "../orchestrator.mjs");
@@ -33,7 +34,7 @@ function machine(plan) {
   const planFile = join(top, "plan.json");
   writeFileSync(planFile, JSON.stringify(plan));
   process.env.FAKE_PLAN = planFile;
-  const built = () => (existsSync(`${planFile}.calls`) ? readFileSync(`${planFile}.calls`, "utf8").trim().split("\n").map((line) => JSON.parse(line).branch) : []);
+  const built = () => (existsSync(`${planFile}.calls`) ? readFileSync(`${planFile}.calls`, "utf8").split("\n").slice(0, -1).map((line) => JSON.parse(line).branch) : []);
   const release = () => writeFileSync(join(top, "release"), "");
   return { top, root, planFile, built, release };
 }
@@ -238,6 +239,33 @@ test("a breaking bug in a paused project waits, and one alert is sent for the pa
   assert.equal((await look()).length, 1);
 });
 
+const ASKED = { result: "Nobody decided this.\n\nARCHITECT: which store?" };
+
+test("the judge that looks again after other tickets merged can hand the architect a question", async () => {
+  const [build, review] = builds("T-1");
+  const decides = { when: "^# Architect", result: answer() };
+  const on = machine({});
+  const app = project(on, "app", { "T-1": "# One\n" });
+  writeFileSync(on.planFile, JSON.stringify({ "agent/T-1": [decides, build, { ...review, theirs: [app.repo, "other.txt", "x"] }, ASKED, { result: "Followed it." }, review] }));
+  await runAll({ ...app.config, parallel: 2 }, app.state);
+  assert.equal(onBase(app.repo, "T-1.txt"), true);
+  assert.equal(on.built().length, 6);
+  assert.equal(app.state.tickets["T-1"].attempts, 1);
+  assert.match(readFileSync(join(app.home, "orchestrator.log"), "utf8"), /the code changed after the verdict[\s\S]*architect · deciding: which store\?/);
+});
+
+test("a ticket that waits for the architect holds back no other ticket", async () => {
+  const decides = { when: "^# Architect", result: answer(), until: "release" };
+  const on = machine({ "agent/T-1": [decides, ...builds("T-1"), PASS], "agent/T-2": builds("T-2") });
+  const app = project(on, "app", { "T-1": "# One\n\nArchitect: which store?\n", "T-2": "# Two\n" });
+  const run = runAll({ ...app.config, parallel: 2 }, app.state);
+  await waitFor(() => onBase(app.repo, "T-2.txt"), "the other ticket merged");
+  assert.equal(onBase(app.repo, "T-1.txt"), false);
+  on.release();
+  await run;
+  assert.equal(onBase(app.repo, "T-1.txt"), true);
+});
+
 const onBase = (repo, path) => spawnSync("git", ["cat-file", "-e", `main:${path}`], { cwd: repo }).status === 0;
 
 async function passedButPaused(more = []) {
@@ -286,17 +314,18 @@ test("a resume starts a run at once, also when the queue did not look between th
 test("a pause during an arena keeps the research that was done, and resume does not ask for it again", async () => {
   const research = (name) => ({ when: `Your lens is ${name}:`, result: `${name} proposal`, session: `s-${name}`, until: "release" });
   const critique = (name) => ({ when: `still the ${name} researcher`, result: `${name} critique` });
-  const judge = { when: "You are the judge", result: "Build the Sceptic design.\n\nWINNER: Sceptic" };
-  const on = machine({ "agent/T-1": [research("Sceptic"), research("Speed"), critique("Sceptic"), critique("Speed"), judge, ...builds("T-1")] });
+  const opens = { when: "^# Architect", result: "RESULT: ARENA sceptic, speed: which design?" };
+  const ruling = { when: "researchers of your arena have answered", result: answer(SECTIONS, "WINNER: Sceptic\nRESULT: DECIDED") };
+  const on = machine({ "agent/T-1": [opens, research("Sceptic"), research("Speed"), critique("Sceptic"), critique("Speed"), ruling, ...builds("T-1")] });
   const app = project(on, "app", { "T-1": "# One\n\nArena: sceptic, speed\n" });
   const run = runOnce(app.config, app.state);
-  await waitFor(() => on.built().length === 2, "both researchers at work");
+  await waitFor(() => on.built().length === 3, "both researchers at work");
   pause(on.root, ["app"]);
   on.release();
   assert.equal(await run, "held");
   resume(on.root, ["app"]);
   assert.equal(await runOnce(app.config, app.state), "merged");
-  assert.equal(on.built().length, 7);
+  assert.equal(on.built().length, 8);
 });
 
 test("a ticket whose reviewer passes while its project is paused waits, and merges after resume without another agent", async () => {

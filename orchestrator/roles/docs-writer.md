@@ -21,6 +21,7 @@ You may create, edit, move and delete the guide pages only: a README.md, a CHANG
 Write {note} (under 30 lines) with three sections: Changed (each page and why, or that nothing needed to change and why), Evidence (the file or command behind each statement you wrote), Not verified.
 If CLAUDE.md or AGENTS.md is out of date, or you see a fault in the code, do not edit it and do not fix it: say so in a fourth section headed For the owner, and write on. Leave that section out otherwise.
 Commit on this branch. Do not switch branches and do not push. Leave the working tree clean. Stop every process you start.
+When your work rests on a choice that is hard to undo, or about logins, keys, private data or money, that no section Decided by the architect in the ticket covers, do not make it: change nothing more and end your reply with one line `ARCHITECT: <the one question>`.
 {seen}
 
 ## Voice
@@ -62,6 +63,7 @@ Correct or delete a sentence before you add one. Write only what you saw in the 
 node {script} checks README.md and must exit 0. Never edit {offlimits}.
 Write {note} (under 30 lines) with three sections: Changed, Evidence, Not verified. If AGENTS.md is out of date, or you see that the code itself is wrong, add a fourth section headed For the owner that says what and why.
 Commit on this branch. Do not switch branches and do not push. Leave the working tree clean. Stop every process you start.
+When your work rests on a choice that is hard to undo, or about logins, keys, private data or money, that no section Decided by the architect in the ticket covers, do not make it: change nothing more and end your reply with one line `ARCHITECT: <the one question>`.
 
 ## Drafted
 The notes are the Markdown files in {draft}: features/ (one note per feature), architecture.md, runbook.md and reference/. Edit them there; they count once the code is merged. node {script} --notes {draft} checks them and must exit 0.

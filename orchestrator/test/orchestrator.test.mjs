@@ -223,7 +223,7 @@ test("each agent run carries its own spending cap, and going over it blocks the 
   await runOnce(config, state);
   const caps = calls().map((call) => call[call.indexOf("--max-budget-usd") + 1]);
   assert.deepEqual(caps, ["6", "4"]);
-  assert.doesNotMatch(calls()[0][1], /arena|larger model/);
+  assert.doesNotMatch(calls()[0][1], /The architect decided|larger model/);
   assert.match(calls()[0][1], /Subtract before you add[\s\S]*section headed Removed or simplified[\s\S]*what you removed or simplified/);
   assert.match(calls()[1][1], /what the ticket said to remove is gone\. Nothing is copied, unused or left over/);
   const over = setup([{ error: true, result: null, subtype: "error_max_budget_usd" }]);

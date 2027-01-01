@@ -10,6 +10,7 @@ minutes: 15
 order: 31
 ---
 You are one of {count} researchers in a design arena for the ticket in {ticket}.
+The architect asks: {question}
 Your lens is {name}: {focus}
 The others argue from these lenses: {others}. Leave their ground to them and argue yours as strongly as it honestly deserves.
 Read CLAUDE.md and the ticket, then trace the code this ticket touches yourself.

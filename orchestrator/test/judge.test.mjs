@@ -11,6 +11,7 @@ import { openState } from "../lib/state.mjs";
 import { ticket as shown } from "../../mission-control/lib/data.mjs";
 import { tempDir } from "./temp.mjs";
 import { passing } from "./passing.mjs";
+import { DECIDES } from "./decided.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ID = "001-thing";
@@ -86,10 +87,10 @@ const saved = (state) => JSON.parse(readFileSync(join(state.dir, "checklists", `
 
 test("line 1: the judge starts with its own instructions, the try-out skill and blast-radius, and interrogate only on a hard or security ticket", async () => {
   for (const [mark, hard] of [["", false], ["Security: yes", true], ["Hardness: hard", true]]) {
-    const { config, state, calls } = setup([GOOD, PASSED], { ticket: `# Thing\n\n${mark}\n`, files: { ".claude/skills/verify-app/SKILL.md": "# Try it\n" } });
+    const { config, state, calls } = setup([DECIDES, GOOD, PASSED], { ticket: `# Thing\n\n${mark}\n`, files: { ".claude/skills/verify-app/SKILL.md": "# Try it\n" } });
     assert.equal(await runOnce(config, state), "review");
-    const prompt = promptOf(calls()[1]);
-    assert.ok(prompt.startsWith("# Judge\n"), prompt.slice(0, 80));
+    const prompt = calls().map(promptOf).find((text) => text.startsWith("# Judge\n")) ?? "";
+    assert.ok(prompt, mark);
     assert.doesNotMatch(prompt, /poteto-mode/);
     assert.match(prompt, /^Read .*blast-radius.* and follow it\.$/m);
     assert.match(prompt, /read \.claude\/skills\/verify-app\/SKILL\.md\./);
@@ -278,9 +279,9 @@ test("line 7: with auto-merge on this machine, a no after the base moved counts 
 
 test("line 8: a security ticket is judged at extra high effort and every other one at medium", async () => {
   for (const [marks, level] of [["Security: yes\nEffort: low", "xhigh"], ["Effort: low", "medium"], ["Hardness: hard", "medium"]]) {
-    const { config, state, calls } = setup([GOOD, PASSED], { ticket: `# Thing\n\n${marks}\n` });
+    const { config, state, calls } = setup([DECIDES, GOOD, PASSED], { ticket: `# Thing\n\n${marks}\n` });
     assert.equal(await runOnce(config, state), "review");
-    const judge = calls()[1];
+    const judge = calls().find((args) => promptOf(args).startsWith("# Judge\n"));
     assert.equal(JSON.parse(judge[judge.indexOf("--settings") + 1]).env.CLAUDE_CODE_EFFORT_LEVEL, level, marks);
   }
 });
