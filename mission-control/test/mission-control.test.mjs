@@ -297,7 +297,7 @@ test("the page is one file that asks only this server for data and holds no made
   assert.ok(!page.includes('id="dw-money"'), "Details drawer gone");
   assert.ok(page.includes('data-place="wall">Wall'), "the phone bottom bar names the Wall place");
   assert.ok(!page.includes("New ticket") && !page.includes('id="newt"') && !page.includes('id="form"') && !page.includes("openNew"), "the New ticket button, its form and its script are gone");
-  for (const path of ["/api/overview", "/api/workforce", "/api/machines", "tickets", "monitoring", "decision", "preview", "/login"]) assert.ok(page.includes(path), path);
+  for (const path of ["/api/overview", "/api/workforce", "tickets", "monitoring", "decision", "preview", "/login"]) assert.ok(page.includes(path), path);
   assertLoadsNothingButOwnIcons(page);
   assert.deepEqual([...page.matchAll(/https?:\/\/[^\s"'`<)]+/g)].map((found) => found[0]).filter((url) => !url.startsWith("http://127.0.0.1")), []);
   assert.doesNotMatch(page, /LJA-\d|Math\.random\(\)\s*<|localStorage|idle drones/);

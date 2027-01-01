@@ -16,7 +16,7 @@ function open(address) {
     holdRequests: () => { page.sandbox.fetch = () => new Promise(() => {}); },
     number: async (id) => {
       await new Promise(setImmediate);
-      const answers = { "/api/overview": page.S.apps, "/api/workforce": { roles: [] },"/api/machines": [], "/api/apps/learn-japanese/tickets": [{ id, number: 2, phase: 2 }] };
+      const answers = { "/api/overview": page.S.apps, "/api/workforce": { roles: [] },"/api/apps/learn-japanese/tickets": [{ id, number: 2, phase: 2 }] };
       page.sandbox.fetch = (path) => (path in answers ? Promise.resolve({ ok: true, json: async () => answers[path] }) : new Promise(() => {}));
       await page.sandbox.refresh();
       assert.equal(page.S.sel, `learn-japanese/${id}`);

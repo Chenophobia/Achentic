@@ -26,7 +26,7 @@
 //   #nypanel/.ny (needs panel + cards), #tabsin .tab[data-app] (project tabs,
 //   .cur = current), .tl[data-key] (ticket cards, key is `${app}/${id}`),
 //   #chb5 .dgroup/.dnm/.tl.bar/.morebars (the Done chamber), #overview h3 /
-//   #ovcards .ovcard / #ovmachines / #ovactivity, #detail/#dx (ticket panel).
+//   #ovcards .ovcard / #ovactivity, #detail/#dx (ticket panel).
 //   #dlive/#djump (the Live step log + its jump-to-newest button), .steps li
 //   (one step row, in #dlive or in a [data-showlog] run's own .loglist.run),
 //   [data-showlog] (a finished run's Show/Hide log button, keyed role:attempt),
@@ -53,7 +53,6 @@ import { pagesUsed } from "../../mission-control/lib/memory.mjs";
 import { sleep, waitFor } from "./lib/cdp.mjs";
 import { FlowFailure, expect, expectThat } from "./lib/expect.mjs";
 import { layoutSound, censusReachable, reachesBottomBar, legendWithinBand, noticeClearOfChrome, touchSound, stripsTell } from "./lib/layout.mjs";
-import { demoMachineReport } from "../../mission-control/test/support/demo-home.mjs";
 
 async function waitLoaded(cdp) {
   await waitFor(() => cdp.evalExpr("S.loaded === true"), { timeoutMs: 15000, label: "mission control loading its data" });
@@ -357,7 +356,9 @@ async function overview({ cdp, width, screenshot, mutateHome }) {
   expect("Overview is open (body has class overview)", true, content.overview);
   expect("the Overview heading", "Overview", content.h3);
   expectThat("one card per project", content.cards >= 2, `found ${content.cards} cards`);
-  expect("the Machines section (#ovmachines)", true, content.machines);
+  expect("no section for other machines (#ovmachines)", false, content.machines);
+  const otherMachines = await cdp.evalExpr("/other machine|reporter\\.mjs|\\d by hand/i.test(document.getElementById('overview').innerText + document.getElementById('top').innerText + document.getElementById('status').innerText)");
+  expect("nothing on the page speaks of other machines", false, otherMachines);
   expect("the Activity section (#ovactivity)", true, content.activity);
   await screenshot("open");
 
@@ -1522,10 +1523,8 @@ async function everyControl({ cdp, mutateHome, setRun, appendLiveStep, screensho
       "overview",
       [".ovname", ".err a", ".err button[data-open]", "button[data-ov-err]", ".ovact button[data-open]", ".days", ".checks", ".phbar"],
       async () => {
-        await run(`fetch('/api/machines/verify-pc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(demoMachineReport()))} }).then((answer) => answer.status)`);
         await click(place("#bover", "#pover"));
         await drawn(".err a");
-        await drawn(".mach .la");
         await run("[...document.querySelectorAll('[data-ov-err]')].filter((b) => b.textContent === 'All errors').forEach((b) => b.click())");
       },
       {

@@ -312,7 +312,7 @@ body.workers #workers{display:block}
 .ovstat .dot.green{background:#54e38e}
 .ovstat .dot.red{background:var(--red)}
 .ovstat .dot.grey{background:var(--dim)}
-#ovmachines,#ovactivity{margin-top:22px}
+#ovactivity{margin-top:22px}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th{text-align:left;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line2);white-space:nowrap}
 td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -350,8 +350,6 @@ td.n,th.n{text-align:right}
 .err>div{flex:1;min-width:0;overflow-wrap:anywhere}
 .err .tk{display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none;max-width:45%}
 .mach{border-top:1px solid var(--line);padding:8px 0}
-.mach .la{font:11px ui-monospace,Menlo,Consolas,monospace;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mach .se{margin-top:6px;font-size:13px;overflow-wrap:anywhere}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--gold2);margin-right:6px;animation:pulse 1.8s ease-in-out infinite}
 .feed .e{font-size:11px;margin-top:6px;line-height:1.4;display:flex;gap:6px;color:var(--mute);overflow-wrap:anywhere}
 .feed .e i{font-style:normal;color:var(--dim);flex:none}
@@ -391,7 +389,7 @@ body.pwait #pwait{display:flex}
 .pw p{font-size:13px;color:var(--mute);margin:6px 0;overflow-wrap:anywhere}
 .pw pre{margin-top:12px}
 
-@media (max-width:1250px){#top .in{padding:0 14px}#brand{width:106px}#brand svg{width:96px}#total{padding-right:14px;gap:8px}#totn{font-size:34px}#total span b{font-size:13px}#tots i+i{display:none}#tots i{max-width:130px}.cell{padding-left:6px}#acts{padding-left:8px;gap:6px}#acts .btn{padding:0 9px}#bleg{padding:0}#status .in>span{padding-right:18px}#books td{white-space:normal}#books td:first-child{white-space:nowrap}}
+@media (max-width:1250px){#top .in{padding:0 14px}#brand{width:106px}#brand svg{width:96px}#total{padding-right:14px;gap:8px}#totn{font-size:34px}#total span b{font-size:13px}#tots i{max-width:130px}.cell{padding-left:6px}#acts{padding-left:8px;gap:6px}#acts .btn{padding:0 9px}#bleg{padding:0}#status .in>span{padding-right:18px}#books td{white-space:normal}#books td:first-child{white-space:nowrap}}
 @media (max-width:1400px){#census .cell .nm{display:none}}
 @media (min-width:601px) and (min-height:501px) and (max-width:1023px){#books th:nth-child(9),#books td:nth-child(9){display:none}}
 #books .tries{display:none}
@@ -532,7 +530,7 @@ ol.steps time,ol.tline time,pre{font-size:12px}
     <canvas id="fx"></canvas>
     <div id="empty"></div>
     <section id="books"></section>
-    <section id="overview"><h3>Overview</h3><div id="ovstatus"></div><div id="ovcards"></div><div id="ovmachines"></div><div id="ovactivity"></div></section>
+    <section id="overview"><h3>Overview</h3><div id="ovstatus"></div><div id="ovcards"></div><div id="ovactivity"></div></section>
     <section id="workers"><h3>Workers</h3><div id="wlist"></div></section>
   </section>
   <dialog id="detail" aria-label="Ticket">
@@ -586,7 +584,7 @@ const ORDER = { review: 0, blocked: 1, merging: 2, paused: 3, building: 4, queue
 const RC = { dev: '#5a90ff', research: '#3fd4ff', design: '#ff7ac8', frontend: '#54e38e', backend: '#a78bff', qa: '#c3ee3a', review: '#f1f4fb', docs: '#ffb454', gates: '#e25cff', logistics: '#93a4bd', sensors: '#1fd6b6' };
 const TAU = Math.PI * 2;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const S = { mac: null, loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, asking: null, asked: {}, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, limits: null, limitsSeq: 0, dbScroll: 0, dbHeight: 0, dbRestored: null };
+const S = { mac: null, loaded: false, apps: [], tickets: [], wf: null, watch: {}, app: '', sel: null, selNumber: null, detail: null, pin: null, hoverRole: null, hover: null, more: null, needsOpen: false, asking: null, asked: {}, det: {}, ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, limits: null, limitsSeq: 0, dbScroll: 0, dbHeight: 0, dbRestored: null };
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -606,8 +604,7 @@ function totsHtml(wf) {
     return `<i title="${esc(text)}">${esc(text)}</i>`;
   }
   const running = S.tickets.filter((t) => t.status === 'building').length;
-  const hand = wf.byHand?.working > 0 ? `<i>${wf.byHand.working} by hand on ${esc(wf.byHand.machines.map((machine) => machine.name).join(', '))}</i>` : '';
-  return `<i>${plural(running, 'ticket')} running</i>${hand}`;
+  return `<i>${plural(running, 'ticket')} running</i>`;
 }
 const keyOf = (t) => `${t.app}/${t.id}`;
 const label = (t) => t.forecastId ?? t.id;
@@ -1052,7 +1049,6 @@ function renderStatus() {
     if (reports.length === apps.length && apps.length && !watched.length) parts.push('<span>monitoring not set up</span>');
     if (reports.some((report) => report.errors.state === 'ok')) { const count = newErrors().length; parts.push(`<span class="${count ? 'warn' : ''}"><b class="num">${count}</b> new error${count === 1 ? '' : 's'}</span>`); }
     else if (reports.some((report) => report.errors.state === 'no-token' || report.errors.state === 'unreachable')) parts.push('<span class="warn">error tracker not readable</span>');
-    parts.push(`<span>${S.machines.length ? S.machines.map((machine) => `${esc(machine.name)} ${machine.online ? `<b class="num">${machine.working}</b> by hand` : 'not reporting'}`).join(' · ') : 'no other machine reporting'}</span>`);
   }
   setH($('#sline'), parts.join(''));
   setH($('#ovstatus'), parts.join(''));
@@ -1088,10 +1084,6 @@ function bugRows(bugs, app) {
     const facts = [bug.source === 'live' ? 'live check' : 'error tracker', bug.shortId, bug.status, bug.open ? '' : 'closed', seen].filter(Boolean).join(' · ');
     return `<div class="err${fresh ? ' new' : ''}${bug.open ? '' : ' closed'}"><span class="c num">${Number.isFinite(bug.count) ? `${bug.count}×` : '–'}</span><div>${esc(bug.title)}${bug.where ? `<br><span class="sub">${esc(bug.where)}</span>` : ''}<br><span class="sub">${esc(facts)}</span>${bug.link ? `<br><a class="sub" href="${esc(bug.link)}" target="_blank" rel="noopener noreferrer">Open in GlitchTip</a>` : ''}</div><div class="tk">${bug.tickets.length ? bug.tickets.map((item) => `<button class="btn sm" data-open="${esc(`${app}/${item.id}`)}">${esc(item.id)} · ${esc(WORDS[item.status] ?? item.status)}</button>`).join('') : '<span class="sub">No ticket</span>'}</div></div>`;
   }).join('');
-}
-function sessionRow(one) {
-  const busy = one.helpers.filter((helper) => helper.state === 'working');
-  return `<div class="se">${one.state === 'working' ? '<span class="dot"></span>' : ''}<b>${esc(one.project || 'Unknown folder')}</b> <span class="sub">${one.state === 'working' ? 'working' : `idle, last active ${esc(since(one.lastAt))}`}${one.model ? ` · ${esc(one.model)}` : ''}</span>${one.title ? `<div>${esc(one.title)}</div>` : ''}${one.last ? `<div class="la" title="${esc(`${one.last.tool} ${one.last.text}`)}">${esc(since(one.last.at))} › ${esc(one.last.tool)} ${esc(one.last.text)}</div>` : ''}${busy.map((helper) => `<div class="la" title="${esc(helper.description)}">helper · ${esc(helper.kind)}: ${esc(helper.description)}${helper.last ? ` › ${esc(helper.last.tool)} ${esc(helper.last.text)}` : ''}</div>`).join('')}</div>`;
 }
 function releaseBlock({ version, deploys, unknown, waiting }) {
   const takenBack = waiting.filter((one) => one.takenBack), fresh = waiting.filter((one) => !one.takenBack), count = fresh.length;
@@ -1138,8 +1130,6 @@ function renderOverview() {
   if (!S.loaded) return setH($('#ovcards'), '<p>Loading…</p>');
   const apps = shownApps();
   setH($('#ovcards'), apps.length ? apps.map(overviewCard).join('') : '<p>No project has run yet.</p>');
-  const busy = S.machines.reduce((total, machine) => total + machine.working + machine.helpers, 0);
-  setH($('#ovmachines'), `<h3>Machines${busy ? ` <span class="lab">${busy} working</span>` : ''}</h3>${S.machines.length === 0 ? `<p>No other machine reports here yet. Copy <code>mission-control/reporter.mjs</code> to that machine and run <code>node reporter.mjs ${esc(location.origin)}</code>. It sends what Claude Code is doing there every five seconds.</p>` : S.machines.map((machine) => `<div class="mach"><b>${esc(machine.name)}</b> <span class="sub">${machine.online ? `online · ${plural(machine.working, 'session')} working, ${plural(machine.helpers, 'helper agent')} at work, ${plural(machine.sessions.length - machine.working, 'session')} idle` : `not reporting · last heard from ${esc(since(machine.seenAt))}. The reporter there has stopped or cannot reach this page.`}</span>${machine.online && machine.sessions.length === 0 ? '<div class="sub">No Claude Code session has been active there in the last 30 minutes.</div>' : ''}${[...machine.sessions].sort((a, b) => (a.state === b.state ? 0 : a.state === 'working' ? -1 : 1)).map(sessionRow).join('')}</div>`).join('')}`);
   const running = apps.flatMap((app) => app.now.map((now) => ({ app, now })));
   const lines = apps.flatMap((app) => [app.lastLine, ...(app.sensors ?? [])].filter(Boolean).map((line) => ({ app: app.name, ...line })));
   const unique = [...new Map(lines.map((line) => [`${line.app}|${line.at}|${line.text}`, line])).values()].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8);
@@ -1507,9 +1497,9 @@ async function refresh() {
   if (refreshing) return;
   refreshing = true;
   try {
-    const [apps, wf, machines] = await Promise.all([call('/api/overview'), call('/api/workforce'), call('/api/machines')]);
+    const [apps, wf] = await Promise.all([call('/api/overview'), call('/api/workforce')]);
     const lists = await Promise.all(apps.map(async (app) => (await call(api(app.name, 'tickets'))).map((ticket) => ({ ...ticket, app: app.name }))));
-    S.apps = apps; S.wf = wf; S.machines = machines; S.tickets = lists.flat(); S.loaded = true; S.error = '';
+    S.apps = apps; S.wf = wf; S.tickets = lists.flat(); S.loaded = true; S.error = '';
     $('#login').classList.remove('on');
     noteMoves();
     applyBuild(wf.build);
