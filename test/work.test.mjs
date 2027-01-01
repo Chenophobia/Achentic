@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { until, workshop } from "./support.mjs";
+
+const isRunning = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return !/^State:\s+Z/m.test(existsSync(`/proc/${pid}/status`) ? readFileSync(`/proc/${pid}/status`, "utf8") : "");
+  } catch {
+    return false;
+  }
+};
+
+test("a stop and a start lose nothing and leave no agent running", async (t) => {
+  const shop = workshop(t);
+  const first = shop.open();
+  shop.plan("AP-1", { builder: [{ write: { "half.txt": "half\n" }, child: true, waitFor: "never" }, { write: { "half.txt": "whole\n" } }] });
+  first.add({ project: "app", text: "Write it" });
+  const before = shop.worker(first);
+  await before.start();
+  const waits = join(shop.agents, "AP-1.waits");
+  await until(() => existsSync(waits), "the builder works");
+  const pids = [readFileSync(waits, "utf8"), readFileSync(join(shop.agents, "AP-1.child"), "utf8")].map(Number);
+  assert.deepEqual(pids.map(isRunning), [true, true]);
+  await before.stop();
+  assert.deepEqual(pids.map(isRunning), [false, false]);
+  assert.equal(shop.git("show", "agent/AP-1:half.txt"), "half\n");
+  const second = shop.open();
+  await shop.worker(second).start();
+  await shop.reaches(second, "AP-1", "merged");
+  assert.equal(shop.main("half.txt"), "whole\n");
+  const [one, two] = shop.calls();
+  assert.deepEqual([two.resumed, two.session], [true, one.session]);
+});
+
+test("a used-up plan pauses the work and it goes on later", async (t) => {
+  const shop = workshop(t);
+  const hub = shop.open();
+  shop.plan("AP-1", { builder: [{ write: { "a.txt": "half\n" }, fail: "You've hit your session limit · resets 3am" }, { write: { "a.txt": "whole\n" } }] });
+  hub.add({ project: "app", text: "Write it" });
+  await shop.worker(hub).start();
+  await until(() => hub.computers()[0]?.hold, "the computer waits");
+  const one = hub.request("AP-1");
+  assert.deepEqual([one.status, one.tries, shop.calls().length], ["queued", 0, 1]);
+  hub.computers();
+  hub.store.machines.value["mac-mini"].hold.until = 0;
+  const done = await shop.reaches(hub, "AP-1", "merged");
+  assert.equal(done.tries, 0);
+  assert.equal(shop.main("a.txt"), "whole\n");
+});
+
+test("a full disk starts nothing new and keeps what was done", async (t) => {
+  const shop = workshop(t);
+  const hub = shop.open();
+  let disk = 100;
+  shop.plan("AP-1", { builder: [{ write: { "a.txt": "a\n" }, waitFor: "go" }] });
+  shop.plan("AP-2", { builder: [{ write: { "b.txt": "b\n" } }] });
+  hub.add({ project: "app", text: "One" });
+  await shop.worker(hub, { computer: () => ({ disk, memory: 100 }) }).start();
+  await until(() => existsSync(join(shop.agents, "AP-1.waits")), "the first one works");
+  disk = 2;
+  hub.add({ project: "app", text: "Two" });
+  await until(() => hub.computers()[0].disk === 2, "the worker saw it");
+  writeFileSync(join(shop.agents, "go"), "");
+  await shop.reaches(hub, "AP-1", "merged");
+  assert.equal(hub.request("AP-2").status, "queued");
+  disk = 100;
+  await shop.reaches(hub, "AP-2", "merged");
+});
+
+test("two computers never work on the same request, and a request can move on", async (t) => {
+  const shop = workshop(t);
+  const hub = shop.open();
+  shop.plan("AP-1", { builder: [{ write: { "a.txt": "a\n" }, waitFor: "never" }, { write: { "a.txt": "finished\n" } }] });
+  shop.plan("AP-2", { builder: [{ write: { "b.txt": "b\n" }, waitFor: "never" }] });
+  for (const text of ["One", "Two"]) hub.add({ project: "app", text });
+  const options = { slots: 1 };
+  const mini = shop.worker(hub, options);
+  const pc = shop.worker(hub, { ...options, name: "pc", folder: join(shop.root, "pc") });
+  await Promise.all([mini.start(), pc.start()]);
+  await until(() => shop.calls().length === 2, "both start");
+  assert.deepEqual(shop.calls().map((one) => one.id).sort(), ["AP-1", "AP-2"]);
+  const [holder, other] = hub.request("AP-1").machine === "pc" ? [pc, mini] : [mini, pc];
+  await other.stop();
+  hub.change("AP-2", "drop");
+  hub.change("AP-1", "over");
+  hub.store.machines.value[hub.request("AP-1").machine ?? "nobody"] = {};
+  const fresh = shop.worker(hub, { ...options, name: "laptop", folder: join(shop.root, "laptop") });
+  await until(() => holder.jobs.size === 0 || hub.request("AP-1").status === "merged", "the old computer lets go");
+  await fresh.start();
+  await shop.reaches(hub, "AP-1", "merged");
+  assert.equal(shop.main("a.txt"), "finished\n");
+});
+
+test("three failed tries stop a request and tell the owner", async (t) => {
+  const shop = workshop(t);
+  const hub = shop.open();
+  const login = (text) => ({ write: { "src/login.js": `export const name = "${text}";\n` } });
+  shop.plan("AP-1", { builder: ["a", "b", "c", "d"].map(login), checker: [{ verdict: "FAIL", problem: "nobody gets in" }] });
+  hub.add({ project: "app", text: "Change the sign-in" });
+  await shop.worker(hub).start();
+  const one = await shop.reaches(hub, "AP-1", "stopped");
+  assert.match(one.stopReason, /nobody gets in/);
+  assert.equal(shop.calls().filter((call) => call.role === "checker").length, 3);
+  assert.equal(shop.github.pulls[0].merged, false);
+  assert.deepEqual(shop.sent.map(({ title }) => title), ["AP-1: is stuck"]);
+});
