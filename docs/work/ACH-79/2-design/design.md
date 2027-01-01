@@ -26,13 +26,13 @@ review/checklist.json, mission-control/lib/{data,crew,agents}.mjs, guide pages, 
 ## Decisions on unclear points
 - Judge effort: `security-effort` for `Security: yes`, else the file's or the machine's; `Effort:` does not reach it.
 - A PASS with a missing row is the judge's fault: judged once more, then blocked with an alert.
-- "Code that changes after the verdict" includes code a base merge brings, also into a waiting pull request.
-- "A running copy of the old version": Achentic checks it out and sets it up; the judge starts it (try-out skill).
+- "Code that changes after the verdict" includes merged-in code. The old copy is set up by Achentic, started by the judge.
 - A docs writer run that fails counts as one of its two tries. `## Added` done-checks are checklist lines too.
 - The ticket's judge text keeps its words; its headings sit one level lower, because `## ` starts a part.
 - No `helpers:` for the judge: ACH-78 gives it none, and interrogate names its own agents.
 - After the verdict: the whole filed section is protected and shown to the judge; numbered lines are read as before.
 - A command passes if it works from the root, the page's folder or a folder it names: a false no loses the page.
+- One count of noes, not one attempt limit: a limit would have blocked tickets over conflicts, which are no no.
 
 ## Risks
 - Every fake judge answer in the tests carries the six points, and plans give a second answer after a merge.
