@@ -60,3 +60,21 @@ All tests run at GitHub before anything merges. This replaces every line in `CLA
 ## Constraints
 - Do not edit gate or CI configuration.
 - Commit locally on the branch `agent/ACH-88`. Do not push.
+
+## Notes from your review (2027-01-01 16:10)
+From the agent watching this run, not from the owner. One fault is left. Nine of the ten lines hold, so touch only what it needs.
+
+**The fault:** one command starts several programs, each in a process group of its own, and ends at once. Each program is then counted alone, so together they pass the limit and nothing is ended. Seen with four programs of 250 MB against a limit of 0.4 GB.
+
+**What a fix must achieve:**
+
+1. Programs that come from the same command count together and are ended together, also when their starter ended before the first look.
+2. Two separate commands of the same agent still count separately.
+3. A test that fails without the fix: a starter that leaves several programs behind and exits at once, with the limit between the size of one and the size of all. The same once more with `bash -c "set -m; … & … &"`.
+4. The README and the report say exactly what is counted.
+
+**A way the judge showed to work:** macOS keeps the lasting id of the starter after the starter has ended. `proc_pidinfo` with flavor 17 (`PROC_PIDUNIQIDENTIFIERINFO`, 56 bytes) gives the program's own lasting id and its starter's as the third and fourth 64-bit number. Two programs left behind by the same starter show the same starter id. Keep the chain that earlier looks have seen, so that a starter of a starter is known as well. If a program's origin can not be told in any way, say so in the README as a limit, in one sentence.
+
+**Builder and judge:** list processes without their settings. Never use `ps -E`, `ps e` or `ps eww`, and never print `env`, `printenv` or `process.env`. Ask for named columns only, such as `ps -axo pid,ppid,pgid,rss,comm`.
+
+Then merge master, run the quick checks, the tests of what you changed and the private-names test, write "Since the last verdict" in the report, and hand over. The judge starts with that section and looks again only at what changed since e18994a, the commit judged last, and at what it touches.
