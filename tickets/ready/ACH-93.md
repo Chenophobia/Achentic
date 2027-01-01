@@ -49,6 +49,7 @@ All tests run at GitHub before anything merges. This replaces every line in `CLA
 ## Few and short rounds
 Real faults always count, and nothing merges with less proof.
 
+- **Judge, decided by the owner on 2027-01-01, and it goes before every other line here:** a round after the first one looks only at the last findings, the fix and what the fix touches. Only a problem that could really happen to the owner fails the ticket. A rare combination of events is a note.
 - **Builder, when the ticket was judged before:** keep one section "Since the last verdict" in the build report: the commit that was judged, each finding in one line and what you did about it. Replace it each round.
 - **Judge, when the ticket was judged before:** start with that section. Check each finding, then read what changed since the judged commit (`git diff <commit>..HEAD`) and try to break that and what it touches. The rest was judged already, so do not start over there. Fill in the whole checklist all the same, from the earlier proof where nothing changed.
 - **Judge, always:** when you find a fault, finish looking before you answer, and name every fault you know in one verdict. Style, wording and small repetitions are notes.
