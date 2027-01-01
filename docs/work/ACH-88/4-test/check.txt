@@ -1,6 +1,6 @@
 $ node tools/verify/drive.mjs all
-[headcount-1440] PASS
 [headcount-390] PASS
+[headcount-1440] PASS
 [workers-390] PASS
 [workers-1440] PASS
 [filed-1440] PASS
@@ -27,20 +27,20 @@ $ node tools/verify/drive.mjs all
 [refresh] PASS
 [ticket-popup] PASS
 [needs-you-open-1440] PASS
-2027-01-01T17:16:47.166Z LJA-5: retry done, asked 17:16:47 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
+2027-01-01T18:17:29.881Z LJA-5: retry done, asked 18:17:29 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
 [needs-you-open-390] PASS
-2027-01-01T17:16:54.744Z LJA-5: retry done, asked 17:16:54 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
-2027-01-01T17:16:56.753Z LJA-5: restart done, asked 17:16:56 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798823816742
+2027-01-01T18:17:35.454Z LJA-5: retry done, asked 18:17:35 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
+2027-01-01T18:17:39.581Z LJA-5: restart done, asked 18:17:39 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798827459576
 [try-again-1440] PASS
+2027-01-01T18:17:45.168Z LJA-5: restart done, asked 18:17:45 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798827465161
 [guard] PASS
-2027-01-01T17:17:04.331Z LJA-5: restart done, asked 17:17:04 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798823824302
 [disk] PASS
 [try-again-390] PASS
 [development-1440] PASS
 [merged] PASS
 [view-only-1440] PASS
-[view-only-390] PASS
 [development-390] PASS
+[view-only-390] PASS
 [waits] PASS
 [memory-real] PASS
 [memory] PASS

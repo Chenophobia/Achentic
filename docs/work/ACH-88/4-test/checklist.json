@@ -1,34 +1,34 @@
 {
   "outcome": "pass",
-  "attacks": "Keys in arguments were hidden. Markup and a key in a program's name did not reach the log, because Python showed its own name. Line breaks and terminal codes were dropped. A very large prompt passed unchanged. There is no new page or address, so sign-in and other people's data do not apply.",
+  "attacks": "Keys in the command line did not reach the log or the agent's note. A program that restarts itself, one with a cleared environment and several left behind by a vanished starter did not escape. There is no new page or address, so sign-in and other people's data do not apply.",
   "lines": [
     {
       "n": 1,
       "asked": "While an agent works, Achentic watches the memory of every command that this agent or one of its helpers started. A command counts together with everything it started itself.",
       "made": "`commandsOf` in `orchestrator/lib/memory.mjs` with `asAgent`: every program macOS holds the agent responsible for, added up per command (shared session, group or starter). Tests: 6 background forms, four left-behind workers, `set -m` jobs.",
       "seen": "PASS",
-      "proof": "cases.txt and cases-second.txt: plain, piped, daemon, left-behind and `set -m` commands were each found and added up per command; the one gap is the limit named in the README"
+      "proof": "signed-bun.txt and signed-node.txt: plain, background, `nohup env -i`, four left-behind and `set -m` programs were all found and added up per command, in two rounds with each agent program"
     },
     {
       "n": 2,
       "asked": "A command above the limit is ended within 10 seconds, with everything it started. The limit is 4 GB and is a setting. A test with a small limit and a program that keeps growing shows it.",
       "made": "`createWatch` looks every 2 s and `end` kills the whole command; `ACHENTIC_COMMAND_MEMORY_GB` (4); first test, limit 0.2 GB, ended in under 10 s.",
       "seen": "PASS",
-      "proof": "every command found above the limit was gone at the first or second look, 2.3 to 4.3 s after the agent started, with all its programs, also one that ignores polite signals; the default is 4 GB, and \"0\" and \"abc\" did not end a 300 MB program (stop.txt)"
+      "proof": "signed-bun.txt: every command above a 400 MB limit was ended 2.1 s after watching began, with all its programs; cases.txt: a loop that restarts its program was ended too; the default of 4 GB and the setting `ACHENTIC_COMMAND_MEMORY_GB` are in orchestrator.mjs"
     },
     {
       "n": 3,
       "asked": "Memory that the machine has moved to the disk counts too. A test shows that a program whose memory was moved out is still measured with its full size.",
       "made": "Physical footprint in the `/usr/bin/python3` reader; test \"memory the machine has moved out\": 207 MB measured for a program mostly moved out.",
       "seen": "PASS",
-      "proof": "moved.txt: a program already on the machine had 670 MB resident and was measured at 2559 MB, others 40 against 191 and 47 against 146; the test \"memory the machine has moved out still counts in full\" exists"
+      "proof": "cost.txt: a program already on the machine was measured at 2683 MB with only 919 MB resident, another at 146 MB with 47 MB; the test \"memory the machine has moved out still counts in full\" is in memory.test.mjs"
     },
     {
       "n": 4,
       "asked": "The agent goes on working in the same session. It reads which command was ended, how much memory it had, what the limit is, and that it should do the same work with less, for example in parts. A test shows that this text reaches the agent.",
       "made": "`guardMemory` writes the note, `lib/memory-hook.mjs` hands it over, each helper once; a stand-in agent reads it in the first test.",
       "seen": "PASS",
-      "proof": "e2e-new.txt: the stand-in agent went on in the same session and got the command, 0.7 GB, the 0.3 GB limit and \"Do the same work with less memory, for example in parts\" through the real hook; a real Claude was not reachable here, as the report says"
+      "proof": "e2e-new.txt: the stand-in agent kept the same process number, and the real hook gave it the command, 0.7 GB, the 0.3 GB limit and \"Do the same work with less memory, for example in parts\"; a helper read it too; not tried with a real Claude"
     },
     {
       "n": 5,
@@ -42,72 +42,72 @@
       "asked": "Achentic ends only programs that its own agents started. It never picks one by its name, its folder or its size alone. A test runs a program of the same name and above the limit beside it, started by somebody else, and it stays. Another test does the same with a program of a second project's run.",
       "made": "Candidates are only the agent's own programs; tests: bystander, second project, \"lost its shell and its environment\", two commands stay apart.",
       "seen": "PASS",
-      "proof": "a 700 MB program of the same name started by somebody else stayed alive in both rounds; second.txt: a second project's 700 MB program stayed while the first project's was ended"
+      "proof": "e2e-new.txt and cases.txt: a program of the same name above the limit, started by somebody else, stayed alive in all three runs; cases.txt: a 600 MB program of a second agent under its own separate watch stayed alive twice; the test with a second project's run is in memory.test.mjs"
     },
     {
       "n": 7,
       "asked": "The agent itself, the run, mission control and the preview of an app are never ended by this. A number of a program that was given to another program in the meantime is not ended either.",
       "made": "The agent's own process is excluded, members are known by lasting id; run, mission control and previews are not below an agent (not tested).",
       "seen": "PASS",
-      "proof": "the agent stayed alive in every case, also while holding 300 MB itself; the run finished normally; mission control and previews are not below an agent, so they are never candidates (read in the code, not run); programs are known by lasting id and start time, and a test covers a reused number"
+      "proof": "signed-bun.txt: every agent stayed alive, and cases.txt: also while holding 500 MB itself above a 400 MB limit; the run finished normally; mission control and previews are not started by an agent, so they are never candidates (read in the code, not run); programs are known by lasting id, and a test covers a reused number"
     },
     {
       "n": 8,
       "asked": "The log of the ticket gets one line in plain words for each ended command: what it was, how much it had taken, and when. A command line that holds a key is shown without it.",
       "made": "One `memory` line per ended command in the ticket's log and `orchestrator.log`, words from `shownCommand`; tested with the key forms.",
       "seen": "PASS",
-      "proof": "e2e-new.txt: one dated line per ended command in orchestrator.log and in the ticket's log, with the command and 0.7 GB; `--token=hunter2secret` and `-u me:hunter2` were shown as \"…\""
+      "proof": "e2e-new.txt: one dated line per ended command in orchestrator.log and in the ticket's log, with the command and 0.7 GB; `--token=hunter2secret` and `me:hunter2` were shown as \"…\""
     },
     {
       "n": 9,
       "asked": "When the memory can not be read, nothing is ended, and the log says so once and not at every look.",
       "made": "`look` in `createWatch` ends nothing and reports once per run; test \"when the memory cannot be read\".",
       "seen": "PASS",
-      "proof": "odd.txt: with a missing reader and with one that ends at once, nothing was ended and one line was written over several looks"
+      "proof": "cases.txt: with a missing reader and a 1 MB limit, nothing was ended in 9 s and exactly one line was written, in both rounds"
     },
     {
       "n": 10,
       "asked": "Watching costs less than one percent of one processor with six agents at work. The measured number stands in the report.",
       "made": "One long-lived reader per run: 0.42% of one processor, 6 agents, 90 s, 289 programs; test \"six agents at work are read with one look\".",
       "seen": "PASS",
-      "proof": "cost.txt: six agents for 60 s cost 0.76 s of processor time in all, of which a 2 s run already costs 0.70 s, so watching is about 0.1 percent; the report states 0.42 percent"
+      "proof": "cost.txt: watching six agents for 60 s took 0.24 percent of one processor with 397 programs on the machine; the report states 0.42 percent"
     }
   ],
   "points": [
     {
       "n": 1,
       "seen": "PASS",
-      "proof": "all ten lines hold in my own runs, with output saved in /tmp/ach-ae38-xbZAXU/data-new",
+      "proof": "all ten lines hold, from my own runs saved in .verify-evidence/judge and, where named, from the code and its tests",
       "name": "It does what it promised"
     },
     {
       "n": 2,
       "seen": "PASS",
-      "proof": "the whole check passed with 41 flows and exit 0 (.verify-evidence/check-result-1.txt); the same ticket reaches review on old and new, and stopping a run still ends its agent and commands",
+      "proof": ".verify-evidence/orchestrator-check.txt shows 41 flows passed and exit 0; the same ticket reaches review on the old and the new version (e2e-old.txt, e2e-new.txt), and the old one let the 700 MB command run to its end",
       "name": "Nothing else broke"
     },
     {
       "n": 3,
       "seen": "PASS",
-      "proof": "a deaf program, a daemon, a failing reader, nonsense settings, a stop halfway and eleven watches side by side left nothing stuck and ended nothing wrong",
+      "proof": "a restarting program, left-behind programs, a cleared environment, `set -m` jobs and a missing reader left nothing stuck and ended nothing wrong",
       "name": "It holds up"
     },
     {
       "n": 4,
       "seen": "PASS",
-      "proof": "the ticket asked for no removal; the environment lookup, key pattern list and `familyOf` named in the report are gone from orchestrator/lib/memory.mjs, and it reuses `withFamily` and `holdsKey`",
+      "proof": "the ticket asked for no removal; the environment lookup, key pattern list and `familyOf` that the report calls removed are not in orchestrator/lib/memory.mjs",
       "name": "The old parts are gone"
     },
     {
       "n": 5,
       "seen": "PASS",
-      "proof": "no comments, no new package and no gate file changed; the new behaviour has tests in orchestrator/test/memory.test.mjs",
+      "proof": "no comments in the new code, no new package, and no gate or workflow file changed; the one edited older test only waits in its cleanup and keeps all its checks",
       "name": "It follows our code rules"
     },
     {
       "n": 6,
       "seen": "PASS",
-      "proof": "the report's claims on counting, ending, logging and cost match what I saw, and it names its limit and what was not verified, including that no real agent ran through the launcher",
+      "proof": "the report's claims on counting, ending, logging, cost and the test repair match what I saw and read, and it says that no real agent ran through the launcher",
       "name": "The notes are honest"
     }
   ]
