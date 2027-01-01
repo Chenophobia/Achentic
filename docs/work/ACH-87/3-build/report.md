@@ -3,7 +3,8 @@
 ## What changed and why
 Every ticket now gets three checks after the project's own: keys, unsafe code, packages. A finding sends it back with file, line
 and rule; a check that cannot run blocks it; every push is searched for keys first. New: `orchestrator.mjs security --repo <path>`,
-the protected `scripts/security-allow.txt`, security rules for the builder, simple attacks for the judge.
+the protected `scripts/security-allow.txt`, security rules for the builder, simple attacks for the judge. Master (ACH-81) is
+merged in and its new push goes through the guard. Its `sensors/lib/keys.mjs` stays: a smaller key list that refuses notes.
 
 ## Removed or simplified
 Three copies of the check list became one (`ownChecks`), and the two ways of running a project line became one (`projectLine`).
@@ -23,8 +24,8 @@ Output for the planted mistakes on that example (three lines per kind of package
 `packages/GHSA-35jh-r3h4-6jhm`, `-p6mc-m468-83gw`, `-r5fr-rjxr-66jc in package-lock.json:920`. The key's value: nowhere.
 
 ## Gate failures
-None in what ran: `security` and `keys` 13, `unsafe-code` 5, `ship` 51, `publish` 15,
-`check`, `check-request` and `shareable` 18, `guides` 2, `sh scripts/gates.sh quick`. The full round is left to the run.
+None in what ran. After the merge: `security` with `notes` 49, `release` 65, `decisions` 15, gates quick. Before it: `keys` 3,
+`unsafe-code` 5, `ship` 51, `publish` 15, `check`, `check-request`, `shareable` 18, `guides` 2. The full round is left to the run.
 
 ## Behaviour the owner may notice
 - A ticket that changes packages in a project on yarn, pnpm or bun, or with no lockfile, is now blocked (line 8).
