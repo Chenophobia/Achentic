@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -164,7 +164,6 @@ function madeUp(tables) {
   const reader = () => ({
     look: async () => tables(at++),
     argv: async () => ["hog"],
-    marked: async () => false,
     close: async () => {},
   });
   return { reader, looks: () => at };
@@ -172,11 +171,11 @@ function madeUp(tables) {
 
 const row = (pid, ppid, bytes, start = 1, pgid = pid) => ({ pid, ppid, pgid, start, bytes });
 
-async function watched(tables, { agent, forMs = 300 }) {
+async function watched(tables, { agent, marker, forMs = 300 }) {
   const ended = [];
   const blind = [];
   const made = madeUp(tables);
-  const stop = watching(createWatch({ reader: made.reader, everyMs: 20 }), { pid: agent, limit: 100, ended: (one) => ended.push(one), blind: (why) => blind.push(why) });
+  const stop = watching(createWatch({ reader: made.reader, everyMs: 20 }), { pid: agent, marker, limit: 100, ended: (one) => ended.push(one), blind: (why) => blind.push(why) });
   await sleep(forMs);
   await stop();
   return { ended, blind, looks: made.looks() };
@@ -203,27 +202,54 @@ test("an orphan of a command stays counted with it, and an agent above the limit
   assert.equal(alive(agent), true);
 });
 
-test("a background program whose shell is gone before the first look is still ended, another agent's is not", { timeout: 60_000 }, async (t) => {
-  const folder = tempDir("orphans-");
+const SHELLS = ["/bin/sh", "/bin/zsh"].filter(existsSync);
+const FORMS = {
+  "a program": (program) => `${program} &`,
+  "a script": (program, folder) => {
+    writeFileSync(join(folder, "round.sh"), `${program}\ntrue\n`);
+    return `sh "${join(folder, "round.sh")}" &`;
+  },
+  "a command list": (program, folder) => `cd "${folder}" && ${program} &`,
+  "a group": (program, folder) => `(cd "${folder}"; ${program}; echo done) &`,
+};
+
+test("a program started in the background is ended however it was started, once its shell is gone", { timeout: 60_000 }, async (t) => {
+  const cases = SHELLS.flatMap((shell) => Object.entries(FORMS).map(([form, write]) => ({ shell, form, write, folder: tempDir("background-"), ended: [] })));
+  const pids = () => cases.flatMap(({ folder }) => pidsIn(join(folder, "pids")));
   t.after(() => {
-    for (const pid of ["mine", "theirs"].flatMap((name) => pidsIn(join(folder, name))).filter(alive)) process.kill(pid, "SIGKILL");
+    for (const pid of pids().filter(alive)) process.kill(pid, "SIGKILL");
   });
-  const leaves = (file, marker) => {
-    const command = `"${process.execPath}" "${GROW}" 400 "${file}" >/dev/null 2>&1 & true`;
-    const program = `require("node:child_process").spawn("/bin/sh", ["-c", ${JSON.stringify(command)}], { detached: true, stdio: "ignore" }); setInterval(() => {}, 1000);`;
-    return background(process.execPath, ["-e", program], { env: { ...process.env, ACHENTIC_MEMORY_NOTES: marker } }).pid;
-  };
-  const ended = [];
-  const agent = leaves(join(folder, "mine"), join(folder, "notes"));
-  const stop = watching(createWatch({ everyMs: 1000 }), { pid: agent, marker: join(folder, "notes"), limit: 200 << 20, ended: (one) => ended.push(one), blind: (why) => assert.fail(why) });
-  leaves(join(folder, "theirs"), join(folder, "other-notes"));
-  await waitFor(() => read(join(folder, "theirs")).includes("full"), "the other agent's program above the limit");
-  await waitFor(() => ended.length > 0, "the orphan ended", 10_000);
-  await stop();
-  const [mine] = pidsIn(join(folder, "mine"));
-  const [theirs] = pidsIn(join(folder, "theirs"));
-  await waitFor(() => !alive(mine), "the orphan gone", 5000);
-  assert.equal(alive(theirs), true);
+  const watch = createWatch({ everyMs: 1000 });
+  const stops = cases.map(({ shell, write, folder, ended }) => {
+    const marker = join(folder, "notes");
+    const command = write(`"${process.execPath}" "${GROW}" 400 "${join(folder, "pids")}" >/dev/null 2>&1`, folder);
+    const program = `require("node:child_process").spawn(${JSON.stringify(shell)}, ["-c", ${JSON.stringify(command)}], { detached: true, stdio: "ignore" }); setInterval(() => {}, 1000);`;
+    const agent = background(process.execPath, ["-e", program], { env: { ...process.env, ACHENTIC_MEMORY_NOTES: marker } }).pid;
+    return watching(watch, { pid: agent, marker, limit: 200 << 20, ended: (one) => ended.push(one), blind: (why) => assert.fail(why) });
+  });
+  const missed = () => cases.filter(({ ended }) => ended.length === 0).map(({ shell, form }) => `${shell}: ${form}`);
+  for (const end = Date.now() + 20_000; missed().length > 0 && Date.now() < end; ) await sleep(200);
+  await Promise.all(stops.map((stop) => stop()));
+  assert.deepEqual(missed(), []);
+  assert.equal(pids().length, cases.length);
+  await waitFor(() => !pids().some(alive), "the background programs gone", 5000);
+});
+
+test("an orphan is the agent's only by what it was started with, and nothing above it that is not the agent's is taken", async () => {
+  const [agent, shell, own, daemon, worker, other, older, late] = Array.from({ length: 8 }, sleeper);
+  const found = await watched(() => [
+    row(agent, 1, 500, 5),
+    { ...row(shell, 1, 10, 6), mark: null },
+    { ...row(own, shell, 500, 6), mark: "mine" },
+    { ...row(daemon, 1, 500, 6), mark: "" },
+    { ...row(worker, daemon, 500, 6), mark: "mine" },
+    { ...row(other, 1, 500, 6), mark: "theirs" },
+    { ...row(older, 1, 500, 4), mark: null },
+    { ...row(late, older, 500, 6), mark: "mine" },
+  ], { agent, marker: "mine" });
+  assert.equal(found.ended[0].bytes, 510);
+  await waitFor(() => ![shell, own].some(alive), "the agent's own orphan ended", 5000);
+  assert.deepEqual([agent, daemon, worker, other, older, late].map(alive), [true, true, true, true, true, true]);
 });
 
 test("an agent that stops waits for the look that is running, and looks never overlap", async () => {
@@ -238,7 +264,6 @@ test("an agent that stops waits for the look that is running, and looks never ov
       return [row(first, 1, 500), row(second, 1, 500), row(command, first, 500)];
     },
     argv: async () => ["hog"],
-    marked: async () => false,
     close: async () => {},
   });
   const watch = createWatch({ reader, everyMs: 10 });
@@ -279,12 +304,27 @@ test("six agents at work are read with one look, not six", async () => {
   assert.ok(made.looks() > 0 && made.looks() <= 11, `${made.looks()} looks`);
 });
 
-test("a command line that holds a key is shown without it", () => {
-  const key = `ghp_${"a1".repeat(18)}`;
-  const holding = [["/usr/bin/curl", "-H", `Authorization: token ${key}`], ["/usr/bin/curl", "--api-key", "abc"], ["/usr/bin/curl", "https://me:pw@host/x"], ["/usr/bin/curl", "-u", "me:hunter2"], ["/usr/bin/curl", "-H", "X-Api-Key: abc123"], ["/usr/bin/curl", "--key", "abc123"]];
-  for (const argv of holding) assert.equal(shownCommand(argv), "curl (the rest of the command line is left out, it holds a key)");
-  for (const argv of [["env", "API_TOKEN=abc123", "node"], ["env", "PGPASSWORD=hunter2", "psql"], ["mysql", "-phunter2"]]) assert.match(shownCommand(argv), /it holds a key\)$/);
-  assert.equal(shownCommand(["grep", "-r", "token", "src"]), "grep -r token src");
-  assert.equal(shownCommand(["sort", "-u", "names.txt"]), "sort -u names.txt");
-  assert.equal(shownCommand(["node", "-e", "one\ntwo"]), "node -e one two");
+test("a command line is shown with its program, flags and files, and with no value that could be a key", () => {
+  const holding = [
+    ["curl", "-H", `Authorization: token ghp_${"a1".repeat(18)}`],
+    ["curl", "--api-key", "abc123"],
+    ["curl", "https://me:hunter2@host/x"],
+    ["curl", "-u", "me:hunter2"],
+    ["curl", "https://x/?key=abc123"],
+    ["tool", "--pass", "hunter2"],
+    ["node", "x.js", "DB_PASS=hunter2"],
+    ["tool", "--auth", "abc123"],
+    ["tool", "--credential", "abc123"],
+    ["redis-cli", "-a", "hunter2"],
+    ["openssl", "-passin", "pass:hunter2"],
+    ["mysql", "-phunter2"],
+    ["sshpass", "-p", "hunter2", "ssh", "host"],
+    ["tool", "/hunter2", "hunter2"],
+    ["curl -u me:hunter2 https://host"],
+  ];
+  for (const argv of holding) assert.doesNotMatch(shownCommand(argv), /abc123|hunter2|ghp_/, argv.join(" "));
+  assert.equal(shownCommand(["/usr/bin/grep", "-r", "token", GROW]), `grep -r … ${GROW}`);
+  assert.equal(shownCommand(["node", "--test", "orchestrator/test/x.test.mjs"]), "node --test orchestrator/test/x.test.mjs");
+  assert.equal(shownCommand(["redis-cli", "-a", "hunter2", "get", "x"]), "redis-cli -a …");
+  assert.equal(shownCommand(["tool", `/tmp/ghp_${"a1".repeat(18)}.json`]), "tool …");
 });
