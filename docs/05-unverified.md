@@ -1471,6 +1471,17 @@ overflowed at 1180 to 1440 wide with the Workers button. Both fixed; `sh scripts
 
 Ran: all test folders (810 pass), `sh scripts/gates.sh` (ok), the `ticket` and `ticket-popup` browser flows, and Claude Code 2.1.212 against a local stand-in for the service: agents and an Opus helper worked at the level Achentic gave, over `max` in the environment, `high` in the personal settings and `xhigh` in the project's. Not proved: anything against the real service, including whether it runs `claude-haiku-5-5` for this account.
 
+## Records in one folder (ACH-81), 2027-01-01
+
+Ran: `orchestrator/test/notes.test.mjs` (39 of 39, with stand-in folders and agents), the test files of the pipeline,
+decisions, alerts, releases, shipping and mission control's data and service, the `ticket-popup` browser flow, and
+`move-records` on a throwaway clone of this repository: 76 log entries, no line lost. One queue read of that moved
+clone started 1,028 git processes (7.0 s) before the fix for the review's finding, and 6 (0.1 s), then 0, after it.
+A whole run of one ticket with stand-in agents: 484 git processes and 12.0 s not moved, 533 and 11.6 s moved (one run
+each). Not rerun after that fix: release, shipping, side-by-side and mission control tests. Not proved: a real
+external disk, the macOS permission question, a launchd service, a real GitHub squash merge, publish or removal pull
+request, stopping a moved project's run, and the key check against every kind of key.
+
 ## Try again carries on (ACH-72) — 2026-12-31
 
 Ran: all test folders (876 pass), `drive.mjs all` (73 of 73, with the new `try-again` flow at 1440, 1100 and 390), `sh scripts/gates.sh`.
