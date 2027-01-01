@@ -152,7 +152,7 @@ export function createPage({ home, hub, door, releases, copies, log = () => {} }
         hub.store.machines.save();
       }
       const result = COMMANDS.includes(call) ? await acts[call](input, known.name) : await answer(hub, machine, call, input);
-      return reply(200, { answer: result ?? {} });
+      return reply(200, { answer: result });
     }
     if (req.method === "GET" && FILES[pathname]) {
       const [file, type] = FILES[pathname];

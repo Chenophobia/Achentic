@@ -41,8 +41,13 @@ test("mission control is closed to strangers, and only joined computers can stee
     const page = createPage({ home: shop.home, hub, door, releases: nobody, copies: { states: {} } });
     const port = await page.listen(at, "127.0.0.1");
     t.after(() => page.close());
-    return (path, { body, headers = {}, host = `127.0.0.1:${port}` } = {}) => new Promise((resolve, reject) => {
-      const asked = request({ port, host: "127.0.0.1", path, method: body ? "POST" : "GET", headers: { host, "content-type": "application/json", ...headers } }, (res) => res.resume().on("end", () => resolve(res.statusCode)));
+    return (path, { body, headers = {}, host = `127.0.0.1:${port}`, json = false } = {}) => new Promise((resolve, reject) => {
+      const asked = request({ port, host: "127.0.0.1", path, method: body ? "POST" : "GET", headers: { host, "content-type": "application/json", ...headers } }, (res) => {
+        if (!json) return res.resume().on("end", () => resolve(res.statusCode));
+        res.on("error", reject);
+        const parts = [];
+        res.on("data", (part) => parts.push(part)).on("end", () => resolve({ status: res.statusCode, body: Buffer.concat(parts).toString("utf8") }));
+      });
       asked.on("error", reject).end(body && JSON.stringify(body));
     });
   };
@@ -88,6 +93,15 @@ test("mission control is closed to strangers, and only joined computers can stee
   assert.equal(await steer("change", { id: "AP-1", what: "yes", from: "Someone else" }), 200);
   assert.equal(hub.request("AP-1").status, "queued");
   assert.equal(hub.request("AP-1").steps.at(-1).from, "Windows PC");
+  const claim = () => ask("/worker/claim", { body: { ai: "claude" }, headers: { authorization: `Bearer ${key}` }, json: true });
+  assert.equal(await steer("pause", { target: "everything", paused: true }), 200);
+  for (let poll = 0; poll < 2; poll++) {
+    const result = await claim();
+    assert.equal(result.status, 200);
+    assert.equal(JSON.parse(result.body).answer, undefined);
+  }
+  assert.equal(await steer("pause", { target: "everything", paused: false }), 200);
+  assert.equal(JSON.parse((await claim()).body).answer.request.status, "working");
   admitted = "owner";
   assert.equal(await ask("/do", { body: { act: "remove computer", id: allow.id } }), 200);
   for (const [call, body] of commands) assert.equal(await steer(call, body), 401);

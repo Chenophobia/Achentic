@@ -298,7 +298,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
         can("idea", "queued", "working", "github", "stopped");
         if (!input.note?.trim()) throw new Refused("The note has no words");
         one.text += `\n\nAdded later: ${input.note.trim()}`;
-        if (one.status === "github" || one.status === "working" || one.head) one.feedback = [one.feedback, `The owner added: ${input.note.trim()}`].filter(Boolean).join("\n\n");
+        if (one.status === "github" || one.status === "working" || one.head || one.session || one.summary) one.feedback = [one.feedback, `The owner added: ${input.note.trim()}`].filter(Boolean).join("\n\n");
         if (["github", "working"].includes(one.status)) Object.assign(one, { status: "queued", ready: false, claim: undefined, note: undefined });
         say(`Added: ${firstLine(input.note)}`);
       },
