@@ -203,6 +203,8 @@ test("an unclear answer keeps the wait and leaves it unchecked", async () => {
     state.setTicket("T-1", { status: "review", branch: "agent/T-1" });
     assert.equal(await runOnce(config, state), "idle", name);
     assert.deepEqual(subjects(), ["init"], name);
+    const [line, ...more] = readTicketLog(config.home, "T-2");
+    assert.deepEqual([line?.agent, line?.what, more.length], ["wait checker", "does it wait for T-1: no answer", 0], name);
     assert.equal(view("T-2").waits[0].checked, undefined, name);
   }
 });

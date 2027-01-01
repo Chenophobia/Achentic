@@ -126,6 +126,14 @@ test("a search through a file from history counts the lines it names", () => {
   assert.deepEqual(counted(bash("git show HEAD:src/a.js | grep 'line 7'", "line 7")), { "src/a.js": 40 });
 });
 
+test("a folder changed by the command itself is not changed twice", () => {
+  const { repo, files } = project(FILES);
+  const row = (cwd, content) => JSON.stringify({ cwd, timestamp: "2027-01-01T10:00:00.000Z", message: { content } });
+  const file = join(tempDir("record-"), "cd.jsonl");
+  writeFileSync(file, `${row(repo, [{ type: "tool_use", id: "1", name: "Bash", input: { command: "cd src; sed -n 1,5p a.js" } }])}\n${row(join(repo, "src"), [{ type: "tool_result", tool_use_id: "1", content: "line 1" }])}\n`);
+  assert.equal(shareRead([file], files, 0).code, 5);
+});
+
 test("the share of an earlier run is measured although its checkout is gone", () => {
   const { repo } = project(FILES);
   const home = tempDir("claude-");
