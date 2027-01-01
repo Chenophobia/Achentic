@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { runLine } from "../lib/check.mjs";
 import { alive } from "../lib/state.mjs";
 import {
-  MAX_CAP, admit, busyWorkers, dropStarts, endTicket, freeWorker, holding, isSet, portFor, readLimits, reservePort,
+  MAX_TOTAL, admit, busyWorkers, dropStarts, endTicket, freeWorker, holding, isSet, portFor, readLimits, reservePort,
   setLimit, takeHelper, takeWorker, ticketSeats, workerBoard, workerStarted,
 } from "../lib/workers.mjs";
 import { tempDir } from "./temp.mjs";
@@ -32,7 +32,7 @@ test("a number is saved at once and read again by whoever asks next", () => {
 
 test("numbers that make no sense are refused with a plain sentence", () => {
   const home = root();
-  for (const value of [-1, 1.5, NaN, "3", undefined, MAX_CAP + 1]) assert.throws(() => setLimit(home, "app", value), /A project's cap must be a whole number from 0 to 20\./);
+  for (const value of [-1, 1.5, NaN, "3", undefined, MAX_TOTAL + 1]) assert.throws(() => setLimit(home, "app", value), /A project's cap must be a whole number from 0 to 100\./);
   assert.throws(() => setLimit(home, "total", 101), /The total must be a whole number from 0 to 100\./);
   assert.deepEqual(readLimits(home), { total: undefined, projects: {} });
 });
@@ -44,8 +44,8 @@ test("with no number set nothing is held back and the cap is the machine's setti
   writeFileSync(join(dir, "orchestrator.json"), '{"parallel":2}');
   for (let n = 0; n < 9; n += 1) assert.equal(takeWorker(home, `a${n}`, who("app")), true);
   const board = workerBoard(home, [{ name: "app", dir }]);
-  assert.deepEqual(board.projects, [{ name: "app", cap: 2, set: false, underWay: 0 }]);
-  assert.deepEqual(board.total, { value: 2, set: false, busy: 9 });
+  assert.deepEqual(board.projects, [{ name: "app", cap: 2, set: false, paused: false, working: 9 }]);
+  assert.deepEqual(board.total, { value: 2, set: false, busy: 9, given: 2 });
   setLimit(home, "app", 7);
   assert.equal(workerBoard(home, [{ name: "app", dir }]).projects[0].cap, 7);
 });
@@ -236,6 +236,20 @@ test("the plugin handed to every agent runs that hook when a helper starts and e
   assert.equal(hooks.PreToolUse[0].matcher, "Agent|Task|Skill|Read");
 });
 
+test("no helper starts while less disk is free than the limit", () => {
+  const home = root();
+  assert.equal(takeWorker(home, "seat", who("app")), true);
+  const ask = (minFree) => spawnSync(process.execPath, [hook], {
+    env: { ...process.env, ACHENTIC_SEAT: "seat", ACHENTIC_SEAT_ROOT: home, ACHENTIC_MIN_FREE_GB: minFree },
+    input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Agent", tool_use_id: "call" }),
+    encoding: "utf8",
+  }).stdout;
+  assert.match(ask("1000000"), /"deny".*No helper starts while the disk is this full/);
+  assert.equal(busyWorkers(home), 1);
+  assert.equal(ask("0"), "");
+  assert.equal(busyWorkers(home), 2);
+});
+
 test("a waiting ticket says which number or which other thing holds it", () => {
   const free = { total: 8, cap: 3, busy: 1, underWay: 1 };
   assert.equal(holding(free), "Waiting for a free place");
@@ -314,12 +328,12 @@ test("two projects, one total: raised, lowered, paused, continued and one run ki
   writeFileSync(join(box.home, "b/orchestrator.log"), "");
   set("total", 4);
   set("a", 2);
-  set("b", 3);
+  set("b", 2);
   const runs = [box.run(a), box.run(b)];
   const ended = runs.map((child) => new Promise((resolve) => child.once("exit", resolve)));
   try {
     await waitFor(() => box.working().length === 4, "4 at work");
-    note("started with total 4, caps 2 and 3");
+    note("started with total 4, shares 2 and 2");
     limit = 7;
     set("total", 7);
     set("a", 3);
@@ -451,13 +465,16 @@ test("the command shows the numbers, sets them and refuses what makes no sense",
   writeFileSync(join(box.home, "a/repo"), project(box.folder, "a", 1));
   writeFileSync(join(box.home, "a/orchestrator.log"), "");
   const limits = (...args) => spawnSync(process.execPath, [orchestrator, "limits", ...args], { env: box.env, encoding: "utf8" });
-  assert.equal(limits().stdout, "total: not set, 0 workers in use\na: 0 of 1 tickets at once (not set)\n");
-  assert.equal(limits("total", "0").stdout, "total: 0 of 0 workers in use, paused\na: 0 of 1 tickets at once (not set)\n");
-  assert.match(limits("a", "3").stdout, /a: 0 of 3 tickets at once\n/);
-  assert.match(limits("a", "lots").stderr, /must be a whole number from 0 to 20/);
+  assert.equal(limits().stdout, "total: not set, 0 workers in use\na: 1 tickets at once, 0 at work (not set)\n");
+  assert.equal(limits("total", "0").stdout, "total: 0 of 0 workers in use, paused\na: 0 agents, 0 at work (not set), paused\n");
+  assert.match(limits("a", "3").stderr, /Only 0 agents can be given out/);
+  assert.equal(limits("total", "5").status, 0);
+  assert.match(limits("a", "3").stdout, /a: 3 agents, 0 at work\n/);
+  assert.match(limits("a", "lots").stderr, /must be a whole number from 0 to 100/);
+  assert.equal(limits("total", "0").status, 0);
   assert.match(limits("nobody", "1").stderr, /There is no project called nobody/);
   assert.equal(limits("a").status, 1);
   const status = spawnSync(process.execPath, [orchestrator, "status", "--repo", join(box.folder, "a")], { env: box.env, encoding: "utf8" });
-  assert.match(status.stdout, /total: 0 of 0 workers in use, paused\na: 0 of 3 tickets at once\n/);
+  assert.match(status.stdout, /total: 0 of 0 workers in use, paused\na: 0 agents, 0 at work, paused\n/);
   assert.ok(existsSync(join(box.home, "workers/limits.json")));
 });

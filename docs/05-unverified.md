@@ -1525,3 +1525,9 @@ real agents, that the real Claude program accepts `--session-id` with the other 
 
 `waits.test.mjs`, "a ticket filed while a run with nothing else to build waits", depends on the load of the machine: with 26
 copies at once it failed every time, with and without ACH-80. Its 8 s limit on the hanging check is real time.
+## Achentic sets the number of agents (ACH-76), 2027-01-01
+
+Ran: `sh scripts/gates.sh`, `drive.mjs all` (76 of 76), and a replay of made-up readings through the real `steer` and `admit`
+over three projects (`docs/work/ACH-76/3-build/total-log.txt` on the ticket's branch).
+Not proved: a run with real agents; the total on real machine readings (the build sandbox refuses `sysctl`); that Claude
+sends `utilization` to background runs, and on which scale. Until it does, the plan's use reads "not known".

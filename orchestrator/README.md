@@ -170,13 +170,17 @@ Two numbers can be changed while runs are going, in mission control under Worker
 
 ```
 node orchestrator/orchestrator.mjs limits                 # the numbers, with what is in use
-node orchestrator/orchestrator.mjs limits total 4         # agents at work on the whole machine
-node orchestrator/orchestrator.mjs limits my-app 2        # tickets of one project at once
+node orchestrator/orchestrator.mjs limits total 0         # pause everything; any other number starts again
+node orchestrator/orchestrator.mjs limits my-app 2        # agents for one project
 ```
 
-- **A project's cap** (0 to 20) counts its tickets under way. Unset, it is that project's `ACHENTIC_PARALLEL`.
-- **The total** (0 to 100) counts every agent at work for any project on the machine: builders, reviewers, documentation writers, researchers, and the helpers they start. Unset, there is none. Claude sessions you talk to yourself are not counted.
-- Both are kept in `$ACHENTIC_HOME/workers/` and win over the settings. A running run sees a change within ten seconds.
+- **The total** (0 to 100) counts every agent at work for any project on the machine: builders, reviewers, documentation writers, researchers, and the helpers they start. Claude sessions you talk to yourself are not counted.
+- **Mission control sets the total.** It reads the machine every 8 seconds. After 3 bad readings in a row (memory tight or critical, processor 90% or more, disk under `ACHENTIC_MIN_FREE_GB`) it takes one away, never below 1. After 8 good ones in a row (memory fine, processor under 75%, 25 GB free) while work waits (a ticket, a step, or a helper refused in the last two minutes) it adds one, but not within 10 minutes of taking one away. Anything in between changes nothing. A total of 0 set by hand is left alone. `ACHENTIC_MC_HOLD_TOTAL=1` stops mission control from setting it. Without mission control there is no total until one is set by hand.
+- **A project's share** counts agents, and the shares never add up to more than the total. Under a lower total each project gives up a fair part and keeps at least one while there are enough; the numbers you set come back when the total rises. A project with a share of 0 that you set is paused. Without a total the number counts tickets, and unset it is that project's `ACHENTIC_PARALLEL`.
+- **Borrowing.** A project may use places another one does not use. When the owner of a place has work, it gets the next one; a ticket under way is never stopped for it.
+- Numbers saved by an earlier version are fitted into the total at mission control's first start, and the Settings page says once what changed.
+- **The Claude plan.** `GET /api/limits` gives the total, the shares, the machine and the plan's five-hour and weekly use. The use is recorded from the agents' runs and is "not known" unless Claude sent a percentage in the last 15 minutes.
+- Total and shares are kept in `$ACHENTIC_HOME/workers/` and win over the settings. A running run sees a change within ten seconds.
 - **Lowering stops nothing.** No new ticket starts until the project is below its cap; a ticket under way finishes its step, and its next step waits while the total is used up, ahead of new tickets. Projects take turns for a free worker.
 - **Zero pauses.** No new ticket, agent or helper starts, also not the next step of a ticket under way. A total of 0 does this for every project, a cap of 0 for one. The run stays alive and goes on when the number is raised.
 - A helper that would go over the total is refused at once, and the agent does the work itself. The `Workflow` and `SendMessage` tools are off for these agents, because the agents they start or wake again cannot be counted.

@@ -13,6 +13,7 @@ const ROLES = [
 ];
 const CREW_ROLES = new Set(["dev", "research", "design", "frontend", "backend", "qa", "review", "docs"]);
 const SENSOR_KINDS = ["uptime", "errors"];
+const NOT_AGENTS = new Set(["gates", "logistics", "sensors"]);
 
 export function sensorKinds(settings) {
   if (!settings?.found || settings.broken) return [];
@@ -57,7 +58,7 @@ export function headcount(apps, machines = []) {
     found.sensors.working += (app.sensors ?? []).length;
   }
   const roles = ROLES.map((role) => ({ ...role, ...found[role.id] }));
-  return { roles, total: roles.reduce((sum, role) => sum + role.working, 0), byHand: byHand(machines) };
+  return { roles, total: roles.reduce((sum, role) => sum + (NOT_AGENTS.has(role.id) ? 0 : role.working), 0), byHand: byHand(machines) };
 }
 
 export function createHistory({ everyMs = 30_000, keep = 120 } = {}) {
