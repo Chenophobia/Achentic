@@ -10,7 +10,7 @@ const DIRECT_CALL = /\s*(?:\?\.\s*)?\(/y;
 const ONLY_COMPARED = /\s*(?:=|!=|<|>|\?(?![?.])|&&|in\b|instanceof\b)/y;
 const COMPARED_BEFORE = /(?:[=!]=|[<>]=?|!|\btypeof)\s*$/;
 const KEPT_BY_METHOD = new Set(["trim", "trimStart", "trimEnd", "toString", "toLowerCase", "toUpperCase", "split", "slice", "substring", "substr", "concat", "normalize", "at", "get", "getAll", "json", "text", "formData"]);
-const KEPT_BY_CALL = new Set(["String", "decodeURIComponent", "decodeURI", "unescape", "URL", "URLSearchParams", "JSON.parse", "url.parse", "querystring.parse", "qs.parse", "join", "resolve", "normalize", "path.join", "path.resolve", "path.normalize", "Object.assign", "Object.fromEntries", "Buffer.from"]);
+const KEPT_BY_CALL = new Set(["String", "decodeURIComponent", "decodeURI", "encodeURI", "unescape", "URL", "URLSearchParams", "JSON.parse", "url.parse", "querystring.parse", "qs.parse", "join", "resolve", "normalize", "path.join", "path.resolve", "path.normalize", "Object.assign", "Object.fromEntries", "Buffer.from"]);
 const DECODES = new Set(["decodeURIComponent", "decodeURI", "unescape"]);
 const DOTTED = /^[A-Za-z_$][\w$]*(?:\s*\??\.\s*[A-Za-z_$][\w$]*)*$/;
 const A_PATTERN = /[\w$)]\s*$|\$\/\w*\s*$/;
@@ -21,6 +21,7 @@ const TWO_SLASHES = /^\s*(["'`])\/\/\1\s*$/;
 const ONE_SLASH_PATTERN = /\/\^\\\/\(\?!(?:\\\/|\[(?:\\\/|\\\\){2}\])\)[^\n]{0,100}\/\w*\s*$/;
 const FIXED_TEXT = `(?:"[^"\\n]*"|'[^'\\n]*'|\`[^\`$\\n]*\`)`;
 const A_SAFETY_CHECK = "(?<![\\w$])(?:is|assert|check|ensure|validate|verify)[\\w$]*?(?:[Ss]afe|[Ll]ocal|[Rr]elative|[Aa]llow|[Ii]nternal|[Ss]ameOrigin|[Tt]rusted|[Rr]edirect|[Ii]nside|[Ww]ithin)[\\w$]*\\s*\\(\\s*(?:[^()]*,\\s*)?";
+const IF = "(?<![\\w$])if\\s*\\(\\s*";
 const AS_TEXT = /(?<!\s)\s*\??\.\s*(?:href|toString\s*\(\s*\))$/;
 const WORDS = new Set(["return", "await", "typeof", "in", "of", "case", "yield", "throw", "void"]);
 const DECLARED = /(?<![\w$.])(?:const|let|var)\s+/g;
@@ -103,12 +104,15 @@ function checksOf({ code, source }, word, from, to) {
   const found = (pattern) => uses(pattern).length > 0;
   const is = `${word}\\s*===?\\s*${FIXED_TEXT}`;
   const isNot = `${word}\\s*!==?\\s*${FIXED_TEXT}`;
+  const either = `${is}(?:\\s*\\|\\|\\s*${is})*\\s*`;
+  const whole = `(?<![\\w$.])${word}(?![\\w$])`;
   const vetted =
     found(`\\.\\s*(?:has|includes)\\s*\\(\\s*${word}\\s*[,)]`) ||
     testedBy(A_PATTERN) ||
     found(`${A_SAFETY_CHECK}${word}\\s*[,)]`) ||
-    found(`(?<![\\w$.])${isNot}(?:\\s*&&\\s*${isNot})*\\s*\\)\\s*(?:\\{[^{}]{0,200}?)?(?<![\\w$])(?:return|throw)(?![\\w$])`) ||
-    found(`(?<![\\w$.])${is}(?:\\s*\\|\\|\\s*${is})*\\s*[)?]\\s*(?:\\{\\s*)?[^;{}]{0,200}?(?<![\\w$.])${word}(?![\\w$])(?!\\s*=(?!=))`) ||
+    found(`${IF}${isNot}(?:\\s*&&\\s*${isNot})*\\s*\\)\\s*(?:\\{[^{}]{0,200}?)?(?<![\\w$])(?:return|throw)(?![\\w$])`) ||
+    found(`${IF}${either}\\)\\s*(?:\\{\\s*)?(?:return(?![\\w$])|[\\w$.]*redirect\\s*\\()[^;]{0,200}?${whole}`) ||
+    found(`(?<![\\w$.])${either}\\)?\\s*\\?\\s*${whole}`) ||
     uses(`(?<![\\w$.])${word}\\s*=(?![=>])\\s*(?:await\\s+)?([\\w$]+(?:\\.[\\w$]+)*)\\s*\\(\\s*(?:[^()]*,\\s*)?${word}\\s*[,)]`).some(([, by]) => !KEPT_BY_CALL.has(by));
   return { uses, passedTo, testedBy, vetted };
 }
@@ -116,7 +120,7 @@ function checksOf({ code, source }, word, from, to) {
 function hasCheckedOrigin(uses, word) {
   const compared = (name) => {
     const origin = `(?<![\\w$.])${name}\\s*\\??\\.\\s*(?:origin|host|hostname)(?![\\w$])`;
-    return uses(`${origin}\\s*[!=]==?|[!=]==?\\s*${origin}|\\.\\s*(?:has|includes)\\s*\\(\\s*${origin}`).length > 0;
+    return uses(`${origin}\\s*[!=]==?|[!=]==?\\s*${origin}|\\.\\s*(?:has|includes)\\s*\\(\\s*${origin}|${origin}\\s*\\??\\.\\s*endsWith\\s*\\(`).length > 0;
   };
   return compared(word) || uses(`(?<![\\w$])([\\w$]+)\\s*=\\s*new\\s+URL\\s*\\(\\s*${word}\\s*[,)]`).some(([, url]) => compared(url));
 }
