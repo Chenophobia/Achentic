@@ -1,13 +1,11 @@
 # ACH-90 build report
-## Since the last verdict (line 9 failed)
-- A note from `retry --keep --note` reached only the builder: a note with such a line is now kept for the architect.
-- A line added on the base branch during a build was never read: the ticket on the base branch is now read too.
-- A pass is not accepted while a line is open, also after the branch caught up: the architect is asked, the builder goes on.
-- Table test: a command-line note at all 8 stops, and a line arriving after the last build (3 cases). All 11 failed first.
-- `tickets/ready/ACH-94.md` came back with the merge of master; closing this ticket removes it again.
-## Earlier verdicts
-- Kept answers belong to one question and ticket text; only `decide()` settles one. A judge's question survives failed GitHub tests.
-- The two guides named removed settings; only those table rows changed.
+## Since the last verdict
+Judged commit: e4ad19c.
+- A line in a note from `retry --keep --note` never reached the architect. Fixed: such a note is kept and read.
+- A line added on the base branch during a build merged unasked. Fixed: the base ticket is read, and no pass is taken while a line is open, also after the branch caught up.
+- The table test had neither case. Added: a command-line note at all 8 stops and 3 late-line cases; all 11 failed first.
+- Line 9 of this report was untrue for command-line notes. Corrected in the Checklist.
+- `tickets/ready/ACH-94.md` came back with the merge of master. Nothing changed: closing this ticket removes it again.
 ## What changed and why
 - One read-only architect decides hard-to-undo choices, and only it opens the arena.
 ## Removed or simplified
