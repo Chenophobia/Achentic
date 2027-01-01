@@ -80,7 +80,7 @@ Fewer, bigger tickets, grouped by result. The owner set this rule on 2026-12-21,
 
 - Plain Node 22, no dependencies, `.mjs`. No comments in code under `orchestrator/` and `sensors/`.
 - One building tool is allowed beside that: Tailwind, for the look of mission control. `sh mission-control/styles/build.sh` makes `mission-control/public/page.css`. Commit the built file with the change, so that the running server still needs no package.
-- Tests: `node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs intake/test/*.test.mjs mission-control/test/*.test.mjs`. While you build, run only the files that cover what you changed. Run all of them once when the change is finished; they must pass before the last commit. The owner set this on 2027-01-01, after builders had run all tests up to five times for one ticket.
+- Tests: `node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs intake/test/*.test.mjs mission-control/test/*.test.mjs`. While you build, run only the files that cover what you changed. GitHub runs all of them once, on the pull request, and nothing merges before they pass; do not run them all here. The owner set this on 2027-01-01, after builders had run all tests up to five times for one ticket.
 - A change to the orchestrator or a sensor needs a test that fails without it.
 - Record what was run and what happened in `docs/05-unverified.md`, with what it did not prove.
 
@@ -89,7 +89,7 @@ Fewer, bigger tickets, grouped by result. The owner set this rule on 2026-12-21,
 Achentic is also a project of its own orchestrator: tickets in `tickets/ready/ACH-<n>.md`, built in a second clone, never in the checkout the orchestrator runs from ([setup/SETUP.md](setup/SETUP.md), "Achentic as a project"). The cycle is the same as for any app.
 
 - pstack is the engine: any task that touches code runs through `/pstack:poteto-mode`, which picks the playbook. mattpocock-skills only when a human types one by name.
-- Done means `sh scripts/gates.sh` exits 0, the ticket's done-check passes, and the report says what was not verified. Never edit `scripts/gates.sh`, `.github/` or a test to get there; if a gate is wrong, stop and say so.
+- Done means `sh scripts/gates.sh quick` exits 0, the tests that cover the change pass, the ticket's done-check passes, and the report says what was not verified. Never edit `scripts/gates.sh`, `.github/` or a test to get there; if a gate is wrong, stop and say so.
 - The orchestrator names two files in its prompt, under `docs/work/<ticket>/`. Write them; the branch check sends the work back without them. `2-design/design.md` before changing code: what you found, the shapes you considered, the one you chose and why, files you expect to touch, risks. `3-build/report.md` when done: what changed and why, how you proved it, gate failures and how you resolved them, what you could not verify.
 - Commit locally on the branch the orchestrator checked out. Do not push, and do not write under `.claude/`. Stop every process you start.
 - Ticket format: [tickets/TEMPLATE.md](tickets/TEMPLATE.md).
