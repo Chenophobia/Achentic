@@ -78,7 +78,7 @@ test("a check run ended by a signal leaves neither a folder nor its browser", as
 });
 
 test("two runs are under way at once, so the whole check fits its time limit, and a signal ends both browsers", async (t) => {
-  const { child, ended, TMPDIR, CHROME_BIN } = start(true, "done");
+  const { child, ended, TMPDIR, CHROME_BIN } = start(true, "arrival");
   t.after(() => child.kill("SIGTERM"));
   const browsers = () => (existsSync(`${CHROME_BIN}.pids`) ? readFileSync(`${CHROME_BIN}.pids`, "utf8").trim().split("\n").map(Number) : []);
   await until(() => browsers().length === 2);
