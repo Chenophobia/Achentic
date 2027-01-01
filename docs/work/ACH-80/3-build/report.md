@@ -7,6 +7,7 @@
 - Every ticket has `ticket-logs/<id>.jsonl`: agent starts with model, effort, time, usage and share read; four plain lines from the agent; switch, no, pause and merge lines with removed/added.
 - `status` and mission control warn above `ACHENTIC_READ_LIMIT` (30). `GET …/tickets/<id>/story` serves the log. No page changed.
 - After a review: `git grep`, `git -C` and piped ranges are counted right; a timed-out agent still has a share; the wait checker writes a line.
+- The log hook wraps master's role-file way of starting an agent. The request for the four lines stays in code: a file in `orchestrator/roles/` would show as one more agent.
 
 ## Removed or simplified
 Four copies of "save output, record run" are one `keepRun`; `subagentFiles` has one home. The change still adds far more than it removes.
@@ -14,24 +15,12 @@ Four copies of "save output, record run" are one `keepRun`; `subagentFiles` has 
 ## Proof (done-check line → test)
 - 1, 3, 4: `ticketlog.test` "every start, switch, no and merge"; "a pause adds a line"; `ship.test` merge line.
 - 2: "an answer without the lines is asked for once more"; 5, 11: "mission control gives a ticket's log".
-- 6, 7: `reading.test` (all); 8: "a project's share is the mean"; 10: "the log stays whole over a retry and a new run".
-- `sh scripts/gates.sh`: ok, 922 of 922.
-- `drive.mjs all`: first run 76 of 76; final code 75 of 76, `board` failed once on a scroll position and passed run alone.
+- 6, 7: `reading.test`; 8: "a project's share is the mean"; 10: "the log stays whole over a retry and a new run".
+- Seen passing: full gates 922 of 922 (before the master merges); after the first merge 13 covering files, 217 tests; `drive.mjs all` 76 of 76, later 75 of 76 (`board` once, passed alone).
+- After the latest master merge (no conflicts): `sh scripts/gates.sh quick` ok. The full round is left to the run.
 
 ## Failures and what I did
-- An earlier full test run had 5 failures (signal stops, one wait check) while other tests ran beside it. Both files passed alone, and the gates then passed whole.
-
-## Rejected once: gates exited 1
-- Shown failure: `waits.test` "a ticket filed while a run ... waits for the check". It gives a hanging check 8 s of real time, and `T-5` must start within them.
-- Same failure without this change. 26 copies at once: all fail, before and after. 20 copies: 4 of 40 before, 5 of 40 after.
-- At rest on 4a71323 the gates pass, 922 of 922. This change's own tests passed 12 of 12 copies at once.
-- Not fixed: the rules forbid editing a test to pass the gates. Proposed as its own ticket: the stand-in check ends once `T-5` and the idea have started, not after 8 s.
-- The finding was cut short (1384 lines left out), so other failures in that run could not be read.
-
-## Master merged in (ACH-78, ACH-77)
-- The log hook now wraps master's way of starting an agent (role file, helpers, `--effort`). The request for the four lines stays in code, like the sandbox note: a file in `orchestrator/roles/` would show as one more agent.
-- 13 test files covering the change and the conflicts: 217 tests; `effort.test` passed after the merge commit. Not run again: the full gates, as asked.
-- The second rejection was cut short like the first. Timing tests named by the watcher (ACH-83 fixes them): `waits.test` "a ticket filed while a run ..." failed for me before; `stop.test` "stop 2" failed once in an earlier loaded run.
+- Gates rejections: the output was cut short. The failure shown is `waits.test` "a ticket filed while a run ... waits for the check", which depends on the machine's load and failed the same way without this change. `stop.test` "stop 2" failed for me once under load. ACH-83 fixes both; I changed neither.
 
 ## Not verified, and limits
 - No real agent run: real session records, real `--session-id`, and whether agents answer with the four lines.
