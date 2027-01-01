@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-85: The disk stays free, and only what matters is kept
 
-Merged: 2027-01-01 · Short name: Cleaning up · Change: improved
+Merged: 2027-01-01 · Short name: Cleaning up · Change: improved · Pull request: #119
 
 The disk stays free by itself, and only what matters is kept.
 
