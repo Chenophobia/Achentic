@@ -1473,11 +1473,14 @@ Ran: all test folders (810 pass), `sh scripts/gates.sh` (ok), the `ticket` and `
 
 ## Records in one folder (ACH-81), 2027-01-01
 
-Ran: `orchestrator/test/notes.test.mjs` (22 of 22, with stand-in folders and agents), `sh scripts/gates.sh`,
-`drive.mjs all`, and `move-records` on a throwaway clone of this repository into a temporary folder: 74 log entries,
-no line lost, no false key alarm, all 74 ids still found in history. Two of them (ACH-57, ACH-75) have no description
-in history. Not proved: a real external disk, the macOS permission question (a pipe that never answers stands in for
-it), a launchd service, a real GitHub squash merge or publish, and the key check against every kind of key.
+Ran: `orchestrator/test/notes.test.mjs` (30 of 30, with stand-in folders and agents; the 8 tests added after a review
+fail on the source before it), the test files of the pipeline, decisions, alerts, releases, shipping and mission
+control's data and service, the `ticket-popup` browser flow, and `move-records` on a throwaway clone of this
+repository into a temporary folder: 76 log entries, no line lost, no false key alarm. Three of them (ACH-57, ACH-75,
+ACH-78) have no description in the history of `master`. Not proved: a real external disk, the macOS permission
+question (a pipe that never answers stands in for it), a launchd service, a real GitHub squash merge, publish or
+removal pull request, mission control writing a waiting record by itself (no test), and the key check against every
+kind of key.
 
 ## Try again carries on (ACH-72) — 2026-12-31
 

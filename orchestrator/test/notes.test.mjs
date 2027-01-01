@@ -493,7 +493,9 @@ test("a run does not wait for a setting it cannot see change", async () => {
   const at = world();
   delete process.env.ACHENTIC_NOTES;
 
-  assert.deepEqual(await runAll(at.config, at.state, { once: async () => "no notes", sleep: async () => {} }), ["no notes"]);
+  const answers = ["no notes"];
+
+  assert.deepEqual(await runAll(at.config, at.state, { once: async () => answers.shift(), sleep: async () => {} }), ["no notes"]);
 });
 
 test("a folder that reads but cannot be written keeps one alert until the record is in", async () => {
