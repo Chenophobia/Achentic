@@ -25,7 +25,13 @@ export function createGithub(api = gh) {
   async function needed({ repo, base }) {
     const known = required.get(repo);
     if (known && Date.now() - known.at < KEPT_MS) return known.names;
-    const rules = await api(`repos/${repo}/rules/branches/${base}?per_page=100`);
+    let rules;
+    try {
+      rules = await api(`repos/${repo}/rules/branches/${base}?per_page=100`);
+    } catch (error) {
+      if (error?.status !== 403 || !/(?:^|: )Upgrade to GitHub Pro or make this repository public to enable this feature\.?(?: \(HTTP 403\))?$/.test(error.message)) throw error;
+      rules = [];
+    }
     const names = rules.filter((rule) => rule.type === "required_status_checks").flatMap((rule) => rule.parameters.required_status_checks.map((one) => one.context));
     required.set(repo, { at: Date.now(), names });
     return names;
