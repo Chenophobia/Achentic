@@ -194,7 +194,7 @@ Whoever can open this page can read your tickets and agent reports, and can queu
 | Way in | Accepted when |
 |---|---|
 | This machine | The connection comes over loopback, nothing forwarded it, and it asks for `localhost`, `127.0.0.1` or `[::1]` |
-| Private network (Tailscale) | It asks for an address, a short machine name or a `.ts.net` name, and either both ends of the connection are Tailscale addresses on the tunnel interface (while no other network card of this machine uses that address range), or Tailscale's HTTPS forwarder on this machine (`tailscale serve`) names the signed-in user and their Tailscale address |
+| Private network (Tailscale) | It asks for an address, a short machine name or a `.ts.net` name, Tailscale says this machine is connected, and either the request arrives at an address Tailscale names for this machine, from an address of the private network (while every such address on any network card is one Tailscale named), or Tailscale's HTTPS forwarder on this machine (`tailscale serve`) names the signed-in user and their Tailscale address |
 | Public address with a login (Cloudflare Access) | The request comes from the tunnel on this machine, over loopback, with a sign-in that your team signed, for this application, that has not run out |
 
 Everything else gets a 403, for the page, its icons, every reading and every button, whatever its headers say. The start prints which ways are open; with neither the private network nor the public address set up, only this machine gets in. [How to set the two ways up, and what to do when a sign-in does not work](../setup/SETUP.md#signing-in-to-mission-control).

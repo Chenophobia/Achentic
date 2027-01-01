@@ -260,9 +260,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   };
   const host = env.ACHENTIC_MC_HOST ?? "127.0.0.1";
   const port = Number(env.ACHENTIC_MC_PORT ?? 4400);
-  await listenGuarded(createMissionControl(config), host, port, () => {
+  await listenGuarded(createMissionControl(config), host, port, async () => {
     startWatcher(config);
     console.log(`mission control on http://${host}:${port}  (projects from ${config.home})`);
-    console.log(config.door.words());
+    console.log(await config.door.words());
   });
 }

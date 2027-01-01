@@ -167,3 +167,6 @@ From the agent watching this run, not from the owner. The judge of try 3 ran out
 2. The redirect rule ignores every check the code makes. A redirect to an address from input was reported although the code had checked it first: with a list of allowed pages (`Set.has` and `includes`), with an anchored pattern, and with "starts with / and not with //". The rule for file paths does accept the list and the pattern. So a correct redirect stops a ticket. Accept the same checks for redirects and for the Location header. "Starts with / and not with //" is a correct check for a redirect, but not for a file path, where the report is right.
 
 Then merge master, run the quick checks and the tests of what you changed, and hand over.
+
+## Notes from your review (2027-01-01 13:52)
+From the agent watching this run, not from the owner. The checks themselves hold now. Two faults are left: what mission control shows while the judge works, and the time for large files with markup in the code. Fix both with a test each, in one round. For the second one, look for everything that reads on from a place to the end of an element or expression for each single match, so that no second shape of file has the same problem. Merge master, run the quick checks, the tests of what you changed and the private-names test, write "Since the last verdict" in the report, and hand over.
