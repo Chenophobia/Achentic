@@ -10,6 +10,7 @@ import { chosen, modelEnv, modelsOf } from "./models.mjs";
 import { freezeIfHalted, portEnv, run } from "./proc.mjs";
 import { role } from "./roles.mjs";
 import { inScratch } from "./scratch.mjs";
+import { answerOf, recordPlan } from "./plan.mjs";
 import { dropStep, freeWorker, takeWorker, workerStarted } from "./workers.mjs";
 import { isHard, lineValue } from "../../sensors/lib/tickets.mjs";
 
@@ -174,10 +175,10 @@ export function judgePrompt(config, job, { before, copy, asked, hard, proof, doc
   ].join("\n\n");
 }
 
-function parse(outcome) {
+function parse(outcome, answer) {
   if (outcome.timedOut) return { ok: false, error: "timed out", text: "" };
   try {
-    const body = JSON.parse(outcome.stdout);
+    const body = JSON.parse(answer);
     const models = modelsOf(body.modelUsage);
     return {
       ok: outcome.code === 0 && body.is_error !== true,
@@ -190,7 +191,7 @@ function parse(outcome) {
       models: models.length > 0 ? models : undefined,
     };
   } catch {
-    const detail = outcome.stderr.trim() || outcome.stdout.trim().slice(0, 500);
+    const detail = outcome.stderr.trim() || answer.trim().slice(0, 500);
     return { ok: false, error: `exit ${outcome.code}: ${detail}`, text: "" };
   }
 }
@@ -241,7 +242,7 @@ async function claude(config, { prompt, model, effort, mode, tools, helpers = []
   args.push(...toolArgs(tools), ...helperArgs(helpers));
   args.push("--max-budget-usd", String(maxUsd));
   args.push("--disallowedTools", "Workflow", "SendMessage", "--plugin-dir", WORKER_PLUGIN);
-  args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), ...also, "--output-format", "json");
+  args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), ...also, "--output-format", "stream-json", "--verbose");
   const env = portEnv(config);
   const level = levelEnv(effort, helpers);
   const settingsEnv = apart ? { ...level, ACHENTIC_ADDED_DIR: config.repo } : level;
@@ -256,7 +257,9 @@ async function claude(config, { prompt, model, effort, mode, tools, helpers = []
       await endLeft();
       return ran;
     });
-    return { ...parse(outcome), model, effort, wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
+    const { answer, limits } = answerOf(outcome.stdout);
+    if (config.home !== undefined) recordPlan(dirname(config.home), limits);
+    return { ...parse(outcome, answer), model, effort, wallMs: Date.now() - started, raw: answer || outcome.stderr };
   });
 }
 

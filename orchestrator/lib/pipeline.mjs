@@ -835,7 +835,10 @@ async function buildRound(config, state, build) {
 const projectCap = (config, state) => capOf(readLimits(rootOf(state)), appOf(state), config.parallel ?? 1);
 
 function roomLeft(config, state, poolSize) {
-  return Math.max(0, Math.min(projectCap(config, state) - poolSize, config.dailyCap - state.startedToday()));
+  const cap = projectCap(config, state);
+  const shared = readLimits(rootOf(state)).total !== undefined;
+  const places = shared && cap > 0 ? Infinity : cap - poolSize;
+  return Math.max(0, Math.min(places, config.dailyCap - state.startedToday()));
 }
 
 async function fleetBuild(config, state, checker) {
@@ -909,7 +912,7 @@ async function fleetBuild(config, state, checker) {
           if (short && shortage(state.dir, config) !== undefined) return;
           short = lacksRoom(config, state, true);
           if (short) return;
-          if (!admit(rootOf(state), { app: appOf(state), ticket: id, pid: process.pid })) break;
+          if (!admit(rootOf(state), { app: appOf(state), ticket: id, pid: process.pid, cap: config.parallel ?? 1 })) break;
           await admitOne(id);
         }
       } while (pending);

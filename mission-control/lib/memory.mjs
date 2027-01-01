@@ -54,7 +54,7 @@ function meminfo(text) {
 
 async function darwinMemory(command) {
   const [kernel, pages] = await Promise.all([
-    command("sysctl", ["-n", "kern.memorystatus_vm_pressure_level", "vm.swapusage"]),
+    command("/usr/sbin/sysctl", ["-n", "kern.memorystatus_vm_pressure_level", "vm.swapusage"]),
     command("vm_stat", []),
   ]);
   const [pressure, swap] = kernel.split("\n");
@@ -142,7 +142,7 @@ export function extend(spans, level, tickets, now) {
   return [...closed, { level, from: at, to: at, tickets }];
 }
 
-export function createMemory({ home, probe, config = {}, readOnly = false, everyMs = EVERY_MS }) {
+export function createMemory({ home, probe, config = {}, readOnly = false, everyMs = EVERY_MS, onReading = () => {} }) {
   const file = join(home, "machine-history.json");
   let latest;
   let timer;
@@ -161,6 +161,7 @@ export function createMemory({ home, probe, config = {}, readOnly = false, every
       }
     }
     latest = { ...reading, level, at: now, since: level === null ? undefined : spans.at(-1).from, disk: freeOf(home, config), ...parts(reading.used, processes, builds) };
+    onReading({ ...latest, level });
   }
 
   async function tick() {
