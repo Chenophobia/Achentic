@@ -1612,3 +1612,10 @@ after the documentation writer). On 496 code files of 8 published packages the f
 Tests run: `unsafe-code`, `security`, `keys` (40), `check-request`, `check`, `orchestrator`, `docs`, `billed-models`,
 `shareable`, `notes` (118), `ship`, `decisions`, `queue`, `publish`, `guides` (100), `parallel` (39), `stop` (58), gates
 quick. Not proved: a run with the real agents and the new judge; the full round runs at GitHub.
+
+ACH-87 with ACH-80 merged in. The ticket log wrote agents' words and reasons with any key in them; it now removes keys,
+before cutting a reason to length. Tests run after the merge, 491, all passed: `security`, `docs`, `ticketlog`, `keys`,
+`unsafe-code`, `orchestrator`, `billed-models`, `check-request`, `check`, `reading`, `waits`, `decisions`, `queue`,
+`notes`, `shareable`, `guides`, `ship`, `parallel`, `stop`, `release`, mission-control `data`, `done`, `filed`, `recent`.
+Not proved: the log with a real agent's words, since the stand-in never produces them in these runs.
+

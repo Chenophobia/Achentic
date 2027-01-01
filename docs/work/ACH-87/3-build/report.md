@@ -12,6 +12,7 @@ the protected `scripts/security-allow.txt`, security rules for the builder.
 - Found while fixing: wider input made the page's own address a false redirect in `next-auth`; my own first version of
   "compared with fixed text" accepted an unrelated use.
 - Merged ACH-79: the writer now commits after the judge, so keys are searched again then. Its judge text replaces my line.
+- Merged ACH-80: its ticket log kept keys as written; it no longer does. A finding after the writer is now logged there too.
 
 ## Removed or simplified
 The check lists and project-line runners became one each; one "checked first" list serves three rules; five notes key
@@ -26,8 +27,8 @@ patterns, the Biome rule config, an unused import and my judge line are gone.
 - 10: over Achentic itself: keys 0, unsafe code 0, packages 0, in 1.6 s.
 
 ## Gate results
-Green: 40 new tests, 315 more across every file covering the change, gates quick. New tests were red first. All tests run at
-GitHub.
+Green after the last merge: 491 tests in the files covering the change and the merge, gates quick. New tests were red first.
+All tests run at GitHub.
 
 ## Behaviour the owner may notice
 - A ticket changing packages on yarn, pnpm or bun, or with no lockfile, is blocked; so is Biome older than 1.8.
