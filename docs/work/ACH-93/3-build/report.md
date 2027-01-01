@@ -1,14 +1,11 @@
 # ACH-93 build report
 
 ## Since the last verdict
-GitHub ran all tests on b0a0987: 2 of 1294 failed, both from this ticket's change. Both are fixed.
-- "ten pages asking at once": 80 reads against 79. Every look at the queue, a page load too, wrote `before.json`,
-  so the next page read one file more. Now only the queue service and a run write it.
-- "a new feature gets a note": the page writer's sandbox had the yes folder closed and must have nothing closed.
-  Its sandbox is as before and its file tools are still refused the folder; builders and judges keep both.
-- My own test of the "already waiting" list now asks the service and a run, not a look, and requires that a look
-  writes nothing. It failed at bcf262b, before the fix.
-- Master was merged in before that; the judge's probes and the pull request probe ran after ACH-83, not again.
+Judged commit: 28a1fa2 (PASS). No code finding: master had moved on and conflicted. Merged.
+- `agents.mjs`: ACH-88 starts agents through its memory guard. The access word and the switch are still taken out
+  of that environment; the test now checks both, and fails with the two taken out of the line.
+- `tickets/ready/ACH-97.md`: the later text on master, which GitHub's master did not have yet.
+- A judging line appeared on this ticket, not written by the builder. It is kept in a commit of its own, 4bb142c.
 ## What changed and why
 With `ACHENTIC_ASK=1`, work the owner did not ask for waits for one press; without it nothing waits.
 `orchestrator/lib/yes.mjs` holds the reasons and answers, mission control lists them with a brief and takes
@@ -17,11 +14,10 @@ With `ACHENTIC_ASK=1`, work the owner did not ask for waits for one press; witho
 Two copies of `classified`, four of `## Constraints`, the section reader, the atomic write, two address lookups
 and two "waits on you" listings are one each. The first-look list and its timestamp are gone.
 ## How it was proved
-- On the final code: `sh scripts/gates.sh quick` green; 160 tests (yes, pages, fast reads, queue, notes and
-  others) and 192 (orchestrator, parallel, agents, docs, waits, decisions, mission control) passed; the flow
-  `needs-you-open` passed. The security check on this diff found nothing before this fix, not run after it.
-- Before the merges: the real server took all five cases, switch only in the settings file, and the first verdict's
-  three faults were reproduced, then gone. Those saved outputs are no longer in the checkout.
+- After this merge: `sh scripts/gates.sh quick` green; 161 tests (yes, pages, agents, orchestrator, reads and
+  others) and ACH-88's memory tests (15 passed, 1 skipped); the flow `needs-you-open`.
+- Before it, the judge passed `28a1fa2` on the real server, command line and queue service. The builder's security
+  check found nothing before the last two changes and was not run again.
 ## Gate failures
 None.
 ## Could not verify

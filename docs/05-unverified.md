@@ -1704,6 +1704,9 @@ GitHub then ran all tests on that state and 2 of 1294 failed: a page load wrote 
 the page writer's sandbox had a folder closed. After the fix: 160 and 192 covering tests, `sh scripts/gates.sh quick` and
 the flow `needs-you-open`. Not proved: all tests together, and the page writer on the real sandbox.
 
+After ACH-88 was merged in: 161 covering tests, its memory tests (15 passed, 1 skipped), `sh scripts/gates.sh quick` and the
+flow `needs-you-open`. Not proved: a real Claude started through the memory guard with this ticket's settings.
+
 ## The feature list (ACH-94), 2027-01-01
 
 Ran: `features` (orchestrator 6, mission control 1), `effort`, `log`, `private-names`, `decisions`, `release`, `docs`,
