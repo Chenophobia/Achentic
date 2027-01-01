@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-82: Mission control opens only for somebody who is signed in
 
-Merged: 2027-01-01 · Short name: Signed in only · Change: improved
+Merged: 2027-01-01 · Short name: Signed in only · Change: improved · Pull request: #114
 
 Only you can open mission control, and it shows only the machine Achentic runs on.
 
