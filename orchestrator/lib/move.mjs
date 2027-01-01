@@ -5,7 +5,7 @@ import { ask as askAgent } from "./agents.mjs";
 import { chosen } from "./models.mjs";
 import { CHECK, STANDARD, pageCheck, projectNotes } from "./pages.mjs";
 import { withOwn } from "./roles.mjs";
-import { unbrought } from "./closing.mjs";
+import { entryOfWork, mergedWork, removeWork, unbrought, workPaths } from "./closing.mjs";
 import { openBringOver } from "./decisions.mjs";
 import { git, loosePaths, quietGit, readJson, readText } from "./proc.mjs";
 import { releaseList } from "./release.mjs";
@@ -23,9 +23,7 @@ function refusal(config, state) {
   if (open !== undefined && !(open.branch === BRANCH && open.stuck)) return `wait until pull request #${open.number} has merged`;
   const waiting = ([, entry]) => ["merging", "review"].includes(entry.status) || (entry.status === "blocked" && entry.verdict !== undefined);
   const busy = [...Object.keys(state.working), ...Object.entries(state.tickets).filter(waiting).map(([id]) => id)];
-  if (busy.length > 0) return `${busy.join(", ")} must be merged or sent back first`;
-  const left = unbrought(repo, state.tickets);
-  return left.length > 0 ? `${left.join(", ")} still have work files; let one run tidy them first` : undefined;
+  return busy.length > 0 ? `${busy.join(", ")} must be merged or sent back first` : undefined;
 }
 
 function releaseFiles(home) {
@@ -37,7 +35,7 @@ function releaseFiles(home) {
 const asWritten = (entry) => withEntries(undefined, [entry]);
 const linesNotIn = (text, lines) => lines.join("\n").split("\n").filter((line) => line.trim() !== "" && !text.includes(line)).length;
 
-async function planned(config) {
+async function planned(config, state) {
   const { repo, home } = config;
   const folder = await ask(home, { op: "held", moved: hasMoved(repo) });
   if (folder.away) throw new Error(`the notes folder cannot be read (${folder.away}). Nothing was changed.`);
@@ -49,12 +47,15 @@ async function planned(config) {
   if (log === undefined && !hasMoved(repo)) {
     for (const entry of closedEntries(repo, "HEAD")) logged.set(entry.id, entry);
   }
+  const left = mergedWork(repo, unbrought(repo, state.tickets), state.tickets);
+  const inLog = new Set(entries.map((entry) => entry.id));
+  for (const one of left.filter((one) => !inLog.has(one.id))) logged.set(one.id, entryOfWork(one));
   const request = { op: "save", first: true, preamble, entries: [], files: {}, create: { "../mistakes.md": "# Mistakes\n" }, message: `${basename(home)}: records move here` };
   const bare = [];
   const corrected = [];
   const composed = [];
   for (const id of new Set([...logged.keys(), ...history.keys()])) {
-    const ticket = history.get(id)?.text;
+    const ticket = history.get(id)?.text ?? left.find((one) => one.id === id)?.ticket;
     if (ticket === undefined) bare.push(id);
     const epic = namedIn(ticket, "Epic");
     const { entry, note, stubs } = ticketNote({ entry: logged.get(id) ?? composeEntry({ id, ticket }), ticket, epic: epic && readText(join(repo, "tickets/epics", `${basename(epic)}.md`)) });
@@ -69,10 +70,11 @@ async function planned(config) {
   for (const { path, text } of releases) request.files[path] = text;
   const list = releaseList(home);
   if (list !== undefined) request.files["releases/releases.md"] = list;
-  return { log, releases, request, bare, corrected, total: logged.size, existing: folder.log !== undefined };
+  const work = left.flatMap((one) => workPaths(one.id)).filter((path) => existsSync(join(repo, path)));
+  return { log, releases, request, bare, corrected, work, ids: left.map((one) => one.id), total: logged.size, existing: folder.log !== undefined };
 }
 
-function changes(config, { log, releases, request, bare, corrected, total, existing }) {
+function changes(config, { log, releases, request, bare, corrected, work, total, existing }) {
   const folder = basename(config.home);
   const rewritten = request.entries.length > 0 || !existing ? ["decisions.md"] : [];
   const written = [...rewritten, ...Object.keys(request.files), ...Object.keys(request.create)];
@@ -82,6 +84,7 @@ function changes(config, { log, releases, request, bare, corrected, total, exist
     ...(log !== undefined && corrected.length > 0 ? [`kept as the folder says it: ${corrected.join(", ")}`] : []),
     ...written.map((path) => `write ${path.startsWith("../") ? path.slice(3) : `${folder}/${path}`}`),
     ...(log !== undefined ? [`remove ${LOG} from the repository (${config.merge === "pr" ? "through a pull request" : `a commit on ${config.base}`})`] : []),
+    ...work.map((path) => `remove ${path}`),
     ...releases.map((one) => `remove ${one.old}`),
     ...(bare.length > 0 ? [`no description in Git history, so none is written: ${bare.join(", ")}`] : []),
   ];
@@ -103,12 +106,13 @@ async function incomplete(config, { log, request, corrected, existing }) {
   return wrong.length + missing.length > 0 ? `${[...wrong, ...missing].join(", ")} did not arrive whole` : undefined;
 }
 
-async function removeLog(config, state) {
+async function removeOldRecords(config, state, { log, ids }) {
   const { repo, base } = config;
   const pr = config.merge === "pr";
   if (pr) git(repo, "switch", "-q", "-C", BRANCH, base);
   try {
-    git(repo, "rm", "-q", "--", LOG);
+    if (log !== undefined) git(repo, "rm", "-q", "--", LOG);
+    removeWork(repo, ids);
     git(repo, "commit", "-q", "-m", TITLE);
   } finally {
     if (pr) git(repo, "switch", "-q", base);
@@ -119,15 +123,15 @@ async function removeLog(config, state) {
 export async function moveRecords(config, state, { yes }) {
   const refused = refusal(config, state);
   if (refused) throw new Error(`${refused}. Nothing was changed.`);
-  const plan = await planned(config);
-  if (hasMoved(config.repo) && plan.log === undefined && plan.releases.length === 0) return ["These records have already moved."];
+  const plan = await planned(config, state);
+  if (hasMoved(config.repo) && plan.log === undefined && plan.releases.length === 0 && plan.work.length === 0) return ["These records have already moved."];
   const list = changes(config, plan);
   if (!yes) return [...list, "Nothing was changed. Run it again with --yes to do this."];
   const short = await incomplete(config, plan);
   if (short) throw new Error(`the new place is not complete: ${short}. Nothing was removed.`);
   markMoved(config.repo);
   for (const one of plan.releases) rmSync(one.old);
-  if (plan.log !== undefined) await removeLog(config, state);
+  if (plan.log !== undefined || plan.work.length > 0) await removeOldRecords(config, state, plan);
   return [...list, "Done."];
 }
 
@@ -152,13 +156,14 @@ async function pagesProblem(config, draft) {
   return (await pageCheck(config)).failure ?? (await pageCheck(config, ["--notes", draft])).failure;
 }
 
-function removeOld(repo) {
+const oldPages = (repo) => git(repo, "ls-files", "--", "docs", "CHANGELOG.md").split("\n").filter((path) => path && path !== LOG && !path.startsWith("docs/work/"));
+
+function removeOld(repo, old) {
   writeFileSync(join(repo, "CLAUDE.md"), "@AGENTS.md\n");
-  const old = git(repo, "ls-files", "--", "docs", "CHANGELOG.md").split("\n").filter((path) => path.endsWith(".md") && path !== LOG && !path.startsWith("docs/work/"));
   if (old.length > 0) git(repo, "rm", "-r", "-q", "-f", "--ignore-unmatch", "--", ...old);
 }
 
-async function writeFirst(config, draft) {
+async function writeFirst(config, draft, old) {
   const writer = withOwn("docs-writer", join(config.repo, "tickets/roles/docs-writer.md"));
   const first = writer.say("First pages", { voice: writer.say("Voice"), standard: STANDARD, script: CHECK, draft });
   let finding;
@@ -177,9 +182,9 @@ async function writeFirst(config, draft) {
     });
     if (!result.ok) throw new Error(`the documentation writer failed: ${result.error}`);
     session = result.session;
-    const strayed = loosePaths(config.repo).filter((path) => !path.endsWith(".md") && !STANDARD_FILES.includes(path));
+    const strayed = loosePaths(config.repo).filter((path) => !path.endsWith(".md") && !STANDARD_FILES.includes(path) && !old.includes(path));
     if (strayed.length > 0) throw new Error(`the documentation writer changed files that are not pages: ${strayed.join(", ")}`);
-    removeOld(config.repo);
+    removeOld(config.repo, old);
     finding = await pagesProblem(config, draft);
     if (finding === undefined) return;
   }
@@ -191,10 +196,11 @@ async function prepare(config) {
   const made = await ask(home, { op: "draft", draft: FIRST });
   if (made.away) throw new Error(`the notes folder cannot be read (${made.away})`);
   git(repo, "switch", "-q", "-C", PAGES_BRANCH, base);
+  const old = oldPages(repo);
   try {
     takeStandard(repo);
     if (!existsSync(join(repo, "AGENTS.md"))) cpSync(join(TEMPLATE, "AGENTS.md"), join(repo, "AGENTS.md"));
-    await writeFirst(config, made.dir);
+    await writeFirst(config, made.dir, old);
     git(repo, "add", "-A");
     git(repo, "commit", "-q", "--allow-empty", "-m", PAGES_TITLE);
   } catch (error) {
@@ -207,7 +213,8 @@ async function prepare(config) {
   git(repo, "switch", "-q", base);
   const { files } = await ask(home, { op: "drafted", draft: FIRST });
   const notes = Object.entries(files).map(([name, text]) => `new note ${name}\n${text}`);
-  return [git(repo, "diff", base, PAGES_BRANCH), ...notes, "Nothing in use was changed. Run it again with --yes to apply exactly this."];
+  const dropped = old.filter((path) => !path.endsWith(".md")).map((path) => `remove ${path} (not a page, so nothing of it goes into the notes)`);
+  return [git(repo, "diff", base, PAGES_BRANCH), ...dropped, ...notes, "Nothing in use was changed. Run it again with --yes to apply exactly this."];
 }
 
 async function apply(config, state) {

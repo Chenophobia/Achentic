@@ -6,7 +6,7 @@ import { ask as notesAsk } from "../../sensors/lib/notes.mjs";
 import { chosen } from "./models.mjs";
 import { withOwn } from "./roles.mjs";
 import { LIMIT } from "./limits.mjs";
-import { git, loosePaths, portEnv, readJson, readText, run } from "./proc.mjs";
+import { git, loosePaths, portEnv, quietGit, readJson, readText, run } from "./proc.mjs";
 import { LOG } from "../../sensors/lib/log.mjs";
 import { workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -69,8 +69,7 @@ async function checked(config, state, job, args) {
 async function inspect(config, state, job, writer, before, note, may = allowed) {
   const outside = strayed(config, before, note, may);
   if (outside.length > 0) {
-    git(config.repo, "reset", "-q", "--hard", before);
-    git(config.repo, "clean", "-fdq");
+    discard(config.repo, before);
     return writer.say("Strayed", { files: outside.join(", ") });
   }
   if (!existsSync(join(config.repo, note))) return writer.say("No note", { note });
@@ -113,6 +112,22 @@ export async function document(config, state, job, attempt) {
   return { kind: "retry", message: `The documentation still fails its check after the documentation writer tried ${ROUNDS} times. Fix the documentation so the check passes, and change nothing else:\n\n${finding}` };
 }
 
+const unaccepted = (id) => `refs/achentic/unaccepted/${id}`;
+
+function discard(repo, to) {
+  git(repo, "reset", "-q", "--hard", to);
+  git(repo, "clean", "-fdq");
+}
+
+export function discardUnaccepted(config, id) {
+  const from = quietGit(config.repo, "rev-parse", "--verify", "-q", unaccepted(id));
+  if (from === undefined) return undefined;
+  git(config.repo, "update-ref", "-d", unaccepted(id));
+  if (quietGit(config.repo, "merge-base", "--is-ancestor", from, "HEAD") === undefined) return undefined;
+  discard(config.repo, from);
+  return from;
+}
+
 const forPages = (path, note) => path === note || path === "README.md";
 const lost = (away) => ({ kind: "away", error: `the notes folder is ${away}` });
 
@@ -152,6 +167,7 @@ export async function writePages(config, state, job, attempt, passed, { again = 
     note,
   }).replace("SAW", () => passed.text);
   const level = chosen(config, job.id, "docs", writer, job.effort);
+  git(config.repo, "update-ref", unaccepted(job.id), start);
   let finding;
   let session;
   for (let round = 1; round <= ROUNDS; round += 1) {
@@ -187,12 +203,12 @@ export async function writePages(config, state, job, attempt, passed, { again = 
     }
     if (look.verdict !== undefined && look.verdict !== "FAIL") {
       toForeman(config, state, job, note);
+      git(config.repo, "update-ref", "-d", unaccepted(job.id));
       return { kind: "ok" };
     }
     finding = look.text;
   }
-  git(config.repo, "reset", "-q", "--hard", start);
-  git(config.repo, "clean", "-fdq");
+  discardUnaccepted(config, job.id);
   const dropped = draft === undefined ? {} : await notesAsk(config.home, { op: "drop", draft: job.id });
   if (dropped.away) return lost(dropped.away);
   if (!again) leaveNote(state, job.id, "Merged without new pages", `The pages were not accepted, so the code merges without them:\n\n${finding}`);
@@ -215,8 +231,7 @@ export async function freshNotes(config, state, job, attempt, passed) {
   if (written.kind === "ok" && !written.left) return written;
   const why = written.left ?? written.message ?? written.error;
   leaveNote(state, job.id, "A note holds both texts", `Another ticket changed the same sentence, and the rewrite was not accepted. Both texts are merged, so read ${conflicts.join(", ")}.\n\n${why}`);
-  git(config.repo, "reset", "-q", "--hard", start);
-  git(config.repo, "clean", "-fdq");
+  discard(config.repo, start);
   const restored = await notesAsk(config.home, { op: "restore", draft: job.id, base, files });
   return restored.away ? lost(restored.away) : { kind: "failed", error: why };
 }

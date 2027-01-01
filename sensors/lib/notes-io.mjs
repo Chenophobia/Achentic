@@ -181,6 +181,7 @@ const OPS = {
     return fill(request, current, current);
   },
   drafted: (request) => {
+    connected(request.root);
     const files = pagesIn(join(draftOf(request), "new"));
     const base = pagesIn(join(draftOf(request), "base"));
     return { files, base, refused: Object.keys(files).find((name) => holdsKey(files[name])) };

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { markMoved } from "../../sensors/lib/log.mjs";
 import { ask } from "../../sensors/lib/notes.mjs";
@@ -323,11 +324,21 @@ test("a notes folder that leaves during a rewrite pauses the ticket, and the unj
     { write: { ...REPORT, ...drafted(w, { [path]: feature("Export cards", "It exports to a file."), "architecture.md": map("Export-cards") }), [join(w.notes, "app", path)]: feature("Export cards", "It exports cards and decks.") }, commit: true, noNotes: true },
     LOOK_OK,
     { write: { "README.md": `${readme()}\nWrong.\n`, [NOTE]: "# Documentation\n\nAgain.\n" }, commit: true, noNotes: true, rename: [w.notes, `${w.notes}.away`] },
+    PASS,
+    { write: { [NOTE]: "# Documentation\n\nThird.\n" }, commit: true, noNotes: true },
+    LOOK_OK,
   ]);
   put(at.notes, `app/${path}`, feature("Export cards"));
-  assert.equal(await runOnce(at.config, at.state), "paused");
+  const running = runOnce(at.config, at.state);
+  while (at.state.tickets[ID]?.status !== "resume") await sleep(50);
   assert.equal(git(at.repo, "show", "main:README.md"), readme().trim());
   assert.doesNotMatch(git(at.repo, "show", "agent/001-thing:README.md"), /Wrong/);
+  renameSync(`${at.notes}.away`, at.notes);
+  await running;
+  if (at.state.tickets[ID].status === "resume") await resume(at);
+  assert.equal(at.state.tickets[ID].status, "merged");
+  assert.equal(git(at.repo, "show", "main:README.md"), readme().trim());
+  assert.doesNotMatch(at.note(path), /to a file/);
 });
 
 test("a ticket that touches AGENTS.md is stopped, and the draft of a dropped ticket goes", async () => {

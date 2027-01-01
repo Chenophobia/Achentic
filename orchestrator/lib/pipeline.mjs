@@ -9,7 +9,7 @@ import { changesResult, closeOut, commitStaged, mergeKeepingLog, reopen } from "
 import { applyDecisions, autoMerges, bringOverFirst, fileAgain, pending as pendingDecisions, settleBringOver, shipOrMerge } from "./decisions.mjs";
 import { shortage } from "./disk.mjs";
 import { tidy } from "./tidy.mjs";
-import { ALLOW_LOG, VOID, document, documented, freshNotes, rejectsLog, writePages } from "./docs.mjs";
+import { ALLOW_LOG, VOID, discardUnaccepted, document, documented, freshNotes, rejectsLog, writePages } from "./docs.mjs";
 import { pagesShape } from "./pages.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
@@ -348,7 +348,9 @@ async function reverify(config, state, job, attempt, headAtPause) {
   return pagesAfter(config, state, job, attempt, tag, await runChecks(config, state, tag, checks));
 }
 
-async function work(config, state, job, earlier = {}) {
+async function work(config, state, job, before = {}) {
+  const judged = discardUnaccepted(config, job.id);
+  const earlier = judged === undefined ? before : { ...before, kept: undefined, verifying: judged };
   let feedback = earlier.feedback;
   let session = earlier.session;
   let from = earlier.attempts ?? 0;
@@ -536,6 +538,10 @@ async function settle(config, state, job, result) {
   if (result.kind === "pass") {
     await deliverRecords(config, state);
     const fresh = await freshNotes(config, state, job, result.attempts, result);
+    if (fresh.kind === "away") {
+      const waiting = { ...pause(`The documentation writer waits: ${fresh.error}`), finding: "The notes folder was away while the pages were written. Change nothing." };
+      return settle(config, state, job, { ...waiting, others: true, attempts: result.attempts - 1, session: result.session, verifying: git(config.repo, "rev-parse", "HEAD") });
+    }
     if (fresh.kind !== "ok") state.log(`${job.id}: the notes were not written again; at the merge both texts are kept`);
     close(config, state, job, result);
     const decision = { id: job.id, action: "merge", by: `the orchestrator (verdict ${result.verdict}, auto-merge on)` };
