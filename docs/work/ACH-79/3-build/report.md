@@ -3,13 +3,12 @@
 ## What changed and why
 The judge works from `orchestrator/roles/judge.md`, answers every checklist line and six points, and code reads all
 of them. It gets the old version beside the new one. The docs writer runs after a pass and the same judge reads its
-pages. This run finished earlier uncommitted work, then fixed what the tests and an independent review found.
-Review fixes: auto-merge is switched off before a waiting pull request is judged again; a crashed docs writer no
-longer blocks a passed ticket; done-checks of `## Added` sections are lines; bold verdicts are read; a FAIL on an
-unlisted line counts; a rejected command cannot slip through on the next round; SKILL.md, AGENTS.md, .cursor/ are not guide pages.
+pages. Master was merged twice (ACH-78, then ACH-77): the judge, writer and builder wording moved into their role
+files, `models.mjs` and `lenses.mjs` are master's, and `roles.mjs` gained `security-effort` and a line-keeping `lay`.
 
 ## Removed or simplified
-The long verifier prompt, the `CHECK` parser, seven review checklist items, and both "docs writer failed" stops.
+The long verifier prompt, the `CHECK` parser, seven review checklist items, both "docs writer failed" stops, and the
+judge's separate list of refused edit tools (its `tools:` header has none).
 
 ## Checklist
 Each line is proved by a test in `orchestrator/test/judge.test.mjs` (lines 1-10, 15, 16) or `docs.test.mjs` (11-14).
@@ -20,22 +19,26 @@ Each line is proved by a test in `orchestrator/test/judge.test.mjs` (lines 1-10,
 14. No page, no second look. 15. `checklists/<id>.json` and `judged`. 16. `ATTACKS:` row required.
 
 ## Beyond the checklist
-Mission control's live role after the docs step, and a second list of fixes from the review (above).
+Mission control's live role after the docs step. Review fixes: auto-merge is switched off before a waiting pull
+request is judged again; a crashed docs writer no longer blocks a passed ticket; bold verdicts are read.
 
 ## Proof and gate failures
-34 of 35 tests in judge and docs tests fail on the base. `drive.mjs all`: 76 of 76. `sh scripts/gates.sh`: GATES_RESULT
-First full run: 43 failures. Most were old assumptions (writer before judge, one judge run per ticket, old row names,
-docs at medium); those tests now assert the new order. Six stop tests and one waits test failed only under load.
-No test was weakened; changed expectations are the ticket's own changes.
+After both merges, the test files that cover the change, one file or small group at a time: 441 of 441.
+`drive.mjs all`, asked for after the merges: 41 flows passed. The judge's prompt was rendered and read: no empty slot.
+After the first merge 7 tests failed: helpers I had given the judge (5, taken out again), my line 4 test and one in
+`parallel.test.mjs` expecting the old refused list, and agent history before the merge was committed. Rounds of
+several files also hit my 10 minute command limit and were split. The two load-sensitive tests named to me passed.
+Before the merges, 34 of the 35 judge and docs tests failed on the code without the change.
 
 ## Could not verify
-- No real judge or writer ran: the sandbox cannot reach the model service. The two real judged tickets are missing,
-  and so is proof that a real judge finds a planted hole.
+- `sh scripts/gates.sh` and all tests were left to the orchestrator, as asked; only its comment search was run.
+- No real judge or writer ran. The two real judged tickets are missing, and so is proof a real judge finds a hole.
+- The judge's helper models and levels are asked of it, not enforced; on a security ticket a helper inherits xhigh.
 - No before and after picture: no layout changed, and no flow pictures the review table whose row names changed.
 
 ## For the owner
 - Cost: after a merge, other open pull requests are often judged again, because each takes in the new code.
-- Not covered: a merge you approve yourself with `ACHENTIC_MERGE=local` is gated, not judged again.
-- `Effort:` on a ticket no longer reaches the judge. The judge file has no notes verdict, so `ACHENTIC_AUTO_MERGE=1`
-  and `notes` now act alike. Its `model`, `effort` and `tools` header is not what sets them yet (ACH-78's form).
-- `CLAUDE.md` still says the docs writer runs at medium; it is now low. I did not edit it.
+- A merge you approve yourself with `ACHENTIC_MERGE=local` is gated, not judged again.
+- `Effort:` on a ticket no longer reaches the judge. With no notes verdict, `ACHENTIC_AUTO_MERGE=1` and `notes` act alike.
+- Not edited: `CLAUDE.md` says the docs writer runs at medium (it is low), and `template/CLAUDE.md` says it runs
+  before the verifier (it now runs after).

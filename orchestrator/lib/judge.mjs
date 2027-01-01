@@ -74,20 +74,6 @@ export function unanswered(report, asked) {
   return `The build report does not answer the checklist: ${gaps.join("; ")}. Write "<number>. <what you made and where>" for every line, then commit.\n${asked.map((line, index) => `${index + 1}. ${line}`).join("\n")}`;
 }
 
-export function answerForm(asked) {
-  return [
-    "## The form of your answer",
-    "",
-    "Code reads your answer. Give these lines exactly, each on its own line, with the proof on the same line. A missing line stops the merge.",
-    "",
-    ...(asked.length > 0 ? [`LINE <number>: PASS - <proof>   one for each checklist line, 1 to ${asked.length}; the states are PASS, FAIL and DOES NOT APPLY - <reason>`] : []),
-    `POINT <number>: PASS - <proof>   one for each of the six points, 1 to ${POINTS.length}; the same states`,
-    "ATTACKS: <which simple attacks you tried on the throwaway copy and what happened, or why none fits>",
-    "DECIDED: <one plain sentence for the owner on what was decided>   at most three, only when it passes",
-    "VERDICT: PASS, VERDICT: FAIL or VERDICT: BLOCKED as the last line",
-  ].join("\n");
-}
-
 function rowsOf(text, kind, count) {
   const given = [...text.matchAll(ROW)].filter((match) => match[1] === kind);
   return Array.from({ length: count }, (_, index) => {

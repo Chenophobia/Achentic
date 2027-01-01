@@ -161,8 +161,7 @@ test("no agent can start or wake a helper by a way that is not counted", async (
   for (const { args } of calls()) {
     const from = args.indexOf("--disallowedTools") + 1;
     const off = args.slice(from, args.findIndex((arg, at) => at >= from && arg.startsWith("--")));
-    const judging = args[args.indexOf("-p") + 1].startsWith("# Judge");
-    assert.deepEqual(off, ["Workflow", "SendMessage", ...(judging ? ["Edit", "Write", "NotebookEdit"] : [])]);
+    assert.deepEqual(off, ["Workflow", "SendMessage"]);
   }
   assert.equal(calls().length, 2);
 });
