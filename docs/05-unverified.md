@@ -1611,3 +1611,9 @@ After the verifier's FAIL: `queue` (16, the new ones failed first), mission-cont
 commands and server on port 7321 with the fake agent showed the inbox alert, the kept research, no merge while paused
 and a start at the next look after Resume. Not proved: that the real Claude can continue a researcher's session after a
 pause.
+## Tailscale confirms the private network (ACH-89), 2027-01-01
+
+Ran: `door`, `origin`, `mission-control`, `loopback-guard`, `proc`, `effort` and `docs` tests (80 of 80), `private-names` (2 of 2),
+`sh scripts/gates.sh quick` and the orchestrator's `drive.mjs all` (41 of 41). The real server with the real program in the
+locked-down environment, where that program gives no answer: the start says so and this machine gets 200. Not proved: a real
+answer from Tailscale, the installed service asking it, a phone or second computer, and `tailscale serve`.
