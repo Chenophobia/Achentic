@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-86: The queue starts by itself, and you steer it
 
-Merged: 2027-01-01 · Short name: The queue starts by itself · Change: new
+Merged: 2027-01-01 · Short name: The queue starts by itself · Change: new · Pull request: #116
 
 Tickets start by themselves, and one can be moved up or paused.
 
