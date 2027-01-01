@@ -174,16 +174,35 @@ test("a round that was cancelled is started once more without costing a try, and
   }
 });
 
-test("a round that runs out of time twice goes back to the builder with the slowest tests", async () => {
+function runnersLog(reporter) {
+  const dir = tempDir("timed-");
+  writeFileSync(join(dir, "two.test.mjs"), 'import { test } from "node:test";\ntest("quick one", () => {});\ntest("slow one", () => new Promise((done) => setTimeout(done, 1100)));\n');
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const said = execFileSync(process.execPath, ["--test", `--test-reporter=${reporter}`, "two.test.mjs"], { cwd: dir, env, encoding: "utf8" });
+  return said.split("\n").map((line) => `tests\tRun sh scripts/gates.sh\t2027-01-01T00:00:00.0000000Z ${line}`).join("\n");
+}
+
+async function timedOutTwice(log) {
   const app = await merging();
-  writeFileSync(join(app.gh, "runs", "7.log"), "The job has exceeded the maximum execution time of 15m0s.\n✔ quick one (12ms)\n✔ slow one (36000.5ms)\n");
+  writeFileSync(join(app.gh, "runs", "7.log"), `tests\tRun\t2027-01-01T00:00:00.0000000Z The job has exceeded the maximum execution time of 15m0s.\n${log}`);
   app.checks([check("CANCELLED")]);
   app.checks([check("TIMED_OUT", { completedAt: new Date(Date.now() + 60_000).toISOString() })], {}, "checks-next.json");
-  await syncMerging(app.config, app.state);
-  await syncMerging(app.config, app.state);
+  await looks(app, 2);
   assert.equal(app.state.tickets[ID].status, "resume");
-  assert.match(app.state.tickets[ID].finding, /ran out of time twice[\s\S]*- 36 s: slow one\n- 0 s: quick one/);
   assert.match(app.log(), /ran out of time after/);
+  return app.state.tickets[ID].finding;
+}
+
+test("a round that runs out of time twice goes back to the builder with the slowest tests, read from the log the test runner writes", async () => {
+  for (const reporter of ["tap", "spec"]) {
+    assert.match(await timedOutTwice(runnersLog(reporter)), /ran out of time twice[\s\S]*\n- 1 s: slow one\n- 0 s: quick one$/, reporter);
+  }
+});
+
+test("a log that names no test times reaches the builder with its last lines, not with an empty list", async () => {
+  const finding = await timedOutTwice("tests\tRun\t2027-01-01T00:00:00.0000000Z building the image, step 4 of 9");
+  assert.match(finding, /names no test times[\s\S]*step 4 of 9/);
 });
 
 test("tests that never start are started once more, and then the ticket is stuck", async () => {
@@ -535,4 +554,33 @@ test("a ticket merged by hand without a passing verdict is still tested before i
   await runOnce(app.config, app.state);
   assert.equal(app.state.tickets[ID].status, "merged");
   assert.deepEqual(app.ran(), ["full", "full"]);
+});
+
+const OTHER_SERVICE = () => [{ name: "other-service", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: "https://ci.example.test/build/9", completedAt: new Date().toISOString() }];
+
+test("a green check of another service is no round of tests: nothing merges, and with no run at GitHub it counts as never started", async () => {
+  const app = await merging();
+  app.checks(OTHER_SERVICE());
+  await looks(app, 2);
+  assert.deepEqual(merges(app), []);
+  assert.equal(app.state.tickets[ID].status, "merging");
+  app.config.prStuckMs = 0;
+  await looks(app, 3);
+  assert.deepEqual(merges(app), []);
+  assert.equal(app.state.tickets[ID].status, "blocked");
+  assert.match(app.state.tickets[ID].reason, /never started twice/);
+  const both = await merging();
+  both.checks([...GREEN(), ...OTHER_SERVICE()]);
+  await looks(both, 1);
+  assert.equal(merges(both).length, 1);
+});
+
+test("a second round whose check is still running is waited for, whatever date gh gives an unfinished check", async () => {
+  const app = await merging();
+  app.checks([check("CANCELLED")]);
+  app.checks([check("", { status: "IN_PROGRESS", completedAt: "0001-01-01T00:00:00Z" })], {}, "checks-next.json");
+  await looks(app, 1);
+  app.config.prStuckMs = 0;
+  await looks(app, 2);
+  assert.equal(app.state.tickets[ID].status, "merging");
 });
