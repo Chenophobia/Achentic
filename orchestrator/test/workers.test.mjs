@@ -233,7 +233,7 @@ test("the plugin handed to every agent runs that hook when a helper starts and e
   const { hooks } = JSON.parse(readFileSync(join(here, "../worker-plugin/hooks/hooks.json"), "utf8"));
   assert.deepEqual(Object.keys(hooks), ["PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStop"]);
   for (const [entry] of Object.values(hooks)) assert.match(entry.hooks[0].command, /helper-hook\.mjs/);
-  assert.equal(hooks.PreToolUse[0].matcher, "Agent|Task|Skill");
+  assert.equal(hooks.PreToolUse[0].matcher, "Agent|Task|Skill|Read");
 });
 
 test("a waiting ticket says which number or which other thing holds it", () => {
