@@ -66,6 +66,11 @@ test("mission control is closed to strangers, and agents and helper computers ca
   assert.equal(await keep(), 401);
   assert.equal(await ask("/do", { body: allow }), 200);
   assert.equal(await keep(), 200);
+  const added = { project: "app", text: "From the PC" };
+  assert.equal(await ask("/worker/add", { body: added, headers: { authorization: "Bearer wrong" } }), 401);
+  assert.equal(await ask("/worker/add", { body: added, headers: { authorization: `Bearer ${key}` } }), 200);
+  assert.equal(hub.request("AP-2").status, "queued");
+  assert.equal(await ask("/worker/change", { body: yes, headers: { authorization: `Bearer ${key}` } }), 401);
   assert.equal(await ask("/do", { body: yes }), 403);
   hub.dropMachine("windows-pc");
   admitted = "reader";

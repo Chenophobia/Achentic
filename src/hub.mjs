@@ -44,7 +44,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     for (const id of after) request(id);
     const id = job ? `${where.key}-check-${Date.now().toString(36)}` : store.nextId(where);
     const made = { id, project: name, text: text.trim(), title: title?.trim() || firstLine(text), by, kind: KINDS.has(kind) ? kind : "improved", status: idea ? "idea" : "queued", created: Date.now(), after, always: full, hard, source, job, tries: 0, steps: [], ...rest };
-    store.step(made, { who: by === "owner" ? "You" : by, what: idea ? "Suggested. It waits for your yes." : "Asked" });
+    store.step(made, { who: by === "owner" ? "You" : by, what: `${idea ? "Suggested. It waits for your yes" : "Asked"}${rest.from && !job ? ` on ${rest.from}` : ""}` });
     if (idea) tell(made, "waits for your yes", made.title, "amber");
     return made;
   }

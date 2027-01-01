@@ -82,15 +82,21 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
   return { hub, releases, copies, worker, port: open, stop };
 }
 
-export async function startHelper({ home, log = logTo(home) }) {
-  const { ai, slots, name = hostname(), hub: url } = computerOf(home);
+export function lineFrom(home) {
+  const { name = hostname(), hub: url } = computerOf(home);
   if (!url) throw new Error("Say where the hub is: node achentic.mjs computer --hub http://<its Tailscale name>:4410");
   const file = join(home, "private", "hub-key.json");
   const held = readJson(file, {});
   const key = held.key ?? randomBytes(32).toString("base64url");
   if (!held.key) writeJson(file, { key });
-  const worker = createWorker({ home, hub: remoteLine({ url, key, name }), ai, slots, log });
+  return remoteLine({ url, key, name });
+}
+
+export async function startHelper({ home, log = logTo(home) }) {
+  const { ai, slots, hub: url } = computerOf(home);
+  const line = lineFrom(home);
+  const worker = createWorker({ home, hub: line, ai, slots, log });
   await worker.start();
-  log(`${name} takes requests from ${url}`);
+  log(`${line.name} takes requests from ${url}`);
   return worker;
 }

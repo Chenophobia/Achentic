@@ -2,13 +2,19 @@ import { codeOf, proofOf } from "./hub.mjs";
 
 const OPEN = ["idea", "queued", "working", "github", "stopped"];
 
-export const CALLS = ["claim", "ping", "report", "keep"];
+export const CALLS = ["claim", "ping", "report", "keep", "add", "list"];
 
 export function answer(hub, machine, call, input) {
   if (call === "claim") return hub.claim(machine, input);
   if (call === "ping") return hub.ping(machine, input);
   if (call === "report") return hub.report(machine, input);
   if (call === "keep") return hub.store.all().filter((one) => OPEN.includes(one.status)).map((one) => one.id);
+  if (call === "add") {
+    const { project, text, title, idea, after, full, hard, front } = input;
+    const made = hub.add({ project, text, title, idea, after, full, hard, by: idea ? "ai" : "owner", from: hub.store.machines.value[machine]?.name, ...(front ? { front: Date.now() } : {}) });
+    return { id: made.id, title: made.title };
+  }
+  if (call === "list") return hub.store.all().map(({ id, project, status, note, title, stopReason }) => ({ id, project, status, note, title, stopReason }));
   throw new Error(`There is no call ${call}`);
 }
 

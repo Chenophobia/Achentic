@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { homeOf, readJson, writeJson } from "./src/files.mjs";
 import { startAtLogin } from "./src/login.mjs";
-import { PORT, computerOf, startHelper, startHub } from "./src/main.mjs";
+import { PORT, computerOf, lineFrom, startHelper, startHub } from "./src/main.mjs";
 
 const USAGE = `achentic hub                          runs the list, mission control and this computer's agents
 achentic helper                       takes requests from the Mac mini's list
@@ -73,12 +73,14 @@ async function main() {
     return console.log(readFileSync(join(home, "computer.json"), "utf8"));
   }
   if (command === "project" && first) return console.log(setProject(first, values), "\nRestart the hub so that it reads this.");
+  const far = computerOf(home).hub && !process.env.ACHENTIC_AGENT && lineFrom(home);
   if (command === "add" && first && words) {
-    const made = await ask("/do", { act: "add", project: first, text: words, title: values.title, idea: values.idea, front: values.first, full: values.full, hard: values.hard, after: values.after });
+    const asked = { project: first, text: words, title: values.title, idea: values.idea, front: values.first, full: values.full, hard: values.hard, after: values.after };
+    const made = await (far ? far.add(asked) : ask("/do", { act: "add", ...asked }));
     return console.log(`${made.id}: ${made.title}`);
   }
   if (command === "list") {
-    const { requests } = await ask("/state");
+    const requests = far ? await far.list() : (await ask("/state")).requests;
     for (const one of requests.filter((item) => !["merged", "dropped"].includes(item.status))) console.log([one.id, one.status, one.note, one.title, one.stopReason].filter(Boolean).join(" · "));
     return undefined;
   }

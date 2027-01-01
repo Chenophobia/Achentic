@@ -54,5 +54,5 @@ The project's repository needs tests that run on pull requests and that GitHub r
 
 ## Ways to ask
 
-- Tell your AI in any chat. It runs `node achentic.mjs add budget "what you want"` on the hub.
+- Open this folder in your AI (Claude Code, the Codex tab of ChatGPT, Grok) on any computer that has joined, and say what you want. It runs `node achentic.mjs add budget "what you want"`, and a free computer builds it.
 - From anywhere else: push a branch named `request/anything` whose newest commit message is the request.
