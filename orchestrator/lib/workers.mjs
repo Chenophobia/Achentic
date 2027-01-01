@@ -58,8 +58,9 @@ function changed(limits, apps, name, value, from) {
   }
   const over = limits.total !== undefined && sumOf(next) > limits.total && next[name] > shares[name];
   if (over) throw new Error(`Only ${limits.total} agents can be given out, and the projects would have ${sumOf(next)}. Say which project gives one up.`);
-  const moved = (project) => wishes[project] + next[project] - shares[project];
-  return { ...wishes, [name]: next[name] === 0 ? 0 : moved(name), ...(from !== undefined && { [from]: moved(from) }) };
+  const waiting = new Set(Object.keys(wishes).filter((project) => project !== name && project !== from && wishes[project] > 0 && shares[project] === 0));
+  const saved = ([project, share]) => [project, waiting.has(project) ? 1 : share * (waiting.size > 0 ? 2 : 1)];
+  return Object.fromEntries(Object.entries(next).map(saved));
 }
 
 export function setLimit(root, name, value, { apps = [], from } = {}) {

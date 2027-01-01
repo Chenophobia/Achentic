@@ -98,14 +98,17 @@ test("the projects never get more than the total, also from two pages at once, a
   assert.throws(() => setLimit(root, "b", undefined, { apps, from: "a" }), /no agent to give up/);
 });
 
-test("a change made while the total is low keeps the numbers the owner set, and pauses nobody by accident", () => {
-  const one = machine({ a: 1, b: 1, c: 1 }, { total: 4, unit: "agents", projects: { a: 5, b: 2, c: 1 } });
-  setLimit(one.root, "c", 0, { apps: one.apps });
-  assert.deepEqual(readLimits(one.root).projects, { a: 5, b: 2, c: 0 });
-  const two = machine({ a: 1, b: 1 }, { total: 1, unit: "agents", projects: { a: 5, b: 3 } });
-  assert.deepEqual(workerBoard(two.root, two.apps).projects.map((it) => it.paused), [false, false]);
-  setLimit(two.root, "b", undefined, { apps: two.apps, from: "a" });
-  assert.deepEqual(readLimits(two.root).projects, { a: 4, b: 4 });
+test("a press while the total is low changes what the page shows, and pauses nobody by accident", () => {
+  const press = (total, projects, name, value, from) => {
+    const box = machine(Object.fromEntries(Object.keys(projects).map((it) => [it, 1])), { total, unit: "agents", projects });
+    setLimit(box.root, name, value, { apps: box.apps, from });
+    return { shares: box.shares(), paused: workerBoard(box.root, box.apps).projects.filter((it) => it.paused).map((it) => it.name) };
+  };
+  assert.deepEqual(press(2, { a: 0, c: 3 }, "c", 1), { shares: { a: 0, c: 1 }, paused: ["a"] });
+  assert.deepEqual(press(4, { a: 5, b: 2, c: 1 }, "c", 0), { shares: { a: 2, b: 1, c: 0 }, paused: ["c"] });
+  assert.deepEqual(press(2, { a: 1, b: 2 }, "a", undefined, "b"), { shares: { a: 2, b: 0 }, paused: ["b"] });
+  assert.deepEqual(press(1, { a: 5, b: 3 }, "b", undefined, "a"), { shares: { a: 0, b: 1 }, paused: ["a"] });
+  assert.deepEqual(press(2, { a: 1, b: 5, c: 5 }, "a", undefined, "c"), { shares: { a: 1, b: 1, c: 0 }, paused: ["c"] });
 });
 
 test("a refused helper counts as waiting work, so the total can rise for it", () => {
