@@ -95,6 +95,14 @@ These lines are fixed, so that tickets built side by side fit together. Whoever 
 - **GitHub may take 15 minutes for the tests.** Before, it stopped them after 5.
 - **A private project is checked before it moves over.** GitHub runs tests for free only for public projects. For private ones a free account has about 2,000 minutes a month, and a paid Pro account about 3,000. Also the lock that stops a merge with a failed test needs Pro there. Until that is settled, a private project runs all its tests once on the machine.
 
+## Added 2027-01-01, 13:10: fewer and shorter rounds
+
+The owner wants the open tickets to use less. Real faults still count, and nothing merges with less proof.
+
+- **Builder:** keep one section "Since the last verdict" in the build report: the commit that was judged, each finding in one line and what you did about it. Replace it each round.
+- **Judge, when the ticket was judged before:** start with that section. Check each finding, then read what changed since the judged commit (`git diff <commit>..HEAD`) and try to break that and what it touches. The rest of the ticket was judged already, so do not start over there. Fill in the whole checklist all the same, from the earlier proof where nothing changed.
+- **Judge, always:** when you find a fault, finish looking before you answer, and name every fault you know in one verdict. Style, wording and small repetitions are notes.
+
 ## Added 2027-01-01: which tests run on the machine
 
 The owner decided that all tests run at GitHub, before anything merges. This replaces every line in this ticket, in `CLAUDE.md` and in your instructions that asks for a full round on the machine. A full round here slows every other ticket down, and its timing tests fail for no reason while the machine is busy. Nothing merges without it: GitHub runs every test on the exact code first.
