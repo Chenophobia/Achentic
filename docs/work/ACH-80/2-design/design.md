@@ -17,7 +17,7 @@
 - `reading.mjs`: the code is the tracked files at the start of the run, without notes (`.md`), lock, generated, binary and `docs/work/` files. Exact lines where the record gives them, else the whole file.
 - Project share: mean over the last ten tickets of each ticket's highest agent share; warn above `ACHENTIC_READ_LIMIT` (30). Left out: a change touching over half the code files, and the one adding `architecture.md`.
 - Mission control: `GET …/tickets/<id>/story`. Older tickets get lines from `runs.jsonl`. No page changes.
-- The wait checker answers in JSON about several tickets, so code writes its line from that answer into each one.
+- The wait checker answers in JSON about several tickets, so code writes a line into each ticket asked about, from that answer or saying that there was none.
 - `tools/measure-reading.mjs` measures runs from before the log, for the comparison the ticket asks for.
 
 ## Removed or simplified

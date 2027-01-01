@@ -238,19 +238,18 @@ export function linesRead(records, project, since = 0) {
     const saved = new Map();
     for (const row of jsonRows(readText(record))) {
       if (!Array.isArray(row.message?.content)) continue;
-      const cwd = row.cwd ?? project.root;
       for (const block of row.message.content) {
-        if (block.type === "tool_use") uses.set(block.id, block);
+        if (block.type === "tool_use") uses.set(block.id, { ...block, cwd: row.cwd ?? project.root });
         const use = block.type === "tool_result" && uses.get(block.tool_use_id);
         if (!use || (block.is_error && use.name !== "Bash")) continue;
         const output = textOf(block.content);
         const source = [...saved].find(([path]) => opens(use).includes(path))?.[1];
         const path = output.match(SAVED)?.[1];
-        if (path) saved.set(path, source ?? { use, cwd, lines: [] });
+        if (path) saved.set(path, source ?? { use, lines: [] });
         const again = source && reopened(source, use, output);
         if (Date.parse(row.timestamp) < since) continue;
-        result(open, project.root, use, output, cwd);
-        if (source) result(open, project.root, source.use, again, source.cwd);
+        result(open, project.root, use, output, use.cwd);
+        if (source) result(open, project.root, source.use, again, source.use.cwd);
       }
     }
   }
