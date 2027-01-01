@@ -7,11 +7,8 @@ can matter, fewer looks, shared between waits. The real `git` on a Mac. Example 
 Risk: a program older than the ticket that only later moves into its folder is no longer ended.
 
 ## Part 2: one round, at GitHub
-Found: builder, `command`, judge, `catchUp` and `checkTree` each run `scripts/gates.sh`; the pull request opens after the verdict
-and `--auto` leaves the proof to GitHub's branch protection; `reconcile` only knows the result FAILURE.
-Shapes: (a) a waiting step in the build loop until GitHub is green, then merge: holds a worker 15 minutes, second merge path;
-(b) keep `--auto` and require protection: proof depends on a setting Achentic cannot see;
-(c) round beside the judge, then the existing merge watch finishes it. Chosen (c): Achentic merges itself with
+Found: builder, judge and merge steps each ran the gates; `--auto` left the proof to branch protection.
+Shapes: (a) wait in the build loop for green: second merge path; (b) `--auto` with protection: a setting Achentic cannot see; (c) round beside the judge, then the existing merge watch finishes it. Chosen (c): Achentic merges itself with
 `--match-head-commit`, only when the checks of that exact commit are green and the judged commit covers it.
 - Mode per ticket, fixed at its start: `github` needs a pull request flow, a quick gate line, and the project saying so
   (`achentic.json` on the base branch, `{"round":"github"}`, or `ACHENTIC_ROUND`). Anything else is `machine`.
@@ -22,9 +19,20 @@ Shapes: (a) a waiting step in the build loop until GitHub is green, then merge: 
 - `machine` local merge: the gates run again only when the merged tree differs, beyond records, from the commit that passed them.
 - "Judged code covers the head": every commit since the judged one joins the base or changes only records.
 - The project's own check (browser drive) stays on the machine: it is the running app, not the test round. Judge does not repeat it.
-Files: `rounds.mjs` (new), `pipeline.mjs`, `ship.mjs`, `agents.mjs`, `orchestrator.mjs`, role files, templates, fake `gh`, tests.
-Risks: where records stay on the branch (`docs/ADR.md`) they are committed after the tests started and start them again;
-a wrong reading of GitHub's answer could stop merges (never merges on doubt).
+Risks: records kept on the branch start the tests again; a wrong reading of GitHub stops merges (never merges on doubt).
+
+## Judge beside GitHub (checked against the code)
+| GitHub \\ judge | works or slow | pauses at limit, or run stopped | said yes | said no | owner's yes awaited |
+|---|---|---|---|---|---|
+| running | wait | same commit and round on resume | watch, merge on green | round left, builder | watch |
+| green | wait for the judge | same round, no new tests | merge | builder | stay, no merge |
+| red | judge stopped, builder | builder (seen on resume) | builder | builder gets both | builder |
+| out of time | rerun once, then builder | same | same | builder gets both | same |
+| never started | again once, then judge stopped, blocked | same | blocked | blocked, reason is GitHub | blocked |
+| clash with main | wait, judge goes on | same | join; clash: builder | builder; clash shows after a pass | wait; yes: builder |
+| not reachable | wait | pause again | wait | builder | wait |
+| closed, not reopened | reopen again | new draft, old reopen dropped | new pull request | new draft for the fix | finish reopen |
+| new commit: main / stranger | join after pass / push refused, blocked | same | judge and test again / blocked | next draft: blocked | yes joins / blocked |
 
 ## Removed or simplified
 - `pidsSnapshot(dir)` loses its folder lookup. `failureDetail` moves to `rounds.mjs`, one reader of GitHub's checks.

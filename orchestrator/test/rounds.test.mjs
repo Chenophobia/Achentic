@@ -646,7 +646,7 @@ test("a passed ticket that waits for the owner and clashes with main is left wai
 });
 
 test("a judge that pauses at the limit starts no second round when the records are outside the branch", async (t) => {
-  const app = setup([GOOD, LIMITED, PASS]);
+  const app = setup([GOOD, LIMITED, PASS], { pauseMs: 3_600_000 });
   recordsMoved(t, app);
   app.checks(WAITING());
   assert.equal(await runOnce(app.config, app.state), "paused");
@@ -684,7 +684,7 @@ test("a run stopped while the judge works goes on with the round it had: the tes
 });
 
 test("a draft that was closed and replaced while the judge was paused is not restarted a second time", async () => {
-  const app = setup([GOOD, { ...LIMITED, until: { file: "release" } }, PASS], { prStuckMs: 0 });
+  const app = setup([GOOD, { ...LIMITED, until: { file: "release" } }, PASS], { prStuckMs: 0, pauseMs: 3_600_000 });
   app.checks([]);
   app.fail({ "pr reopen": BAD_GATEWAY });
   const run = runOnce(app.config, app.state);
@@ -722,4 +722,33 @@ test("a GitHub that stops answering just as the judge passes the code leaves the
   app.checks(GREEN());
   await looks(app, 1);
   assert.equal(merges(app).length, 1);
+});
+
+test("tests that never start block the ticket with that reason, while the judge works and while the owner's yes is awaited", async () => {
+  const working = setup([GOOD, HELD], { prStuckMs: 0 });
+  working.checks([]);
+  assert.equal(await runOnce(working.config, working.state), "blocked");
+  assert.match(working.state.tickets[ID].reason, /never started twice/);
+  assert.ok(!existsSync(join(working.root, "release")));
+  const waiting = setup([GOOD, PASS], { autoMerge: false });
+  waiting.checks(WAITING());
+  assert.equal(await runOnce(waiting.config, waiting.state), "review");
+  waiting.checks([]);
+  waiting.config.prStuckMs = 0;
+  await looks(waiting, 3);
+  assert.equal(waiting.state.tickets[ID].status, "blocked");
+  assert.match(waiting.state.tickets[ID].reason, /never started twice/);
+});
+
+test("a commit somebody else pushed while the judge was paused is not overwritten: the ticket is blocked", async () => {
+  const app = setup([GOOD, LIMITED, PASS], { pauseMs: 3_600_000 });
+  app.checks(WAITING());
+  assert.equal(await runOnce(app.config, app.state), "paused");
+  pushed(app, BRANCH, "stranger.txt");
+  const theirs = git(app.origin, "rev-parse", BRANCH);
+  app.state.setTicket(ID, { ...app.state.tickets[ID], notBefore: undefined });
+  assert.equal(await runOnce(app.config, app.state), "blocked");
+  assert.match(app.state.tickets[ID].reason, /GitHub refused the branch[\s\S]*rejected/);
+  assert.equal(git(app.origin, "rev-parse", BRANCH), theirs);
+  assert.deepEqual(merges(app), []);
 });

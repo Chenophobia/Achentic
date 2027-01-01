@@ -16,6 +16,15 @@ const SLOWEST = 10;
 const REFUSED = /\[(remote )?rejected\]|permission denied|permission to \S+ denied|repository not found|returned error: 4\d\d|HTTP 4\d\d|GraphQL: /i;
 const PASSING = /rate limit|too quickly|something went wrong|timed? ?out|(returned error:|HTTP) (408|429)/i;
 
+export const stuckLimit = (config) => config.prStuckMs ?? 10 * 60_000;
+
+export const clashes = (pull) => pull.mergeStateStatus === "DIRTY" || pull.mergeable === "CONFLICTING";
+
+export function sentBefore(repo, sent, built) {
+  const content = (ref) => quietGit(repo, "rev-parse", `${ref}^{tree}`, `${ref}^`);
+  return sent !== undefined && content(sent) === content(built) ? sent : built;
+}
+
 export function refusedBy(error) {
   const said = String(error.message ?? error).replace(/^[\s\S]*?(exited \d+: |\n)/, "");
   return REFUSED.test(said) && !PASSING.test(said);
@@ -151,10 +160,10 @@ export function leaveRound(state, id, round, why) {
   return { ...roundEnded(state, id, round, `was left running, ${why},`), left: true, reopen: undefined };
 }
 
-export function newRound(state, id, before, sha, why) {
-  if (before?.sha === sha && !before.left) return before;
+export function newRound(state, id, before, sha, pull, why) {
+  if (before?.sha === sha && before.pull === pull && !before.left) return before;
   roundEnded(state, id, before, "was replaced by a newer push");
-  return { sha, why, since: state.now().toISOString() };
+  return { sha, pull, why, since: state.now().toISOString() };
 }
 
 async function stillRunning(config, sha) {
@@ -169,7 +178,7 @@ export async function lookAtRound(config, state, id, round, pull) {
   const all = (pull.statusCheckRollup ?? []).filter((check) => check.conclusion !== "SKIPPED");
   const checks = round.again === undefined ? all : all.filter((check) => resultOf(check) === undefined || !(Date.parse(check.completedAt) <= Date.parse(round.again)));
   const ran = checks.some((check) => WORKFLOW_RUN.test(check.detailsUrl ?? ""));
-  const silent = !ran && state.now().getTime() - Date.parse(round.since) >= (config.prStuckMs ?? 10 * 60_000);
+  const silent = !ran && !clashes(pull) && state.now().getTime() - Date.parse(round.since) >= stuckLimit(config);
   const failed = checks.filter((check) => FAILED.has(resultOf(check)));
   const head = round.sha.slice(0, 7);
   if (failed.length > 0) {
@@ -187,7 +196,7 @@ export async function lookAtRound(config, state, id, round, pull) {
     const reopen = (await rerun(config, broken)) ? undefined : true;
     roundEnded(state, id, round, how);
     const at = state.now().toISOString();
-    return pending({ sha: round.sha, why: `starting it again after it ${how}`, since: at, again: at, reopen });
+    return pending({ sha: round.sha, pull: round.pull, why: `starting it again after it ${how}`, since: at, again: at, reopen });
   }
   const ended = roundEnded(state, id, round, how);
   if (how !== "ran out of time") return { round: ended, outcome: { kind: "stuck", reason: `The tests at GitHub on ${head} ${how} twice, so nothing proves the change.` } };

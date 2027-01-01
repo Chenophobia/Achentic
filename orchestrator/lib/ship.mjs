@@ -8,7 +8,7 @@ import { prepare } from "./decisions.mjs";
 import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
 import { changedFiles, contains, dropCheckout, git, gitRemote, quietGit, quietGitRemote, reapByCwd, tail } from "./proc.mjs";
-import { covers, failureDetail, leaveRound, lookAtRound, newRound, refusedBy, roundLine, viewPull, whyOf } from "./rounds.mjs";
+import { clashes, covers, failureDetail, leaveRound, lookAtRound, newRound, refusedBy, roundLine, stuckLimit, viewPull, whyOf } from "./rounds.mjs";
 import { judgedRef, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -354,10 +354,6 @@ export function logOnce(state, line) {
   troubles.add(key);
 }
 
-function stuckLimit(config) {
-  return config.prStuckMs ?? 10 * 60_000;
-}
-
 async function cannotClear(config, state, id, target, files, trouble) {
   const entry = state.tickets[id];
   const number = entry.pr.number;
@@ -429,7 +425,7 @@ async function tryAgain(config, state, id, extra, finding, reason) {
 async function watchRound(config, state, id, pull, sha) {
   const entry = state.tickets[id];
   const { pr } = entry;
-  const seen = await lookAtRound(config, state, id, newRound(state, id, pr.round, sha, whyOf(config, sha)), pull);
+  const seen = await lookAtRound(config, state, id, newRound(state, id, pr.round, sha, pr.number, whyOf(config, sha)), pull);
   if (state.tickets[id] !== entry) return "changed";
   if (seen.round !== pr.round) state.setTicket(id, { ...entry, pr: { ...pr, round: seen.round } });
   const { kind, names, finding, reason } = seen.outcome;
@@ -443,9 +439,7 @@ async function watchRound(config, state, id, pull, sha) {
 
 async function proveAndMerge(config, state, id, pull, target, conflicting) {
   const { status, branch, pr } = state.tickets[id];
-  const untestable = conflicting && (pull.statusCheckRollup ?? []).length === 0;
-  if (pr.round?.reopen || (status === "review" && !untestable)) return watchRound(config, state, id, pull, pr.round.sha);
-  if (status === "review") return undefined;
+  if (pr.round?.reopen || status === "review") return watchRound(config, state, id, pull, pr.round.sha);
   const head = sentFor(config.repo, branch, pr.round?.sha);
   const number = String(pr.number);
   if (pull.headRefOid !== head) {
@@ -500,7 +494,7 @@ async function reconcile(config, state, id, target) {
     blocked(state, id, entry, `pull request #${number} was closed without merging`);
     return { down: false, stop: false };
   }
-  const conflicting = pull.mergeStateStatus === "DIRTY" || pull.mergeable === "CONFLICTING";
+  const conflicting = clashes(pull);
   if (entry.proof === "github") {
     const after = async () => {
       if (!followed(state).includes(id)) return;
