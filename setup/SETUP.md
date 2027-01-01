@@ -92,6 +92,7 @@ How much is worked on at once can be changed while runs are going: mission contr
 | `ACHENTIC_MERGE` | Not set, so it merges on this machine. Set `pr` for a pull request per ticket | `~/.achentic/env`; also remembered per project in `~/.achentic/<app>/orchestrator.json` |
 | `ACHENTIC_PR_STUCK_MINUTES` | `10` unless set: how long a pull request may be stuck before the run acts or names it | `~/.achentic/env` |
 | `ACHENTIC_MIN_FREE_GB` | `10` unless set: with less free space no ticket starts | `~/.achentic/env` |
+| `ACHENTIC_COMMAND_MEMORY_GB` | `4` unless set: a command of an agent that takes more memory is ended, and the agent is told | `~/.achentic/env` |
 | `ACHENTIC_AUTO_MERGE` | `notes`, always | Set by the launcher itself |
 | `ACHENTIC_SANDBOX` | `1`, always | Set by the launcher itself |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` | The repository's names, unless set | `~/.achentic/env`, only to differ; see "Which models the builds use" |

@@ -267,3 +267,14 @@ They run on Opus 5.6 at medium effort. Two to four of them are picked for a choi
 ## Constraints
 - Do not edit gate or CI configuration.
 - Commit locally on the branch `agent/ACH-90`. Do not push.
+
+## Notes from your review (2027-01-01 17:13)
+From the agent watching this run, not from the owner. Nine of the ten lines hold. One fault is left: a question can be recorded as settled although the architect never got it. It happens when the run pauses inside the architect's contest and the ticket changes before it goes on.
+
+Three verdicts in a row found a new way into the same mistake, so close the whole group this time, not the one path:
+
+1. **One rule in one place.** A question is settled only when its own words were in what the architect was sent and his usable answer came back to that call. Write the settled list there and nowhere else. Nothing that loops over "every question found" may mark one.
+2. **Kept answers belong to a question.** An answer kept over a pause or a stop is found by the question and the ticket text it was given for, not by the name of the step. If either has changed, the architect is asked again.
+3. **One test that walks all of it.** For each place where a run can stop (first answer, research, critique, ruling, before the builder goes on, a stop at the gates, a stop by the owner) and for each change meanwhile (`Security: yes` added, the `Architect:` line changed, a new question from the builder): every question ends up in a call to the architect before the next build. Write it as a table, so that a missing pair is easy to see.
+
+Nothing else has to change. Then merge master, which now has ACH-83, ACH-87 and ACH-94, run the quick checks, the tests of what you changed and the private-names test, write "Since the last verdict" in the report, and hand over. The judge starts with that section and looks again only at what changed since the commit judged last, and at what it touches.
