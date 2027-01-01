@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readLimit, readingLines } from "./lib/ticketlog.mjs";
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -159,6 +160,7 @@ async function status(config, state) {
   if (takenBack) console.log(`taken back: ${takenBack}`);
   if (rejectsLog(config.repo)) console.log(`needs you: ${ALLOW_LOG}`);
   for (const line of lastRuns(state.dir)) console.log(line);
+  for (const line of readingLines(state.dir, readLimit(process.env))) console.log(line);
   for (const line of tidyReport(config, state)) console.log(line);
   for (const idea of inboxIdeas(config, state)) console.log(`${idea.id}: idea — ${idea.title}`);
   for (const addition of inboxAdditions(config, state)) console.log(`${addition.id}: addition: ${addition.title}`);

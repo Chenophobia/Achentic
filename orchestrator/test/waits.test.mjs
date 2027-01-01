@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { queue, runAll, runOnce } from "../lib/pipeline.mjs";
 import { alive, openState } from "../lib/state.mjs";
 import { waitsOf } from "../lib/waits.mjs";
+import { readTicketLog } from "../lib/ticketlog.mjs";
 import { judgedRef } from "../../sensors/lib/log.mjs";
 import { needsFrom, notWaitingFor } from "../../sensors/lib/tickets.mjs";
 import { tempDir } from "./temp.mjs";
@@ -178,6 +179,8 @@ test("a wait that is needed, or needed for a part, stays, and its reason is kept
   const before = [text("T-2"), text("T-3")];
   assert.equal(await runOnce(config, state), "review");
   assert.deepEqual([text("T-2"), text("T-3")], before);
+  const checked = readTicketLog(config.home, "T-2").find((line) => line.agent === "wait checker");
+  assert.deepEqual([checked.what, checked.why], ["does it wait for T-1: needed", "there is no file to read before it."]);
   assert.deepEqual(subjects(), ["init"]);
   assert.deepEqual(view("T-2").waits, [{ on: "T-1", needs: "its result.", checked: "needed", reason: "there is no file to read before it.", part: undefined, coveredBy: undefined }]);
   const { stdout } = cli("status");

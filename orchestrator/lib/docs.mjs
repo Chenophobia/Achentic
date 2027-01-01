@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { WRITER_TOOLS, ask, measured } from "./agents.mjs";
+import { WRITER_TOOLS, ask, keepRun } from "./agents.mjs";
 import { readLens } from "./lenses.mjs";
 import { effortFor } from "./models.mjs";
 import { git, portEnv, readJson, run, tail } from "./proc.mjs";
@@ -89,8 +89,7 @@ async function inspect(config, state, job, before, note) {
 
 function record(config, state, job, attempt, round, model, result) {
   const log = `${job.id}-docs-writer-${attempt}-${round}.json`;
-  state.saveOutput(log, result.raw ?? "");
-  state.recordRun({ ticket: job.id, role: "docs-writer", attempt, round, log, model, cwd: config.tree, ...measured(result) });
+  keepRun(state, log, { ticket: job.id, role: "docs-writer", attempt, round, log, model, cwd: config.tree }, result);
 }
 
 export async function document(config, state, job, attempt) {
@@ -104,6 +103,7 @@ export async function document(config, state, job, attempt) {
     const before = git(config.repo, "rev-parse", "HEAD");
     const result = await ask(config, {
       engine: role.engine,
+      agent: "documentation writer",
       prompt: finding === undefined ? firstPrompt(config, job, role, note, affected) : fixPrompt(finding),
       model,
       effort: effortFor(config, "docs", job.effort),

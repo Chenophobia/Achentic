@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { checklistItems, verifierAsk } from "./checklist.mjs";
 import { effortFor, modelEnv, modelsOf } from "./models.mjs";
+import { projectFiles, sessionFiles, shareRead } from "./reading.mjs";
+import { LOG_AGAIN, LOG_ASK, MISSING, complete, noteStart, note, wordsIn } from "./ticketlog.mjs";
 import { freezeIfHalted, portEnv, run } from "./proc.mjs";
 import { inScratch } from "./scratch.mjs";
 import { dropStep, freeWorker, takeWorker, workerStarted } from "./workers.mjs";
@@ -251,6 +253,7 @@ function parse(outcome) {
       durationMs: body.duration_ms,
       costUsd: body.total_cost_usd,
       models: models.length > 0 ? models : undefined,
+      tokens: body.usage && Object.entries(body.usage).reduce((sum, [name, count]) => sum + (name.endsWith("_tokens") ? count : 0), 0),
     };
   } catch {
     const detail = outcome.stderr.trim() || outcome.stdout.trim().slice(0, 500);
@@ -279,10 +282,11 @@ async function seated(config, signal, lens, work) {
   }
 }
 
-async function claude(config, { prompt, model, effort, mode, tools, resume, timeoutMs, maxUsd, signal, lens, apart = false }) {
+async function send(config, { prompt, model, effort, mode, tools, resume, timeoutMs, maxUsd, signal, lens, apart = false, id }) {
   const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--permission-mode", mode];
   if (resume !== undefined) args.push("--resume", resume);
+  else if (id !== undefined) args.push("--session-id", id);
   args.push("--allowedTools", ...tools);
   args.push("--max-budget-usd", String(maxUsd));
   args.push("--disallowedTools", "Workflow", "SendMessage", "--plugin-dir", WORKER_PLUGIN);
@@ -303,6 +307,62 @@ async function claude(config, { prompt, model, effort, mode, tools, resume, time
     });
     return { ...parse(outcome), effort, wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
   });
+}
+
+export function filesAtStart(config) {
+  try {
+    return projectFiles(config.repo);
+  } catch {
+    return undefined;
+  }
+}
+
+export function readBy(project, session, since) {
+  try {
+    const records = sessionFiles(session);
+    return project && records.length > 0 ? shareRead(records, project, since) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function withWords(config, request) {
+  const first = await send(config, { ...request, prompt: `${request.prompt}\n\n${LOG_ASK}` });
+  const { words, text } = wordsIn(first.text);
+  if (!first.ok || complete(words)) return { ...first, text, words };
+  const again = await send(config, { ...request, prompt: LOG_AGAIN, resume: first.session });
+  const sum = (key) => (first[key] ?? 0) + (again[key] ?? 0);
+  return { ...first, text, words: { ...wordsIn(again.text).words, ...words }, costUsd: sum("costUsd"), turns: sum("turns"), tokens: sum("tokens"), wallMs: sum("wallMs") };
+}
+
+async function claude(config, request) {
+  const { agent, model, effort } = request;
+  if (agent === undefined || config.ticket === undefined || config.home === undefined) return send(config, request);
+  const run = randomUUID();
+  const project = filesAtStart(config);
+  const since = Date.now();
+  noteStart(config.home, config.ticket, { run, agent, model, effort });
+  const { words, ...result } = await withWords(config, { ...request, id: run });
+  const missing = result.ok ? MISSING : `no answer: ${result.error.split("\n")[0].slice(0, 200)}`;
+  const { ok, models, costUsd, turns, tokens, wallMs } = result;
+  note(config.home, config.ticket, {
+    type: "end",
+    run,
+    ok,
+    models,
+    costUsd,
+    turns,
+    tokens,
+    durationMs: wallMs,
+    read: readBy(project, result.session ?? request.resume ?? run, since),
+    ...Object.fromEntries(["what", "why", "proof", "result"].map((key) => [key, words[key] ?? missing])),
+  });
+  return result;
+}
+
+export function keepRun(state, log, run, result) {
+  state.saveOutput(log, result.raw ?? "");
+  state.recordRun({ ...run, ...measured(result) });
 }
 
 export function measured({ ok, session, turns, durationMs, wallMs, costUsd, models, effort }) {
@@ -342,6 +402,7 @@ function runBuilder(config, job) {
     prompt: job.kept === undefined ? prompt : `${prompt}\n\n${keptNote(job.kept)}`,
     model: config.builderModel,
     effort: effortFor(config, "builder", job.effort),
+    agent: "builder",
     mode: "acceptEdits",
     tools: BUILDER_TOOLS,
     resume: job.session,
@@ -365,6 +426,7 @@ export async function judge(config, { ticket, branch, effort }) {
     prompt: verdictPrompt(ticket, branch, config.base, checkLine(config)),
     model: config.verifierModel,
     effort: effortFor(config, "verifier", effort),
+    agent: "reviewer",
     mode: "default",
     tools: VERIFIER_TOOLS,
     timeoutMs: config.verdictTimeoutMs,

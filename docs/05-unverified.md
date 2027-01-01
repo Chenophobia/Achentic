@@ -1498,3 +1498,10 @@ against a local stand-in for the service: a forked project skill at a full total
 `cd` into a subfolder, and from a scratch folder with the repository added. Not proved: anything against the real service;
 a forked skill built into Claude Code, which has no file and is not counted; whether one started by a helper shows in the
 header.
+
+## A log on every ticket (ACH-80), 2027-01-01
+
+Ran: `sh scripts/gates.sh` (ok, 922 tests) with stand-in agents and made-up session records. `drive.mjs all` passed 76 of 76,
+and on the final code 75 of 76: `board` failed once on a scroll position and passed run alone. Not proved: a real run with
+real agents, that the real Claude program accepts `--session-id` with the other arguments, the share today's agents read
+(`node tools/measure-reading.mjs` has only met made-up records), and the log of a real ticket.

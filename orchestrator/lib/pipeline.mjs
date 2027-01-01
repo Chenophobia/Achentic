@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { NO_COMMIT_MESSAGE, build, judge, measured } from "./agents.mjs";
+import { NO_COMMIT_MESSAGE, build, judge, keepRun } from "./agents.mjs";
+import { note, noteNo } from "./ticketlog.mjs";
 import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { arena } from "./arena.mjs";
 import { CHECK_FAILURE_LABEL, checkLine, runLine, setupLine } from "./check.mjs";
@@ -183,16 +184,7 @@ async function watchRequests(config, state, job, tag, line, signal) {
 }
 
 function record(state, id, role, attempt, model, result) {
-  state.saveOutput(`${id}-${role}-${attempt}.json`, result.raw);
-  state.recordRun({
-    ticket: id,
-    role,
-    attempt,
-    model,
-    cwd: result.cwd,
-    ...measured(result),
-    verdict: result.verdict,
-  });
+  keepRun(state, `${id}-${role}-${attempt}.json`, { ticket: id, role, attempt, model, cwd: result.cwd, verdict: result.verdict }, result);
 }
 
 async function verdict(config, state, job, attempt) {
@@ -232,6 +224,7 @@ async function runChecks(config, state, tag, checks) {
   for (const [label, perform] of checks) {
     step = await perform();
     await notify(config, state, `${tag} · ${progress(label, step)}`, step.kind === "retry" || step.kind === "block" ? step.message : "");
+    if (step.kind === "retry") noteNo(config.home, config.ticket, label, step.message);
     if (step.kind !== "ok") break;
   }
   return step;
@@ -269,6 +262,7 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
     if (!result.ok) return { step: block(`Builder run failed: ${result.error}`), session };
     if (!hasCommit(config)) {
       await notify(config, state, `${tag} · no commit after being continued, sent back`);
+      noteNo(config.home, config.ticket, "orchestrator", NO_COMMIT_MESSAGE);
       return { step: retry(NO_COMMIT_MESSAGE), session };
     }
   }
@@ -469,6 +463,7 @@ function refusal(config, state, job) {
 async function taken(config, state, job) {
   const reason = refusal(config, state, job);
   if (reason === undefined) return false;
+  noteNo(state.dir, job.id, "orchestrator, the ticket stops", reason);
   state.setTicket(job.id, { ...state.tickets[job.id], status: "blocked", branch: job.branch, reason });
   await notify(config, state, `${job.label}: blocked`, reason);
   return true;
@@ -491,10 +486,12 @@ async function settle(config, state, job, result) {
   const kept = result.others ? undefined : keepWork(config, state, job);
   if (result.kind === "pause") {
     const notBefore = resumeTime(config, state, result.message);
+    note(state.dir, job.id, { type: "pause", reason: result.message.split("\n")[0], until: notBefore });
     state.setTicket(job.id, { status: "resume", branch: job.branch, reason: result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying, kept });
     await notify(config, state, `${job.label}: paused, it continues by itself`, `Continues at ${notBefore}.\n${result.message}`);
     return "paused";
   }
+  noteNo(state.dir, job.id, "orchestrator, the ticket stops", result.message);
   state.setTicket(job.id, { status: "blocked", branch: job.branch, reason: result.message, attempts: result.attempts, session: result.session, kept });
   await notify(config, state, `${job.label}: blocked`, result.message);
   return "blocked";
@@ -580,6 +577,7 @@ async function treeOrBlock(config, state, job) {
     return treeFor(config, state, job);
   } catch (error) {
     const reason = `Could not make a checkout for the ticket: ${error.message}`;
+    noteNo(state.dir, job.id, "orchestrator, the ticket stops", reason);
     state.setTicket(job.id, { status: "blocked", branch: job.branch, reason });
     await notify(config, state, `${job.label}: blocked`, reason);
     return undefined;
@@ -635,6 +633,7 @@ async function catchUp(local, state, job, result) {
     const step = await verify();
     if (step.kind === "ok") continue;
     await notify(local, state, `${job.label}: no longer passes with ${local.base} merged in, sent back to the builder`);
+    noteNo(state.dir, job.id, "checks after other tickets merged", step.message);
     return retry(`${moved} ${local.base} was merged into your branch without conflicts, but the result no longer passes:\n\n${step.message}`);
   }
   return catchUp(local, state, job, result);
@@ -650,6 +649,7 @@ async function landFromTree(config, state, { job, local, result }) {
     return await land(config, state, job.id, status);
   } catch (error) {
     await dropTree(config, state, local, job.id);
+    noteNo(state.dir, job.id, "orchestrator, the ticket stops", error.message);
     state.setTicket(job.id, { status: "blocked", branch: job.branch, reason: `The orchestrator failed on this ticket: ${error.message}` });
     await notify(config, state, `${job.label}: blocked`, error.message);
     return "blocked";
@@ -968,6 +968,7 @@ async function recoverTicket(config, state, id, mark) {
   if (!hasBranch(config.repo, branch)) return state.end(id);
   if (git(repo, "branch", "--show-current") === branch) rmSync(resolve(repo, git(repo, "rev-parse", "--git-path", "index.lock")), { force: true });
   const kept = savedCommit(config, state, repo, id, mark);
+  note(state.dir, id, { type: "pause", reason: "The run was stopped" });
   state.setTicket(id, { status: "resume", branch, reason: "The run was stopped", ...progress, kept, verifying: kept === undefined ? mark.verifying : undefined });
   const at = git(config.repo, "rev-parse", "--short", branch);
   return state.log(`${id}: stopped, its work is on branch ${branch} at ${at}${kept === undefined ? "" : " with the unfinished changes in that commit"}, it continues ${own ? "at the next run" : "from there"}`);

@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { READ_ONLY_TOOLS, ask, measured } from "./agents.mjs";
-import { effortFor } from "./models.mjs";
+import { READ_ONLY_TOOLS, ask, filesAtStart, keepRun, readBy } from "./agents.mjs";
+import { note } from "./ticketlog.mjs";
+import { effortFor, modelWords } from "./models.mjs";
 import { git, readJson, readText } from "./proc.mjs";
 import { commitTicket, dependsOn, fenced, isJudged, needsFrom, notWaitingFor, ticketNumber } from "../../sensors/lib/tickets.mjs";
 
@@ -256,6 +257,8 @@ function groupsIn(reply, unstarted) {
 const togetherKey = (nodes, unstarted) => hashOf(...unstarted.map((id) => [id, withoutWaits(nodes.get(id).text)]));
 
 async function askAbout(config, state, nodes, { questions, unstarted = [], signal }) {
+  const project = filesAtStart(config);
+  const since = Date.now();
   const result = await ask(config, {
     prompt: waitsPrompt(config.repo, nodes, questions, unstarted),
     model: config.verifierModel,
@@ -268,11 +271,13 @@ async function askAbout(config, state, nodes, { questions, unstarted = [], signa
     apart: true,
   });
   const log = `waits-${Date.now()}.json`;
-  state.saveOutput(log, result.raw);
-  state.recordRun({ ticket: "waits", role: "wait-checker", attempt: 1, log, model: config.verifierModel, ...measured(result) });
+  keepRun(state, log, { ticket: "waits", role: "wait-checker", attempt: 1, log, model: config.verifierModel }, result);
   const reply = result.ok ? replyIn(result.text) : undefined;
   const answered = questions.map((question) => [question, answerIn(reply, question)]).filter(([, answer]) => answer !== undefined);
   const groups = groupsIn(reply, unstarted);
+  const { models, effort, costUsd, turns, tokens, wallMs: durationMs } = result;
+  const line = { type: "agent", agent: "wait checker", model: modelWords(models, config.verifierModel) ?? config.verifierModel, effort, costUsd, turns, tokens, durationMs, read: readBy(project, result.session, since), done: true, ok: true, proof: "its reading of both tickets and the code", result: "the answer was saved" };
+  for (const [{ id, on }, { answer, reason }] of answered) note(state.dir, id, { ...line, what: `does it wait for ${on}: ${answer}`, why: reason });
   const found = Object.fromEntries(answered.map(([question, answer]) => [nameOf(question), answer]));
   if (unstarted.length > 0 && groups !== undefined) found[TOGETHER] = { key: togetherKey(nodes, unstarted), groups };
   if (Object.keys(found).length > 0) saveAnswers(state.dir, found);
