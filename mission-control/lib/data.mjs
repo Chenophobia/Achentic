@@ -403,7 +403,7 @@ export async function ticket(app, claudeHome, id) {
   if (summary.text !== undefined) return { ...summary, removed: notWaitingFor(summary.text), timeline: [], phases: { Plan: { text: summary.text, origin: `Pull request #${summary.pr.number}` } }, skills: skillsByPhase([]) };
   const lines = logLines(app.dir);
   const file = ticketFiles(app.repo)[id]?.file;
-  const text = file ? read(file) : saved(app, id, "1-plan/ticket.md") || (ticketTextAt(app.repo, "HEAD", id) ?? "");
+  const text = file ? read(file) : saved(app, id, "1-plan/ticket.md") || (ticketTextAt(app.repo, "HEAD", id) ?? read(join(app.dir, "descriptions", `${id}.md`)));
   if (summary.cleared && !summary.log) return { ...summary, removed: notWaitingFor(text), timeline: [], phases: { Plan: { text, origin: origin(text) } }, skills: skillsByPhase([]) };
   const runs = jsonLines(join(app.dir, "runs.jsonl")).filter((run) => run.ticket === id).map((run) => runDetail(app, claudeHome, run));
   const builders = runs.filter((run) => run.role === "builder");

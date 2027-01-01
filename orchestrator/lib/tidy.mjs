@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { logAt, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { branchItems, localBranches, ownerOf } from "./branches.mjs";
@@ -13,6 +13,7 @@ import { aboutTicket, alive } from "./state.mjs";
 import { loadLiveConfig, readReleases, ticketsAt } from "./versions.mjs";
 
 const DAY = 86_400_000;
+const STARTING_MS = 5 * 60_000;
 const EVERY_TICKET = { has: () => true };
 export const PREVIEW_HOME = "achentic-preview-";
 
@@ -71,8 +72,10 @@ function releaseState(config, state, fail) {
   const live = loadLiveConfig(state.dir);
   if (live.problem) fail("live.json", new Error(live.problem));
   try {
-    const out = readReleases(state.dir).releases.filter((one) => one.status === (live.deploy ? "live" : "released"));
-    return { releases: Boolean(live.problem || live.deploy || out.length > 0), released: new Set(out.flatMap((one) => ticketsAt(config.repo, one.commit))) };
+    const { releases: all, takenBack = [] } = readReleases(state.dir);
+    const out = all.filter((one) => one.status === (live.deploy ? "live" : "released"));
+    const released = new Set(out.flatMap((one) => ticketsAt(config.repo, one.commit)).filter((id) => !takenBack.includes(id)));
+    return { releases: Boolean(live.problem || live.deploy || out.length > 0), released };
   } catch (error) {
     fail("the release list", error);
     return { releases: true, released: new Set() };
@@ -162,15 +165,17 @@ function previewHomeItems(config, state) {
   });
 }
 
+const previewInUse = (state) => runningPreview(state.dir) !== undefined || state.now().getTime() - Date.parse(readJson(runningFile(state.dir))?.starting) < STARTING_MS;
+
 function previewTreeItems(config, state) {
   const tree = join(state.dir, "preview-tree");
-  if (!existsSync(tree) || runningPreview(state.dir)) return [];
+  if (!existsSync(tree) || previewInUse(state)) return [];
   return [{
     kind: "preview checkout",
     name: tree,
     bytes: sizeOf(tree),
     remove() {
-      if (runningPreview(state.dir)) return false;
+      if (previewInUse(state)) return false;
       dropCheckout(config.repo, tree);
     },
   }];
@@ -242,6 +247,18 @@ function remember(config, state, merged) {
   }
 }
 
+function keepDescriptions(config, state, done) {
+  for (const id of done) {
+    const file = join(state.dir, "descriptions", `${id}.md`);
+    if (existsSync(file)) continue;
+    const refs = [state.tickets[id]?.branch, config.base].filter(Boolean);
+    const text = refs.map((ref) => ticketTextAt(config.repo, ref, id)).find((found) => found !== undefined);
+    if (text === undefined) continue;
+    mkdirSync(join(state.dir, "descriptions"), { recursive: true });
+    writeFileSync(file, `${text}\n`);
+  }
+}
+
 function clearTickets(state, emptied) {
   const cleared = state.now().toISOString();
   for (const id of emptied) {
@@ -268,7 +285,7 @@ export async function usage(config, state, sizes) {
   add("release checkout", () => sizeOf(join(state.dir, "release", "tree")));
   if (config.tidyDocker) {
     try {
-      for (const { name, bytes } of dockerUsage(sizes ?? (await dockerSizes(config)))) add(name, () => bytes);
+      for (const { name, bytes } of dockerUsage(sizes ?? (await dockerSizes(config)) ?? new Map())) add(name, () => bytes);
     } catch {}
   }
   return found.sort((a, b) => b.bytes - a.bytes);
@@ -289,7 +306,7 @@ function writeRecord(config, state, removed, rest) {
   if (removed.length > 0) state.log(`tidy: removed ${removed.length}: ${names.slice(0, 8).join(", ")}${removed.length > 8 ? ", …" : ""}`);
 }
 
-async function clean(config, state, { dryRun = false } = {}) {
+async function clean(config, state, { dryRun = false, keepState = false } = {}) {
   const failed = [];
   const fail = (what, error) => {
     failed.push(`${what}: ${why(error)}`);
@@ -332,15 +349,15 @@ async function clean(config, state, { dryRun = false } = {}) {
     ...(await find("answers", () => leftoverItems(state, stages.emptied))),
     ...(await find("log lines", () => logLineItems(state, stages))),
   ];
-  const sizes = await find("Docker", () => (config.tidyDocker ? dockerSizes(config) : new Map()), new Map());
-  items.push(...cacheItems(config, sizes));
-  if (config.tidyDocker) items.push(...(await find("Docker images", () => imageItems(config, state))));
+  const sizes = config.tidyDocker ? await dockerSizes(config) : undefined;
+  if (sizes !== undefined) items.push(...cacheItems(config, sizes), ...(await find("Docker images", () => imageItems(config, state))));
   if (dryRun) return [...preview, ...items];
 
-  remember(config, state, stages.merged);
+  keepDescriptions(config, state, stages.done);
+  if (!keepState) remember(config, state, stages.merged);
   keepModels(state, new Set(items.flatMap((item) => (item.kind === "saved output" ? [item.ticket] : []))));
   await remove(items);
-  clearTickets(state, stages.emptied);
+  if (!keepState) clearTickets(state, stages.emptied);
   writeRecord(config, state, removed, { failed, held: branches.held, usage: await usage(config, state, sizes) });
   return removed;
 }
@@ -380,7 +397,7 @@ export function tidyReport(config, state) {
   for (const branch of local) if (!merged.has(ownerOf(branch.name)) && !held.has(`branch ${branch.name}`)) said.push(`held, not merged: branch ${branch.name}, ${age(branch.at)}`);
   for (const stash of stashes(config)) if (!merged.has(stash.ticket)) said.push(`held, not merged: stash "${stash.name}", ${age(stash.at)}`);
   for (const [id, entry] of Object.entries(state.tickets)) {
-    if (entry.status === "blocked") said.push(`stuck: ${id}, ${sizeWords(ticketBytes(config, state, id))} on disk, only you can delete it: reject it in mission control`);
+    if (entry.status === "blocked") said.push(`stuck: ${id}, ${sizeWords(ticketBytes(config, state, id))} on disk, only you can delete it: orchestrator.mjs cancel ${id} --repo ${config.repo}`);
   }
   return said;
 }

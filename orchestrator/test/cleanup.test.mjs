@@ -124,7 +124,7 @@ test("a merged branch goes here and on GitHub, with or without a ticket; unmerge
   const origin = join(root, "origin.git");
   git(root, "init", "-q", "--bare", "-b", "main", origin);
   git(repo, "remote", "add", "origin", origin);
-  const names = ["agent/T-1", "agent/T-2", "docs-typo", "reused", "open-work"];
+  const names = ["agent/T-1", "agent/T-2", "docs-typo", "reused", "open-work", "develop"];
   const tips = Object.fromEntries(names.map((name) => [name, branch(repo, name)]));
   for (const name of ["kept/T-1", "stale/T-1-123"]) branch(repo, name);
   git(repo, "push", "-q", "origin", "main", ...names);
@@ -137,10 +137,11 @@ test("a merged branch goes here and on GitHub, with or without a ticket; unmerge
   for (const id of ["T-1", "T-2"]) state.setTicket(id, { status: "merged", branch: `agent/${id}`, mergedHead: tips[`agent/${id}`] });
   const gh = join(root, "gh");
   const merged = ["docs-typo", "reused"].map((name, at) => ({ number: at + 1, state: "MERGED", headRefName: name, baseRefName: "main", headRefOid: tips[name] }));
-  put(gh, "prs.json", JSON.stringify(merged));
+  const longLived = [{ number: 3, state: "MERGED", headRefName: "develop", baseRefName: "main", headRefOid: tips.develop }, { number: 4, state: "MERGED", headRefName: "gone", baseRefName: "develop", headRefOid: tips.develop }];
+  put(gh, "prs.json", JSON.stringify([...merged, ...longLived]));
   process.env.FAKE_GH = gh;
   await tidy({ ...config, merge: "pr", ghBin: join(here, "fake-gh.mjs") }, state);
-  const left = ["agent/T-2", "main", "open-work", "reused"];
+  const left = ["agent/T-2", "develop", "main", "open-work", "reused"];
   assert.deepEqual(heads(repo), left);
   assert.deepEqual(onOrigin(repo), left);
   const report = tidyReport(config, state).join("\n");
@@ -165,6 +166,12 @@ test("a preview nobody used for an hour ends, and opening it again starts it", a
   assert.equal(await later(150), false, "the hour counts from the last visit");
   assert.equal(await later(181), true);
   assert.equal((await previewFor(app, "T-1", "main")).showing, undefined);
+  startPreview(app, "T-1", "main");
+  const full = process.env.PATH;
+  process.env.PATH = "/bin";
+  const foundByItself = await endIdlePreview(home, { now: Date.now() + 61 * 60_000 });
+  process.env.PATH = full;
+  assert.equal(foundByItself, true, "the service's PATH has no /usr/sbin, where macOS keeps lsof");
   startPreview(app, "T-1", "main");
   assert.equal((await previewFor(app, "T-1", "main")).showing, "T-1");
   const path = process.env.PATH;
@@ -214,6 +221,10 @@ test("after a failed release nothing is deleted, after a live one everything ins
   await tidy(config, state);
   assert.ok(outputOf(home, "T-1"));
   assert.deepEqual(recorded(claudeHome, OURS), [true, true, true]);
+
+  put(home, "releases.json", JSON.stringify({ takenBack: ["T-1"], releases: [{ version: "1.0.0", commit: git(repo, "rev-parse", "HEAD~1"), status: "live" }] }));
+  await tidy(config, state);
+  assert.ok(outputOf(home, "T-1"), "what was taken back waits for a release again");
 
   releasedAs("live");
   await tidy(config, state);
@@ -302,6 +313,44 @@ test("a cancelled ticket is cleaned up at once and stays as a description marked
   assert.match(view.phases.Plan.text, /The fourth thing\.[\s\S]*## Cancelled/);
 });
 
+test("the description is kept when the base branch never held the ticket, as after a squash merge on GitHub", async () => {
+  const { repo, home, claudeHome, state, config } = project();
+  git(repo, "switch", "-q", "-c", "agent/T-1");
+  const tip = commit(repo, { "tickets/ready/T-1.md": "# One\n\n## Goal\nThe lost thing.\n" }, "filed in the clone");
+  git(repo, "switch", "-q", "main");
+  state.setTicket("T-1", { status: "merged", branch: "agent/T-1", mergedHead: tip });
+  await tidy(config, state);
+  assert.deepEqual(heads(repo), ["main"]);
+  const view = await ticketView({ name: "app", dir: home, repo }, claudeHome, "T-1");
+  assert.match(JSON.stringify(view), /The lost thing\./);
+});
+
+test("the owner cancels a stuck ticket from the command line", () => {
+  const { root, repo, claudeHome, state } = project({ "tickets/ready/T-4.md": "# Four\n" });
+  branch(repo, "agent/T-4");
+  state.setTicket("T-4", { status: "blocked", branch: "agent/T-4" });
+  const env = { ...process.env, ACHENTIC_HOME: join(root, "home"), ACHENTIC_TIDY_DOCKER: "off", CLAUDE_CONFIG_DIR: claudeHome };
+  const cli = (...args) => execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), ...args, "--repo", repo], { env, encoding: "utf8" });
+  assert.match(cli("status"), /^stuck: T-4, .*orchestrator\.mjs cancel T-4 --repo /m);
+  cli("cancel", "T-4");
+  assert.deepEqual(heads(repo), ["main"]);
+  assert.ok(existsSync(join(repo, "tickets/rejected/T-4.md")));
+});
+
+test("a preview that is still being checked out keeps its folder", async (context) => {
+  const { root, repo, home, state, config } = project();
+  const app = { name: "app", dir: home, repo };
+  const seen = join(root, "at-checkout.json");
+  put(repo, ".git/hooks/post-checkout", `#!/bin/sh\ncp "${join(home, "preview-running.json")}" "${seen}"\n`);
+  chmodSync(join(repo, ".git/hooks/post-checkout"), 0o755);
+  put(home, "preview.json", JSON.stringify({ command: "true", port: 7353 }));
+  context.after(() => endPreview(home));
+  startPreview(app, "T-1", "main");
+  put(home, "preview-running.json", readFileSync(seen, "utf8"));
+  await tidy(config, state);
+  assert.ok(existsSync(join(home, "preview-tree")));
+});
+
 test("the server and status give the free space and what takes the most, and warn below 25 GB", async (context) => {
   const { root, repo, home, state, config } = project();
   state.saveOutput("T-9-builder-1.json", "x".repeat(5000));
@@ -328,6 +377,9 @@ test("the server and status give the free space and what takes the most, and war
 
 test("each clean-up writes down what went and how much came free; one that fails is a warning and is tried again", async () => {
   const { root, repo, home, state, config } = project();
+  const stopped = script(root, "stopped", "echo Cannot connect to the Docker daemon >&2; exit 1");
+  await tidy({ ...config, tidyDocker: true, dockerBin: stopped }, state);
+  assert.doesNotMatch(tidyReport(config, state).join("\n"), /warning/, "a Docker that does not run is left alone, as before");
   branch(repo, "agent/T-1");
   state.setTicket("T-1", { status: "merged", mergedHead: git(repo, "rev-parse", "agent/T-1") });
   const broken = join(root, "broken");

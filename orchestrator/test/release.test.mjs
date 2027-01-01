@@ -1275,6 +1275,24 @@ test("a live version leaves only its image and the one before, other programs' i
   assert.equal(w.now(), w.tagged("v1.1.0"));
 });
 
+test("the clean-up after a release leaves what was sent back meanwhile alone", async () => {
+  const w = world();
+  const state = join(w.dir, "state.json");
+  const docker = join(w.base, "docker.mjs");
+  writeFileSync(docker, `#!/usr/bin/env node
+import { readFileSync, writeFileSync } from "node:fs";
+const now = JSON.parse(readFileSync(${JSON.stringify(state)}, "utf8"));
+now.tickets["AP-9"] = { status: "resume" };
+if (process.argv[2] === "system") writeFileSync(${JSON.stringify(state)}, JSON.stringify(now));
+`);
+  chmodSync(docker, 0o755);
+  put(w.dir, "state.json", JSON.stringify({ tickets: { "AP-9": { status: "blocked" } }, days: {} }));
+  w.squash("AP-1", "Change: new");
+  const done = await w.command(["release"], { ACHENTIC_TIDY_DOCKER: "on", ACHENTIC_DOCKER_BIN: docker, CLAUDE_CONFIG_DIR: join(w.base, "claude") });
+  assert.equal(done.code, 0, done.stderr);
+  assert.equal(JSON.parse(read(state)).tickets["AP-9"].status, "resume");
+});
+
 test("release deletes what a ticket saved once its version is live, and nothing when the release fails", async () => {
   const w = world();
   const saved = join(w.dir, "logs", "AP-1-builder-1.json");

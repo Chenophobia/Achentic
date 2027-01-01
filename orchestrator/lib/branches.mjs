@@ -42,7 +42,7 @@ async function pullRequests(config, fail) {
 
 function tookBy(config, pulls, { name, sha }) {
   const merged = pulls.filter((pull) => pull.state === "MERGED" && !pull.isCrossRepository && pull.headRefName === name);
-  if (merged.length === 0 || pulls.some((pull) => pull.state === "OPEN" && (pull.headRefName === name || pull.baseRefName === name))) return undefined;
+  if (merged.length === 0 || pulls.some((pull) => pull.baseRefName === name || (pull.state === "OPEN" && pull.headRefName === name))) return undefined;
   return merged.some((pull) => holds(config.repo, pull.headRefOid, sha));
 }
 

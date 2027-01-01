@@ -21,6 +21,7 @@ node orchestrator/orchestrator.mjs run --all --repo <app-repo>  # until the queu
 node orchestrator/orchestrator.mjs status --repo <app-repo>
 node orchestrator/orchestrator.mjs waits --repo <checkout>       # does each waiting ticket really have to wait? changes nothing
 node orchestrator/orchestrator.mjs retry <ticket-id> --repo <app-repo>
+node orchestrator/orchestrator.mjs cancel <ticket-id> --repo <app-repo>  # deletes its work; the description stays
 node orchestrator/orchestrator.mjs decide --repo <app-repo>
 node orchestrator/orchestrator.mjs review --repo <app-repo>
 node orchestrator/orchestrator.mjs tidy --dry-run --repo <app-repo>  # what would go; without --dry-run it goes
@@ -310,9 +311,11 @@ The tidy step runs right after every merge and cancelled ticket, at the start an
 | A pull request without a ticket is merged | Its branch, here and on GitHub |
 | A version is confirmed live | Everything saved inside its tickets: outputs under `logs/`, the agents' session records under `~/.claude`, their lines in `orchestrator.log`. The description stays |
 | A project with no command that puts a version live | Saved outputs only, `ACHENTIC_KEEP_OUTPUTS_DAYS` days after the merge |
-| A ticket is cancelled (Reject) | All of the above at once. The description stays, marked as cancelled |
+| A ticket is cancelled (`cancel <ticket-id>`) | All of the above at once. The description stays, marked as cancelled |
 
-- A branch goes only if the merge is proven to hold its last commit. One that is not merged, or got new commits afterwards, stays and is listed by `status`. Each removed branch and stash is first written with its commit to `~/.achentic/<app>/restore.tsv`; `git branch <name> <commit>` or `git stash apply <commit>` brings it back for as long as git holds the commit.
+- A branch goes only if the merge is proven to hold its last commit. One that is not merged, or got new commits afterwards, stays and is listed by `status`. A branch without a ticket that any pull request was ever made into, such as `develop`, is taken to be a long-lived one and stays. Each removed branch and stash is first written with its commit to `~/.achentic/<app>/restore.tsv`; `git branch <name> <commit>` or `git stash apply <commit>` brings it back for as long as git holds the commit.
+- A ticket that was taken back with `release --back` counts as waiting for a release again, so what is still saved of it stays.
+- Before a ticket's branch goes, its description is copied to `~/.achentic/<app>/descriptions/`, for a ticket whose text the base branch never held.
 - Session records are removed only by the exact session id Achentic noted itself (`sessions.tsv`, `runs.jsonl`). Your own chats are never touched.
 - After a release, only the Docker images of the live version and the one before it stay. An image counts as the app's only when its `org.opencontainers.image.revision` label is a commit of the repository; images without that label are left alone. An image a container uses stays.
 - Also removed: preview home folders that no running preview uses, and Docker's build cache older than a day. `ACHENTIC_TIDY_DOCKER=off` keeps the step away from Docker.

@@ -56,6 +56,7 @@ export function startPreview(app, id, ref) {
   if (!ref || !commitOf(app.repo, ref)) throw new Error(`Branch or commit ${ref} does not exist any more.`);
   stopPreview(app.dir);
   const { tree, log, running } = paths(app);
+  writeFileSync(running, `${JSON.stringify({ ticket: id, ref, starting: new Date().toISOString() })}\n`);
   if (existsSync(join(tree, ".git"))) git(tree, "checkout", "--force", "--detach", ref);
   else git(app.repo, "worktree", "add", "--force", "--detach", tree, ref);
   const commit = git(tree, "rev-parse", "--short", "HEAD");

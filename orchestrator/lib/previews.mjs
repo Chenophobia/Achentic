@@ -86,7 +86,8 @@ export async function endIdlePreview(dir, { now = Date.now(), lsofBin = "lsof" }
   }
   const port = readJson(join(dir, "preview.json"))?.port;
   if (!Number.isInteger(port)) return false;
-  const seen = await run(lsofBin, ["-nP", `-iTCP:${port}`, "-Fn"], { timeoutMs: LSOF_MS });
+  const env = { ...process.env, PATH: `${process.env.PATH}:/usr/sbin` };
+  const seen = await run(lsofBin, ["-nP", `-iTCP:${port}`, "-Fn"], { timeoutMs: LSOF_MS, env });
   if (seen.timedOut || seen.killedBy || (seen.code !== 0 && seen.code !== 1)) return false;
   if (seen.stdout.split("\n").some((line) => line.startsWith("n") && line.includes("->"))) {
     amendPreview(dir, running.pid, { usedAt: new Date(now).toISOString() });

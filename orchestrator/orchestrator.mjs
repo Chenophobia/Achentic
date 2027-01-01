@@ -7,7 +7,7 @@ import { Worker, isMainThread, parentPort } from "node:worker_threads";
 import { beat } from "./lib/heartbeat.mjs";
 import { billedOn, effortProblem, outputFile, roleEfforts } from "./lib/models.mjs";
 import { held, inboxAdditions, inboxIdeas, queue, recover, runAll, runOnce, tidyUp } from "./lib/pipeline.mjs";
-import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
+import { applyDecisions, request, resume, sendBack } from "./lib/decisions.mjs";
 import { freeOf, lowSpace, minFreeGb, shortage, warnFreeGb } from "./lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "./lib/docs.mjs";
 import { GONE_MS, endRest, halt, mirror, noteDescendants, watchCheckout } from "./lib/proc.mjs";
@@ -27,7 +27,7 @@ import { levelFiled } from "./lib/filed.mjs";
 const MINUTE = 60_000;
 const STOP_LIMIT_MS = 8_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
-const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|decide|review|tidy [--dry-run]|retry <ticket-id> [--keep] [--note <text>]|${RELEASE_USAGE}> --repo <path>
+const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|decide|review|tidy [--dry-run]|retry <ticket-id> [--keep] [--note <text>]|cancel <ticket-id>|${RELEASE_USAGE}> --repo <path>
        orchestrator.mjs limits [total <n>|<project> <n>]`;
 const ROOT = () => process.env.ACHENTIC_HOME ?? join(homedir(), ".achentic");
 
@@ -277,6 +277,12 @@ async function decide(config, state) {
   }
 }
 
+function cancel(config, state, id) {
+  if (state.tickets[id] === undefined && !existsSync(join(config.repo, "tickets/ready", `${id}.md`))) throw new Error(`no ticket ${id}`);
+  request(state.dir, id, "reject");
+  return decide(config, state);
+}
+
 async function tidyByHand(config, state, dryRun) {
   if (!dryRun && !state.lock()) return console.log("the orchestrator is busy; it tidies by itself");
   try {
@@ -338,6 +344,7 @@ async function main() {
   if (action === "tidy") return tidyByHand(config, state, rest.includes("--dry-run"));
   if (action === "review") return review(config, state);
   if (action === "retry" && rest[0] !== "--repo") return retry(config, state, rest[0], rest);
+  if (action === "cancel" && rest[0] !== "--repo") return cancel(config, state, rest[0]);
   throw new Error(USAGE);
 }
 

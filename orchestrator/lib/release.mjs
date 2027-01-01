@@ -362,7 +362,7 @@ async function cleanUp(config) {
     const state = openState(config.home);
     if (!state.lock()) return ["A run is going on, so it does the clean-up."];
     try {
-      await tidy(config, state);
+      await tidy(config, state, { keepState: true });
     } finally {
       state.unlock();
     }
