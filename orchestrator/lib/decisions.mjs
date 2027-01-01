@@ -8,6 +8,7 @@ import { bringOver, closeOut, kept, mergeKeepingLog, reopen, unbrought } from ".
 import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
 import { git, gitRemote, quietGit as quiet, quietGitRemote, tail, readJson } from "./proc.mjs";
+import { guardPush } from "./security.mjs";
 import { appendNote, writeShared } from "./shareable.mjs";
 import { closeMerging, findOwnPull, hasBranch, isFree, logOnce, shipTicket, updating } from "./ship.mjs";
 
@@ -292,6 +293,7 @@ function writeBringOver(config, state, ids) {
 }
 
 async function openBringOver(config, state) {
+  guardPush(config, BRING_OVER);
   await gitRemote(config.repo, "push", "-q", "--force", "origin", `${BRING_OVER}:${BRING_OVER}`);
   const base = (await defaultBranchOf(config)) ?? config.base;
   const body = "The work files of tickets already merged leave the main branch; docs/ADR.md keeps what each one did.";

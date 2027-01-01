@@ -8,7 +8,7 @@ A personal agentic development cycle. You write a ticket, an agent builds it, sc
 
 1. **Ticket.** A file in the project's `tickets/ready/`: the goal, a done-check that can pass or fail, the proof wanted. A sensor, or a GitHub issue through the intake, can write one too.
 2. **Build.** A script, not an AI, starts `claude -p "/pstack:poteto-mode …"` on a branch of its own.
-3. **Check.** The gates and the project's own check run. A failure goes back to the builder.
+3. **Check.** The gates and the project's own check run, then Achentic's security checks for keys, unsafe code and packages with known holes. A failure goes back to the builder.
 4. **Verdict.** A second agent, which did not write the change, tries to break it: `PASS`, `PASS+NOTES` or `FAIL`.
 5. **Merge.** The orchestrator merges a passing ticket, either on the machine or as the ticket's own pull request that GitHub squash-merges when its checks pass. With automatic merging off, it waits for you.
 6. **Watch.** Sensors watch the live app and write a ticket when it breaks.

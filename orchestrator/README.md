@@ -24,6 +24,7 @@ node orchestrator/orchestrator.mjs retry <ticket-id> --repo <app-repo>
 node orchestrator/orchestrator.mjs decide --repo <app-repo>
 node orchestrator/orchestrator.mjs review --repo <app-repo>
 node orchestrator/orchestrator.mjs tidy --dry-run --repo <app-repo>  # what would go; without --dry-run it goes
+node orchestrator/orchestrator.mjs security --repo <app-repo>        # the security checks over the whole project
 ```
 
 The app repo is a clone that belongs to the orchestrator. It must be on the base branch with a clean tree and have gates (`sh scripts/gates.sh` unless set otherwise). A project made from `template/` also has both plugins installed.
@@ -69,7 +70,7 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 3. Creates `agent/<ticket-id>` from the base branch.
 4. Runs the builder: `claude -p "/pstack:poteto-mode …"` on the ticket.
 5. Checks the branch: there is a commit, the tree is clean, no protected file changed, and the builder's design note and build report exist.
-6. Runs the gates, then the project's check if the app declares one (`ACHENTIC_CHECK`, else `scripts/check.sh`, else `tools/verify/drive.mjs all`), then the documentation writer if the app has the documentation standard (see "The documentation writer").
+6. Runs the gates, then the project's check if the app declares one (`ACHENTIC_CHECK`, else `scripts/check.sh`, else `tools/verify/drive.mjs all`), then its own security checks (see "Security checks"), then the documentation writer if the app has the documentation standard (see "The documentation writer").
 7. Runs the verifier in a new process with a different model. It cannot edit; if the repository changed while it ran, the verdict is void.
 8. On PASS or PASS+NOTES: saves the ticket, the gate output, the check output and the verdict under `docs/work/<ID>/`, commits them on the branch, marks the ticket `review`. A second commit then writes the ticket's entry into the decision log, `docs/ADR.md`, and takes `docs/work/<ID>/` and the ticket file out of the branch (see "The decision log", also for the one case where it cannot). Once the branch is merged, the entry on the base branch is what keeps the ticket out of the queue. In these files, and in what is sent to a pull request, paths inside the checkout are cut to relative ones and the home folder is written as `~`; the files under `~/.achentic/` keep the full paths.
 9. On a failed check, gate, verify or verdict: resumes the builder's session with the finding and tries again, three attempts in total.
@@ -272,9 +273,30 @@ Not measured with real Claude. Estimate for three lenses: three research runs an
 
 Every ticket, with or without an arena: the builder is told to look first for what the ticket lets it delete, merge or simplify, to do that before adding, and to list it under "Removed or simplified" in its design note and in its report. The verifier is told to say where the change duplicates what existed, leaves old code dead, or added beside code it could have replaced; unused files and exports and copy-pasted blocks are already caught by the gates (knip and the duplicate check), so it looks for what those cannot see. In the arena, proposals must say what they remove and the rubric counts net simplicity double.
 
+## Security checks
+
+Every ticket of every project gets three checks of Achentic's own after the gates and the project's check, and again whenever those are rerun. The project sets nothing up.
+
+| Check | Looks at | Stops the ticket when |
+|---|---|---|
+| Keys | every line and message of every commit the branch adds | it finds a key of a known form, or a long random value beside a name such as password or token |
+| Unsafe code | changed JavaScript and TypeScript: six rules in [lib/unsafe.mjs](lib/unsafe.mjs), plus Biome's security rules where the project has Biome | the ticket brings a finding the base did not have |
+| Packages | `npm audit` on the lockfile, only when the ticket changes the packages | the ticket brings a hole of level high or critical; one that was there before gives a note |
+
+A finding sends the ticket back to its builder with the file, the line and the rule, and counts as one of the tries. A check that cannot run (no internet for `npm audit`, Biome named but not installed, packages without an npm lockfile) blocks the ticket. A folder below the root that names Biome and has nothing installed is read by Achentic's own rules only, and the saved output says so. The value of a key is never kept: logs, saved output and shared files show its kind and place, and nothing tries the key.
+
+Before every push the commits that are not yet on GitHub are searched for keys again, and a hit stops the push. A key has to leave the history; deleting it in a later commit is not enough.
+
+A false alarm is allowed by a line in `scripts/security-allow.txt`: `<rule> <path>:<line> <reason>`. It is read from the base branch and protected like a gate, so only a pull request the owner asked for adds one.
+
+`security --repo <path>` runs all three over a whole project. What it finds goes to `~/.achentic/<app>/security/`, readable by you only; the screen shows numbers. It exits 2 when a check could not run to the end.
+
+Not covered: input that reaches a dangerous call through another function or file, languages other than JavaScript and TypeScript, and package managers other than npm.
+
 ## Blocked at once, no retry
 
-- A change to `scripts/gates.sh`, `scripts/no-comments.sh`, `scripts/check-docs.mjs`, `scripts/docs-standard.json`, `biome.json`, `tsconfig.json`, `knip.json`, `CLAUDE.md`, `.github/` or `.claude/`.
+- A security check that cannot run.
+- A change to `scripts/security-allow.txt`, `scripts/gates.sh`, `scripts/no-comments.sh`, `scripts/check-docs.mjs`, `scripts/docs-standard.json`, `biome.json`, `tsconfig.json`, `knip.json`, `CLAUDE.md`, `.github/` or `.claude/`.
 - A change to the `scripts` in `package.json`.
 - A builder or verifier run that errors, times out or goes over its spending cap (expired login, runaway run). The account's usage limit pauses the ticket instead.
 - A verifier that changed the repository or gave no verdict line.

@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { keyCheck, redact } from "../lib/keys.mjs";
+import { EXAMPLES, NAMED, hex, mixed } from "./made-up-keys.mjs";
+
+const found = (text, path = "src/config.js") => keyCheck([{ path, added: text.split("\n").map((line, at) => [at + 1, line]) }]);
+
+test("each form of key is found, at its file and line, and its value is taken out of any text", () => {
+  for (const [kind, { text, secret, path }] of Object.entries(EXAMPLES)) {
+    const findings = found(`first line\n${text}`, path);
+    assert.deepEqual(findings.map((one) => [one.rule, one.path, one.line]), [[`keys/${kind}`, path ?? "src/config.js", 2]], kind);
+    assert.ok(!JSON.stringify(findings).includes(secret), kind);
+    const said = redact(`$ cat file\n${text}\nexit 0`);
+    assert.ok(!said.includes(secret), `${kind}: ${said.replaceAll(secret, "<value>")}`);
+    assert.match(said, /\[key: [a-z-]+\]/, kind);
+  }
+});
+
+test("a long random value is found after a name for a secret, quoted or not, in settings and shell files too", () => {
+  for (const { text, secret, path } of NAMED) {
+    assert.deepEqual(found(text, path).map((one) => one.rule), ["keys/random-text"], text.replaceAll(secret, "<value>"));
+    assert.ok(!redact(text).includes(secret));
+  }
+});
+
+const HARMLESS = [
+  [`commit ${hex(40)}`],
+  [`const commit = "${hex(40)}";`],
+  [`      "integrity": "sha512-${mixed(80)}==",`, "package-lock.json"],
+  [`checksum: ${hex(64)}`, "deploy.yml"],
+  [`const tokenHash = "${hex(64)}";`],
+  ['const tokenizer = "wink-tokenizer-v2-english";'],
+  ["const maxTokens = 4096;"],
+  ['const tokenName = "session_token_cookie_name";'],
+  ['    "js-tokens": "^4.0.0",', "package.json"],
+  ['import { refreshToken2 } from "./auth/refreshToken2.js";'],
+  ["const password = process.env.APP_PASSWORD;"],
+  ['password: "your-password-here-123",'],
+  ["API_TOKEN=", ".env.example"],
+  ["API_TOKEN=<your token from the settings page>", ".env.example"],
+  ["const url = `postgres://${user}:${password}@db.internal/app`;"],
+  ["postgres://postgres:postgres@localhost:5432/app"],
+  [`aws_access_key_id = ${"AKIA"}IOSFODNN7EXAMPLE`],
+  [`const key = "${"sk-"}ant-xxxxxxxxxxxxxxxxxxxxxxxx";`],
+  ["-----BEGIN PRIVATE KEY----- is how such a file starts"],
+];
+
+test("harmless texts are not taken for keys", () => {
+  for (const [text, path] of HARMLESS) assert.deepEqual(found(text, path), [], text);
+});

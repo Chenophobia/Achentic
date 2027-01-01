@@ -1,0 +1,214 @@
+import { blockAround, closing, expressionEnd, listAt, mask, opening, splitAt } from "./source.mjs";
+
+const INPUT = /(?<![\w$])(?:(?:req|request)\s*\??\.\s*(?:query|params?|body|headers?|cookies|url|originalUrl|formData|json|text)|searchParams\s*\??\.\s*(?:get|getAll)|location\s*\.\s*(?:search|hash|href)|window\s*\.\s*name|document\s*\.\s*(?:cookie|referrer|URL))(?![\w$])/g;
+const NAME = /(?<![\w$])[A-Za-z_$][\w$]*/g;
+const MEMBER = /\s*!?\s*\??\.\s*([\w$]+)\s*(\()?/y;
+const INDEX = /\s*!?\s*(?:\?\.)?\s*\[/y;
+const DIRECT_CALL = /\s*(?:\?\.\s*)?\(/y;
+const ONLY_COMPARED = /\s*(?:=|!=|<|>|\?(?![?.])|&&|in\b|instanceof\b)/y;
+const COMPARED_BEFORE = /(?:[=!]=|[<>]=?|!|\btypeof)\s*$/;
+const KEPT_BY_METHOD = new Set(["trim", "trimStart", "trimEnd", "toString", "toLowerCase", "toUpperCase", "split", "slice", "substring", "substr", "concat", "normalize", "at", "get", "getAll", "json", "text", "formData"]);
+const KEPT_BY_CALL = new Set(["String", "decodeURIComponent", "decodeURI", "unescape", "URL", "URLSearchParams", "JSON.parse", "url.parse", "querystring.parse", "qs.parse", "join", "resolve", "normalize", "path.join", "path.resolve", "path.normalize", "Object.assign", "Object.fromEntries", "Buffer.from"]);
+const DECODES = new Set(["decodeURIComponent", "decodeURI", "unescape"]);
+const WORDS = new Set(["return", "await", "typeof", "in", "of", "case", "yield", "throw", "void"]);
+const DECLARED = /(?<![\w$.])(?:const|let|var)\s+/g;
+const ASSIGNED = /(?<![\w$.]|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)\s*(\+=|\?\?=|\|\|=|=(?![=>]))\s*(?!\{)/g;
+const GIVEN = /\s*(?::(?:[^=;]|=>)*)?=(?![=>])\s*/y;
+const TAKEN_FROM = /\s+of\s+/y;
+
+const match = (pattern, text, at) => {
+  pattern.lastIndex = at;
+  return pattern.exec(text);
+};
+const within = (scope, at) => scope.start <= at && at < scope.end;
+
+function patternNames(code, { start, end }) {
+  return splitAt(code, { start: start + 1, end: end - 1 }, (text, at) => (text[at] === "," ? 1 : 0)).flatMap((part) => {
+    const text = code.slice(part.start, part.end);
+    const [, key, renamed] = /^(?:\.\.\.)?([\w$]+)?\s*(?::\s*([\w$]+))?/.exec(text) ?? [];
+    const open = text.search(/[{[]/);
+    if (renamed === undefined && open !== -1) return patternNames(code, { start: part.start + open, end: closing(code, part.start + open) + 1 });
+    return (renamed ?? key) === undefined ? [] : [{ name: renamed ?? key, key }];
+  });
+}
+
+function declarators(code, from) {
+  const found = [];
+  for (let at = from; at < code.length; ) {
+    while (/\s/.test(code[at])) at += 1;
+    const pattern = code[at] === "{" || code[at] === "[";
+    const nameEnd = pattern ? closing(code, at) + 1 : at + (/^[\w$]+/.exec(code.slice(at, at + 200))?.[0].length ?? 0);
+    if (nameEnd === at) break;
+    const names = pattern ? patternNames(code, { start: at, end: nameEnd }) : [{ name: code.slice(at, nameEnd) }];
+    const each = match(TAKEN_FROM, code, nameEnd);
+    const given = each ?? match(GIVEN, code, nameEnd);
+    if (given === null) break;
+    const start = nameEnd + given[0].length;
+    const end = each ? closing(code, opening(code, start)) : expressionEnd(code, start);
+    found.push({ names, whole: !pattern, each: each !== null, at, init: { start, end }, scope: blockAround(code, at) });
+    if (each || code[end] !== ",") break;
+    at = end + 1;
+  }
+  return found;
+}
+
+export function read(source) {
+  const code = mask(source);
+  const declared = [...code.matchAll(DECLARED)].flatMap((found) => declarators(code, found.index + found[0].length));
+  const file = { source, code, declared, assigned: [], tainted: new Map() };
+  for (const found of code.matchAll(ASSIGNED)) {
+    const start = found.index + found[0].length;
+    const scope = declarationOf(file, found[1], found.index)?.scope ?? blockAround(code, found.index);
+    file.assigned.push({ names: [{ name: found[1] }], whole: true, adds: found[2] === "+=", at: found.index, init: { start, end: expressionEnd(code, start) }, scope });
+  }
+  followInput(file);
+  return file;
+}
+
+export function declarationOf(file, name, at) {
+  const fits = file.declared.filter((one) => one.at < at && within(one.scope, at) && one.names.some((entry) => entry.name === name));
+  return fits.reduce((best, one) => (best === undefined || one.scope.start >= best.scope.start ? one : best), undefined);
+}
+
+export function isChecked({ code, source }, name, { init, scope }) {
+  const word = name.replaceAll("$", "\\$");
+  const rest = { code: code.slice(init.end, scope.end), source: source.slice(init.end, scope.end) };
+  const uses = (pattern) => [...rest.code.matchAll(new RegExp(pattern, "g"))];
+  const argument = (found) => rest.source.slice(found.index + found[0].length, closing(rest.code, found.index + found[0].length - 1));
+  return (
+    uses(`(?<![\\w$.])${word}\\s*\\.\\s*startsWith\\s*\\(`).some((found) => /^\s*(?:["'`]\.\.|[^"'`\s])|\$\{|\+/.test(argument(found))) ||
+    uses(`(?<![\\w$.])${word}\\s*\\.\\s*includes\\s*\\(`).some((found) => /^\s*["'`]\.\./.test(argument(found))) ||
+    uses(`\\.\\s*(?:has|includes)\\s*\\(\\s*${word}\\s*[,)]`).length > 0 ||
+    uses(`(?<![\\w$])relative\\s*\\([^()]*,\\s*${word}\\s*\\)`).length > 0 ||
+    uses(`\\.\\s*test\\s*\\(\\s*${word}\\s*\\)`).some((found) => /[\w$)]\s*$|\$\/\w*\s*$/.test(rest.source.slice(0, found.index)))
+  );
+}
+
+function chain(code, from) {
+  let at = from;
+  let plain = true;
+  for (;;) {
+    const member = match(MEMBER, code, at);
+    if (member !== null) {
+      const [whole, name, call] = member;
+      if (call ? !KEPT_BY_METHOD.has(name) : name === "length" || name === "size") return undefined;
+      if (name === "pathname") plain = false;
+      at += whole.length;
+      if (call) at = closing(code, at - 1) + 1;
+      continue;
+    }
+    const index = match(INDEX, code, at);
+    if (index === null) break;
+    at = closing(code, at + index[0].length - 1) + 1;
+  }
+  if (match(DIRECT_CALL, code, at) || match(ONLY_COMPARED, code, at)) return undefined;
+  return { end: at, plain };
+}
+
+function carriedOut(code, range, at) {
+  let decoded = false;
+  let plain = true;
+  for (let open = opening(code, at); open >= range.start; open = opening(code, open)) {
+    const before = code.slice(Math.max(0, open - 120), open);
+    if (code[open] === "[" && /[\w$)\]]\s*$/.test(before) && !/\b(?:return|of|in|case)\s*$/.test(before)) return undefined;
+    if (code[open] === "{" && !before.endsWith("$") && /(?:\)|=>|\b(?:else|do|try|finally))\s*$/.test(before)) return undefined;
+    if (code[open] !== "(") continue;
+    const callee = /([\w$]+(?:\s*\??\.\s*[\w$]+)*)\s*$/.exec(before)?.[1].replace(/\s|\?/g, "");
+    if (callee === undefined) {
+      if (/[)\]]\s*$/.test(before)) return undefined;
+    } else if (!WORDS.has(callee)) {
+      if (!KEPT_BY_CALL.has(callee)) return undefined;
+      decoded ||= DECODES.has(callee);
+    }
+    const rest = chain(code, closing(code, open) + 1);
+    if (rest === undefined) return undefined;
+    plain &&= rest.plain;
+  }
+  return { decoded, plain };
+}
+
+function arrives(code, range, start, after, plain) {
+  const before = code.slice(Math.max(0, start - 20), start);
+  if (/(?<!\.\.)\.\s*$/.test(before) || COMPARED_BEFORE.test(before)) return undefined;
+  const end = match(DIRECT_CALL, code, after) && plain === "call" ? closing(code, code.indexOf("(", after)) + 1 : after;
+  if (/^\s*:/.test(code.slice(end, end + 5)) && /[{,(]\s*$/.test(before)) return undefined;
+  const rest = chain(code, end);
+  const way = rest && carriedOut(code, range, start);
+  if (!way) return undefined;
+  return (rest.plain && way.plain && plain !== false) || way.decoded ? "input" : "path of an address";
+}
+
+function taintAt(file, name, at) {
+  const inner = declarationOf(file, name, at)?.scope.start ?? -1;
+  return file.tainted.get(name)?.find(({ scope }) => within(scope, at) && scope.start >= inner)?.level;
+}
+
+function levelIn(file, range) {
+  const { code } = file;
+  const text = code.slice(range.start, range.end);
+  const levels = [];
+  for (const found of text.matchAll(INPUT)) {
+    const at = range.start + found.index;
+    levels.push(arrives(code, range, at, at + found[0].length, "call"));
+  }
+  if (file.tainted.size > 0) {
+    for (const found of text.matchAll(NAME)) {
+      const at = range.start + found.index;
+      const level = taintAt(file, found[0], at);
+      if (level !== undefined) levels.push(arrives(code, range, at, at + found[0].length, level === "input"));
+    }
+  }
+  return levels.includes("input") ? "input" : levels.find(Boolean);
+}
+
+export const hasInput = (file, range) => levelIn(file, range) === "input";
+
+function followInput(file) {
+  const open = [...file.declared, ...file.assigned];
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const one of open) {
+      if (one.level !== undefined) continue;
+      const streamed = one.each && /^\s*(?:req|request)\s*$/.test(file.code.slice(one.init.start, one.init.end));
+      one.level = streamed ? "input" : levelIn(file, one.init);
+      if (one.level === undefined) continue;
+      grew = true;
+      for (const { name, key } of one.names) {
+        if (isChecked(file, name, one)) continue;
+        const level = key === "pathname" ? "path of an address" : one.level;
+        file.tainted.set(name, [...(file.tainted.get(name) ?? []), { scope: one.scope, level }]);
+      }
+    }
+  }
+}
+
+export function calls(file, { spaces, names, needs = () => true }) {
+  const found = [];
+  const pattern = new RegExp(`(?<![\\w$])(?:(?<space>${spaces})\\s*\\.\\s*(?:promises\\s*\\.\\s*)?|(?<![\\w$.]))(?<name>${names})\\s*\\(`, "g");
+  for (const call of file.code.matchAll(pattern)) {
+    const { space, name } = call.groups;
+    if (space === undefined && (/\bfunction\s*$/.test(file.code.slice(0, call.index).slice(-20)) || !needs(name))) continue;
+    found.push({ name, at: call.index, args: listAt(file.code, call.index + call[0].length - 1) });
+  }
+  return found;
+}
+
+export function spacesOf(source, module) {
+  const pattern = `\\bimport\\s+(?:\\*\\s*as\\s+)?([\\w$]+)\\s*(?:,\\s*\\{[^}]*\\}\\s*)?from\\s*["'](?:node:)?${module}["']|([\\w$]+)\\s*=\\s*(?:await\\s+import|require)\\(\\s*["'](?:node:)?${module}["']`;
+  return [...source.matchAll(new RegExp(pattern, "g"))].map(([, imported, required]) => imported ?? required);
+}
+
+export function importsOf(source, module) {
+  const names = new Map();
+  const lists = [
+    ...source.matchAll(new RegExp(`\\bimport\\s+(?:[\\w$]+\\s*,\\s*)?\\{([^}]*)\\}\\s*from\\s*["'](?:node:)?${module}["']`, "g")),
+    ...source.matchAll(new RegExp(`\\{([^{}]*)\\}\\s*=\\s*(?:await\\s+import|require)\\(\\s*["'](?:node:)?${module}["']`, "g")),
+  ];
+  for (const [, list] of lists) {
+    for (const part of list.split(",")) {
+      const [, name, local] = /([\w$]+)(?:\s*(?:as|:)\s*([\w$]+))?/.exec(part) ?? [];
+      if (name !== undefined) names.set(local ?? name, name);
+    }
+  }
+  return names;
+}

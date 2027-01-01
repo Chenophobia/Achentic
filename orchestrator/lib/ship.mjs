@@ -6,6 +6,7 @@ import { prepare } from "./decisions.mjs";
 import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
 import { changedFiles, contains, dropCheckout, finding, git, gitRemote, quietGit, quietGitRemote, reapByCwd, tail } from "./proc.mjs";
+import { guardPush } from "./security.mjs";
 import { judgedRef, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -117,7 +118,9 @@ function bodyFor(config, id, branch, htmlUrl) {
   return [`Verdict and the verifier's notes:`, "", verdict.trimEnd(), "", `Ticket files: ${htmlUrl}/tree/${judged}/${workDir(id)}`].join("\n");
 }
 
-async function push(repo, branch) {
+async function push(config, branch) {
+  const { repo } = config;
+  guardPush(config, branch);
   try {
     await gitRemote(repo, "push", "origin", `${branch}:${branch}`);
   } catch {
@@ -132,14 +135,14 @@ async function numberEntry(config, id, branch, number) {
   } finally {
     git(config.repo, "switch", config.base);
   }
-  await push(config.repo, branch);
+  await push(config, branch);
 }
 
 async function openPr(config, state, id, entry) {
   const { repo } = config;
   const branch = entry.branch;
   try {
-    await push(repo, branch);
+    await push(config, branch);
   } catch (error) {
     return blocked(state, id, entry, `Could not push ${branch} to origin: ${tail(String(error.message ?? error), 3)}`);
   }
@@ -270,9 +273,9 @@ function filesInConflict(config, branch, target) {
   }
 }
 
-async function pushNewer(repo, branch) {
-  if (quietGit(repo, "rev-parse", branch) === quietGit(repo, "rev-parse", `origin/${branch}`)) return false;
-  await push(repo, branch);
+async function pushNewer(config, branch) {
+  if (quietGit(config.repo, "rev-parse", branch) === quietGit(config.repo, "rev-parse", `origin/${branch}`)) return false;
+  await push(config, branch);
   return true;
 }
 
@@ -317,7 +320,7 @@ async function clearConflict(config, state, id, target, conflicting) {
   try {
     update = await bringUpToDate(config, state, id, branch, target, working);
     if (!isMerging(state, id)) return undefined;
-    if (!update.conflicts && !update.failure) pushed = await pushNewer(config.repo, branch);
+    if (!update.conflicts && !update.failure) pushed = await pushNewer(config, branch);
   } catch (error) {
     trouble = tail(String(error.message ?? error), 3);
   }

@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { redact } from "./keys.mjs";
 import { git } from "./proc.mjs";
 
 const ANY_WORKTREE = "/worktrees/[\\w-]+(?:\\.[\\w-]+)*";
@@ -15,7 +16,7 @@ function spellings(folder) {
 export function shareable(config, text) {
   const checkouts = [...spellings(config.home).map((home) => home + ANY_WORKTREE), ...spellings(config.repo)];
   const relative = checkouts.reduce((out, folder) => out.replace(new RegExp(`${folder}(?:/(?=[\\w.@-])|${NAME_ENDS})`, "g"), (match) => (match.endsWith("/") ? "" : ".")), text);
-  return spellings(homedir()).reduce((out, folder) => out.replace(new RegExp(folder + NAME_ENDS, "g"), "~"), relative);
+  return redact(spellings(homedir()).reduce((out, folder) => out.replace(new RegExp(folder + NAME_ENDS, "g"), "~"), relative));
 }
 
 export function writeShared(config, path, text) {

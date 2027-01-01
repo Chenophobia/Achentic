@@ -16,6 +16,7 @@ import { EFFORTS, notALevel } from "./models.mjs";
 import { notify } from "./notify.mjs";
 import { changedFiles, contains, dropCheckout, finding, freezeIfHalted, git, pidsSnapshot, quietGit, reapByCwd, tail, readText } from "./proc.mjs";
 import { endAgentsOfDeadRuns, sweepScratch } from "./scratch.mjs";
+import { ALLOWED, securityCheck } from "./security.mjs";
 import { writeShared } from "./shareable.mjs";
 import { admit, capOf, dropStarts, endTicket, isSet, portFor, readLimits, turnWait } from "./workers.mjs";
 import { hasBranch, merging, pollDelay, syncMerging } from "./ship.mjs";
@@ -28,6 +29,7 @@ const PROTECTED = [
   "scripts/no-comments.sh",
   "scripts/check-docs.mjs",
   "scripts/docs-standard.json",
+  ALLOWED,
   "biome.json",
   "tsconfig.json",
   "knip.json",
@@ -80,28 +82,27 @@ function inspect(config, job) {
 }
 
 function keep(state, job, name, line, outcome) {
-  state.saveOutput(`${job.id}-${name}.txt`, `$ ${line}\n${outcome.stdout}${outcome.stderr}\nexit ${outcome.code}\n`);
+  const text = `$ ${line}\n${outcome.stdout}${outcome.stderr}\nexit ${outcome.code}\n`;
+  state.saveOutput(`${job.id}-${name}.txt`, text);
+  return text;
 }
 
-async function command(config, state, job, label, line) {
+async function projectLine(config, state, job, { name, label, line, evidence }) {
   const outcome = await runLine(config, line);
-  keep(state, job, "gates", line, outcome);
+  const text = keep(state, job, name, line, outcome);
+  if (evidence !== undefined) writeEvidence(config.repo, evidence, text);
   if (outcome.code === 0 && !outcome.timedOut) return ok();
   const reason = outcome.timedOut ? "timed out" : `exited ${outcome.code}`;
   return retry(`${label} (${line}) ${reason}:\n${finding(outcome.stdout + outcome.stderr)}`);
 }
 
-async function check(config, state, job) {
+function ownChecks(config, state, job) {
   const line = checkLine(config);
-  if (line === undefined) return ok();
-  const outcome = await runLine(config, line);
-  const output = outcome.stdout + outcome.stderr;
-  keep(state, job, "check", line, outcome);
-  mkdirSync(join(config.repo, ".verify-evidence"), { recursive: true });
-  writeFileSync(join(config.repo, ".verify-evidence/orchestrator-check.txt"), `$ ${line}\n${output}\nexit ${outcome.code}\n`);
-  if (outcome.code === 0 && !outcome.timedOut) return ok();
-  const reason = outcome.timedOut ? "timed out" : `exited ${outcome.code}`;
-  return retry(`${CHECK_FAILURE_LABEL} (${line}) ${reason}:\n${finding(output)}`);
+  return [
+    ["gates", () => projectLine(config, state, job, { name: "gates", label: "Gates", line: config.gates })],
+    ...(line === undefined ? [] : [["check", () => projectLine(config, state, job, { name: "check", label: CHECK_FAILURE_LABEL, line, evidence: "orchestrator-check.txt" })]]),
+    ["security checks", () => securityCheck(config, state, job)],
+  ];
 }
 
 const REQUEST_WORD = /^[A-Za-z0-9-]+$/;
@@ -112,12 +113,13 @@ function evidenceDir(repo) {
   return join(repo, ".verify-evidence");
 }
 
-function requestFile(repo) {
-  return join(evidenceDir(repo), "check-request");
+function writeEvidence(repo, name, text) {
+  mkdirSync(evidenceDir(repo), { recursive: true });
+  writeFileSync(join(evidenceDir(repo), name), text);
 }
 
-function resultFile(repo, n) {
-  return join(evidenceDir(repo), `check-result-${n}.txt`);
+function requestFile(repo) {
+  return join(evidenceDir(repo), "check-request");
 }
 
 function clearRequests(repo) {
@@ -149,21 +151,20 @@ function waitOrAbort(ms, signal) {
 }
 
 async function answerRequest(config, state, job, line, n, raw, signal) {
-  mkdirSync(evidenceDir(config.repo), { recursive: true });
+  const answer = (text) => writeEvidence(config.repo, `check-result-${n}.txt`, text);
   if (n > REQUEST_LIMIT) {
-    writeFileSync(resultFile(config.repo, n), "The limit of 6 check requests for this try is reached.\nexit 2\n");
+    answer("The limit of 6 check requests for this try is reached.\nexit 2\n");
     return "the limit of 6 is reached";
   }
   const asked = requestedLine(line, raw);
   if (asked === undefined) {
-    writeFileSync(resultFile(config.repo, n), "Refused: the request file must be empty, or hold one flow's name in letters, digits and dashes.\nexit 2\n");
+    answer("Refused: the request file must be empty, or hold one flow's name in letters, digits and dashes.\nexit 2\n");
     return "refused, the request did not fit";
   }
   const outcome = await runLine(config, asked, signal);
-  keep(state, job, `check-request-${n}`, asked, outcome);
+  const text = keep(state, job, `check-request-${n}`, asked, outcome);
   const note = signal.aborted ? "Ended because the builder finished before the check finished." : outcome.timedOut ? "Timed out." : undefined;
-  const text = `${note ? `${note}\n` : ""}$ ${asked}\n${outcome.stdout + outcome.stderr}\nexit ${outcome.code}\n`;
-  writeFileSync(resultFile(config.repo, n), text);
+  answer(`${note ? `${note}\n` : ""}${text}`);
   return `exit ${outcome.code}`;
 }
 
@@ -213,7 +214,9 @@ async function verdict(config, state, job, attempt) {
 
 async function writeDocs(config, state, job, attempt) {
   await notify(config, state, `${job.label}: attempt ${attempt} · documenting`);
+  const checked = git(config.repo, "rev-parse", "HEAD");
   const step = await document(config, state, job, attempt);
+  if (step.kind === "ok" && git(config.repo, "rev-parse", "HEAD") !== checked) return securityCheck(config, state, job);
   if (step.kind !== "failed") return step;
   if (!LIMIT.test(step.error)) return block(`Documentation writer run failed: ${step.error}`);
   return { ...pause(`The documentation writer stopped at the account's limit: ${step.error}`), finding: "The documentation writer stopped at the account's limit before it finished. Check that your change is committed and the working tree is clean, and change nothing else." };
@@ -272,11 +275,9 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
       return { step: retry(noCommitMessage()), session };
     }
   }
-  const line = checkLine(config);
   const checks = [
     ["branch checks", () => inspect(config, job)],
-    ["gates", () => command(config, state, job, "Gates", config.gates)],
-    ...(line !== undefined ? [["check", () => check(config, state, job)]] : []),
+    ...ownChecks(config, state, job),
     ...(documented(config) ? [["documentation", async () => byOthers(await writeDocs(config, state, job, attempt))]] : []),
     ["verifier", async () => byOthers(await verdict(config, state, job, attempt))],
   ];
@@ -288,8 +289,7 @@ async function reverify(config, state, job, attempt, headAtPause) {
   const tag = `${job.label}: attempt ${attempt}`;
   const changed = git(config.repo, "rev-parse", "HEAD") !== headAtPause;
   const checks = [
-    ...(changed ? [["gates", () => command(config, state, job, "Gates", config.gates)]] : []),
-    ...(changed && checkLine(config) !== undefined ? [["check", () => check(config, state, job)]] : []),
+    ...(changed ? ownChecks(config, state, job) : []),
     ["verifier", async () => byOthers(await verdict(config, state, job, attempt))],
   ];
   return await runChecks(config, state, tag, checks);
@@ -631,9 +631,10 @@ async function catchUp(local, state, job, result) {
     return catchUp(local, state, job, result);
   }
   await notify(local, state, `${job.label}: brought up to date with ${local.base}, checking again`);
-  for (const verify of [() => command(local, state, job, "Gates", local.gates), () => check(local, state, job)]) {
+  for (const [, verify] of ownChecks(local, state, job)) {
     const step = await verify();
     if (step.kind === "ok") continue;
+    if (step.kind === "block") return { ...result, ...step };
     await notify(local, state, `${job.label}: no longer passes with ${local.base} merged in, sent back to the builder`);
     return retry(`${moved} ${local.base} was merged into your branch without conflicts, but the result no longer passes:\n\n${step.message}`);
   }

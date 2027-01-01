@@ -1,0 +1,179 @@
+import { declarationOf } from "./input.mjs";
+import { closing, listAt, opening, splitAt, trimmed } from "./source.mjs";
+
+const DEEPEST = 8;
+const QUOTED = /^(["'])\s*\1$/;
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+const FIXED = /^(?:-?\d[\w.]*|true|false|null|undefined|[A-Z][A-Z0-9_$]+(?:\.[\w$]+|\[[^\]]*\])*|__dirname|__filename|import\.meta\.\w+|process\.(?:execPath|pid|platform|arch)|[\w$.]+\.(?:length|size))$/;
+const MAKES_SAFE = /^(?:[\w$]+\.)*(?:Number|parseInt|parseFloat|Boolean|BigInt|\w*(?:[qQ]uote|[eE]scape)\w*)\s*\(/;
+const plus = (code, at) => (code[at] === "+" && code[at + 1] !== "+" && code[at - 1] !== "+" && code[at + 1] !== "=" ? 1 : 0);
+const either = (code, at) => (code.startsWith("??", at) || code.startsWith("||", at) ? 2 : 0);
+const question = (code, at) => (code[at] === "?" && code[at + 1] !== "." && code[at + 1] !== "?" && code[at - 1] !== "?" ? 1 : 0);
+const colon = (code, at) => (code[at] === ":" ? 1 : 0);
+
+function bare(code, range) {
+  let { start, end } = trimmed(code, range);
+  for (;;) {
+    const word = /^await\s+/.exec(code.slice(start, end));
+    const type = /(?:\s+(?:as|satisfies)\s+[\w.<>[\]]+|!)$/.exec(code.slice(start, end));
+    if (word) start += word[0].length;
+    else if (type) end -= type[0].length;
+    else if (code[start] === "(" && closing(code, start) === end - 1) ({ start, end } = trimmed(code, { start: start + 1, end: end - 1 }));
+    else return { start, end, text: code.slice(start, end) };
+  }
+}
+
+function holesOf(code, { start, end }) {
+  if (code[start] !== "`") return undefined;
+  const holes = [];
+  for (let at = start + 1; at < end; at += 1) {
+    if (code[at] === "`") return at === end - 1 ? holes : undefined;
+    if (code[at] !== "$" || code[at + 1] !== "{") continue;
+    const close = closing(code, at + 1);
+    holes.push({ start: at + 2, end: close });
+    at = close;
+  }
+  return undefined;
+}
+
+function piecesOf(code, range) {
+  const parts = splitAt(code, range, plus);
+  return parts.length > 1 && parts.every(({ start, end }) => end > start) ? parts : undefined;
+}
+
+function choicesOf(code, range) {
+  const [, rest, ...more] = splitAt(code, range, question);
+  if (rest !== undefined) {
+    const last = more.at(-1) ?? rest;
+    return splitAt(code, { start: rest.start, end: last.end }, colon);
+  }
+  const parts = splitAt(code, range, either);
+  return parts.length > 1 ? parts : undefined;
+}
+
+function joinOf(code, { start, end }) {
+  if (code[end - 1] !== ")") return undefined;
+  const open = opening(code, end - 1);
+  const before = /\s*\??\.\s*join\s*$/.exec(code.slice(start, open));
+  return before === null ? undefined : bare(code, { start, end: start + before.index });
+}
+
+function givenTo(file, name, at) {
+  const declaration = declarationOf(file, name, at);
+  if (declaration === undefined || !declaration.whole) return undefined;
+  const { scope } = declaration;
+  const later = file.assigned.filter((one) => one.names[0].name === name && one.at > declaration.at && one.at < scope.end && one.scope.start === scope.start);
+  return { declaration, later };
+}
+
+function pushedTo(file, name, { scope }) {
+  const pattern = new RegExp(`(?<![\\w$.])${name.replaceAll("$", "\\$")}\\s*\\.\\s*(?:push|unshift)\\s*\\(`, "g");
+  const text = file.code.slice(scope.start, scope.end);
+  return [...text.matchAll(pattern)].flatMap((found) => listAt(file.code, scope.start + found.index + found[0].length - 1));
+}
+
+function repeats(file, { start, end, text }, depth) {
+  if (/^(["'])\s*\1\.repeat\s*\(/.test(text)) return true;
+  const open = file.code[end - 1] === ")" ? opening(file.code, end - 1) : -1;
+  if (open < start || !/\.\s*(?:map|fill)\s*$/.test(file.code.slice(start, open))) return false;
+  const [given] = listAt(file.code, open);
+  if (given === undefined) return false;
+  const arrow = /^(?:async\s+)?(?:\([^()]*\)|[\w$]+)\s*=>\s*/.exec(file.code.slice(given.start, given.end));
+  const body = bare(file.code, { start: given.start + (arrow?.[0].length ?? 0), end: given.end });
+  const placeholder = /^`[$:?@]\$\{[^`]*\}`$/.test(file.source.slice(body.start, body.end));
+  return placeholder || isConstant(file, body, depth);
+}
+
+function isConstantList(file, range, depth) {
+  if (range.text.startsWith("[") && closing(file.code, range.start) === range.end - 1) return listAt(file.code, range.start).every((one) => isConstant(file, one, depth));
+  if (IDENTIFIER.test(range.text)) {
+    const given = givenTo(file, range.text, range.start);
+    return given !== undefined && isConstant(file, given.declaration.init, depth) && pushedTo(file, range.text, given.declaration).every((one) => isConstant(file, one, depth));
+  }
+  return repeats(file, range, depth);
+}
+
+export function isConstant(file, range, depth = 0) {
+  if (depth > DEEPEST) return false;
+  const next = depth + 1;
+  const at = bare(file.code, range);
+  const all = (parts) => parts.every((one) => isConstant(file, one, next));
+  if (at.text === "" || QUOTED.test(at.text) || FIXED.test(at.text)) return true;
+  if (MAKES_SAFE.test(at.text) && closing(file.code, at.start + at.text.indexOf("(")) === at.end - 1) return true;
+  if (IDENTIFIER.test(at.text)) {
+    const given = givenTo(file, at.text, at.start);
+    return given !== undefined && all([given.declaration.init, ...given.later.map((one) => one.init)]);
+  }
+  const parts = holesOf(file.code, at) ?? choicesOf(file.code, at) ?? piecesOf(file.code, at);
+  if (parts !== undefined) return all(parts);
+  const joined = joinOf(file.code, at);
+  return isConstantList(file, joined ?? at, next);
+}
+
+function isText(file, range) {
+  const at = bare(file.code, range);
+  return QUOTED.test(at.text) || holesOf(file.code, at) !== undefined;
+}
+
+export function isGlued(file, range, depth = 0) {
+  if (depth > DEEPEST) return false;
+  const next = depth + 1;
+  const at = bare(file.code, range);
+  const anyLoose = (parts) => parts.some((one) => !isConstant(file, one));
+  if (IDENTIFIER.test(at.text)) {
+    const given = givenTo(file, at.text, at.start);
+    if (given === undefined || given.declaration.each) return false;
+    const { declaration, later } = given;
+    if ([declaration, ...later].some(({ init }) => isGlued(file, init, next))) return true;
+    return isText(file, declaration.init) && later.some((one) => one.adds && !isConstant(file, one.init));
+  }
+  const holes = holesOf(file.code, at);
+  if (holes !== undefined) return anyLoose(holes);
+  const choices = choicesOf(file.code, at);
+  if (choices !== undefined) return choices.some((one) => isGlued(file, one, next));
+  const pieces = piecesOf(file.code, at);
+  if (pieces !== undefined) return pieces.some((one) => isText(file, one)) && anyLoose(pieces);
+  const joined = joinOf(file.code, at);
+  if (joined === undefined || !joined.text.startsWith("[")) return false;
+  const items = listAt(file.code, joined.start);
+  return items.some((one) => isText(file, one)) && anyLoose(items);
+}
+
+export function startOf(file, range, depth = 0) {
+  const at = bare(file.code, range);
+  if (depth > DEEPEST) return "";
+  if (IDENTIFIER.test(at.text)) {
+    const given = givenTo(file, at.text, at.start);
+    return given === undefined ? "" : startOf(file, given.declaration.init, depth + 1);
+  }
+  if (/^["'`]/.test(at.text)) return file.source.slice(at.start + 1, at.end);
+  const joined = joinOf(file.code, at);
+  const first = choicesOf(file.code, at)?.[0] ?? piecesOf(file.code, at)?.[0] ?? (joined?.text.startsWith("[") ? listAt(file.code, joined.start)[0] : undefined);
+  return first === undefined ? "" : startOf(file, first, depth + 1);
+}
+
+export function leadingPieces(file, range, depth = 0) {
+  const at = bare(file.code, range);
+  if (depth > DEEPEST) return [{ range: at }];
+  const holes = holesOf(file.code, at);
+  if (holes !== undefined) {
+    const pieces = [];
+    let from = at.start + 1;
+    for (const hole of [...holes, undefined]) {
+      const text = file.source.slice(from, hole === undefined ? at.end - 1 : hole.start - 2);
+      if (text !== "") pieces.push({ text });
+      if (hole === undefined) break;
+      pieces.push(...leadingPieces(file, hole, depth + 1));
+      from = hole.end + 1;
+    }
+    return pieces;
+  }
+  if (QUOTED.test(at.text)) return at.end - at.start > 2 ? [{ text: file.source.slice(at.start + 1, at.end - 1) }] : [];
+  return piecesOf(file.code, at)?.flatMap((one) => leadingPieces(file, one, depth + 1)) ?? [{ range: at }];
+}
+
+export function origin(file, range, depth = 0) {
+  const at = bare(file.code, range);
+  const given = IDENTIFIER.test(at.text) && depth < DEEPEST ? givenTo(file, at.text, at.start) : undefined;
+  return given === undefined ? at : origin(file, given.declaration.init, depth + 1);
+}

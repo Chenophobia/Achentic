@@ -1,0 +1,132 @@
+const REGEX_AFTER = /(?:^|[=(,;:[!&|?{+\-*%~^]|=>|\b(?:return|typeof|case|in|of|do|else|void|delete|await|yield|throw))\s*$/;
+const OPENERS = { "(": ")", "[": "]", "{": "}" };
+const CLOSERS = new Set([")", "]", "}"]);
+const GOES_ON_BEFORE = /(?:[=(,:[&|?{+\-*/%~^<>!.]|=>|\b(?:return|typeof|await|new|in|of|instanceof|as|extends))\s*$/;
+const GOES_ON_AFTER = /^\s*(?:[.?:&|+*/%=,)\]}`]|-(?!-)|in\b|instanceof\b|as\b)/;
+
+export function mask(source) {
+  const out = source.split("");
+  const blank = (from, to) => {
+    for (let at = from; at < to && at < out.length; at += 1) if (out[at] !== "\n") out[at] = " ";
+  };
+  const templates = [];
+  let depth = 0;
+  let at = 0;
+  const endOf = (from, quote) => {
+    let end = from;
+    while (end < source.length && source[end] !== quote && source[end] !== "\n") end += source[end] === "\\" ? 2 : 1;
+    return end;
+  };
+  const inTemplate = (from) => {
+    let end = from;
+    while (end < source.length && source[end] !== "`" && !(source[end] === "$" && source[end + 1] === "{")) end += source[end] === "\\" ? 2 : 1;
+    blank(from, end);
+    if (source[end] !== "$") return end + 1;
+    templates.push(depth);
+    return end + 2;
+  };
+  while (at < source.length) {
+    const char = source[at];
+    const next = source[at + 1];
+    if (char === "/" && next === "/") {
+      const end = source.indexOf("\n", at);
+      blank(at, end === -1 ? source.length : end);
+      at = end === -1 ? source.length : end;
+    } else if (char === "/" && next === "*") {
+      const end = source.indexOf("*/", at + 2);
+      blank(at, end === -1 ? source.length : end + 2);
+      at = end === -1 ? source.length : end + 2;
+    } else if (char === '"' || char === "'") {
+      const end = endOf(at + 1, char);
+      blank(at + 1, end);
+      at = end + 1;
+    } else if (char === "`") {
+      at = inTemplate(at + 1);
+    } else if (char === "/" && REGEX_AFTER.test(out.slice(Math.max(0, at - 40), at).join(""))) {
+      let end = at + 1;
+      for (let inClass = false; end < source.length && source[end] !== "\n" && (inClass || source[end] !== "/"); end += source[end] === "\\" ? 2 : 1) {
+        if (source[end] === "[") inClass = true;
+        else if (source[end] === "]") inClass = false;
+      }
+      if (source[end] === "/") blank(at + 1, end);
+      at = source[end] === "/" ? end + 1 : at + 1;
+    } else {
+      if (char === "{") depth += 1;
+      if (char === "}" && templates.at(-1) === depth) {
+        templates.pop();
+        at = inTemplate(at + 1);
+        continue;
+      }
+      if (char === "}") depth -= 1;
+      at += 1;
+    }
+  }
+  return out.join("");
+}
+
+export function trimmed(code, { start, end }) {
+  while (start < end && /\s/.test(code[start])) start += 1;
+  while (end > start && /\s/.test(code[end - 1])) end -= 1;
+  return { start, end };
+}
+
+export function closing(code, open) {
+  let depth = 0;
+  for (let at = open; at < code.length; at += 1) {
+    if (code[at] in OPENERS) depth += 1;
+    else if (CLOSERS.has(code[at]) && (depth -= 1) === 0) return at;
+  }
+  return code.length;
+}
+
+export function opening(code, at) {
+  let depth = 0;
+  for (let back = at - 1; back >= 0; back -= 1) {
+    if (CLOSERS.has(code[back])) depth += 1;
+    else if (code[back] in OPENERS && (depth -= 1) < 0) return back;
+  }
+  return -1;
+}
+
+export function splitAt(code, { start, end }, isBreak) {
+  const parts = [];
+  let from = start;
+  for (let at = start; at < end; at += 1) {
+    if (code[at] in OPENERS) {
+      at = Math.min(closing(code, at), end);
+      continue;
+    }
+    const length = isBreak(code, at);
+    if (!length) continue;
+    parts.push(trimmed(code, { start: from, end: at }));
+    from = at + length;
+    at = from - 1;
+  }
+  parts.push(trimmed(code, { start: from, end }));
+  return parts;
+}
+
+const comma = (code, at) => (code[at] === "," ? 1 : 0);
+
+export function listAt(code, open) {
+  const range = { start: open + 1, end: closing(code, open) };
+  return splitAt(code, range, comma).filter(({ start, end }) => end > start);
+}
+
+export function expressionEnd(code, start) {
+  for (let at = start; at < code.length; at += 1) {
+    const char = code[at];
+    if (char in OPENERS) at = closing(code, at);
+    else if (char === ";" || char === "," || CLOSERS.has(char)) return at;
+    else if (char === "\n" && code.slice(start, at).trim() !== "" && !GOES_ON_BEFORE.test(code.slice(Math.max(start, at - 40), at)) && !GOES_ON_AFTER.test(code.slice(at, at + 200))) return at;
+  }
+  return code.length;
+}
+
+export function blockAround(code, at) {
+  const open = opening(code, at);
+  if (open === -1) return { start: 0, end: code.length };
+  return code[open] === "{" ? { start: open, end: closing(code, open) } : blockAround(code, open);
+}
+
+export const lineAt = (text, at) => text.slice(0, at).split("\n").length;

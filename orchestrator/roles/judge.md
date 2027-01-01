@@ -16,6 +16,7 @@ Rules: do not edit, commit or revert anything in this repository.
 Run sh scripts/gates.sh.
 {check}
 Check the ticket's done-check on the running app yourself, then try to break the change with real runs the author did not make.
+Try the simple attacks that fit the change, only on a throwaway copy and never on a live app: open it without signing in, open somebody else's data by changing the address, send program code instead of text, send far too much, send something twice at once, and read the error messages for inner details.
 The author's design note and build report are in docs/work/: read them, and say where the code does not match what they claim.
 If scripts/docs-standard.json exists, a documentation writer who is not the author updated the documentation after the build and left a note in docs/work/: read what it changed in README.md, CHANGELOG.md and docs/, and say where a page no longer matches the code or leaves out what this change made a reader need.
 Check that the change subtracts before it adds: say where it adds code that duplicates something the repository already had, where it leaves existing code dead or unneeded, and where it added beside old code it could have replaced.

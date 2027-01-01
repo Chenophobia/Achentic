@@ -1522,3 +1522,13 @@ Ran: `sh scripts/gates.sh`, `drive.mjs all` (76 of 76), and a replay of made-up 
 over three projects (`docs/work/ACH-76/3-build/total-log.txt` on the ticket's branch).
 Not proved: a run with real agents; the total on real machine readings (the build sandbox refuses `sysctl`); that Claude
 sends `utilization` to background runs, and on which scale. Until it does, the plan's use reads "not known".
+
+## Security checks (ACH-87), 2027-01-01
+
+Ran: `security.test.mjs` and `keys.test.mjs` (13 tests, stand-in `npm` and Biome), `ship.test.mjs` (51), `publish.test.mjs` (15),
+`check`, `check-request` and `shareable` tests (18). On a copy of `examples/tiny-notes-ts` with its real Biome 2.6.8 and a
+real `npm audit`, one planted mistake of each kind was found, and the three checks took 972, 621 and 680 ms. `security` over
+Achentic itself found 0, 0 and 0 in 1.9 s.
+Not proved: a run with real agents; a project larger than the example; a real `npm audit` with no internet (the stand-in
+says what npm says then); a real push to GitHub stopped by the guard; how often the rules raise a false alarm in the
+owner's other projects; `security` on those projects.
