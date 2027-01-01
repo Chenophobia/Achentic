@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { brokenCommands } from "../lib/docs.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
+import { request } from "../lib/decisions.mjs";
 import { openState } from "../lib/state.mjs";
 import { readTicketLog } from "../lib/ticketlog.mjs";
 import { tempDir } from "./temp.mjs";
@@ -270,3 +271,35 @@ test("a project can replace the writer's personality with its own file", async (
   assert.match(promptOf(writer), /Write like a pilot's checklist\./);
   assert.equal(modelOf(writer), "opus");
 });
+
+const GATE_ON_PAGES = "! grep -q 'greeting is louder' CHANGELOG.md";
+
+function assertPageStopped({ repo, state }) {
+  assert.equal(state.tickets["001-thing"].status, "blocked", state.tickets["001-thing"].reason);
+  assert.match(state.tickets["001-thing"].reason, /then undone because a check failed there[\s\S]*The gates/);
+  assert.doesNotMatch(git(repo, "show", "main:CHANGELOG.md"), /greeting is louder/);
+  assert.equal(git(repo, "status", "--porcelain"), "");
+}
+
+test("a guide page the gates reject does not reach main when the machine merges by itself", async () => {
+  const app = setup([BUILT, PASS, WRITTEN, RIGHT]);
+  gated(app.repo);
+  await runOnce({ ...app.config, gates: "sh gate.sh", autoMerge: true }, app.state);
+  assertPageStopped(app);
+});
+
+test("a guide page the gates reject does not reach main when the owner says merge", async () => {
+  const app = setup([BUILT, PASS, WRITTEN, RIGHT]);
+  const config = { ...app.config, gates: "sh gate.sh" };
+  gated(app.repo);
+  assert.equal(await runOnce(config, app.state), "review");
+  request(app.state.dir, "001-thing", "merge");
+  await runOnce(config, app.state);
+  assertPageStopped(app);
+});
+
+function gated(repo) {
+  writeFileSync(join(repo, "gate.sh"), `${GATE_ON_PAGES}\n`);
+  git(repo, "add", "gate.sh");
+  git(repo, "commit", "-q", "-m", "a gate on the guide pages");
+}
