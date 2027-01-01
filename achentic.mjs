@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { homeOf, readJson, writeJson } from "./src/files.mjs";
 import { startAtLogin } from "./src/login.mjs";
 import { PORT, computerOf, lineFrom, startHelper, startHub } from "./src/main.mjs";
+import { supervise } from "./src/supervise.mjs";
 
 const USAGE = `achentic hub                          runs the list, mission control and this computer's agents
 achentic helper                       takes requests from the Mac mini's list
@@ -13,33 +14,65 @@ achentic at-login hub|helper          starts it with this computer
 achentic computer --ai claude|codex|grok [--slots 2] [--name "Windows PC"] [--hub address] [--unboxed]
 achentic project <id> --repo owner/name --key ABC [--name "..."] [--base main] [--from 36] [--gates "..."] [--old folder] [--copy]
 achentic add <project> "what you want" [--idea] [--first] [--full] [--hard] [--after ABC-1]
-achentic list
-achentic <yes|drop|up|pause|resume|again|note|over|check> <id> ["words"]
+achentic list [--json]
+achentic show <id>
+achentic <yes|drop|again|over|check> <id> ["words"]
+achentic up <id> [--both]
+achentic <pause|resume> [<id>|<project>|everything]
+achentic add-to <id> "what else"
 achentic release <project> [new|fix|big] [--with-taken-back]
 achentic back <project>`;
-const CHANGES = ["yes", "drop", "up", "pause", "resume", "again", "note", "over", "check"];
+const CHANGES = ["yes", "drop", "up", "again", "note", "over", "check"];
 
 const settings = join(homedir(), ".achentic", "env");
 if (existsSync(settings) && !process.env.ACHENTIC_AGENT) process.loadEnvFile(settings);
 const home = homeOf();
 const address = `http://127.0.0.1:${Number(process.env.ACHENTIC_PORT) || PORT}`;
 
-async function ask(path, input) {
-  if (process.env.ACHENTIC_AGENT) throw new Error("An agent cannot do this");
+async function ask(input) {
   const file = join(home, "private", "local-key");
   if (!existsSync(file)) throw new Error("Achentic does not run on this computer");
   const headers = { "x-achentic-key": readFileSync(file, "utf8"), "content-type": "application/json" };
-  const response = await fetch(`${address}${path}`, { headers, ...(input ? { method: "POST", body: JSON.stringify(input) } : {}) }).catch(() => {
+  const response = await fetch(`${address}/do`, { method: "POST", headers, redirect: "error", signal: AbortSignal.timeout(30_000), body: JSON.stringify(input) }).catch(() => {
     throw new Error("Achentic does not run on this computer");
   });
   const said = await response.json();
   if (!response.ok) throw new Error(said.error);
-  return input ? said.answer : said;
+  return said.answer;
 }
 
-function keepRunning({ stop }) {
+async function foreground(what, installed) {
+  let switching = false;
+  const self = {
+    installed,
+    switching: () => switching,
+    change(change) {
+      if (!process.connected) throw new Error("The supervisor is out of reach.");
+      switching = true;
+      process.send({ change });
+    },
+  };
+  const service = what === "helper" ? startHelper({ home, self }) : startHub({ home, self });
   let ending;
-  for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(name, () => (ending ??= stop().then(() => process.exit(0))));
+  let activated;
+  const stop = () => (ending ??= service.then(async (app) => {
+    await activated;
+    await app.stop();
+    process.exit(0);
+  }));
+  for (const name of ["SIGTERM", "SIGINT", "SIGHUP", "disconnect"]) process.on(name, stop);
+  process.on("message", (message) => {
+    if (message.stop) stop();
+    if (message.confirmed && !ending) {
+      activated ??= service.then((app) => app.activate());
+      activated.catch((error) => {
+        console.error(error.message);
+        process.exit(1);
+      });
+    }
+  });
+  const app = await service;
+  if (process.connected) process.send({ ready: true, port: app.port });
 }
 
 function setProject(id, { repo, key, name, base, from, gates, old, copy }) {
@@ -55,15 +88,54 @@ function setProject(id, { repo, key, name, base, from, gates, old, copy }) {
 }
 
 const options = Object.fromEntries(["ai", "slots", "hub", "name", "repo", "key", "base", "from", "gates", "old", "title"].map((name) => [name, { type: "string" }]));
-for (const name of ["unboxed", "idea", "first", "full", "hard", "copy", "with-taken-back"]) options[name] = { type: "boolean" };
+for (const name of ["unboxed", "idea", "first", "full", "hard", "copy", "with-taken-back", "json", "both"]) options[name] = { type: "boolean" };
 options.after = { type: "string", multiple: true };
+
+const dots = (...parts) => parts.filter(Boolean).join(" · ");
+
+function show(one) {
+  console.log(dots(one.id, one.projectName, one.title, one.state));
+  console.log(`Now: ${one.current}`);
+  if (one.activity && one.current === one.activity.what) {
+    const more = dots(...one.activity.more);
+    if (more) console.log(more);
+    if (one.activity.detail) console.log(one.activity.detail);
+  }
+  if (one.stopReason) console.log(`\nWhy it stopped\n${one.stopReason}`);
+  console.log(`\nWhat was asked\n${one.text}`);
+  console.log(`\nWhat was built\n${one.summary ?? "No build summary yet."}`);
+  if (one.remarks) console.log(`\nThe checker's remarks\n${one.remarks}`);
+  console.log("\nHistory");
+  for (const step of one.steps) {
+    console.log(dots(new Date(step.at).toISOString(), step.who, step.from, step.what, step.ms && `${step.ms} ms`));
+    if (step.detail) console.log(step.detail);
+  }
+}
+
+function list(board, json) {
+  if (json) return console.log(JSON.stringify(board, null, 2));
+  if (board.paused) console.log("Everything is paused");
+  for (const name of board.pausedProjects) console.log(`${name} is paused`);
+  for (const [name, tickets] of Object.entries(board.groups)) {
+    if (name === "Dropped" && tickets.length === 0) continue;
+    console.log(name);
+    for (const one of tickets) console.log(dots(one.id, one.projectName, one.title, one.state, one.state !== one.current && one.current, one.stopReason));
+  }
+}
 
 async function main() {
   const { values, positionals: [command, first, ...rest] } = parseArgs({ options, allowPositionals: true });
   const words = rest.join(" ");
   mkdirSync(home, { recursive: true });
-  if (command === "hub") return keepRunning(await startHub({ home }));
-  if (command === "helper") return keepRunning(await startHelper({ home }));
+  if (["hub", "helper", "smoke"].includes(command)) {
+    const installed = process.connected && JSON.parse(process.env.ACHENTIC_RUNNING ?? "null");
+    if (command === "smoke" && installed) {
+      const { port } = await startHub({ home, port: 0, host: "127.0.0.1", workers: false, smoke: true, self: { installed } });
+      process.send({ ready: true, port });
+      return;
+    }
+    if (command !== "smoke") return installed ? foreground(command, installed) : supervise({ home, what: command });
+  }
   if (command === "at-login" && ["hub", "helper"].includes(first)) return console.log(startAtLogin(first, home));
   if (command === "computer") {
     const now = computerOf(home);
@@ -73,25 +145,39 @@ async function main() {
     return console.log(readFileSync(join(home, "computer.json"), "utf8"));
   }
   if (command === "project" && first) return console.log(setProject(first, values), "\nRestart the hub so that it reads this.");
-  const far = computerOf(home).hub && !process.env.ACHENTIC_AGENT && lineFrom(home);
+  async function send(act, input = {}) {
+    if (process.env.ACHENTIC_AGENT) throw new Error("An agent cannot do this");
+    return computerOf(home).hub ? lineFrom(home).command(act, input) : ask({ act, ...input });
+  }
   if (command === "add" && first && words) {
     const asked = { project: first, text: words, title: values.title, idea: values.idea, front: values.first, full: values.full, hard: values.hard, after: values.after };
-    const made = await (far ? far.add(asked) : ask("/do", { act: "add", ...asked }));
+    const made = await send("add", asked);
     return console.log(`${made.id}: ${made.title}`);
   }
-  if (command === "list") {
-    const requests = far ? await far.list() : (await ask("/state")).requests;
-    for (const one of requests.filter((item) => !["merged", "dropped"].includes(item.status))) console.log([one.id, one.status, one.note, one.title, one.stopReason].filter(Boolean).join(" · "));
-    return undefined;
+  if (command === "list") return list(await send("list"), values.json);
+  if (command === "show" && first) return show(await send("show", { id: first }));
+  if (command === "pause" || command === "resume") {
+    const result = await send("pause", { target: first, paused: command === "pause" });
+    return console.log(result.status);
   }
-  if (CHANGES.includes(command) && first) return console.log((await ask("/do", { act: "change", id: first, what: command, note: words })).status);
-  if (command === "release" && first) return console.log((await ask("/do", { act: "release", project: first, level: words || "new", withHeld: values["with-taken-back"] })) && "The release has started. Mission control shows how it goes.");
-  if (command === "back" && first) return console.log((await ask("/do", { act: "back", project: first })) && "Going back. Mission control shows how it goes.");
+  if (command === "add-to" && first && words) {
+    await send("change", { id: first, what: "note", note: words });
+    return console.log(`Added to ${first}.`);
+  }
+  if (CHANGES.includes(command) && first) return console.log((await send("change", { id: first, what: command, note: words, both: values.both })).status);
+  if (command === "release" && first) {
+    await send("release", { project: first, level: words || "new", withHeld: values["with-taken-back"] });
+    return console.log("The release has started. Mission control shows how it goes.");
+  }
+  if (command === "back" && first) {
+    await send("back", { project: first });
+    return console.log("Going back. Mission control shows how it goes.");
+  }
   console.log(USAGE);
   process.exitCode = 1;
 }
 
 main().catch((error) => {
   console.error(error.message);
-  process.exitCode = 1;
+  process.exit(1);
 });
