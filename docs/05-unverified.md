@@ -1555,6 +1555,22 @@ Not proved: anything at the real GitHub. What `gh` reports for a cancelled or ti
 reopen start a round again, and that `--match-head-commit` merges under this repository's branch protection are from its
 documented behaviour. No real ticket has gone through it, so there are no times before and after. The `ps` path of the
 process lookup cannot run in the build sandbox, and no full round was timed on an idle machine.
+## The same pages everywhere (ACH-84), 2027-01-01
+
+Run: `sh scripts/gates.sh`; `orchestrator/test/pages.test.mjs` with the fake Claude and a stand-in notes folder; `move-records` and `move-pages` on a copy of Achentic with a fake writer (12 files changed in the preview, page check ok afterwards).
+
+Not proven:
+
+- No real agent ran: what the documentation writer writes, what the judge says about pages, and whether Claude started in a new project knows its rules.
+- The sandbox closing the notes folder to a builder is checked as settings handed to Claude, not by a write that the system refuses.
+- Achentic's own notes are not written. `move-pages` writes them on the owner's side. It also removes `docs/`, which `guides.test.mjs`, `look.test.mjs` and `CLAUDE.md` still read or name, so change those first.
+- `new-project.sh` with a notes folder set was not run by the builder; a judge ran it once with a stubbed `claude`, and it passed.
+
+After merging master: `gates.sh quick`, then `pages`, `docs`, `check-docs`, `billed-models`, `notes`, `agents`, `judge`, `stop`, `limits`, `guides`, `private-names`, `orchestrator`, `parallel`, `decisions` and `check-request` tests, all passing. The full round is left to GitHub.
+
+After merging master a second time: the same files plus `release`, `tidy`, `kept`, `ship`, `reading`, `ticketlog` and the sensor, intake and mission control tests, all passing.
+
+Not proven: the writer that runs after a merge (a clash, or a breaking ticket built while the folder was away) ran with the fake only, and no judge looks at what it writes.
 ## The disk stays free (ACH-85), 2027-01-01
 
 Ran: `orchestrator/test/cleanup.test.mjs` (14 of 14), `mission-control/test/data.test.mjs` (22 of 22), and

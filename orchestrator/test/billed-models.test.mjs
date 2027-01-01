@@ -8,13 +8,14 @@ import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { repoRoot, scratch, shim } from "./scripts-harness.mjs";
 import { tempDir } from "./temp.mjs";
+import { OLD_PAGES, oldShape } from "./old-project.mjs";
 import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const template = join(repoRoot, "template");
 const SHORT_NAMES = ["ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL"];
 const USAGE = { "claude-opus-5-6[1m]": { costUSD: 0.4 }, "claude-sonnet-5-6": { costUSD: 2.1 } };
-const CHANGELOG = `${readFileSync(join(template, "CHANGELOG.md"), "utf8")}\n### Changed\n\n- The greeting is louder. 001-thing\n`;
+const CHANGELOG = `${readFileSync(join(OLD_PAGES, "CHANGELOG.md"), "utf8")}\n### Changed\n\n- The greeting is louder. 001-thing\n`;
 const WHOLE_CYCLE = [
   { when: "You decide how the ticket", result: "ROUTE: ARENA sceptic, speed" },
   { when: "Your lens is Sceptic:", result: "Sceptic proposal", session: "s-1" },
@@ -54,6 +55,7 @@ async function cycle(steps, arenaAuto = true) {
   const root = tempDir("billed-");
   const repo = join(root, "app");
   cpSync(template, repo, { recursive: true, filter: (path) => !path.includes("node_modules") });
+  oldShape(repo);
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
   writeFileSync(join(repo, "tickets/ready/001-thing.md"), "# Thing\n");
   git(repo, "init", "-q", "-b", "main");

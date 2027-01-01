@@ -45,7 +45,7 @@ If you can state the goal and a pass/fail check in two sentences, skip Pocock en
 A rule in a document is the weakest kind; nothing fails when an agent ignores it. In order of strength:
 
 1. **Orchestrator prompts name the skill.** Every build and verify run starts with `/pstack:poteto-mode`. The orchestrator never calls a Pocock skill. This is the real enforcement.
-2. **`CLAUDE.md` in each app repo** states the split (see `template/CLAUDE.md`).
+2. **`CLAUDE.md` in each app repo**, or for a project with `AGENTS.md` the shared `orchestrator/rules.md` states the split.
 3. **Gates and the verdict do not care which skill wrote the code.** Whatever slips through still has to pass them.
 
 Known weak spot: several Pocock skills (`tdd`, `code-review`, `diagnosing-bugs`, `prototype`, `research`) are model-invoked, so an agent can pick one up on its own in an interactive session. If it shows up, the stronger fix is to enable the Pocock plugin only in the sessions that run uses 1–4; how to scope a plugin per run is not yet tested.

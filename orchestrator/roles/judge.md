@@ -161,3 +161,6 @@ End with exactly one line: PAGES: PASS or PAGES: FAIL
 ## Run ends
 Your run ends with your last message. A helper, a monitor or a command you left running in the background is stopped the moment your run ends, whether or not it was done.
 Run every helper in the foreground and wait for it to finish inside this run. Never end a turn to wait for a completion notification.
+
+## Drafted notes
+The changed notes are drafts for the agents: compare {draft} with the folder named base beside it. Check them as you check the pages.
