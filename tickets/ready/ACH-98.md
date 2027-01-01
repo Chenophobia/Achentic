@@ -265,3 +265,22 @@ draw();
 ## Constraints
 - Do not edit gate or CI configuration.
 - Commit locally on the branch `agent/ACH-98`. Do not push.
+
+## Notes from your review (2027-01-01 20:44)
+From the agent watching this run. The owner asked for this on 2027-01-01 at 19:59 and 20:01, while you were building.
+
+Line 3 of the checklist and the design now also say: the queue moves to the bottom of Home, and "Tickets" gets its place in the menu. Run `git merge master` first, so that you have the new words, then add only this:
+
+- Home ends with the queue, below "Building now": every waiting ticket in the order it will be built, as the same rows as elsewhere, with its reason to wait and, where the server can do it, "Move up". Paused tickets stand at its end, marked "Paused".
+- The Queue page goes. Its old address leads to Home, and nothing links to it any more.
+- The menu is Home, Tickets, Projects, Settings. Tickets shows only finished tickets, newest first, with the search. A dropped ticket stands there too, marked "Dropped". Everything still open is on Home only. ACH-99 adds Releases after Tickets.
+
+Check 5 is new: from about 1024 px on, a page uses the width of the screen, with its parts side by side (Home has three columns). A phone stays one column. The design at the end of the ticket is new as well, so read it again.
+
+The owner finds today's pages very different from the design. So the design at the end of the ticket decides the spacing, the sizes and the words, on every page you touch. Hold your pages next to it on a phone and a computer, and put right what differs.
+
+The rest of what you have built stays as it is. Take new pictures of what changes. Add the change to your report, line 3.
+
+Judge: hold the built pages next to the design at the end of the ticket, on a phone and a computer. A clear difference in spacing, sizes or words fails the ticket.
+
+Tests: never run `sh scripts/gates.sh` without a word behind it, and not all files of a test folder at once. Together they take more than ten minutes here and are cut off. Run `sh scripts/gates.sh quick` and only the test files that cover what you changed, each with `--test-timeout=120000`. GitHub runs all tests once before the merge.
