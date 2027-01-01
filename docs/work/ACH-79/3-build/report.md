@@ -9,7 +9,6 @@ Master was merged twice (ACH-78, ACH-77): judge, writer and builder wording move
 ## Removed or simplified
 The long verifier prompt, the `CHECK` parser, seven review checklist items, both "docs writer failed" stops, and
 the judge's separate list of refused edit tools (its `tools:` header has none).
-
 ## Checklist
 Proved by tests in `orchestrator/test/judge.test.mjs` (lines 1-10, 15, 16) and `docs.test.mjs` (11-14).
 1. Own file, try-out skill, blast-radius, interrogate when hard or security. 2. Builder answers, branch check.
@@ -17,7 +16,6 @@ Proved by tests in `orchestrator/test/judge.test.mjs` (lines 1-10, 15, 16) and `
 7. One count, plain brief. 8. xhigh for security, else medium. 9. "Does not apply" with a reason.
 10. Merged code is judged again. 11. Writer after pass. 12. Page checks, then the same session. 13. Dropped after two.
 14. No page, no second look. 15. `checklists/<id>.json` and `judged`. 16. `ATTACKS:` row required.
-
 ## Beyond the checklist
 Mission control's live role after the docs step. Review fixes: auto-merge is off while a waiting pull request is
 judged again; a crashed docs writer no longer blocks a passed ticket; bold verdicts are read.
@@ -38,5 +36,4 @@ refused list (as did one in `parallel.test.mjs`), and agent history before the m
 ## For the owner
 - Cost: after a merge, other open pull requests are often judged again. `ACHENTIC_MERGE=local` approvals are not.
 - `Effort:` on a ticket no longer reaches the judge. `ACHENTIC_AUTO_MERGE=1` and `notes` now act alike.
-- Not edited: `CLAUDE.md` says the docs writer runs at medium (it is low); `template/CLAUDE.md` says it runs
-  before the verifier (it now runs after).
+- Not edited: `CLAUDE.md` gives the docs writer medium (it is low); `template/CLAUDE.md` puts it before the verifier.
