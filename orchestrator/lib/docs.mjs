@@ -71,7 +71,7 @@ export function dropDraft(repo, since) {
   git(repo, "clean", "-fdq");
 }
 
-function brokenCommands(repo, pages) {
+export function brokenCommands(repo, pages) {
   const scripts = readJson(join(repo, "package.json"))?.scripts ?? {};
   return pages.flatMap((page) => {
     const blocks = [...(readText(join(repo, page)) ?? "").matchAll(/^```(?:sh|bash|shell|zsh|console)\b[^\n]*\n([\s\S]*?)^```/gm)];

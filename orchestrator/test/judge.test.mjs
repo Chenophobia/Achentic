@@ -127,6 +127,7 @@ for (const [name, answer, said] of [
   ["line 3: a missing checklist line stops the merge", ANSWERED.replace(/LINE 2:.*\n/, ""), /missing LINE 2/],
   ["line 3: a missing point stops the merge", ANSWERED.replace(/POINT 4:.*\n/, ""), /missing POINT 4/],
   ["line 16: a PASS that does not say which attacks were tried does not merge", ANSWERED.replace(/ATTACKS:.*\n/, ""), /missing ATTACKS/],
+  ["line 16: an empty ATTACKS line does not take the next row as its text", ANSWERED.replace(/ATTACKS:.*\n/, "").replace("LINE 1:", "ATTACKS:\nLINE 1:"), /missing ATTACKS/],
 ]) {
   test(name, async () => {
     const { config, state } = setup([built(), { result: answer }, { result: answer }], { ticket: LIST, maxAttempts: 1 });
@@ -145,6 +146,26 @@ test("line 4: a builder that changes the words of a checklist line is sent back,
   const judge = calls()[2];
   const tools = judge.slice(judge.indexOf("--tools") + 1, judge.indexOf("--allowedTools"));
   assert.ok(tools.includes("Read") && !tools.includes("Edit") && !tools.includes("Write"), tools.join(" "));
+});
+
+test("line 4: words a list wraps, quotes or puts beside its lines reach the judge, and easing any of them sends the ticket back", async () => {
+  const filed = [
+    "# Thing", "", "## Done-check", "Each line at phone width (390).", "", "1. feature.txt exists", "with all 212 cards",
+    "2. cat feature.txt prints", "", "```", "- 212 cards", "```", "",
+  ].join("\n");
+  const made = "1. feature.txt\n2. x in feature.txt\n\n## Beyond the checklist\nNothing";
+  for (const [words, eased] of [["all 212 cards", "some cards"], ["- 212 cards", "- 1 card"], ["width (390)", "width (1280)"]]) {
+    const changed = built(made, { [`tickets/ready/${ID}.md`]: filed.replace(words, eased) });
+    const restored = built(made, { [`tickets/ready/${ID}.md`]: filed });
+    const { config, state, calls } = setup([changed, restored, { result: ANSWERED }], { ticket: filed });
+    assert.equal(await runOnce(config, state), "review", words);
+    assert.match(promptOf(calls()[1]), /words of the checklist in tickets\/ready\/001-thing\.md changed/, words);
+    const judged = promptOf(calls()[2]);
+    assert.ok(judged.includes(words), words);
+    assert.match(judged, /^1\. feature\.txt exists with all 212 cards$/m);
+    assert.match(judged, /^2\. cat feature\.txt prints .*- 212 cards/m);
+    assert.equal(saved(state).lines.length, 2);
+  }
 });
 
 test("line 5: the judge is given the version before the change beside the new one, and it is gone when the judge ends", async () => {

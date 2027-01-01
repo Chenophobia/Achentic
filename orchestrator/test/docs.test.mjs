@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { brokenCommands } from "../lib/docs.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
@@ -106,14 +107,37 @@ test("the writer's model is Sonnet and its effort low when nothing sets them", a
 });
 
 test("a writer that touches code loses its work and is asked again", async () => {
-  const strayed = { write: { "src/extra.ts": "export const extra = 2;\n", "docs/AGENTS.md": "x\n", ".cursor/skills/verify-app/SKILL.md": "x\n", "src/SKILL.md": "x\n", [NOTE]: "# Documentation\n" }, commit: true, noNotes: true, session: "writer-1" };
+  const strayed = { write: { "src/extra.ts": "export const extra = 2;\n", "docs/AGENTS.md": "x\n", ".cursor/skills/verify-app/SKILL.md": "x\n", "src/SKILL.md": "x\n", "orchestrator/roles/judge.md": "x\n", [NOTE]: "# Documentation\n" }, commit: true, noNotes: true, session: "writer-1" };
   const { repo, config, state, calls } = setup([BUILT, PASS, strayed, WRITTEN, RIGHT]);
   assert.equal(await runOnce(config, state), "review");
   const again = calls()[3];
   assert.match(promptOf(again), /may not touch, so all of your work was discarded: /);
-  for (const path of ["src/extra.ts", "docs/AGENTS.md", ".cursor/skills/verify-app/SKILL.md", "src/SKILL.md"]) assert.ok(promptOf(again).includes(path), path);
+  for (const path of ["src/extra.ts", "docs/AGENTS.md", ".cursor/skills/verify-app/SKILL.md", "src/SKILL.md", "orchestrator/roles/judge.md"]) assert.ok(promptOf(again).includes(path), path);
   assert.equal(resumed(again), "writer-1");
   assert.equal(git(repo, "show", "agent/001-thing:src/extra.ts"), "export const extra = 1;");
+});
+
+test("a writer that moves a code file into a page loses its work", async () => {
+  const moved = { write: { "docs/extra.md": "export const extra = 1;\n", [NOTE]: "# Documentation\n" }, remove: ["src/extra.ts"], commit: true, noNotes: true, session: "writer-1" };
+  const { repo, config, state, calls } = setup([BUILT, PASS, moved, WRITTEN, RIGHT]);
+  assert.equal(await runOnce(config, state), "review");
+  assert.match(promptOf(calls()[3]), /may not touch, so all of your work was discarded: src\/extra\.ts\./);
+  assert.equal(git(repo, "show", "agent/001-thing:src/extra.ts"), "export const extra = 1;");
+});
+
+test("a command that works as written passes, also from a subfolder, and a broken one is still named", () => {
+  const repo = tempDir("commands-");
+  for (const [path, text] of Object.entries({ "package.json": '{"scripts":{"gates":"true"}}', "web/package.json": '{"scripts":{"dev":"node server.mjs"}}', "web/server.mjs": "", "web/README.md": "", "docs/page.md": "" })) {
+    mkdirSync(dirname(join(repo, path)), { recursive: true });
+    writeFileSync(join(repo, path), text);
+  }
+  const broken = (block, path = "docs/page.md") => {
+    writeFileSync(join(repo, path), `\`\`\`sh\n${block}\n\`\`\`\n`);
+    return brokenCommands(repo, [path]);
+  };
+  for (const block of ["cd web && npm run dev", "cd web && node server.mjs", "cd web\nnpm run dev", "(cd web && npm run dev)\nnpm run gates", "npm run dev --prefix web", "npm run -s gates", "npm run dev -w web", "cd web && npm run dev\ncd ..\nnpm run gates"]) assert.deepEqual(broken(block), [], block);
+  assert.deepEqual(broken("npm run dev\nnode server.mjs", "web/README.md"), []);
+  for (const block of ["npm run dev", "cd web && npm run nowhere", "cd web\nnode gone.mjs", "node server.mjs"]) assert.equal(broken(block).length, 1, block);
 });
 
 test("pages that fail their check twice are dropped with a note, and the builder is not started again", async () => {
