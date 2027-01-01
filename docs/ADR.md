@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-76: Achentic sets the number of agents by itself
+
+Merged: 2027-01-01 · Short name: Number of agents · Change: new
+
+Achentic decides how many agents the machine can carry, and you divide them.
+
+- Achentic now sets the total number of agents from the machine's memory, processor and disk, and you only divide that total over your projects.
+- When the total drops, running agents finish and only new starts wait, and a borrowed place goes back when its ticket is done.
+- How much of your Claude plan is used reads "not known" until Claude itself sends a percentage.
+
 ## ACH-77: The new look of mission control
 
 Merged: 2027-01-01 · Short name: The new look · Change: improved · Pull request: #112
