@@ -402,6 +402,89 @@ test("what only looks like a check still leaves the finding", async () => {
   }
 });
 
+const handler = (...lines) => `export function GET(request) {\n  ${lines.join("\n  ")}\n}`;
+const OWN = "const url = new URL(request.url);";
+
+test("a redirect to a fixed page of the app itself is not reported, however the app's address is read", async () => {
+  for (const source of [
+    'export const GET = (request) => Response.redirect(new URL("/login", request.url));',
+    'export const middleware = (req) => NextResponse.redirect(new URL("/home", req.url));',
+    'export const GET = (request) => Response.redirect(new URL("login", request.url));',
+    handler('const login = new URL("/login", request.url);', "return Response.redirect(login);"),
+    'export const GET = (request) => new Response(null, { status: 302, headers: { location: new URL("/login", request.url).toString() } });',
+    'export const go = (c) => c.redirect(new URL("/login", c.req.url).toString());',
+    'window.location.href = new URL("/login", window.location.href).href;',
+    "export const GET = (request) => Response.redirect(new URL(`/cards/${request.params.id}`, request.url));",
+    handler("const path = `/cards/${request.params.id}`;", "return Response.redirect(new URL(path, request.url));"),
+    handler(OWN, "return Response.redirect(`${url.origin}/cards`);"),
+    handler(OWN, 'return Response.redirect(url.origin + "/cards");'),
+    handler(OWN, "return Response.redirect(url.origin + url.pathname);"),
+    handler("const { origin, search } = new URL(request.url);", "return Response.redirect(`${origin}/cards${search}`);"),
+    'export function slash(c) {\n  const url = new URL(c.req.url);\n  url.pathname = url.pathname.substring(0, url.pathname.length - 1);\n  return c.redirect(url.toString(), 301);\n}',
+    handler(OWN, 'url.protocol = "https:";', "return Response.redirect(url, 301);"),
+    handler('const url = new URL("/login", request.url);', 'url.searchParams.set("next", request.nextUrl.pathname);', "return NextResponse.redirect(url);"),
+    handler("const url = request.nextUrl.clone();", 'url.pathname = "/login";', "return NextResponse.redirect(url);"),
+    route("const next = req.query.next;", 'if (!next.startsWith("/")) return;', 'res.redirect(window.location.origin + next);'),
+    route("const next = req.query.next;", 'if (!next.startsWith("/") || next.startsWith("//")) return;', "res.redirect(new URL(next, APP_ADDRESS));"),
+  ]) {
+    assert.equal(await redirects(source), 0, source);
+  }
+});
+
+test("an address that input can send elsewhere is still reported", async () => {
+  for (const source of [
+    'export const GET = (request) => Response.redirect(new URL(new URL(request.url).searchParams.get("next"), request.url));',
+    handler('const next = request.nextUrl.searchParams.get("next");', "return Response.redirect(new URL(next, request.url));"),
+    'const next = new URLSearchParams(location.search).get("next");\nwindow.location.href = new URL(next, window.location.href).href;',
+    'export const go = (req, res) => res.redirect(new URL("/login", req.query.host));',
+    handler(OWN, 'url.host = url.searchParams.get("host");', "return Response.redirect(url);"),
+    handler(OWN, 'url.hostname = url.searchParams.get("host");', "return Response.redirect(url.toString());"),
+    handler('const url = new URL("/", request.url);', 'url.href = request.nextUrl.searchParams.get("next");', "return Response.redirect(url);"),
+    handler('const url = new URL("/", SITE);', 'url.host = request.nextUrl.searchParams.get("host");', "return Response.redirect(url);"),
+    handler("const url = request.nextUrl.clone();", 'url.href = url.searchParams.get("next");', "return NextResponse.redirect(url);"),
+    handler(OWN, 'return Response.redirect(`/${url.searchParams.get("next")}`);'),
+    handler('return Response.redirect(new URL(`//${request.nextUrl.searchParams.get("h")}`, request.url));'),
+    handler(OWN, 'return Response.redirect(`${url.origin}${url.searchParams.get("next")}`);'),
+    'const next = new URLSearchParams(location.search).get("next");\nwindow.location.href = window.location.origin + next;',
+    route('res.redirect(new URL(req.query.next, "https://app.example.org").toString());'),
+    route("res.redirect(req.url);"),
+  ]) {
+    assert.equal(await redirects(source), 1, source);
+  }
+});
+
+test("other correct code does not stop a ticket", async () => {
+  const pages = (line) => route(NEXT, `if (${line}) return res.redirect("/");`, "res.redirect(next);");
+  for (const source of [
+    route("const id = req.query.id;", "if (!id.match(/^[a-z0-9-]+$/)) return;", "res.redirect(id);"),
+    pages("!(next in PAGES)"),
+    pages("!PAGES.some((page) => page === next)"),
+    pages("!Object.hasOwn(PAGES, next)"),
+    route("const values = req.body.rows.map((row, i) => `($${i * 2 + 1}, $${i * 2 + 2})`);", 'db.query(`INSERT INTO cards (a, b) VALUES ${values.join(", ")}`, req.body.rows.flat());'),
+    route('["cards", "decks"].forEach((table) => db.exec(`DELETE FROM ${table}`));'),
+    'const TABLES = ["cards", "decks"];\n' + route("TABLES.forEach((table) => {", "  db.exec(`DELETE FROM ${table} WHERE old = 1`);", "});"),
+    'const sorts = { name: "name", due: "due_at" };\n' + route("db.prepare(`SELECT * FROM cards ORDER BY ${sorts[req.query.sort]}`).all();"),
+    `${SHELL}export const list = () => execSync(\`ls \${process.cwd()}/files\`);`,
+  ]) {
+    assert.deepEqual(await check(source), [], source);
+  }
+});
+
+test("what only looks like a fixed value still leaves the finding", async () => {
+  for (const source of [
+    route("req.body.tables.forEach((table) => db.exec(`DELETE FROM ${table}`));"),
+    'const sorts = { name: "name" };\n' + route("sorts[req.query.key] = req.query.value;", "db.prepare(`SELECT * FROM cards ORDER BY ${sorts.name}`).all();"),
+    route("const sorts = { name: req.query.sort };", "db.prepare(`SELECT * FROM cards ORDER BY ${sorts.name}`).all();"),
+    route("const values = req.body.rows.map((row, i) => `('${row.name}', ${i * 2})`);", 'db.query(`INSERT INTO cards VALUES ${values.join(", ")}`);'),
+    route("const id = req.query.id;", "if (!id.match(/[a-z]/)) return;", "res.redirect(id);"),
+    route(NEXT, "for (const next in PAGES) log(next);", "res.redirect(next);"),
+    route(NEXT, "if (!PAGES.some((page) => page !== next)) return;", "res.redirect(next);"),
+    `${SHELL}export const list = (req) => execSync(\`ls \${process.cwd()}/\${req.query.folder}\`);`,
+  ]) {
+    assert.equal((await check(source)).length, 1, source);
+  }
+});
+
 test("thousands of random numbers on one line are read quickly", async () => {
   const started = Date.now();
   await check(`const list = [${"Math.random(),".repeat(15_000)}];`);
