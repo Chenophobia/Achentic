@@ -1,5 +1,7 @@
+import { fileURLToPath } from "node:url";
 import { textOf } from "./agents.mjs";
 
+const numbersGuide = fileURLToPath(new URL("../agents/numbers.md", import.meta.url));
 const ports = (port) => `Use only the ports ${port} to ${port + 8} for servers you start. PORT is set to ${port}.${process.platform === "win32" ? " This is Windows: in PowerShell, start npm and npx as npm.cmd and npx.cmd." : ""}`;
 const browser = (port) => [
   `A browser stands ready for everything that is seen on a screen. Browsers you start yourself do not work here. Use it with curl at http://127.0.0.1:${port}/look, sending JSON:`,
@@ -7,7 +9,7 @@ const browser = (port) => [
   "It answers with the page's text, its errors, whether it scrolls sideways, and the path of a picture, which you can open with Read. Leave url out to go on with the same page. Look at a phone size and a computer size.",
 ].join("\n");
 
-export const builderFirst = (one, { port, look }) => [textOf("builder"), `## The request (${one.id})\n\n${one.text}`, ports(port), look && browser(look)].filter(Boolean).join("\n\n");
+export const builderFirst = (one, { port, look }) => [textOf("builder").replace("agents/numbers.md", () => numbersGuide), `## The request (${one.id})\n\n${one.text}`, ports(port), look && browser(look)].filter(Boolean).join("\n\n");
 
 export const builderAgain = (feedback) => `${feedback}\n\nRepair this at its cause, run the check that failed once more, and commit. End with the same form as before.`;
 
