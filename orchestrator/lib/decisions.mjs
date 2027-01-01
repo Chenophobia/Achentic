@@ -10,6 +10,7 @@ import { bringOver, closeOut, forgetRecord, kept, mergeKeepingLog, onlyRecords, 
 import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
 import { changedFiles, contains, git, gitRemote, quietGit as quiet, quietGitRemote, tail, readJson } from "./proc.mjs";
+import { guardPush } from "./security.mjs";
 import { appendNote, writeShared } from "./shareable.mjs";
 import { closeMerging, findOwnPull, hasBranch, isFree, logOnce, shipTicket, updating } from "./ship.mjs";
 
@@ -311,6 +312,7 @@ function writeBringOver(config, state, ids) {
 }
 
 export async function openBringOver(config, state, { branch = BRING_OVER, title = BRING_TITLE, body } = {}) {
+  guardPush(config, branch);
   await gitRemote(config.repo, "push", "-q", "--force", "origin", `${branch}:${branch}`);
   const base = (await defaultBranchOf(config)) ?? config.base;
   const said = body ?? `The work files of tickets already merged leave the main branch; ${hasMoved(config.repo) ? "the notes folder" : "docs/ADR.md"} keeps what each one did.`;

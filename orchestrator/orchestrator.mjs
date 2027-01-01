@@ -16,6 +16,7 @@ import { GONE_MS, endRest, halt, mirror, noteDescendants, watchCheckout } from "
 import { publish, syncBase } from "./lib/publish.mjs";
 import { RELEASE_USAGE, release as releaseVersion, releaseArgs } from "./lib/release.mjs";
 import { review } from "./lib/review.mjs";
+import { checkProject } from "./lib/security.mjs";
 import { logLeftover } from "./lib/ship.mjs";
 import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
@@ -33,7 +34,7 @@ import { answerQuestion } from "./lib/question.mjs";
 
 const MINUTE = 60_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
-const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|decide|review|tidy [--dry-run]|features [--draft|--accept]|move-records [--yes]|move-pages [--yes]|retry <ticket-id> [--keep] [--note <text>]|cancel <ticket-id>|answer <subject>|${RELEASE_USAGE}> --repo <path>
+const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|security|decide|review|tidy [--dry-run]|features [--draft|--accept]|move-records [--yes]|move-pages [--yes]|retry <ticket-id> [--keep] [--note <text>]|cancel <ticket-id>|answer <subject>|${RELEASE_USAGE}> --repo <path>
        orchestrator.mjs limits [total <n>|<project> <n>]
        orchestrator.mjs <pause|resume> <all|project|project/ticket|project/epic>...
        orchestrator.mjs move-up <project>/<ticket> [--both]`;
@@ -347,6 +348,12 @@ async function checkWaits(config, state) {
   if (!ok) process.exitCode = 1;
 }
 
+async function checkSecurity(config) {
+  const { lines, complete } = await checkProject(config);
+  console.log(lines.join("\n"));
+  if (!complete) process.exitCode = 2;
+}
+
 async function main() {
   const [action, ...rest] = process.argv.slice(2);
   if (action === "limits") return limits(rest);
@@ -354,6 +361,7 @@ async function main() {
   const flag = rest.indexOf("--repo");
   if (action === undefined || flag === -1 || rest[flag + 1] === undefined) throw new Error(USAGE);
   const repo = resolve(rest[flag + 1]);
+  if (action === "security") return checkSecurity(configFor(repo));
   if (action !== "waits" && existsSync(repo) && realpathSync(repo) === OWN_CHECKOUT) {
     throw new Error(`${repo} is the checkout this orchestrator runs from, and it must not change under a run. Work on Achentic's own tickets in a second clone: see setup/SETUP.md, "Achentic as a project".`);
   }
