@@ -5,8 +5,8 @@
 
 | Agent | Sessions | Middle share | Highest share | Middle lines of notes |
 |---|---|---|---|---|
-| Builder | 95 | 7.2% | 33.4% (ACH-83) | 382 |
-| Reviewer | 186 | 4.3% | 11.7% (ACH-81) | 84.5 |
+| Builder | 95 | 7.2% | 33.5% (ACH-83) | 398 |
+| Reviewer | 190 | 4.3% | 11.7% (ACH-81) | 86 |
 
 The middle session is well under the 30% target; the highest builder session is above it. Saved output that an agent opens is counted. Code shown by a script or a loop is not, so real shares can be higher. The wait checker is not measured: its record does not say where the project was.
 
@@ -23,6 +23,7 @@ One `keepRun` for four copies of "save output, record run"; `subagentFiles` and 
 - 2: "an answer without the lines is asked for once more"; 5, 11: "mission control gives a ticket's log".
 - 6, 7: `reading.test`; 8: "a project's share is the mean"; 10: "the log stays whole over a retry and a new run". 9: the table above.
 - Each round ran the covering test files and `gates.sh quick`, also after merging ACH-81, ACH-86 and ACH-82 (a paused ticket's log then showed an agent that never started; fixed). The full round is left to the run.
+- The last verdict: a made-up path in `reading.test` failed the private-names test. Changed; that test and 8 covering files (172 tests) and `gates.sh quick` pass.
 
 ## Failures and what I did
 - The verifier failed done-checks 7 and 1: a `cd` was applied twice, so later lines counted as nothing, and a wait check with no usable answer left no line. Both fixed, tests failed first. The ACH-73 session now counts the verifier's 966 lines.
