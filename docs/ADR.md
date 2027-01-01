@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-83: All tests run once, at GitHub
 
-Merged: 2027-01-01 · Short name: Tests at GitHub only · Change: improved
+Merged: 2027-01-01 · Short name: Tests at GitHub only · Change: improved · Pull request: #124
 
 Tickets are finished sooner, because all tests run once, at GitHub, while the machine goes on building.
 
