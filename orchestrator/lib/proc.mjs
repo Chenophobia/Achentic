@@ -85,8 +85,8 @@ export function watchCheckout(repo, file) {
   watched = { repo, file };
 }
 
-function markUntilIdle(repo, [verb]) {
-  if (repo !== watched?.repo || !CHANGES.has(verb)) return;
+function markUntilIdle(repo, [verb, mode]) {
+  if (repo !== watched?.repo || !CHANGES.has(verb) || mode === "list") return;
   const { file } = watched;
   writeFileSync(file, "");
   setImmediate(() => rmSync(file, { force: true }));

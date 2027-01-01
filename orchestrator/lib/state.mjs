@@ -133,19 +133,31 @@ export function openState(dir, { now = () => new Date() } = {}) {
   const lock = lockOf(dir);
   const waitingFile = join(dir, "waiting.json");
   const today = () => now().toLocaleDateString("sv-SE");
-  const data = existsSync(file)
-    ? JSON.parse(readFileSync(file, "utf8"))
-    : { tickets: {}, days: {} };
-  data.working ??= {};
+  const data = { tickets: {}, working: {}, days: {} };
+  let known;
+  const refill = (held, found) => {
+    for (const key of Object.keys(held)) delete held[key];
+    return Object.assign(held, found);
+  };
+  const reload = () => {
+    const text = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+    if (text === known) return;
+    known = text;
+    const found = text === undefined ? { tickets: {}, days: {} } : JSON.parse(text);
+    refill(data, { ...found, tickets: refill(data.tickets, found.tickets), working: refill(data.working, found.working) });
+  };
+  reload();
   const save = () => {
     const next = `${file}.tmp`;
+    const text = `${JSON.stringify(data, null, 2)}\n`;
     try {
-      writeFileSync(next, `${JSON.stringify(data, null, 2)}\n`);
+      writeFileSync(next, text);
       renameSync(next, file);
     } catch (error) {
       rmSync(next, { force: true });
       throw error;
     }
+    known = text;
   };
 
   return {
@@ -163,7 +175,9 @@ export function openState(dir, { now = () => new Date() } = {}) {
       save();
     },
     lock(as) {
-      return lockAt(lock, as).take();
+      if (!lockAt(lock, as).take()) return false;
+      reload();
+      return true;
     },
     unlock() {
       lockAt(lock).release();

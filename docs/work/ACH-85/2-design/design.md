@@ -22,6 +22,7 @@
 - "Has releases" = `live.json` has `deploy`. "Confirmed live" = tickets at the commit of a release with status `live`.
 - A merged ticket's branch goes only if its tip is proven merged: ancestor of base, of the recorded PR head, or of a merged PR's head (fetched if GitHub added to it). Else it is listed, as is any unmerged branch on GitHub.
 - A filed cancel is read where work goes on: it stops the ticket's agents and commands, bars merge and ship, and takes back a merge being checked.
+- A sleeping run gives up the lock, so another process may write `state.json`. Taking the lock reads it again if it changed; the run kept its first copy before.
 - A run sets `receive.denyDeletes` and `denyNonFastForwards` on the project, so a `git clone` of it cannot delete or rewrite its branches.
 - Sessions are deleted only by exact id from Achentic's own records; new runs pass `--session-id` and note it first.
 - Images: only those whose revision label is a commit of this repo, older than live, not live/previous, not used by a container. No `-f`.

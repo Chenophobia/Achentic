@@ -1555,6 +1555,10 @@ After the third verdict: `cleanup` (23), `release` (68, one failed and passed af
 `parallel` (39), `ship` (52), and a real `run --all` with stand-in agents in which `cancel` stopped the builder and a clone
 could not delete a branch. After merging ACH-82: `cleanup`, `data`, `workforce`, `mission-control`, `origin`, `door`,
 `queue` and `drive.mjs merged` passed. Not proved: a cancel while a real Claude or a real `gh` is at work.
+After the fourth verdict: `cleanup` (25), `orchestrator` (33), `stop` (58), `ship` (52), `release` (68), `workers` (24),
+`unattended` (23), `notes` (39), `log` (24), `kept` (21), `waits` (19), `queue` (16), `decisions` (15), `lock` (6), the
+two sensor files that open state (12), and a real `run --all` with a stand-in `gh` and stand-in agents that kept a
+`cancel` made during each of two sleeps. Not proved: a sleep of hours on the build machine.
 
 ## Mission control opens only for somebody who is signed in (ACH-82), 2027-01-01
 

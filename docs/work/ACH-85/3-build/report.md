@@ -13,6 +13,9 @@
 - A filed cancel now stops the ticket's agents and commands, is never merged or shipped, and takes back a merge being checked.
 - A Docker that answers with an error is a failed clean-up with a warning. A machine without Docker stays quiet.
 - A run sets `receive.denyDeletes` and `receive.denyNonFastForwards` on the project, unless bare or already set.
+- A run that slept wrote its old state back over a cancel. Taking the lock now reads `state.json` again if it changed.
+- Found while proving that: `git stash list` marked the checkout as being changed, and the next round reported a command as
+  cut off. My clean-up's new order caused it; a `stash list` marks nothing now.
 
 ## Removed or simplified
 - No `stale/` copy on cancel, one home for preview handling, the go-back rule, `lines` and `namesIn`.
@@ -21,8 +24,9 @@
 1. "right after a merge…". 2. "a merged branch goes…", "…only on GitHub…", "a commit GitHub added…". 3. "a preview nobody used…".
 4. "after a failed release…", "once live, its lines leave the run and keeper logs…". 5. `release.test.mjs` "a live version leaves only its image…".
 6 and 7. "after a failed release…". 8. "a cancelled ticket…", "…cancelled while it is being built…", "a cancel that arrives…".
-9. "the server and status…". 10. "each clean-up writes down…". The copy: "a copy made with git clone…".
-The new tests failed before each fix. A real `run --all` also ended 2.5s after `cancel`. The full round is left to the run.
+9. "the server and status…". 10. "each clean-up writes down…". Also "a copy made with git clone…", "…while a run sleeps…".
+The new tests failed before each fix. A real `run --all` also kept a cancel made during each of two sleeps. Only the
+covering test files ran, as the ticket's addition of 2027-01-01 says; all tests run at GitHub.
 
 ## Gate failures
 - `drive.mjs merged` once: no description text in the demo data. Added it and an assertion.
@@ -33,3 +37,4 @@ The new tests failed before each fix. A real `run --all` also ended 2.5s after `
 - Real Docker, GitHub, Claude session records, the service's `lsof`, a records folder that is set, a cancel of a real agent.
 - Not changed, from the verdict's smaller notes: a preview whose server closes every connection still ends after an hour, and
   ACH-57 and ACH-75 never had a description. Mission control says "Rejected" and has no Cancel button.
+- As before this ticket, a run that wakes while a decision holds the lock ends as `locked`; the queue starts a new one.

@@ -16,6 +16,7 @@ import { applyDecisions, request } from "../lib/decisions.mjs";
 import { lowSpace, shortage } from "../lib/disk.mjs";
 import { runAll, runOnce } from "../lib/pipeline.mjs";
 import { bootTime, endIdlePreview, endPreview, runningPreview } from "../lib/previews.mjs";
+import { watchCheckout } from "../lib/proc.mjs";
 import { openState } from "../lib/state.mjs";
 import { tidy, tidyReport } from "../lib/tidy.mjs";
 import { tempDir } from "./temp.mjs";
@@ -549,6 +550,15 @@ test("a cancel made while a run sleeps at the account's limit stays when the run
   assert.match(said, /decisions applied: 1/);
   assertCancelled(repo, openState(home));
   assert.equal(openState(home).tickets["T-2"].status, "merged");
+});
+
+test("a round that follows a clean-up does not report a git command as cut off", async () => {
+  const { repo, home, state, config } = project();
+  watchCheckout(repo, state.changing);
+  await runOnce(config, state);
+  await runOnce(config, state);
+  const said = join(home, "orchestrator.log");
+  assert.doesNotMatch(existsSync(said) ? readFileSync(said, "utf8") : "", /cut off/);
 });
 
 test("a copy made with git clone cannot delete or rewrite a branch of the project", async () => {
