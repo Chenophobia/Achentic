@@ -1,4 +1,5 @@
 import { kept } from "./kept.mjs";
+import { role } from "./roles.mjs";
 
 const FILE = new URL("../review/checklist.json", import.meta.url);
 const CHECK_LINE = /^CHECK ([a-z][a-z0-9-]*)(?: ([^:\n]+))?: (PASS|FAIL|N\/A)\b[ \t]*(?:[-–—:][ \t]*)?(.*)$/gm;
@@ -14,11 +15,7 @@ export function checklistItems() {
 
 export function verifierAsk(items) {
   const asked = items.filter((item) => item.from === "verifier");
-  return [
-    "Just above the VERDICT line give the review checklist: lines of the exact form CHECK <key>: PASS - <reason>, CHECK <key>: FAIL - <reason> or CHECK <key>: N/A - <reason>, with the reason in one plain sentence on the same line.",
-    "PASS means a run or the diff proved it, N/A means it does not apply or you could not check it and the reason says which, and any FAIL means the verdict is FAIL.",
-    `Give every one of these, in this order, and no others: ${asked.map((item) => `${item.key}${item.each ? " <number>" : ""} (${item.ask})`).join("; ")}.`,
-  ].join(" ");
+  return role("judge").say("Checklist", { items: asked.map((item) => `${item.key}${item.each ? " <number>" : ""} (${item.ask})`).join("; ") });
 }
 
 function exitOf(text) {
