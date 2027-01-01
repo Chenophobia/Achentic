@@ -1,17 +1,19 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { brokenCommands } from "../lib/docs.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
+import { request } from "../lib/decisions.mjs";
 import { openState } from "../lib/state.mjs";
 import { readTicketLog } from "../lib/ticketlog.mjs";
 import { tempDir } from "./temp.mjs";
 import { OLD_PAGES, oldShape } from "./old-project.mjs";
 import { passing } from "./passing.mjs";
 import { answer } from "./decided.mjs";
+import { copyUninstalled } from "./uninstalled.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const template = join(here, "../../template");
@@ -30,7 +32,7 @@ function git(repo, ...args) {
 function setup(plan, { shape = oldShape, ticket = "# Thing\n" } = {}) {
   const root = tempDir("orchestrator-docs-");
   const repo = join(root, "app");
-  cpSync(template, repo, { recursive: true, filter: (path) => !path.includes("node_modules") });
+  copyUninstalled(template, repo);
   shape(repo);
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
   writeFileSync(join(repo, "tickets/ready/001-thing.md"), ticket);
@@ -79,6 +81,16 @@ const WRONG = { result: "CHANGELOG.md says the greeting is louder. It is not.\nP
 const page = (text) => ({ ...WRITTEN, write: { "CHANGELOG.md": changelog() + text, [NOTE]: "# Documentation\n" } });
 const onBranch = (repo) => git(repo, "show", "agent/001-thing:CHANGELOG.md");
 const verdictFile = (repo) => git(repo, "show", "agent/001-thing:docs/work/001-thing/4-test/verdict.md");
+
+test("a key the documentation writer puts on a page sends the ticket back to its builder", async () => {
+  const key = ["gh", "p_", "aB3dE5gH7jK9mN1pQ2sT4vW6xY8zAbCdEfGh"].join("");
+  const { config, state, calls } = setup([BUILT, PASS, page(`${LINE}\nThe token is ${key}.\n`), RIGHT, { result: "broken", error: true }]);
+  assert.equal(await runOnce(config, state), "blocked");
+  const sentBack = promptOf(calls()[4]);
+  assert.match(sentBack, /keys\/github in CHANGELOG\.md:\d+/);
+  assert.ok(!sentBack.includes(key));
+  assert.deepEqual(readTicketLog(state.dir, "001-thing").filter((line) => line.type === "no").map((line) => line.who).slice(0, 1), ["security checks"]);
+});
 
 test("the documentation writer starts after the judge passed the code, gets what the judge saw, and the same judge looks at the pages", async () => {
   const { repo, config, state, calls, runs } = setup([BUILT, { ...PASS, session: "judge-1" }, WRITTEN, RIGHT]);
@@ -297,4 +309,48 @@ test("a project can replace the writer's personality with its own file", async (
   const [writer] = writers(calls());
   assert.match(promptOf(writer), /Write like a pilot's checklist\./);
   assert.equal(modelOf(writer), "opus");
+});
+
+const GATE_ON_PAGES = "! grep -q 'greeting is louder' CHANGELOG.md";
+
+function assertPageStopped({ repo, state }) {
+  assert.equal(state.tickets["001-thing"].status, "blocked", state.tickets["001-thing"].reason);
+  assert.match(state.tickets["001-thing"].reason, /then undone because a check failed there[\s\S]*The gates/);
+  assert.doesNotMatch(git(repo, "show", "main:CHANGELOG.md"), /greeting is louder/);
+  assert.equal(git(repo, "status", "--porcelain"), "");
+}
+
+test("a guide page the gates reject does not reach main when the machine merges by itself", async () => {
+  const app = setup([BUILT, PASS, WRITTEN, RIGHT]);
+  gated(app.repo);
+  await runOnce({ ...app.config, gates: "sh gate.sh", autoMerge: true }, app.state);
+  assertPageStopped(app);
+});
+
+test("a guide page the gates reject does not reach main when the owner says merge", async () => {
+  const app = setup([BUILT, PASS, WRITTEN, RIGHT]);
+  const config = { ...app.config, gates: "sh gate.sh" };
+  gated(app.repo);
+  assert.equal(await runOnce(config, app.state), "review");
+  request(app.state.dir, "001-thing", "merge");
+  await runOnce(config, app.state);
+  assertPageStopped(app);
+});
+
+function gated(repo) {
+  writeFileSync(join(repo, "gate.sh"), `${GATE_ON_PAGES}\n`);
+  git(repo, "add", "gate.sh");
+  git(repo, "commit", "-q", "-m", "a gate on the guide pages");
+}
+
+test("a guide page that is no record, such as the readme, is gated on the machine before it reaches main", async () => {
+  const changed = readFileSync(join(OLD_PAGES, "README.md"), "utf8").replace("**Status:** a template.", "**Status:** a template. The greeting is louder.");
+  const readme = { ...WRITTEN, write: { "README.md": changed, [NOTE]: "# Documentation\n" } };
+  const app = setup([BUILT, PASS, readme, RIGHT]);
+  writeFileSync(join(app.repo, "gate.sh"), "! grep -q 'greeting is louder' README.md\n");
+  git(app.repo, "add", "gate.sh");
+  git(app.repo, "commit", "-q", "-m", "a gate on the readme");
+  await runOnce({ ...app.config, gates: "sh gate.sh", autoMerge: true }, app.state);
+  assert.match(app.state.tickets["001-thing"].reason ?? "", /then undone because a check failed there/);
+  assert.doesNotMatch(git(app.repo, "show", "main:README.md"), /greeting is louder/);
 });

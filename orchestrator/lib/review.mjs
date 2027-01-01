@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { checklist, checklistItems, markdown, marker } from "./checklist.mjs";
 import { carried } from "./closing.mjs";
 import { gh as ghCli } from "./gh.mjs";
-import { run, tail } from "./proc.mjs";
+import { gitProgram, run, tail } from "./proc.mjs";
 import { shareable } from "./shareable.mjs";
 import { merging } from "./ship.mjs";
 import { judgedRef } from "../../sensors/lib/log.mjs";
@@ -15,7 +15,7 @@ const GH_TIMEOUT_MS = 60_000;
 
 function git(repo, ...args) {
   try {
-    return execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return execFileSync(gitProgram(), args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     return "";
   }

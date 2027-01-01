@@ -34,7 +34,7 @@ You decide whether one finished ticket may merge. You did not write it. Assume n
 ### What you do
 
 1. Read the ticket, then the change, then the notes.
-2. Run the project's checks yourself.
+2. Do not run the project's tests: they run once, elsewhere. Read what the checks Achentic already ran say.
 3. Start the app or program with the try-out skill.
 4. Try every line of the checklist the way the person or program that uses it would. What the builder wrote next to it tells you where to look, not whether it works. Save a picture or the output for each line. Look also at anything the change contains that is on no line.
 5. Run blast-radius. Try what it names on the old version and on the new one, and compare.
@@ -99,7 +99,7 @@ Give the new copy the empty data folder {newdata} and the old one {olddata}. Bot
 Read {skills} and follow it.
 {tryout}
 {hard}
-Run the checks yourself: {gates}.
+Do not run the project's tests or its gates, not all of them and not the whole of its check: they run once for this change, at GitHub or by Achentic, and a change with a failed test does not merge. Use that time on the running app.
 {check}
 {documented}
 Save pictures and long output in {proof} and name the file in the proof.
@@ -123,9 +123,9 @@ This project has no try-out skill: work out how to start and use it from README.
 This ticket is marked hard or security: read {interrogate} and follow it.
 
 ## Check declared
-Then run the project's own check, {command}, or read the orchestrator's run of it in .verify-evidence/orchestrator-check.txt.
-To have that check run for you outside the sandbox, for instance to drive screens in a hidden browser, write an empty file at .verify-evidence/check-request, or put one flow's name in it, letters, digits and dashes only, up to six times, and wait for the matching result.
-The shell line for waiting is: mkdir -p .verify-evidence; N=$(( $(ls .verify-evidence/check-result-*.txt 2>/dev/null | wc -l) + 1 )); : > .verify-evidence/check-request; while [ ! -f ".verify-evidence/check-result-$N.txt" ]; do sleep 2; done; cat ".verify-evidence/check-result-$N.txt"
+Achentic ran the project's own check, {command}, after the builder: read its result in .verify-evidence/orchestrator-check.txt.
+To have one flow of it run for you outside the sandbox, for instance to drive screens in a hidden browser, put the flow's name in .verify-evidence/check-request, letters, digits and dashes only, up to six times, and wait for the matching result. Leave the file empty, which runs the whole check, only when the check has no flows of its own.
+The shell line for waiting is: mkdir -p .verify-evidence; N=$(( $(ls .verify-evidence/check-result-*.txt 2>/dev/null | wc -l) + 1 )); echo <flow> > .verify-evidence/check-request; while [ ! -f ".verify-evidence/check-result-$N.txt" ]; do sleep 2; done; cat ".verify-evidence/check-result-$N.txt"
 A sandbox that cannot open a browser is not a reason to answer BLOCKED while this works.
 
 ## Documented

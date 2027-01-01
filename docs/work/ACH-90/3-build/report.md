@@ -1,27 +1,26 @@
 # ACH-90 build report
 
-## Since the last verdict (judged commit d852552)
-- A1, a second `Security:` line hid `yes`: every line is read, also in lower case, bold or in a list (`isSecurity`, also for the judge's effort).
-- A2, an earlier decision hid a later security mark: the orchestrator records which ticket questions are settled, not just a count; a ticket paused at the judge is asked too.
-- B, bold empty stranger label accepted: markup is removed before the line must hold a word.
-- Rewritten decision (note): the orchestrator keeps each decision's words, and the branch check sends back any change to them.
-- Slow pattern and empty `ARCHITECT:` (notes): `choiceIn` reads line by line; a following `VERDICT:`, `PAGES:` or `LOG-` line is no question.
-- Report claims: Checklist 9 and 10 were untrue for the cases above.
+## Since the last verdict (judged commit d39babb)
+- Fault (line 9, points 1 and 3), a pause in the contest plus a changed ticket lost the new question: kept answers now belong to the question and ticket text they were given for, else the architect is asked again.
+- Only `decide()` writes the settled list, from the words that call was asked; the loop in `work()` marks nothing. The ruling and asked-again prompts carry the question.
+- Table test `architect-stops.test.mjs`: 8 stops by 3 changes meanwhile.
+- Point 6, Checklist 9 was untrue: corrected below.
+- Found while merging master: a judge's question was dropped when the tests at GitHub failed beside it. It is kept and asked before the builder goes on (test in `rounds.test.mjs`).
+- Merged master (ACH-83, 87, 94): both sides kept; `tickets/ready/ACH-87.md` stays deleted.
+
 ## What changed and why
 - One read-only architect decides hard-to-undo choices, and only it opens the arena.
-- Found while fixing: an architect pause before the build would have told the builder an earlier attempt existed.
 
 ## Removed or simplified
 Router and arena judge prompts and calls, their model and effort settings, `ACHENTIC_ARENA_AUTO`,
 `ACHENTIC_ARENA_LENSES`, `Arena: N` parsing, the unknown-lens notice, two builder prompt parts, run state
-`plan` and `planning`. The standard-matching rule is one function (`accepts`).
+`plan` and `planning`, question keys. The standard-matching rule is one function (`accepts`).
 
 ## Proof
-- This round's six new or extended tests failed on d852552 before any fix, and pass now.
-- Covering test files: last runs all pass (279 in the build loop, 386 in log, docs, ship and mission control).
-- `sh scripts/gates.sh quick`: exit 0. The project check, run through the check request: 41 flows passed.
+- On d39babb the table test failed 24 of 25: 10 for the fault itself, 14 because keys were stored, not words. The rounds test failed before its fix.
+- The covering test files pass, and `private-names`. `sh scripts/gates.sh quick`: exit 0.
 ## Gate and test failures met, and how resolved
-- This round: none. Earlier: two `queue.test.mjs` pause tests failed in one batch (load, and a call log read mid-write).
+- This round: besides the red tests above, the merged role list in `effort.test.mjs` was in the wrong order; fixed.
 ## Limits to look at after the first real rounds
 Researcher: $8 and 15 minutes per round. Architect: the verdict limits, $8 and 30 minutes by default.
 
@@ -30,7 +29,7 @@ Researcher: $8 and 15 minutes per round. Architect: the verdict limits, $8 and 3
 - Whether real Claude keeps to the answer form, asks with the line, and resumes its session.
 - The wait checker, the writer of notes after a merge and the first-pages writer have no way to ask.
 - Not changed, from the notes: an answer with one option passes; `ACHENTIC_ARCHITECT_EFFORT` can lower the level.
-- A `Security: yes` added while a run is already judging or merging, with no further build, is not asked about.
+- A ticket changed on the base branch while its run is going is read when a run next starts it. The project check was not asked for: this round changes no screen.
 
 ## For the documentation writer
 - Out of date: `CLAUDE.md` (still names the routing call and the judge between designs; not mine to edit), `orchestrator/README.md`, `setup/SETUP.md`, `docs/00-crash-course.md`, `docs/08-phases.md`, `docs/05-unverified.md`.
@@ -46,7 +45,7 @@ Researcher: $8 and 15 minutes per round. Architect: the verdict limits, $8 and 3
 6. Router and arena judge deleted; `questionsIn()` turns an `Arena:` line into a question.
 7. `roles/researcher-structure.md`, named Structure.
 8. A line in the decision log (`composeEntry`), and `docs/adr/<id>.md` where the project's standard accepts it. Ticket cleanup removes neither.
-9. Any line marking `Security: yes` asks before the next build, whatever other lines, typed headings or earlier decisions the ticket has; every agent's instructions send logins, keys, private data and money to the architect.
+9. A line marking `Security: yes` that a run reads asks before its next build, also when written during a pause or stop; every agent's instructions send logins, keys, private data and money to the architect.
 10. The form and `read()` require `Against a stranger:` with words after it under every option; asked again once, then the ticket stops.
 
 ## Beyond the checklist

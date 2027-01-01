@@ -1,8 +1,8 @@
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { LOG, VERDICT_FILE, closedAt, composeEntry, hasMoved, judgedRef, logAt, readLog, show, ticketPaths, unionLog, verdictPaths, withEntries, withoutEntry, workDir } from "../../sensors/lib/log.mjs";
-import { dropRecord, namedIn, queueRecord, queuedRecord } from "../../sensors/lib/notes.mjs";
-import { previewPath, ticketNumber, today } from "../../sensors/lib/tickets.mjs";
+import { dropRecord, queueRecord, queuedRecord } from "../../sensors/lib/notes.mjs";
+import { namedIn, previewPath, ticketNumber, today } from "../../sensors/lib/tickets.mjs";
 import { rejectsLog } from "./docs.mjs";
 import { changedFiles, git, quietGit, readText } from "./proc.mjs";
 import { writeShared } from "./shareable.mjs";
@@ -130,6 +130,14 @@ export function removeWork(repo, ids) {
   const paths = ids.flatMap(workPaths);
   git(repo, "rm", "-r", "-q", "--ignore-unmatch", "--", ...paths);
   for (const path of paths) rmSync(join(repo, path), { recursive: true, force: true });
+}
+
+export function withoutWork(repo, id) {
+  const paths = workPaths(id).filter((path) => git(repo, "ls-files", "--", path) !== "");
+  git(repo, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ...paths);
+  const tree = git(repo, "write-tree");
+  git(repo, "reset", "-q", "--", ...paths);
+  return git(repo, "commit-tree", tree, "-p", "HEAD", "-m", `${id}: the work files leave the branch`);
 }
 
 function writeLog(config, entries) {

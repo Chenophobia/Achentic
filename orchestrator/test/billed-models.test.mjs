@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,7 @@ import { tempDir } from "./temp.mjs";
 import { OLD_PAGES, oldShape } from "./old-project.mjs";
 import { passing } from "./passing.mjs";
 import { answer } from "./decided.mjs";
+import { copyUninstalled } from "./uninstalled.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const template = join(repoRoot, "template");
@@ -55,7 +56,7 @@ function jsonLines(file) {
 async function cycle(steps, arena = true) {
   const root = tempDir("billed-");
   const repo = join(root, "app");
-  cpSync(template, repo, { recursive: true, filter: (path) => !path.includes("node_modules") });
+  copyUninstalled(template, repo);
   oldShape(repo);
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
   writeFileSync(join(repo, "tickets/ready/001-thing.md"), arena ? "# Thing\n\nArena: sceptic, speed\n" : "# Thing\n");

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { findFreePort } from "../../tools/verify/lib/harness.mjs";
-import { parentOf, pidsSnapshot, portEnv, reapByCwd } from "../lib/proc.mjs";
+import { endProcesses, gitProgram, parentOf, pidsSnapshot, pidsUnder, portEnv, reapByCwd, system } from "../lib/proc.mjs";
 import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -168,5 +168,117 @@ test("reapByCwd with before/orphansOnly spares a pre-existing process and one wi
         process.kill(pid, "SIGKILL");
       } catch {}
     }
+  }
+});
+
+const FAR = 2 ** 30;
+const ME = process.getuid();
+
+async function onAMac(rows, folders, work) {
+  const saved = { ...system };
+  const asked = [];
+  let lists = 0;
+  system.platform = "darwin";
+  system.run = (command, args) => {
+    if (command === "/bin/ps") {
+      lists += 1;
+      const stdout = (rows() ?? []).map(([pid, uid, state, etime]) => `  ${pid}     1 ${pid} ${uid} ${state}    ${etime} node`).join("\n");
+      return { pid: FAR, stdout };
+    }
+    asked.push(args.includes("-p") ? args[args.indexOf("-p") + 1] : "all");
+    return { pid: FAR, stdout: Object.entries(folders).map(([pid, cwd]) => `p${pid}\nR1\ng${pid}\ncnode\nfcwd\nn${cwd}`).join("\n") };
+  };
+  try {
+    await work({ asked, lists: () => lists });
+  } finally {
+    Object.assign(system, saved);
+  }
+}
+
+test("on a Mac folders are asked only about programs that started after the folder was made, and that can matter at all", async () => {
+  const dir = realpathSync(tempDir("proc-born-"));
+  const rows = [
+    [process.pid, ME, "S", "10:00"],
+    [FAR + 1, ME, "S", "00:00"],
+    [FAR + 2, ME, "S", "2-03:04:05"],
+    [FAR + 3, ME, "Z", "00:00"],
+    [FAR + 4, ME + 1, "S", "00:00"],
+    [FAR + 5, ME, "R+", "00:01"],
+  ];
+  await onAMac(() => rows, { [FAR + 1]: `${dir}/inside`, [FAR + 5]: "/elsewhere" }, ({ asked }) => {
+    assert.deepEqual(pidsUnder(dir).map(({ pid }) => pid), [FAR + 1]);
+    assert.deepEqual(asked, [`${FAR + 1},${FAR + 5}`]);
+    assert.deepEqual(pidsUnder(dir, undefined, () => false), []);
+    assert.deepEqual([...pidsSnapshot()], [process.pid, FAR + 1, FAR + 2, FAR + 5]);
+    assert.equal(parentOf(FAR + 2), 1);
+    assert.equal(asked.length, 1);
+  });
+});
+
+test("on a Mac where ps is refused, or answers without this program in it, lsof gives the list as before", async () => {
+  const dir = realpathSync(tempDir("proc-refused-"));
+  for (const rows of [undefined, [[FAR + 1, ME, "S", "00:00"]]]) {
+    await onAMac(() => rows, { [FAR + 7]: dir }, ({ asked }) => {
+      assert.deepEqual(pidsUnder(dir).map(({ pid, ppid }) => [pid, ppid]), [[FAR + 7, 1]]);
+      assert.deepEqual(asked, ["all"]);
+    });
+  }
+});
+
+async function stubborn() {
+  const child = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); console.log('up'); setInterval(() => {}, 1000)"], { stdio: ["ignore", "pipe", "ignore"] });
+  await new Promise((resolve) => child.stdout.once("data", resolve));
+  return child;
+}
+
+const stillThere = (children) => () => [[process.pid, ME, "S", "10:00"], ...children.filter(({ pid }) => alive(pid)).map(({ pid }) => [pid, ME, "S", "00:01"])];
+const only = (child, looks) => (table) => {
+  looks.push(table);
+  return table.filter(({ pid }) => pid === child.pid);
+};
+
+test("waiting for a program to end lists the programs a few times a second, not twenty", async () => {
+  const child = await stubborn();
+  try {
+    await onAMac(stillThere([child]), {}, async ({ lists }) => {
+      await endProcesses(only(child, []), { graceMs: 1000, log: () => {} });
+      assert.ok(!alive(child.pid));
+      assert.ok(lists() <= 8, `listed ${lists()} times in one second`);
+    });
+  } finally {
+    child.kill("SIGKILL");
+  }
+});
+
+test("two waits that run at the same moment share one list", async () => {
+  const children = [await stubborn(), await stubborn()];
+  const looks = [];
+  try {
+    await onAMac(stillThere(children), {}, async ({ lists }) => {
+      await Promise.all(children.map((child) => endProcesses(only(child, looks), { graceMs: 1500, log: () => {} })));
+      assert.ok(children.every((child) => !alive(child.pid)));
+      assert.ok(lists() < looks.length, `${looks.length} looks took ${lists()} lists`);
+    });
+  } finally {
+    for (const child of children) child.kill("SIGKILL");
+  }
+});
+
+test("on a Mac git is started as the real program, not the stand-in, unless another git comes first on PATH", () => {
+  const bin = tempDir("proc-git-");
+  writeFileSync(join(bin, "git"), "", { mode: 0o755 });
+  const saved = { ...system };
+  const path = process.env.PATH;
+  system.platform = "darwin";
+  system.run = () => ({ stdout: "/the/real/git\n" });
+  try {
+    process.env.PATH = "/usr/bin";
+    assert.match(gitProgram(), /\/git$/);
+    assert.notEqual(gitProgram(), "/usr/bin/git");
+    process.env.PATH = `${bin}:/usr/bin`;
+    assert.equal(gitProgram(), "git");
+  } finally {
+    process.env.PATH = path;
+    Object.assign(system, saved);
   }
 });

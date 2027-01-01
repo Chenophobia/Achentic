@@ -45,6 +45,8 @@ async function until(holds, what, limitMs = LIMIT_MS) {
   }
 }
 
+const checkedBy = (script) => ({ "scripts/check.sh": script, ".gitignore": ".verify-evidence/\n" });
+
 function project(plan, { env = {}, files = {}, name = "app", shared = tempDir("stop-") } = {}) {
   const root = tempDir("stop-app-");
   const repo = join(root, name);
@@ -208,7 +210,7 @@ test("stop 2: the ticket is saved as resume with its branch, its unfinished file
 
 test("stop 2: two tickets built side by side are both saved, each with its own unfinished file", async () => {
   const other = { write: { "other.txt": "also half\n" }, hang: true };
-  const app = project({ [BRANCH]: [HALF], "agent/T-2": [other] }, { env: SIDE_BY_SIDE });
+  const app = project({ [BRANCH]: [HALF], "agent/T-2": [other] }, { env: { ...SIDE_BY_SIDE, ACHENTIC_STOP_LIMIT_MS: "120000" } });
   await stopped(app, "SIGINT", 2);
   const { tickets } = app.saved();
   assert.deepEqual([tickets[ID].status, tickets["T-2"].status], ["resume", "resume"]);
@@ -533,9 +535,9 @@ test("stop 8: a file the owner writes after a run was killed mid-merge stays in 
 });
 
 test("stop 8: with publishing on, an unchecked merge is undone before GitHub's work is brought onto main", async () => {
-  const gates = `test ! -e bad || exit 1\nif [ "$(git branch --show-current)" = main ] && [ ! -e "$FAKE_PLAN.pids" ]; then exec ${HANG}; fi\n`;
+  const check = `if [ "$(git branch --show-current)" = main ] && [ ! -e "$FAKE_PLAN.pids" ]; then exec ${HANG}; fi\n`;
   const gh = join(tempDir("stop-gh-"), "gh");
-  const app = project([GOOD, PASS], { env: { ACHENTIC_AUTO_MERGE: "1", ACHENTIC_PUBLISH: "outbox", ACHENTIC_GH_BIN: gh }, files: { "scripts/gates.sh": gates } });
+  const app = project([GOOD, PASS], { env: { ACHENTIC_AUTO_MERGE: "1", ACHENTIC_PUBLISH: "outbox", ACHENTIC_GH_BIN: gh }, files: checkedBy(check) });
   const pull = JSON.stringify([{ number: 1, state: "OPEN", isDraft: false, title: "t", body: "", url: "u", headRefOid: "x" }]);
   writeFileSync(gh, `#!/bin/sh\ncase "$1 $2" in "repo view") echo '{"url":"u"}';; "pr list") echo '${pull}';; *) echo u/1;; esac\n`);
   chmodSync(gh, 0o755);
@@ -617,8 +619,8 @@ test("a ticket whose run was killed cannot be sent back by hand before the next 
 });
 
 test("a stop while a merge is being checked undoes the merge, and the next run does it again", async () => {
-  const gates = `test ! -e bad || exit 1\nif [ "$(git branch --show-current)" = main ] && [ ! -e "$FAKE_PLAN.pids" ]; then exec ${HANG}; fi\n`;
-  const app = project([GOOD, PASS], { env: { ACHENTIC_AUTO_MERGE: "1" }, files: { "scripts/gates.sh": gates } });
+  const check = `if [ "$(git branch --show-current)" = main ] && [ ! -e "$FAKE_PLAN.pids" ]; then exec ${HANG}; fi\n`;
+  const app = project([GOOD, PASS], { env: { ACHENTIC_AUTO_MERGE: "1" }, files: checkedBy(check) });
   const before = git(app.repo, "rev-parse", "main");
   await stopped(app);
   assert.equal(git(app.repo, "rev-parse", "main"), before);
@@ -709,7 +711,7 @@ async function assertOwnLives(app) {
 }
 
 test("left 4: a program the owner starts in the project's folder while a merge is checked there is not ended", async () => {
-  const app = project([GOOD, PASS], { env: { ...SIDE_BY_SIDE, ACHENTIC_AUTO_MERGE: "1" }, files: { "scripts/gates.sh": BUSY("main") } });
+  const app = project([GOOD, PASS], { env: { ...SIDE_BY_SIDE, ACHENTIC_AUTO_MERGE: "1" }, files: checkedBy(BUSY("main")) });
   await assertOwnLives(app);
   assert.equal(app.saved().tickets[ID].status, "merged");
 });

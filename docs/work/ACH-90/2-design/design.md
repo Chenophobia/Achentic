@@ -12,8 +12,8 @@
 4. After the first verdict: the open question and the count were in the run record and the ticket text.
    Rejected. Every stop rebuilds the record, and anybody can type the text.
    Chosen: one small file per ticket in the orchestrator's state, `choices/<id>.json`.
-5. After the second verdict: a count of decisions could not tell which question was answered, or by what
-   words. The file now holds the decisions' own text and the ticket questions already settled.
+5. After later verdicts: a count, then keys and answers kept by step, settled questions never put. The file
+   holds their words, written only by `decide`; a kept answer belongs to one question and ticket text.
 
 ## Shape
 - `roles/architect.md` verbatim from the ticket. Question and answer form are appended by code.
@@ -27,7 +27,7 @@
 ## Removed or simplified
 - Router prompt and call, arena judge prompt and call, their effort defaults and model settings.
 - `Arena: N` default order, lens-count parsing, unknown-lens notice, `ACHENTIC_ARENA_AUTO`, `..._LENSES`.
-- Run state `plan` and `planning` are gone, with nothing in their place in the run record.
+- Run state `plan` and `planning`, and a key for each question, are gone: a question is its own words.
 - The standard-matching rule for the decision log is now one function, `accepts`, used for both paths.
 
 ## Files

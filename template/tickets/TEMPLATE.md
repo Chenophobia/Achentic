@@ -21,7 +21,6 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 <observable behaviour on the running app>
 
 ## Proof wanted
-- `npm run gates` output, green.
 - <screenshot of X / output of Y from the verify skill>
 
 ## Known
@@ -31,6 +30,10 @@ Depends on: <ids of tickets that must be merged first, or delete this line>
 Needs from <id>: <what this ticket needs from that one, in one plain sentence; one such line for each id above, or delete this line>
 
 Add to: <id of a waiting ticket this is a follow-up for, or delete this line>
+
+Feature: <the thing the app can do that this ticket belongs to: take the name from `orchestrator.mjs features --repo <the checkout>`, or give a new one; a fix names the feature it repairs>
+
+Removes feature: <only when this ticket removes a feature from the app: its name; delete this line otherwise>
 
 Preview: <the path this ticket's change is seen at, for example /talk or #/overview, or delete this line>
 

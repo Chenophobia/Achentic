@@ -549,7 +549,7 @@ for (const moment of ["as the verdict passes", "while the merge is being checked
     const filed = JSON.stringify({ action: "reject", at: "2026-06-01T00:00:00.000Z" });
     const verdict = { result: passing("It works.") };
     if (moment === "as the verdict passes") verdict.write = { [decision]: filed };
-    else commit(repo, { "scripts/gates.sh": `[ "$(git branch --show-current)" != main ] || { mkdir -p "${dirname(decision)}"; echo '${filed}' > "${decision}"; }\n` }, "gates that cancel");
+    else commit(repo, { "scripts/check.sh": `[ "$(git branch --show-current)" != main ] || { mkdir -p "${dirname(decision)}"; echo '${filed}' > "${decision}"; }\n`, ".gitignore": ".verify-evidence/\n" }, "a check that cancels");
     planned(root, { "agent/T-1": [{ write: { "one.txt": "1" }, commit: true }, verdict] });
     await runOnce(building(config), state);
     assertCancelled(repo, state);

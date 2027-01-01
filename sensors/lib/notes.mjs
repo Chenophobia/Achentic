@@ -3,9 +3,8 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync }
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { clearAlert, writeAlert } from "../../orchestrator/lib/alertfiles.mjs";
-import { holdsKey } from "./keys.mjs";
 import { LOG, hasMoved, parseLog } from "./log.mjs";
-import { lineValue } from "./tickets.mjs";
+import { namedIn } from "./tickets.mjs";
 import { readJson } from "../../orchestrator/lib/proc.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "notes-io.mjs");
@@ -17,7 +16,6 @@ const AWAY = {
 };
 const MISSING = ["The notes of a project are missing", "Its decisions.md is not in the notes folder. Restore it from the folder's history, which is in the .git folder beside it. Its new tickets and releases wait."];
 const SAVE_LIMITS = 6;
-const NAME_LIMIT = 100;
 const READ_EVERY_MS = 15_000;
 const FIRST_LOOK_MS = 2_000;
 
@@ -112,11 +110,6 @@ export function dropRecord(home, name) {
 }
 
 export const fileName = (text) => text.replace(/[^\p{L}\p{N}_-]+/gu, "-");
-
-export function namedIn(ticket, label) {
-  const value = lineValue(ticket, label);
-  return value && value.length <= NAME_LIMIT && !holdsKey(value) ? value : undefined;
-}
 
 export function ticketNote({ entry, ticket, epic }) {
   const { id, title } = entry;

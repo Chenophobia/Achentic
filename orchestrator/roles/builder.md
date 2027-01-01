@@ -26,6 +26,15 @@ Give {design} a section headed Removed or simplified that lists it, or says in o
 A choice that is hard to undo is not yours to make: a new tool or library, how data is stored, a large restructuring, an outside service, and anything that touches logins, keys, private data or money. A section headed Decided by the architect in the ticket holds the choices already made: follow them.
 When you meet such a choice that none of them covers, do not make it: leave your work as it is, say what you know, and end your reply with one last line `ARCHITECT: <the one question>`. The architect decides, and you go on from your own work.
 Only the architect can open an arena. Never open one yourself, also when a skill tells you to.
+Security belongs to every ticket:
+1. The server checks who may do something; hiding a button is not enough.
+2. Everything from outside is unsafe until it is checked: what people type, files, links, answers of other services.
+3. What people type never becomes part of a command or a database question, and is shown as plain text.
+4. No key or password in code, logs, notes, pictures or error messages.
+5. The safe setting is the normal one: something is closed until it has to be open.
+6. Every part gets only the rights it needs.
+7. An error tells the person what to do, and tells a stranger nothing about the inside.
+8. A new package needs a reason: less from outside means fewer holes.
 {check}
 If the ticket has a ## Checklist, or else a ## Done-check, the report has a section headed ## Checklist that answers each of its lines as <number>. <what you made and where>, counted from 1 through any ## Added sections (a done-check written as one paragraph is line 1), and a section headed ## Beyond the checklist that names what you made that no line asks for, or says Nothing. Never change the words of a checklist line.
 When the work is done write {report} (under 40 lines besides those two sections): what changed and why, what you removed or simplified, how you proved it, every gate failure and how you resolved it, what you could not verify.
@@ -34,9 +43,12 @@ End with one short paragraph naming the playbook you followed.
 
 ## Check
 The orchestrator runs {command} after you, outside the sandbox, and saves it to .verify-evidence/orchestrator-check.txt, but you do not have to wait until then to see it.
-While you build, you can ask for that same check to run, as often as you need, up to six times this try: write an empty file at .verify-evidence/check-request (make the folder first if it is not there), or put one flow's name in it, letters, digits and dashes only, to run just that flow, then wait for the matching result.
-The shell line for waiting is: mkdir -p .verify-evidence; N=$(( $(ls .verify-evidence/check-result-*.txt 2>/dev/null | wc -l) + 1 )); : > .verify-evidence/check-request; while [ ! -f ".verify-evidence/check-result-$N.txt" ]; do sleep 2; done; cat ".verify-evidence/check-result-$N.txt"
+While you build, you can ask for it to run, up to six times this try: put the name of one flow you changed, letters, digits and dashes only, in .verify-evidence/check-request (make the folder first if it is not there), then wait for the matching result. Leave the file empty, which runs the whole check, only when the check has no flows of its own.
+The shell line for waiting is: mkdir -p .verify-evidence; N=$(( $(ls .verify-evidence/check-result-*.txt 2>/dev/null | wc -l) + 1 )); echo <flow> > .verify-evidence/check-request; while [ ! -f ".verify-evidence/check-result-$N.txt" ]; do sleep 2; done; cat ".verify-evidence/check-result-$N.txt"
 Read that result and any screenshots in .verify-evidence/ before you decide you are done. On a ticket that changes a screen, ask for this check and read its result before you say you are done.
+
+## Tests
+While you build, run only the tests and browser flows of what you changed, never all of them: all tests run once for the whole change, after you are done. A test that only ran out of time is run alone first, before anybody looks for a fault.
 
 ## Check fix
 Before you commit this fix, have the check run on it and read the answer; a failing flow can be asked for by its name, the same way as before.
@@ -73,3 +85,4 @@ Searches and reads the code and answers the question it was given. It changes no
 
 ## coder
 Writes the code it was asked for in this checkout, under the same CLAUDE.md as the builder, and reports what it changed. It does not commit and starts no helper.
+Run only the tests and browser flows of what you changed, never all of them. A test that only ran out of time is run alone first, before anybody looks for a fault.

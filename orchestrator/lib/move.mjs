@@ -10,7 +10,8 @@ import { openBringOver } from "./decisions.mjs";
 import { git, loosePaths, quietGit, readJson, readText } from "./proc.mjs";
 import { releaseList } from "./release.mjs";
 import { LOG, closedAt, closedEntries, composeEntry, hasMoved, logBlocks, markMoved, parseLog, withEntries } from "../../sensors/lib/log.mjs";
-import { ask, namedIn, notesRoot, ticketNote } from "../../sensors/lib/notes.mjs";
+import { ask, notesRoot, ticketNote } from "../../sensors/lib/notes.mjs";
+import { namedIn } from "../../sensors/lib/tickets.mjs";
 
 const BRANCH = "agent/records-moved";
 const TITLE = "Records move to the notes folder";

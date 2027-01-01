@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { kept } from "./kept.mjs";
+import { redact } from "./keys.mjs";
 
 export function alive(pid) {
   try {
@@ -115,10 +116,17 @@ export function lockAt(lock, { run = false } = {}) {
   };
 }
 
+const SAID = ["reason", "finding"];
+
+function withoutKeys(entry) {
+  const said = SAID.filter((name) => typeof entry[name] === "string").map((name) => [name, redact(entry[name])]);
+  return { ...entry, ...Object.fromEntries(said) };
+}
+
 export const aboutTicket = (text, id) => text.startsWith(`${id} `) || text.startsWith(`${id}:`) || text.includes(` ${id}:`) || text.includes(` ${id} `);
 
 export function writeLog(dir, message, at = new Date()) {
-  const line = `${at.toISOString()} ${message}`;
+  const line = `${at.toISOString()} ${redact(message)}`;
   try {
     appendFileSync(join(dir, "orchestrator.log"), `${line}\n`);
   } catch (error) {
@@ -127,13 +135,22 @@ export function writeLog(dir, message, at = new Date()) {
   return line;
 }
 
+const LEFT = { blocked: "the ticket is blocked", resume: "the ticket went back to work", merged: "the pull request was merged", rejected: "the ticket was cancelled" };
+
+const goesOn = ({ status, verifying, judged, passed }) => status === "merging" || status === "review" || (status === "resume" && (verifying ?? judged ?? passed) !== undefined);
+
+function took(since, now) {
+  const seconds = Math.max(0, Math.round((now - Date.parse(since)) / 1000));
+  return seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
+}
+
 export function openState(dir, { now = () => new Date() } = {}) {
   mkdirSync(join(dir, "logs"), { recursive: true });
   const file = join(dir, "state.json");
   const lock = lockOf(dir);
   const waitingFile = join(dir, "waiting.json");
   const today = () => now().toLocaleDateString("sv-SE");
-  const data = { tickets: {}, working: {}, days: {} };
+  const data = { tickets: {}, working: {}, days: {}, rounds: {} };
   let known;
   const refill = (held, found) => {
     for (const key of Object.keys(held)) delete held[key];
@@ -144,7 +161,7 @@ export function openState(dir, { now = () => new Date() } = {}) {
     if (text === known) return;
     known = text;
     const found = text === undefined ? { tickets: {}, days: {} } : JSON.parse(text);
-    refill(data, { ...found, tickets: refill(data.tickets, found.tickets), working: refill(data.working, found.working) });
+    refill(data, { ...found, tickets: refill(data.tickets, found.tickets), working: refill(data.working, found.working), rounds: refill(data.rounds, found.rounds) });
   };
   reload();
   const save = () => {
@@ -165,9 +182,26 @@ export function openState(dir, { now = () => new Date() } = {}) {
     changing: join(dir, "changing"),
     tickets: data.tickets,
     working: data.working,
+    rounds: data.rounds,
+    setRound(id, round) {
+      data.rounds[id] = round;
+      save();
+    },
+    endRound(id, how) {
+      const round = data.rounds[id];
+      if (round === undefined || round.ended) return;
+      this.log(`${id}: round at GitHub on ${round.sha.slice(0, 7)}, started by ${round.why}, ${how} after ${took(round.since, now())}`);
+      this.setRound(id, { ...round, ended: true });
+    },
+    leaveRound(id, why) {
+      const round = data.rounds[id];
+      if (round === undefined || round.ended) return;
+      this.endRound(id, `was left running, ${why},`);
+      this.setRound(id, { ...data.rounds[id], left: true, reopen: undefined });
+    },
     now,
     note(id, patch) {
-      data.working[id] = { ...data.working[id], ...patch };
+      data.working[id] = { ...data.working[id], ...withoutKeys(patch) };
       save();
     },
     end(id) {
@@ -193,12 +227,15 @@ export function openState(dir, { now = () => new Date() } = {}) {
       save();
     },
     setTicket(id, entry, stillWorking) {
-      data.tickets[id] = { ...entry, updatedAt: now().toISOString() };
+      data.tickets[id] = { ...withoutKeys(entry), updatedAt: now().toISOString() };
       if (stillWorking === undefined) delete data.working[id];
       else data.working[id] = stillWorking;
       save();
+      if (stillWorking === undefined && !goesOn(entry)) this.leaveRound(id, LEFT[entry.status] ?? "the ticket changed");
     },
     forgetTicket(id) {
+      this.leaveRound(id, "the ticket starts over");
+      delete data.rounds[id];
       delete data.tickets[id];
       delete data.working[id];
       save();
@@ -213,7 +250,7 @@ export function openState(dir, { now = () => new Date() } = {}) {
       );
     },
     saveOutput(name, text) {
-      writeFileSync(join(dir, "logs", name), text);
+      writeFileSync(join(dir, "logs", name), typeof text === "string" ? redact(text) : text);
     },
     getPublished() {
       return data.publish;

@@ -1547,6 +1547,36 @@ over three projects (`docs/work/ACH-76/3-build/total-log.txt` on the ticket's br
 Not proved: a run with real agents; the total on real machine readings (the build sandbox refuses `sysctl`); that Claude
 sends `utilization` to background runs, and on which scale. Until it does, the plan's use reads "not known".
 
+## Security checks (ACH-87), 2027-01-01
+
+Ran: the test files covering the change and each merge of master, all passing; the full round runs at GitHub. The new tests
+were written to fail first. On a copy of `examples/tiny-notes-ts` with its real Biome 2.6.8 and a real `npm audit`, one
+planted mistake of each kind was found, and on a busy machine keys took 15-22 ms, unsafe code 204-219 ms, packages
+967-1122 ms and all three together 984-1205 ms. Real Biome 1.8.0 to 2.6.8 pass a harmless change. On the code of ten
+published packages no new false alarm came with the last changes. `security` over Achentic itself found 0, 0 and 0.
+After the eighth verdict: new tests for the stage mission control shows while the judge works and for the time large files
+take; a made-up 277 KB file with 3500 followed values went from 35 s to 3 s, and on 1364 real files the findings stayed
+the same (none). A real run with a stand-in judge showed the right stage in a real mission control, and the orchestrator's
+check passed 41 of 41 flows. Made-up files with thousands of chained calls or assignments are still slower than in step.
+After the ninth verdict: five forms judges had named are found and have tests; old and new findings, keys included, did not
+differ on 1937 real files.
+After the eleventh try: a random value directly beside its word, before or after it, is found by one rule, with a test for
+each spelling; 32 random characters were found 200 times in 200 in each of 21 spellings. That rule added no finding on this
+repository's files, its commit messages and added lines, or the npm packages installed on the machine. After merging master,
+the tests of the merged gate and push code and the orchestrator's check (41 of 41 flows) passed.
+After the verdict PASS the branch was brought up to date with master again: the quick gates, 111 tests of both sides of the
+merge, `security` over Achentic (0, 0 and 0) and the push guard over the branch passed.
+Not proved: a run with real agents; mission control looked at in a browser; a real push to GitHub stopped by the guard; `npm audit` truly offline; how often the
+rules raise a false alarm in the owner's other projects. A small set of rules can not find everything, so the judge still looks at every change for security.
+
+## All tests once, at GitHub (ACH-83), 2027-01-01
+
+Ran: the new tests in `orchestrator/test/rounds.test.mjs` with the fake Claude and a fake `gh` that reads a real bare remote,
+and the test files in parts (`docs/work/ACH-83/3-build/report.md`).
+Not proved: anything at the real GitHub. What `gh` reports for a cancelled or timed-out job, that `gh run rerun` and a close and
+reopen start a round again, and that `--match-head-commit` merges under this repository's branch protection are from its
+documented behaviour. No real ticket has gone through it, so there are no times before and after. The `ps` path of the
+process lookup cannot run in the build sandbox, and no full round was timed on an idle machine.
 ## The same pages everywhere (ACH-84), 2027-01-01
 
 Run: `sh scripts/gates.sh`; `orchestrator/test/pages.test.mjs` with the fake Claude and a stand-in notes folder; `move-records` and `move-pages` on a copy of Achentic with a fake writer (12 files changed in the preview, page check ok afterwards).
@@ -1633,3 +1663,11 @@ Ran: `door`, `origin`, `mission-control`, `loopback-guard`, `proc`, `effort` and
 `sh scripts/gates.sh quick` and the orchestrator's `drive.mjs all` (41 of 41). The real server with the real program in the
 locked-down environment, where that program gives no answer: the start says so and this machine gets 200. Not proved: a real
 answer from Tailscale, the installed service asking it, a phone or second computer, and `tailscale serve`.
+
+## The feature list (ACH-94), 2027-01-01
+
+Ran: `features` (orchestrator 6, mission control 1), `effort`, `log`, `private-names`, `decisions`, `release`, `docs`,
+`guides` and `mission-control` tests (182 of 182), the sensor tests with `run-tickets`, `ticketlog`, `board` and `data`
+(94 of 94), `sh scripts/gates.sh quick` and `drive.mjs all` (41 of 41). On the demo project the command wrote a draft,
+took it over and showed all four states. Not proved: a run with the real Claude, how good its list of a real project is,
+and a release of a real project moving a feature to live.

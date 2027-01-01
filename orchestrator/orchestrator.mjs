@@ -9,12 +9,14 @@ import { beat } from "./lib/heartbeat.mjs";
 import { billedOn, effortProblem, outputFile, roleEfforts } from "./lib/models.mjs";
 import { held, inboxAdditions, inboxIdeas, parked, queue, recover, runAll, runOnce, tidyUp } from "./lib/pipeline.mjs";
 import { applyDecisions, request, resume, sendBack } from "./lib/decisions.mjs";
+import { acceptList, boardLines, draftList, featureBoard } from "./lib/features.mjs";
 import { freeOf, lowSpace, minFreeGb, shortage, warnFreeGb } from "./lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "./lib/docs.mjs";
 import { GONE_MS, endRest, halt, mirror, noteDescendants, watchCheckout } from "./lib/proc.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
 import { RELEASE_USAGE, release as releaseVersion, releaseArgs } from "./lib/release.mjs";
 import { review } from "./lib/review.mjs";
+import { checkProject } from "./lib/security.mjs";
 import { logLeftover } from "./lib/ship.mjs";
 import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
@@ -30,9 +32,8 @@ import { levelFiled } from "./lib/filed.mjs";
 import { moveUp, pause, readOrder, resume as unpause } from "./lib/order.mjs";
 
 const MINUTE = 60_000;
-const STOP_LIMIT_MS = 8_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
-const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|decide|review|tidy [--dry-run]|move-records [--yes]|move-pages [--yes]|retry <ticket-id> [--keep] [--note <text>]|cancel <ticket-id>|${RELEASE_USAGE}> --repo <path>
+const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|security|decide|review|tidy [--dry-run]|features [--draft|--accept]|move-records [--yes]|move-pages [--yes]|retry <ticket-id> [--keep] [--note <text>]|cancel <ticket-id>|${RELEASE_USAGE}> --repo <path>
        orchestrator.mjs limits [total <n>|<project> <n>]
        orchestrator.mjs <pause|resume> <all|project|project/ticket|project/epic>...
        orchestrator.mjs move-up <project>/<ticket> [--both]`;
@@ -73,6 +74,8 @@ function configFor(repo) {
     previewRoot: tmpdir(),
     base: env.ACHENTIC_BASE ?? last.base ?? "main",
     gates: env.ACHENTIC_GATES ?? last.gates ?? "sh scripts/gates.sh",
+    round: env.ACHENTIC_ROUND,
+    quick: env.ACHENTIC_QUICK,
     publishRaw,
     publish: publishRaw === undefined || publishRaw === "off" ? undefined : publishRaw,
     merge: (env.ACHENTIC_MERGE ?? last.merge) === "pr" ? "pr" : "local",
@@ -278,7 +281,7 @@ function watchOver(state, action) {
   const onSignal = (signal) => {
     if (stopping) return cutShort();
     stopping = true;
-    setTimeout(cutShort, STOP_LIMIT_MS).unref();
+    setTimeout(cutShort, number("ACHENTIC_STOP_LIMIT_MS", 8_000)).unref();
     noteDescendants();
     worker.postMessage(signal);
   };
@@ -324,10 +327,27 @@ async function moveByHand(config, state, move, yes, writes = yes) {
   }
 }
 
+async function features(config, args) {
+  const others = args.toSpliced(args.indexOf("--repo"), 2);
+  if (others.some((arg) => arg !== "--draft" && arg !== "--accept") || (others.includes("--draft") && others.includes("--accept"))) throw new Error(USAGE);
+  if (args.includes("--accept")) return console.log(`accepted: ${acceptList(config.home)}`);
+  if (args.includes("--draft")) {
+    const draft = await draftList(config);
+    return console.log(`${readFileSync(draft, "utf8")}\ndraft: ${draft}`);
+  }
+  console.log(boardLines(await featureBoard(config.repo, config.home)).join("\n"));
+}
+
 async function checkWaits(config, state) {
   const { lines, ok } = await reportWaits(config, state);
   console.log(lines.join("\n"));
   if (!ok) process.exitCode = 1;
+}
+
+async function checkSecurity(config) {
+  const { lines, complete } = await checkProject(config);
+  console.log(lines.join("\n"));
+  if (!complete) process.exitCode = 2;
 }
 
 async function main() {
@@ -337,6 +357,7 @@ async function main() {
   const flag = rest.indexOf("--repo");
   if (action === undefined || flag === -1 || rest[flag + 1] === undefined) throw new Error(USAGE);
   const repo = resolve(rest[flag + 1]);
+  if (action === "security") return checkSecurity(configFor(repo));
   if (action !== "waits" && existsSync(repo) && realpathSync(repo) === OWN_CHECKOUT) {
     throw new Error(`${repo} is the checkout this orchestrator runs from, and it must not change under a run. Work on Achentic's own tickets in a second clone: see setup/SETUP.md, "Achentic as a project".`);
   }
@@ -370,6 +391,7 @@ async function main() {
   }
   if (action === "status") return status(config, state);
   if (action === "decide") return decide(config, state);
+  if (action === "features") return features(config, rest);
   if (action === "release") return console.log((await releaseVersion(config, releaseArgs(rest.toSpliced(flag, 2)))).join("\n"));
   if (action === "tidy") return tidyByHand(config, state, rest.includes("--dry-run"));
   if (action === "move-records") return moveByHand(config, state, moveRecords, rest.includes("--yes"));

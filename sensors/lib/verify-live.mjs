@@ -41,7 +41,6 @@ The deployed app passes the \`${failure.flow}\` check again, and a test keeps th
 - If the failure cannot be reproduced from this repository's code, change nothing and say so in the report.
 
 ## Proof wanted
-- \`npm run gates\` output, green.
 - The reproduction failing before the fix and passing after.
 
 ## Known

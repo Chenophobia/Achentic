@@ -57,7 +57,7 @@ export function liveRole(stage) {
 
 export function stageOf(said) {
   const since = said.slice(said.findLastIndex((line) => /: started/.test(line.text)) + 1);
-  const last = since.findLast((line) => line.text.includes(" · "))?.text.split(" · ").at(-1) ?? "";
+  const last = since.findLast((line) => line.text.includes(" · ") && !line.text.endsWith(" · security checks passed"))?.text.split(" · ").at(-1) ?? "";
   if (/^(deciding|research|critique|judging)\b/.test(last)) return "arena";
   if (/^documenting\b/.test(last)) return "docs";
   if (/^(check passed|verifier paused|the judge could not judge it)/.test(last)) return "verifier";
