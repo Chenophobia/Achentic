@@ -5,7 +5,7 @@ import { knownLenses, learn, lessonsFor, rubricFor, slug } from "./lenses.mjs";
 import { accepts } from "./docs.mjs";
 import { chosen } from "./models.mjs";
 import { notify } from "./notify.mjs";
-import { changedFiles, git, readJson, readText } from "./proc.mjs";
+import { changedFiles, git, quietGit, readJson, readText } from "./proc.mjs";
 import { role } from "./roles.mjs";
 import { appendNote, shareable, writeShared } from "./shareable.mjs";
 import { LOG } from "../../sensors/lib/log.mjs";
@@ -54,19 +54,29 @@ function questionsIn(text) {
 
 export const decidedIn = (ticket = "") => ticket.split(/^(?=## )/m).filter((part) => part.match(HEADINGS)).map((part) => part.trim());
 
+function writtenAbout(config, state, job) {
+  const onBase = quietGit(config.repo, "show", `${config.base}:${job.ticket}`) ?? "";
+  return { own: readText(join(config.repo, job.ticket)) ?? "", beside: [onBase, ...choicesOf(state, job.id).noted] };
+}
+
 export function unsettled(config, state, job) {
   const { decisions, settled } = choicesOf(state, job.id);
-  const own = decisions.reduce((text, decision) => text.replace(decision, ""), readText(join(config.repo, job.ticket)) ?? "");
-  return [...new Set(questionsIn(`${job.filed}\n${own}`))].filter((words) => !settled.includes(words));
+  const { own, beside } = writtenAbout(config, state, job);
+  const typed = [own, ...beside].map((text) => decisions.reduce((left, decision) => left.replace(decision, ""), text));
+  return [...new Set(questionsIn([job.filed, ...typed].join("\n")))].filter((words) => !settled.includes(words));
 }
 
 const choicesFile = (state, id) => join(state.dir, "choices", `${id}.json`);
 
-export const choicesOf = (state, id) => ({ decisions: [], settled: [], ...readJson(choicesFile(state, id)) });
+export const choicesOf = (state, id) => ({ decisions: [], settled: [], noted: [], ...readJson(choicesFile(state, id)) });
 
 export function keepChoices(state, id, patch) {
   mkdirSync(join(state.dir, "choices"), { recursive: true });
   writeFileSync(choicesFile(state, id), `${JSON.stringify({ ...choicesOf(state, id), ...patch })}\n`);
+}
+
+export function keepNote(state, id, note = "") {
+  if (questionsIn(note).length > 0) keepChoices(state, id, { noted: [...choicesOf(state, id).noted, note] });
 }
 
 export function handOver(state, id, choice) {
@@ -108,12 +118,13 @@ function memory(config) {
   ].join("\n\n");
 }
 
-function firstPrompt(config, job, { question, known, who }, lenses) {
+function firstPrompt(config, job, { question, known, who }, lenses, since) {
   const changed = known === undefined ? [] : changedFiles(config.repo, `${config.base}...HEAD`);
   return [
     role("architect").whole,
     "## This question",
     `The ticket is ${job.ticket} in this checkout. ${question}`,
+    ...(since.length === 0 ? [] : [`This was written about the ticket and is not in that file:\n\n${since.join("\n\n")}`]),
     ...(known === undefined ? [] : [`The ${who} of this ticket stopped at this choice. The work so far is in this checkout, in ${changed.join(", ") || "no file yet"}. The ${who} said:\n\n${known}`]),
     memory(config),
     `The researchers you can pick for an arena: ${[...lenses.values()].map((lens) => `${lens.key} (${lens.focus})`).join("; ")}.`,
@@ -218,7 +229,8 @@ export async function decide(config, state, job, asked) {
   const lenses = knownLenses(config);
   const head = git(config.repo, "rev-parse", "HEAD");
   let { question } = asked;
-  const about = JSON.stringify([question, job.filed, readText(join(config.repo, job.ticket))]);
+  const { own, beside } = writtenAbout(config, state, job);
+  const about = JSON.stringify([question, job.filed, own, ...beside]);
   if (state.working[job.id]?.heard?.about !== about) state.note(job.id, { heard: { about } });
 
   async function consult(step, prompt, resume, open) {
@@ -239,7 +251,8 @@ export async function decide(config, state, job, asked) {
   }
 
   await say("architect")("deciding", question);
-  let answer = await consult("decision", firstPrompt(config, job, asked, lenses), undefined, true);
+  const since = beside.filter((text) => text && !own.includes(text.trim()));
+  let answer = await consult("decision", firstPrompt(config, job, asked, lenses, since), undefined, true);
   let entries;
   for (let round = 1; answer.arena; round += 1) {
     question = answer.arena.question;

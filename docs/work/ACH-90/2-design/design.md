@@ -17,7 +17,8 @@
 
 ## Shape
 - `roles/architect.md` verbatim from the ticket. Question and answer form are appended by code.
-- Questions before the build come from `Security: yes`, `Architect:`, `Arena:`/`Crew:` lines.
+- Questions come from `Security: yes`, `Architect:`, `Arena:`/`Crew:` lines: in the ticket here, on the base
+  branch now, or in a command-line note. No pass is accepted, before or after catching up, while one is open.
 - Code checks the answer, asks once more, then stops the ticket. It never builds without a decision.
 - Whoever asks (builder, judge, documentation writer), the builder then goes on; no try is used.
 - After three decisions the next question stops the ticket. Sending it back gets that one decided.

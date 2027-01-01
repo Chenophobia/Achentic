@@ -517,7 +517,8 @@ async function work(config, state, job, earlier = {}) {
   state.note(job.id, { proof: config.proof });
   if (earlier.attempts === undefined && projectNotes(config) !== undefined) await ask(config.home, { op: "drop", draft: job.id });
   openChoices(config, state, job);
-  const marked = unsettled(config, state, job).length > 0;
+  const asking = () => unsettled(config, state, job).length > 0;
+  const marked = asking();
   if (earlier.passed !== undefined && !marked) return { ...earlier.passed, attempts: from, noes, session };
   const handed = (choice, attempts) => {
     const stopped = handOver(state, job.id, choice);
@@ -529,12 +530,14 @@ async function work(config, state, job, earlier = {}) {
     const attempt = from + 1;
     state.note(job.id, { last });
     const step = await resumeJudging(config, state, job, attempt, earlier);
-    if (step.kind === "pass") return { ...step, attempts: attempt, session, noes, last };
+    if (step.kind === "pass" && !asking()) return { ...step, attempts: attempt, session, noes, last };
     if (step.kind === "block") return { ...step, attempts: attempt, session };
     if (stops(step)) return { ...step, attempts: attempt - 1, session, last, noes, finding: step.finding ?? feedback };
     if (step.kind === "choice") {
       const stopped = handed(step.choice, from);
       if (stopped) return stopped;
+    } else if (step.kind === "pass") {
+      feedback = undefined;
     } else {
       feedback = step.message;
       brief = step.brief;
@@ -565,7 +568,11 @@ async function work(config, state, job, earlier = {}) {
       if (stopped) return stopped;
       continue;
     }
-    if (outcome.step.kind === "pass") return { ...outcome.step, attempts: attempt, session, noes, last };
+    if (outcome.step.kind === "pass") {
+      if (!asking()) return { ...outcome.step, attempts: attempt, session, noes, last };
+      feedback = undefined;
+      continue;
+    }
     if (outcome.step.kind === "block") return { ...outcome.step, attempts: attempt, session };
     if (stops(outcome.step)) return { ...outcome.step, attempts: attempt - 1, session, last, noes, finding: outcome.step.finding ?? feedback };
     feedback = outcome.step.message;
@@ -903,8 +910,8 @@ async function buildInTree(local, state, job, again) {
 }
 
 async function catchUp(local, state, job, result) {
-  if (contains(local.tree, local.base, "HEAD")) return result;
   const moved = `While you worked, other tickets were merged into ${local.base}.`;
+  if (contains(local.tree, local.base, "HEAD")) return unsettled(local, state, job).length === 0 ? result : { kind: "retry", free: true, message: moved };
   const brought = changedFiles(local.tree, `HEAD...${local.base}`);
   const recheck = !onlyRecords(brought);
   const rejudge = brought.some(isCode);
