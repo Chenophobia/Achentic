@@ -99,6 +99,19 @@ if (step.until) {
   while (!seen() && Date.now() < end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
 }
 if (step.waitMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, step.waitMs);
+if (step.tries) {
+  const { sandbox } = JSON.parse(args[args.indexOf("--settings") + 1]);
+  const within = (path, roots) => roots.some((root) => path === root || path.startsWith(`${root}/`));
+  const open = [process.cwd(), ...sandbox.filesystem.allowWrite];
+  for (const path of step.tries) {
+    const refused = !within(path, open) || within(path, sandbox.filesystem.denyWrite);
+    if (!refused) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, "written\n");
+    }
+    appendFileSync(`${planFile}.tries`, `${JSON.stringify([path, refused ? "refused" : "written"])}\n`);
+  }
+}
 if (step.commit && !step.noNotes) {
   const id = branch.replace("agent/", "");
   for (const note of ["2-design/design.md", "3-build/report.md"]) {

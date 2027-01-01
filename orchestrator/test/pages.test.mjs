@@ -115,6 +115,21 @@ test("the notes check refuses a missing part, a dead link, a gone file and a lon
   const check = () => spawnSync("node", ["scripts/check-docs.mjs", "--notes", folder], { cwd: at.repo, encoding: "utf8" });
   put(folder, "features/export.md", feature("Export"));
   put(folder, "architecture.md", "# Map\n\n- [Export](features/export.md)\n");
+  put(folder, "runbook.md", "# Runbook\n\n```sh check\ntest -f package.json\n```\n");
+  assert.equal(check().status, 0, check().stderr);
+  const refused = (page, content, why) => {
+    const before = text(join(folder, page));
+    put(folder, page, content);
+    assert.match(check().stderr, why);
+    put(folder, page, before);
+  };
+  const full = feature("Export");
+  for (const [section, body] of [["What it does", "It exports."], ["Why", "So that cards can be kept."], ["Links", "None."]])
+    refused("features/export.md", full.replace(body, ""), new RegExp(`section "${section}" is empty`));
+  refused("features/export.md", full.replace("`src/main.ts`", "`src/main.ts` and `src/gone.ts`"), /names the file src\/gone\.ts, which is gone/);
+  refused("features/export.md", full.replace("`src/main.ts`", "`src/main.ts` and src/gone2.ts"), /put src\/gone2\.ts in backticks/);
+  refused("features/export.md", full.replace("- `src/main.ts`", "- `src/main.ts`\n- src/gone3.ts"), /start each line under Files with a path in backticks/);
+  refused("architecture.md", "# Map\n\nNothing here.\n", /does not link to features\/export\.md/);
   assert.equal(check().status, 0, check().stderr);
   put(folder, "features/export.md", feature("Export", "It exports.", "[Gone](gone.md)").replace("src/main.ts", "src/gone.ts").replace("## Why", "## Because"));
   put(folder, "features/long.md", `${feature("Long")}${"- x\n".repeat(60)}`);
@@ -176,6 +191,8 @@ test("a new feature gets a note and a how-to after the judge's yes, and the note
   assert.ok(settingsOf(writer).sandbox.filesystem.allowWrite.includes(draft));
   assert.deepEqual(settingsOf(writer).sandbox.filesystem.denyWrite, []);
   assert.equal(after_(look, "--resume"), "judge-1");
+  assert.match(after_(judge, "-p"), /pages are not written yet[\s\S]*CHECK docs: N\/A/);
+  assert.doesNotMatch(after_(judge, "-p"), /updated the documentation after the build/);
   assert.match(text(join(at.home, "inbox", `${ID}-pages.md`)), /Asked by: agent 001-thing[\s\S]*names a folder that is gone/);
 });
 
@@ -225,6 +242,16 @@ test("a sentence another ticket changed meanwhile is written again from the newe
   await tidyUp(at.config, at.state);
   assert.equal(at.note(path), feature("Export cards", "It exports cards and decks to a file."));
   assert.match(after_(at.calls()[4], "-p"), /another ticket changed the same sentence in: features\/Export-cards\.md[\s\S]*It exports to a file\./);
+});
+
+test("in the sandbox a builder cannot write in the notes folder, and the writer can write its draft", async () => {
+  const live = (w) => join(w.notes, "app/features/mine.md");
+  const draft = (w) => join(w.notes, "app/drafts", ID, "new", "features/Export-cards.md");
+  const at = world((w) => [{ ...BUILT, tries: [live(w), draft(w)] }, PASS, { write: REPORT, tries: [draft(w)], commit: true, noNotes: true }, LOOK_OK]);
+  await runOnce(at.config, at.state);
+  const tried = text(join(at.root, "plan.json.tries")).trim().split("\n").map((line) => JSON.parse(line)[1]);
+  assert.deepEqual(tried, ["refused", "refused", "written"]);
+  assert.equal(at.note("features/mine.md"), undefined);
 });
 
 test("a ticket that touches AGENTS.md is stopped, and the draft of a dropped ticket goes", async () => {
