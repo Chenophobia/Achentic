@@ -286,8 +286,8 @@ function watchOver(state, action) {
   process.on("SIGTERM", onSignal);
 }
 
-async function decide(config, state) {
-  if (!state.lock()) return console.log("the orchestrator is busy; decisions wait for its next run");
+async function decide(config, state, busy = "the orchestrator is busy; decisions wait for its next run") {
+  if (!state.lock()) return console.log(busy);
   try {
     await recover(config, state);
     console.log(`decisions applied: ${await applyDecisions(config, state)}`);
@@ -300,7 +300,7 @@ async function decide(config, state) {
 function cancel(config, state, id) {
   if (state.tickets[id] === undefined && !existsSync(join(config.repo, "tickets/ready", `${id}.md`))) throw new Error(`no ticket ${id}`);
   request(state.dir, id, "reject");
-  return decide(config, state);
+  return decide(config, state, `a run is at work; it cancels ${id}, and stops its agents first`);
 }
 
 async function tidyByHand(config, state, dryRun) {

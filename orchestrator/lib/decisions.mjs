@@ -35,6 +35,8 @@ function fileDecision(dir, decision) {
   writeFileSync(fileOf(dir, decision.id), `${JSON.stringify(decision, null, 2)}\n`);
 }
 
+export const cancelFiled = (dir, id) => readJson(fileOf(dir, id))?.action === "reject";
+
 export function fileAgain(dir, decision) {
   if (!existsSync(fileOf(dir, decision.id))) fileDecision(dir, decision);
 }
@@ -163,6 +165,10 @@ async function merge(config, state, id, decision = {}) {
   }
   const failed = await checkBase(config, state, before);
   if (failed) return stop(state, id, entry, `Merged into ${config.base}, then undone because a check failed there. ${failed}`);
+  if (cancelFiled(state.dir, id)) {
+    git(repo, "reset", "-q", "--hard", before);
+    return { ok: false, text: "cancelled, so the merge was taken back" };
+  }
   state.setTicket(id, { ...entry, status: "merged", mergedBy: who, ...kept(ticketTextAt(repo, entry.branch, id)) });
   return { ok: true, text: `merged into ${config.base}, gates green` };
 }
@@ -174,6 +180,7 @@ function leaveOutKept(repo, id, entry) {
 }
 
 export function shipOrMerge(config, state, id, decision = {}) {
+  if (cancelFiled(state.dir, id)) return { ok: false, text: "cancelled, so not merged" };
   leaveOutKept(config.repo, id, state.tickets[id]);
   return config.merge === "pr" ? shipTicket(config, state, id, decision) : merge(config, state, id, decision);
 }

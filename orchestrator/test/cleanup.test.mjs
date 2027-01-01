@@ -11,6 +11,7 @@ import { previewFor, startPreview } from "../../mission-control/lib/preview.mjs"
 import { watchPreviews } from "../../mission-control/lib/watcher.mjs";
 import { createMissionControl } from "../../mission-control/server.mjs";
 import { composeEntry, withEntries } from "../../sensors/lib/log.mjs";
+import { refuseDeletesFromCopies } from "../lib/branches.mjs";
 import { applyDecisions, request } from "../lib/decisions.mjs";
 import { lowSpace, shortage } from "../lib/disk.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
@@ -546,4 +547,8 @@ test("a copy made with git clone cannot delete or rewrite a branch of the projec
   git(repo, "config", "receive.denyDeletes", "false");
   await runOnce(config, state);
   assert.equal(git(repo, "config", "--get", "receive.denyDeletes"), "false", "a setting that is there stays");
+  const bare = join(root, "bare.git");
+  git(root, "init", "-q", "--bare", bare);
+  refuseDeletesFromCopies(bare);
+  assert.throws(() => git(bare, "config", "--local", "--get", "receive.denyDeletes"), "a bare repository is left as it is");
 });

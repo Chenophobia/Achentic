@@ -362,14 +362,15 @@ The tidy step runs right after every merge and cancelled ticket, at the start an
 | A pull request without a ticket is merged | Its branch, here and on GitHub |
 | A version is confirmed live | Everything saved inside its tickets: outputs under `logs/`, the agents' session records under `~/.claude`, their lines in `orchestrator.log`, `run-<date>.log` and `keeper.log`, and a sensor ticket's pictures under `sensor-evidence/`. The description stays |
 | A project with no command that puts a version live | Saved outputs only, `ACHENTIC_KEEP_OUTPUTS_DAYS` days after the merge. `release` only makes a version there, so nothing more goes |
-| A ticket is cancelled (`cancel <ticket-id>`) | All of the above at once. The description stays, marked as cancelled |
+| A ticket is cancelled (`cancel <ticket-id>`) | All of the above at once. A run that is building it stops its agents first and never merges it. The description stays, marked as cancelled |
 
 - A branch goes only if the merge is proven to hold its last commit. One that is not merged, or got new commits afterwards, stays and is listed by `status`, one on GitHub as the last clean-up saw it. A commit GitHub itself added to the pull request, as "Update branch" does, is fetched before this is judged. A branch without a ticket that any pull request was ever made into, such as `develop`, is taken to be a long-lived one and stays. Each removed branch and stash is first written with its commit to `~/.achentic/<app>/restore.tsv`; `git branch <name> <commit>` or `git stash apply <commit>` brings it back for as long as git holds the commit.
 - A ticket that was taken back with `release --back` counts as waiting for a release again, so what is still saved of it stays.
 - Before a ticket's branch goes, its description is copied to `~/.achentic/<app>/descriptions/`, for a ticket whose text the base branch never held.
 - Session records are removed only by the exact session id Achentic noted itself (`sessions.tsv`, `runs.jsonl`). Your own chats are never touched.
 - After a release, only the Docker images of the live version and the one before it stay. An image counts as the app's only when its `org.opencontainers.image.revision` label is a commit of the repository; images without that label are left alone. An image a container uses stays.
-- Also removed: preview home folders that no running preview uses, and Docker's build cache older than a day. `ACHENTIC_TIDY_DOCKER=off` keeps the step away from Docker.
+- Also removed: preview home folders that no running preview uses, and Docker's build cache older than a day. `ACHENTIC_TIDY_DOCKER=off` keeps the step away from Docker. A Docker that is installed and answers with an error is a failed clean-up, shown as a warning.
+- At the start of a run the project's repository gets `receive.denyDeletes` and `receive.denyNonFastForwards`, unless it is bare or has them set. A copy made with `git clone` has the project as its `origin`, and could otherwise delete a waiting ticket's branch there.
 - Never removed: work that is not merged (a stuck ticket is listed with its size), tickets that wait for a release, app data and backups, settings, and the cost and time of each run (`runs.jsonl`).
 - Each clean-up appends what it removed, how much came free and what failed to `~/.achentic/<app>/cleanup.log`. A failure shows as a warning in `status`.
 - Mission control ends a preview nobody has had a connection to for an hour. Opening it starts it again.

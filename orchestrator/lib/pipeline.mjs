@@ -6,7 +6,8 @@ import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { arena } from "./arena.mjs";
 import { CHECK_FAILURE_LABEL, checkLine, runLine, setupLine } from "./check.mjs";
 import { changesResult, closeOut, commitStaged, mergeKeepingLog, reopen } from "./closing.mjs";
-import { applyDecisions, autoMerges, bringOverFirst, fileAgain, pending as pendingDecisions, settleBringOver, shipOrMerge } from "./decisions.mjs";
+import { applyDecisions, autoMerges, bringOverFirst, cancelFiled, fileAgain, pending as pendingDecisions, settleBringOver, shipOrMerge } from "./decisions.mjs";
+import { refuseDeletesFromCopies } from "./branches.mjs";
 import { shortage } from "./disk.mjs";
 import { tidy } from "./tidy.mjs";
 import { ALLOW_LOG, document, documented, rejectsLog } from "./docs.mjs";
@@ -41,6 +42,7 @@ const PROTECTED = [
 
 const STOP_GRACE_MS = 1000;
 const QUEUE_POLL_MS = 10_000;
+const CANCEL_POLL_MS = 500;
 
 const rootOf = (state) => dirname(state.dir);
 const appOf = (state) => basename(state.dir);
@@ -434,7 +436,7 @@ function leaveBranch(config, id) {
 }
 
 function unjudged(config, state) {
-  return candidates(config.repo, appOf(state), state.tickets).filter(({ id }) => state.tickets[id] === undefined || resumes(state, id));
+  return candidates(config.repo, appOf(state), state.tickets).filter(({ id }) => (state.tickets[id] === undefined || resumes(state, id)) && !cancelFiled(state.dir, id));
 }
 
 function resumes(state, id) {
@@ -526,6 +528,7 @@ function resumeTime(config, state, message) {
 }
 
 async function settle(config, state, job, result) {
+  if (cancelFiled(state.dir, job.id)) return "cancelled";
   if (result.kind === "pass" && autoMerges(config, result) && isPaused(state, job)) {
     const { kind, verdict, text, attempts, session } = result;
     return settle(config, state, job, { kind: "held", others: true, passed: { kind, verdict, text }, attempts, session });
@@ -579,7 +582,14 @@ async function handle(config, state, id) {
   }
 }
 
+async function applyCancel(config, state, id) {
+  state.end(id);
+  await thenTidy(config, state, () => applyDecisions(config, state));
+  return "cancelled";
+}
+
 async function land(config, state, id, result) {
+  if (result === "cancelled") return applyCancel(config, state, id);
   const decision = state.working[id]?.decision;
   if (result !== "review" || decision === undefined) return result;
   let landed;
@@ -588,6 +598,7 @@ async function land(config, state, id, result) {
   } finally {
     state.end(id);
   }
+  if (cancelFiled(state.dir, id)) return applyCancel(config, state, id);
   const title = landed.ok && config.merge === "pr" ? `${id}: ${landed.text}` : `${id}: ${landed.ok ? "merged" : "not merged"}`;
   await notify(config, state, title, landed.ok && config.merge === "pr" ? "" : landed.text);
   const status = state.tickets[id]?.status;
@@ -603,10 +614,14 @@ function attemptConfig(config, state, job) {
   rmSync(dir, { recursive: true, force: true });
   const attemptHome = join(dir, "home");
   mkdirSync(attemptHome, { recursive: true });
-  return { ...config, ticket: job.id, paused: () => isPaused(state, job), port, attemptHome };
+  const cancelled = () => cancelFiled(state.dir, job.id);
+  const stop = new AbortController();
+  const watch = setInterval(() => cancelled() && stop.abort(), CANCEL_POLL_MS).unref();
+  return { ...config, ticket: job.id, paused: () => cancelled() || isPaused(state, job), signal: stop.signal, watch, port, attemptHome };
 }
 
 async function endAttempt(state, local, id, reapOptions) {
+  clearInterval(local.watch);
   await reapByCwd(local.tree ?? local.repo, (line) => state.log(line), reapOptions);
   endTicket(rootOf(state), appOf(state), id);
   rmSync(join(state.dir, "attempt-homes", id), { recursive: true, force: true });
@@ -696,7 +711,7 @@ async function landFromTree(config, state, { job, local, result }) {
   try {
     const autoMerging = result.kind === "pass" && autoMerges(config, result);
     const final = autoMerging ? await catchUp(local, state, job, result) : result;
-    if (final.kind === "retry") return final;
+    if (final.kind === "retry" && !cancelFiled(state.dir, job.id)) return final;
     const status = await settle(local, state, job, final);
     await dropTree(config, state, local, job.id);
     return await land(config, state, job.id, status);
@@ -821,7 +836,8 @@ async function fleetBuild(config, state, checker) {
         state.writeWaiting({ reason: "account limit", since: state.now().toISOString(), until: resumeTime(config, state, result.message), tickets: queue(config, state) });
       }
       const landing = () => landFromTree(config, state, { job, local, result });
-      const outcome = await (result.kind === "pass" && autoMerges(config, result) ? turn(job, landing) : landing());
+      const writesBase = cancelFiled(state.dir, job.id) || (result.kind === "pass" && autoMerges(config, result));
+      const outcome = await (writesBase ? turn(job, landing) : landing());
       if (outcome.kind !== "retry") return { id: job.id, outcome };
       last ??= result.attempts + config.maxAttempts;
       result = await buildInTree(local, state, job, { feedback: outcome.message, session: result.session, attempts: result.attempts, last });
@@ -936,7 +952,7 @@ async function fleetBuild(config, state, checker) {
 function summary(outcomes) {
   if (outcomes.length === 1) return outcomes[0];
   const count = (word) => outcomes.filter((outcome) => outcome === word).length;
-  return ["merged", "merging", "resumed", "review", "paused", "held", "blocked"].filter((word) => count(word) > 0).map((word) => `${count(word)} ${word}`).join(", ");
+  return ["merged", "merging", "resumed", "review", "paused", "held", "cancelled", "blocked"].filter((word) => count(word) > 0).map((word) => `${count(word)} ${word}`).join(", ");
 }
 
 function classified(config, state, entry) {
@@ -1109,6 +1125,7 @@ export async function runOnce(config, state, checker = checkerFor(config, state)
     return "locked";
   }
   try {
+    refuseDeletesFromCopies(config.repo);
     await recover(config, state);
     const synced = await look(config, state);
     if (synced.stop) return "stopped";
@@ -1210,7 +1227,7 @@ export async function runAll(config, state, { once = runOnce, sleep = wait } = {
       await waitOut(state, sleep, { reason: "pull request", tickets: waiting }, state.now().getTime() + pollDelay(config, state));
     } else {
       results.push(result);
-      const goesOn = ["merged", "merging", "resumed", "held"].some((word) => result.includes(word));
+      const goesOn = ["merged", "merging", "resumed", "held", "cancelled"].some((word) => result.includes(word));
       const freed = ["blocked", "review"].some((word) => result.includes(word)) && queue(config, state).length > 0;
       if (!goesOn && !freed) return results;
     }

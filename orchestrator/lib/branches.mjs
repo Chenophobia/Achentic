@@ -6,6 +6,13 @@ const PULLS = ["pr", "list", "--state", "all", "--limit", "200", "--json", "numb
 
 const holds = (repo, ref, sha) => ref !== undefined && (ref === sha || contains(repo, sha, ref));
 
+export function refuseDeletesFromCopies(repo) {
+  if (quietGit(repo, "rev-parse", "--is-bare-repository") !== "false") return;
+  for (const name of ["receive.denyDeletes", "receive.denyNonFastForwards"]) {
+    if (quietGit(repo, "config", "--local", "--get", name) === undefined) git(repo, "config", "--local", name, "true");
+  }
+}
+
 export function ownerOf(name) {
   return name.match(/^(?:agent|kept)\/(.+)$/)?.[1] ?? name.match(/^stale\/(.+)-\d+$/)?.[1];
 }

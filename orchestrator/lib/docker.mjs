@@ -19,12 +19,8 @@ async function docker(config, ...args) {
 }
 
 export async function dockerSizes(config) {
-  try {
-    const said = await docker(config, "system", "df", "--format", "{{.Type}}\t{{.Size}}");
-    return new Map(lines(said).map((line) => line.split("\t")));
-  } catch {
-    return undefined;
-  }
+  const said = await docker(config, "system", "df", "--format", "{{.Type}}\t{{.Size}}");
+  return said === undefined ? null : new Map(lines(said).map((line) => line.split("\t")));
 }
 
 export function dockerUsage(sizes) {

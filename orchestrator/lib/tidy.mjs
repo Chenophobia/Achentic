@@ -282,7 +282,7 @@ function clearTickets(state, emptied) {
   }
 }
 
-function usage(config, state, sizes = new Map()) {
+function usage(config, state, sizes) {
   const found = [];
   const add = (name, look) => {
     try {
@@ -359,8 +359,8 @@ async function clean(config, state, { dryRun = false, keepState = false } = {}) 
     ...(await find("answers", () => leftoverItems(state, stages.emptied))),
     ...(await find("log lines", () => logLineItems(state, stages))),
   ];
-  const sizes = config.tidyDocker ? await dockerSizes(config) : undefined;
-  if (sizes !== undefined) items.push(...cacheItems(config, sizes), ...(await find("Docker images", () => imageItems(config, state))));
+  const sizes = config.tidyDocker ? await find("Docker", () => dockerSizes(config), null) : null;
+  if (sizes) items.push(...cacheItems(config, sizes), ...(await find("Docker images", () => imageItems(config, state))));
   if (dryRun) return [...preview, ...items];
 
   keepDescriptions(config, state, stages.done);
@@ -368,7 +368,7 @@ async function clean(config, state, { dryRun = false, keepState = false } = {}) 
   keepModels(state, new Set(items.flatMap((item) => (item.kind === "saved output" ? [item.ticket] : []))));
   await remove(items);
   clearTickets(keepState ? openState(state.dir) : state, stages.emptied);
-  writeRecord(config, state, removed, { failed, held: branches.held, unmerged: branches.unmerged, usage: usage(config, state, sizes) });
+  writeRecord(config, state, removed, { failed, held: branches.held, unmerged: branches.unmerged, usage: usage(config, state, sizes ?? new Map()) });
   return removed;
 }
 

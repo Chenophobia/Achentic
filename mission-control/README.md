@@ -165,7 +165,7 @@ The pop-up also has Start over, which asks once, keeps the old branch as `stale/
 
 The server logs every request when it arrives, with the ticket, the kind, whether a note came with it and where from: this machine or another device, and the kind of browser or program. No address or full browser name is written. A request that a proxy forwarded counts as another device. The line for the applied request repeats this with the time it was asked.
 
-The page never runs git. It writes your choice to `~/.achentic/<app>/decisions/<ID>.json`. If the orchestrator is idle, mission control starts `orchestrator.mjs decide` straight away; if it is building, the choice is applied within a minute when several tickets build at once, otherwise at the start of its next run. Underneath, the server also accepts `merge` and `reject` for a ticket (`POST /api/apps/<app>/tickets/<ID>/decision`); no button sends them.
+The page never runs git. It writes your choice to `~/.achentic/<app>/decisions/<ID>.json`. If the orchestrator is idle, mission control starts `orchestrator.mjs decide` straight away; if it is building, the choice is applied within a minute when several tickets build at once, otherwise at the start of its next run. A `reject` of a ticket that is being built waits for neither: the run stops that ticket's agents and cancels it. Underneath, the server also accepts `merge` and `reject` for a ticket (`POST /api/apps/<app>/tickets/<ID>/decision`); no button sends them.
 
 Merging is the orchestrator's: see [`ACHENTIC_AUTO_MERGE` and `ACHENTIC_MERGE`](../orchestrator/README.md#settings).
 

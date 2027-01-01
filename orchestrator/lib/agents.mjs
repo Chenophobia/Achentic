@@ -207,7 +207,8 @@ async function claude(config, { prompt, model, effort, mode, tools, helpers = []
   const env = portEnv(config);
   const level = levelEnv(effort, helpers);
   const settingsEnv = apart ? { ...level, ACHENTIC_ADDED_DIR: config.repo } : level;
-  return seated(config, signal, lens, async (seat, taken) => {
+  const stop = AbortSignal.any([signal, config.signal].filter(Boolean));
+  return seated(config, stop, lens, async (seat, taken) => {
     const started = Date.now();
     noted(session);
     const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
@@ -215,7 +216,7 @@ async function claude(config, { prompt, model, effort, mode, tools, helpers = []
         onSpawn(pid);
         taken(pid);
       };
-      const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir, settingsEnv)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir, settingsEnv)], { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
       await endLeft();
       return ran;
     });

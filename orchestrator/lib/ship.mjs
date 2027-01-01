@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { checkLine, runLine, setupLine } from "./check.mjs";
 import { changesResult, closeOut, kept, mergeKeepingLog, onlyRecords } from "./closing.mjs";
 import { inScratch } from "./scratch.mjs";
-import { prepare } from "./decisions.mjs";
+import { cancelFiled, prepare } from "./decisions.mjs";
 import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
 import { changedFiles, checkedOut, contains, dropCheckout, finding, git, gitRemote, quietGit, quietGitRemote, reapByCwd, tail } from "./proc.mjs";
@@ -193,6 +193,7 @@ export async function shipTicket(config, state, id, decision = {}) {
     return { ok: true, text: "sent back to the builder, the base moved while its pull request waited" };
   }
   if (update.merged) state.log(`ship: ${id}: brought up to date with ${config.base} before its pull request; ${checksNote(config, update.recheck)}`);
+  if (cancelFiled(state.dir, id)) return { ok: false, text: "cancelled, so not shipped" };
   return openPr(config, state, id, state.tickets[id]);
 }
 
