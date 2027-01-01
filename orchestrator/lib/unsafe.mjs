@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { isConstant, isGlued, origin, startOf } from "./glued.mjs";
-import { calls, hasInput, importsOf, isChecked, isVettedHere, read, spacesOf } from "./input.mjs";
+import { calls, hasInput, importsOf, isChecked, isVettedHere, read, readsInput, spacesOf } from "./input.mjs";
 import { run } from "./proc.mjs";
 import { leadsAway } from "./redirect.mjs";
 import { inScratch } from "./scratch.mjs";
@@ -14,7 +14,7 @@ const BIOME_LIMIT_MS = 50_000;
 const FAR_ENOUGH = 300;
 const SHELL = /^["'`](?:\/(?:usr\/)?bin\/)?(?:sh|bash|zsh|dash|cmd|cmd\.exe|powershell)["'`]$/;
 const SQLITE_NAME = /(?<![\w$])(?:db|database|sqlite|[\w$]*(?:Db|DB|Database))(?:\s*\(\s*\))?\s*\??$/;
-const DATABASE_NAME = /(?<![\w$])(?:db|dbClient|database|sqlite|sql|conn|connection|pool|client|trx|tx|prisma|knex|sequelize|pg|mysql|[\w$]*(?:Db|DB|Database|Pool|Connection))(?:\s*\(\s*\))?\s*\??$/;
+const DATABASE_NAME = /(?<![\w$])(?:db|dbClient|database|dataSource|entityManager|queryRunner|sqlite|sql|conn|connection|pool|client|trx|tx|prisma|knex|sequelize|pg|mysql|[\w$]*(?:Db|DB|Database|Pool|Connection))(?:\s*\(\s*\))?\s*\??$/;
 const TAKES_SQL = { query: DATABASE_NAME, prepare: DATABASE_NAME, exec: DATABASE_NAME, execute: DATABASE_NAME, raw: DATABASE_NAME, unsafe: DATABASE_NAME, all: SQLITE_NAME, run: SQLITE_NAME, each: SQLITE_NAME, $queryRawUnsafe: /(?:)/, $executeRawUnsafe: /(?:)/ };
 const ROW_WORDS = /^[\s(]*(?:select|insert|update|delete|replace|with|merge|call)\s/i;
 const TABLE_WORDS = /^[\s(]*(?:create|alter|drop|truncate|grant)\s/i;
@@ -33,7 +33,10 @@ function callsFrom(file, module, { spaces, names, clear = names }) {
   const renamed = new Map([...local].filter(([, name]) => wanted.has(name)));
   const needs = (name) => renamed.has(name) || (clear.includes(name) && !definedHere(file, name));
   const either = (words) => [...new Set(words)].map((word) => word.replaceAll("$", "\\$")).join("|");
-  return calls(file, { spaces: either([...spaces, ...spacesOf(file.source, module)]), names: either([...names, ...renamed.keys()]), needs }).map((call) => ({ ...call, name: renamed.get(call.name) ?? call.name }));
+  const inline = new RegExp(`require\\s*\\(\\s*["'](?:node:)?${module}["']\\s*\\)\\s*\\.\\s*(?:promises\\s*\\.\\s*)?(${either(names)})\\s*\\(`, "g");
+  const required = [...file.source.matchAll(inline)].filter((found) => file.code[found.index] === "r").map((found) => ({ name: found[1], at: found.index, args: listAt(file.code, found.index + found[0].length - 1) }));
+  const called = calls(file, { spaces: either([...spaces, ...spacesOf(file.source, module)]), names: either([...names, ...renamed.keys()]), needs });
+  return [...called, ...required].map((call) => ({ ...call, name: renamed.get(call.name) ?? call.name }));
 }
 
 const loose = (file, range) => isGlued(file, range) || hasInput(file, range);
@@ -81,8 +84,13 @@ function queryFromText(file) {
 
 function runsText(file) {
   const evals = matches(file, /(?<![\w$.])(?:(?:window|globalThis|global|self)\s*\.\s*)?eval\s*\(/g).filter(({ at }) => !/\bfunction\s*$/.test(file.code.slice(Math.max(0, at - 20), at)));
-  return [...evals, ...matches(file, /\bnew\s+Function\s*\(/g)].flatMap(({ at, end }) =>
-    listAt(file.code, end - 1).some((one) => !/^(["'`])\s*\1$/.test(file.code.slice(one.start, one.end))) ? [{ at, what: "text that is run as program code" }] : []);
+  const what = "text that is run as program code";
+  const timers = matches(file, /(?<![\w$.])(?:(?:window|globalThis|self)\s*\.\s*)?set(?:Timeout|Interval)\s*\(/g).filter(({ end }) => {
+    const [first] = listAt(file.code, end - 1);
+    return first !== undefined && !/=>|\bfunction\b/.test(file.code.slice(first.start, first.end)) && readsInput(file, first) && hasInput(file, first);
+  });
+  return [...timers.map(({ at }) => ({ at, what })), ...[...evals, ...matches(file, /\bnew\s+Function\s*\(/g)].flatMap(({ at, end }) =>
+    listAt(file.code, end - 1).some((one) => !/^(["'`])\s*\1$/.test(file.code.slice(one.start, one.end))) ? [{ at, what }] : [])];
 }
 
 function hasMarkup(file, { start, end }) {
@@ -96,6 +104,7 @@ function shownAsCode(file) {
   const shown = [
     ...from(/\.\s*(?:innerHTML|outerHTML)\s*\+?=(?!=)\s*/g),
     ...from(/(?<![\w$])__html\s*:\s*/g),
+    ...from(/\.\s*srcdoc\s*=(?!=)\s*/g),
     ...argument(/\.\s*insertAdjacentHTML\s*\(/g, 1),
     ...argument(/\bdocument\s*\.\s*write(?:ln)?\s*\(/g, 0),
   ];
@@ -143,13 +152,16 @@ function headerValues(file) {
 }
 
 function redirectToInput(file) {
-  const redirects = matches(file, /\.\s*redirect\s*\(/g).map(({ at, end }) => {
+  const given = ({ at, end }) => {
     const args = listAt(file.code, end - 1);
     return { at, value: args.length > 1 && /^\d+$/.test(file.code.slice(args[0].start, args[0].end)) ? args[1] : args[0] };
-  });
+  };
+  const bare = matches(file, /(?<![\w$.])(?:permanentRedirect|redirect)\s*\(/g).filter(({ at }) => !/\bfunction\s*$/.test(file.code.slice(Math.max(0, at - 20), at)));
+  const redirects = [...matches(file, /\.\s*redirect\s*\(/g).map(given), ...bare.map(given).filter(({ value }) => value !== undefined && file.code[value.start] !== "{")];
   const moves = matches(file, /(?<![\w$.])(?:(?:window|document|self|top|globalThis)\s*\.\s*location(?:\s*\.\s*href)?|location\s*\.\s*href)\s*=(?!=)\s*/g).map(({ at, end }) => ({ at, value: { start: end, end: expressionEnd(file.code, end) } }));
+  const assigned = file.named.has("location") ? [] : matches(file, /(?<![\w$.])location\s*=(?!=)\s*(?![\s{])/g).map(({ at, end }) => ({ at, value: { start: end, end: expressionEnd(file.code, end) } }));
   const opens = matches(file, /(?<![\w$])(?:location\s*\.\s*(?:assign|replace)|window\s*\.\s*open)\s*\(/g).map(({ at, end }) => ({ at, value: listAt(file.code, end - 1)[0] }));
-  return [...redirects, ...moves, ...opens, ...headerValues(file)]
+  return [...redirects, ...moves, ...assigned, ...opens, ...headerValues(file)]
     .filter(({ value }) => value !== undefined && leadsAway(file, value))
     .map(({ at }) => ({ at, what: "a redirect to an address that comes from input; allow only addresses of this app" }));
 }
@@ -191,6 +203,17 @@ function weakRandom(file) {
     .filter(({ at }) => namesSecret(purposeOf(file.code, at)))
     .map(({ at }) => ({ at, what: "a guessable random number for something secret; use node:crypto (randomBytes, randomUUID) or crypto.getRandomValues" }));
 }
+
+const CHECKED_FIRST = 'checked first (a list with has or includes, an anchored pattern with test or match, in, Object.hasOwn, some with ===, a comparison with fixed texts that returns, a check named like isSafeName, or a cleaner assigned back to the same name)';
+
+export const ACCEPTED = {
+  "command-from-text": "a fixed program started with execFile or spawn without a shell, each value as its own argument",
+  "query-from-text": `? parameters for values; for a column or table name a fixed table, Number() around a number, or a variable ${CHECKED_FIRST}`,
+  "input-as-code": "textContent, a function with escape or quote in its name around the input, or JSON.parse instead of eval",
+  "path-from-input": `basename() around the name, startsWith or relative against the folder, or a variable ${CHECKED_FIRST}`,
+  "redirect-to-input": `a fixed path, new URL("/page", request.url), url.origin + "/page", startsWith("/") and not startsWith("//"), a check of url.origin, or a variable ${CHECKED_FIRST}`,
+  "weak-random": "randomUUID or randomBytes from node:crypto, or crypto.getRandomValues",
+};
 
 const RULES = {
   "command-from-text": commandFromText,

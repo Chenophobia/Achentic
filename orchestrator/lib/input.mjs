@@ -25,6 +25,8 @@ const A_SAFETY_CHECK = "(?<![\\w$])(?:is|assert|check|ensure|validate|verify)[\\
 const IF = "(?<![\\w$])if\\s*\\(\\s*";
 const AS_TEXT = /(?<!\s)\s*\??\.\s*(?:href|toString\s*\(\s*\))$/;
 const WORDS = new Set(["return", "await", "typeof", "in", "of", "case", "yield", "throw", "void"]);
+const HANDLER = /\(\s*(\{[^{}]*\})\s*(?::[^(){}]*)?,\s*(?:res|response|reply)(?![\w$])[^()]*\)\s*(?::\s*[\w$<>.[\]]+\s*)?(?:=>\s*)?/g;
+const OF_THE_REQUEST = new Set(["query", "params", "body", "headers", "cookies", "url", "originalUrl"]);
 const DECLARED = /(?<![\w$.])(?:const|let|var)\s+/g;
 const ASSIGNED = /(?=[A-Za-z_$])(?<![\w$.]|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)\s*(\+=|\?\?=|\|\|=|=(?![=>]))\s*(?!\{)/g;
 const GIVEN = /\s*(?::(?:[^=;]|=>)*)?=(?![=>])\s*/y;
@@ -83,6 +85,7 @@ export function read(source) {
     const scope = declarationOf(file, found[1], found.index)?.scope ?? blockAround(code, found.index);
     file.assigned.push({ names: [{ name: found[1] }], whole: true, adds: found[2] === "+=", at: found.index, init: { start, end: expressionEnd(code, start) }, scope });
   }
+  takeFromParameters(file);
   followInput(file);
   return file;
 }
@@ -99,7 +102,7 @@ function checksOf({ code, source }, word, from, to) {
   const mention = new RegExp(`(?<![\\w$])${word}(?![\\w$])`, "g");
   const checkable = mention.test(rest) && mention.test(rest);
   const uses = (pattern) => (checkable ? [...rest.matchAll(new RegExp(pattern, "g"))] : []);
-  const passedTo =(method) => uses(`(?<![\\w$.])${word}\\s*\\??\\.\\s*${method}\\s*\\(`).map((found) => {
+  const passedTo = (method) => uses(`(?<![\\w$.])${word}\\s*\\??\\.\\s*${method}\\s*\\(`).map((found) => {
     const open = from + found.index + found[0].length - 1;
     return source.slice(open + 1, closing(code, open));
   });
@@ -248,6 +251,7 @@ function levelIn(file, range) {
 }
 
 export const hasInput = (file, range) => levelIn(file, range) === "input";
+export const readsInput = ({ code }, { start, end }) => code.slice(start, end).match(INPUT) !== null;
 
 function inputIn(file, one) {
   const from = file.code.slice(one.init.start, one.init.end).trim();
@@ -256,6 +260,18 @@ function inputIn(file, one) {
   if (level !== undefined) return { level, names: one.names };
   const names = one.whole ? [] : one.names.filter(({ key }) => `${from}.${key}`.match(INPUT) !== null);
   return names.length > 0 ? { level: "input", names } : undefined;
+}
+
+function takeFromParameters(file) {
+  const { code, tainted } = file;
+  for (const found of code.matchAll(HANDLER)) {
+    const from = found.index + found[0].length;
+    const scope = { start: found.index, end: code[from] === "{" ? closing(code, from) : expressionEnd(code, from) };
+    const start = found.index + found[0].indexOf("{");
+    for (const { name, key } of patternNames(code, { start, end: start + found[1].length })) {
+      if (OF_THE_REQUEST.has(key ?? name)) tainted.set(name, [...(tainted.get(name) ?? []), { scope, level: "input" }]);
+    }
+  }
 }
 
 function followInput(file) {

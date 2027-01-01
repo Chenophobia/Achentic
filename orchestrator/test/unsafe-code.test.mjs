@@ -502,6 +502,7 @@ test("other ordinary spellings of the same mistakes are found", async () => {
     ["query-from-text", "export const rows = (req, queryRunner) => queryRunner.query(req.body.sql);"],
     ["input-as-code", "export const go = (req) => setTimeout(req.query.code, 10);"],
     ["input-as-code", "frame.srcdoc = location.hash;"],
+    ["redirect-to-input", 'location = new URLSearchParams(window.location.search).get("next");'],
   ]) {
     assert.deepEqual((await check(source)).map((one) => one.rule), [`unsafe/${rule}`], source);
   }
@@ -519,6 +520,9 @@ test("their look-alikes are left alone", async () => {
     "export const later = (req) => setTimeout(() => log(req.query.name), 10);",
     "export const later = (tick) => setInterval(tick, 10);",
     'export const run = () => require("child_process").execSync("ls");',
+    'const { location } = req.body;\nlet seen = location;',
+    "let location = req.body.location;\nlocation = location.trim();",
+    "export const Page = (props) => <Route\n  location={props.location} />;",
   ]) {
     assert.deepEqual(await check(source), [], source);
   }

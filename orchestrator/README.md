@@ -348,7 +348,20 @@ Every ticket of every project gets three checks of Achentic's own after the gate
 | Unsafe code | changed JavaScript and TypeScript: six rules in [lib/unsafe.mjs](lib/unsafe.mjs), plus the security rules of the project's own Biome (1.8 or newer) where it has Biome | the ticket brings a finding the base did not have |
 | Packages | `npm audit` on the lockfile, only when the ticket changes the packages | the ticket brings a hole of level high or critical; one that was there before gives a note. Where the base had no lockfile, npm works one out for it, to tell old from new |
 
-Input is accepted in a redirect, a file path or a database question when the code checks it first: a list (`has`, `includes`), a pattern anchored at the end, a check whose name says what it checks (`isLocalPath`, `isSafeRedirect`), a cleaner assigned back (`next = localPath(next)`), or a comparison with fixed texts that leaves or guards the use. A `.match` with an anchored pattern, `in`, `some` with an equality and `hasOwn` count as checks too. A redirect to a fixed page of the app is accepted however the app reads its own address (`new URL("/login", request.url)`, `url.origin`, `nextUrl.clone()`), and stays reported when input can change the host. A redirect also accepts a check of the parsed address (`url.origin`, `url.hostname`), a prefix held in a variable, "starts with `/` and not with `//`", and the page's own address used whole. A check counts when it is there; whether it guards that very use is for the judge. A finding sends the ticket back to its builder with the file, the line and the rule, and counts as one of the tries. A check that cannot run (no internet for `npm audit`, Biome named but not installed or older than 1.8, packages without an npm lockfile) blocks the ticket. A folder below the root that names Biome and has nothing installed is read by Achentic's own rules only, and the saved output says so. The value of a key is never kept: logs, saved output and shared files show its kind and place, and nothing tries the key.
+Correct code that is reported all the same is written another way: the builder gets the accepted forms of the rule with the finding. They are these.
+
+| Rule | Accepted |
+|---|---|
+| command-from-text | a fixed program started with execFile or spawn without a shell, each value as its own argument |
+| query-from-text | ? parameters for values; for a column or table name a fixed table, Number() around a number, or a variable checked first (a list with has or includes, an anchored pattern with test or match, in, Object.hasOwn, some with ===, a comparison with fixed texts that returns, a check named like isSafeName, or a cleaner assigned back to the same name) |
+| input-as-code | textContent, a function with escape or quote in its name around the input, or JSON.parse instead of eval |
+| path-from-input | basename() around the name, startsWith or relative against the folder, or a variable checked first (a list with has or includes, an anchored pattern with test or match, in, Object.hasOwn, some with ===, a comparison with fixed texts that returns, a check named like isSafeName, or a cleaner assigned back to the same name) |
+| redirect-to-input | a fixed path, new URL("/page", request.url), url.origin + "/page", startsWith("/") and not startsWith("//"), a check of url.origin, or a variable checked first (a list with has or includes, an anchored pattern with test or match, in, Object.hasOwn, some with ===, a comparison with fixed texts that returns, a check named like isSafeName, or a cleaner assigned back to the same name) |
+| weak-random | randomUUID or randomBytes from node:crypto, or crypto.getRandomValues |
+
+A redirect also accepts the app's own address read through `nextUrl`, `window.location` or `c.req.url`, a path of the app on it, and a prefix held in a variable; it stays reported when input can change the host. A check counts when it is there; whether it guards that very use is for the judge.
+
+A finding sends the ticket back to its builder with the file, the line and the rule, and counts as one of the tries. A check that cannot run (no internet for `npm audit`, Biome named but not installed or older than 1.8, packages without an npm lockfile) blocks the ticket. A folder below the root that names Biome and has nothing installed is read by Achentic's own rules only, and the saved output says so. The value of a key is never kept: logs, saved output and shared files show its kind and place, and nothing tries the key.
 
 Before every push the commits that are not yet on GitHub are searched for keys again, and a hit stops the push. A key has to leave the history; deleting it in a later commit is not enough. The notes folder refuses the same forms ([lib/keys.mjs](lib/keys.mjs)) and some looser ones of its own.
 
@@ -356,7 +369,7 @@ A false alarm is allowed by a line in `scripts/security-allow.txt`: `<rule> <pat
 
 `security --repo <path>` runs all three over a whole project. What it finds goes to `~/.achentic/<app>/security/`, readable by you only; the screen shows numbers. It exits 2 when a check could not run to the end.
 
-Not covered: input that reaches a dangerous call through another function or file, a request taken apart in a parameter list (`({ query }, res)`), a framework's bare `redirect()`, languages other than JavaScript and TypeScript, and package managers other than npm.
+Not covered: input that reaches a dangerous call through another function or file, request fields taken apart in the parameter list of a handler that has no response argument, the address of a link or a picture (`a.href = …`), languages other than JavaScript and TypeScript, and package managers other than npm.
 
 ## Blocked at once, no retry
 

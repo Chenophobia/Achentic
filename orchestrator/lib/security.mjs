@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { isPackageFile, packageCheck } from "./holes.mjs";
 import { keyCheck, redact } from "./keys.mjs";
 import { notify } from "./notify.mjs";
-import { CannotRun, codeCheck } from "./unsafe.mjs";
+import { ACCEPTED, CannotRun, codeCheck } from "./unsafe.mjs";
 
 export const ALLOWED = "scripts/security-allow.txt";
 
@@ -154,10 +154,13 @@ const lineFor = (one) => `- ${one.rule} in ${placeOf(one)}: ${one.what}`;
 
 function adviceFor(config, findings) {
   const has = (group) => findings.some(({ rule }) => rule.startsWith(group));
+  const accepted = Object.entries(ACCEPTED).filter(([name]) => findings.some(({ rule }) => rule === `unsafe/${name}`));
   return [
-    has("keys/") ? `A key must leave the history of this branch, because a push carries every commit: a new commit that deletes it is not enough. Run git reset --soft $(git merge-base ${config.base} HEAD), take the key out, and commit the work again. Read the value from the environment instead, and never write it down anywhere.` : undefined,
+    ...accepted.map(([name, forms]) => `Accepted for unsafe/${name}: ${forms}.`),
+    has("keys/") ? `A key must leave the history of this branch, because a push carries every commit: a new commit that deletes it is not enough. Run git reset --soft $(git merge-base ${config.base} HEAD), take the key out, and commit the work again. Read the value from the environment instead, and never write it down anywhere. In a test, put a made-up value together while the test runs.` : undefined,
+    has("biome/") ? "Accepted for a biome/ rule: what the linter's own line above asks for." : undefined,
     has("packages/") ? "Take a version of the package without the hole, or do without the package." : undefined,
-    `If one of these is a false alarm, do not work around it and do not touch ${ALLOWED}, which only the owner may change: write into your report which line it is and why it is safe.`,
+    `If a finding is a false alarm, write the line in an accepted form that does the same job. Only when none does, write into your report which line it is and why it is safe, and do not touch ${ALLOWED}, which only the owner may change.`,
   ].filter(Boolean);
 }
 
