@@ -140,6 +140,22 @@ test("a command that works as written passes, also from a subfolder, and a broke
   for (const block of ["npm run dev", "cd web && npm run nowhere", "cd web\nnode gone.mjs", "node server.mjs", "./scripts/gone.sh", "cd web && ./gone.sh"]) assert.equal(broken(block).length, 1, block);
 });
 
+test("a command in an indented block of a numbered step is tried like any other", () => {
+  const repo = tempDir("indented-");
+  writeFileSync(join(repo, "package.json"), '{"scripts":{"gates":"true"}}');
+  for (const fence of ["```", "````", "~~~"]) {
+    writeFileSync(join(repo, "README.md"), `1. Install:\n\n   ${fence}bash\n   npm run gates\n   npm run nowhere\n   node tools/gone.mjs\n   ${fence}\n\n2. Done.\n`);
+    assert.deepEqual(brokenCommands(repo, ["README.md"]), ['README.md: "npm run nowhere" is not a script in package.json', "README.md: the command names tools/gone.mjs, which does not exist"], fence);
+  }
+});
+
+test("a PAGES line in bold is read like a bold VERDICT", async () => {
+  const { repo, config, state, calls } = setup([BUILT, PASS, WRITTEN, { result: "Each sentence matches.\n**PAGES: PASS**" }]);
+  assert.equal(await runOnce(config, state), "review");
+  assert.equal(calls().length, 4);
+  assert.match(onBranch(repo), /greeting is louder/);
+});
+
 test("pages that fail their check twice are dropped with a note, and the builder is not started again", async () => {
   const broken = page("\nWe will simply ship.\n");
   const { repo, config, state, calls } = setup([BUILT, PASS, broken, { result: "nothing to fix" }]);

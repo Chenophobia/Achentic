@@ -203,6 +203,34 @@ test("line 6: a judge that is BLOCKED or that the machine ended is started once 
   }
 });
 
+const UNTIDY = `#!/usr/bin/env node
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const prompt = process.argv[process.argv.indexOf("-p") + 1];
+if (prompt.startsWith("# Judge")) {
+  const folders = prompt.match(/empty data folder (\\S+) and the old one (\\S+)\\. /).slice(1);
+  const tree = prompt.match(/is checked out and set up in (.+)\\.$/m)[1];
+  const pids = process.env.FAKE_PLAN + ".pids";
+  const alive = (pid) => { try { return process.kill(Number(pid), 0); } catch { return false; } };
+  const running = existsSync(pids) ? readFileSync(pids, "utf8").split("\\n").filter(Boolean).filter(alive).length : 0;
+  appendFileSync(process.env.FAKE_PLAN + ".found", JSON.stringify({ held: folders.flatMap((folder) => readdirSync(folder)), running }) + "\\n");
+  for (const folder of folders) writeFileSync(join(folder, "app.db"), "used");
+  execFileSync("sh", ["-c", 'sleep 300 >/dev/null 2>&1 & echo $! >> "$FAKE_PLAN.pids"'], { cwd: tree, detached: true });
+}
+await import(${JSON.stringify(join(here, "fake-claude.mjs"))});
+`;
+
+test("line 5: a judge started once more finds empty data folders and nothing of the first judge still running", async () => {
+  const { root, config, state } = setup([GOOD, { crash: true }, PASSED]);
+  const claudeBin = join(root, "untidy.mjs");
+  writeFileSync(claudeBin, UNTIDY);
+  chmodSync(claudeBin, 0o755);
+  assert.equal(await runOnce({ ...config, claudeBin }, state), "review");
+  const found = readFileSync(join(root, "plan.json.found"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(found, [{ held: [], running: 0 }, { held: [], running: 0 }]);
+});
+
 test("line 6: a judge that cannot judge twice stops the ticket with both reasons, and no builder try is used", async () => {
   const { config, state, calls } = setup([GOOD, { crash: true }, { result: "the port is taken\nVERDICT: BLOCKED" }]);
   assert.equal(await runOnce(config, state), "blocked");
