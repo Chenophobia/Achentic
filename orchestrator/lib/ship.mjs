@@ -4,10 +4,10 @@ import { checkLine, runLine, setupLine } from "./check.mjs";
 import { changesResult, closeOut, kept, mergeKeepingLog, onlyRecords } from "./closing.mjs";
 import { isCode } from "./docs.mjs";
 import { inScratch } from "./scratch.mjs";
-import { prepare } from "./decisions.mjs";
+import { cancelFiled, prepare } from "./decisions.mjs";
 import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
-import { changedFiles, contains, dropCheckout, git, gitRemote, quietGit, quietGitRemote, reapByCwd, tail } from "./proc.mjs";
+import { changedFiles, checkedOut, contains, dropCheckout, git, gitRemote, quietGit, quietGitRemote, reapByCwd, tail } from "./proc.mjs";
 import { clashes, covers, failureDetail, leaveRound, lookAtRound, newRound, refusedBy, roundLine, stuckLimit, viewPull, whyOf } from "./rounds.mjs";
 import { judgedRef, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
@@ -21,7 +21,7 @@ export function isFree(config) {
 }
 
 function leaving(state, id, entry, why) {
-  const round = leaveRound(state, id, entry.pr?.round ?? entry.passed?.round ?? entry.judged?.round, why);
+  const round = leaveRound(state, id, entry.round ?? entry.pr?.round ?? entry.passed?.round ?? entry.judged?.round, why);
   return entry.pr?.round === undefined ? entry : { ...entry, pr: { ...entry.pr, round } };
 }
 
@@ -58,10 +58,6 @@ async function checkTree(config) {
 }
 
 export const updating = new Set();
-
-function checkedOut(repo, branch) {
-  return git(repo, "worktree", "list", "--porcelain").split("\n").includes(`branch refs/heads/${branch}`);
-}
 
 async function mergeAside(config, state, tree, { id, branch, lacking, recheck, onRecheck }) {
   const before = git(config.repo, "rev-parse", branch);
@@ -264,6 +260,7 @@ export async function shipTicket(config, state, id, decision = {}) {
     return { ok: true, text: "sent back to the builder, the base moved while its pull request waited" };
   }
   if (update.merged) state.log(`ship: ${id}: brought up to date with ${config.base} before its pull request; ${checksNote(config, update.recheck)}`);
+  if (cancelFiled(state.dir, id)) return { ok: false, text: "cancelled, so not shipped" };
   try {
     if (await judgedAgain(config, state, id, update)) return { ok: true, text: "the base brought new code after the verdict, so it is judged again" };
   } catch (error) {
@@ -314,7 +311,7 @@ async function settleMerged(config, state, id, entry, pull) {
   const ticket = ticketTextAt(config.repo, entry.branch, id);
   const at = pull.mergedAt ?? new Date().toISOString();
   closeOut(config, id, { date: today(at), pr: entry.pr?.number });
-  state.setTicket(id, { ...leaving(state, id, entry, "the pull request was merged"), status: "merged", mergedBy, ...kept(ticket, at) });
+  state.setTicket(id, { ...leaving(state, id, entry, "the pull request was merged"), status: "merged", mergedBy, mergedHead: pull.headRefOid, ...kept(ticket, at) });
   const squashed = pull.mergeCommit?.oid;
   const known = squashed && quietGit(config.repo, "cat-file", "-e", squashed) !== undefined;
   noteMerge(state.dir, id, mergedBy, config.repo, ...(known ? [`${squashed}^`, squashed] : [`${since}...${entry.branch}`]));
@@ -572,8 +569,10 @@ export async function closeMerging(config, state, id, decision) {
   const number = entry.pr?.number;
   try {
     if (number !== undefined) await gh(config, ["pr", "close", String(number), "--comment", decision.note || "Rejected in mission control."]);
-    await quietGitRemote(config.repo, "push", "origin", "--delete", entry.branch);
   } catch (error) {
     state.log(`ship: could not close pull request #${number} for ${id}: ${tail(String(error.message ?? error), 3)}`);
+    return false;
   }
+  await quietGitRemote(config.repo, "push", "origin", "--delete", entry.branch);
+  return true;
 }

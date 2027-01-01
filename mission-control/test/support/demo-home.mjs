@@ -165,6 +165,7 @@ function learnJapanese(root, home, claudeHome) {
   git(repo, "remote", "add", "origin", "git@github.com:demo/Learn-Japanese-Anki.git");
 
   put(join(dir, "repo"), repo);
+  put(join(dir, "descriptions/LJA-1.md"), ticketText("Kana drill"));
   put(join(dir, "lock/pid"), String(process.pid));
   put(join(dir, "orchestrator.json"), JSON.stringify({ base: "main", gates: "npm run gates" }));
   put(join(dir, "state.json"), JSON.stringify({

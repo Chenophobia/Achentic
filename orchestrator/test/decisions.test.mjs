@@ -237,10 +237,10 @@ test("rejecting a ticket moves it out of the queue for good", async () => {
   request(state.dir, ID, "reject", "Not wanted any more.");
   assert.equal(await runOnce(config, state), "idle");
   assert.equal(onMain(repo, `tickets/ready/${ID}.md`), undefined);
-  assert.match(onMain(repo, `tickets/rejected/${ID}.md`), /## Rejected[^\n]*\nNot wanted any more\./);
+  assert.match(onMain(repo, `tickets/rejected/${ID}.md`), /## Cancelled[^\n]*\nNot wanted any more\./);
   assert.equal(state.tickets[ID].status, "rejected");
-  assert.match(state.tickets[ID].branch, /^stale\//);
-  assert.equal(git(repo, "branch", "--list", `agent/${ID}`), "");
+  assert.ok(state.tickets[ID].cancelled);
+  assert.equal(git(repo, "branch", "--list", `agent/${ID}`, "stale/*"), "");
 });
 
 test("decisions wait while the repository is not clean on the base branch", async () => {

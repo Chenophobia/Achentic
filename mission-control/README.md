@@ -141,7 +141,7 @@ The pop-up also has Start over, which asks once, keeps the old branch as `stale/
 
 The server logs every request when it arrives, with the ticket, the kind, whether a note came with it and where from: this machine or another device, and the kind of browser or program. No address or full browser name is written. A request that a proxy forwarded counts as another device. The line for the applied request repeats this with the time it was asked.
 
-The page never runs git. It writes your choice to `~/.achentic/<app>/decisions/<ID>.json`. If the orchestrator is idle, mission control starts `orchestrator.mjs decide` straight away; if it is building, the choice is applied within a minute when several tickets build at once, otherwise at the start of its next run. Underneath, the server also accepts `merge` and `reject` for a ticket (`POST /api/apps/<app>/tickets/<ID>/decision`); no button sends them.
+The page never runs git. It writes your choice to `~/.achentic/<app>/decisions/<ID>.json`. If the orchestrator is idle, mission control starts `orchestrator.mjs decide` straight away; if it is building, the choice is applied within a minute when several tickets build at once, otherwise at the start of its next run. A cancel of a ticket that is being built waits for neither: `orchestrator.mjs cancel <ID>` files it (the server takes none for such a ticket), and the run stops that ticket's agents and cancels it. Underneath, the server also accepts `merge` and `reject` for a ticket (`POST /api/apps/<app>/tickets/<ID>/decision`); no button sends them.
 
 Merging is the orchestrator's: see [`ACHENTIC_AUTO_MERGE` and `ACHENTIC_MERGE`](../orchestrator/README.md#settings).
 
@@ -162,6 +162,12 @@ Set it up once per project in `~/.achentic/<app>/preview.json`:
 | `url` | The link shown on the page, for example the tailnet address that `tailscale serve --bg --https=8444 http://127.0.0.1:3012` gives |
 
 Output goes to `~/.achentic/<app>/preview.log`, shown on the page while the preview starts.
+
+A preview ends by itself when its ticket is merged, and after an hour in which nothing was connected to its port (mission control looks every four seconds with `lsof`). Opening it again starts it.
+
+## Room on the disk
+
+The page warns under `ACHENTIC_WARN_FREE_GB` (25) and, under `ACHENTIC_MIN_FREE_GB` (10), says that no ticket starts. `/api/workforce` answers with `free`, the warning as `disk`, and `usage`: what took the most at each project's last clean-up. A finished ticket shows its description; once its version is live that is all that is left of it.
 
 ## Development copies
 

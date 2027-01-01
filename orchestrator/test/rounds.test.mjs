@@ -752,3 +752,15 @@ test("a commit somebody else pushed while the judge was paused is not overwritte
   assert.equal(git(app.origin, "rev-parse", BRANCH), theirs);
   assert.deepEqual(merges(app), []);
 });
+
+test("a ticket cancelled while the judge works beside GitHub has its draft closed and its branch deleted", async () => {
+  const app = setup([GOOD, HELD]);
+  app.checks(WAITING());
+  const run = runOnce(app.config, app.state);
+  await waitFor(() => app.prompts().length === 2, "the judge at work");
+  request(app.state.dir, ID, "reject");
+  assert.equal(await run, "cancelled");
+  assert.equal(app.state.tickets[ID].status, "rejected");
+  assert.equal(app.pr().state, "CLOSED");
+  assert.equal(git(app.origin, "branch", "--list", BRANCH), "");
+});
