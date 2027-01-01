@@ -1,7 +1,0 @@
-[
-  { "key": "gates", "from": "gates", "label": "Gate" },
-  { "key": "check", "from": "check", "label": "Check" },
-  { "key": "line", "from": "verifier", "label": "Line", "kind": "LINE" },
-  { "key": "point", "from": "verifier", "label": "Point", "kind": "POINT" },
-  { "key": "arena", "from": "arena", "label": "Arena" }
-]

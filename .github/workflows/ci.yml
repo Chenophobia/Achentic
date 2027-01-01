@@ -1,52 +1,33 @@
 name: CI
-
 on:
   pull_request:
-
 permissions:
   contents: read
-
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
-  topic:
-    name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  tests:
+    name: Tests on ${{ matrix.system }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 6
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - topic: tickets
-            name: Building and judging tickets
-          - topic: parallel
-            name: Queue and tickets side by side
-          - topic: stopping
-            name: Stopping, restarting and memory
-          - topic: shipping
-            name: Merging, releases and clean-up
-          - topic: notes
-            name: Notes and guide pages
-          - topic: security
-            name: Security and code rules
-          - topic: mission-control
-            name: Mission control
-          - topic: alerts
-            name: Alerts and watching live apps
+        system: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: sh scripts/gates.sh ${{ matrix.topic }}
-
-  all:
+      - run: node --test --test-timeout=150000 "test/*.test.mjs"
+  passed:
     name: All checks passed
-    needs: topic
     if: always()
+    needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: test "${{ needs.topic.result }}" = success
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.tests.result }}

@@ -1,0 +1,50 @@
+import { textOf } from "./agents.mjs";
+
+const ports = (port) => `Use only the ports ${port} to ${port + 8} for servers you start. PORT is set to ${port}.${process.platform === "win32" ? " This is Windows: in PowerShell, start npm and npx as npm.cmd and npx.cmd." : ""}`;
+const browser = (port) => [
+  `A browser stands ready for everything that is seen on a screen. Browsers you start yourself do not work here. Use it with curl at http://127.0.0.1:${port}/look, sending JSON:`,
+  `{"url": "http://127.0.0.1:<port>/", "size": "390x844", "do": [{"click": "text or CSS selector"}, {"type": ["CSS selector", "words"]}, {"press": "Enter"}, {"wait": 500}]}`,
+  "It answers with the page's text, its errors, whether it scrolls sideways, and the path of a picture, which you can open with Read. Leave url out to go on with the same page. Look at a phone size and a computer size.",
+].join("\n");
+
+export const builderFirst = (one, { port, look }) => [textOf("builder"), `## The request (${one.id})\n\n${one.text}`, ports(port), look && browser(look)].filter(Boolean).join("\n\n");
+
+export const builderAgain = (feedback) => `${feedback}\n\nRepair this at its cause, run the check that failed once more, and commit. End with the same form as before.`;
+
+export const builderNudge = "There is no commit from you yet. If a helper is still working, wait for it here. Finish the work, commit it, and end with the form. If nothing has to change, say why under DONE.";
+
+export const builderClash = (files) => `The main branch was merged into your branch, and these files clash: ${files.join(", ")}. The marks of the clash are in the files. Resolve them so that both changes keep working, run the tests that cover them, and commit.`;
+
+export const checkerFirst = (one, { port, look, base, summary }) => [
+  textOf("checker"),
+  `## The request (${one.id})\n\n${one.text}`,
+  `The change is everything between ${base} and HEAD: git diff ${base} HEAD`,
+  summary && `The builder says:\n${summary}`,
+  one.deep && "This change touches something delicate (sign-in, permissions, keys, money, personal data or deleting). Also try simple attacks: use it without being signed in, as somebody else, and with input that was made to break it.",
+  ports(port),
+  look && browser(look),
+].filter(Boolean).join("\n\n");
+
+export const checkerAgain = (from) => `The builder repaired it. Look only at the fix and what it touches: git diff ${from} HEAD. End with the same form.`;
+
+export const checkerRelease = (one, { port, look }) => [
+  textOf("checker"),
+  `## These small changes go live together\n\nEach went in without a second look. Try each one in the running app, and that they work together.\n\n${one.text}`,
+  `The change is everything between ${one.from} and HEAD: git diff ${one.from} HEAD`,
+  ports(port),
+  look && browser(look),
+].filter(Boolean).join("\n\n");
+
+const field = (text, name) => new RegExp(`^[*_\\s]*${name}[*_]*:[*_]*[ \\t]*([\\s\\S]*?)(?=\\n[*_\\s]*(?:TITLE|KIND|DONE|NOT CHECKED|CHECKED|REMARKS|VERDICT|PROBLEM)[*_]*:|$)`, "m").exec(text)?.[1].trim();
+
+export function builderSaid(text) {
+  const open = field(text, "NOT CHECKED");
+  const done = field(text, "DONE") ?? text.trim().slice(-600);
+  return { title: field(text, "TITLE")?.split("\n")[0].slice(0, 80), kind: field(text, "KIND")?.toLowerCase().match(/new|improved|fixed/)?.[0], summary: open && !/^"?nothing"?\.?$/i.test(open) ? `${done}\n\nNot checked: ${open}` : done };
+}
+
+export function checkerSaid(text) {
+  const verdict = field(text, "VERDICT")?.match(/PASS|FAIL/)?.[0];
+  const remarks = field(text, "REMARKS");
+  return { verdict, checked: field(text, "CHECKED") ?? "", remarks: remarks && !/^"?none"?\.?$/i.test(remarks) ? remarks : undefined, problem: field(text, "PROBLEM") ?? text.trim().slice(-1500) };
+}
