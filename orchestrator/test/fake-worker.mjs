@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { passing } from "./passing.mjs";
 
 const atWork = process.env.FAKE_AT_WORK ?? join(dirname(process.env.FAKE_PLAN), "at-work");
 const hook = join(dirname(fileURLToPath(import.meta.url)), "../lib/helper-hook.mjs");
@@ -38,4 +39,4 @@ if (builder) {
   await nap(Number(process.env.FAKE_CHECK_MS ?? 500));
 }
 rmSync(mark("agent"), { force: true });
-console.log(JSON.stringify({ result: builder ? "done" : "fine\n\nVERDICT: PASS", session_id: "session-1", num_turns: 1, duration_ms: 1, total_cost_usd: 0 }));
+console.log(JSON.stringify({ result: builder ? "done" : passing("fine"), session_id: "session-1", num_turns: 1, duration_ms: 1, total_cost_usd: 0 }));

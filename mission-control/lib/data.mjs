@@ -10,6 +10,7 @@ import { answerOf, pending } from "../../orchestrator/lib/decisions.mjs";
 import { limitReset } from "../../orchestrator/lib/limits.mjs";
 import { billedOn, outputFile } from "../../orchestrator/lib/models.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
+import { epicOf, heldReason } from "../../orchestrator/lib/order.mjs";
 import { runHolds } from "../../orchestrator/lib/state.mjs";
 import { FREE_TO_START, USAGE_LIMIT, busyWorkers, capOf, defaultCap, holding, readLimits, ticketsUnderWay, turnWait, ticketSeats } from "../../orchestrator/lib/workers.mjs";
 import { minFreeGb, shortage } from "../../orchestrator/lib/disk.mjs";
@@ -181,7 +182,9 @@ function holdsOf(app, state, seats) {
     dailyLimit: state.days?.[new Date().toLocaleDateString("sv-SE")] >= dailyCap ? dailyCap : undefined,
   });
   const continuesAt = usageLimit && queued === USAGE_LIMIT && Date.parse(waiting.until) > Date.now() ? waiting.until : undefined;
-  return (id, status) => {
+  return (id, status, text) => {
+    const stopped = status === "queued" ? heldReason(app.dir, id, epicOf(text)) : undefined;
+    if (stopped !== undefined) return { held: stopped };
     if (status === "queued") return queued === FREE_TO_START ? {} : { held: queued, continuesAt };
     const behind = status === "building" ? state.working?.[id]?.behind : undefined;
     if (behind !== undefined) return { held: turnWait(behind) };
@@ -344,16 +347,17 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
     const mine = runs.filter((run) => run.ticket === id);
     const said = mentions(lines, id);
     const status = statusOf(app, id, entry, files[id]?.place, running, nowMs);
+    const text = files[id] ? read(files[id].file) : undefined;
     return {
       id,
       number: ticketNumber(id),
-      title: files[id] ? titleOf(read(files[id].file), id) : (logged.get(id)?.title ?? id),
+      title: text === undefined ? (logged.get(id)?.title ?? id) : titleOf(text, id),
       status,
       previewable: configured && (status === "review" || (status === "blocked" && aheadOfHead(app.repo, entry?.branch))),
       phase: phaseOf(app, id, status, said),
       verdict: entry?.verdict,
       reason: reasonOf(status, entry),
-      ...heldBy(id, status),
+      ...heldBy(id, status, text),
       resumesAt: status === "paused" ? entry?.notBefore : undefined,
       heldUntil: status === "paused" ? heldUntilOf(entry, nowMs) : undefined,
       branch: entry?.branch,
@@ -438,7 +442,8 @@ export async function ticket(app, claudeHome, id) {
       ? withPath(await previewFor(app, id, merged ? merged.commit : summary.branch), path)
       : undefined;
   const crew = crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building", ticketSeats(dirname(app.dir), app.name));
-  if (summary.log) return { ...summary, description: snapshot(app.dir)?.tickets[id], crew, preview, developmentUrl, runs: runs.map(({ role, attempt, round, lens, model, effort, wallMs, costUsd }) => ({ role, attempt, round, lens, model, effort, wallMs, costUsd })) };
+  const judged = json(join(app.dir, "checklists", `${id}.json`), undefined);
+  if (summary.log) return { ...summary, judged, description: snapshot(app.dir)?.tickets[id], crew, preview, developmentUrl, runs: runs.map(({ role, attempt, round, lens, model, effort, wallMs, costUsd }) => ({ role, attempt, round, lens, model, effort, wallMs, costUsd })) };
   const verdictText = verdictPaths(id).map((path) => read(join(app.repo, path)) || fromBranch(app, id, path)).find(Boolean) ?? "";
   const base = summary.branch ? git(app.repo, "merge-base", "HEAD", summary.branch) : "";
   const gates = saved(app, id, "4-test/gates.txt") || read(join(app.dir, "logs", `${id}-gates.txt`));
@@ -447,6 +452,7 @@ export async function ticket(app, claudeHome, id) {
   const orchestratorConfig = json(join(app.dir, "orchestrator.json"), {});
   return {
     ...summary,
+    judged,
     crew,
     removed: notWaitingFor(text),
     reason: full?.reason,
@@ -562,7 +568,7 @@ function now(app, claudeHome, lines, list) {
 
 function workLeft(app) {
   const state = json(join(app.dir, "state.json"), { tickets: {}, days: {} });
-  return queue({ repo: app.repo }, { tickets: state.tickets, now: () => new Date() }).length;
+  return queue({ repo: app.repo }, { dir: app.dir, tickets: state.tickets, now: () => new Date() }).length;
 }
 
 function runState(app, lines) {

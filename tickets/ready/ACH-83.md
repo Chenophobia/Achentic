@@ -13,7 +13,7 @@ All tests run at GitHub and nowhere else. The machine is free for building, and 
 7. When another ticket merged meanwhile, Achentic joins the two on the branch and GitHub runs all tests on the result before the merge. A clash goes back to the builder as today, and the judge looks again when the builder had to change code.
 8. Nothing is added to the branch after the tests started, except changed guide pages, a fix, or the joined code. So records and the verdict do not start the tests a second time.
 9. A project says where its full round runs: `github` or `machine`. Without a pull request flow, or with a private repository that has not been checked yet, it is `machine`: then Achentic runs the round once after the builder, and the judge still does not repeat it. A change from one to the other works at the next ticket.
-10. The slowest tests are faster: a full round takes at most half the time it took before, on the same machine with nothing else running. No test is taken away or checks less. The report lists the number of tests and the time before and after.
+10. No test is taken away or checks less, and the report lists the number of tests and the times that were measured. Whether a full round is at least as fast as before is measured outside the locked-down environment before the release, by whoever releases it. (Changed on 1 January 2027: this line asked for half the time. The locked-down environment of the builder and the judge refuses the faster way to list programs, so a time measured there proves nothing, and a full round no longer runs on the machine for a ticket.)
 11. The log of a ticket says for every round at GitHub what started it, how long it took and how it ended.
 12. The builder's file says it in plain words, and its helper that writes code is told the same: run only the tests and browser flows of what you changed, never all of them. A test that only ran out of time is run alone first, before anybody looks for a fault. A test with the fake Claude finds this in what the builder is given on the first try, after a rejection and after a stop.
 13. The ticket template and the project template say nothing else about when to test.
@@ -52,7 +52,7 @@ Change: improved
 Effort: xhigh
 
 ## Tests while you build
-While you build, run only the test files that cover the code you changed, and only the browser flows of the screens you changed. Run everything once, when the change is finished and before the last commit. If something fails then, fix it and run only what failed again. If a test fails only because its time ran out, run it alone first, before you look for a fault.
+While you build, run only the test files that cover the code you changed, and only the browser flows of the screens you changed. If a test fails only because its time ran out, run it alone first, before you look for a fault.
 
 
 ## Added 2027-01-01: Two tests that fail only on a busy machine
@@ -94,3 +94,11 @@ These lines are fixed, so that tickets built side by side fit together. Whoever 
 - **All tests run at GitHub only.** GitHub runs all of them when the builder is done, beside the judge. The builder runs only the tests for what it changed. The judge runs none and tries the real app. The machine never runs them all. Nothing merges while a test fails.
 - **GitHub may take 15 minutes for the tests.** Before, it stopped them after 5.
 - **A private project is checked before it moves over.** GitHub runs tests for free only for public projects. For private ones a free account has about 2,000 minutes a month, and a paid Pro account about 3,000. Also the lock that stops a merge with a failed test needs Pro there. Until that is settled, a private project runs all its tests once on the machine.
+
+## Added 2027-01-01: which tests run on the machine
+
+The owner decided that all tests run at GitHub, before anything merges. This replaces every line in this ticket, in `CLAUDE.md` and in your instructions that asks for a full round on the machine. A full round here slows every other ticket down, and its timing tests fail for no reason while the machine is busy. Nothing merges without it: GitHub runs every test on the exact code first.
+
+- **Builder:** run `sh scripts/gates.sh quick` and only the test files that cover what you changed. Do not run them all, also not at the end.
+- **Both:** always run `node --test orchestrator/test/private-names.test.mjs` as well. It reads every file, takes a few seconds and is not part of the quick checks.
+- **Judge:** where your instructions say `sh scripts/gates.sh`, run `sh scripts/gates.sh quick`, then only the test files that cover the change. Use the time for the running app and for trying to break the change. A full round that was not run on the machine is not a fault of the ticket.

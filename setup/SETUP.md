@@ -25,10 +25,10 @@ The scripts in `setup/bin/` run everything under your own account. The machine m
 | # | Who | Step | Done when |
 |---|---|---|---|
 | 1 | You | Put the settings in `~/.achentic/env`, one `NAME=value` per line (below) | The file exists, readable by you alone |
-| 2 | Claude | `sh setup/bin/install-services.sh`, then the `launchctl` commands it prints. It installs mission control, the Discord watcher, the keeper of the development copies, the container keeper and the login step (`--replace` overwrites ones that differ) | http://localhost:4400 answers |
+| 2 | Claude | `sh setup/bin/install-services.sh`, then the `launchctl` commands it prints. It installs mission control, the Discord watcher, the keeper of the development copies, the container keeper, the login step and the queue that starts ready tickets (`--replace` overwrites ones that differ) | http://localhost:4400 answers |
 | 3 | You | To have each ticket merge through its own pull request: on GitHub turn on "Allow auto-merge" and require status checks on the default branch. Without required checks GitHub merges a pull request as soon as it opens | A direct push to the default branch is refused |
-| 4 | Claude | Start a run, detached (below) | The log shows a ticket being built |
-| 5 | You | Deploy the app so it has an address (see "Hosting") | The address answers |
+| 4 | Claude | Have a ticket ready; the queue starts it (below) | The log shows a ticket being built |
+| 5 | You | Deploy the app so it has an address (see "Hosting"), and choose how you open mission control from your phone ([signing in](#signing-in-to-mission-control)) | The address answers |
 | 6 | You | Add the [live check](../sensors/README.md), [uptime check](../sensors/uptime-kuma/README.md) and [error collection](../sensors/glitchtip/README.md) | Monitors green; a test error shows up as an issue |
 | 7 | You | Optional: create a Discord webhook and add `ACHENTIC_DISCORD_WEBHOOK_URL=…` to `~/.achentic/env` ([alerts](../orchestrator/README.md#alerts-to-discord)) | Blocking a ticket on purpose posts once |
 
@@ -36,10 +36,51 @@ Claude's part in level 2: explain each step, check the "done when" with `sh setu
 
 To run everything as a separate macOS user instead, with more walls around the agents, see [agent-user/README.md](agent-user/README.md). That has never been set up.
 
+## Signing in to mission control
+
+Mission control opens three ways and checks each one itself. Everything else gets a refusal ([the exact rules](../mission-control/README.md#who-can-open-it)).
+
+| Way | Where you open it | What to set up |
+|---|---|---|
+| This machine | http://localhost:4400 | Nothing |
+| Private network (Tailscale) | `http://<machine name>:4400`, or the HTTPS address from `tailscale serve` | Tailscale, signed in on this machine and on your phone and computer. Nothing in Achentic |
+| Public address with a login (Cloudflare Tunnel and Access) | `https://<your address>` | Two settings in `~/.achentic/env` |
+
+**Private network.** All of it is yours to do.
+
+1. Install Tailscale on this machine, your phone and your computer, and sign all three in to your account.
+2. Open `http://<machine name>:4400` on the phone. For an HTTPS address instead, run `tailscale serve --bg --https=8443 http://127.0.0.1:4400` on this machine. Use `serve`, never `funnel`: funnel is the public internet. A device that has a tag in Tailscale names no user over the HTTPS address, so open the plain one from it.
+
+**Public address.** All of it is yours to do, in this order.
+
+1. In Cloudflare Zero Trust, under Access, add a self-hosted application for the address, with a policy that lets in only your own login.
+2. Add the address to your tunnel, pointing at `http://localhost:4400`. The tunnel has to run on this machine and reach it that way.
+3. Put two lines in `~/.achentic/env`: the team name (the first part of `<team>.cloudflareaccess.com`) and the application's "Application Audience (AUD) Tag", which its overview page shows.
+
+```
+ACHENTIC_MC_ACCESS_TEAM=<team>
+ACHENTIC_MC_ACCESS_AUD=<tag>
+```
+
+4. Restart it: `launchctl kickstart -k gui/$(id -u)/com.achentic.mission-control`, and the same for `com.achentic.development` if you use the development copy.
+
+**Done when** the log, `~/Library/Logs/achentic-mission-control.log`, names the ways that are open, the phone opens the page, and `curl -s -o /dev/null -w '%{http_code}' http://<this machine's home network address>:4400/` prints `403`.
+
+### When a sign-in does not work
+
+You can always get in on this machine, at http://localhost:4400. Then:
+
+| What you see | What to do |
+|---|---|
+| "Mission control does not open this way" over the private network | Check that Tailscale is connected on both ends (`tailscale status`). Use the Tailscale name or address, not the home network one. If your home network itself uses addresses from 100.64 to 100.127, only the HTTPS address from `tailscale serve` opens |
+| The same at the public address | The log says once why: no team name and tag set, made for another application (check the tag), run out, the team's key could not be read (the machine could not reach Cloudflare), or it did not come through a tunnel on this machine (point the tunnel at `http://localhost:4400`). Correct it and restart |
+| Cloudflare lets you in, and later does not | Sign out at `https://<team>.cloudflareaccess.com/cdn-cgi/access/logout` and sign in again |
+| The page asks for an access word you do not have | It is the line `ACHENTIC_MC_TOKEN` in `~/.achentic/env`. Change it or take it out, then restart |
+
 ## Keeping a project running
 
-- Start a run, detached so it outlives the session: `nohup setup/bin/run-tickets.sh ~/work/<name> >> ~/.achentic/<name>/run-$(date +%F).log 2>&1 &`. It builds every ready ticket, sandboxed, two side by side, merges `PASS` and `PASS+NOTES`, and waits out the account's usage limit. For a project's first run, set `ACHENTIC_BASE` if its branch is not `main`.
-- Keep it going overnight, also detached: `nohup setup/bin/keep-tickets-running.sh ~/work/<name> >> ~/.achentic/<name>/keeper.log 2>&1 &`. It starts a new run while a ticket can still be built, puts a blocked ticket back once, keeps looking while a pull request is merging so that what waits for it starts, and ends when nothing is left or after 14 hours (`KEEP_HOURS`).
+- The queue service starts a run by itself whenever a project has work. The run builds every ready ticket, sandboxed, two side by side, merges `PASS` and `PASS+NOTES`, and waits out the account's usage limit. Its output is in `~/.achentic/<name>/run-<date>.log`, the queue's own in `~/Library/Logs/achentic-queue.log`. Pause it with `node orchestrator/orchestrator.mjs pause <name>` ([the queue](../orchestrator/README.md#the-queue)).
+- A project's first run is started by hand if its branch is not `main`: `ACHENTIC_BASE=<branch> setup/bin/run-tickets.sh ~/work/<name>`. The branch is remembered.
 - The container keeper starts the containers named in `~/.achentic/keep-running.txt` when Docker leaves them stopped; copy `setup/bin/keep-running.txt.example` there.
 
 How much is worked on at once can be changed while runs are going: mission control's Settings page, or `node orchestrator/orchestrator.mjs limits`. It has a cap per project, the tickets of that project at once, which wins over `ACHENTIC_PARALLEL`, and one total, the agents and their helpers at work on the whole machine. Lowering stops no agent: nothing new starts until there is room again, and 0 pauses: no ticket, agent or helper starts, also not the next step of a ticket under way. See `orchestrator/README.md`, "How much is worked on at once".
@@ -47,7 +88,7 @@ How much is worked on at once can be changed while runs are going: mission contr
 | Setting | The launcher uses | Where it is kept |
 |---|---|---|
 | `ACHENTIC_PARALLEL` | `2` unless set | `~/.achentic/env` |
-| `ACHENTIC_DAILY_CAP` | `8` unless set (the keeper sets 80) | The shell that starts the run, or `~/.achentic/env` |
+| `ACHENTIC_DAILY_CAP` | `8` unless set | The shell that starts the run, or `~/.achentic/env` |
 | `ACHENTIC_MERGE` | Not set, so it merges on this machine. Set `pr` for a pull request per ticket | `~/.achentic/env`; also remembered per project in `~/.achentic/<app>/orchestrator.json` |
 | `ACHENTIC_PR_STUCK_MINUTES` | `10` unless set: how long a pull request may be stuck before the run acts or names it | `~/.achentic/env` |
 | `ACHENTIC_MIN_FREE_GB` | `10` unless set: with less free space no ticket starts | `~/.achentic/env` |
@@ -97,7 +138,7 @@ Every agent, and every helper it starts, works at the effort level `low`, `mediu
 | `ACHENTIC_JUDGE_EFFORT` | Arena judge | `xhigh` |
 | `ACHENTIC_ROUTER_EFFORT` | The call that decides whether a ticket needs an arena | `low` |
 
-A ticket's `Effort:` line wins over the machine's setting, and the machine's setting over the level in the agent's file. Without either, the builder works at `xhigh` on a ticket marked `Hardness: hard`. The documentation writer ignores the ticket's line. `CLAUDE_CODE_EFFORT_LEVEL` is no longer used, and `sh setup/status.sh` says so while it is still in `~/.achentic/env`. The same command prints every role's level and where it comes from.
+A ticket's `Effort:` line wins over the machine's setting, and the machine's setting over the level in the agent's file. Without either, the builder works at `xhigh` on a ticket marked `Hardness: hard`. The documentation writer and the judge ignore the ticket's line; the judge works at `xhigh` on a `Security: yes` ticket whatever else is set. `CLAUDE_CODE_EFFORT_LEVEL` is no longer used, and `sh setup/status.sh` says so while it is still in `~/.achentic/env`. The same command prints every role's level and where it comes from.
 
 ## The folder for notes and records
 
@@ -164,7 +205,7 @@ ACHENTIC_BASE=master ~/work/Achentic/setup/bin/run-tickets.sh ~/work/projects/Ac
 
 The folder must be named `Achentic`: that name is the project in mission control, the folder under `~/.achentic/` and the ticket key, `ACH`. The base branch is remembered. Its gates are `sh scripts/gates.sh`: no comments, and every test.
 
-Set `ACHENTIC_MERGE=pr` in `~/.achentic/env` to have every ticket go through its own pull request ([how](../orchestrator/README.md#shipping-each-ticket-through-its-own-pull-request)). `ACHENTIC_PUBLISH=achentic-tickets` additionally carries to GitHub whatever the clone's base holds that no ticket's pull request does, such as a ticket filed there. Merged tickets change nothing that runs: the checkout that runs mission control and the orchestrator moves only by a release (see [Releases](#releases)), which runs `setup/bin/update-running-copy.sh <version>` there. That script goes to a released version, forward or back, restarts the page, the Discord watcher and the keeper of the development copies (each copy is down while it is built again), and goes back by itself when the page does not answer.
+Set `ACHENTIC_MERGE=pr` in `~/.achentic/env` to have every ticket go through its own pull request ([how](../orchestrator/README.md#shipping-each-ticket-through-its-own-pull-request)). `ACHENTIC_PUBLISH=achentic-tickets` additionally carries to GitHub whatever the clone's base holds that no ticket's pull request does, such as a ticket filed there. Merged tickets change nothing that runs: the checkout that runs mission control and the orchestrator moves only by a release (see [Releases](#releases)), which runs `setup/bin/update-running-copy.sh <version>` there. That script goes to a released version, forward or back, restarts the page, the Discord watcher, the queue and the keeper of the development copies (each copy is down while it is built again), and goes back by itself when the page does not answer.
 
 ## Where to look
 
@@ -174,7 +215,7 @@ Set `ACHENTIC_MERGE=pr` in `~/.achentic/env` to have every ticket go through its
 | The same in a terminal | `sh setup/status.sh` |
 | What is in the queue, what is waiting for me | `node orchestrator/orchestrator.mjs status --repo <app>` |
 | What happened, step by step | `~/.achentic/<app>/orchestrator.log` |
-| Output of a detached run, and of the keeper | `~/.achentic/<app>/run-<date>.log`, `~/.achentic/<app>/keeper.log` |
+| Output of a run, and of the queue that starts it | `~/.achentic/<app>/run-<date>.log`, `~/Library/Logs/achentic-queue.log` |
 | What an agent actually said | `~/.achentic/<app>/logs/<ticket>-builder-1.json`, `…-verifier-1.json` |
 | What it cost | `~/.achentic/<app>/runs.jsonl` |
 | The Discord watcher's output | `~/Library/Logs/achentic-notify-tickets.log` |
@@ -195,6 +236,6 @@ Set `ACHENTIC_MERGE=pr` in `~/.achentic/env` to have every ticket go through its
 | Ticket `blocked`: "Still failing after 3 attempts" | The ticket is too big or the done-check is unclear | Send it back with what you found: `retry <ID> --keep --note "…"`, or rewrite it smaller |
 | `skipped: working tree is not clean` | Someone left changes in the project's clone | Commit or stash them there |
 | `skipped: daily cap` | The day's cap is reached | Wait, or raise `ACHENTIC_DAILY_CAP` |
-| Nothing has run for hours | The keeper ended, or the Mac slept | `keeper.log` and `night-done` in the project's folder; `sh setup/status.sh` |
+| Nothing has run for hours | A pause, the queue service is not loaded, or the Mac slept | `node orchestrator/orchestrator.mjs status --repo <app>`; `~/Library/Logs/achentic-queue.log`; `sh setup/status.sh` |
 | Uptime Kuma says a push monitor is down | The job stopped running or crashes before its end | The job's own log file, above |
 | Live check `down` | The app or the tunnel is unreachable | That is hosting, not code: check the container and `cloudflared` |

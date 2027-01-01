@@ -10,7 +10,7 @@ On every ticket you can read, in plain words and in order, which agent worked, h
 4. One line says how much code was removed and added, counted by code from the change that merged.
 5. Mission control's server gives the log of a ticket while the work is going on, newest line included.
 6. Each line of an agent says how much it read: the share of the project's code, and beside it the lines of notes. Code counts both from the agent's own session record, helpers included. A test with a made-up record gives the exact numbers.
-7. All lines of code in the project are 100 percent, tests included, without installed packages, lock files and generated files. A line read twice counts once. What a search or a command printed counts too. Where a record does not say which lines were read, the whole file counts.
+7. All lines of code in the project are 100 percent, tests included, without installed packages, lock files and generated files. A line read twice counts once. What a search or a command printed counts too. Where a record does not say which lines were read, the whole file counts. The count is an estimate. It is exact enough when at most one in ten recognisable code lines in this machine's real session records is missed. The judge measures that by comparing what the last 50 sessions displayed with what the counter counted. The README calls the number an estimate and names the kinds of commands that are not counted. Another spelling that is missed is a note, not a fault. (Limit added on 1 January 2027, because commands can be written in endless ways.)
 8. Code works out the share for each project over its last ten tickets, and `status` warns above 30 percent. The number is a setting. Tickets that change the whole code are left out, with the reason shown.
 9. The numbers of the present agents are measured before anything else changes, and stand in the report as the comparison.
 10. The log stays complete after a retry and after a restart of the run.
@@ -124,3 +124,14 @@ Ordinary code does the counting. The ticket shows it, and mission control warns 
 Two jobs do not count, because they have to read everything: writing the first notes of a project, and a ticket that changes the whole code.
 
 Not waiting for ACH-81: The log of a ticket stays on the machine until its version is live and is never kept in the new records folder, and everything it is made from (the list of agent runs, the agents' own session records and the merged change) is already there today, while the lines of notes can be counted from the project's present documents and a made-up test record.
+
+## Added 2027-01-01: which tests run on the machine
+
+The owner decided that all tests run at GitHub, before anything merges. This replaces every line in this ticket, in `CLAUDE.md` and in your instructions that asks for a full round on the machine. A full round here slows every other ticket down, and its timing tests fail for no reason while the machine is busy. Nothing merges without it: GitHub runs every test on the exact code first.
+
+- **Builder:** run `sh scripts/gates.sh quick` and only the test files that cover what you changed. Do not run them all, also not at the end.
+- **Both:** always run `node --test orchestrator/test/private-names.test.mjs` as well. It reads every file, takes a few seconds and is not part of the quick checks.
+- **Judge:** where your instructions say `sh scripts/gates.sh`, run `sh scripts/gates.sh quick`, then only the test files that cover the change. Use the time for the running app and for trying to break the change. A full round that was not run on the machine is not a fault of the ticket.
+
+## Notes from your review (2027-01-01 10:14)
+From the agent watching this run, not from the owner. Only two small things are left: the made-up path in `orchestrator/test/reading.test.mjs:105` that the private-names test refuses, and the old numbers in `docs/05-unverified.md` and the build report. Fix them, merge master, run the quick checks, the tests of the change and `node --test orchestrator/test/private-names.test.mjs`, and hand over.

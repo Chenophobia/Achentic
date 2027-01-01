@@ -1,19 +1,21 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { ask, judgePages, measured } from "./agents.mjs";
-import { CHECK, STANDARD, leaveNote, pageCheck, pagesShape, projectNotes } from "./pages.mjs";
-import { ask as notesAsk } from "../../sensors/lib/notes.mjs";
-import { chosen } from "./models.mjs";
-import { withOwn } from "./roles.mjs";
+import { dirname, join, resolve } from "node:path";
+import { ask, measured } from "./agents.mjs";
+import { onlyRecords } from "./closing.mjs";
 import { LIMIT } from "./limits.mjs";
-import { git, loosePaths, portEnv, quietGit, readJson, readText, run } from "./proc.mjs";
+import { chosen } from "./models.mjs";
+import { CHECK, STANDARD, pageCheck, pagesShape, projectNotes } from "./pages.mjs";
+import { changedFiles, git, portEnv, readJson, readText, run } from "./proc.mjs";
+import { withOwn } from "./roles.mjs";
 import { LOG } from "../../sensors/lib/log.mjs";
+import { ask as notesAsk } from "../../sensors/lib/notes.mjs";
 import { workDir } from "../../sensors/lib/tickets.mjs";
 
 const OWN = "tickets/roles/docs-writer.md";
-const OFF_LIMITS = ["AGENTS.md", "CLAUDE.md", "docs/ADR.md", "tickets/", ".claude/", ".github/"];
+const GUIDE_PAGE = /^(?:docs\/.*|(?:.*\/)?(?:README|CHANGELOG))\.md$/;
+const OFF_LIMITS = ["CLAUDE.md", "AGENTS.md", "SKILL.md", "docs/ADR.md", "tickets/", "orchestrator/roles/", ".claude/", ".cursor/", ".github/"];
 const ROUNDS = 2;
-export const VOID = "Verifier changed the repository; its verdict is void";
+const SEEN_LIMIT = 8000;
 
 export function documented(config) {
   return existsSync(join(config.repo, STANDARD)) && existsSync(join(config.repo, CHECK));
@@ -28,17 +30,20 @@ export function rejectsLog(repo) {
 
 export const ALLOW_LOG = `this project's ${STANDARD} rejects ${LOG}, so ticket files stay where they are; add "${LOG}" to its "ignore" list`;
 
-function allowed(path, note) {
-  if (path === note) return true;
-  if (!path.endsWith(".md") || path.startsWith("docs/work/")) return false;
-  return !OFF_LIMITS.some((entry) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry));
+export const noteFor = (job) => `${workDir(job.id)}/4-test/documentation.md`;
+
+export function isGuidePage(path) {
+  if (!GUIDE_PAGE.test(path) || path.startsWith("docs/work/")) return false;
+  return !OFF_LIMITS.some((entry) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry || path.endsWith(`/${entry}`)));
 }
 
-function firstPrompt(config, job, writer, note, affected) {
+export const isCode = (path) => !onlyRecords([path]) && !isGuidePage(path);
+
+function firstPrompt(config, job, writer, note, affected, seen) {
   return writer.say("", {
     voice: writer.voice ?? writer.say("Voice"),
     standard: STANDARD,
-    script: CHECK,
+    script: CHECK[0],
     branch: job.branch,
     base: config.base,
     ticket: job.ticket,
@@ -47,6 +52,7 @@ function firstPrompt(config, job, writer, note, affected) {
     affected: affected === "" ? writer.say("Unaffected") : `${writer.say("Affected")}\n${affected}\n`,
     offlimits: OFF_LIMITS.join(", "),
     note,
+    seen: `\n\n${writer.say("Seen")}\n${seen.slice(0, SEEN_LIMIT)}`,
   });
 }
 
@@ -55,10 +61,45 @@ async function affectedBy(config) {
   return outcome.code === 0 ? outcome.stdout.trim() : "";
 }
 
-function strayed(config, before, note, may) {
-  const committed = git(config.repo, "diff", "--name-only", before, "HEAD").split("\n");
-  return [...new Set([...committed, ...loosePaths(config.repo)])].filter((path) => path && !may(path, note));
+export function beyondPages(repo, since, note) {
+  const loose = git(repo, "ls-files", "--others", "--exclude-standard").split("\n");
+  const touched = [...changedFiles(repo, since, "HEAD"), ...changedFiles(repo, "HEAD"), ...loose];
+  return [...new Set(touched)].filter((path) => path && path !== note && !isGuidePage(path));
 }
+
+export function dropDraft(repo, since) {
+  git(repo, "reset", "-q", "--hard", since);
+  git(repo, "clean", "-fdq");
+}
+
+function foldersFor(repo, page, lines) {
+  let at = repo;
+  const folders = [repo, join(repo, dirname(page))];
+  for (const [, to] of lines.join("\n").matchAll(/(?:\bcd|--prefix)[ =]+["']?([\w./@-]+)/g)) {
+    at = resolve(at, to);
+    folders.push(at, resolve(repo, to));
+  }
+  return folders;
+}
+
+export function brokenCommands(repo, pages) {
+  return pages.flatMap((page) => {
+    const blocks = [...(readText(join(repo, page)) ?? "").matchAll(/^[ \t]*(`{3,}|~{3,})[ \t]*(?:sh|bash|shell|zsh|console)\b[^\n]*\n([\s\S]*?)^[ \t]*\1/gm)];
+    const lines = blocks.flatMap((block) => block[2].split("\n"));
+    const folders = foldersFor(repo, page, lines);
+    const known = (script) => folders.some((folder) => Object.hasOwn(readJson(join(folder, "package.json"))?.scripts ?? {}, script));
+    return lines.flatMap((line) => {
+      const script = /\s(?:-w|--workspaces?)\b/.test(line) ? undefined : line.match(/\bnpm run (?:-[\w-]+ )*([\w:.][\w:.-]*)/)?.[1];
+      const file = line.match(/(?:^|&&|;)\s*(?:(?:node|sh|bash)\s+(?:--[\w-]+\s+)*|(?=\.\/))([\w./-]+\.(?:mjs|cjs|js|ts|sh))\b/)?.[1];
+      return [
+        ...(script !== undefined && !known(script) ? [`${page}: "npm run ${script}" is not a script in package.json`] : []),
+        ...(file !== undefined && !folders.some((folder) => existsSync(resolve(folder, file))) ? [`${page}: the command names ${file}, which does not exist`] : []),
+      ];
+    });
+  });
+}
+
+const pagesSince = (repo, since) => changedFiles(repo, since, "HEAD").filter(isGuidePage);
 
 async function checked(config, state, job, args) {
   const { output, code, failure } = await pageCheck(config, args);
@@ -66,16 +107,34 @@ async function checked(config, state, job, args) {
   return failure;
 }
 
-async function inspect(config, state, job, writer, before, note, may = allowed) {
-  const outside = strayed(config, before, note, may);
+async function readDraft(config, state, job, draft) {
+  if (draft === undefined) return { changed: [] };
+  const { away, refused, files, base } = await notesAsk(config.home, { op: "drafted", draft: `${job.id}.next` });
+  if (away) return { away };
+  if (refused) return { changed: [], finding: `The note ${refused} looks like it holds a key. Take it out.` };
+  const changed = Object.keys({ ...base, ...files }).filter((name) => files[name] !== base[name]);
+  return { changed, finding: await checked(config, state, job, ["--notes", draft, "--base", config.base]) };
+}
+
+function pagesPrompt(config, job, writer, note, { seen, again }, draft) {
+  const drafted = draft === undefined ? writer.say("No drafted") : writer.say("Drafted", { draft, script: CHECK });
+  const values = { voice: writer.voice ?? writer.say("Voice"), standard: STANDARD, script: CHECK, branch: job.branch, base: config.base, ticket: job.ticket, design: job.design, report: job.report, drafted, offlimits: OFF_LIMITS.join(", "), note, saw: "SAW" };
+  return [writer.say("Pages", values).replace("SAW", () => seen), again].filter(Boolean).join("\n\n");
+}
+
+async function inspect(config, state, job, writer, { before, start, note }) {
+  const outside = beyondPages(config.repo, before, note);
   if (outside.length > 0) {
-    discard(config.repo, before);
+    dropDraft(config.repo, before);
     return writer.say("Strayed", { files: outside.join(", ") });
   }
   if (!existsSync(join(config.repo, note))) return writer.say("No note", { note });
   const dirty = git(config.repo, "status", "--porcelain");
   if (dirty !== "") return `The working tree is not clean:\n${dirty}`;
-  return checked(config, state, job, []);
+  const failure = await checked(config, state, job, []);
+  if (failure !== undefined) return failure;
+  const broken = brokenCommands(config.repo, pagesSince(config.repo, start));
+  return broken.length === 0 ? undefined : `Commands in the pages you changed do not work:\n${broken.join("\n")}`;
 }
 
 function record(config, state, job, attempt, round, model, result) {
@@ -84,98 +143,36 @@ function record(config, state, job, attempt, round, model, result) {
   state.recordRun({ ticket: job.id, role: "docs-writer", attempt, round, log, model, cwd: config.tree, ...measured(result) });
 }
 
-export async function document(config, state, job, attempt) {
-  const writer = withOwn("docs-writer", join(config.repo, OWN));
-  const start = chosen(config, job.id, "docs", writer, job.effort);
-  const note = `${workDir(job.id)}/4-test/documentation.md`;
-  const affected = await affectedBy(config);
-  let finding;
-  let session;
-  for (let round = 1; round <= ROUNDS; round += 1) {
-    const before = git(config.repo, "rev-parse", "HEAD");
-    const result = await ask(config, {
-      engine: writer.engine,
-      prompt: finding === undefined ? firstPrompt(config, job, writer, note, affected) : `${writer.say("Rejected")}\n\n${finding}`,
-      ...start,
-      mode: "acceptEdits",
-      tools: writer.tools,
-      resume: session,
-      timeoutMs: config.docsTimeoutMs ?? config.verdictTimeoutMs,
-      maxUsd: config.docsMaxUsd ?? config.verdictMaxUsd,
-    });
-    record(config, state, job, attempt, round, start.model, result);
-    if (!result.ok) return { kind: "failed", error: result.error };
-    session = result.session;
-    finding = await inspect(config, state, job, writer, before, note);
-    if (finding === undefined) return { kind: "ok" };
-  }
-  return { kind: "retry", message: `The documentation still fails its check after the documentation writer tried ${ROUNDS} times. Fix the documentation so the check passes, and change nothing else:\n\n${finding}` };
+function forOwner(repo, note) {
+  return (readText(join(repo, note)) ?? "").split(/^## For the owner[ \t]*$/m)[1]?.split(/^## /m)[0].trim();
 }
 
-const unaccepted = (id) => `refs/achentic/unaccepted/${id}`;
-
-function discard(repo, to) {
-  git(repo, "reset", "-q", "--hard", to);
-  git(repo, "clean", "-fdq");
-}
-
-export function discardUnaccepted(config, id) {
-  const from = quietGit(config.repo, "rev-parse", "--verify", "-q", unaccepted(id));
-  if (from === undefined) return undefined;
-  git(config.repo, "update-ref", "-d", unaccepted(id));
-  if (quietGit(config.repo, "merge-base", "--is-ancestor", from, "HEAD") === undefined) return undefined;
-  discard(config.repo, from);
-  return from;
-}
-
-const forPages = (path, note) => path === note || path === "README.md";
 const lost = (away) => ({ kind: "away", error: `the notes folder is ${away}` });
 
-async function badDraft(config, state, job, draft) {
-  if (draft === undefined) return undefined;
-  const { away, refused } = await notesAsk(config.home, { op: "drafted", draft: job.id });
-  if (away) return { away };
-  if (refused) return `The note ${refused} looks like it holds a key. Take it out.`;
-  return checked(config, state, job, ["--notes", draft, "--base", config.base]);
-}
-
-function toForeman(config, state, job, note) {
-  const said = readText(join(config.repo, note))?.split(/^## For the foreman[ \t]*$/m)[1]?.split(/^## /m)[0].trim();
-  if (said) leaveNote(state, job.id, "The documentation writer found something for you", said);
-}
-
-export async function writePages(config, state, job, attempt, passed, { again = "", ready } = {}) {
-  const writer = withOwn("docs-writer", join(config.repo, OWN));
-  const note = `${workDir(job.id)}/4-test/documentation.md`;
-  const folder = projectNotes(config);
-  const made = ready ?? (folder === undefined ? {} : await notesAsk(config.home, { op: "draft", draft: job.id }));
-  if (made.away) return lost(made.away);
-  const draft = made.dir;
+export async function document(config, state, job, attempt, asked) {
   const start = git(config.repo, "rev-parse", "HEAD");
-  const first = writer.say("Pages", {
-    voice: writer.voice ?? writer.say("Voice"),
-    standard: STANDARD,
-    script: CHECK,
-    branch: job.branch,
-    base: config.base,
-    ticket: job.ticket,
-    design: job.design,
-    report: job.report,
-    saw: "SAW",
-    drafted: draft === undefined ? writer.say("No drafted") : writer.say("Drafted", { draft, script: CHECK }),
-    offlimits: OFF_LIMITS.join(", "),
-    note,
-  }).replace("SAW", () => passed.text);
-  const level = chosen(config, job.id, "docs", writer, job.effort);
-  git(config.repo, "update-ref", unaccepted(job.id), start);
+  const written = await write(config, state, job, attempt, asked, start);
+  if (written.kind !== "ok") dropDraft(config.repo, start);
+  return written;
+}
+
+async function write(config, state, job, attempt, { seen, look, again }, start) {
+  const made = projectNotes(config) !== undefined && pagesShape(config.repo) ? await notesAsk(config.home, { op: "draft", draft: `${job.id}.next`, from: job.id }) : {};
+  if (made.away && !job.breaking) return lost(made.away);
+  const draft = made.dir;
+  const writer = withOwn("docs-writer", join(config.repo, OWN));
+  const how = chosen(config, job.id, "docs", writer, job.effort);
+  const note = noteFor(job);
+  const affected = await affectedBy(config);
+  const first = pagesShape(config.repo) ? pagesPrompt(config, job, writer, note, { seen, again }, draft) : firstPrompt(config, job, writer, note, affected, seen);
   let finding;
   let session;
   for (let round = 1; round <= ROUNDS; round += 1) {
     const before = git(config.repo, "rev-parse", "HEAD");
     const result = await ask(config, {
       engine: writer.engine,
-      prompt: finding === undefined ? [first, again].filter(Boolean).join("\n\n") : `${writer.say("Rejected")}\n\n${finding}`,
-      ...level,
+      prompt: session === undefined ? first : `${writer.say("Rejected")}\n\n${finding}`,
+      ...how,
       mode: "acceptEdits",
       tools: writer.tools,
       resume: session,
@@ -183,55 +180,32 @@ export async function writePages(config, state, job, attempt, passed, { again = 
       timeoutMs: config.docsTimeoutMs ?? config.verdictTimeoutMs,
       maxUsd: config.docsMaxUsd ?? config.verdictMaxUsd,
     });
-    record(config, state, job, attempt, round, level.model, result);
+    if (result.held) return { kind: "held" };
+    record(config, state, job, attempt, round, how.model, result);
     if (!result.ok && LIMIT.test(result.error)) return { kind: "failed", error: result.error };
     if (!result.ok) {
-      finding = `The documentation writer's run failed: ${result.error}`;
-      break;
+      dropDraft(config.repo, before);
+      finding = `The documentation writer run failed: ${result.error}`;
+      session = undefined;
+      continue;
     }
     session = result.session;
-    finding = (await inspect(config, state, job, writer, before, note, forPages)) ?? (await badDraft(config, state, job, draft));
-    if (finding?.away) return lost(finding.away);
+    finding = await inspect(config, state, job, writer, { before, start, note });
+    const notes = finding === undefined ? await readDraft(config, state, job, draft) : { changed: [] };
+    if (notes.away) return lost(notes.away);
+    finding ??= notes.finding;
     if (finding !== undefined) continue;
-    const look = await judgePages(config, { id: job.id, effort: job.effort, session: passed.judge, before: start, notes: draft });
-    record(config, state, job, attempt, `${round}-look`, look.model, look);
-    if (look.moved) return { kind: "block", message: VOID };
-    if (!look.ok && LIMIT.test(look.error)) return { kind: "failed", error: look.error };
-    if (!look.ok) {
-      finding = `The judge's look at the pages failed: ${look.error}`;
-      break;
+    const pages = [...pagesSince(config.repo, start), ...notes.changed.map((name) => `${draft}/${name}`)];
+    const said = pages.length === 0 ? { ok: true } : await look(pages, start, round, notes.changed.length > 0 ? draft : undefined);
+    if (said.kind !== undefined) return said;
+    if (said.ok) {
+      const accepted = draft === undefined ? {} : await notesAsk(config.home, { op: "accept", draft: job.id });
+      return accepted.away ? lost(accepted.away) : { kind: "ok", forOwner: forOwner(config.repo, note) };
     }
-    if (look.verdict !== undefined && look.verdict !== "FAIL") {
-      toForeman(config, state, job, note);
-      git(config.repo, "update-ref", "-d", unaccepted(job.id));
-      return { kind: "ok" };
-    }
-    finding = look.text;
+    finding = said.finding;
+    if (said.unseen) break;
   }
-  discardUnaccepted(config, job.id);
-  const dropped = draft === undefined ? {} : await notesAsk(config.home, { op: "drop", draft: job.id });
-  if (dropped.away) return lost(dropped.away);
-  if (!again) leaveNote(state, job.id, "Merged without new pages", `The pages were not accepted, so the code merges without them:\n\n${finding}`);
-  return { kind: "ok", left: finding };
-}
-
-export async function freshNotes(config, state, job, attempt, passed) {
-  if (projectNotes(config) === undefined || !pagesShape(config.repo)) return { kind: "ok" };
-  const { ids = [] } = await notesAsk(config.home, { op: "drafts" });
-  if (!ids.includes(job.id)) return { kind: "ok" };
-  const { files, base } = await notesAsk(config.home, { op: "drafted", draft: job.id });
-  const rebased = await notesAsk(config.home, { op: "rebase", draft: job.id });
-  if (rebased.away) return lost(rebased.away);
-  const { conflicts } = rebased;
-  if (conflicts.length === 0) return { kind: "ok" };
-  const writer = withOwn("docs-writer", join(config.repo, OWN));
-  const earlier = conflicts.map((name) => `--- ${name}\n${files[name]}`).join("\n");
-  const start = git(config.repo, "rev-parse", "HEAD");
-  const written = await writePages(config, state, job, attempt, passed, { again: `${writer.say("Again", { files: conflicts.join(", ") })}\n\n${earlier}`, ready: rebased });
-  if (written.kind === "ok" && !written.left) return written;
-  const why = written.left ?? written.message ?? written.error;
-  leaveNote(state, job.id, "A note holds both texts", `Another ticket changed the same sentence, and the rewrite was not accepted. Both texts are merged, so read ${conflicts.join(", ")}.\n\n${why}`);
-  discard(config.repo, start);
-  const restored = await notesAsk(config.home, { op: "restore", draft: job.id, base, files });
-  return restored.away ? lost(restored.away) : { kind: "failed", error: why };
+  const words = forOwner(config.repo, note);
+  dropDraft(config.repo, start);
+  return { kind: "ok", dropped: finding, forOwner: words };
 }

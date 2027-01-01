@@ -352,3 +352,16 @@ React's own advice is not to spend long on this. So I plan no big move of files.
 | A few correct pages are better than many old ones | Yes. The docs writer deletes before it adds | Google |
 | Change the guide together with the code | Yes. The docs writer works on every ticket before it is merged | Google |
 | Keep the big-picture page short, and say in it where things are and what must never happen | Yes. It may have 200 lines at most | Alex Kladov |
+
+## Added 2027-01-01: which tests run on the machine
+
+The owner decided that all tests run at GitHub, before anything merges. This replaces every line in this ticket, in `CLAUDE.md` and in your instructions that asks for a full round on the machine. A full round here slows every other ticket down, and its timing tests fail for no reason while the machine is busy. Nothing merges without it: GitHub runs every test on the exact code first.
+
+- **Builder:** run `sh scripts/gates.sh quick` and only the test files that cover what you changed. Do not run them all, also not at the end.
+- **Both:** always run `node --test orchestrator/test/private-names.test.mjs` as well. It reads every file, takes a few seconds and is not part of the quick checks.
+- **Judge:** where your instructions say `sh scripts/gates.sh`, run `sh scripts/gates.sh quick`, then only the test files that cover the change. Use the time for the running app and for trying to break the change. A full round that was not run on the machine is not a fault of the ticket.
+
+## Notes from your review (2027-01-01 11:14)
+From the agent watching this run, not from the owner. Merge master first. It brings ACH-79 and a section at the end of this ticket that says which tests run on the machine. Then fix the findings of the last verdict.
+
+Three judges in a row found faults in what happens when a ticket stops between the judge's yes and the finished pages: a pause, a limit, a block, a retry. So go through all of these exits in `writePages` and in the rewrite after a clash together, not only through the ones named. Write down for each exit what is kept, what is taken back and who goes on, and give each one a test. If one simple rule can replace the markers, take it. Run the quick checks, the tests of what you changed and the private-names test, and hand over.

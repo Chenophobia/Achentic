@@ -2,6 +2,36 @@
 
 What each merged ticket did, newest first.
 
+## ACH-79: The judge goes by one checklist and six points
+
+Merged: 2027-01-01 · Short name: Six points for the judge · Change: improved · Pull request: #117
+
+A finished ticket merges only when every point was tried and passed.
+
+- A ticket now merges only when every line of its checklist and all six points passed, and a single no sends it back.
+- The judge compares the old and the new version side by side and must say which simple attacks it tried.
+- The guide pages are written after the code has passed, and a wrong page never sends the ticket back to the builder.
+
+## ACH-82: Mission control opens only for somebody who is signed in
+
+Merged: 2027-01-01 · Short name: Signed in only · Change: improved · Pull request: #114
+
+Only you can open mission control, and it shows only the machine Achentic runs on.
+
+- Mission control opens in three ways only: on the machine itself, over your private Tailscale network, or at a public address after a Cloudflare sign-in.
+- The access word is an extra lock on top and lets nobody in by itself.
+- Mission control shows only the machine it runs on, and the program that reported from other computers is gone.
+
+## ACH-86: The queue starts by itself, and you steer it
+
+Merged: 2027-01-01 · Short name: The queue starts by itself · Change: new · Pull request: #116
+
+Tickets start by themselves, and one can be moved up or paused.
+
+- Tickets now start by themselves through a small service of their own, which has to be installed once after the release.
+- A pause lets the agent at work finish its step and keeps everything done so far, and nothing is merged by itself until you press Resume, except a merge or pull request that was already under way.
+- Breaking bugs always go first, then tickets you moved up, then tickets others wait for, then the oldest.
+
 ## ACH-81: Your records are kept in one folder you choose
 
 Merged: 2027-01-01 · Short name: Records in one folder · Change: new · Pull request: #115

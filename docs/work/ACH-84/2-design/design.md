@@ -1,31 +1,35 @@
 # ACH-84 design
 
 ## Found
-- `sensors/lib/notes.mjs` and `notes-io.mjs` are the only safe way to the notes folder; finished records wait in an outbox and are saved at the merge.
-- `docs.mjs` runs the writer before the judge; `claude()` in `agents.mjs` is the one place that starts an agent.
+- `sensors/lib/notes.mjs` and `notes-io.mjs` are the only safe way to the notes folder; finished records are saved at the merge.
+- Since ACH-79, `master` runs the writer after the judge, and the same judge looks at the pages.
 - `check-docs.mjs` is copied into each project, so old projects keep their own copy.
-- The inbox turns every file into a ticket; there is no cancel command.
 
 ## Shapes considered
-1. A new notes service beside the docs writer: two ways to write pages.
-2. A per-project switch in settings: one more thing to set, can disagree with the repo.
-3. The project's `docs-standard.json` is the switch, a `notes` section means the new shape. Chosen.
+1. A second writer path for the new shape, with a Git ref marking unaccepted pages. Built first; three judges found faults in its exits.
+2. `master`'s one path, with a notes draft added. Chosen.
 
 ## Chosen
-- New shape: the writer runs after the judge's yes, then the same judge looks at the pages; two tries, then merge without new text and leave a note.
-- A draft is `<project>/drafts/<ticket>/{base,new}` in the notes folder, saved by the same write as the decision entry (three-way merge, both sides kept).
-- The reading list and the shared rules are added in `claude()`, only for projects with AGENTS.md.
-- `move-pages` prepares on a branch and a draft and prints all of it; `--yes` applies it.
-- A new project reuses `move-records` to get its notes folder.
+- The project's `docs-standard.json` is the switch: a `notes` section means the new shape.
+- One rule: every way out of the writer other than "accepted" puts the branch back on the judged commit.
+- The writer works in `drafts/<ticket>.next`; only accepted writing becomes `drafts/<ticket>`, which the merge saves.
+- A new verdict drops the draft. A clash is written once more, by the same writer path.
+
+## Every way out
+| Way out | Kept | Taken back | Who goes on |
+|---|---|---|---|
+| Accepted | pages, draft | nothing | the merge |
+| Rejected twice, writer fails twice, judge cannot look or changes the repository | code | this writing | merge; note (a clash keeps the earlier draft) |
+| Usage limit (writer or look), notes folder away | code, verdict | this writing | the writer |
+| Owner pause during writing | code, verdict | this writing | the writer, after Resume |
+| Owner pause after writing | pages, draft | nothing | the merge; a later clash keeps both texts |
+| Stop or crash | code, verdict | this writing | the writer |
+| `retry --keep --note` | code | nothing left to take | the builder |
+There is no block exit left in the writer.
 
 ## Removed or simplified
-- The template loses CHANGELOG.md, docs/ (index, architecture, how-to, reference) and the shared rules copied into CLAUDE.md.
-- The old pages stay only as test fixtures for old-shape projects.
-
-## Files
-`orchestrator/lib/{pages(new),docs,agents,pipeline}.mjs`, `orchestrator/{orchestrator.mjs,rules.md}`, `roles/{docs-writer,judge}.md`,
-`sensors/lib/notes-io.mjs`, `template/`, `setup/new-project.sh`, tests, `AGENTS.md`, READMEs, `docs/05-unverified.md`.
+- My second writer, second judge call, judge prompt variant, the marker refs and the draft rebase and restore.
+- Template: CHANGELOG.md, docs/ and the rules copied into CLAUDE.md.
 
 ## Risks
-- Old-shape projects must not change: every new behaviour sits behind AGENTS.md or the `notes` section.
-- The sandbox cannot run a real agent, so model behaviour is not proven here.
+- Old-shape projects change in one way: unaccepted pages leave the branch at a pause, not at the resume.

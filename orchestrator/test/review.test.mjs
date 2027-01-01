@@ -4,11 +4,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checklist, checklistItems, markdown, marker, verifierAsk } from "../lib/checklist.mjs";
+import { checklist, checklistItems, markdown, marker } from "../lib/checklist.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { review } from "../lib/review.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const GATES = "$ sh scripts/gates.sh\ngate: typecheck (strict)\ngate: no comments\nnoise\ngate: tests\ngates: ok\n\nexit 0\n";
@@ -16,12 +17,11 @@ const BROWSER = "$ node tools/verify/drive.mjs all\n[auth] signed in\n[auth] PAS
 const VERDICT = [
   "Ran everything.",
   "",
-  "CHECK done-check 1: PASS - the count shows on the page",
-  "CHECK done-check 2: N/A - could not reach the empty state",
-  "CHECK typing: PASS — no assertion added",
-  "CHECK comments: PASS - none | added",
-  "CHECK subtract: FAIL - the old counter is still there",
-  "CHECK lean: PASS - nothing repeated",
+  "LINE 1: PASS - the count shows on the page",
+  "LINE 2: DOES NOT APPLY - there is no empty state",
+  "POINT 1: PASS — no assertion added",
+  "POINT 2: PASS - none | added",
+  "POINT 4: FAIL - the old counter is still there",
   "VERDICT: PASS+NOTES",
 ].join("\n");
 const ADR = '---\ntitle: "T-1: Thing"\nwinner: "Sceptic"\nlenses: [sceptic, speed]\n---\n\n# T-1: Thing\n';
@@ -40,10 +40,9 @@ test("the checklist has one row per gate, per check flow and per verifier line, 
   assert.deepEqual(states(list, "gates"), [["Gate: typecheck (strict)", "pass"], ["Gate: no comments", "pass"], ["Gate: tests", "pass"]]);
   assert.deepEqual(states(list, "check"), [["Check: auth", "pass"], ["Check: map", "fail"]]);
   assert.equal(list.rows.find((row) => row.label === "Check: map").reason, "Error: no heading");
-  assert.deepEqual(states(list, "done-check"), [["Done-check 1", "pass"], ["Done-check 2", "na"]]);
-  assert.deepEqual(states(list, "subtract"), [["Subtract first", "fail"]]);
-  assert.equal(list.rows.find((row) => row.key === "typing").reason, "no assertion added");
-  assert.deepEqual(states(list, "notes"), [["Notes match the code", "missing"]]);
+  assert.deepEqual(states(list, "line"), [["Line 1", "pass"], ["Line 2", "na"]]);
+  assert.deepEqual(states(list, "point"), [["It does what it promised", "pass"], ["Nothing else broke", "pass"], ["It holds up", "missing"], ["The old parts are gone", "fail"], ["It follows our code rules", "missing"], ["The notes are honest", "missing"]]);
+  assert.equal(list.rows.find((row) => row.label === "It does what it promised").reason, "no assertion added");
   assert.deepEqual(states(list, "arena"), [["Arena", "na"]]);
   assert.deepEqual([list.attempts, list.costUsd], [2, 4.5]);
   assert.deepEqual([...new Set(list.rows.map((row) => row.key))], checklistItems().map((item) => item.key));
@@ -65,36 +64,12 @@ test("an arena ticket lists its lenses, its winner and a link to the decision re
   const text = markdown({ id: "T-1", title: "Thing", verdict: VERDICT, link: (path) => `https://example.test/blob/abc/${path}` }, list);
   assert.ok(text.startsWith(`${marker("T-1")}\n### T-1 Thing: PASS+NOTES\n`));
   assert.match(text, /\| Arena: decision record \| ✅ pass \| \[docs\/adr\/T-1\.md\]\(https:\/\/example\.test\/blob\/abc\/docs\/adr\/T-1\.md\) \|/);
-  assert.match(text, /\| No comments in plain code \| ✅ pass \| none \\\| added \|/);
-  assert.match(text, /\| Subtract first \| ❌ fail \| the old counter is still there \|/);
+  assert.match(text, /\| Nothing else broke \| ✅ pass \| none \\\| added \|/);
+  assert.match(text, /\| The old parts are gone \| ❌ fail \| the old counter is still there \|/);
   assert.match(text, /no record of the agent runs/);
   assert.match(text, /<details><summary>The verifier's report in full<\/summary>\n\nRan everything\./);
   const stalled = checklist(checklistItems(), { runs: [{ role: "researcher", costUsd: 1 }] });
   assert.deepEqual(states(stalled, "arena"), [["Arena", "missing"]]);
-});
-
-test("the verifier is asked for every verifier line of the checklist file", async () => {
-  const ask = verifierAsk(checklistItems());
-  for (const item of checklistItems().filter((entry) => entry.from === "verifier")) assert.ok(ask.includes(`${item.key}${item.each ? " <number>" : ""} (${item.ask})`), item.key);
-  const root = tempDir("review-prompt-");
-  const repo = join(root, "app");
-  mkdirSync(join(repo, "tickets/ready"), { recursive: true });
-  mkdirSync(join(repo, "scripts"));
-  writeFileSync(join(repo, "scripts/gates.sh"), "true\n");
-  writeFileSync(join(repo, "tickets/ready/001-thing.md"), "# Thing\n");
-  git(repo, "init", "-q", "-b", "main");
-  git(repo, "config", "user.name", "test");
-  git(repo, "config", "user.email", "test@localhost");
-  git(repo, "add", "-A");
-  git(repo, "commit", "-q", "-m", "init");
-  const planFile = join(root, "plan.json");
-  writeFileSync(planFile, JSON.stringify([{ write: { "feature.txt": "x" }, commit: true }, { result: "fine\n\nVERDICT: PASS" }]));
-  process.env.FAKE_PLAN = planFile;
-  const config = { repo, base: "main", gates: "sh scripts/gates.sh", claudeBin: join(here, "fake-claude.mjs"), builderModel: "sonnet", verifierModel: "opus", dailyCap: 3, buildMaxUsd: 6, verdictMaxUsd: 4, maxAttempts: 3, buildTimeoutMs: 20_000, verdictTimeoutMs: 20_000, gatesTimeoutMs: 20_000 };
-  assert.equal(await runOnce(config, openState(join(root, "state"))), "review");
-  const calls = readFileSync(`${planFile}.calls`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-  assert.ok(calls[1][1].includes(ask));
-  assert.ok(calls[1][1].indexOf(ask) < calls[1][1].indexOf("End your reply with exactly one line"));
 });
 
 function pushed() {

@@ -45,7 +45,8 @@ test("a warning stands on Home in one line each, only while it is true", () => {
 
 test("Settings holds the agent limits and the state of the machine", () => {
   const page = at("#/settings", { wf: { roles: [], total: 0, free: 42, history: [] } });
-  for (const title of ["Agent limits", "Agents at work", "This machine", "Other machines"]) assert.ok(page.html("#main").includes(title), title);
+  for (const title of ["Agent limits", "Agents at work", "This machine"]) assert.ok(page.html("#main").includes(title), title);
+  assert.doesNotMatch(page.html("#main"), /other machine/i);
   assert.match(page.html("#machine"), /42 GB free/);
 });
 

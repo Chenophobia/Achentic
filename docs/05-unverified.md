@@ -1543,4 +1543,39 @@ Not proven:
 - No real agent ran: what the documentation writer writes, what the judge says about pages, and whether Claude started in a new project knows its rules.
 - The sandbox closing the notes folder to a builder is checked as settings handed to Claude, not by a write that the system refuses.
 - Achentic's own notes are not written. `move-pages` writes them on the owner's side. It also removes `docs/`, which `guides.test.mjs`, `look.test.mjs` and `CLAUDE.md` still read or name, so change those first.
-- `new-project.sh` with a notes folder set was not run.
+- `new-project.sh` with a notes folder set was not run by the builder; a judge ran it once with a stubbed `claude`, and it passed.
+
+After merging master: `gates.sh quick`, then `pages`, `docs`, `check-docs`, `billed-models`, `notes`, `agents`, `judge`, `stop`, `limits`, `guides`, `private-names`, `orchestrator`, `parallel`, `decisions` and `check-request` tests, all passing. The full round is left to GitHub.
+
+## Six points for the judge (ACH-79), 2027-01-01
+
+Ran: the test files that cover the change, all with stand-in agents, after merging master. 34 of the 35 tests that
+`judge.test.mjs` and `docs.test.mjs` then held failed on the code before the change. Not proved: anything with a real judge
+or a real documentation writer, so no real ticket was judged on an app with screens or without; whether a real judge writes
+its rows in the form the code reads; whether its sandbox lets it start both copies; and that a planted hole is found.
+## Mission control opens only for somebody who is signed in (ACH-82), 2027-01-01
+
+Ran: eleven tests in `door.test.mjs` (with the check taken out of the server, the refusal tests fail), the mission control
+tests with `effort.test.mjs` and `proc.test.mjs`, `drive.mjs all` with the new look (41 of 41), `sh scripts/gates.sh`, and
+the same page, reading and button over each way in against a made-up home: this machine, the private network straight and
+over its HTTPS address, and the public address with a sign-in answer 200 and 202; the home network and the public address
+without a sign-in answer 403. On the build machine the server names the private network at start. A second agent was asked
+to get past the check; what it found is closed and tested. After merging ACH-76, ACH-81 and ACH-86: the covering tests (516 of 516) and
+`drive.mjs all` (41 of 41); the full gates were left to the orchestrator.
+Not proved: a phone or a second computer over the private network, a real Cloudflare Access sign-in (the tests make their
+own keys), what Tailscale's HTTPS forwarder really sends, a web page in a real browser trying to reach it, a hostile
+device on the home network that forges its address, and the installed service after a release.
+## The queue starts by itself (ACH-86), 2027-01-01
+
+Ran, one file at a time with `--test-concurrency=3`: `orchestrator/test/queue` (9), `parallel` (39), `orchestrator` (33),
+`alerts` (26), `update-running-copy` (7), `install-services` (7), `run-tickets` with `keep-running` (9),
+`mission-control/test/queue` (5), `data` (22), and `sh scripts/gates.sh quick`. All passed. After merging ACH-81:
+`notes` (39), `queue`, `parallel`, `orchestrator` and the mission-control `queue` tests again, all passed. In `queue.test.mjs` the real
+service took a ticket from an empty queue to a merge without a command, with the fake Claude. The full round is left to
+the run. Not proved: launchd loading the service or starting it after a restart of the machine (only the plist's text is
+tested), a run or a pause with the real Claude, and the queue over this machine's own projects.
+After the verifier's FAIL: `queue` (16, the new ones failed first), mission-control `queue` (5), `arena`, `orchestrator`,
+`parallel`, `stop`, `alerts`, `waits`, `docs`, `ship`, `notes`, `decisions` and the quick gates passed. The real service,
+commands and server on port 7321 with the fake agent showed the inbox alert, the kept research, no merge while paused
+and a start at the next look after Resume. Not proved: that the real Claude can continue a researcher's session after a
+pause.

@@ -93,6 +93,16 @@ function record(state, job, role, name, round, model, result) {
   state.recordRun({ ticket: job.id, role, lens: role === "judge" ? undefined : name, round, attempt: 1, log, model, ...measured(result) });
 }
 
+async function askOnce(config, state, job, [role, name, step], request) {
+  const key = `${step}/${name}`;
+  const earlier = state.working[job.id]?.heard?.[key];
+  if (earlier !== undefined) return earlier;
+  const result = await ask(config, request);
+  record(state, job, role, name, step, request.model, result);
+  if (answered({ result })) state.note(job.id, { heard: { ...state.working[job.id]?.heard, [key]: { ok: true, text: result.text, session: result.session } } });
+  return result;
+}
+
 function untouched(config, head, dir) {
   const changed = git(config.repo, "status", "--porcelain", "-uall").split("\n").filter(Boolean).map((line) => line.slice(3));
   return git(config.repo, "rev-parse", "HEAD") === head && changed.every((path) => path.startsWith(`${dir}/`));
@@ -102,7 +112,7 @@ function round(config, state, job, name, entries, promptFor) {
   return Promise.all(
     entries.map(async (entry) => {
       const start = chosen(config, job.id, "arena", entry.lens, job.effort);
-      const result = await ask(config, {
+      const result = await askOnce(config, state, job, ["researcher", entry.lens.key, name], {
         engine: entry.lens.engine,
         lens: entry.lens.name,
         prompt: promptFor(entry.lens, entries.filter((other) => other !== entry).map((other) => other.lens)),
@@ -113,7 +123,6 @@ function round(config, state, job, name, entries, promptFor) {
         timeoutMs: config.arenaTimeoutMs ?? entry.lens.minutes * MINUTE,
         maxUsd: config.arenaMaxUsd ?? entry.lens.maxUsd,
       });
-      record(state, job, "researcher", entry.lens.key, name, start.model, result);
       return { ...entry, result };
     }),
   );
@@ -122,13 +131,12 @@ function round(config, state, job, name, entries, promptFor) {
 const answered = (entry) => entry.result.ok && entry.result.text.trim() !== "";
 const names = (entries) => entries.map((entry) => entry.lens.name).join(", ");
 const VOID = { kind: "block", message: "An arena agent changed the repository; the arena is void" };
-const limited = (result) => !result.ok && LIMIT.test(result.error);
-const pauseFor = (who, result) => ({ kind: "pause", message: `The ${who} stopped at the account's limit: ${result.error}` });
+const limited = (result) => !result.ok && (result.held || LIMIT.test(result.error));
+const pauseFor = (who, result) => (result.held ? { kind: "held" } : { kind: "pause", message: `The ${who} stopped at the account's limit: ${result.error}` });
 
 async function judged(config, state, job, dir, entries) {
   const model = config.judgeModel ?? config.verifierModel ?? role("judge").model;
-  const result = await ask(config, { prompt: judgePrompt(config, job, dir, entries), model, effort: effortFor(config, "judge", job.effort), mode: "default", tools: READ_ONLY_TOOLS, timeoutMs: config.verdictTimeoutMs, maxUsd: config.verdictMaxUsd });
-  record(state, job, "judge", "judge", "decision", model, result);
+  const result = await askOnce(config, state, job, ["judge", "judge", "decision"], { prompt: judgePrompt(config, job, dir, entries), model, effort: effortFor(config, "judge", job.effort), mode: "default", tools: READ_ONLY_TOOLS, timeoutMs: config.verdictTimeoutMs, maxUsd: config.verdictMaxUsd });
   if (limited(result)) return { paused: result };
   const winner = [...result.text.matchAll(WINNER_LINE)].at(-1)?.[1];
   if (!result.ok || winner === undefined) return undefined;
@@ -138,8 +146,7 @@ async function judged(config, state, job, dir, entries) {
 async function routed(config, state, job, say) {
   const known = knownLenses(config);
   const model = config.routerModel ?? config.arenaModel ?? config.builderModel ?? role("builder").model;
-  const result = await ask(config, { prompt: routePrompt(config, job, [...known.values()]), model, effort: effortFor(config, "router", job.effort), mode: "default", tools: READ_ONLY_TOOLS, timeoutMs: config.arenaTimeoutMs ?? ROUTING_LIMITS.timeoutMs, maxUsd: config.arenaMaxUsd ?? ROUTING_LIMITS.maxUsd });
-  record(state, job, "judge", "judge", "routing", model, result);
+  const result = await askOnce(config, state, job, ["judge", "judge", "routing"], { prompt: routePrompt(config, job, [...known.values()]), model, effort: effortFor(config, "router", job.effort), mode: "default", tools: READ_ONLY_TOOLS, timeoutMs: config.arenaTimeoutMs ?? ROUTING_LIMITS.timeoutMs, maxUsd: config.arenaMaxUsd ?? ROUTING_LIMITS.maxUsd });
   if (limited(result)) return { paused: result };
   const [, route, rest = ""] = [...result.text.matchAll(ROUTE_LINE)].at(-1) ?? [];
   const keys = [...new Set(rest.split(",").map(slug))];

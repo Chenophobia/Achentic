@@ -1,6 +1,7 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { doorFrom } from "../mission-control/lib/door.mjs";
 import { createMissionControl } from "../mission-control/server.mjs";
 import { buildDemoHome, keepFresh, startDemoTrackers } from "../mission-control/test/support/demo-home.mjs";
 
@@ -17,6 +18,6 @@ const made = buildDemoHome(root);
 await startDemoTrackers(made.monitoringFile);
 keepFresh(made.claudeHome);
 
-createMissionControl({ home: made.home, claudeHome: made.claudeHome, token: "", applyDecisions: false }).listen(Number(port), host, () => {
+createMissionControl({ home: made.home, claudeHome: made.claudeHome, token: "", applyDecisions: false, door: doorFrom(process.env) }).listen(Number(port), host, () => {
   console.log(`preview on http://${host}:${port}  (made-up, changing data in ${root}; the real Achentic home is never read)`);
 });

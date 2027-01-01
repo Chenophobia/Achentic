@@ -9,6 +9,7 @@ import { gh } from "../lib/gh.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ID = "001-thing";
@@ -39,7 +40,7 @@ function setup(t) {
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "init");
   const plan = join(root, "plan.json");
-  writeFileSync(plan, JSON.stringify([{ write: { "feature.txt": "x" }, commit: true }, { result: `read ${repo}/feature.txt and ${realpathSync(repo)}/feature.txt in ${repo}\n\nVERDICT: PASS` }]));
+  writeFileSync(plan, JSON.stringify([{ write: { "feature.txt": "x" }, commit: true }, { result: passing(`read ${repo}/feature.txt and ${realpathSync(repo)}/feature.txt in ${repo}\n`) }]));
   process.env.FAKE_PLAN = plan;
   const config = {
     repo,

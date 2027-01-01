@@ -14,12 +14,12 @@ const ledgerFile = (root) => join(dirOf(root), "seats.json");
 
 const readJson = (file, fallback) => kept(file, JSON.parse) ?? fallback;
 
-function writeJson(file, data) {
+export function writeJson(file, data) {
   writeFileSync(`${file}.tmp`, `${JSON.stringify(data, null, 2)}\n`);
   renameSync(`${file}.tmp`, file);
 }
 
-function locked(root, work) {
+export function locked(root, work) {
   mkdirSync(dirOf(root), { recursive: true });
   const lock = lockAt(join(dirOf(root), "lock"));
   for (const end = Date.now() + LOCK_WAIT_MS; !lock.take(); ) {
@@ -158,8 +158,8 @@ function inTurn(ledger, limits, kind) {
   const place = {};
   return wanting(ledger, limits, kind)
     .sort(([, a], [, b]) => a.order - b.order)
-    .map(([id, claim]) => ({ id, served: ledger.served[claim.app] ?? 0, order: claim.order, round: (place[claim.app] = (place[claim.app] ?? 0) + 1) }))
-    .sort((a, b) => a.round - b.round || a.served - b.served || a.order - b.order)
+    .map(([id, claim]) => ({ id, rank: claim.rank ?? 2, served: ledger.served[claim.app] ?? 0, order: claim.order, round: (place[claim.app] = (place[claim.app] ?? 0) + 1) }))
+    .sort((a, b) => a.rank - b.rank || a.round - b.round || a.served - b.served || a.order - b.order)
     .map(({ id }) => id);
 }
 
@@ -187,7 +187,7 @@ const ownerWaits = (ledger, limits, app) => wanting(ledger, limits, "start").som
 const mayBorrow = (ledger, limits, app) => hasOwn(ledger, limits, app) || !ownerWaits(ledger, limits, app);
 const readySteps = (ledger, limits) => wanting(ledger, limits, "step").filter(([, claim]) => unstaffed(ledger, claim) || mayBorrow(ledger, limits, claim.app));
 
-export function admit(root, { app, ticket, pid, cap = 1 }) {
+export function admit(root, { app, ticket, pid, rank, cap = 1 }) {
   return change(root, (ledger, limits) => {
     const { total } = limits;
     if (total !== undefined && limits.projects[app] === undefined) {
@@ -196,6 +196,7 @@ export function admit(root, { app, ticket, pid, cap = 1 }) {
     }
     const wanted = startKey(app, ticket);
     queued(ledger, wanted, { kind: "start", app, ticket, pid });
+    ledger.claims[wanted].rank = rank;
     if (total !== undefined) {
       const held = wanting(ledger, limits, "ticket").filter(([, claim]) => unstaffed(ledger, claim));
       const holds = new Set(held.map(([id]) => id));

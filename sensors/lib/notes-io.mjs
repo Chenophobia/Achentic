@@ -178,7 +178,10 @@ const OPS = {
   draft: (request) => {
     connected(request.root);
     const current = pagesIn(join(request.root, request.project));
-    return fill(request, current, current);
+    const { pages = {}, gone = [] } = request.from && existsSync(draftOf({ ...request, draft: request.from })) ? merged({ ...request, draft: request.from }, false) : {};
+    const own = { ...current, ...pages };
+    for (const name of gone) delete own[name];
+    return fill(request, current, own);
   },
   drafted: (request) => {
     connected(request.root);
@@ -186,16 +189,15 @@ const OPS = {
     const base = pagesIn(join(draftOf(request), "base"));
     return { files, base, refused: Object.keys(files).find((name) => holdsKey(files[name])) };
   },
-  restore: (request) => {
+  accept: (request) => {
     connected(request.root);
-    return fill(request, request.base, request.files);
+    rmSync(draftOf(request), { recursive: true, force: true });
+    renameSync(`${draftOf(request)}.next`, draftOf(request));
+    return {};
   },
-  rebase: (request) => {
+  clashes: (request) => {
     connected(request.root);
-    const { pages, gone, conflicts, current } = merged(request, false);
-    const own = { ...current, ...pages };
-    for (const name of gone) delete own[name];
-    return { ...fill(request, current, own), conflicts };
+    return { conflicts: merged(request, false).conflicts };
   },
   drop: (request) => {
     rmSync(draftOf(request), { recursive: true, force: true });
