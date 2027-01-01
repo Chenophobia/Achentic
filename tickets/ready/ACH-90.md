@@ -290,3 +290,17 @@ Master has moved since your last commit: ACH-93 is in, the starter kit and the n
 Your last fix, for line 9, is already committed. Then run `sh scripts/gates.sh quick` and the tests of the files you touched, and commit. Add nothing new.
 
 Judge: look only at line 9, which failed last time, at that fix, at what the join changed, and at what those touch. Only a problem that could really happen to the owner fails the ticket. A rare combination is a note.
+
+## Notes from your review (2027-01-01 19:53)
+From the agent watching this run, not from the owner.
+
+Master has moved a lot since your last commit. Run `git merge master` first, before anything else. Expect conflicts in these files:
+
+- `orchestrator/lib/pipeline.mjs`: pull request 136 took out the part that ran GitHub's tests beside the judge (`besideRound`, `openDraft`) on purpose. It must not come back. Take master's version there and add your architect to it. Keep what ACH-93 added too.
+- `orchestrator/lib/agents.mjs`: keep master's changes (ACH-93, and the copy of the notes from pull request 137) and your architect.
+- `orchestrator/test/billed-models.test.mjs` and `orchestrator/test/docs.test.mjs`: keep your `answer` import and your `shape(repo)`. Replace `copyUninstalled(template, repo)` and its import with `newProject(repo)` from `./project.mjs`.
+- `tickets/ready/ACH-96.md`: take master's version.
+
+Your last fix, for line 9, is already committed. Then run `sh scripts/gates.sh quick` and the tests of the files you touched, and commit. Add nothing new.
+
+Judge: look only at line 9, which failed last time, at that fix, at what the join changed, and at what those touch. Only a problem that could really happen to the owner fails the ticket. A rare combination is a note.
