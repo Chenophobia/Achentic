@@ -26,10 +26,12 @@ Mission control is at `http://<the hub's Tailscale address>:4410`. Opened on the
 
 ## Another computer
 
-1. In mission control open Settings, give the computer a name and press Add.
-2. On that computer get the code, and put the two lines that are shown into `.achentic/env` in your home folder.
-3. Choose the AI: `node achentic.mjs computer --ai codex --slots 2`
-4. Start it: `node achentic.mjs at-login helper`
+1. On that computer get the code.
+2. Choose the AI, and say where the hub is: `node achentic.mjs computer --ai codex --name "Windows PC" --hub http://<the hub's Tailscale name>:4410`
+3. Start it: `node achentic.mjs at-login helper`
+4. Mission control now says that this computer wants to help build. Press Allow. Its log, `~/.achentic/hub/logs/achentic.log`, shows the same code.
+
+There is no key to copy: the computer makes its own and keeps it. To replace it, press Remove in Settings, delete `~/.achentic/hub/private/hub-key.json` there, and start it again.
 
 In Settings choose which AI may build which project. Until you do, only Claude builds.
 

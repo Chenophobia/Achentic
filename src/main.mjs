@@ -1,10 +1,11 @@
 import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { createAlerts } from "./alerts.mjs";
 import { createCopies } from "./copies.mjs";
 import { doorFrom } from "./door.mjs";
-import { readJson } from "./files.mjs";
+import { readJson, writeJson } from "./files.mjs";
 import { createGithub } from "./github.mjs";
 import { createHub } from "./hub.mjs";
 import { localLine, remoteLine } from "./line.mjs";
@@ -81,10 +82,13 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
   return { hub, releases, copies, worker, port: open, stop };
 }
 
-export async function startHelper({ home, env = process.env, log = logTo(home) }) {
-  const { ai, slots, name = hostname() } = computerOf(home);
-  const { ACHENTIC_HUB_URL: url, ACHENTIC_HUB_KEY: key } = env;
-  if (!url || !key) throw new Error("This computer needs ACHENTIC_HUB_URL and ACHENTIC_HUB_KEY in ~/.achentic/env. Mission control shows both when you add a computer.");
+export async function startHelper({ home, log = logTo(home) }) {
+  const { ai, slots, name = hostname(), hub: url } = computerOf(home);
+  if (!url) throw new Error("Say where the hub is: node achentic.mjs computer --hub http://<its Tailscale name>:4410");
+  const file = join(home, "private", "hub-key.json");
+  const held = readJson(file, {});
+  const key = held.key ?? randomBytes(32).toString("base64url");
+  if (!held.key) writeJson(file, { key });
   const worker = createWorker({ home, hub: remoteLine({ url, key, name }), ai, slots, log });
   await worker.start();
   log(`${name} takes requests from ${url}`);

@@ -1,3 +1,5 @@
+import { codeOf, proofOf } from "./hub.mjs";
+
 const OPEN = ["idea", "queued", "working", "github", "stopped"];
 
 export const CALLS = ["claim", "ping", "report", "keep"];
@@ -15,6 +17,11 @@ export const localLine = (hub, name) => ({ name, ...Object.fromEntries(CALLS.map
 export function remoteLine({ url, key, name, fetcher = fetch }) {
   const ask = async (call, input = {}) => {
     const response = await fetcher(new URL(`/worker/${call}`, url), { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(input), signal: AbortSignal.timeout(30_000) });
+    if (response.status === 401 && call !== "join") {
+      const proof = proofOf(key);
+      await ask("join", { name, proof });
+      throw new Error(`this computer waits for you: open mission control and press Allow for ${name}, code ${codeOf(proof)}`);
+    }
     const said = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(said.error ?? `the Mac mini answered ${response.status}`);
     return said.answer;

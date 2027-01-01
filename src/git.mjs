@@ -7,7 +7,7 @@ const SAFE = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-
 const LIMIT_MS = 120_000;
 
 export async function git(cwd, ...args) {
-  const outcome = await run("git", [...SAFE, ...args], { cwd, timeoutMs: LIMIT_MS, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+  const outcome = await run("git", [...SAFE, ...args], { cwd, timeoutMs: LIMIT_MS, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } });
   if (outcome.code === 0 && !outcome.timedOut) return outcome.stdout.trimEnd();
   throw new Error(`git ${args.slice(0, 3).join(" ")} ${outcome.timedOut ? "took too long" : "failed"}: ${tail(outcome.stderr || outcome.stdout, 5)}`);
 }

@@ -18,7 +18,7 @@ export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function cleanEnv(extra = {}, allowed = []) {
   const kept = Object.entries(process.env).filter(([name]) => allowed.includes(name) || !PRIVATE.test(name));
-  return { ...Object.fromEntries(kept), ...extra };
+  return withShell({ ...Object.fromEntries(kept), ...extra });
 }
 
 function found(name) {
@@ -42,9 +42,17 @@ function program(command, args) {
   return [process.execPath, [script, ...args]];
 }
 
+const gitShell = () => [dirname(dirname(found("git"))), process.env.ProgramFiles && join(process.env.ProgramFiles, "Git")].filter(Boolean).map((root) => join(root, "bin", "sh.exe")).find((file) => existsSync(file));
+
+function withShell(env) {
+  const shell = WINDOWS && gitShell();
+  const name = Object.keys(env).find((one) => one.toLowerCase() === "path");
+  return shell && name ? { ...env, [name]: `${env[name]}${delimiter}${dirname(shell)}` } : env;
+}
+
 export function shellCommand(line) {
   if (!WINDOWS) return ["sh", ["-c", line]];
-  const shell = [dirname(dirname(found("git"))), process.env.ProgramFiles && join(process.env.ProgramFiles, "Git")].filter(Boolean).map((root) => join(root, "bin", "sh.exe")).find((file) => existsSync(file));
+  const shell = gitShell();
   if (!shell) throw new Error("Git for Windows is needed, because it brings the shell that runs a project's own commands");
   return [shell, ["-c", line]];
 }

@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { test } from "node:test";
 import { createDoor } from "../src/door.mjs";
 import { createPage } from "../src/server.mjs";
+import { proofOf } from "../src/hub.mjs";
 import { cleanEnv, family } from "../src/run.mjs";
 import { until, workshop } from "./support.mjs";
 
@@ -55,9 +56,16 @@ test("mission control is closed to strangers, and agents and helper computers ca
   const ask = await openPage({ admits: async () => admitted });
   assert.equal(await ask("/do", { body: yes, headers: { origin: "http://evil.example.com" } }), 403);
   assert.equal(await ask("/do", { body: yes, headers: { "content-type": "text/plain" } }), 403);
-  const { key } = hub.addMachine("Windows PC");
+  const key = "a key of its own";
+  assert.equal(await ask("/worker/join", { body: { name: "Windows PC", proof: proofOf(key) } }), 200);
   assert.equal(await ask("/worker/claim", { body: {}, headers: { authorization: "Bearer wrong" } }), 401);
-  assert.equal(await ask("/worker/keep", { body: {}, headers: { authorization: `Bearer ${key}` } }), 200);
+  const keep = () => ask("/worker/keep", { body: {}, headers: { authorization: `Bearer ${key}` } });
+  assert.equal(await keep(), 401);
+  const allow = { act: "allow computer", ...hub.joining()[0] };
+  assert.equal(await ask("/do", { body: { ...allow, code: "000000" } }), 400);
+  assert.equal(await keep(), 401);
+  assert.equal(await ask("/do", { body: allow }), 200);
+  assert.equal(await keep(), 200);
   assert.equal(await ask("/do", { body: yes }), 403);
   hub.dropMachine("windows-pc");
   admitted = "reader";

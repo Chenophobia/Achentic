@@ -1,7 +1,9 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { openStore } from "./store.mjs";
 
 const OFFLINE_MS = 90_000;
+const ASKS_MS = 60_000;
+const MOST_ASKING = 5;
 const MOST_TRIES = 3;
 const MOST_CLASHES = 5;
 const NO_TESTS_MS = 15 * 60_000;
@@ -9,6 +11,8 @@ const OPEN = new Set(["idea", "queued", "working", "github", "stopped"]);
 const KINDS = new Set(["new", "improved", "fixed"]);
 
 const digest = (key) => createHash("sha256").update(key).digest();
+export const proofOf = (key) => digest(key).toString("hex");
+export const codeOf = (proof) => proof.slice(0, 6).toUpperCase();
 const firstLine = (text) => text.trim().split("\n")[0].replace(/^#+\s*/, "").slice(0, 80);
 
 export class Refused extends Error {}
@@ -295,13 +299,23 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     save();
   }
 
-  function addMachine(name) {
-    const id = String(name ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    if (!id || id === "mac-mini") throw new Refused("Give the computer a name of its own");
-    const key = randomBytes(32).toString("base64url");
-    store.machines.value[id] = { id, name: name.trim(), key: digest(key).toString("hex") };
+  const asking = new Map();
+  function askToJoin({ name, proof }) {
+    const shown = String(name ?? "").trim().slice(0, 40);
+    const id = shown.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (!id || id === "mac-mini" || !/^[0-9a-f]{64}$/.test(proof ?? "")) throw new Refused("Give the computer a name of its own");
+    if (!asking.has(id) && joining().length >= MOST_ASKING) throw new Refused("Too many computers ask at once");
+    asking.set(id, { id, name: shown, proof, at: Date.now() });
+  }
+
+  const joining = () => [...asking.values()].filter((one) => Date.now() - one.at < ASKS_MS).map(({ id, name, proof }) => ({ id, name, code: codeOf(proof) }));
+
+  function allowMachine({ id, code }) {
+    const one = asking.get(id);
+    if (!one || codeOf(one.proof) !== code) throw new Refused("That computer does not ask any more. Look again.");
+    store.machines.value[id] = { id, name: one.name, key: one.proof };
     store.machines.save();
-    return { id, key };
+    asking.delete(id);
   }
 
   function dropMachine(id) {
@@ -325,7 +339,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     });
   }
 
-  return { store, project, request, order, add, claim, ping, report, look, change, set, addMachine, dropMachine, machineOf, computers, askCheck, isPaused, isOn };
+  return { store, project, request, order, add, claim, ping, report, look, change, set, askToJoin, joining, allowMachine, dropMachine, machineOf, computers, askCheck, isPaused, isOn };
 }
 
 export const branchOf = (one) => `agent/${one.id}`;

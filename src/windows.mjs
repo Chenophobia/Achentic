@@ -37,14 +37,16 @@ public static class Groups {
     CloseHandle(job);
     return ended;
   }
+  public static void Serve() {
+    Console.Out.WriteLine("ready");
+    for (string line; (line = Console.In.ReadLine()) != null; ) {
+      string[] words = line.Split(' ');
+      Console.Out.WriteLine(words[0] == "add" ? Add(words[1], uint.Parse(words[2])) : End(words[1]));
+    }
+  }
 }
 '@
-[Console]::Out.WriteLine('ready')
-while (($line = [Console]::In.ReadLine()) -ne $null) {
-  $words = $line.Split(' ')
-  $done = if ($words[0] -eq 'add') { [Groups]::Add($words[1], [uint32]$words[2]) } else { [Groups]::End($words[1]) }
-  [Console]::Out.WriteLine([string]$done)
-}
+[Groups]::Serve()
 `;
 
 let helper;

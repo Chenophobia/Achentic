@@ -12,7 +12,6 @@ let opened;
 let tab = "Summary";
 let search = "";
 let onlyProject = "";
-let newKey;
 
 function make(tag, props = {}, ...children) {
   const { class: name, ...rest } = props;
@@ -99,6 +98,7 @@ function home() {
   const list = state.requests;
   const needs = list.filter((one) => ["idea", "stopped"].includes(one.status) && !one.job).map((one) => row(one, state.owner && make("button", { onclick: () => (location.hash = `#/request/${one.id}`) }, "Decide"), one.status === "stopped" ? "Stuck" : one.by === "error" ? "Found in the live app" : "Claude's idea"));
   for (const one of state.computers.filter((computer) => computer.hold?.until > state.now)) needs.push(make("div", { class: "row" }, make("div", {}, make("span", { class: "name" }, `${one.name} waits`), make("span", { class: "soft" }, one.hold.why))));
+  for (const one of state.joining) needs.unshift(make("div", { class: "row" }, make("div", {}, make("span", { class: "name" }, `${one.name} wants to help build`), make("span", { class: "soft" }, `Code ${one.code}`)), press("Allow", { act: "allow computer", id: one.id, code: one.code }, "main")));
   const now = list.filter((one) => ["working", "github"].includes(one.status)).map((one) => row(one, label(...look(one))));
   const queue = state.queue.map((id) => list.find((one) => one.id === id)).map((one, place) => row(one, one.paused ? label("Paused", "amber") : place > 0 && press("Move up", { act: "change", id: one.id, what: "up" }, "plain"), one.after?.length > 0 && `After ${one.after.join(", ")}`));
   const paused = state.settings.paused && make("p", { class: "buttons" }, label("Everything is paused", "amber"), press("Go on", { act: "set", paused: false }, "main"));
@@ -141,20 +141,13 @@ function room(one) {
 
 function settings() {
   const { paused, pausedProjects, most } = state.settings;
-  const name = make("input", { placeholder: "Name, such as Windows PC", "aria-label": "Name of the computer", id: "computer" });
-  const add = async (event) => {
-    newKey = (await act({ act: "add computer", name: name.value }, event.currentTarget)) ?? newKey;
-    draw(true);
-  };
   return [make("h1", {}, "Settings"), make("div", { class: "columns" },
     make("section", {}, make("h2", {}, "Work"),
       make("div", { class: "row" }, make("div", {}, "Everything"), paused ? press("Go on", { act: "set", paused: false }, "main") : press("Pause", { act: "set", paused: true })),
       state.projects.map((project) => make("div", { class: "row" }, make("div", {}, project.name), pausedProjects.includes(project.id) ? press("Go on", { act: "set", project: project.id, pausedProject: false }, "main") : press("Pause", { act: "set", project: project.id, pausedProject: true }))),
       make("div", { class: "row" }, make("div", {}, "At the same time"), make("span", {}, press("−", { act: "set", most: most - 1 }, "plain"), ` ${most} `, press("+", { act: "set", most: most + 1 }, "plain")))),
     make("section", {}, make("h2", {}, "Computers"),
-      state.computers.map((one) => make("div", { class: "row" }, make("div", {}, make("span", { class: "name" }, one.name), make("span", { class: "soft" }, dots(AIS[one.ai], one.disk !== undefined && `${one.disk} GB free`, one.slots && `up to ${one.slots} at once`, one.hold?.until > state.now && one.hold.why))), room(one), one.helper && sure("Remove", "Remove it?", () => ({ act: "remove computer", id: one.id })))),
-      state.owner && [make("h3", {}, "Add a computer"), name, make("div", { class: "buttons" }, make("button", { onclick: add }, "Add"))],
-      newKey && make("div", {}, make("p", { class: "soft" }, "Put these two lines into the file .achentic/env on that computer. The key is shown only now."), make("code", { class: "words" }, `ACHENTIC_HUB_URL=${location.protocol === "http:" ? location.origin : "http://<address of the Mac mini in Tailscale>:4410"}\nACHENTIC_HUB_KEY=${newKey.key}`))),
+      state.computers.map((one) => make("div", { class: "row" }, make("div", {}, make("span", { class: "name" }, one.name), make("span", { class: "soft" }, dots(AIS[one.ai], one.disk !== undefined && `${one.disk} GB free`, one.slots && `up to ${one.slots} at once`, one.hold?.until > state.now && one.hold.why))), room(one), one.helper && sure("Remove", "Remove it?", () => ({ act: "remove computer", id: one.id }))))),
     make("section", {}, make("h2", {}, "Who may build"),
       state.projects.map((project) => make("div", { class: "row" }, make("div", {}, project.name), make("span", {}, Object.entries(AIS).map(([ai, words]) => press(words, () => ({ act: "set", project: project.id, ais: project.ais.includes(ai) ? project.ais.filter((one) => one !== ai) : [...project.ais, ai] }), project.ais.includes(ai) ? "main" : "plain")))))),
   )];
@@ -230,15 +223,13 @@ function draw(force = false) {
   const hash = location.hash || "#/";
   const request = /^#\/request\/(.+)$/.exec(hash)?.[1];
   const page = request ? (main.dataset.page ?? "#/") : hash;
-  const text = JSON.stringify([state.owner, state.settings, state.queue, state.requests, state.projects, state.computers.map(({ seen, ...one }) => one), page, newKey, Math.floor(state.now / 60_000)]);
+  const text = JSON.stringify([state.owner, state.settings, state.queue, state.requests, state.projects, state.joining, state.computers.map(({ seen, ...one }) => one), page, Math.floor(state.now / 60_000)]);
   const busy = main.contains(document.activeElement) && ["INPUT", "SELECT"].includes(document.activeElement.tagName);
   if (force || (text !== shown && !busy && !main.querySelector(".sure"))) {
     const held = document.activeElement?.id;
-    const typed = document.querySelector("#computer")?.value;
     shown = text;
     main.dataset.page = page;
     main.replaceChildren(...[({ "#/tickets": tickets, "#/releases": releases, "#/settings": settings }[page] ?? home)()].flat(3).filter(Boolean));
-    if (typed && document.querySelector("#computer")) document.querySelector("#computer").value = typed;
     if (held && held !== "title") document.getElementById(held)?.focus();
     const isNew = state.requests.some((one) => one.status === "merged" && !one.version && !one.held && projectOf(one.project).url);
     document.querySelector("nav").replaceChildren(...PAGES.map(([name, link]) => make("a", { href: link, ...(link === page ? { "aria-current": "page" } : {}) }, name, name === "Releases" && isNew && dot("green"))));

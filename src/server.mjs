@@ -42,7 +42,7 @@ export function createPage({ home, hub, door, releases, copies, log = () => {} }
     });
   }
 
-  const state = (owner) => ({ owner, now: Date.now(), settings: hub.store.settings.value, queue: hub.order().map((one) => one.id), requests: list(), projects: projects(), computers: hub.computers() });
+  const state = (owner) => ({ owner, now: Date.now(), settings: hub.store.settings.value, queue: hub.order().map((one) => one.id), requests: list(), projects: projects(), computers: hub.computers(), joining: hub.joining() });
 
   async function soon(id, work) {
     notices.delete(id);
@@ -60,7 +60,7 @@ export function createPage({ home, hub, door, releases, copies, log = () => {} }
     add: ({ project, text, title, idea, after, kind, full, hard, front }) => hub.add({ project, text, title, idea, after, kind, full, hard, by: idea ? "ai" : "owner", ...(front ? { front: Date.now() } : {}) }),
     change: ({ id, what, note }) => hub.change(id, what, { note }),
     set: (input) => hub.set(input),
-    "add computer": ({ name }) => hub.addMachine(name),
+    "allow computer": (input) => hub.allowMachine(input),
     "remove computer": ({ id }) => hub.dropMachine(id),
     release: ({ project, level, withHeld }) => soon(hub.project(project).id, releases.release(project, { level, withHeld })),
     back: ({ project }) => soon(hub.project(project).id, releases.back(project)),
@@ -99,10 +99,11 @@ export function createPage({ home, hub, door, releases, copies, log = () => {} }
     const { pathname } = new URL(req.url, "http://page");
     const person = await who(req);
     if (!person) return reply(403, { error: "Mission control is closed to this device." });
+    if (pathname === "/worker/join" && req.method === "POST") return reply(200, { answer: hub.askToJoin(await read(req)) ?? {} });
     if (pathname.startsWith("/worker/")) {
       const machine = hub.machineOf(String(req.headers.authorization ?? "").replace(/^Bearer /, ""));
       const call = pathname.slice("/worker/".length);
-      if (!machine || req.method !== "POST" || !CALLS.includes(call)) return reply(401, { error: "This computer's key is not known. Add the computer again in Settings." });
+      if (!machine || req.method !== "POST" || !CALLS.includes(call)) return reply(401, { error: "This computer is not allowed yet." });
       const known = hub.store.machines.value[machine];
       const from = String(req.socket.remoteAddress).replace(/^::ffff:/, "");
       if (known.address !== from) {
