@@ -29,8 +29,9 @@ None.
 - The watcher pass shows new version, blocked and alert-file cards; the other kinds are shown by tests only.
 
 ## Since the last verdict
-- Judged: `c82cd6c` (the ticket file was already back to `master`'s words).
-- Point 10 was not built: `post` no longer sends `username` (it never sent `avatar_url`), the card-shape check expects neither, and `orchestrator/README.md` says where the name and picture come from. With the old line, 4 tests failed on `username`; now all pass.
+- Judged: `1621ff5`; GitHub then failed on `0e27fe9`, 1 of 1280 tests.
+- `ENOTEMPTY` removing `home/notes` at the end of `mission-control/test/review.test.mjs`: its cleanup did not wait for the detached `decide` run, which still held the lock in 2 of 3 local runs. The cleanup now waits for the lock to go; 6 of 6 runs then found it free. No assertion changed. The test is the same on `master`, so this was not caused by the channels.
+- `ENOTEMPTY` itself did not happen locally.
 
 ## For the documentation writer
 - `orchestrator/README.md` (alerts and settings table) and `setup/SETUP.md` step 7: a project gets its own channel with `ACHENTIC_DISCORD_WEBHOOK_URL_<FOLDER>` (folder under `~/.achentic`, capitals, `_` for anything but A-Z and 0-9), then the watcher is restarted. Empty or unset means the common address.
@@ -52,4 +53,4 @@ There is a private note in `.verify-evidence/private-note.md`.
 10. `post` sends no `username` or `avatar_url`; `assertCardShape` in `orchestrator/test/alerts.test.mjs`.
 
 ## Beyond the checklist
-The longest-folder-name rule for alert files.
+The longest-folder-name rule for alert files, and the cleanup wait in `mission-control/test/review.test.mjs`.
