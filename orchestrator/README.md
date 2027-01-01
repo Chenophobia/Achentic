@@ -333,7 +333,6 @@ What goes wrong and what happens: a researcher that fails or returns nothing is 
 | Part | Where | How to change it |
 |---|---|---|
 | Lenses | [`roles/researcher-*.md`](roles/) | One file per lens: its settings in the front matter, then what to argue for. What every researcher is told is in [`roles/researcher.md`](roles/researcher.md). Built in: minimalist, sceptic, scalability, speed, user-advocate, architect, wildcard. An app adds or replaces lenses in its own `tickets/arena/lenses/` |
-| Default order | `ACHENTIC_ARENA_LENSES` | `Arena: N` takes the first N of this list |
 | Rubric | [`arena/rubric.md`](arena/rubric.md) | What the judge scores. It always scores net simplicity, scalability and speed, so every decision weighs them even when no lens argues for them. An app replaces it with `tickets/arena/rubric.md` |
 | Model per lens | `model:` in a lens file | That researcher runs on that model |
 | Another model family | `engine:` in a lens file, and one function in the `ENGINES` table of [`lib/agents.mjs`](lib/agents.mjs) | Only `claude` exists today. A lens naming an engine that is not there counts as a researcher that did not answer |
@@ -476,20 +475,16 @@ Environment variables, all optional.
 | `ACHENTIC_VERIFIER_MODEL` | `opus`, from its file | Model for the judge and the wait checker |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` | set by the repository in `lib/models.mjs` | The models `sonnet`, `opus` and `haiku` mean for every agent and helper. See [setup/SETUP.md](../setup/SETUP.md#which-models-the-builds-use) |
 | `ACHENTIC_BUILDER_EFFORT`, `ACHENTIC_VERIFIER_EFFORT`, `ACHENTIC_DOCS_EFFORT`, `ACHENTIC_ARENA_EFFORT` | from the agent's file | Effort level for the builder, the judge (and the wait checker), the documentation writer and the researchers. See "How hard each agent thinks" |
-| `ACHENTIC_JUDGE_EFFORT` | `xhigh` | Effort level for the arena judge |
-| `ACHENTIC_ROUTER_EFFORT` | `low` | Effort level for the routing call |
+| `ACHENTIC_ARCHITECT_EFFORT` | `xhigh`, from its file | Effort level for the architect |
 | `ACHENTIC_PR_STUCK_MINUTES` | 10 | How long a pull request may stay in a conflict the run cannot clear before its ticket goes back to the builder or is blocked, and how long one may show no check before it is named. See "When two tickets meet" |
 | `ACHENTIC_PR_REVIEW` | unset | `1` ends every run with `review`, which covers only pull requests still open then |
 | `ACHENTIC_BUILD_MINUTES` | `60` | Builder timeout |
-| `ACHENTIC_VERDICT_MINUTES` | `30` | Judge timeout, and the arena judge's |
-| `ACHENTIC_ARENA_AUTO` | off | `1` sends every ticket without an `Arena:` line through the routing call |
-| `ACHENTIC_ARENA_LENSES` | `minimalist,sceptic,scalability,speed,user-advocate` | Order that `Arena: N` picks from |
+| `ACHENTIC_VERDICT_MINUTES` | `30` | Judge timeout, and the architect's |
 | `ACHENTIC_ARENA_CRITIQUE` | on | `0` skips the critique round |
 | `ACHENTIC_ARENA_MODEL` | `opus`, from their files | Model for researchers, unless a project's own lens names one |
-| `ACHENTIC_JUDGE_MODEL` | the verifier's model | Model for the arena judge |
-| `ACHENTIC_ROUTER_MODEL` | the arena model | Model for the routing call |
-| `ACHENTIC_ARENA_MAX_USD` | `8`, from the researcher files; routing `3` | Cap for each research, critique and routing run. The judge uses `ACHENTIC_VERDICT_MAX_USD` |
-| `ACHENTIC_ARENA_MINUTES` | `15`, from the researcher files | Timeout for each research, critique and routing run |
+| `ACHENTIC_ARCHITECT_MODEL` | `opus`, from its file | Model for the architect |
+| `ACHENTIC_ARENA_MAX_USD` | `8`, from the researcher files | Cap for each research and critique run. The architect uses `ACHENTIC_VERDICT_MAX_USD` |
+| `ACHENTIC_ARENA_MINUTES` | `15`, from the researcher files | Timeout for each research and critique run |
 | `ACHENTIC_GATES_MINUTES` | `10` | Gates and check timeout |
 | `ACHENTIC_AUTO_MERGE` | unset | `1` merges a plain PASS into the base branch on this machine, after gates on the base; PASS+NOTES and blocked tickets wait for you. `notes` merges PASS+NOTES too; the notes stay in the ticket's `4-test/verdict.md` |
 | `ACHENTIC_READ_LIMIT` | `30` | Percent of a project's code an agent should need to read. `status` and mission control warn when the last ten tickets average more |
