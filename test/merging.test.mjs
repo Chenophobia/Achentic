@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
+import { createGithub } from "../src/github.mjs";
 import { until, workshop } from "./support.mjs";
 
 const SIGN_IN = { "src/login.js": "export const open = false;\n" };
@@ -36,6 +37,54 @@ test("nothing goes in with a failed test", async (t) => {
   assert.match(one.stopReason, /one test is red/);
   assert.equal(shop.github.pulls[0].merged, false);
   assert.match(shop.calls()[1].prompt, /one test is red/);
+});
+
+test("when GitHub requires an upgrade for branch rules, failed tests are sent back and passing tests merge", async (t) => {
+  const shop = workshop(t);
+  const upgrade = "Upgrade to GitHub Pro or make this repository public to enable this feature";
+  let ruleReads = 0;
+  const github = createGithub(async (path, options) => {
+    if (path.includes("/rules/branches/")) {
+      ruleReads += 1;
+      throw Object.assign(new Error(`GitHub: GET ${path}: gh: ${upgrade}. (HTTP 403)`), { status: 403 });
+    }
+    return shop.github.api(path, options);
+  });
+  const hub = shop.open({ github });
+  shop.github.red.set("always", "failure");
+  shop.plan("AP-1", { builder: [{ write: { "a.txt": "1\n" } }, { write: { "a.txt": "2\n" }, waitFor: "go" }] });
+  hub.add({ project: "app", text: "Change a" });
+  await shop.worker(hub).start();
+  await until(async () => {
+    await hub.look();
+    return shop.calls().length >= 2 || shop.github.pulls[0]?.merged || shop.logs.some((line) => line.includes(upgrade));
+  }, "the test result");
+  assert.equal(shop.github.pulls[0].merged, false);
+  assert.match(shop.calls()[1]?.prompt ?? "", /one test is red/);
+  shop.github.red.clear();
+  writeFileSync(`${shop.agents}/go`, "");
+  await shop.reaches(hub, "AP-1", "merged");
+  assert.equal(ruleReads, 1);
+});
+
+test("a rate limit on branch rules never lets a ticket merge without its required test", async (t) => {
+  const shop = workshop(t);
+  const message = "API rate limit exceeded";
+  const github = createGithub(async (path, options) => {
+    if (path.includes("/rules/branches/")) throw Object.assign(new Error(message), { status: 403 });
+    const result = await shop.github.api(path, options);
+    if (path.includes("/check-runs")) result.check_runs[0].name = "lint";
+    return result;
+  });
+  const hub = shop.open({ github });
+  shop.plan("AP-1", { builder: [{ write: { "a.txt": "1\n" } }] });
+  hub.add({ project: "app", text: "Change a" });
+  await shop.worker(hub).start();
+  await shop.reaches(hub, "AP-1", "github");
+  await hub.look();
+  assert.equal(hub.request("AP-1").status, "github");
+  assert.equal(shop.github.pulls[0].merged, false);
+  assert.ok(shop.logs.includes(`AP-1: ${message}`));
 });
 
 test("two requests that change the same place both go in, and a stuck one holds up nobody", async (t) => {
