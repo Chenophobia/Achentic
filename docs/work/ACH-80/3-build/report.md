@@ -22,7 +22,7 @@ One `keepRun` for four copies of "save output, record run"; `subagentFiles` and 
 - 1, 3, 4: `ticketlog.test` "every start, switch, no and merge", "a pause adds a line", "a send back from the command line"; `ship.test` merge line; `parallel.test` conflict line; `docs.test` writer send-backs.
 - 2: "an answer without the lines is asked for once more"; 5, 11: "mission control gives a ticket's log".
 - 6, 7: `reading.test`; 8: "a project's share is the mean"; 10: "the log stays whole over a retry and a new run". 9: the table above.
-- Each round ran the covering test files and `gates.sh quick`, also after merging ACH-81, ACH-86 and ACH-82 (a paused ticket's log then showed an agent that never started; fixed). The full round is left to the run. Last: a made-up path failed the private-names test; changed, and it, 8 covering files (172 tests) and `gates.sh quick` pass.
+- Each round ran the covering test files and `gates.sh quick`, also after merging ACH-81, ACH-86 and ACH-82 (a paused ticket's log then showed an agent that never started; fixed). The full round is left to the run. Last, ACH-79 merged: a judge's "no" now takes its failed points and lines from ACH-79's answer, and the guide-page send-backs write a line. 233 covering tests and `gates.sh quick` pass.
 
 ## Failures and what I did
 - The verifier failed done-checks 7 and 1: a `cd` was applied twice, so later lines counted as nothing, and a wait check with no usable answer left no line. Both fixed, tests failed first. The ACH-73 session now counts the verifier's 966 lines.
