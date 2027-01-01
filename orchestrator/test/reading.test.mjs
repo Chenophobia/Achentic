@@ -126,6 +126,22 @@ test("a search through a file from history counts the lines it names", () => {
   assert.deepEqual(counted(bash("git show HEAD:src/a.js | grep 'line 7'", "line 7")), { "src/a.js": 40 });
 });
 
+test("a path in a variable, a subshell, a setting before the command and a merge diff are read", () => {
+  const { repo, files } = project(FILES);
+  const counted = (...calls) => Object.fromEntries([...linesRead([record(repo, calls)], files)].map(([path, lines]) => [path, lines.size]));
+  assert.deepEqual(counted(bash(`R=${repo}; sed -n 1,5p $R/src/a.js`, "line 1")), { "src/a.js": 5 });
+  assert.deepEqual(counted(bash("f=src/a.js; sed -n 1,5p \"${f}\"", "line 1")), { "src/a.js": 5 });
+  assert.deepEqual(counted(bash("export D=src && cat $D/c.js", "line 1")), { "src/c.js": 20 });
+  assert.deepEqual(counted(bash("f=src/a.js; cat '$f'", "cat: $f: No such file")), {});
+  assert.deepEqual(counted(bash("(cd src && cat c.js)", "line 1")), { "src/c.js": 20 });
+  assert.deepEqual(counted(bash("(cat src/c.js) ; cat a.js", "line 1")), { "src/c.js": 20 });
+  assert.deepEqual(counted(bash("(cd src; ls) && cat src/c.js", "line 1")), { "src/c.js": 20 });
+  assert.deepEqual(counted(bash("LC_ALL=C cat src/c.js", "line 1")), { "src/c.js": 20 });
+  assert.deepEqual(counted(bash("git diff", "diff --cc src/a.js\n--- a/src/a.js\n+++ b/src/a.js\n@@@ -1,3 -1,3 +4,6 @@@\n  line 4")), { "src/a.js": 6 });
+  assert.deepEqual(counted(bash("awk 'NR>=10 && NR<=20' src/a.js", "line 10")), { "src/a.js": 11 });
+  assert.deepEqual(counted(bash("awk 'NR==3,NR==5' src/a.js", "line 3")), { "src/a.js": 3 });
+});
+
 test("a folder changed by the command itself is not changed twice", () => {
   const { repo, files } = project(FILES);
   const row = (cwd, content) => JSON.stringify({ cwd, timestamp: "2027-01-01T10:00:00.000Z", message: { content } });
