@@ -28,6 +28,10 @@ None.
 - The record in test 7 is made by the new code with only the common address; its shape is unchanged.
 - The watcher pass shows new version, blocked and alert-file cards; the other kinds are shown by tests only.
 
+## Since the last verdict
+- Judged: `f51c975`.
+- "The words of the checklist changed": `50f34cc` had added a point 10 on this branch. The ticket file is back to `master`'s words. Point 10 (cards send no `username` or `avatar_url`) is not built; only the foreman can add it.
+
 ## For the documentation writer
 - `orchestrator/README.md` (alerts and settings table) and `setup/SETUP.md` step 7: a project gets its own channel with `ACHENTIC_DISCORD_WEBHOOK_URL_<FOLDER>` (folder under `~/.achentic`, capitals, `_` for anything but A-Z and 0-9), then the watcher is restarted. Empty or unset means the common address.
 - Folders that differ only in punctuation share one setting. A letter such as `é` counts as `_`, since a setting name cannot hold it.
