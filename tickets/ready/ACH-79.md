@@ -377,3 +377,6 @@ The owner decided that all tests run at GitHub, before anything merges. This rep
 
 - **Builder:** run `sh scripts/gates.sh quick` and only the test files that cover what you changed. Do not run them all, also not at the end.
 - **Judge:** where your instructions say `sh scripts/gates.sh`, run `sh scripts/gates.sh quick`, then only the test files that cover the change. Use the time for the running app and for trying to break the change. A full round that was not run on the machine is not a fault of the ticket.
+
+## Notes from your review (2027-01-01 09:45)
+From the agent watching this run, not from the owner. The judge of try 5 only ran out of time, because the machine was overloaded while it ran all tests twice. It named no fault. So there is nothing new to fix. Merge master, which brings a section in this ticket that says which tests run on the machine, run the quick checks and the tests of what you changed, and hand over.
