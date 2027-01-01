@@ -8,7 +8,7 @@ const MEMBER = /\s*!?\s*\??\.\s*([\w$]+)\s*(\()?/y;
 const INDEX = /\s*!?\s*(?:\?\.)?\s*\[/y;
 const DIRECT_CALL = /\s*(?:\?\.\s*)?\(/y;
 const ONLY_COMPARED = /\s*(?:=|!=|<|>|\?(?![?.])|&&|in\b|instanceof\b)/y;
-const COMPARED_BEFORE = /(?:[=!]=|[<>]=?|!|\btypeof)\s*$/;
+const COMPARED_BEFORE = /(?:[=!]=|<=?|(?<!=)>=?|!|\btypeof)\s*$/;
 const KEPT_BY_METHOD = new Set([
   "at", "charAt", "concat", "match", "matchAll", "normalize", "padEnd", "padStart", "repeat", "replace", "replaceAll", "slice", "split", "substr", "substring", "toLocaleLowerCase", "toLocaleUpperCase", "toLowerCase", "toString", "toUpperCase", "trim", "trimEnd", "trimLeft", "trimRight", "trimStart", "valueOf",
   "copyWithin", "entries", "fill", "filter", "find", "findLast", "flat", "flatMap", "join", "keys", "map", "pop", "reduce", "reduceRight", "reverse", "shift", "sort", "splice", "toReversed", "toSorted", "toSpliced", "values", "with",
@@ -43,6 +43,8 @@ const OF_THE_REQUEST = new Set(["query", "params", "body", "headers", "cookies",
 const PAGE_PROPS = /\(\s*\{[^{}()]*(?<![\w$.:])searchParams(?![\w$:])[^{}()]*\}\s*(?::[^()]*)?\)\s*(?::\s*[\w$<>.[\]]+\s*)?(?:=>\s*)?/g;
 const COLLECTED = /(?<![\w$])(?:req|request)\s*\.\s*on\s*\(\s*["'`]\s*["'`]\s*,\s*(?:async\s+)?(?:function\s*)?\(?\s*([A-Za-z_$][\w$]*)/g;
 const PUSHED = /(?<![\w$.])([A-Za-z_$][\w$]*)\s*\.\s*(?:push|unshift)\s*\(/g;
+const STORED = /(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\.\s*[\w$]+|\[[^[\]]*\])\s*\+?=(?![=>])\s*/g;
+const EACH_ITEM = /\.\s*(?:forEach|map|flatMap|filter|find|findIndex|some|every|then)\s*\(\s*(?:async\s+)?(?:function\s*)?\(?\s*([A-Za-z_$][\w$]*)/g;
 const DECLARED = /(?<![\w$.])(?:const|let|var)\s+/g;
 const ASSIGNED = /(?=[A-Za-z_$])(?<![\w$.]|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)\s*(\+=|\?\?=|\|\|=|=(?![=>]))\s*(?!\{)/g;
 const GIVEN = /\s*(?::(?:[^=;]|=>)*)?=(?![=>])\s*/y;
@@ -217,11 +219,11 @@ function cleans(file, method, at, end) {
   return method === "match" && isNarrow(patternOf(file, args, at));
 }
 
-function chain(file, from) {
+function chain(file, from, limit) {
   const { code } = file;
   let at = from;
   let plain = true;
-  for (;;) {
+  while (at < limit) {
     const member = match(MEMBER, code, at);
     if (member !== null) {
       const [whole, name, call] = member;
@@ -260,7 +262,7 @@ function carriedOut(file, range, at) {
       if (method === "exec" && isNarrow(patternOf(file, RECEIVER_OF_EXEC.exec(source.slice(Math.max(0, open - 200), open))?.[1] ?? "", open))) return undefined;
       decoded ||= DECODES.has(callee);
     }
-    const rest = chain(file, closing(code, open) + 1);
+    const rest = chain(file, closing(code, open) + 1, range.end);
     if (rest === undefined) return undefined;
     plain &&= rest.plain;
   }
@@ -273,7 +275,7 @@ function arrives(file, range, start, after, plain) {
   if (COMPARED_BEFORE.test(before)) return undefined;
   const end = match(DIRECT_CALL, code, after) && plain === "call" ? closing(code, code.indexOf("(", after)) + 1 : after;
   if (/^\s*:/.test(code.slice(end, end + 5)) && /[{,(]\s*$/.test(before)) return undefined;
-  const rest = chain(file, end);
+  const rest = chain(file, end, range.end);
   const way = rest && carriedOut(file, range, start);
   if (!way) return undefined;
   return (rest.plain && way.plain && plain !== false) || way.decoded ? "input" : "path of an address";
@@ -337,25 +339,52 @@ function takeFromParameters(file) {
   }
 }
 
-function pushedInto(file) {
-  return [...file.code.matchAll(PUSHED)].flatMap((found) => {
+const given = (name, init, scope) => ({ names: [{ name }], whole: true, init, scope });
+
+function putInto(file) {
+  const pushed = [...file.code.matchAll(PUSHED)].flatMap((found) => {
     const scope = declarationOf(file, found[1], found.index)?.scope;
     const open = found.index + found[0].length - 1;
-    return scope === undefined ? [] : [{ names: [{ name: found[1] }], whole: true, init: { start: open + 1, end: closing(file.code, open) }, scope }];
+    return scope === undefined ? [] : [given(found[1], { start: open + 1, end: closing(file.code, open) }, scope)];
+  });
+  const stored = [...file.code.matchAll(STORED)].flatMap((found) => {
+    const declared = declarationOf(file, found[1], found.index);
+    if (declared === undefined || !/^\s*[{[]/.test(file.code.slice(declared.init.start, declared.init.end))) return [];
+    const start = found.index + found[0].length;
+    return [given(found[1], { start, end: expressionEnd(file.code, start) }, declared.scope)];
+  });
+  return [...pushed, ...stored];
+}
+
+function receiverStart(code, end) {
+  let at = end;
+  while (at > 0) {
+    const char = code[at - 1];
+    if (char === ")" || char === "]") at = opening(code, at - 1);
+    else if (/[\w$.?]/.test(char) || (/\s/.test(char) && /^\s*\??\./.test(code.slice(at, at + 200)))) at -= 1;
+    else break;
+  }
+  return Math.max(at, 0);
+}
+
+function handedOn(file) {
+  return [...file.code.matchAll(EACH_ITEM)].map((found) => {
+    const open = found.index + found[0].indexOf("(");
+    return given(found[1], { start: receiverStart(file.code, found.index), end: found.index }, { start: open, end: closing(file.code, open) });
   });
 }
 
 function followInput(file) {
-  const open = [...file.declared, ...file.assigned, ...pushedInto(file)];
+  const open = [...file.declared, ...file.assigned, ...putInto(file), ...handedOn(file)];
   for (let grew = true; grew; ) {
     grew = false;
     for (const one of open) {
       if (one.level !== undefined) continue;
-      const given = inputIn(file, one);
-      one.level = given?.level;
+      const taken = inputIn(file, one);
+      one.level = taken?.level;
       if (one.level === undefined) continue;
       grew = true;
-      for (const { name, key } of given.names) {
+      for (const { name, key } of taken.names) {
         if (isChecked(file, name, one)) continue;
         const level = key === "pathname" ? "path of an address" : one.level;
         file.tainted.set(name, [...(file.tainted.get(name) ?? []), { scope: one.scope, level }]);

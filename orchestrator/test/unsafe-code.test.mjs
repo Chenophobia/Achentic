@@ -554,6 +554,10 @@ test("input stays input through ordinary text methods, collected bodies and othe
     ["path-from-input", `${FILE}export function save(req, res) {\n  let body = "";\n  req.on("data", (chunk) => {\n    body += chunk;\n  });\n  req.on("end", () => res.end(readFileSync(join("files", JSON.parse(body).name))));\n}`],
     ["input-as-code", "export function echo(req, res) {\n  const chunks = [];\n  req.on(\"data\", (chunk) => chunks.push(chunk));\n  req.on(\"end\", () => res.end(`<p>${Buffer.concat(chunks).toString()}</p>`));\n}"],
     ["redirect-to-input", "export default function Page({ searchParams }) {\n  redirect(searchParams.next);\n}"],
+    ["path-from-input", `${FILE}export function file(req) {\n  const wanted = {};\n  wanted.name = req.query.name;\n  return readFileSync(wanted.name);\n}`],
+    ["path-from-input", `${FILE}export const files = (req) => req.body.files.forEach((file) => readFileSync(file));`],
+    ["path-from-input", `${FILE}export const files = (req) => req.query.names.split(",").map((name) => readFileSync(join("files", name)));`],
+    ["path-from-input", `${FILE}export const file = (req) => req.json().then((body) => readFileSync(body.path));`],
   ]) {
     assert.deepEqual((await check(source)).map((one) => one.rule), [`unsafe/${rule}`], source);
   }

@@ -27,23 +27,28 @@ const EXAMPLES = {
     `${SHELL}export const log = (req) => spawn("git", ["log", req.query.branch]);`,
   ],
   "query-from-text": [
+    route('db.prepare(`SELECT * FROM cards ORDER BY ${req.query.sort.replace(/[^a-z_]/g, "")}`).all();'),
     route('db.prepare("SELECT * FROM cards WHERE id = ?").get(req.params.id);'),
     'const SORTS = { name: "name" };\n' + route("db.prepare(`SELECT * FROM cards ORDER BY ${SORTS[req.query.sort]}`).all();"),
     route("db.prepare(`SELECT * FROM cards LIMIT ${Number(req.query.limit)}`).all();"),
     ...checkedFirst("db.prepare(`SELECT * FROM cards ORDER BY ${value}`).all();"),
   ],
   "input-as-code": [
+    'element.innerHTML = location.hash.replace(/</g, "&lt;");',
+    'element.innerHTML = location.hash.replace(/[^a-z0-9-]/g, "");',
     "element.textContent = location.hash;",
     "element.innerHTML = `<b>${escapeHtml(location.hash)}</b>`;",
     "export const read = (req) => JSON.parse(req.body.text);",
   ],
   "path-from-input": [
+    `${FILES}export const file = (req) => readFileSync(join("files", req.params.name.replace(/[^a-z0-9-]/g, "")));`,
     `${FILES}export const file = (req) => readFileSync(join("files", basename(req.params.name)));`,
     `${FILES}export function file(req) {\n  const path = resolve(ROOT, req.params.name);\n  if (!path.startsWith(ROOT)) return;\n  return readFileSync(path);\n}`,
     `${FILES}export function file(req) {\n  const path = resolve(ROOT, req.params.name);\n  if (relative(ROOT, path).startsWith("..")) return;\n  return readFileSync(path);\n}`,
     ...checkedFirst('readFileSync(join("files", value));').map((source) => FILES + source),
   ],
   "redirect-to-input": [
+    route('res.redirect(req.query.next.replace(/[^a-z0-9-]/g, ""));'),
     route('res.redirect("/cards");'),
     'export const GET = (request) => Response.redirect(new URL("/login", request.url));',
     'export function GET(request) {\n  const url = new URL(request.url);\n  return Response.redirect(`${url.origin}/cards`);\n}',

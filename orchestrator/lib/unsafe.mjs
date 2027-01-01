@@ -227,12 +227,12 @@ function weakRandom(file) {
   return [...named, ...storedAsSecret(file)].map(({ at }) => ({ at, what: "a guessable random number for something secret; use node:crypto (randomBytes, randomUUID) or crypto.getRandomValues" }));
 }
 
-const CHECKED_FIRST = 'checked first (a list with has or includes, an anchored pattern with test or match, in, Object.hasOwn, some with ===, a comparison with fixed texts that returns, a check named like isSafeName, or a cleaner assigned back to the same name)';
+const CHECKED_FIRST = 'checked first (a list with has or includes, an anchored pattern with test or match, in, Object.hasOwn, some with ===, a comparison with fixed texts that returns, a check named like isSafeName, or a cleaner assigned back to the same name, or cut to listed characters with replace(/[^a-z0-9-]/g, ""))';
 
 export const ACCEPTED = {
   "command-from-text": "a fixed program started with execFile or spawn without a shell, each value as its own argument",
   "query-from-text": `? parameters for values; for a column or table name a fixed table, Number() around a number, or a variable ${CHECKED_FIRST}`,
-  "input-as-code": "textContent, a function with escape or quote in its name around the input, or JSON.parse instead of eval",
+  "input-as-code": "textContent, a function with escape or quote in its name around the input, replace(/</g, \"&lt;\"), a value cut to listed characters with replace(/[^a-z0-9-]/g, \"\"), or JSON.parse instead of eval",
   "path-from-input": `basename() around the name, startsWith or relative against the folder, or a variable ${CHECKED_FIRST}`,
   "redirect-to-input": `a fixed path, new URL("/page", request.url), url.origin + "/page", startsWith("/") and not startsWith("//"), a check of url.origin, or a variable ${CHECKED_FIRST}`,
   "weak-random": "randomUUID or randomBytes from node:crypto, or crypto.getRandomValues",
