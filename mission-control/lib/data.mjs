@@ -1,7 +1,8 @@
 import { existsSync, readdirSync } from "node:fs";
 import { readTicketLog } from "../../orchestrator/lib/ticketlog.mjs";
 import { basename, dirname, join } from "node:path";
-import { addTo, changeOf, filedRecord, forecastIds, inboxEntries, isJudged, joinReason, notWaitingFor, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
+import { classified, yesHold } from "../../orchestrator/lib/yes.mjs";
+import { changeOf, filedRecord, forecastIds, inboxEntries, isJudged, notWaitingFor, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { LOG, closedAt, hasMoved, judgedRef, logAt, readLog, show, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { snapshot } from "../../sensors/lib/notes.mjs";
 import { askLiveOften, releaseStatus, repoWebUrl, ticketsBetween } from "../../orchestrator/lib/versions.mjs";
@@ -63,18 +64,12 @@ export function ticketFiles(repo) {
   return found;
 }
 
-function classified(app, ticketsState, entry) {
-  const target = addTo(entry.text);
-  if (target === undefined) return { ...entry, kind: "idea" };
-  return joinReason(app.repo, ticketsState, target) === undefined ? { ...entry, kind: "addition", target } : { ...entry, kind: "idea" };
-}
-
 function waitFields({ waits, neverStarts } = { waits: [] }) {
   return { waitsFor: waits.map((wait) => wait.on), waits, neverStarts };
 }
 
 function inboxAndWaits(app, ticketsState) {
-  const ideas = inboxEntries(app.dir).map((entry) => classified(app, ticketsState, entry)).filter((entry) => entry.kind === "idea");
+  const ideas = inboxEntries(app.dir).map((entry) => classified(app.dir, app.repo, ticketsState, entry)).filter((entry) => entry.kind === "idea");
   const forecasts = forecastIds(app.repo, ideas.length);
   const views = waitsOf(app.repo, { home: app.dir, states: ticketsState, ideas: ideas.map(({ text }, index) => ({ id: forecasts[index], text })) });
   const inbox = ideas.map((entry, index) => {
@@ -98,7 +93,7 @@ function inboxAndWaits(app, ticketsState) {
 
 function additionsByTarget(app, ticketsState) {
   const additions = {};
-  for (const entry of inboxEntries(app.dir).map((entry) => classified(app, ticketsState, entry))) {
+  for (const entry of inboxEntries(app.dir).map((entry) => classified(app.dir, app.repo, ticketsState, entry))) {
     if (entry.kind !== "addition") continue;
     (additions[entry.target] ??= []).push(titleOf(entry.text, entry.name));
   }
@@ -173,7 +168,7 @@ function holdsOf(app, state, seats) {
   });
   const continuesAt = usageLimit && queued === USAGE_LIMIT && Date.parse(waiting.until) > Date.now() ? waiting.until : undefined;
   return (id, status, text) => {
-    const stopped = status === "queued" ? heldReason(app.dir, id, epicOf(text)) : undefined;
+    const stopped = status === "queued" ? (heldReason(app.dir, id, epicOf(text)) ?? yesHold(app.dir, app.repo, state.tickets, id, text)) : undefined;
     if (stopped !== undefined) return { held: stopped };
     if (status === "queued") return queued === FREE_TO_START ? {} : { held: queued, continuesAt };
     const behind = status === "building" ? state.working?.[id]?.behind : undefined;

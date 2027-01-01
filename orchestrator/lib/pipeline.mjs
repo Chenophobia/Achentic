@@ -27,7 +27,8 @@ import { admit, capOf, dropStarts, endTicket, isSet, portFor, readLimits, turnWa
 import { followed, hasBranch, logOnce, openDraft, pollDelay, syncMerging } from "./ship.mjs";
 import { waitChecker } from "./waits.mjs";
 import { candidates, epicOf, heldReason, inOrder, isBreaking, pausedBy, rankOf, readOrder } from "./order.mjs";
-import { addTo, arenaOf, commitTicket, effortOf, forecastIds, inboxEntries, isHard, joinReason, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
+import { asking, classified, noteWaiting, ownerBrief, waitsForYes, withApproval, yesHold } from "./yes.mjs";
+import { arenaOf, commitTicket, constraints, effortOf, forecastIds, inboxEntries, isHard, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 import { closedAt, hasMoved } from "../../sensors/lib/log.mjs";
 import { ask, deliver, lookAtNotes, notesAway, notesRoot, queueRecord, queuedNames, queuedRecord } from "../../sensors/lib/notes.mjs";
 import { askFiled } from "./filed.mjs";
@@ -63,7 +64,7 @@ const pause = (message) => ({ kind: "pause", message });
 const byOthers = (step) => ({ ...step, others: true });
 const stops = (step) => step.kind === "pause" || step.kind === "held";
 const isPaused = (state, job) => pausedBy(rootOf(state), appOf(state), job.id, job.epic) !== undefined;
-const heldFor = (state, { id, epic }) => heldReason(state.dir, id, epic);
+const heldFor = (config, state, { id, epic, text }) => heldReason(state.dir, id, epic) ?? yesHold(state.dir, config.repo, state.tickets, id, text);
 
 const HELD_REASON = "Paused after its last step; its work is saved";
 
@@ -83,11 +84,13 @@ function hasCommit(config) {
   return git(config.repo, "rev-list", "--count", `${config.base}..HEAD`) !== "0";
 }
 
-function inspect(config, job) {
+function inspect(config, state, job) {
   const { repo, base } = config;
   const touched = git(repo, "diff", "--name-only", `${base}...HEAD`).split("\n").filter(Boolean);
   const guarded = touched.filter(isProtected);
   if (guarded.length > 0) return block(`Change touches protected files: ${guarded.join(", ")}`);
+  const filedHere = asking(state.dir) ? touched.filter((path) => /^tickets\/(ready|epics)\//.test(path) && path !== job.ticket) : [];
+  if (filedHere.length > 0) return retry(`Your branch adds or changes ${filedHere.join(", ")}. A builder files no tickets: put them back as they were on ${base}, say in the report what you found, and commit.`);
   if (scriptsAt(repo, base) !== scriptsAt(repo, "HEAD")) {
     return block("Change edits package.json scripts, which the gates run through");
   }
@@ -464,7 +467,7 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
     }
   }
   const checks = [
-    ["branch checks", () => inspect(config, job)],
+    ["branch checks", () => inspect(config, state, job)],
     ...ownChecks(config, state, job),
     ["verifier", afterNotes(config, state, job, async () => byOthers(await judging(config, state, job, attempt)))],
   ];
@@ -634,15 +637,15 @@ function unblocked(config, state) {
 
 function startable(config, state, away) {
   const withoutNotes = (one) => one.breaking || state.tickets[one.id] !== undefined;
-  return unblocked(config, state).filter((one) => heldFor(state, one) === undefined && (!away || withoutNotes(one)));
+  return unblocked(config, state).filter((one) => heldFor(config, state, one) === undefined && (!away || withoutNotes(one)));
 }
 
 export function parked(config, state) {
-  return unblocked(config, state).map((one) => ({ id: one.id, why: heldFor(state, one) })).filter(({ why }) => why !== undefined);
+  return unblocked(config, state).map((one) => ({ id: one.id, why: heldFor(config, state, one) })).filter(({ why }) => why !== undefined);
 }
 
 export function ready(config, state) {
-  return unblocked(config, state).map(({ id }) => id);
+  return unblocked(config, state).filter(({ id, text }) => !yesHold(state.dir, config.repo, state.tickets, id, text)).map(({ id }) => id);
 }
 
 export function queue(config, state) {
@@ -670,6 +673,15 @@ function preflight(config, state) {
   if (git(repo, "branch", "--show-current") !== base) return `not on ${base}`;
   if (capReached(config, state)) return `daily cap of ${config.dailyCap} reached`;
   return undefined;
+}
+
+function starting(config, state, job) {
+  const text = readFileSync(join(config.repo, job.ticket), "utf8");
+  const approved = withApproval(state.dir, config.repo, job.id, text);
+  if (approved !== undefined) commitTicket(config.repo, job.id, approved, `${job.id}: approved`);
+  if (!job.breaking) return;
+  mkdirSync(join(state.dir, "tell"), { recursive: true });
+  writeFileSync(join(state.dir, "tell", `${job.id}.json`), JSON.stringify({ title: job.title, brief: ownerBrief(text) }));
 }
 
 function jobFor(config, id) {
@@ -750,6 +762,7 @@ async function handle(config, state, id) {
   markStarted(state, job, { before: [...pidsBefore] });
   if (before === undefined) {
     state.countStart();
+    starting(config, state, job);
     git(config.repo, "switch", "-c", job.branch, config.base);
   } else {
     git(config.repo, "switch", job.branch);
@@ -1055,6 +1068,7 @@ async function fleetBuild(config, state, checker) {
       outcomes.push("blocked");
       return;
     }
+    if (earlier(state, id) === undefined) starting(config, state, job);
     markStarted(state, job);
     const local = await treeOrBlock(config, state, job);
     if (local === undefined) {
@@ -1086,11 +1100,13 @@ async function fleetBuild(config, state, checker) {
         pending = false;
         await writeBase();
         dropStarts(rootOf(state), appOf(state));
+        noteWaiting(state.dir, config.repo);
         if (paused) return;
         away = await notesAway(config, state);
         for (const one of startable(config, state, away)) {
           const { id } = one;
           if (pool.has(id)) continue;
+          if (state.tickets[id] === undefined && !turn.isFree() && withApproval(state.dir, config.repo, id, one.text) !== undefined) continue;
           const urgent = away !== undefined && one.breaking;
           if (roomLeft(config, state, urgent ? 0 : pool.size) <= 0) break;
           if (short && shortage(state.dir, config) !== undefined) return;
@@ -1159,13 +1175,6 @@ function summary(outcomes) {
   return ["merged", "merging", "resumed", "review", "paused", "held", "cancelled", "blocked"].filter((word) => count(word) > 0).map((word) => `${count(word)} ${word}`).join(", ");
 }
 
-function classified(config, state, entry) {
-  const target = addTo(entry.text);
-  if (target === undefined) return { ...entry, kind: "idea" };
-  const reason = joinReason(config.repo, state.tickets, target);
-  return reason === undefined ? { ...entry, kind: "addition", target } : { ...entry, kind: "idea", target, reason };
-}
-
 function demoteHeadings(text) {
   return text.replace(/^(#+)(\s)/gm, "$1#$2");
 }
@@ -1189,20 +1198,20 @@ function addToTicket(repo, target, entry) {
 }
 
 export function inboxIdeas(config, state) {
-  const ideas = inboxEntries(state.dir).map((entry) => classified(config, state, entry)).filter((entry) => entry.kind === "idea");
+  const ideas = inboxEntries(state.dir).map((entry) => classified(state.dir, config.repo, state.tickets, entry)).filter((entry) => entry.kind === "idea");
   const ids = forecastIds(config.repo, ideas.length);
   return ideas.map((entry, index) => ({ id: ids[index], title: titleOf(entry.text, entry.name) }));
 }
 
 export function inboxAdditions(config, state) {
   return inboxEntries(state.dir)
-    .map((entry) => classified(config, state, entry))
+    .map((entry) => classified(state.dir, config.repo, state.tickets, entry))
     .filter((entry) => entry.kind === "addition")
     .map((entry) => ({ id: entry.target, title: titleOf(entry.text, entry.name) }));
 }
 
 async function drainInbox(config, state) {
-  const entries = inboxEntries(state.dir).map((entry) => classified(config, state, entry));
+  const entries = inboxEntries(state.dir).map((entry) => classified(state.dir, config.repo, state.tickets, entry));
   if (entries.length === 0) return;
   if (git(config.repo, "status", "--porcelain") !== "" || git(config.repo, "branch", "--show-current") !== config.base) return;
   const ideas = entries.filter((entry) => entry.kind === "idea");
@@ -1218,7 +1227,7 @@ async function drainInbox(config, state) {
     }
     const id = ids[next++];
     const body = entry.reason === undefined ? entry.text.trimEnd() : entry.text.replace(/^Add to:[ \t]*\S+.*$/im, `Follows: ${entry.target}`).trimEnd();
-    const text = `${body}\n\n## Constraints\n- Do not edit gate or CI configuration.\n- Commit locally on the branch \`agent/${id}\`. Do not push.\n`;
+    const text = `${body}\n\n${constraints(id)}`;
     const title = titleOf(body, "ticket");
     commitTicket(config.repo, id, text, `${id}: ${title} (from mission control)`);
     rmSync(join(state.dir, "inbox", entry.name));
@@ -1322,7 +1331,7 @@ async function awaitCheck(config, state, checker) {
 }
 
 function checkerFor(config, state) {
-  const checker = waitChecker(config, state);
+  const checker = waitChecker(config, state, (id, text) => state.tickets[id] === undefined && waitsForYes(state.dir, config.repo, id, text) !== undefined);
   return { ...checker, ask: () => (pausedBy(rootOf(state), appOf(state)) === undefined ? checker.ask() : undefined) };
 }
 
@@ -1342,6 +1351,7 @@ export async function runOnce(config, state, checker = checkerFor(config, state)
     checker.apply();
     await tidyUp(config, state);
     await awaitCheck(config, state, checker);
+    noteWaiting(state.dir, config.repo);
     const next = startable(config, state, away).map(({ id }) => id);
     const short = lacksRoom(config, state, next.length > 0);
     if (next.length === 0) return away && (queue(config, state).length > 0 || queuedNames(config.home).length > 0) ? "no notes" : "idle";

@@ -5,11 +5,17 @@ import { fileURLToPath } from "node:url";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "../../orchestrator/orchestrator.mjs");
 
-export function applySoon(config, app) {
-  if (existsSync(join(app.dir, "lock"))) return false;
+function orchestrate(config, app, ...args) {
   const env = { ...process.env, ACHENTIC_HOME: config.home };
   delete env.ACHENTIC_BASE;
   delete env.ACHENTIC_GATES;
-  spawn(process.execPath, [SCRIPT, "decide", "--repo", app.repo], { env, detached: true, stdio: "ignore" }).unref();
+  spawn(process.execPath, [SCRIPT, ...args, "--repo", app.repo], { env, detached: true, stdio: "ignore" }).unref();
+}
+
+export function applySoon(config, app) {
+  if (existsSync(join(app.dir, "lock"))) return false;
+  orchestrate(config, app, "decide");
   return true;
 }
+
+export const askSoon = (config, app, subject) => orchestrate(config, app, "answer", subject);

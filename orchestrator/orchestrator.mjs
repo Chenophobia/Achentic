@@ -31,10 +31,11 @@ import { reportWaits, waitLines, waitsOf } from "./lib/waits.mjs";
 import { filedRecord, isJudged } from "../sensors/lib/tickets.mjs";
 import { levelFiled } from "./lib/filed.mjs";
 import { moveUp, pause, readOrder, resume as unpause } from "./lib/order.mjs";
+import { answerQuestion } from "./lib/question.mjs";
 
 const MINUTE = 60_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
-const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|security|decide|review|tidy [--dry-run]|features [--draft|--accept]|move-records [--yes]|move-pages [--yes]|retry <ticket-id> [--keep] [--note <text>]|cancel <ticket-id>|${RELEASE_USAGE}> --repo <path>
+const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|security|decide|review|tidy [--dry-run]|features [--draft|--accept]|move-records [--yes]|move-pages [--yes]|retry <ticket-id> [--keep] [--note <text>]|cancel <ticket-id>|answer <subject>|${RELEASE_USAGE}> --repo <path>
        orchestrator.mjs limits [total <n>|<project> <n>]
        orchestrator.mjs <pause|resume> <all|project|project/ticket|project/epic>...
        orchestrator.mjs move-up <project>/<ticket> [--both]`;
@@ -405,6 +406,7 @@ async function main() {
   if (action === "review") return review(config, state);
   if (action === "retry" && rest[0] !== "--repo") return retry(config, state, rest[0], rest);
   if (action === "cancel" && rest[0] !== "--repo") return cancel(config, state, rest[0]);
+  if (action === "answer" && rest[0] !== "--repo") return answerQuestion(config, state, rest[0]);
   throw new Error(USAGE);
 }
 

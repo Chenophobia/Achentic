@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { isJudged, lineValue, ticketNumber } from "../../sensors/lib/tickets.mjs";
+import { isJudged, lineValue, said, ticketNumber, unquoted } from "../../sensors/lib/tickets.mjs";
 import { kept, refsKept } from "./kept.mjs";
 import { quietGit, readJson, readText } from "./proc.mjs";
 import { lockHeld } from "./state.mjs";
@@ -12,8 +12,11 @@ const NAME = /^(?!\.+$)[\w.-]+$/;
 const queueFile = (root) => join(root, "workers", "queue.json");
 const statesOf = (root, app) => readJson(join(root, app, "state.json"))?.tickets ?? {};
 
-export const isBreaking = (text) => lineValue(text, "Breaking")?.toLowerCase() === "yes";
-export const epicOf = (text) => lineValue(text, "Epic") || undefined;
+export const isBreaking = (text) => {
+  const all = said(text, "Breaking");
+  return all.length > 0 && all.every((value) => value === "yes");
+};
+export const epicOf = (text) => lineValue(unquoted(text), "Epic")?.match(/^[A-Za-z0-9][\w-]*/)?.[0];
 
 export const orderStamp = (root) => statSync(queueFile(root), { throwIfNoEntry: false })?.mtimeMs;
 
@@ -53,7 +56,7 @@ export function candidates(repo, app, states) {
     .sort((a, b) => ticketNumber(a) - ticketNumber(b))
     .map((id) => {
       const text = readText(join(dir, `${id}.md`)) ?? "";
-      return { id, key: `${app}/${id}`, number: ticketNumber(id), filedAt: filed.get(id) ?? Number.MAX_SAFE_INTEGER, breaking: isBreaking(text), epic: epicOf(text), needs: openWaits(repo, text) };
+      return { id, key: `${app}/${id}`, number: ticketNumber(id), filedAt: filed.get(id) ?? Number.MAX_SAFE_INTEGER, breaking: isBreaking(text), epic: epicOf(text), needs: openWaits(repo, text), text };
     });
   const needed = new Set(found.flatMap(({ id, needs }) => needs.filter((on) => on !== id)));
   return found.map((one) => ({ ...one, waitedFor: needed.has(one.id) }));
