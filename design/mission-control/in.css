@@ -1,0 +1,23 @@
+@import "tailwindcss" source("./src");
+@theme inline{
+--color-page:light-dark(var(--color-white),var(--color-neutral-950));
+--color-ink:light-dark(var(--color-neutral-900),var(--color-neutral-100));
+--color-soft:light-dark(var(--color-neutral-500),var(--color-neutral-400));
+--color-line:light-dark(var(--color-neutral-200),var(--color-neutral-800));
+--color-panel:light-dark(color-mix(in oklab,var(--color-neutral-100) 75%,white),color-mix(in oklab,var(--color-neutral-900) 55%,var(--color-neutral-950)));
+--color-card:light-dark(var(--color-white),var(--color-neutral-900));
+--color-hover:light-dark(var(--color-neutral-100),var(--color-neutral-800));
+}
+@theme static{--color-white:#fff;--color-neutral-50:oklch(98.5% 0 0);--color-neutral-950:oklch(14.5% 0 0)}
+@layer base{
+:root{color-scheme:light dark}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+body{overflow-x:clip}
+button,summary{cursor:pointer}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--color-blue-500);outline-offset:2px}
+h1:focus{outline:none}
+dialog::backdrop{background:rgb(0 0 0/.4)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+}
