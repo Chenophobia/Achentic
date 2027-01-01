@@ -20,9 +20,10 @@ export class Refused extends Error {}
 export function createHub({ home, github, alerts = { send: async () => {} }, onMerged = () => {}, log = () => {} }) {
   const store = openStore(home);
   const live = new Map();
+  const merging = new Map();
 
   const project = (id) => {
-    const found = store.projects.value[id];
+    const found = Object.hasOwn(store.projects.value, id) && store.projects.value[id];
     if (!found) throw new Refused(`There is no project named ${id}. Known: ${Object.keys(store.projects.value).join(", ") || "none"}`);
     return { id, name: id, ais: ["claude"], base: "main", ...found };
   };
@@ -37,14 +38,14 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     return store.all().filter((one) => one.status === "queued").sort((a, b) => (b.front ?? 0) - (a.front ?? 0) || a.created - b.created);
   }
 
-  function add({ project: name, text, title, by = "owner", idea = false, after = [], full = false, kind, hard = false, source, job, ...rest }) {
+  function add({ project: name, text, title, by = "owner", idea = false, after = [], full = false, kind, hard = false, source, job, from, ...rest }) {
     const where = project(name);
     if (!text?.trim()) throw new Refused("The request has no words");
     if (source && store.all().some((one) => one.source === source)) return undefined;
     for (const id of after) request(id);
     const id = job ? `${where.key}-check-${Date.now().toString(36)}` : store.nextId(where);
-    const made = { id, project: name, text: text.trim(), title: title?.trim() || firstLine(text), by, kind: KINDS.has(kind) ? kind : "improved", status: idea ? "idea" : "queued", created: Date.now(), after, always: full, hard, source, job, tries: 0, steps: [], ...rest };
-    store.step(made, { who: by === "owner" ? "You" : by, what: `${idea ? "Suggested. It waits for your yes" : "Asked"}${rest.from && !job ? ` on ${rest.from}` : ""}` });
+    const made = { id, project: name, text: text.trim(), title: title?.trim() || firstLine(text), by, kind: KINDS.has(kind) ? kind : "improved", status: idea ? "idea" : "queued", created: Date.now(), after, always: full, hard, source, job, from, tries: 0, steps: [], ...rest };
+    store.step(made, { who: by === "owner" ? "You" : by, from, what: idea ? "Suggested. It waits for your yes" : "Asked" });
     if (idea) tell(made, "Waits for your yes", made.text, "amber");
     return made;
   }
@@ -122,6 +123,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     if (kind === "pushed") {
       one.quickTries = 0;
       await openPull(one);
+      if (!held(id, job)) return { order: "leave" };
     }
     if (kind === "ready") {
       Object.assign(one, { ready: true, feedback: undefined, status: "github", claim: undefined, note: "Waits for the tests at GitHub", waiting: Date.now() });
@@ -173,8 +175,10 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       return sendBack(one, undefined, { counts: false, clash: true });
     }
     if (state.head !== one.head) return stop(one, "Its branch at GitHub was changed by somebody else, so it was not merged.");
-    const tests = await github.tests(where, one.head);
-    one.tested = { head: one.head, state: tests.state, done: tests.done, total: tests.total };
+    const head = one.head;
+    const tests = await github.tests(where, head);
+    if (one.status !== "github" || !one.ready || isPaused(one) || one.head !== head) return;
+    one.tested = { head, state: tests.state, done: tests.done, total: tests.total };
     if (tests.state === "red") {
       one.redTests = (one.redTests ?? 0) + 1;
       if (one.redTests >= 2) one.always = true;
@@ -187,8 +191,16 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     }
     if (one.lane !== "fast" && one.verdict !== "PASS") return stop(one, "It needs the checker's yes and does not have it.");
     if (!state.mergeable) return;
-    const commit = await github.merge(where, one.pull, one.head, `${one.id}: ${one.title} (#${one.pull})`);
-    if (commit) await merged(one, commit);
+    const work = (async () => {
+      const commit = await github.merge(where, one.pull, head, `${one.id}: ${one.title} (#${one.pull})`);
+      if (commit) await merged(one, commit);
+    })();
+    merging.set(one.id, work);
+    try {
+      await work;
+    } finally {
+      merging.delete(one.id);
+    }
   }
 
   async function merged(one, commit) {
@@ -231,7 +243,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
 
   function change(id, action, input = {}) {
     const one = request(id);
-    const say = (what) => store.step(one, { who: "You", what });
+    const say = (what) => store.step(one, { who: "You", what, from: input.from });
     const can = (...statuses) => {
       if (!statuses.includes(one.status)) throw new Refused(`${id} is ${one.status}, so this cannot be done now`);
     };
@@ -250,8 +262,21 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       },
       up() {
         can("queued");
-        one.front = Date.now();
-        say("Moved it up");
+        const queue = order();
+        const seen = new Set();
+        const earlier = [];
+        function visit(ticket) {
+          if (!ticket || seen.has(ticket.id) || ["merged", "dropped"].includes(ticket.status)) return;
+          seen.add(ticket.id);
+          if (input.both === true) for (const waiting of ticket.after ?? []) visit(store.requests.get(waiting));
+          if (ticket.status === "queued") earlier.push(ticket);
+        }
+        visit(one);
+        let front = Math.max(Date.now(), queue[0]?.front ?? 0) + earlier.length;
+        for (const ticket of earlier) {
+          ticket.front = front--;
+          store.step(ticket, { who: "You", what: ticket === one ? "Moved it up" : `Moved it up for ${id}`, from: input.from });
+        }
       },
       pause() {
         can("queued", "working", "github");
@@ -263,17 +288,18 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
         say("Let it go on");
       },
       again() {
-        can("stopped", "merged");
         if (one.status === "merged") throw new Refused(`${id} is merged. Ask for the change as a new request`);
+        can("stopped");
         Object.assign(one, { status: "queued", tries: 0, quickTries: 0, clashes: 0, stopReason: undefined, feedback: [input.note && `The owner says: ${input.note}`, one.feedback].filter(Boolean).join("\n\n") || "Go on from the work that is there." });
         say(input.note ? `Try again: ${firstLine(input.note)}` : "Try again");
       },
       note() {
+        if (one.status === "merged") throw new Refused(`${id} is merged. Use add to ask for a new ticket.`);
         can("idea", "queued", "working", "github", "stopped");
         if (!input.note?.trim()) throw new Refused("The note has no words");
         one.text += `\n\nAdded later: ${input.note.trim()}`;
-        if (one.status === "github" || one.status === "working" || one.head) one.feedback = [one.feedback, `The owner added: ${input.note.trim()}`].filter(Boolean).join("\n\n");
-        if (["github", "working"].includes(one.status)) Object.assign(one, { status: "queued", ready: false, claim: undefined });
+        if (one.status === "github" || one.status === "working" || one.head || one.session || one.summary) one.feedback = [one.feedback, `The owner added: ${input.note.trim()}`].filter(Boolean).join("\n\n");
+        if (["github", "working"].includes(one.status)) Object.assign(one, { status: "queued", ready: false, claim: undefined, note: undefined });
         say(`Added: ${firstLine(input.note)}`);
       },
       over() {
@@ -291,8 +317,11 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     return one;
   }
 
-  function set(input) {
+  function set(input, from) {
     const { value, save } = store.settings;
+    const scope = typeof input.paused === "boolean" ? {} : input.project && typeof input.pausedProject === "boolean" ? project(input.project) : undefined;
+    const before = scope?.id ? value.pausedProjects.includes(scope.id) : value.paused;
+    const paused = scope?.id ? input.pausedProject : input.paused;
     if (typeof input.paused === "boolean") value.paused = input.paused;
     if (Number.isInteger(input.most) && input.most >= 1 && input.most <= 50) value.most = input.most;
     if (input.project && typeof input.pausedProject === "boolean") value.pausedProjects = [...value.pausedProjects.filter((one) => one !== project(input.project).id), ...(input.pausedProject ? [input.project] : [])];
@@ -301,6 +330,10 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       store.projects.save();
     }
     save();
+    if (scope && before !== paused) {
+      const what = paused ? `Paused ${scope.name ?? "everything"}` : `Let ${scope.name ?? "everything"} go on`;
+      for (const one of store.all().filter((one) => OPEN.has(one.status) && (!scope.id || one.project === scope.id))) store.step(one, { who: "You", what, from });
+    }
   }
 
   const asking = new Map();
@@ -343,7 +376,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     });
   }
 
-  return { store, project, request, order, add, claim, ping, report, look, change, set, askToJoin, joining, allowMachine, dropMachine, machineOf, computers, askCheck, isPaused, isOn };
+  return { store, project, request, order, add, claim, ping, report, look, change, set, merging: (id) => merging.get(id), askToJoin, joining, allowMachine, dropMachine, machineOf, computers, askCheck, isPaused, isOn };
 }
 
 export const branchOf = (one) => `agent/${one.id}`;

@@ -4,10 +4,12 @@ This repository is the tool that builds the owner's apps. Read [README.md](READM
 
 ## When the owner asks for something
 
-- A change to an app: run `node achentic.mjs add <project> "<the owner's own words>"` in this folder, and tell them the number. That puts it on the shared list, from the hub and from every computer that has joined. Do not build it yourself in this chat. A wrong project name makes the command say which ones exist. Do not turn it into a plan, a form or several requests. Use `--after` only when it cannot be finished without the other one.
-- Something you thought of yourself: add `--idea`. It waits for the owner's yes. The exception is something broken right now: an app that is down, data that is lost or wrong, private data or keys in the open.
-- "How is it going": `node achentic.mjs list`. Say what changed, then every decision that waits for them, with what is at risk and what you would do.
-- "Release", "release this as a fix", "release this as a big one", "go back": `release <project> [new|fix|big]` and `back <project>`. Never on your own judgement. Releases and decisions (yes, drop, try again) work only on the hub; on another computer send the owner to mission control.
+- Run these commands with `node achentic.mjs` on the hub or any joined computer.
+- For an app change, run `list` first. If an open ticket asks for the same result, use `add-to <id> "<the owner's own words>"`. Otherwise use `add <project> "<the owner's own words>"`. Give the owner the ticket number. Two things that can be finished separately are two tickets without a dependency.
+- "How is it going" means `list` (or `list --json` for the AI). "What happened with this ticket" means `show <id>`. Say what changed and which decisions are waiting.
+- "Yes", "drop it", "try again", "pause", "go on", and "move it up" mean `yes`, `drop`, `again`, `pause`, `resume`, and `up` with the ticket number. Use `up <id> --both` to move its prerequisites too. Use a project name or `everything` with `pause` and `resume` for a wider scope.
+- "Release", "release this as a fix", "release this as a big one", and "go back" mean `release <project> [new|fix|big]` and `back <project>`.
+- Use `add --idea` for something you thought of yourself. Get the owner's explicit yes in this chat before building your idea, dropping or deleting anything, releasing, or going back.
 - Something in simpler words: say it again shorter, without technical words or file names.
 
 ## Rules that always hold
