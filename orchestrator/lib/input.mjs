@@ -1,6 +1,6 @@
 import { blockAround, bodyTaking, closing, expressionEnd, forgetBrackets, listAt, mask, opening, splitAt } from "./source.mjs";
 
-const INPUT = /(?<![\w$])(?:(?:(?:c|ctx|context)\s*\.\s*)?(?:req|request)\s*\??\.\s*(?:query|queries|params?|body|parseBody|headers?|cookies|url|originalUrl|formData|json|text)|searchParams\s*\??\.\s*(?:get|getAll)|location\s*\.\s*(?:search|hash|href)|window\s*\.\s*name|document\s*\.\s*(?:cookie|referrer|URL))(?![\w$])/g;
+const INPUT = /(?<![\w$])(?:(?:(?:c|ctx|context)\s*\.\s*)?(?:req|request)\s*\??\.\s*(?:query|queries|params?|body|parseBody|headers?|cookies|url|originalUrl|formData|json|text)|searchParams\s*\??\.\s*(?:get|getAll)|location\s*\??\.\s*(?:search|hash|href)|location(?=\s*\))(?<=\bnew\s+URL\s*\(\s*(?:(?:window|document|self|globalThis)\s*\.\s*)?location)|window\s*\??\.\s*name|document\s*\??\.\s*(?:cookie|referrer|URL))(?![\w$])/g;
 const NAME = /(?<![\w$])[A-Za-z_$][\w$]*/g;
 const OWNERS = /(?:(?<![\w$])[A-Za-z_$][\w$]*\s*\??\.\s*)+$/;
 const A_MEMBER = /(?<!\.\.)\.\s*$/;

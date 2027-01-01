@@ -1591,3 +1591,11 @@ lines, variables built from themselves. Made-up files of 100 to 400 KB take unde
 parse-server 9.12.0 take 1.9 s (before: over 30 s for single files). Tests run: `keys`, `unsafe-code`, `security`,
 `shareable`, `check`, `check-request`, `log` (76), `notes`, `orchestrator`, `docs`, `billed-models` (87), gates quick.
 Not proved: a redirect check is taken as present, not as guarding that very path; the full round runs at GitHub.
+
+ACH-87, after the fourth verdict: input written as `window.location.…`, `document.`, `self.`, `this.req.`, `event.request.`
+or destructured from the request was not seen; checked redirects, queries and paths still stopped tickets; a key as the
+author's name was pushed; thousands of `Math.random()` on one line were slow. Merged ACH-79 (the security checks also run
+after the documentation writer). On 496 code files of 8 published packages the findings are the same before and after (1).
+Tests run: `unsafe-code`, `security`, `keys` (40), `check-request`, `check`, `orchestrator`, `docs`, `billed-models`,
+`shareable`, `notes` (118), `ship`, `decisions`, `queue`, `publish`, `guides` (100), `parallel` (39), `stop` (58), gates
+quick. Not proved: a run with the real agents and the new judge; the full round runs at GitHub.

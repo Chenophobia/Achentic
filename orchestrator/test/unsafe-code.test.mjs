@@ -308,6 +308,9 @@ const OTHER_SPELLINGS = [
   route("const { query } = req;", "res.redirect(query.next);"),
   route("const { body: sent } = req;", "eval(sent.code);"),
   "const { hash } = window.location;\nelement.innerHTML = hash;",
+  "element.innerHTML = window?.location?.hash;",
+  'const params = new URL(window.location).searchParams;\nelement.innerHTML = params.get("q");',
+  'const url = new URL(location);\nwindow.location.href = url.searchParams.get("next");',
 ];
 
 test("input is seen however the request or the browser's address is written", async () => {
