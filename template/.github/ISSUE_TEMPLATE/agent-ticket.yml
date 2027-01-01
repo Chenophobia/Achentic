@@ -22,7 +22,6 @@ body:
       label: Proof wanted
       description: What evidence you want to see.
       value: |
-        - `npm run gates` output, green.
         - A check in the verify drive script, with a screenshot.
     validations:
       required: false

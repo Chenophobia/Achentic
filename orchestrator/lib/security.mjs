@@ -185,13 +185,13 @@ export async function securityCheck(config, state, job) {
   return { kind: "ok" };
 }
 
-export function guardPush(config, ref) {
+export function guardPush(config, ref, name = ref) {
   const allowed = allowedAt(config.repo, config.base);
   const found = keysAdded(config.repo, ref, "--not", "--remotes=origin").filter((one) => !allowed(one));
   if (found.length === 0) return;
   const places = found.slice(0, SHOWN_PLACES).map((one) => `${one.rule} in ${placeOf(one)}`).join(", ");
   const more = found.length > SHOWN_PLACES ? ` and ${found.length - SHOWN_PLACES} more` : "";
-  throw new Error(`Nothing was pushed, because a key would have left this machine: ${places}${more}. It has to leave the history of ${ref}; a new commit that deletes it is not enough`);
+  throw new Error(`Nothing was pushed, because a key would have left this machine: ${places}${more}. It has to leave the history of ${name}; a new commit that deletes it is not enough`);
 }
 
 export async function checkProject(config) {

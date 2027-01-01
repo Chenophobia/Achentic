@@ -31,7 +31,6 @@ import { levelFiled } from "./lib/filed.mjs";
 import { moveUp, pause, readOrder, resume as unpause } from "./lib/order.mjs";
 
 const MINUTE = 60_000;
-const STOP_LIMIT_MS = 8_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
 const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|security|decide|review|tidy [--dry-run]|move-records [--yes]|move-pages [--yes]|retry <ticket-id> [--keep] [--note <text>]|cancel <ticket-id>|${RELEASE_USAGE}> --repo <path>
        orchestrator.mjs limits [total <n>|<project> <n>]
@@ -74,6 +73,8 @@ function configFor(repo) {
     previewRoot: tmpdir(),
     base: env.ACHENTIC_BASE ?? last.base ?? "main",
     gates: env.ACHENTIC_GATES ?? last.gates ?? "sh scripts/gates.sh",
+    round: env.ACHENTIC_ROUND,
+    quick: env.ACHENTIC_QUICK,
     publishRaw,
     publish: publishRaw === undefined || publishRaw === "off" ? undefined : publishRaw,
     merge: (env.ACHENTIC_MERGE ?? last.merge) === "pr" ? "pr" : "local",
@@ -282,7 +283,7 @@ function watchOver(state, action) {
   const onSignal = (signal) => {
     if (stopping) return cutShort();
     stopping = true;
-    setTimeout(cutShort, STOP_LIMIT_MS).unref();
+    setTimeout(cutShort, number("ACHENTIC_STOP_LIMIT_MS", 8_000)).unref();
     noteDescendants();
     worker.postMessage(signal);
   };

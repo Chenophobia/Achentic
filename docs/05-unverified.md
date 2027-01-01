@@ -1566,6 +1566,14 @@ repository's files, its commit messages and added lines, or the npm packages ins
 Not proved: a run with real agents; mission control looked at in a browser; a real push to GitHub stopped by the guard; `npm audit` truly offline; how often the
 rules raise a false alarm in the owner's other projects. A small set of rules can not find everything, so the judge still looks at every change for security.
 
+## All tests once, at GitHub (ACH-83), 2027-01-01
+
+Ran: the new tests in `orchestrator/test/rounds.test.mjs` with the fake Claude and a fake `gh` that reads a real bare remote,
+and the test files in parts (`docs/work/ACH-83/3-build/report.md`).
+Not proved: anything at the real GitHub. What `gh` reports for a cancelled or timed-out job, that `gh run rerun` and a close and
+reopen start a round again, and that `--match-head-commit` merges under this repository's branch protection are from its
+documented behaviour. No real ticket has gone through it, so there are no times before and after. The `ps` path of the
+process lookup cannot run in the build sandbox, and no full round was timed on an idle machine.
 ## The same pages everywhere (ACH-84), 2027-01-01
 
 Run: `sh scripts/gates.sh`; `orchestrator/test/pages.test.mjs` with the fake Claude and a stand-in notes folder; `move-records` and `move-pages` on a copy of Achentic with a fake writer (12 files changed in the preview, page check ok afterwards).
