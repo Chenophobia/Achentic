@@ -1,10 +1,11 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer as serve } from "node:http";
 import { join } from "node:path";
 import { writeWhole } from "./files.mjs";
 import { Refused } from "./hub.mjs";
 import { CALLS, answer } from "./line.mjs";
+import { folderOf, quiet } from "./git.mjs";
 
 const PAGE = new URL("../page/", import.meta.url);
 const FILES = {
@@ -23,7 +24,9 @@ const HEADERS = {
 };
 const MOST_BYTES = 2_000_000;
 const SOON_MS = 4_000;
-const LISTED = ["id", "project", "title", "status", "by", "kind", "created", "mergedAt", "since", "note", "now", "tested", "lane", "pull", "machine", "paused", "version", "stopReason", "after", "job"];
+const LISTED = ["id", "project", "title", "status", "by", "kind", "created", "mergedAt", "note", "tested", "pull", "machine", "paused", "version", "after", "job"];
+const DETAILS = ["text", "summary", "stopReason", "remarks", "verdict", "lane", "why", "steps", "activity"];
+const pick = (one, fields) => Object.fromEntries(fields.filter((name) => one[name] !== undefined).map((name) => [name, one[name]]));
 
 const digest = (text) => createHash("sha256").update(String(text)).digest();
 
@@ -31,17 +34,43 @@ export function createPage({ home, hub, door, releases, copies, log = () => {} }
   const key = randomBytes(32).toString("base64url");
   const secret = digest(key);
   const notices = new Map();
+  const changed = new Map();
 
-  const list = () => hub.store.all().map((one) => ({ ...Object.fromEntries(LISTED.filter((name) => one[name] !== undefined).map((name) => [name, one[name]])), cost: one.steps?.reduce((sum, step) => sum + (step.cost ?? 0), 0) || undefined, repairing: one.feedback !== undefined, held: releases.recordOf(one.project).held.includes(one.id) }));
+  const listed = (one) => ({
+    ...pick(one, LISTED),
+    now: one.now && pick(one.now, ["phase", "since", "quiet"]),
+    pausedBySettings: hub.isPaused(one) && !one.paused,
+    repairing: Boolean(one.feedback),
+    held: releases.recordOf(one.project).held.includes(one.id),
+  });
+
+  async function filesOf(one) {
+    if (one.files || one.status !== "merged" || one.job || !/^[0-9a-f]{40,64}$/.test(one.commit ?? "")) return one.files;
+    const clone = join(folderOf(home, hub.project(one.project)), "clone");
+    if (!existsSync(join(clone, "HEAD"))) return undefined;
+    if (!changed.has(one.commit)) {
+      if (changed.size >= 100) changed.delete(changed.keys().next().value);
+      changed.set(one.commit, quiet(clone, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", one.commit).then((paths) => {
+        if (paths === undefined) changed.delete(one.commit);
+        return paths?.split("\0").filter(Boolean);
+      }));
+    }
+    return changed.get(one.commit);
+  }
 
   function projects() {
     return Object.keys(hub.store.projects.value).map((id) => {
       const { name, ais, live, copy, repo } = hub.project(id);
-      return { id, name, ais, repo, url: live?.url, copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] }, releases: releases.recordOf(id).list.slice(-20).map(({ version, at, status, notes }) => ({ version, at, status, notes })), live: releases.liveOf(id)?.version, also: releases.also.get(id) ?? [], busy: releases.busy.get(id), notice: notices.get(id) };
+      return { id, name, ais, repo, url: live?.url, copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] }, releases: releases.recordOf(id).list.map(({ version, at, status, notes }) => ({ version, at, status, notes })), live: releases.liveOf(id)?.version, next: releases.next?.get(id), also: releases.also.get(id) ?? [], busy: releases.busy.get(id), notice: notices.get(id) };
     });
   }
 
-  const state = (owner) => ({ owner, now: Date.now(), settings: hub.store.settings.value, queue: hub.order().map((one) => one.id), requests: list(), projects: projects(), computers: hub.computers(), joining: hub.joining() });
+  async function state(owner, id) {
+    const snapshot = { owner, now: Date.now(), settings: hub.store.settings.value, queue: hub.order().map((one) => one.id), requests: hub.store.all().map(listed), projects: projects(), computers: hub.computers(), joining: hub.joining() };
+    const one = hub.store.requests.get(id);
+    if (one) snapshot.ticket = { ...pick(one, DETAILS), id, files: await filesOf(one) };
+    return snapshot;
+  }
 
   async function soon(id, work) {
     notices.delete(id);
@@ -61,7 +90,7 @@ export function createPage({ home, hub, door, releases, copies, log = () => {} }
     set: (input) => hub.set(input),
     "allow computer": (input) => hub.allowMachine(input),
     "remove computer": ({ id }) => hub.dropMachine(id),
-    release: ({ project, level, withHeld }) => soon(hub.project(project).id, releases.release(project, { level, withHeld })),
+    release: ({ project, level, withHeld, expected }) => soon(hub.project(project).id, releases.release(project, { level, withHeld, expected })),
     back: ({ project }) => soon(hub.project(project).id, releases.back(project)),
   };
 
@@ -94,7 +123,7 @@ export function createPage({ home, hub, door, releases, copies, log = () => {} }
 
   async function handle(req, res) {
     const reply = (status, body) => res.writeHead(status, { ...HEADERS, "content-type": "application/json" }).end(JSON.stringify(body));
-    const { pathname } = new URL(req.url, "http://page");
+    const { pathname, searchParams } = new URL(req.url, "http://page");
     const person = await who(req);
     if (!person) return reply(403, { error: "Mission control is closed to this device." });
     if (pathname === "/worker/join" && req.method === "POST") return reply(200, { answer: hub.askToJoin(await read(req)) ?? {} });
@@ -114,7 +143,7 @@ export function createPage({ home, hub, door, releases, copies, log = () => {} }
       const [file, type] = FILES[pathname];
       return res.writeHead(200, { ...HEADERS, "content-type": type }).end(readFileSync(new URL(file, PAGE)));
     }
-    if (req.method === "GET" && pathname === "/state") return reply(200, state(person === "owner"));
+    if (req.method === "GET" && pathname === "/state") return reply(200, await state(person === "owner", searchParams.get("ticket")));
     if (req.method === "GET" && pathname.startsWith("/request/")) return reply(200, hub.request(decodeURIComponent(pathname.slice(9))));
     if (req.method !== "POST" || pathname !== "/do") return reply(404, { error: "There is nothing here" });
     if (person !== "owner" || !fromPage(req)) return reply(403, { error: "Only you can do this, from the signed-in page." });

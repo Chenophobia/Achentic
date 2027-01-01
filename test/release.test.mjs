@@ -47,7 +47,10 @@ test("nothing goes live or is deleted without the owner's yes, and small changes
   assert.equal(shop.calls().some((one) => one.role === "checker"), false);
   await shop.releases.look(shop.hub.project("app"));
   assert.deepEqual(shop.releases.also.get("app"), ["Put in by hand"]);
-  const { version, notes } = await shop.releases.release("app");
+  assert.deepEqual(shop.releases.next.get("app"), { new: "1.0.0", fix: "1.0.0", big: "1.0.0" });
+  await assert.rejects(shop.releases.release("app", { expected: "2.0.0" }), /The next version changed/);
+  assert.equal(shop.live(), shop.first);
+  const { version, notes } = await shop.releases.release("app", { expected: shop.releases.next.get("app").new });
   assert.equal(version, "1.0.0");
   assert.match(notes, /Made one[\s\S]*Put in by hand/);
   assert.deepEqual(shop.releases.also.get("app"), []);

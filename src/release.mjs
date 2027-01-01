@@ -16,7 +16,8 @@ export function nextVersion(last, level) {
 }
 
 export const notesOf = (requests, also = []) => [...HEADINGS, ["also", "Also in it"]].flatMap(([kind, title]) => {
-  const lines = kind === "also" ? also.map((title) => `- ${title}`) : requests.filter((one) => one.kind === kind).map((one) => `- ${one.title}${one.pull ? ` (#${one.pull})` : ""}`);
+  const lines = requests.filter((one) => kind === "also" ? !HEADINGS.some(([name]) => name === one.kind) : one.kind === kind).map((one) => `- ${one.title}${one.pull ? ` (#${one.pull})` : ""}`);
+  if (kind === "also") lines.push(...also.map((title) => `- ${title}`));
   return lines.length > 0 ? [`## ${title}\n\n${lines.join("\n")}`] : [];
 }).join("\n\n") || "Small changes.";
 
@@ -24,6 +25,7 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
   const { releases } = hub.store;
   const busy = new Map();
   const also = new Map();
+  const next = new Map();
   const recordOf = (id) => (releases.value[id] ??= { list: [], held: [] });
   const liveOf = (id) => recordOf(id).list.findLast((one) => one.status === "live");
 
@@ -65,7 +67,16 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
     if (!project.live) return;
     const clone = await cloneOf(home, project);
     await fetched(clone);
-    also.set(project.id, await others(project, clone, `refs/remotes/origin/${project.base}`));
+    await Promise.all([
+      lastTag(clone, project.id),
+      others(project, clone, `refs/remotes/origin/${project.base}`).then((titles) => also.set(project.id, titles)),
+    ]);
+  }
+
+  async function lastTag(clone, id) {
+    const tag = (await git(clone, "tag", "--list", "v*", "--sort=-v:refname")).split("\n").find((name) => /^v\d+\.\d+\.\d+$/.test(name))?.slice(1);
+    next.set(id, Object.fromEntries(Object.keys(LEVELS).map((level) => [level, nextVersion(tag, level)])));
+    return tag;
   }
 
   async function plan(id) {
@@ -105,18 +116,21 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
     }
   }
 
-  const release = (id, { level = "new", withHeld = false } = {}) => once(id, hub.project(id).name, async () => {
-    if (!(level in LEVELS)) throw new Refused("A release is new, fix or big");
+  const release = (id, { level = "new", withHeld = false, expected } = {}) => once(id, hub.project(id).name, async () => {
+    if (!Object.hasOwn(LEVELS, level)) throw new Refused("A release is new, fix or big");
     const { project, clone, commit, fresh, held } = await plan(id);
     if (held.length > 0 && !withHeld) throw new Refused(`These were taken back and are still in the code: ${held.map((one) => `${one.id} ${one.title}`).join("; ")}. Say yes to them, or let them be repaired first.`);
     const requests = [...fresh, ...held];
     const before = liveOf(id);
     if (same(before?.commit, commit)) throw new Refused("Everything that is merged is live already");
+    const changed = () => new Refused("The next version changed. Close this question and open Release again.");
+    if (expected !== undefined && expected !== nextVersion(await lastTag(clone, id), level)) throw changed();
     mkdirSync(join(home, "running"), { recursive: true });
     await check(project, clone, commit, requests);
-    const tags = (await git(clone, "tag", "--list", "v*", "--sort=-v:refname")).split("\n").filter((tag) => /^v\d+\.\d+\.\d+$/.test(tag));
-    const version = nextVersion(tags[0]?.slice(1), level);
-    const old = before ?? { version: tags[0]?.slice(1) ?? "", commit: await runs(project) };
+    const last = await lastTag(clone, id);
+    const version = nextVersion(last, level);
+    if (expected !== undefined && expected !== version) throw changed();
+    const old = before ?? { version: last ?? "", commit: await runs(project) };
     if (project.live.backup) {
       busy.set(id, "Saving the live app's data");
       await command(project.live.backup, [version, commit], project, WITHIN_MINUTES).catch((error) => {
@@ -135,6 +149,7 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
       record.status = "failed";
       record.why = error.message;
       releases.save();
+      await look(project).catch((problem) => log(problem.message));
       let back = "The version before it runs again.";
       try {
         await put(project, old.version, old.commit);
@@ -177,5 +192,5 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
     return before;
   });
 
-  return { release, back, look, also, waiting, liveOf, recordOf, busy };
+  return { release, back, look, also, waiting, liveOf, recordOf, busy, next };
 }

@@ -56,8 +56,20 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     const scratch = join(folderOf(home, project), "scratch", one.id);
     const branch = branchOf(one);
     const logFile = join(home, "logs", `${one.id}.log`);
-    const enter = (phase, note) => Object.assign(job, { phase, note, detail: undefined, heard: Date.now() });
-    const hears = (said) => Object.assign(job, { heard: Date.now(), ...(said && { note: said.what, detail: said.detail }) });
+    job.activity = one.activity ?? { serial: 0, steps: [], commands: [] };
+    const remember = (kind, text) => {
+      const { activity } = job;
+      activity.serial += 1;
+      activity[kind] = [...activity[kind].slice(-39), { text, at: Date.now() }];
+    };
+    const enter = (phase, note) => {
+      Object.assign(job, { phase, note, detail: undefined, heard: Date.now() });
+      remember("steps", note);
+    };
+    const hears = (said) => {
+      Object.assign(job, { heard: Date.now(), ...(said && { note: said.what, detail: said.detail }) });
+      if (said?.command) remember("commands", said.what);
+    };
     const npmCache = join(folderOf(home, project), "npm");
     const env = { PORT: String(job.port), TMPDIR: scratch, TMP: scratch, TEMP: scratch, ...(platform() === "win32" && { npm_config_cache: npmCache }) };
     const shared = { tree, scratch, signal: job.stop.signal, writable: [realpathSync(clone), scratch, ...(platform() === "win32" ? [npmCache] : [])], env, onNote: hears };
@@ -66,7 +78,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     const write = (text) => appendFileSync(logFile, `${new Date().toISOString()} ${text}\n`);
     const watch = (name) => join(running, `${one.id}-${name}.json`);
     const report = async (kind, more = {}) => {
-      const answer = await hub.report({ request: one.id, claim: one.claim, kind, ...more });
+      const answer = await hub.report({ request: one.id, claim: one.claim, kind, activity: job.activity, ...more });
       if (answer.order === "leave") throw new Leave(kind);
       return answer;
     };
@@ -253,7 +265,8 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         if (quick.anyway) await report("noted", { step: { who: "Quick checks", what: "They fail on this computer without the change too, so GitHub decides" } });
         if (quick.broken) throw new Error(quick.broken);
         const changes = await git(tree, "diff", "--no-color", "--no-ext-diff", `${base}...HEAD`);
-        const { lane, why, deep, screen } = pickLane(filesOf(changes), { careful: project.careful, always: one.always });
+        const files = filesOf(changes);
+        const { lane, why, deep, screen } = pickLane(files, { careful: project.careful, always: one.always });
         const leaving = await push();
         if (leaving.length > 0) throw new Error(`Nothing was sent to GitHub, because a key would have left this computer: ${leaving.join(", ")}`);
         const now = await head();
@@ -261,7 +274,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         const sameLane = one.lane === lane;
         one.lane = lane;
         const holds = !again && !solved && one.verdict === "PASS";
-        await report("pushed", { patch: { head: now, lane, why, deep, verdict: holds ? "PASS" : null }, step: sameLane ? undefined : { who: "Achentic", what: lane === "fast" ? `Fast lane: ${why}` : `Full lane: ${why}` } });
+        await report("pushed", { patch: { head: now, lane, why, deep, files: files.map(({ path }) => path).filter(Boolean), verdict: holds ? "PASS" : null }, step: sameLane ? undefined : { who: "Achentic", what: lane === "fast" ? `Fast lane: ${why}` : `Full lane: ${why}` } });
         if (lane === "fast" || holds) {
           await report("ready", { patch: {} });
           return;
@@ -305,10 +318,10 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       await saveWork().catch(() => {});
       if (!(error instanceof Leave)) {
         write(error.stack);
-        await hub.report({ request: one.id, claim: one.claim, kind: "stuck", reason: error.message, patch: error.patch });
+        await hub.report({ request: one.id, claim: one.claim, kind: "stuck", reason: error.message, patch: error.patch, activity: job.activity });
       } else if (job.stop.signal.aborted) {
         if (!one.pull) await push().catch(() => {});
-        await hub.report({ request: one.id, claim: one.claim, kind: "paused", patch: error.patch });
+        await hub.report({ request: one.id, claim: one.claim, kind: "paused", patch: error.patch, activity: job.activity });
       }
     } finally {
       await service?.close();
@@ -346,7 +359,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
 
   async function turn() {
     const facts = computer(home);
-    const orders = await hub.ping({ ...facts, slots, ai: ai.kind, free: roomFor(facts), jobs: [...jobs.values()].map(({ one, note, detail, phase, heard }) => ({ request: one.id, claim: one.claim, note, detail, phase, quiet: heard && Date.now() - heard })) });
+    const orders = await hub.ping({ ...facts, slots, ai: ai.kind, free: roomFor(facts), jobs: [...jobs.values()].map(({ one, note, detail, phase, heard, activity }) => ({ request: one.id, claim: one.claim, note, detail, phase, quiet: heard && Date.now() - heard, activity })) });
     for (const { request, order } of orders) if (order !== "go on") jobs.get(request)?.stop.abort();
     for (const job of jobs.values()) {
       if (Date.now() - job.saved < SAVE_MS || job.saving || !job.save) continue;

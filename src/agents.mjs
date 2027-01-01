@@ -115,7 +115,7 @@ const COMMANDS = [
   [/get-content|get-childitem|select-string|\b(?:cat|sed|rg|grep|ls|find|head|tail)\b/i, "Reads the code"],
 ];
 
-const running = (command) => ({ what: COMMANDS.find(([pattern]) => pattern.test(command ?? ""))?.[1] ?? "Runs a command", detail: short(String(command ?? "").replace(/^"?\S*(?:powershell|pwsh|bash|sh)(?:\.exe)?"?\s+-\w+\s+/i, "")) });
+const running = (command) => ({ what: COMMANDS.find(([pattern]) => pattern.test(command ?? ""))?.[1] ?? "Runs a command", command: true });
 
 function doing(name, input = {}) {
   const file = short(String(input.file_path ?? "").split(/[\\/]/).at(-1));
