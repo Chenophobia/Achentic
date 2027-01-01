@@ -1,3 +1,5 @@
+import { board, current, isChecked, live, look, minutes, needsYou } from "./tickets.mjs";
+
 const PAGES = [["Home", "#/"], ["Tickets", "#/tickets"], ["Releases", "#/releases"], ["Settings", "#/settings"]];
 const STAGES = ["Queued", "Building", "Checking", "Merged", "Live"];
 const AIS = { claude: "Claude", codex: "ChatGPT", grok: "Grok" };
@@ -29,21 +31,10 @@ function make(tag, props = {}, ...children) {
 const dot = (colour) => make("span", { class: `dot ${colour}` });
 const label = (text, colour) => make("span", { class: `state ${colour}` }, dot(colour), text);
 const dots = (...parts) => parts.filter(Boolean).join(" · ");
-const minutes = (ms) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${Math.floor(ms / 3_600_000)} h ${Math.round((ms % 3_600_000) / 60_000)} min`);
 const hour = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const day = (at) => new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const money = (cost) => (cost ? `$${cost.toFixed(2)}` : "");
 const projectOf = (id) => state.projects.find((one) => one.id === id) ?? { id, name: id };
-
-const isChecked = (one) => one.status === "github" || (one.status === "working" && (one.now ? one.now.phase === "Checking" : one.pull && !one.feedback && !one.repairing));
-
-function look(one) {
-  if (one.paused && ["queued", "working", "github"].includes(one.status)) return ["Paused", "amber"];
-  if (one.status === "github") return ["Testing at GitHub", "violet"];
-  if (one.status === "working") return isChecked(one) ? ["Checking", "violet"] : [one.now?.phase ?? "Building", "blue"];
-  if (one.status === "merged") return one.version ? [`Live in ${one.version}`, "green"] : [one.held ? "Taken back" : "Merged", one.held ? "amber" : "green"];
-  return { idea: ["Waits for your yes", "amber"], queued: ["Queued", ""], stopped: ["Stuck", "red"], dropped: ["Dropped", ""] }[one.status];
-}
 
 async function ask(path, input) {
   const response = await fetch(path, input ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) } : {});
@@ -90,26 +81,8 @@ function sure(text, question, input) {
   return button;
 }
 
-const QUIET_MS = 150_000;
-
-function atGithub({ tested }) {
-  if (!tested?.total) return "";
-  if (tested.state === "green") return "GitHub: all tests passed";
-  return tested.state === "red" ? "GitHub: a test failed" : `GitHub: ${tested.done} of ${tested.total} tests`;
-}
-
-function live(one) {
-  if (one.status === "github") return { what: one.tested?.state === "green" ? "Goes in now" : "Waits for the tests at GitHub", more: [atGithub(one)] };
-  if (one.status !== "working") return undefined;
-  const computer = state.computers.find(({ id }) => id === one.machine);
-  const quiet = one.now?.quiet > QUIET_MS && `no sign of life for ${minutes(one.now.quiet)}`;
-  const who = isChecked(one) ? "Checker" : ["Preparing", "Quick checks"].includes(one.now?.phase) ? "Achentic" : "Builder";
-  const time = one.now?.since && minutes(state.now - one.now.since);
-  return { what: one.note ?? "Works", more: [dots(who, computer?.name ?? one.machine), time && `for ${time}`, quiet, one.pull && atGithub(one)], detail: one.now?.detail };
-}
-
 function nowBox(one) {
-  const now = live(one);
+  const now = live(one, state);
   return make("div", { class: "live", hidden: !now, "aria-live": "polite" }, now && [make("p", {}, dot(look(one)[1]), now.what), make("p", { class: "soft" }, dots(...now.more)), now.detail && make("p", { class: "soft detail" }, now.detail)]);
 }
 
@@ -124,8 +97,6 @@ function card(one, colour, says, side) {
 const column = (title, colour, rows, empty) => make("section", { class: colour ?? "" }, make("h2", {}, colour !== undefined && dot(colour), title, rows.length > 0 && make("small", {}, rows.length)), rows.length > 0 ? rows : make("p", { class: "soft empty" }, empty));
 
 const LOOK_ONLY = "You can only look here. Decide in mission control on your PC or your phone.";
-
-const needsYou = (one) => ["idea", "stopped"].includes(one.status) && !one.job;
 
 function waiting() {
   const line = (name, why, button) => make("li", {}, make("span", {}, make("span", { class: "name" }, name), make("span", { class: "soft" }, why)), button);
@@ -153,30 +124,20 @@ function up(one) {
 
 const byProject = () => state.projects.length > 1 && make("div", { class: "pills", role: "group", "aria-label": "Project" }, [{ id: "", name: "All projects" }, ...state.projects].map(({ id, name }) => make("button", { "aria-pressed": String(id === onlyProject), onclick: () => { onlyProject = id; draw(true); } }, name)));
 
-function inOrder(list) {
-  const queued = state.queue.map((id) => list.find((one) => one.id === id)).filter(Boolean);
-  for (const one of list.filter(needsYou)) {
-    const later = queued.findIndex((other) => other.created > one.created);
-    queued.splice(later === -1 ? queued.length : later, 0, one);
-  }
-  return queued;
-}
-
 function home() {
-  const list = state.requests.filter((one) => !onlyProject || one.project === onlyProject);
-  const open = list.filter((one) => ["working", "github"].includes(one.status));
-  const shownAs = (some, colour) => some.map((one) => (one.paused ? card(one, "amber", "Paused") : card(one, colour, live(one).what)));
-  const merged = list.filter((one) => one.status === "merged" && !one.job).sort((a, b) => b.mergedAt - a.mergedAt).slice(0, 5).map((one) => card(one, "green", one.version && `Live in ${one.version}`));
-  const first = state.queue[0];
-  const waitsFor = (one) => (one.after ?? []).filter((id) => state.requests.find((other) => other.id === id)?.status !== "merged");
-  const queue = inOrder(list).map((one) => {
-    if (needsYou(one)) return card(one, "amber", "Waits for you");
-    if (one.paused) return card(one, "amber", "Paused");
-    if (waitsFor(one).length > 0) return card(one, "", `Waits for ${waitsFor(one).join(", ")}`, up(one));
-    return one.id === first ? card(one, "", "Next") : card(one, "", "Waits for its turn", up(one));
+  const groups = board(state, onlyProject);
+  const shownAs = (some, colour) => some.map((one) => {
+    const words = current(one, state);
+    return card(one, words === "Paused" ? "amber" : colour, words);
+  });
+  const merged = groups.Merged.slice(0, 5).map((one) => card(one, look(one)[1], one.version || one.held ? current(one, state) : ""));
+  const queue = groups.Queue.map((one) => {
+    const words = current(one, state);
+    if (needsYou(one) || words === "Paused") return card(one, "amber", words);
+    return card(one, "", words, words !== "Next" && up(one));
   });
   const paused = state.settings.paused && make("p", { class: "buttons" }, label("Everything is paused", "amber"), press("Go on", { act: "set", paused: false }, "main"));
-  return [banner(), paused, byProject(), make("div", { class: "columns board" }, column("Queue", "", queue, "Nothing waits."), column("Building", "blue", shownAs(open.filter((one) => !isChecked(one)), "blue"), "Nothing is being built."), column("Checking", "violet", shownAs(open.filter(isChecked), "violet"), "Nothing is being checked."), column("Merged", "green", merged, "Nothing yet."))];
+  return [banner(), paused, byProject(), make("div", { class: "columns board" }, column("Queue", "", queue, "Nothing waits."), column("Building", "blue", shownAs(groups.Building, "blue"), "Nothing is being built."), column("Checking", "violet", shownAs(groups.Checking, "violet"), "Nothing is being checked."), column("Merged", "green", merged, "Nothing yet."))];
 }
 
 function dayName(at) {
@@ -251,7 +212,7 @@ const SHOWS = {
     make("h3", {}, "What was asked"), make("p", { class: "words" }, one.text),
     one.lane && make("p", { class: "soft" }, `${one.lane === "fast" ? "Fast lane" : "Full lane"}, because ${one.why}.`),
   ],
-  History: (one) => one.steps.map((step) => make("div", { class: "step" }, dot(step.bad ? "red" : ""), make("div", {}, step.what, make("div", { class: "soft" }, dots(step.who, day(step.at), step.ms && minutes(step.ms))), step.detail && make("p", { class: "soft words" }, step.detail)))),
+  History: (one) => one.steps.map((step) => make("div", { class: "step" }, dot(step.bad ? "red" : ""), make("div", {}, step.what, make("div", { class: "soft" }, dots(step.who, step.from, day(step.at), step.ms && minutes(step.ms))), step.detail && make("p", { class: "soft words" }, step.detail)))),
   "Time & cost": (one) => {
     const list = one.steps.filter((step) => step.ms);
     const total = (name) => list.reduce((sum, step) => sum + (step[name] ?? 0), 0);

@@ -2,8 +2,6 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { readJson, writeJson } from "./files.mjs";
 
-const MOST_STEPS = 200;
-
 export function openStore(home) {
   const folder = join(home, "requests");
   const files = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith(".json")) : [];
@@ -26,7 +24,8 @@ export function openStore(home) {
   }
 
   function step(request, entry) {
-    request.steps = [...(request.steps ?? []), { at: Date.now(), ...entry }].slice(-MOST_STEPS);
+    request.steps ??= [];
+    request.steps.push({ at: Date.now(), ...entry });
     return save(request);
   }
 
