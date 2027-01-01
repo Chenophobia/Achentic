@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { codeCheck } from "../lib/unsafe.mjs";
+import { LONG_FILES } from "./long-files.mjs";
 
 const SHELL = 'import { execFile, execSync, spawn } from "node:child_process";\n';
 const PATH = 'import { createReadStream, readFileSync } from "node:fs";\nimport { basename, join, relative, resolve } from "node:path";\n';
@@ -191,6 +192,93 @@ test("a large file is read in seconds, not minutes", async () => {
   const started = Date.now();
   assert.deepEqual(await check(source), []);
   assert.ok(Date.now() - started < 20_000, `${Date.now() - started} ms`);
+});
+
+test("a file with a very long text or comment is read quickly", async () => {
+  for (const [name, build] of Object.entries(LONG_FILES)) {
+    for (const size of [50_000, 200_000]) {
+      const source = build(size);
+      const started = Date.now();
+      const found = await check(source);
+      assert.ok(Date.now() - started < 5000, `${name}, ${size}: ${Date.now() - started} ms`);
+      assert.deepEqual(found.map((one) => one.rule), ["unsafe/weak-random"], name);
+    }
+  }
+});
+
+test("input in a template over many lines is still followed", async () => {
+  const entries = Array.from({ length: 12 }, (_, at) => `    <li class="entry">Line number ${at} of the card</li>`).join("\n");
+  const page = `\`\n  <ul>\n${entries}\n    <li>\${name}</li>\n  </ul>\n\``;
+  const from = 'const name = new URLSearchParams(location.search).get("name");\n';
+  for (const source of [`${from}element.innerHTML = ${page};`, `${from}const page = ${page};\nelement.innerHTML = page;`]) {
+    assert.deepEqual((await check(source)).map((one) => one.rule), ["unsafe/input-as-code"], source);
+  }
+});
+
+const WAYS_TO_ALLOW = {
+  "a set": (value) => `if (!PAGES.has(${value})) return res.redirect("/");`,
+  "a list": (value) => `if (!["/a", "/b"].includes(${value})) return res.redirect("/");`,
+  "an anchored pattern": (value) => `if (!/^\\/[a-z-]*$/.test(${value})) return res.redirect("/");`,
+  "a named pattern": (value) => `if (!PAGE.test(${value})) return res.redirect("/");`,
+  "a prefix of its own": (value) => `if (!${value}.startsWith(APP_ADDRESS)) return res.redirect("/");`,
+  "one slash and not two": (value) => `if (!${value}.startsWith("/") || ${value}.startsWith("//")) return res.redirect("/");`,
+  "one slash and not two, as a pattern": (value) => `if (!/^\\/(?!\\/)/.test(${value})) return res.redirect("/");`,
+};
+const SENDS = {
+  redirect: (value) => `res.redirect(${value});`,
+  "redirect with a status": (value) => `res.redirect(302, ${value});`,
+  "a template": (value) => `res.redirect(\`\${${value}}?from=app\`);`,
+  "the Location header": (value) => `res.writeHead(302, { Location: ${value} });`,
+  "setHeader": (value) => `res.setHeader("location", ${value});`,
+  "the browser's address": (value) => `window.location.href = ${value};`,
+};
+const route = (...lines) => `export function go(req, res) {\n  ${lines.join("\n  ")}\n}`;
+const redirects = async (source) => (await check(source)).filter((one) => one.rule === "unsafe/redirect-to-input").length;
+
+test("a redirect that the code has checked first is not reported, by name or straight from the request", async () => {
+  for (const [way, allow] of Object.entries(WAYS_TO_ALLOW)) {
+    for (const [send, line] of Object.entries(SENDS)) {
+      for (const source of [route("const next = req.query.next;", allow("next"), line("next")), route(allow("req.query.next"), line("req.query.next"))]) {
+        assert.equal(await redirects(source), 0, `${way}, ${send}:\n${source}`);
+      }
+    }
+  }
+});
+
+test("a redirect is allowed by a choice between the checked address and a fixed one", async () => {
+  const one = (value) => `${value}.startsWith("/") && !${value}.startsWith("//") ? ${value} : "/"`;
+  for (const source of [
+    route("const next = req.query.next;", `res.redirect(${one("next")});`),
+    route("const next = req.query.next;", `const target = ${one("next")};`, "res.redirect(target);"),
+    route(`res.redirect(${one("req.query.next")});`),
+    `export const go = (req, res) => res.redirect(PAGES.has(req.query.next) ? req.query.next : "/");`,
+    route("const { next } = req.query;", 'res.redirect(PAGES.includes(next) ? next : "/");'),
+    route('const next = req.query.next ?? "/";', 'if (!PAGES.has(next)) return res.redirect("/");', "const target = next;", "res.redirect(target);"),
+  ]) {
+    assert.equal(await redirects(source), 0, source);
+  }
+});
+
+test("a check that does not guard the address does not allow the redirect", async () => {
+  const next = "const next = req.query.next;";
+  for (const source of [
+    route(next, "res.redirect(next);"),
+    route(next, 'if (!next.startsWith("/")) return;', "res.redirect(next);"),
+    route(next, 'if (next.startsWith("//")) return;', "res.redirect(next);"),
+    route(next, 'if (next.includes("..")) return;', "res.redirect(next);"),
+    route(next, "if (!PAGES.has(req.query.other)) return;", "res.redirect(next);"),
+    route(next, "if (!/[a-z]/.test(next)) return;", "res.redirect(next);"),
+    route(next, "res.redirect(next);", "PAGES.has(next);"),
+    route(next, 'res.redirect(PAGES.has(next) ? "/" : req.query.other);'),
+    `export function first(req) {\n  return PAGES.has(req.query.next);\n}\nexport function go(req, res) {\n  res.redirect(req.query.next);\n}`,
+  ]) {
+    assert.equal(await redirects(source), 1, source);
+  }
+});
+
+test("one slash and not two keeps a redirect inside the app but not a file inside its folder", async () => {
+  const source = `${PATH}export function file(req) {\n  const name = req.query.name;\n  if (!name.startsWith("/") || name.startsWith("//")) return;\n  return readFileSync(name);\n}`;
+  assert.deepEqual((await check(source)).map((one) => one.rule), ["unsafe/path-from-input"]);
 });
 
 test("an old line becomes a finding when the change lets input reach it", async () => {
