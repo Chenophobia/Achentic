@@ -18,6 +18,13 @@
 - This round: 44 tests (shares, workers, limits) and 42 (workforce, memory, lock holders) pass; `drive.mjs all` 76 of 76.
 - The new press test failed before the fix. Pictures: `before-*.png`, `after-*.png`. Total over time: `total-log.txt`.
 
+## Merge of master (ACH-78)
+- Conflicts in `agents.mjs`, `worker.mjs` and `05-unverified.md`: both sides kept. ACH-76 had changed no prompt or
+  agent setting, so nothing moved into a role file. Tickets other than ACH-76 are as on master.
+- After it: shares, workers, billed-models, effort, mission-control limits, workforce, memory, lock holders, agents,
+  arena, docs and orchestrator tests pass; `drive.mjs all` 76 of 76. One effort test (role file history) failed
+  only while the merge was uncommitted and passes after the commit.
+
 ## Gate failures
 - The first try timed out. In this round no test failed after the fix. I did not run all tests or `scripts/gates.sh`,
   as told; `waits.test.mjs` and `stop.test.mjs` (named by the watcher) were not run by me.
@@ -29,4 +36,3 @@
 - With fewer places than projects, giving one project a second place hands a place to a waiting project instead.
 - `/api/limits` gives machine and plan, but no page shows them yet; no done-check line asks for it.
 - In the check's made-up data the header count and the Workers page's "working" differ (seeded separately).
-- `master` has moved since the branch point (ACH-83); not merged here.
