@@ -619,7 +619,8 @@ A project whose `scripts/docs-standard.json` has a `notes` section uses the one 
 
 - The documentation writer changes `README.md` and a draft of the notes. The judge's second look reads both.
 - A draft is `<ACHENTIC_NOTES>/<project>/drafts/<ticket>/`. It is saved with the decision log entry at the merge, and dropped when the ticket file is gone.
-- If another ticket changed the same sentence meanwhile, the writer writes once more from the newest note.
+- Notes are compared with the newest ones when they are saved, after the merge. If another ticket changed the same sentence, the writer writes once more from the newest note. The page check looks at that rewrite; the judge does not.
+- A breaking ticket built while the notes folder is away gets its notes written when the folder is back.
 - A note in the inbox with `Asked by: agent <id>` stays there. It files no ticket.
 - Each agent of a project with `AGENTS.md` is given the map and the notes under the ticket's `## Read first`, or else the note of its `Feature:`. Only the documentation writer can write in the notes folder, and only its draft.
 - `node scripts/check-docs.mjs` checks `README.md` and `AGENTS.md`. With `--notes <folder>` it checks the notes.
@@ -635,4 +636,6 @@ Pages count only when the judge has accepted them. Every other way out puts the 
 | You pause it while the writer works | Waits, then continues with the writer |
 | `retry --keep --note` | Goes to the builder with your note |
 
-The same holds for the rewrite after a clash. A rewrite that is not accepted leaves both texts and a note for you, and so does a pause of yours between the writing and the merge, without the note.
+Accepted notes stay with the ticket through a second verdict, a pause and a send-back, until they are saved. Starting the ticket over drops them.
+
+Writing after the merge, for a clash or a folder that was away, waits at a usage limit and is tried again at the next run. Two failed tries keep both texts, or no notes, and leave you a note.

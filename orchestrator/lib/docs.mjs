@@ -1,10 +1,10 @@
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { ask, measured } from "./agents.mjs";
 import { onlyRecords } from "./closing.mjs";
 import { LIMIT } from "./limits.mjs";
 import { chosen } from "./models.mjs";
-import { CHECK, STANDARD, pageCheck, pagesShape, projectNotes } from "./pages.mjs";
+import { CHECK, STANDARD, leaveNote, pageCheck, pagesShape, projectNotes } from "./pages.mjs";
 import { changedFiles, git, portEnv, readJson, readText, run } from "./proc.mjs";
 import { withOwn } from "./roles.mjs";
 import { LOG } from "../../sensors/lib/log.mjs";
@@ -116,10 +116,10 @@ async function readDraft(config, state, job, draft) {
   return { changed, finding: await checked(config, state, job, ["--notes", draft, "--base", config.base]) };
 }
 
-function pagesPrompt(config, job, writer, note, { seen, again }, draft) {
+function pagesPrompt(config, job, writer, note, seen, draft) {
   const drafted = draft === undefined ? writer.say("No drafted") : writer.say("Drafted", { draft, script: CHECK });
   const values = { voice: writer.voice ?? writer.say("Voice"), standard: STANDARD, script: CHECK, branch: job.branch, base: config.base, ticket: job.ticket, design: job.design, report: job.report, drafted, offlimits: OFF_LIMITS.join(", "), note, saw: "SAW" };
-  return [writer.say("Pages", values).replace("SAW", () => seen), again].filter(Boolean).join("\n\n");
+  return writer.say("Pages", values).replace("SAW", () => seen);
 }
 
 async function inspect(config, state, job, writer, { before, start, note }) {
@@ -156,7 +156,7 @@ export async function document(config, state, job, attempt, asked) {
   return written;
 }
 
-async function write(config, state, job, attempt, { seen, look, again }, start) {
+async function write(config, state, job, attempt, { seen, look }, start) {
   const made = projectNotes(config) !== undefined && pagesShape(config.repo) ? await notesAsk(config.home, { op: "draft", draft: `${job.id}.next`, from: job.id }) : {};
   if (made.away && !job.breaking) return lost(made.away);
   const draft = made.dir;
@@ -164,7 +164,7 @@ async function write(config, state, job, attempt, { seen, look, again }, start) 
   const how = chosen(config, job.id, "docs", writer, job.effort);
   const note = noteFor(job);
   const affected = await affectedBy(config);
-  const first = pagesShape(config.repo) ? pagesPrompt(config, job, writer, note, { seen, again }, draft) : firstPrompt(config, job, writer, note, affected, seen);
+  const first = pagesShape(config.repo) ? pagesPrompt(config, job, writer, note, seen, draft) : firstPrompt(config, job, writer, note, affected, seen);
   let finding;
   let session;
   for (let round = 1; round <= ROUNDS; round += 1) {
@@ -200,7 +200,7 @@ async function write(config, state, job, attempt, { seen, look, again }, start) 
     if (said.kind !== undefined) return said;
     if (said.ok) {
       const accepted = draft === undefined ? {} : await notesAsk(config.home, { op: "accept", draft: job.id });
-      return accepted.away ? lost(accepted.away) : { kind: "ok", forOwner: forOwner(config.repo, note) };
+      return accepted.away ? lost(accepted.away) : { kind: "ok", forOwner: forOwner(config.repo, note), unwritten: made.away !== undefined };
     }
     finding = said.finding;
     if (said.unseen) break;
@@ -208,4 +208,46 @@ async function write(config, state, job, attempt, { seen, look, again }, start) 
   const words = forOwner(config.repo, note);
   dropDraft(config.repo, start);
   return { kind: "ok", dropped: finding, forOwner: words };
+}
+
+async function laterTask(config, writer, { later, ticket, entry }, clash, draft) {
+  if (clash === undefined) return `${writer.say("Missed", { ticket: later, draft, script: CHECK })}\n\n${ticket}`;
+  const { files = {} } = await notesAsk(config.home, { op: "drafted", draft: entry.id });
+  const earlier = clash.map((name) => `--- ${name}\n${files[name]}`).join("\n");
+  return `${writer.say("Again", { ticket: entry.id, files: clash.join(", "), draft, script: CHECK })}\n\n${earlier}`;
+}
+
+export async function writeLater(config, state, item, clash) {
+  const id = item.later ?? item.entry.id;
+  const made = await notesAsk(config.home, { op: "draft", draft: `${id}.next`, from: id });
+  if (made.away) return undefined;
+  const writer = withOwn("docs-writer", join(config.repo, OWN));
+  const how = chosen(config, id, "docs", writer);
+  const task = await laterTask(config, writer, item, clash, made.dir);
+  const tree = join(state.dir, "worktrees", `${id}.pages`);
+  rmSync(tree, { recursive: true, force: true });
+  git(config.repo, "worktree", "prune");
+  git(config.repo, "worktree", "add", "-q", "--detach", tree, config.base);
+  const there = { ...config, repo: tree, tree, ticket: id, writable: [] };
+  let finding;
+  let session;
+  try {
+    for (let round = 1; round <= ROUNDS; round += 1) {
+      const result = await ask(there, { engine: writer.engine, prompt: session === undefined ? task : `${writer.say("Rejected")}\n\n${finding}`, ...how, mode: "acceptEdits", tools: writer.tools, resume: session, draft: made.dir, timeoutMs: config.docsTimeoutMs ?? config.verdictTimeoutMs, maxUsd: config.docsMaxUsd ?? config.verdictMaxUsd });
+      if (result.held || (!result.ok && LIMIT.test(result.error))) return undefined;
+      record(there, state, { id }, 0, `later-${round}`, how.model, result);
+      session = result.ok ? result.session : undefined;
+      const read = result.ok ? await readDraft(there, state, { id }, made.dir) : { finding: `The documentation writer run failed: ${result.error}` };
+      if (read.away) return undefined;
+      finding = read.finding;
+      if (finding !== undefined) continue;
+      const accepted = await notesAsk(config.home, { op: "accept", draft: id });
+      return accepted.away ? undefined : {};
+    }
+  } finally {
+    git(config.repo, "worktree", "remove", "--force", tree);
+  }
+  if (clash === undefined) leaveNote(state, id, "Merged without notes", `It was built while the notes folder was away, and its notes were not accepted later:\n\n${finding}`);
+  else leaveNote(state, id, "A note holds both texts", `Another ticket changed the same sentence, and the rewrite was not accepted. Both texts are kept, so read ${clash.join(", ")}.\n\n${finding}`);
+  return { union: true };
 }

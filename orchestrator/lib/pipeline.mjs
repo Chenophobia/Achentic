@@ -8,9 +8,8 @@ import { CHECK_FAILURE_LABEL, checkLine, runLine, setupLine } from "./check.mjs"
 import { closeOut, commitStaged, mergeKeepingLog, onlyRecords, reopen } from "./closing.mjs";
 import { applyDecisions, autoMerges, bringOverFirst, fileAgain, pending as pendingDecisions, settleBringOver, shipOrMerge } from "./decisions.mjs";
 import { shortage } from "./disk.mjs";
-import { withOwn } from "./roles.mjs";
 import { tidy } from "./tidy.mjs";
-import { ALLOW_LOG, beyondPages, document, documented, dropDraft, isCode, noteFor, rejectsLog } from "./docs.mjs";
+import { ALLOW_LOG, beyondPages, document, documented, dropDraft, isCode, noteFor, rejectsLog, writeLater } from "./docs.mjs";
 import { briefOf, checklistOf, checklistRecord, filedWords, madeIn, pagesWord, plainVerdict, readAnswer, unanswered, withOldCopy } from "./judge.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { leaveNote, pagesShape, projectNotes } from "./pages.mjs";
@@ -26,7 +25,7 @@ import { waitChecker } from "./waits.mjs";
 import { candidates, epicOf, heldReason, inOrder, isBreaking, pausedBy, rankOf, readOrder } from "./order.mjs";
 import { addTo, arenaOf, commitTicket, effortOf, forecastIds, inboxEntries, isHard, joinReason, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 import { closedAt, hasMoved } from "../../sensors/lib/log.mjs";
-import { ask, deliver, lookAtNotes, notesAway, notesRoot, queuedNames, queuedRecord } from "../../sensors/lib/notes.mjs";
+import { ask, deliver, lookAtNotes, notesAway, notesRoot, queueRecord, queuedNames, queuedRecord } from "../../sensors/lib/notes.mjs";
 import { askFiled } from "./filed.mjs";
 
 const PROTECTED = [
@@ -275,7 +274,6 @@ async function verdict(config, state, job, attempt) {
         return undefined;
       }
       saveChecklist(config, state, job, answer, asked);
-      if (answer.outcome !== "fail" && projectNotes(config) !== undefined) await ask(config.home, { op: "drop", draft: job.id });
       if (answer.outcome === "fail") return { ...retry(`A non-author verifier failed the change:\n\n${result.text}`), brief: briefOf(answer, asked) };
       return { kind: "pass", verdict: answer.word, text: plainVerdict(result.text), judgeSession: result.session, model: result.model, effort: result.effort };
     });
@@ -308,32 +306,19 @@ function pageNotes({ dropped, forOwner }) {
   ].join("\n\n");
 }
 
-function tellForeman(state, job, { dropped, forOwner }, clash) {
+function tellForeman(state, job, { dropped, forOwner }) {
   if (forOwner) leaveNote(state, job.id, "The documentation writer found something for you", forOwner);
-  if (!dropped) return;
-  if (clash === undefined) leaveNote(state, job.id, "Merged without new pages", `The pages were not accepted, so the code merges without them:\n\n${dropped}`);
-  else leaveNote(state, job.id, "A note holds both texts", `Another ticket changed the same sentence, and the rewrite was not accepted. Both texts are merged, so read ${clash.names}.\n\n${dropped}`);
+  if (dropped) leaveNote(state, job.id, "Merged without new pages", `The pages were not accepted, so the code merges without them:\n\n${dropped}`);
 }
 
-async function rewriteClash(config, state, job, attempt, passed) {
-  const { away, conflicts = [] } = await ask(config.home, { op: "clashes", draft: job.id });
-  if (!away && conflicts.length === 0) return undefined;
-  const { files = {} } = await ask(config.home, { op: "drafted", draft: job.id });
-  const names = conflicts.join(", ");
-  const earlier = conflicts.map((name) => `--- ${name}\n${files[name]}`).join("\n");
-  const again = `${withOwn("docs-writer").say("Again", { files: names })}\n\n${earlier}`;
-  const { rewrite, notes, ...judged } = passed;
-  return settlePages(config, state, job, attempt, { ...judged, head: git(config.repo, "rev-parse", "HEAD") }, { again, names });
-}
-
-async function settlePages(config, state, job, attempt, passed, clash) {
+async function settlePages(config, state, job, attempt, passed) {
   if (passed.kind !== "pass" || !documented(config)) return passed;
   const tag = `${job.label}: attempt ${attempt}`;
   const { kind, head = git(config.repo, "rev-parse", "HEAD"), ...judged } = passed;
   state.note(job.id, { judged: { ...judged, head }, verifying: undefined });
   if (pagesShape(config.repo)) await notesBack(config, state, job);
   await notify(config, state, `${tag} · documenting`);
-  const written = await document(config, state, job, attempt, { seen: passed.text, look: secondLook(config, state, job, attempt, passed), again: clash?.again });
+  const written = await document(config, state, job, attempt, { seen: passed.text, look: secondLook(config, state, job, attempt, passed) });
   if (written.kind === "held") return byOthers({ kind: "held", judged: { ...judged, head } });
   if (written.kind === "away") return byOthers({ ...pause(`The documentation writer waits: ${written.error}`), finding: "The notes folder was away while the pages were written. Change nothing.", judged: { ...judged, head } });
   if (written.kind === "failed") {
@@ -341,9 +326,8 @@ async function settlePages(config, state, job, attempt, passed, clash) {
     return byOthers({ ...pause(`The documentation writer stopped at the account's limit: ${written.error}`), finding, judged: { ...judged, head } });
   }
   await notify(config, state, `${tag} · ${written.dropped ? "documentation dropped, the guide pages stay as they were" : "documentation passed"}`, written.dropped ?? "");
-  if (pagesShape(config.repo)) tellForeman(state, job, written, clash);
-  const rewrite = clash === undefined && projectNotes(config) !== undefined ? () => rewriteClash(config, state, job, attempt, passed) : undefined;
-  return byOthers({ ...passed, notes: pageNotes(written), rewrite });
+  if (pagesShape(config.repo)) tellForeman(state, job, written);
+  return byOthers({ ...passed, notes: pageNotes(written), unwritten: written.unwritten });
 }
 
 function progress(label, step) {
@@ -395,10 +379,9 @@ async function dropLeftDrafts(config, state) {
 }
 
 async function deliverRecords(config, state) {
-  await deliver(config.home, state, (name, item) => {
-    const status = state.tickets[name]?.status;
-    return item.entry === undefined || status === "merged" || closedAt(config.repo, config.base).has(name);
-  });
+  const merged = (id) => state.tickets[id]?.status === "merged" || closedAt(config.repo, config.base).has(id);
+  const ready = (name, item) => (item.later === undefined ? item.entry === undefined || merged(name) : merged(item.later));
+  await deliver(config.home, state, ready, (item, clash) => writeLater(config, state, item, clash));
 }
 
 async function keepNotes(config, state) {
@@ -466,6 +449,7 @@ async function work(config, state, job, earlier = {}) {
   let planning = earlier.planning;
   let brief = earlier.brief;
   let noes = earlier.noes ?? 0;
+  if (earlier.attempts === undefined && projectNotes(config) !== undefined) await ask(config.home, { op: "drop", draft: job.id });
   if (earlier.passed !== undefined) return { ...earlier.passed, attempts: from, noes, session };
   const last = earlier.last ?? from + config.maxAttempts;
   if (earlier.verifying !== undefined || earlier.judged !== undefined) {
@@ -666,18 +650,11 @@ function resumeTime(config, state, message) {
 
 async function settle(config, state, job, result) {
   if (result.kind === "pass" && autoMerges(config, result) && isPaused(state, job)) {
-    const { kind, verdict, text, notes, attempts, noes, session } = result;
-    return settle(config, state, job, { kind: "held", others: true, passed: { kind, verdict, text, notes }, attempts, noes, session });
-  }
-  if (result.kind === "pass" && result.rewrite !== undefined) {
-    await deliverRecords(config, state);
-    const { rewrite, ...passed } = result;
-    const again = await rewrite();
-    if (again === undefined) return settle(config, state, job, passed);
-    const waits = stops(again) ? { attempts: result.attempts - 1, noes: result.noes } : { attempts: result.attempts, noes: result.noes };
-    return settle(config, state, job, { ...passed, ...again, ...waits, session: result.session, finding: again.finding });
+    const { kind, verdict, text, notes, unwritten, attempts, noes, session } = result;
+    return settle(config, state, job, { kind: "held", others: true, passed: { kind, verdict, text, notes, unwritten }, attempts, noes, session });
   }
   if (result.kind === "pass") {
+    if (result.unwritten) queueRecord(config.home, `${job.id}-later`, { later: job.id, ticket: readText(join(config.repo, job.ticket)) });
     close(config, state, job, result);
     const decision = { id: job.id, action: "merge", by: `the orchestrator (verdict ${result.verdict}, auto-merge on)` };
     const finding = `A non-author verifier passed the change (${result.verdict}):\n\n${result.text}`;

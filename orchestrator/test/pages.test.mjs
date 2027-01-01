@@ -100,6 +100,7 @@ function world(plan, ticket = "# Export\n\nIn one sentence: Cards can be exporte
 
 const inbox = (at) => readdirSync(join(at.home, "inbox")).map((name) => text(join(at.home, "inbox", name))).join("\n");
 const under = (at, id, files) => Object.fromEntries(Object.entries(files).map(([path, content]) => [join(at.notes, "app/drafts", id, "new", path), content]));
+const inbox_ = (at) => (existsSync(join(at.home, "inbox")) ? inbox(at) : "");
 const drafted = (at, files) => ({ next: under(at, `${ID}.next`, files) });
 const after_ = (args, flag) => args[args.indexOf(flag) + 1];
 const added = (args) => args.slice(args.indexOf("--add-dir") + 1, args.indexOf("--output-format"));
@@ -237,7 +238,7 @@ test("two drafts of one note keep both changes, and the same sentence is reporte
   await draft("t3", lines("uno", "two"));
   for (const id of ["t1", "t2"]) await ask(at.home, { op: "save", draft: id, message: id });
   assert.equal(at.note("features/a.md"), lines("ONE", "TWO"));
-  assert.deepEqual((await ask(at.home, { op: "clashes", draft: "t3" })).conflicts, ["features/a.md"]);
+  assert.deepEqual((await ask(at.home, { op: "save", draft: "t3", message: "t3" })).clash, ["features/a.md"]);
 });
 
 test("in the sandbox a builder cannot write in the notes folder, and the writer can write its draft", async () => {
@@ -350,47 +351,69 @@ test("when a run dies while the writer works, recovery takes the pages back, and
   untouched(at);
 });
 
-test("a sentence another ticket changed meanwhile is written again from the newest note", async () => {
-  const at = world((w) => [BUILT, PASS, clashing(w), LOOK_OK, { write: { ...REPORTED("both"), ...drafted(w, { [PAGE]: feature("Export cards", "It exports cards and decks to a file.") }).next }, commit: true, noNotes: true }, LOOK_OK]);
-  seeded(at);
+const BOTH = feature("Export cards", "It exports cards and decks to a file.");
+const THIRD = { write: REPORTED("third"), commit: true, noNotes: true };
+const later = (w, content) => ({ write: under(w, `${ID}.next`, { [PAGE]: content }) });
+const merged = async (at) => {
   assert.equal(await runOnce(at.config, at.state), "merged");
   await tidyUp(at.config, at.state);
-  assert.equal(at.note(PAGE), feature("Export cards", "It exports cards and decks to a file."));
-  assert.match(after_(at.calls()[4], "-p"), /another ticket changed the same sentence in: features\/Export-cards\.md[\s\S]*It exports to a file\./);
+};
+
+test("a sentence another ticket changed before the save is written again from the newest note", async () => {
+  const at = world((w) => [BUILT, PASS, clashing(w), LOOK_OK, later(w, BOTH)]);
+  seeded(at);
+  await merged(at);
+  assert.equal(at.note(PAGE), BOTH);
+  assert.equal(at.note("features/Other.md"), feature("Other"));
+  assert.match(after_(at.calls()[4], "-p"), /another ticket changed the same sentence in: features\/Export-cards\.md[\s\S]*It exports to a file\./i);
+  assert.equal(git(at.repo, "worktree", "list").split("\n").length, 1);
 });
 
-for (const [name, steps, ends] of [
-  ["the rewrite is rejected twice", [AGAIN, LOOK_NO, { write: REPORTED("third"), commit: true, noNotes: true }, LOOK_NO], "merged"],
-  ["the judge changes the repository at the rewrite's look", [AGAIN, EVIL], "merged"],
-  ["the rewrite hits the usage limit", [LIMIT, { write: REPORTED("third"), commit: true, noNotes: true }], "paused"],
-  ["the judge hits the usage limit at the rewrite's look", [{ ...AGAIN, write: { ...REPORTED("again"), "README.md": WRONG } }, LIMIT, { write: REPORTED("third"), commit: true, noNotes: true }], "paused"],
-]) {
-  test(`after a clash, when ${name}, nothing unjudged counts`, async () => {
-    const at = world((w) => [BUILT, PASS, clashing(w), LOOK_OK, ...steps]);
-    seeded(at);
-    assert.equal(await runOnce(at.config, at.state), ends);
-    if (ends === "paused") assert.equal(await resume(at), "merged");
-    await tidyUp(at.config, at.state);
-    assert.equal(builtBy(at).length, 1);
-    untouched(at);
-    assert.match(at.note(PAGE), /cards and decks/);
-    if (ends === "merged") {
-      assert.match(at.note(PAGE), /to a file/);
-      assert.equal(at.note("features/Other.md"), feature("Other"));
-      assert.match(inbox(at), /both texts[\s\S]*features\/Export-cards\.md/i);
-    }
+test("a rewrite that fails twice keeps both texts and says so", async () => {
+  const at = world((w) => [BUILT, PASS, clashing(w), LOOK_OK, { result: "boom", error: true }, { result: "boom", error: true }]);
+  seeded(at);
+  await merged(at);
+  assert.match(at.note(PAGE), /cards and decks[\s\S]*to a file|to a file[\s\S]*cards and decks/);
+  assert.match(inbox(at), /both texts[\s\S]*features\/Export-cards\.md/i);
+});
+
+test("a rewrite that hits the usage limit waits, and is written at the next run", async () => {
+  const at = world((w) => [BUILT, PASS, clashing(w), LOOK_OK, LIMIT, later(w, BOTH)]);
+  seeded(at);
+  await merged(at);
+  assert.equal(at.note(PAGE), BOTH);
+  assert.equal(at.calls().filter((call) => /changed the same sentence/.test(after_(call, "-p"))).length, 2);
+  assert.doesNotMatch(inbox_(at), /both texts/);
+});
+
+for (const [name, theirs] of [["the other ticket brought code", "src/theirs.ts"], ["the other ticket brought a page", "README.md"]]) {
+  test(`accepted notes count when ${name} before the merge`, async () => {
+    const at = world((w) => [
+      BUILT,
+      PASS,
+      { write: { ...REPORT, ...drafted(w, { [PAGE]: MINE, "architecture.md": map("Export-cards") }).next }, commit: true, noNotes: true },
+      { ...LOOK_OK, theirs: [w.repo, theirs, theirs === "README.md" ? `${readme()}\n` : "export const theirs = 1;\n"] },
+      PASS,
+    ]);
+    await merged(at);
+    assert.equal(git(at.repo, "ls-tree", "--name-only", "main", theirs), theirs);
+    assert.equal(at.note(PAGE), MINE);
+    assert.equal(at.note("architecture.md"), map("Export-cards"));
   });
 }
 
-test("after a clash, retry --keep --note reaches the builder", async () => {
-  const at = world((w) => [BUILT, PASS, clashing(w), LOOK_OK, LIMIT, FIXED, PASS, { write: REPORTED("third"), commit: true, noNotes: true }]);
-  seeded(at);
-  assert.equal(await runOnce(at.config, at.state), "paused");
-  sendWith(at.config, at.state, ID, "SENTBACK make extra 2");
+test("a breaking ticket built while the folder is away gets its notes when it is back", async () => {
+  const at = world((w) => [
+    { ...BUILT, rename: [w.notes, `${w.notes}.away`] },
+    PASS,
+    { write: REPORT, commit: true, noNotes: true },
+    { write: under(w, `${ID}.next`, { [PAGE]: MINE, "architecture.md": map("Export-cards") }) },
+  ], "# Fix export\n\nBreaking: yes\nFeature: Export cards\n");
   assert.equal(await runOnce(at.config, at.state), "merged");
-  assert.match(after_(builtBy(at)[1], "-p"), /SENTBACK/);
-  assert.equal(code(at), "export const extra = 2;");
-  untouched(at);
+  renameSync(`${at.notes}.away`, at.notes);
+  await tidyUp(at.config, at.state);
+  assert.equal(at.note(PAGE), MINE);
+  assert.match(after_(at.calls().at(-1), "-p"), /merged while the notes folder was away[\s\S]*Fix export/);
 });
 
 test("a notes folder that leaves during the writing pauses the ticket, and nothing of that writing counts", async () => {

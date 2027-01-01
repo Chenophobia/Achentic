@@ -70,7 +70,12 @@ The notes are the Markdown files in {draft}: features/ (one note per feature), a
 This project has no notes folder here, so change README.md only.
 
 ## Again
-Since you wrote, another ticket changed the same sentence in: {files}. Your earlier text is below. Write your change once more, starting from the newest note and keeping what the other ticket wrote.
+You are the documentation writer for this repository. Ticket {ticket} is merged. Since you wrote its notes, another ticket changed the same sentence in: {files}. Your earlier text is below.
+The notes in {draft} are the newest ones. Write your change into them once more, keeping what the other ticket wrote. Edit only there, change nothing in the repository and do not commit. node {script} --notes {draft} must exit 0.
+
+## Missed
+You are the documentation writer for this repository. Ticket {ticket} was merged while the notes folder was away, so its notes are not written yet. The ticket is below; git log shows what it changed.
+Write what it changed into the notes in {draft}. Edit only there, change nothing in the repository and do not commit. Write nothing when nothing that matters changed. node {script} --notes {draft} must exit 0.
 
 ## First pages
 You give this project its first pages. You write no code.

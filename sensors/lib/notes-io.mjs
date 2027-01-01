@@ -126,12 +126,13 @@ function store(root, project, wanted, message, gone) {
   commit(root, paths, message);
 }
 
-function record({ root, project, preamble, entries = [], files = {}, create = {}, message, draft }) {
+function record({ root, project, preamble, entries = [], files = {}, create = {}, message, draft, union }) {
   const home = join(root, project);
   const log = join(home, "decisions.md");
   const missing = Object.entries(create).filter(([path]) => !existsSync(join(home, path)));
   const drafted = draft !== undefined && existsSync(draftOf({ root, project, draft }));
-  const { pages = {}, gone = [] } = drafted ? merged({ root, project, draft }, true) : {};
+  const { pages = {}, gone = [], conflicts = [] } = drafted ? merged({ root, project, draft }, union) : {};
+  if (conflicts.length > 0) return { clash: conflicts };
   const wanted = { ...Object.fromEntries(missing), ...files, ...pages };
   const before = readText(log);
   if (entries.length > 0 || before === undefined) wanted["decisions.md"] = withEntries(before ?? preamble, entries);
@@ -194,10 +195,6 @@ const OPS = {
     rmSync(draftOf(request), { recursive: true, force: true });
     renameSync(`${draftOf(request)}.next`, draftOf(request));
     return {};
-  },
-  clashes: (request) => {
-    connected(request.root);
-    return { conflicts: merged(request, false).conflicts };
   },
   drop: (request) => {
     rmSync(draftOf(request), { recursive: true, force: true });

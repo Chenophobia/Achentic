@@ -1547,6 +1547,8 @@ Not proven:
 
 After merging master: `gates.sh quick`, then `pages`, `docs`, `check-docs`, `billed-models`, `notes`, `agents`, `judge`, `stop`, `limits`, `guides`, `private-names`, `orchestrator`, `parallel`, `decisions` and `check-request` tests, all passing. The full round is left to GitHub.
 
+Not proven: the writer that runs after a merge (a clash, or a breaking ticket built while the folder was away) ran with the fake only, and no judge looks at what it writes.
+
 ## Six points for the judge (ACH-79), 2027-01-01
 
 Ran: the test files that cover the change, all with stand-in agents, after merging master. 34 of the 35 tests that

@@ -113,6 +113,12 @@ if (step.tries) {
     appendFileSync(`${planFile}.tries`, `${JSON.stringify([path, refused ? "refused" : "written"])}\n`);
   }
 }
+if (step.theirs) {
+  const [repo, path, content] = step.theirs;
+  writeFileSync(join(repo, path), content);
+  execFileSync("git", ["-C", repo, "add", "--", path]);
+  execFileSync("git", ["-C", repo, "commit", "-q", "-m", "theirs"]);
+}
 if (step.commit && !step.noNotes) {
   const id = branch.replace("agent/", "");
   for (const note of ["2-design/design.md", "3-build/report.md"]) {
