@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { clearAlert, writeAlert } from "./alertfiles.mjs";
+import { noteMerge, noteNo } from "./ticketlog.mjs";
 import { hasMoved, judgedRef, show, ticketTextAt, verdictPaths } from "../../sensors/lib/log.mjs";
 import { today, workDir } from "../../sensors/lib/tickets.mjs";
 import { checkLine, runLine } from "./check.mjs";
@@ -77,6 +78,7 @@ function stamp(at) {
 }
 
 function stop(state, id, entry, reason) {
+  noteNo(state.dir, id, "merge", reason);
   state.setTicket(id, { ...entry, status: "blocked", reason, finding: undefined });
   return { ok: false, text: reason };
 }
@@ -170,6 +172,7 @@ async function merge(config, state, id, decision = {}) {
     return { ok: false, text: "cancelled, so the merge was taken back" };
   }
   state.setTicket(id, { ...entry, status: "merged", mergedBy: who, ...kept(ticketTextAt(repo, entry.branch, id)) });
+  noteMerge(state.dir, id, who, repo, before, "HEAD");
   return { ok: true, text: `merged into ${config.base}, gates green` };
 }
 
@@ -202,6 +205,7 @@ function retry(config, state, id, decision) {
   const entry = state.tickets[id];
   if (entry === undefined) return { ok: false, text: `no record of ticket ${id}` };
   noteOnTicket(config, id, decision);
+  noteNo(state.dir, id, "you", decision.note || "Sent back to the builder");
   if (!hasBranch(config.repo, entry.branch)) {
     sendBack(config, state, id);
     return { ok: true, text: `started fresh, because ${entry.branch ? `branch ${entry.branch} no longer exists` : "it has no branch"}` };
@@ -213,6 +217,7 @@ function retry(config, state, id, decision) {
 function restart(config, state, id, decision) {
   if (state.tickets[id] === undefined) return { ok: false, text: `no record of ticket ${id}` };
   noteOnTicket(config, id, decision);
+  noteNo(state.dir, id, "you", decision.note || "Start over");
   const stale = sendBack(config, state, id);
   return { ok: true, text: `starts over${stale ? `, the old work is kept as ${stale}` : ""}` };
 }
@@ -229,6 +234,7 @@ async function reject(config, state, id, decision) {
     git(repo, "mv", from, to);
     appendNote(config, to, `Cancelled (${stamp(decision.at)})`, decision.note || "Cancelled in mission control.", `${id}: cancelled in mission control`);
   }
+  noteNo(state.dir, id, "you, rejected", decision.note || "Cancelled in mission control");
   forgetRecord(config, id);
   state.setTicket(id, { ...entry, status: "rejected", cancelled: state.now().toISOString(), reason: decision.note || "Cancelled in mission control" });
   return { ok: true, text: "cancelled and cleaned up" };
@@ -279,6 +285,7 @@ export function resume(config, state, id, note) {
   if (entry === undefined) throw new Error(`no record of ticket ${id}`);
   if (!hasBranch(config.repo, entry.branch)) throw new Error(`branch ${entry.branch} no longer exists; retry without --keep`);
   if (state.working[id] !== undefined) throw new Error(`${id} was cut off or is still in work; send it back after the next run has saved its work`);
+  noteNo(state.dir, id, "you", note || "Sent back to the builder");
   carryOn(state, id, note);
 }
 

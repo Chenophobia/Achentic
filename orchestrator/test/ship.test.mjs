@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readTicketLog } from "../lib/ticketlog.mjs";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -215,6 +216,8 @@ test("once GitHub merges the ticket's own pull request, the base catches up, the
   assert.equal(await runOnce(config, state), "merging");
   assert.equal(state.tickets[ID].status, "merged");
   assert.equal(state.tickets[ID].mergedBy, "octocat");
+  const merged = readTicketLog(state.dir, ID).at(-1);
+  assert.deepEqual([merged.type, merged.by, merged.added > 0, merged.removed], ["merge", "octocat", true, 0]);
   const main = git(repo, "ls-tree", "-r", "--name-only", "main");
   assert.doesNotMatch(main, /docs\/work\/001-thing|tickets\/ready\/001-thing/);
   assert.match(git(repo, "show", "main:docs/ADR.md"), /^## 001-thing: .*\n\nMerged: \d{4}-\d\d-\d\d · Change: improved · Pull request: #\d+$/m);

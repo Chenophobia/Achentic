@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { noteMerge, noteNo } from "./ticketlog.mjs";
 import { checkLine, runLine, setupLine } from "./check.mjs";
 import { changesResult, closeOut, kept, mergeKeepingLog, onlyRecords } from "./closing.mjs";
 import { isCode } from "./docs.mjs";
@@ -19,6 +20,7 @@ export function isFree(config) {
 }
 
 function blocked(state, id, { stuck, ...entry }, reason) {
+  noteNo(state.dir, id, "pull request", reason);
   state.setTicket(id, { ...entry, status: "blocked", reason, finding: undefined });
   return { ok: false, text: reason };
 }
@@ -26,6 +28,7 @@ function blocked(state, id, { stuck, ...entry }, reason) {
 const refused = (entry) => ({ ...entry, noes: (entry.noes ?? 0) + 1 });
 
 function sentBack(state, id, { stuck, ...entry }, finding, reason = "Sent back to the builder on the same branch") {
+  noteNo(state.dir, id, "pull request", finding);
   state.setTicket(id, { ...entry, status: "resume", finding, reason });
 }
 
@@ -273,6 +276,9 @@ async function settleMerged(config, state, id, entry, pull) {
   const at = pull.mergedAt ?? new Date().toISOString();
   closeOut(config, id, { date: today(at), pr: entry.pr?.number });
   state.setTicket(id, { ...entry, status: "merged", mergedBy, mergedHead: pull.headRefOid, ...kept(ticket, at) });
+  const squashed = pull.mergeCommit?.oid;
+  const known = squashed && quietGit(config.repo, "cat-file", "-e", squashed) !== undefined;
+  noteMerge(state.dir, id, mergedBy, config.repo, ...(known ? [`${squashed}^`, squashed] : [`${since}...${entry.branch}`]));
   state.log(`ship: ${id}: merged by ${mergedBy} via pull request #${entry.pr.number}`);
   return true;
 }
@@ -377,7 +383,7 @@ async function reconcile(config, state, id, target) {
   const number = entry.pr?.number;
   let pull;
   try {
-    pull = JSON.parse(await gh(config, ["pr", "view", String(number), "--json", "number,state,url,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,mergedBy,mergedAt"]));
+    pull = JSON.parse(await gh(config, ["pr", "view", String(number), "--json", "number,state,url,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,mergedBy,mergedAt,mergeCommit"]));
   } catch (error) {
     state.log(`ship: could not look at pull request #${number} for ${id}: ${tail(String(error.message ?? error), 3)}`);
     return { down: true, stop: false };

@@ -10,6 +10,7 @@ import { endPreview, runningFile, runningPreview, unstampedBeforeReboot } from "
 import { dropCheckout, git, lines, namesIn, quietGit, readJson, tail } from "./proc.mjs";
 import { recordPaths, removeRecord, sessionsOf } from "./records.mjs";
 import { aboutTicket, alive, openState } from "./state.mjs";
+import { note } from "./ticketlog.mjs";
 import { loadLiveConfig, readReleases, ticketsAt } from "./versions.mjs";
 
 const DAY = 86_400_000;
@@ -248,6 +249,7 @@ function remember(config, state, merged) {
     const { record } = ticket;
     if (record?.status === "merged" && record.mergedAt !== undefined) continue;
     const at = mergedAt(ticket);
+    if (record !== undefined && record.status !== "merged") note(state.dir, id, { type: "merge", by: "outside the run" });
     state.setTicket(id, { ...record, status: "merged", ...kept(ticketTextAt(config.repo, config.base, id), Number.isNaN(at) ? state.now() : at) });
   }
 }

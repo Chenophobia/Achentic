@@ -1,4 +1,5 @@
 import { existsSync, readdirSync } from "node:fs";
+import { readTicketLog } from "../../orchestrator/lib/ticketlog.mjs";
 import { basename, dirname, join } from "node:path";
 import { addTo, changeOf, filedRecord, forecastIds, inboxEntries, isJudged, joinReason, notWaitingFor, previewPath, ticketNumber, titleOf, verdictPaths, workDir } from "../../sensors/lib/tickets.mjs";
 import { LOG, closedAt, hasMoved, judgedRef, logAt, readLog, show, ticketTextAt } from "../../sensors/lib/log.mjs";
@@ -516,6 +517,11 @@ function liveMerge(app, claudeHome, id, said) {
   const found = live ? sessionSteps(claudeHome, live.session, ROLE_WHO[roleWord] ?? roleWord) : undefined;
   const merged = found ? [...base, ...found] : withNotFound(base);
   return merged.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+
+export function ticketStory(app, id) {
+  if (tickets(app).find((item) => item.id === id) === undefined) return undefined;
+  return readTicketLog(app.dir, id, jsonLines(join(app.dir, "runs.jsonl")));
 }
 
 export function ticketLog(app, claudeHome, id, run, after) {

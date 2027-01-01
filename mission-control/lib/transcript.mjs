@@ -1,4 +1,5 @@
 import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from "node:fs";
+import { subagentFiles } from "../../orchestrator/lib/reading.mjs";
 import { basename, join } from "node:path";
 import { perTurn } from "../../orchestrator/lib/kept.mjs";
 import { isModel } from "../../orchestrator/lib/models.mjs";
@@ -131,11 +132,6 @@ function summarise(digest, root) {
     commands: [...digest.commands],
     last: digest.last,
   };
-}
-
-function subagentFiles(dir) {
-  const folder = join(dir, "subagents");
-  return existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith(".jsonl")).sort().map((name) => join(folder, name)) : [];
 }
 
 function metaOf(file) {

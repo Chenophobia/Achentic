@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { noteNo, readLimit, readingLines } from "./lib/ticketlog.mjs";
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -188,6 +189,7 @@ async function status(config, state) {
   console.log(`free on the disk: ${freeOf(state.dir, config)} GB`);
   const low = shortage(state.dir, config) ?? lowSpace(state.dir, config);
   if (low) console.log(`warning: ${low}`);
+  for (const line of readingLines(state.dir, readLimit(process.env))) console.log(line);
   for (const line of tidyReport(config, state)) console.log(line);
   for (const idea of inboxIdeas(config, state)) console.log(`${idea.id}: idea — ${idea.title}`);
   for (const addition of inboxAdditions(config, state)) console.log(`${addition.id}: addition: ${addition.title}`);
@@ -214,6 +216,7 @@ function retry(config, state, id, rest) {
     resume(config, state, id, at === -1 ? undefined : rest[at + 1]);
     return console.log(`${id} is back in the queue and continues on its branch`);
   }
+  noteNo(state.dir, id, "you", "Start over");
   const stale = sendBack(config, state, id);
   if (stale) console.log(`kept the old attempt as ${stale}`);
   console.log(`${id} is back in the queue`);

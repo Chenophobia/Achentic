@@ -1,6 +1,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { parentPort } from "node:worker_threads";
+import { jsonRows } from "./jsonl.mjs";
 import { gitKept, kept } from "./kept.mjs";
 
 const DRAIN_MS = 2000;
@@ -171,15 +172,7 @@ export function readJson(file) {
   }
 }
 
-export function jsonLines(file) {
-  return lines(readText(file)).flatMap((line) => {
-    try {
-      return [JSON.parse(line)];
-    } catch {
-      return [];
-    }
-  });
-}
+export const jsonLines = (file) => jsonRows(readText(file));
 
 export function checkedOut(repo, branch) {
   return git(repo, "worktree", "list", "--porcelain").split("\n").includes(`branch refs/heads/${branch}`);
