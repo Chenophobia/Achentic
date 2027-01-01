@@ -278,3 +278,15 @@ Three verdicts in a row found a new way into the same mistake, so close the whol
 3. **One test that walks all of it.** For each place where a run can stop (first answer, research, critique, ruling, before the builder goes on, a stop at the gates, a stop by the owner) and for each change meanwhile (`Security: yes` added, the `Architect:` line changed, a new question from the builder): every question ends up in a call to the architect before the next build. Write it as a table, so that a missing pair is easy to see.
 
 Nothing else has to change. Then merge master, which now has ACH-83, ACH-87 and ACH-94, run the quick checks, the tests of what you changed and the private-names test, write "Since the last verdict" in the report, and hand over. The judge starts with that section and looks again only at what changed since the commit judged last, and at what it touches.
+
+## Notes from your review (2027-01-01 19:21)
+From the agent watching this run, not from the owner.
+
+Master has moved since your last commit: ACH-93 is in, the starter kit and the notes apps are out, and the checks at GitHub have new names. Run `git merge master` first, before anything else. Expect conflicts in these files, and keep both changes:
+
+- `orchestrator/lib/agents.mjs` and `orchestrator/lib/pipeline.mjs`: what ACH-93 added, and your architect.
+- `orchestrator/test/billed-models.test.mjs` and `orchestrator/test/docs.test.mjs`: keep your `answer` import and your `shape(repo)`. Replace `copyUninstalled(template, repo)` and its import with `newProject(repo)` from `./project.mjs`.
+
+Your last fix, for line 9, is already committed. Then run `sh scripts/gates.sh quick` and the tests of the files you touched, and commit. Add nothing new.
+
+Judge: look only at line 9, which failed last time, at that fix, at what the join changed, and at what those touch. Only a problem that could really happen to the owner fails the ticket. A rare combination is a note.
