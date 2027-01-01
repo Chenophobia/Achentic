@@ -1,6 +1,6 @@
 import { existsSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { ask, keepRun } from "./agents.mjs";
+import { ask, choiceIn, keepRun } from "./agents.mjs";
 import { onlyRecords } from "./closing.mjs";
 import { LIMIT } from "./limits.mjs";
 import { chosen } from "./models.mjs";
@@ -22,12 +22,15 @@ export function documented(config) {
   return existsSync(join(config.repo, STANDARD)) && existsSync(join(config.repo, CHECK));
 }
 
-export function rejectsLog(repo) {
+export function accepts(repo, path) {
   const standard = readJson(join(repo, STANDARD));
-  if (!Array.isArray(standard?.pages)) return false;
-  const ignored = (standard.ignore ?? []).some((entry) => entry === LOG || (entry.endsWith("/") && LOG.startsWith(entry)));
-  return !ignored && !standard.pages.some((page) => page.match === LOG);
+  if (!Array.isArray(standard?.pages)) return true;
+  const under = (entry) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry);
+  const direct = path.startsWith("docs/") && path.split("/").length === 2;
+  return (standard.ignore ?? []).some(under) || standard.pages.some(({ match }) => under(match) && !(direct && match.endsWith("/")));
 }
+
+export const rejectsLog = (repo) => !accepts(repo, LOG);
 
 export const ALLOW_LOG = `this project's ${STANDARD} rejects ${LOG}, so ticket files stay where they are; add "${LOG}" to its "ignore" list`;
 
@@ -186,6 +189,8 @@ async function write(config, state, job, attempt, { seen, look }, start) {
     if (result.held) return { done: { kind: "held" } };
     record(config, state, job, attempt, round, how.model, result);
     if (!result.ok && LIMIT.test(result.error)) return { done: { kind: "failed", error: result.error } };
+    const question = result.ok ? choiceIn(result.text) : undefined;
+    if (question) return { done: { kind: "asks", choice: { who: "documentation writer", question, known: result.text } } };
     const rejected = (who, finding, more) => {
       noteNo(state.dir, job.id, who, finding);
       return { finding, session: result.session, ...more };

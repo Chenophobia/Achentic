@@ -34,7 +34,7 @@ function machine(plan) {
   const planFile = join(top, "plan.json");
   writeFileSync(planFile, JSON.stringify(plan));
   process.env.FAKE_PLAN = planFile;
-  const built = () => (existsSync(`${planFile}.calls`) ? readFileSync(`${planFile}.calls`, "utf8").trim().split("\n").map((line) => JSON.parse(line).branch) : []);
+  const built = () => (existsSync(`${planFile}.calls`) ? readFileSync(`${planFile}.calls`, "utf8").split("\n").slice(0, -1).map((line) => JSON.parse(line).branch) : []);
   const release = () => writeFileSync(join(top, "release"), "");
   return { top, root, planFile, built, release };
 }
@@ -237,6 +237,33 @@ test("a breaking bug in a paused project waits, and one alert is sent for the pa
   assert.deepEqual(await look(), []);
   pause(on.root, ["app"]);
   assert.equal((await look()).length, 1);
+});
+
+const ASKED = { result: "Nobody decided this.\n\nARCHITECT: which store?" };
+
+test("the judge that looks again after other tickets merged can hand the architect a question", async () => {
+  const [build, review] = builds("T-1");
+  const decides = { when: "^# Architect", result: answer() };
+  const on = machine({});
+  const app = project(on, "app", { "T-1": "# One\n" });
+  writeFileSync(on.planFile, JSON.stringify({ "agent/T-1": [decides, build, { ...review, theirs: [app.repo, "other.txt", "x"] }, ASKED, { result: "Followed it." }, review] }));
+  await runAll({ ...app.config, parallel: 2 }, app.state);
+  assert.equal(onBase(app.repo, "T-1.txt"), true);
+  assert.equal(on.built().length, 6);
+  assert.equal(app.state.tickets["T-1"].attempts, 1);
+  assert.match(readFileSync(join(app.home, "orchestrator.log"), "utf8"), /the code changed after the verdict[\s\S]*architect · deciding: which store\?/);
+});
+
+test("a ticket that waits for the architect holds back no other ticket", async () => {
+  const decides = { when: "^# Architect", result: answer(), until: "release" };
+  const on = machine({ "agent/T-1": [decides, ...builds("T-1"), PASS], "agent/T-2": builds("T-2") });
+  const app = project(on, "app", { "T-1": "# One\n\nArchitect: which store?\n", "T-2": "# Two\n" });
+  const run = runAll({ ...app.config, parallel: 2 }, app.state);
+  await waitFor(() => onBase(app.repo, "T-2.txt"), "the other ticket merged");
+  assert.equal(onBase(app.repo, "T-1.txt"), false);
+  on.release();
+  await run;
+  assert.equal(onBase(app.repo, "T-1.txt"), true);
 });
 
 const onBase = (repo, path) => spawnSync("git", ["cat-file", "-e", `main:${path}`], { cwd: repo }).status === 0;

@@ -137,6 +137,15 @@ export function isHard(text) {
   return /^Hardness:[ \t]*hard[ \t]*\.?[ \t]*$/im.test(text);
 }
 
+export const DECIDED = "Decided by the architect";
+
+export function architectChoices(text = "") {
+  return text
+    .split(/^## /m)
+    .filter((section) => section.startsWith(`${DECIDED}\n`))
+    .flatMap((section) => section.split(/^### The choice$/m)[1]?.split(/^### /m)[0].trim().replace(/\s+/g, " ") || []);
+}
+
 export function commitTicket(repo, id, text, subject) {
   const path = join("tickets/ready", `${id}.md`);
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });

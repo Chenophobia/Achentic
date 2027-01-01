@@ -97,6 +97,12 @@ function settingsArgs(config, dir, env, draft, closed) {
 
 const slashed = (agent) => agent.skills.map((skill) => `/${skill} `).join("");
 
+const ASKED_LINE = /^[\s>#*_`-]*ARCHITECT[\s*_`]*:[\s*_`]*(.*?)[\s*_`]*$/gm;
+
+export function choiceIn(reply) {
+  return [...reply.matchAll(ASKED_LINE)].map((match) => match[1]).filter((question) => question && !question.startsWith("<")).at(-1);
+}
+
 export function noCommitMessage() {
   return role("builder").say("No commit");
 }

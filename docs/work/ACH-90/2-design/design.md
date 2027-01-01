@@ -3,38 +3,38 @@
 ## Found
 - The router and the arena judge are inline prompts in `orchestrator/lib/arena.mjs`; no role file.
 - The arena runs only before the first try. A builder cannot stop for a choice.
-- Records already go to `docs/adr/<id>.md`, which ticket cleanup keeps. No foreman exists yet.
-- The arena commits before the builder starts, so "ended without a commit" never fires on such tickets.
+- The template's docs standard accepts `docs/ADR.md` and no page under `docs/adr/`. No foreman exists yet.
 
 ## Shapes considered
 1. Architect as a fourth step inside `arena()`, beside the router. Keeps two deciders.
 2. A new ticket status "waiting for architect" with a second scheduler pass. Much new state.
-3. Chosen: `decide(question)` is the one way to a choice; the arena is only the research and
-   critique rounds it may call. Ticket lines and a builder's last line `ARCHITECT: <question>`
-   both feed it. The ticket's run keeps one field `choice`: `{question}` then `{decided}`.
-   Inside the same try, so no try is used and other tickets run on. It replaces `plan`/`planning`.
+3. Chosen: `decide(question)` is the one way to a choice; the arena is only the research and critique
+   rounds it may call. Any agent on a ticket asks with a line `ARCHITECT: <question>`.
+4. After the first verdict: the open question and the count were in the run record and the ticket text.
+   Rejected. Every stop rebuilds the record, and anybody can type the text.
+   Chosen: one small file per ticket in the orchestrator's state, `choices/<id>.json`.
 
 ## Shape
 - `roles/architect.md` verbatim from the ticket. Question and answer form are appended by code.
 - Questions before the build come from `Security: yes`, `Architect:`, `Arena:`/`Crew:` lines.
-- Code checks the answer (sections, a stranger sentence per option, RESULT line, 2+ researchers),
-  asks once more, then stops the ticket. No silent fallback to building without a decision.
-- DECIDED: four sections word for word into the ticket, whole answer into `docs/adr/<id>.md`.
-- ARENA: contest, ruling by the same architect session; ARENA again once means a sharper question.
-- At most three architect choices per ticket, so a builder cannot loop.
+- Code checks the answer, asks once more, then stops the ticket. It never builds without a decision.
+- Whoever asks (builder, judge, documentation writer), the builder then goes on; no try is used.
+- After three decisions the next question stops the ticket. Sending it back gets that one decided.
+- A typed "Decided by the architect" heading is renamed before the first build; one written later is sent back.
+- The choice goes into the ticket and the decision log; a record page only where the standard accepts it.
 
 ## Removed or simplified
-- Router prompt and call, arena judge prompt and call, their two effort defaults and model settings.
-- `Arena: N` default order, lens-count parsing (`arenaOf`, `lensesFor`), unknown-lens notice.
-- `ACHENTIC_ARENA_AUTO`, `ACHENTIC_ARENA_LENSES`, builder's two arena prompt sections.
-- Run state `plan` and `planning` become one field `choice`.
+- Router prompt and call, arena judge prompt and call, their effort defaults and model settings.
+- `Arena: N` default order, lens-count parsing, unknown-lens notice, `ACHENTIC_ARENA_AUTO`, `..._LENSES`.
+- Run state `plan` and `planning` are gone, with nothing in their place in the run record.
+- The standard-matching rule for the decision log is now one function, `accepts`, used for both paths.
 
 ## Files
-`orchestrator/lib/{architect,arena,pipeline,agents,models,lenses,checklist}.mjs`, `orchestrator.mjs`,
-`roles/{architect,builder,researcher,researcher-structure}.md`, `sensors/lib/tickets.mjs`,
-`mission-control/lib/{crew,data}.mjs`, `tickets/TEMPLATE.md`, tests.
+`orchestrator/lib/{architect,arena,pipeline,agents,docs,models,lenses,checklist,review,roles}.mjs`,
+`orchestrator.mjs`, `roles/*.md`, `sensors/lib/{tickets,log}.mjs`, `mission-control/lib`, tests.
 
 ## Risks
 - Security tickets now cost an extra xhigh Opus call. That is what line 9 asks.
-- "Touches logins" is judged by the ticket's writer and the builder, not by code.
+- "Touches logins" is judged by the ticket's writer and the agents, not by code.
+- A line starting `ARCHITECT:` that only quotes the form costs one needless architect call.
 - Real Claude cannot be reached here, so the real questions with time and cost stay unmeasured.

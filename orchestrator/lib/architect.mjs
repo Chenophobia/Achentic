@@ -1,19 +1,22 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { VOID, answered, askOnce, contest, limited, names, pauseFor, untouched } from "./arena.mjs";
 import { knownLenses, learn, lessonsFor, rubricFor, slug } from "./lenses.mjs";
+import { accepts } from "./docs.mjs";
 import { chosen } from "./models.mjs";
 import { notify } from "./notify.mjs";
-import { changedFiles, git, readText } from "./proc.mjs";
+import { changedFiles, git, readJson, readText } from "./proc.mjs";
 import { role } from "./roles.mjs";
 import { appendNote, writeShared } from "./shareable.mjs";
-import { lineValue, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
+import { LOG } from "../../sensors/lib/log.mjs";
+import { DECIDED, lineValue, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
 const ADRS = "docs/adr";
 const ADRS_SHOWN = 60;
 const MAX_RESEARCHERS = 4;
-export const MAX_CHOICES = 3;
-const DECIDED = "Decided by the architect";
+const MAX_CHOICES = 3;
+const HEADINGS = /^#{1,6}[ \t]*Decided by the architect\b.*$/gim;
+const NOT_DECIDED = "## Written in the ticket, not decided by the architect";
 const PARTS = [
   ["Decision", "The choice"],
   ["Must follow", "What the builder must follow"],
@@ -52,9 +55,32 @@ export function questionFor(text) {
   return said.filter(Boolean).join(" ") || undefined;
 }
 
-export const choiceIn = (reply) => reply.trimEnd().split("\n").at(-1).match(/^ARCHITECT:[ \t]*(\S.*)$/)?.[1];
+export const headingsIn = (ticket = "") => ticket.match(HEADINGS)?.length ?? 0;
 
-export const choicesMade = (ticket = "") => ticket.split("\n").filter((line) => line === `## ${DECIDED}`).length;
+const choicesFile = (state, id) => join(state.dir, "choices", `${id}.json`);
+
+export const choicesOf = (state, id) => ({ made: 0, ...readJson(choicesFile(state, id)) });
+
+export function keepChoices(state, id, patch) {
+  mkdirSync(join(state.dir, "choices"), { recursive: true });
+  writeFileSync(choicesFile(state, id), `${JSON.stringify({ ...choicesOf(state, id), ...patch })}\n`);
+}
+
+export function handOver(state, id, choice) {
+  const { made } = choicesOf(state, id);
+  keepChoices(state, id, { open: choice });
+  if (made < MAX_CHOICES) return undefined;
+  return { kind: "block", message: `The ${choice.who} asks for a choice after ${made} were already decided on this ticket, and no agent may make it alone: ${choice.question}\nSend the ticket back, and the architect decides it.` };
+}
+
+export function openChoices(config, state, job) {
+  if (git(config.repo, "rev-list", "--count", `${config.base}..HEAD`) === "0") keepChoices(state, job.id, { made: 0, tell: undefined });
+  const ticket = readText(join(config.repo, job.ticket)) ?? "";
+  if (choicesOf(state, job.id).made > 0 || headingsIn(ticket) === 0) return;
+  writeShared(config, job.ticket, ticket.replace(HEADINGS, NOT_DECIDED));
+  git(config.repo, "add", job.ticket);
+  git(config.repo, "commit", "-q", "-m", `${job.id}: a heading that only the architect writes was typed into the ticket`);
+}
 
 function records(config) {
   const dir = join(config.repo, ADRS);
@@ -71,20 +97,21 @@ function records(config) {
 }
 
 function memory(config) {
-  const earlier = records(config);
+  const log = existsSync(join(config.repo, LOG)) ? [`- ${LOG}: the decision log, one entry per merged ticket`] : [];
+  const earlier = [...records(config), ...log];
   return [
     ...(earlier.length > 0 ? [`This project keeps a record of its earlier design decisions. The newest are listed here by file, title and tags:\n\n${earlier.join("\n")}\n\nOpen the ones that bear on this question first, and stay consistent with them or say plainly why you break from one.`] : []),
     `After the project's own records, weigh these general lessons from earlier arenas on all projects; where a lesson and this project's records disagree, the project's records win:\n\n${lessonsFor(config)}`,
   ].join("\n\n");
 }
 
-function firstPrompt(config, job, { question, known }, lenses) {
+function firstPrompt(config, job, { question, known, who }, lenses) {
   const changed = known === undefined ? [] : changedFiles(config.repo, `${config.base}...HEAD`);
   return [
     role("architect").whole,
     "## This question",
     `The ticket is ${job.ticket} in this checkout. ${question}`,
-    ...(known === undefined ? [] : [`The builder of this ticket stopped at this choice. Its work so far is in this checkout, in ${changed.join(", ") || "no file yet"}. It said:\n\n${known}`]),
+    ...(known === undefined ? [] : [`The ${who} of this ticket stopped at this choice. The work so far is in this checkout, in ${changed.join(", ") || "no file yet"}. The ${who} said:\n\n${known}`]),
     memory(config),
     `The researchers you can pick for an arena: ${[...lenses.values()].map((lens) => `${lens.key} (${lens.focus})`).join("; ")}.`,
     "## The form of your answer",
@@ -136,9 +163,9 @@ function read(text, lenses, question, open) {
 
 const recordName = (job, earlier) => `${ADRS}/${job.id}${earlier === 0 ? "" : `-${earlier + 1}`}.md`;
 
-function writeDecision(config, job, question, { text, sections }, entries) {
+function writeDecision(config, job, question, { text, sections }, entries, made) {
   const dir = `${workDir(job.id)}/2-design/arena`;
-  const record = recordName(job, choicesMade(readText(join(config.repo, job.ticket))));
+  const record = recordName(job, made);
   const under = (name) => `### ${PARTS.find(([part]) => part === name)[1]}\n\n${sections.get(name)}`;
   const page = [
     [
@@ -167,9 +194,14 @@ function writeDecision(config, job, question, { text, sections }, entries) {
     "## How it is checked",
     sections.get("How it is checked"),
   ];
-  writeShared(config, record, page.join("\n\n"));
-  if (entries) writeShared(config, `${dir}/decision.md`, text);
-  git(config.repo, "add", record, ...(entries ? [dir] : []));
+  if (accepts(config.repo, record)) {
+    writeShared(config, record, page.join("\n\n"));
+    git(config.repo, "add", record);
+  }
+  if (entries) {
+    writeShared(config, `${dir}/decision.md`, text);
+    git(config.repo, "add", dir);
+  }
   const note = PARTS.map(([name]) => under(name)).join("\n\n");
   appendNote(config, job.ticket, DECIDED, note, `${job.id}: the architect decided`);
 }
@@ -213,7 +245,7 @@ export async function decide(config, state, job, asked) {
   }
   if (answer.stop) return answer.stop;
 
-  writeDecision(config, job, question, answer.decided, entries);
+  writeDecision(config, job, question, answer.decided, entries, choicesOf(state, job.id).made);
   const lesson = answer.decided.text.match(LESSON_LINE)?.[1];
   if (entries && lesson && learn(config, lesson, `${job.id}, ${today()}`)) await say("arena")("lesson kept", lesson);
   await say("architect")("decided", answer.decided.sections.get("Decision").split("\n")[0]);

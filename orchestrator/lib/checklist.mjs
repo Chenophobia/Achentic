@@ -51,13 +51,15 @@ function verifierRows(item, verdict) {
   return found.map(({ n, seen, proof }) => ({ key: item.key, label: item.kind === "POINT" ? POINTS[n - 1] : `${item.label} ${n}`, state: STATES[seen] ?? "missing", reason: proof ?? unsaid }));
 }
 
-function arenaRows(item, { adr, adrPath, runs }) {
+function arenaRows(item, { adr, adrPath, decision, runs }) {
   const front = (name) => adr?.match(new RegExp(`^${name}:[ \\t]*(.+?)[ \\t]*$`, "m"))?.[1] ?? "";
   if (adr) {
     const contest = [["lenses", /^\[|\]$/g], ["winner", /^"|"$/g]].filter(([name]) => front(name));
     const rows = contest.map(([name, around]) => ({ key: item.key, label: `${item.label}: ${name}`, state: "pass", reason: front(name).replace(around, "") }));
     return [...rows, { key: item.key, label: `${item.label}: decision record`, state: "pass", reason: adrPath, path: adrPath }];
   }
+  const winner = decision?.match(/^WINNER: (.+?)\s*$/m)?.[1];
+  if (winner) return [{ key: item.key, label: `${item.label}: winner`, state: "pass", reason: winner }];
   const ran = runs.some((run) => run.role === "researcher");
   return [{ key: item.key, label: item.label, state: ran ? "missing" : "na", reason: ran ? "researchers ran but no decision record was written" : "the ticket did not ask for an arena" }];
 }

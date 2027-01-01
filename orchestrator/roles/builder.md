@@ -50,7 +50,7 @@ stop every process you start, and end with the same short report.
 You were stopped before you finished. Go on with the ticket from where you left off.
 
 ## Decided
-The architect decided the choice you asked about and wrote it into {ticket} under Decided by the architect. Read it there, follow it, and go on from your own work; what you had not committed is committed on the branch.
+The architect decided a choice about this ticket and wrote it into {ticket} under Decided by the architect. Read it there, change what does not follow it, and go on from your own work; what you had not committed is committed on the branch.
 
 ## No commit
 Your run ended without a commit.

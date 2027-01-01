@@ -467,7 +467,7 @@ export async function ticket(app, claudeHome, id) {
         gates,
         check,
         verdict: verdictText,
-        checklist: reviewOf(id, { gates, check, verdict: verdictText, adr: arena?.record, runs }),
+        checklist: reviewOf(id, { gates, check, verdict: verdictText, adr: arena?.record, decision: arena?.decision, runs }),
         runs: runs.filter((run) => run.role === "verifier"),
       },
       Deploy: { merged, branch: summary.branch, ready: summary.status === "review", mergedBy: full?.mergedBy },

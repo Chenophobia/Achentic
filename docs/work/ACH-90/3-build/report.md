@@ -1,62 +1,59 @@
 # ACH-90 build report
 
+## Since the last verdict (judged commit fbe7a48)
+- A, question lost after a stop: it now lives in `choices/<id>.json`, and is decided before the builder goes on.
+- B, fourth question ignored: the ticket stops and names it; sending it back has the architect decide it.
+- C, typed heading skipped the architect: the count is the orchestrator's; typed headings are renamed or sent back.
+- D, bold or backticks missed: any line starting `ARCHITECT:` counts, with marks around it or the text on the next line.
+- E, judge and writer could not ask: both can, the judge also at its second looks; their instructions say how.
+- F, record broke the template's docs check: a page is written only where the standard accepts it; the choice goes into the decision log everywhere.
+- Report claims: "never builds without one" and "fits the docs check once listed" were untrue for the cases above.
+
 ## What changed and why
-- One read-only architect now decides hard-to-undo choices (`lib/architect.mjs`, `roles/architect.md`).
-- Before the build it is asked by ticket lines `Security: yes`, `Architect:`, `Arena:`. During the build by a
-  builder whose last line is `ARCHITECT: <question>`; the same builder then goes on, with no try used.
-- A security ticket whose architect gave no decision asks again on retry; it never builds without one.
-- Fixed on the way: after a record was committed, "builder ended without a commit" no longer fired.
+- One read-only architect decides hard-to-undo choices, and only it opens the arena.
+- Found while fixing: an architect pause before the build would have told the builder an earlier attempt existed.
 
 ## Removed or simplified
 Router and arena judge prompts and calls, their model and effort settings, `ACHENTIC_ARENA_AUTO`,
 `ACHENTIC_ARENA_LENSES`, `Arena: N` parsing, the unknown-lens notice, two builder prompt parts, run state
-`plan` and `planning` (now `choice`). Product code: about 115 lines added to changed files, 283 removed,
-plus the new `architect.mjs`.
+`plan` and `planning`. The standard-matching rule is one function (`accepts`).
 
 ## Proof
-- `sh scripts/gates.sh quick`: exit 0 ("gates: quick ok").
-- Covering test files: all pass in their last run (batches of 47, 206, 244 after one fix in `queue.test.mjs`).
-- `architect.test.mjs` run against the unchanged code: 23 of 23 fail.
-- `roles/architect.md` compared with the ticket's block: identical.
+- The tests for A to F were added first and failed on fbe7a48's code, then passed.
+- Covering test files: last runs all pass (274 orchestrator, 386 log, docs, ship and mission control, 19 queue).
+- `sh scripts/gates.sh quick`: exit 0. The project check, run through the check request: 41 flows passed.
 
 ## Gate and test failures met, and how resolved
-- Architect got only the intro of its file: `role()` now also gives the whole text. Found by a test.
-- The researcher rename had not run (a refused shell command): renamed.
-- Decision page failed the template's docs check (wrong sections): it now has the five it requires,
-  so the answer form gained "How it is checked", which also goes into the ticket.
-- Old expectations updated: security tickets now call the architect (judge, orchestrator, queue tests);
-  the architect file has no `skills:` line (effort test); the billed-models docs writer lists the new page.
+- Two `queue.test.mjs` pause tests failed in one batch. One timed out under load and passed alone.
+  The other parsed the fake's call log mid-write; the helper now reads finished lines only.
 
 ## Limits to look at after the first real rounds
 Researcher: $8 and 15 minutes per round. Architect: the verdict limits, $8 and 30 minutes by default.
 
 ## Could not verify
 - The two real questions (clear winner, contest) with time and cost: this sandbox cannot reach Claude.
-- Whether real Claude keeps to the answer form, and resumes its session for the ruling.
-- No browser flow was run; no screen changed, only the role names mission control derives.
-- "Other tickets go on" has no test of its own. The architect waits inside one ticket's own run.
+- Whether real Claude keeps to the answer form, asks with the line, and resumes its session.
+- The wait checker, the writer of notes after a merge and the first-pages writer have no way to ask.
+- Not changed, from the notes: an answer with one option passes; `ACHENTIC_ARCHITECT_EFFORT` can lower the level.
 
 ## For the documentation writer
-- Out of date: `orchestrator/README.md` (arena section, env table, effort), `setup/SETUP.md` (env tables),
-  `docs/00-crash-course.md`, `docs/08-phases.md`, `docs/05-unverified.md` (add the runs above).
-- New: `ACHENTIC_ARCHITECT_MODEL`, `ACHENTIC_ARCHITECT_EFFORT`. Gone: `ACHENTIC_JUDGE_*`, `ACHENTIC_ROUTER_*`,
-  `ACHENTIC_ARENA_AUTO`, `ACHENTIC_ARENA_LENSES`. A machine that sets `ARENA_AUTO` no longer routes every ticket.
-- A new record `docs/adr/<id>.md` has to be listed in `docs/README.md` in a project with a docs check.
+- Out of date: `orchestrator/README.md`, `setup/SETUP.md`, `docs/00-crash-course.md`, `docs/08-phases.md`, `docs/05-unverified.md`.
+- New: `ACHENTIC_ARCHITECT_MODEL`, `ACHENTIC_ARCHITECT_EFFORT`; the judge and the writer can ask; the three-choice stop.
+- Gone: `ACHENTIC_JUDGE_*`, `ACHENTIC_ROUTER_*`, `ACHENTIC_ARENA_AUTO`, `ACHENTIC_ARENA_LENSES`.
 
 ## Checklist
-1. `roles/architect.md` (opus, xhigh, read-only tools) and `decide()` in `lib/architect.mjs`. Askers are ticket lines and the builder; the reviewer and the documentation writer have no route.
-2. `read()` and `writeDecision()` in `lib/architect.mjs`: `## Decided by the architect` holds choice, must follow, what can go, undo (and how it is checked).
-3. `choiceAsked()` and the `choice` loop in `lib/pipeline.mjs`, builder.md; tests "line 3" (three).
+1. `roles/architect.md` (opus, xhigh, read only) and `decide()`. Ticket lines, builder, judge and documentation writer hand it a question (`choiceIn` in `lib/agents.mjs`).
+2. `read()` and `writeDecision()` in `lib/architect.mjs`: `## Decided by the architect` in the ticket holds choice, must follow, what can go, undo and the check.
+3. The loop in `work()` and `handOver()`; tests "line 3", and in `queue.test.mjs` another ticket merging while one waits.
 4. `contest()` in `lib/arena.mjs` and `rulingPrompt()`; the role file and rubric carry the scoring and merging.
 5. Ruling prompt takes agreeing designs without points; one second contest with the sharper question, then `RESULT: ARENA` is refused.
 6. Router and arena judge deleted; `questionFor()` turns an `Arena:` line into a question.
 7. `roles/researcher-structure.md`, named Structure.
-8. `docs/adr/<id>.md` (`<id>-2.md` for a second choice), which ticket cleanup does not remove.
-9. `Security: yes` always asks (`questionFor()`); builder.md sends logins, keys, private data and money to the architect. Code cannot see what an unmarked ticket touches.
+8. A line in the decision log (`composeEntry`), and `docs/adr/<id>.md` where the project's standard accepts it. Ticket cleanup removes neither.
+9. `Security: yes` asks whatever the ticket says, typed headings included; every agent's instructions send logins, keys, private data and money to the architect.
 10. The form and `read()` require `Against a stranger:` under every option; asked again once, then the ticket stops.
 
 ## Beyond the checklist
 - A ticket line `Architect: <question>`, also in `tickets/TEMPLATE.md`.
-- At most three architect choices per ticket, so a builder cannot loop.
-- The no-commit check ignores the architect's own commits.
-- Mission control names the architect and its "deciding" step.
+- After three choices on a ticket the next one stops it until somebody sends it back.
+- Mission control names the architect and its "deciding" step; the review names an arena winner without a record page.
