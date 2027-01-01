@@ -29,6 +29,7 @@ The judge's `search` and `cleared` runs never ended before; both now end within 
 Largest normal commands: 12 test files 2555 MB, browser check ≤ 946 MB, example and template gates ≤ 234 MB, `npm ci` 310 MB.
 `gates.sh quick` ok; covering tests pass. `drive.mjs all` 41/41 predates these fixes, which changed no screen.
 Gate failures: one `workers` test fails inside a run because it inherits `ACHENTIC_HELPERS`; 24/24 pass without it.
+A test run cut off by a 10 minute limit left two stand-in processes I may not end: `kill 21576 21620` if they still run.
 
 ## Not verified, and what is not covered
 - **For the owner:** macOS now judges `claude` by its own privacy permissions, not those of what started the run.
