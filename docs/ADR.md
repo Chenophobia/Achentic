@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-89: Mission control asks Tailscale itself who is on the private network
+
+Merged: 2027-01-01 · Short name: private network check · Change: improved · Pull request: #121
+
+Mission control lets in your own devices on the private network because Tailscale itself confirms them.
+
+- Mission control opens over the private network only while Tailscale itself confirms that this machine is connected.
+- It asks Tailscale again every 30 seconds, so the way closes or opens by itself within a minute and the log says why it closed.
+- When Tailscale is missing, disconnected or silent, only the private network closes; the machine itself and the public address keep working.
+
 ## ACH-84: Every project explains itself in the same way
 
 Merged: 2027-01-01 · Short name: The same pages everywhere · Change: improved · Pull request: #120

@@ -135,6 +135,14 @@ Each project gets one full security check when it moves to the new line. What it
 - Do not edit gate or CI configuration.
 - Commit locally on the branch `agent/ACH-87`. Do not push.
 
+## Added 2027-01-01, 13:10: fewer and shorter rounds
+
+The owner wants the open tickets to use less. Real faults still count, and nothing merges with less proof.
+
+- **Builder:** keep one section "Since the last verdict" in the build report: the commit that was judged, each finding in one line and what you did about it. Replace it each round.
+- **Judge, when the ticket was judged before:** start with that section. Check each finding, then read what changed since the judged commit (`git diff <commit>..HEAD`) and try to break that and what it touches. The rest of the ticket was judged already, so do not start over there. Fill in the whole checklist all the same, from the earlier proof where nothing changed.
+- **Judge, always:** when you find a fault, finish looking before you answer, and name every fault you know in one verdict. Style, wording and small repetitions are notes.
+
 ## Added 2027-01-01: which tests run on the machine
 
 The owner decided that all tests run at GitHub, before anything merges. This replaces every line in this ticket, in `CLAUDE.md` and in your instructions that asks for a full round on the machine. A full round here slows every other ticket down, and its timing tests fail for no reason while the machine is busy. Nothing merges without it: GitHub runs every test on the exact code first.
