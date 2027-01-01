@@ -504,7 +504,7 @@ async function handle(config, state, id) {
   const job = jobFor(config, id);
   if (await taken(config, state, job)) return "blocked";
   const local = attemptConfig(config, state, job);
-  const pidsBefore = pidsSnapshot(local.repo);
+  const pidsBefore = pidsSnapshot();
   const before = earlier(state, id);
   markStarted(state, job, { before: [...pidsBefore] });
   if (before === undefined) {
