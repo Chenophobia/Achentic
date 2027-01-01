@@ -84,7 +84,7 @@ test("over the home network nothing is read and no button works", async () => {
   for (const path of READS) assert.equal((await ask(word, path)).status, 403, path);
   for (const [path, body] of BUTTONS) assert.equal((await ask(word, path, body)).status, 403, path);
   assert.equal(existsSync(join(world.home, "learn-japanese", "decisions", "LJA-5.json")), false);
-  assert.equal(existsSync(join(world.home, "workers.json")), false);
+  assert.equal(existsSync(join(world.home, "workers", "limits.json")), false);
   const page = await ask(home, "/");
   assert.match(page.type, /text\/html/);
   assert.match(page.text, /does not open this way.*private network.*public address.*setup\/SETUP\.md/);
