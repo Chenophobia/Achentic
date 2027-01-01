@@ -360,3 +360,8 @@ The owner decided that all tests run at GitHub, before anything merges. This rep
 - **Builder:** run `sh scripts/gates.sh quick` and only the test files that cover what you changed. Do not run them all, also not at the end.
 - **Both:** always run `node --test orchestrator/test/private-names.test.mjs` as well. It reads every file, takes a few seconds and is not part of the quick checks.
 - **Judge:** where your instructions say `sh scripts/gates.sh`, run `sh scripts/gates.sh quick`, then only the test files that cover the change. Use the time for the running app and for trying to break the change. A full round that was not run on the machine is not a fault of the ticket.
+
+## Notes from your review (2027-01-01 11:14)
+From the agent watching this run, not from the owner. Merge master first. It brings ACH-79 and a section at the end of this ticket that says which tests run on the machine. Then fix the findings of the last verdict.
+
+Three judges in a row found faults in what happens when a ticket stops between the judge's yes and the finished pages: a pause, a limit, a block, a retry. So go through all of these exits in `writePages` and in the rewrite after a clash together, not only through the ones named. Write down for each exit what is kept, what is taken back and who goes on, and give each one a test. If one simple rule can replace the markers, take it. Run the quick checks, the tests of what you changed and the private-names test, and hand over.
