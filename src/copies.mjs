@@ -122,7 +122,7 @@ export function createCopies({ home, log = () => {}, tell = () => {} }) {
       } catch (error) {
         log(`test copy of ${project.id}: ${error.message}`);
         remember(project.id, { up: copy.now !== undefined, note: error.message });
-        if (!again) tell(project, { title: `the test copy did not take the newest change${copy.now ? ", the one before it keeps running" : ""}`, text: error.message, colour: "red" });
+        if (!again) tell(project, { title: `The test copy did not take the newest change${copy.now ? ", the one before it keeps running" : ""}`, text: error.message, colour: "red" });
       }
     });
     return copy.turn;

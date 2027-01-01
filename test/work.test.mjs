@@ -123,7 +123,7 @@ test("three failed tries stop a request and tell the owner", async (t) => {
   assert.match(one.stopReason, /nobody gets in/);
   assert.equal(shop.calls().filter((call) => call.role === "checker").length, 3);
   assert.equal(shop.github.pulls[0].merged, false);
-  assert.deepEqual(shop.sent.map(({ title }) => title), ["AP-1: is stuck"]);
+  assert.deepEqual(shop.sent.map(({ title }) => title), ["Stuck: A change"]);
 });
 
 test("a computer that cannot finish a request finds out before an agent starts", async (t) => {

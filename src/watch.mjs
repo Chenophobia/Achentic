@@ -12,14 +12,14 @@ export function createWatch({ hub, alerts, env = process.env, fetcher = fetch, a
       const project = hub.project(id);
       if (!project.live?.url) continue;
       if (await answer(project.live.url, 10_000)) {
-        if (down.delete(id)) await say(project, { title: "is back up", colour: "green" });
+        if (down.delete(id)) await say(project, { title: `Back up: ${project.name}`, text: "Answering again.", colour: "green", links: { "Open the app": project.live.url } });
         missed.delete(id);
         continue;
       }
       missed.set(id, (missed.get(id) ?? 0) + 1);
       if (missed.get(id) !== TIMES_DOWN) continue;
       down.add(id);
-      await say(project, { title: "is down", text: `${project.live.url} does not answer.`, colour: "red" });
+      await say(project, { title: `Down: ${project.name}`, text: `${project.live.url} does not answer.`, colour: "red" });
     }
   }
 

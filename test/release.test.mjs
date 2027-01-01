@@ -83,5 +83,5 @@ test("a message reaches the project's own Discord channel", async () => {
   const alerts = createAlerts({ env: { ACHENTIC_DISCORD_WEBHOOK_URL: "all", ACHENTIC_DISCORD_WEBHOOK_URL_MY_APP: "own" }, fetcher });
   await alerts.send({ id: "app", name: "App", repo: "t/my-app" }, { title: "AP-1: is stuck", text: "why", colour: "red" });
   await alerts.send({ id: "b", name: "B", repo: "t/b" }, { title: "x" });
-  assert.deepEqual(sent.map(([url, { embeds }]) => [url, embeds[0].title]), [["own", "App: AP-1: is stuck"], ["all", "B: x"]]);
+  assert.deepEqual(sent.map(([url, { embeds }]) => [url, embeds[0].title]), [["own", "AP-1: is stuck"], ["all", "x"]]);
 });

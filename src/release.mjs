@@ -127,7 +127,7 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
         back = `The version before it did not start either: ${worse.message}`;
       }
       if (project.repo) await github.settle(project, `v${version}`, { name: `${project.name} ${version} (did not start)` }).catch((problem) => log(problem.message));
-      await alerts.send(project, { title: `version ${version} did not start`, text: `${back}\n${error.message}`, colour: "red" }).catch((problem) => log(problem.message));
+      await alerts.send(project, { title: `Did not start: ${project.name} ${version}`, text: `${back}\n${error.message}`, colour: "red" }).catch((problem) => log(problem.message));
       throw new Error(`Version ${version} did not start. ${back}\n${error.message}`);
     }
     record.status = "live";
@@ -135,7 +135,7 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
     recordOf(id).held = recordOf(id).held.filter((name) => !record.requests.includes(name));
     releases.save();
     if (project.repo) await github.settle(project, `v${version}`, { prerelease: false, make_latest: "true" }).catch((problem) => log(problem.message));
-    await alerts.send(project, { title: `version ${version} is live`, text: notes, colour: "green" }).catch((problem) => log(problem.message));
+    await alerts.send(project, { title: `New version: ${project.name} ${version}`, text: notes, colour: "blue", facts: { Before: old?.version, Changes: requests.length }, links: { "Open the app": project.live.url, "Release notes": project.repo && `https://github.com/${project.repo}/releases/tag/v${version}` } }).catch((problem) => log(problem.message));
     return record;
   });
 
@@ -156,7 +156,7 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
     }
     releases.save();
     if (project.repo) await github.settle(project, `v${before.version}`, { make_latest: "true" }).catch((problem) => log(problem.message));
-    await alerts.send(project, { title: `version ${before.version} is live again`, text: `Version ${now.version} was taken back.`, colour: "amber" }).catch((problem) => log(problem.message));
+    await alerts.send(project, { title: `Live again: ${project.name} ${before.version}`, text: `Version ${now.version} was taken back.`, colour: "amber", links: { "Open the app": project.live.url } }).catch((problem) => log(problem.message));
     return before;
   });
 

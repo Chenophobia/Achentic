@@ -31,7 +31,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     if (!found) throw new Refused(`There is no request ${id}`);
     return found;
   };
-  const tell = (one, title, text, colour) => alerts.send(project(one.project), { title: `${one.id}: ${title}`, text, colour, id: one.id }).catch((error) => log(`alert: ${error.message}`));
+  const tell = (one, what, text, colour, more) => alerts.send(project(one.project), { title: `${what}: ${one.title}`, text, colour, id: one.id, ...more }).catch((error) => log(`alert: ${error.message}`));
 
   function order() {
     return store.all().filter((one) => one.status === "queued").sort((a, b) => (b.front ?? 0) - (a.front ?? 0) || a.created - b.created);
@@ -45,7 +45,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const id = job ? `${where.key}-check-${Date.now().toString(36)}` : store.nextId(where);
     const made = { id, project: name, text: text.trim(), title: title?.trim() || firstLine(text), by, kind: KINDS.has(kind) ? kind : "improved", status: idea ? "idea" : "queued", created: Date.now(), after, always: full, hard, source, job, tries: 0, steps: [], ...rest };
     store.step(made, { who: by === "owner" ? "You" : by, what: `${idea ? "Suggested. It waits for your yes" : "Asked"}${rest.from && !job ? ` on ${rest.from}` : ""}` });
-    if (idea) tell(made, "waits for your yes", made.title, "amber");
+    if (idea) tell(made, "Waits for your yes", made.text, "amber");
     return made;
   }
 
@@ -53,7 +53,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     Object.assign(one, { status: "stopped", stopReason: why, claim: undefined, note: undefined });
     store.step(one, { who: "Achentic", what: `Stopped: ${firstLine(why)}`, bad: true });
     if (one.job) return jobEnded(one, { ok: false, broken: true, problem: why });
-    tell(one, "is stuck", why, "red");
+    tell(one, "Stuck", why, "red", { facts: { Tries: one.tries } });
   }
 
   function sendBack(one, reason, { counts = true, clash = false } = {}) {
@@ -138,7 +138,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       store.machines.save();
       Object.assign(one, { status: "queued", claim: undefined, note: undefined, ...(job.broken && !one.summary && { machine: undefined }) });
       store.step(one, { who: "Achentic", what: job.reason });
-      if (job.signIn || job.broken) await alerts.send(project(one.project), { title: `${machine(id).name}: ${job.broken ? "cannot build" : "sign in again"}`, text: job.reason, colour: "red" }).catch(() => {});
+      if (job.signIn || job.broken) await alerts.send(project(one.project), { title: `${job.broken ? "Cannot build" : "Sign in again"}: ${machine(id).name}`, text: job.reason, colour: "red" }).catch(() => {});
     }
     if (kind === "paused") {
       Object.assign(one, { status: "queued", claim: undefined, note: undefined });
@@ -194,7 +194,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   async function merged(one, commit) {
     Object.assign(one, { status: "merged", mergedAt: Date.now(), commit, claim: undefined, note: undefined });
     store.step(one, { who: "GitHub", what: "All tests passed. It went in." });
-    tell(one, "merged", one.summary || one.title, "green");
+    tell(one, "Merged", `${one.summary || one.title}\n\nIt waits for the next release.`, "green", { facts: { "Pull request": one.pull && `#${one.pull}` }, links: { "See the change": one.pull && `https://github.com/${project(one.project).repo}/pull/${one.pull}` } });
     await github.dropBranch(project(one.project), branchOf(one)).catch((error) => log(`${one.id}: ${error.message}`));
     onMerged(project(one.project), one);
   }
