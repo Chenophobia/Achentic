@@ -19,7 +19,6 @@
 
 ## Removed or simplified
 - No `stale/` copy on cancel, one home for preview handling, the go-back rule, `lines` and `namesIn`.
-
 ## Proof, by done-check line (`cleanup.test.mjs` unless named)
 1. "right after a merge…". 2. "a merged branch goes…", "…only on GitHub…", "a commit GitHub added…". 3. "a preview nobody used…".
 4. "after a failed release…", "once live, its lines leave the run and keeper logs…". 5. `release.test.mjs` "a live version leaves only its image…".
