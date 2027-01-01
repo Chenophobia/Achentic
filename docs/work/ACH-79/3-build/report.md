@@ -19,7 +19,6 @@ Proved by tests in `orchestrator/test/judge.test.mjs` (lines 1-10, 15, 16) and `
 ## Beyond the checklist
 Mission control's live role after the docs step. Review fixes: auto-merge is off while a waiting pull request is
 judged again; a crashed docs writer no longer blocks a passed ticket; bold verdicts are read.
-
 ## Proof and gate failures
 After the ACH-76 merge: 338 of 339 in `orchestrator/test`, 82 of 82 in `mission-control/test`, `drive.mjs all` 41
 flows, then `ticket-popup` again after fixing demo proofs that did not match their points. The one failure is the
@@ -28,7 +27,6 @@ load-sensitive `waits.test.mjs` "a ticket filed while a run with nothing else to
 read. Before the merges, 34 of 35 judge and docs tests failed on old code. After the first merge 7 tests failed: judge
 helpers I had added (5, taken out), two tests expecting the old refused list, and agent history before the commit.
 Earlier tries ran out of time in long test rounds; the rejection named no fault in the change.
-
 ## Could not verify
 - The full round (`sh scripts/gates.sh`, every test) is left to the run, as asked.
 - No real judge or writer ran. The two real judged tickets are missing, and so is proof a real judge finds a hole.
