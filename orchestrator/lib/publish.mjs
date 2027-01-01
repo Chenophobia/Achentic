@@ -1,4 +1,4 @@
-import { queue, recover } from "./pipeline.mjs";
+import { ready, recover } from "./pipeline.mjs";
 import { carried, mergeKeepingLog } from "./closing.mjs";
 import { TICKETS_END, TICKETS_START, defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { git, gitRemote, quietGit as quiet, quietGitRemote, tail } from "./proc.mjs";
@@ -79,7 +79,7 @@ async function doPublish(config, state) {
     state.log(`publish: gh failed: ${tail(String(error.message ?? error), 3)}`);
     return;
   }
-  const waiting = queue(config, state);
+  const waiting = ready(config, state);
   const draft = waiting.length > 0;
   if (existing === undefined) {
     if (sha === undefined) return;

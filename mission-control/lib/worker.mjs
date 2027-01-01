@@ -9,6 +9,7 @@ import { readText } from "../../orchestrator/lib/proc.mjs";
 import { runHolds, writeLog } from "../../orchestrator/lib/state.mjs";
 import { planNow } from "../../orchestrator/lib/plan.mjs";
 import { noticeSeen, setLimit, workerBoard } from "../../orchestrator/lib/workers.mjs";
+import { moveUp, pause, resume } from "../../orchestrator/lib/order.mjs";
 import { filedRecord } from "../../sensors/lib/tickets.mjs";
 import { agentFiles } from "./agents.mjs";
 import { refreshNotes } from "../../sensors/lib/notes.mjs";
@@ -18,6 +19,7 @@ import { applySoon } from "./decide.mjs";
 import { createMachines } from "./machines.mjs";
 import { monitoring, settings } from "./monitoring.mjs";
 import { startPreview, stopPreview } from "./preview.mjs";
+import { queueBoard } from "./queue.mjs";
 import { finished } from "./recent.mjs";
 import { createHistory, headcount, sensorKinds } from "./workforce.mjs";
 
@@ -78,6 +80,18 @@ function limits(config, method, input, machine) {
   return reply(200, full());
 }
 
+const STEERING = {
+  pause: (home, input) => pause(home, input?.names),
+  resume: (home, input) => resume(home, input?.names),
+  up: (home, input) => moveUp(home, input?.project, input?.ticket, { both: input?.both === true }),
+};
+
+function steerQueue(config, action, input) {
+  if (!Object.hasOwn(STEERING, action)) return reply(404, { error: "No such action." });
+  STEERING[action](config.home, input);
+  return reply(200, queueBoard(config.home, config.claudeHome));
+}
+
 function logRoute(config, app, id, query) {
   const steps = ticketLog(app, config.claudeHome, id, query.get("run") || undefined, query.get("after") || undefined);
   return steps === undefined ? reply(404, { error: "No such ticket." }) : reply(200, steps);
@@ -132,6 +146,8 @@ async function api(config, machines, history, { method, path, search, input, fro
   if (path === "/api/machines" && read) return reply(200, machines.list());
   if (path === "/api/agents" && read) return reply(200, agentFiles());
   if (path === "/api/limits") return limits(config, method, input, machine);
+  if (path === "/api/queue" && read) return reply(200, queueBoard(config.home, config.claudeHome));
+  if (path.startsWith("/api/queue/") && method === "POST") return steerQueue(config, path.slice("/api/queue/".length), input);
   if (path.startsWith("/api/machines/") && method === "POST") {
     if (!machines.record(decodeURIComponent(path.slice("/api/machines/".length)), input)) return reply(429, { error: "Too many machines report here already." });
     return reply(202, { ok: true });

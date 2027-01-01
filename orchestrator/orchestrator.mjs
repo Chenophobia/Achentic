@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Worker, isMainThread, parentPort } from "node:worker_threads";
 import { beat } from "./lib/heartbeat.mjs";
 import { billedOn, effortProblem, outputFile, roleEfforts } from "./lib/models.mjs";
-import { held, inboxAdditions, inboxIdeas, queue, recover, runAll, runOnce, tidyUp } from "./lib/pipeline.mjs";
+import { held, inboxAdditions, inboxIdeas, parked, queue, recover, runAll, runOnce, tidyUp } from "./lib/pipeline.mjs";
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
 import { minFreeGb } from "./lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "./lib/docs.mjs";
@@ -27,12 +27,15 @@ import { askLive, listed, releaseStatus } from "./lib/versions.mjs";
 import { reportWaits, waitLines, waitsOf } from "./lib/waits.mjs";
 import { filedRecord, isJudged } from "../sensors/lib/tickets.mjs";
 import { levelFiled } from "./lib/filed.mjs";
+import { moveUp, pause, readOrder, resume as unpause } from "./lib/order.mjs";
 
 const MINUTE = 60_000;
 const STOP_LIMIT_MS = 8_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
 const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|security|decide|review|tidy [--dry-run]|move-records [--yes]|retry <ticket-id> [--keep] [--note <text>]|${RELEASE_USAGE}> --repo <path>
-       orchestrator.mjs limits [total <n>|<project> <n>]`;
+       orchestrator.mjs limits [total <n>|<project> <n>]
+       orchestrator.mjs <pause|resume> <all|project|project/ticket|project/epic>...
+       orchestrator.mjs move-up <project>/<ticket> [--both]`;
 const ROOT = () => process.env.ACHENTIC_HOME ?? join(homedir(), ".achentic");
 
 function number(name, fallback) {
@@ -148,6 +151,18 @@ function limits([name, value, ...more]) {
   for (const line of limitLines(root, apps)) console.log(line);
 }
 
+function steer(action, args) {
+  const root = ROOT();
+  if (action === "move-up") {
+    const [name, ...more] = args.filter((arg) => arg !== "--both");
+    const [app, id] = String(name).split("/");
+    if (id === undefined || more.length > 0) throw new Error(USAGE);
+    return console.log(`moved up: ${moveUp(root, app, id, { both: args.includes("--both") }).join(", ")}`);
+  }
+  (action === "pause" ? pause : unpause)(root, args);
+  console.log(`paused: ${readOrder(root).paused.join(", ") || "nothing"}`);
+}
+
 function versionLine({ unknown, version, deploys }) {
   if (unknown) return `not known what is live: ${unknown}`;
   if (!version) return "none yet";
@@ -158,6 +173,7 @@ async function status(config, state) {
   console.log(`repo: ${config.repo}`);
   console.log(`started today: ${state.startedToday()} of ${config.dailyCap}`);
   console.log(`ready: ${queue(config, state).join(", ") || "none"}`);
+  for (const { id, why } of parked(config, state)) console.log(`${id}: ${why}`);
   for (const line of limitLines(dirname(config.home), [{ name: basename(config.home), dir: config.home }])) console.log(line);
   const released = releaseStatus(config.repo, config.home, config.base, await askLive(config.repo, config.home));
   const [takenBack, waiting] = [true, false].map((back) => released.waiting.filter((one) => one.takenBack === back)).map(listed);
@@ -313,6 +329,7 @@ async function checkSecurity(config) {
 async function main() {
   const [action, ...rest] = process.argv.slice(2);
   if (action === "limits") return limits(rest);
+  if (["pause", "resume", "move-up"].includes(action)) return steer(action, rest);
   const flag = rest.indexOf("--repo");
   if (action === undefined || flag === -1 || rest[flag + 1] === undefined) throw new Error(USAGE);
   const repo = resolve(rest[flag + 1]);
