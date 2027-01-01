@@ -14,7 +14,7 @@ const WORD_LINE = /^[ \t*>`-]*LOG-(WHAT|WHY|PROOF|RESULT)[ \t*]*:[ \t*]*(.*?)[ \
 export const MISSING = "missing: the agent did not say";
 
 const WORD_LINES = "LOG-WHAT: what you decided\nLOG-WHY: why\nLOG-PROOF: what proves it\nLOG-RESULT: the result";
-export const LOG_ASK = `This ticket keeps a log that the owner reads. Before the last line your reply has to end with, add these four lines, each on one line, in plain words, one or two sentences in all:\n${WORD_LINES}`;
+export const LOG_ASK = `This ticket keeps a log that the owner reads. Before the last line your reply has to end with, add these four lines, each on one line, in plain words, one or two sentences in all, and if you had to read more of the code than you were pointed to, say why in LOG-WHY:\n${WORD_LINES}`;
 export const LOG_AGAIN = `Your answer did not hold the four lines for the ticket's log. Do nothing else and reply with only these four lines, filled in:\n${WORD_LINES}`;
 
 export function wordsIn(text) {

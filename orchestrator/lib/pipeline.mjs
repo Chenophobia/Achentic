@@ -656,6 +656,7 @@ async function catchUp(local, state, job, result) {
     const files = changedFiles(local.tree, "--diff-filter=U");
     quietGit(local.tree, "merge", "--abort");
     await notify(local, state, `${job.label}: conflicts with ${local.base}, sent back to the builder`);
+    noteNo(state.dir, job.id, "merge conflict", `Conflicts with ${local.base} in ${files.join(", ")}`);
     return retry(`${moved} Your branch now conflicts with it. Run git merge ${local.base} on this branch, resolve every conflict so that both your change and theirs keep working, and commit the merge. Do not rebase and do not discard their work. The files in conflict: ${files.join(", ")}.`);
   }
   if (!recheck) {

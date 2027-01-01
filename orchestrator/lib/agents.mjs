@@ -273,7 +273,7 @@ export function keepRun(state, log, run, result) {
   state.recordRun({ ...run, ...measured(result) });
 }
 
-export function measured({ ok, session, turns, durationMs, wallMs, costUsd, models, effort }) {
+function measured({ ok, session, turns, durationMs, wallMs, costUsd, models, effort }) {
   return { ok, session, turns, durationMs, wallMs, costUsd, models, effort };
 }
 

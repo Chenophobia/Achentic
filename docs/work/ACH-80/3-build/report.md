@@ -19,13 +19,14 @@ Both are under the 30% target. Code shown by a script or a loop is not counted, 
 One `keepRun` for four copies of "save output, record run"; `subagentFiles` and the reader that skips broken lines (`jsonl.mjs`) each have one home. The change still adds far more than it removes.
 
 ## Proof (done-check line → test)
-- 1, 3, 4: `ticketlog.test` "every start, switch, no and merge"; "a pause adds a line"; `ship.test` merge line.
+- 1, 3, 4: `ticketlog.test` "every start, switch, no and merge", "a pause adds a line", "a send back from the command line"; `ship.test` merge line; `parallel.test` conflict line; `docs.test` writer send-backs.
 - 2: "an answer without the lines is asked for once more"; 5, 11: "mission control gives a ticket's log".
 - 6, 7: `reading.test`; 8: "a project's share is the mean"; 10: "the log stays whole over a retry and a new run". 9: the table above.
 - This round: `reading`, `ticketlog`, `review` and `mission-control` tests and `gates.sh quick` pass. The full round is left to the run.
 - After merging ACH-81 (conflicts in `worker.mjs` and `decisions.mjs`, both sides kept): `ticketlog`, `decisions`, `mission-control`, `notes` tests (79) and `gates.sh quick` pass.
 
 ## Failures and what I did
+- The verifier failed done-check 3: a merge conflict and a rejected documentation writer sent work back with no line. So did `retry` from the command line. All write a line now; tests failed first. `/bin/cat` and `then cat` are counted now.
 - The verifier failed done-check 9: I had said the session records were out of reach without trying the tool on them. Run now; it also counted a continued session once per run, now once.
 - Earlier gate rejections showed `waits.test` "a ticket filed while a run ...", load-dependent, also failing without this change; `stop.test` "stop 2" failed once under load. ACH-83 fixes both.
 

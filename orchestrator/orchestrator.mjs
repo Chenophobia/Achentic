@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readLimit, readingLines } from "./lib/ticketlog.mjs";
+import { noteNo, readLimit, readingLines } from "./lib/ticketlog.mjs";
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -195,6 +195,7 @@ function retry(config, state, id, rest) {
     resume(config, state, id, at === -1 ? undefined : rest[at + 1]);
     return console.log(`${id} is back in the queue and continues on its branch`);
   }
+  noteNo(state.dir, id, "you", "Start over");
   const stale = sendBack(config, state, id);
   if (stale) console.log(`kept the old attempt as ${stale}`);
   console.log(`${id} is back in the queue`);

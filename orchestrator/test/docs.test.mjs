@@ -39,6 +39,7 @@ function setup(plan) {
   process.env.FAKE_PLAN = planFile;
   const config = {
     repo,
+    home: join(root, "state"),
     base: "main",
     gates: "true",
     claudeBin: join(here, "fake-claude.mjs"),

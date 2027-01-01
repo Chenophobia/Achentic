@@ -1539,6 +1539,7 @@ today's code, code shown by a script or a loop is not counted, and the wait chec
 
 `waits.test.mjs`, "a ticket filed while a run with nothing else to build waits", depends on the load of the machine: with 26
 copies at once it failed every time, with and without ACH-80. Its 8 s limit on the hanging check is real time.
+
 ## Achentic sets the number of agents (ACH-76), 2027-01-01
 
 Ran: `sh scripts/gates.sh`, `drive.mjs all` (76 of 76), and a replay of made-up readings through the real `steer` and `admit`

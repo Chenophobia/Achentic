@@ -278,6 +278,7 @@ export function resume(config, state, id, note) {
   if (entry === undefined) throw new Error(`no record of ticket ${id}`);
   if (!hasBranch(config.repo, entry.branch)) throw new Error(`branch ${entry.branch} no longer exists; retry without --keep`);
   if (state.working[id] !== undefined) throw new Error(`${id} was cut off or is still in work; send it back after the next run has saved its work`);
+  noteNo(state.dir, id, "you", note || "Sent back to the builder");
   carryOn(state, id, note);
 }
 

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { ask, keepRun } from "./agents.mjs";
 import { chosen } from "./models.mjs";
 import { withOwn } from "./roles.mjs";
+import { noteNo } from "./ticketlog.mjs";
 import { git, portEnv, readJson, run, tail } from "./proc.mjs";
 import { LOG } from "../../sensors/lib/log.mjs";
 import { workDir } from "../../sensors/lib/tickets.mjs";
@@ -105,6 +106,7 @@ export async function document(config, state, job, attempt) {
     session = result.session;
     finding = await inspect(config, state, job, writer, before, note);
     if (finding === undefined) return { kind: "ok" };
+    if (round < ROUNDS) noteNo(state.dir, job.id, "documentation check", finding);
   }
   return { kind: "retry", message: `The documentation still fails its check after the documentation writer tried ${ROUNDS} times. Fix the documentation so the check passes, and change nothing else:\n\n${finding}` };
 }

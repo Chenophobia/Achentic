@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, matchesGlob, relative, resolve } from "node:path";
+import { basename, isAbsolute, join, matchesGlob, relative, resolve } from "node:path";
 import { jsonRows } from "./jsonl.mjs";
 import { git, readText } from "./proc.mjs";
 
@@ -66,6 +66,13 @@ function commandsIn(command) {
 
 const PRINTS = /^(cat|head|tail|sed|awk|nl|less|more|cut|sort|uniq|strings|grep|egrep|rg)$/;
 const SEARCHES = /^(grep|egrep|rg)$/;
+const KEYWORDS = /^(if|then|elif|else|while|until|do|!|\{|\()$/;
+
+function unwrapped(words) {
+  const at = words.findIndex((word) => !KEYWORDS.test(word));
+  const [program = "", ...rest] = at === -1 ? [] : words.slice(at);
+  return [basename(program), ...rest];
+}
 
 function opener(project, seen) {
   const named = (path, cwd) => {
@@ -146,7 +153,7 @@ function upTo(open, path, ranges) {
 function shell(open, command, output, cwd, root) {
   let here = cwd;
   for (const [first, ...pipes] of commandsIn(command)) {
-    let [program, ...rest] = first;
+    let [program, ...rest] = unwrapped(first);
     let from = here;
     if (program === "git") {
       if (rest[0] === "-C" && rest[1]) [from, rest] = [resolve(from, rest[1]), rest.slice(2)];
