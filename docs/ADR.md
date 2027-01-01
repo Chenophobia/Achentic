@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-78: Every agent has one file you can read and change
 
-Merged: 2027-01-01 · Short name: One file per agent · Change: new
+Merged: 2027-01-01 · Short name: One file per agent · Change: new · Pull request: #111
 
 You can read and change what each agent is told, in one file per agent.
 
