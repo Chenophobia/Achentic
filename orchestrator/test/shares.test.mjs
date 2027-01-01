@@ -42,11 +42,19 @@ test("the total goes up one at a time while all is fine and work waits, and not 
   assert.equal(readings(50, FINE, { total: 4, waiting: false }).total, 4);
 });
 
-test("tight memory, a full processor or a disk under the limit take one away, never below 1", () => {
-  for (const bad of [{ level: "tight" }, { level: "critical" }, { cpu: 95 }, { disk: 9 }, { level: null, used: 15 }]) {
+test("tight memory or a disk under the limit take one away, never below 3", () => {
+  for (const bad of [{ level: "tight" }, { level: "critical" }, { disk: 9 }, { level: null, used: 15 }]) {
     assert.deepEqual(readings(3, { ...FINE, ...bad }, { total: 4 }).seen, [4, 4, 3], JSON.stringify(bad));
   }
-  assert.equal(readings(60, { ...FINE, level: "tight" }, { total: 4 }).total, 1);
+  assert.equal(readings(60, { ...FINE, level: "tight" }, { total: 8 }).total, 3);
+});
+
+test("a smaller total set by hand is not touched when memory is tight", () => {
+  for (const total of [1, 2]) assert.equal(readings(60, { ...FINE, level: "tight" }, { total }).total, total);
+});
+
+test("a full processor takes nothing away, and nothing is added while it is full", () => {
+  assert.equal(readings(60, { ...FINE, cpu: 100 }, { total: 4 }).total, 4);
 });
 
 test("steady or flickering readings do not swing the total, and it does not climb straight back after a fall", () => {
