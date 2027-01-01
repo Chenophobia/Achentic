@@ -1,18 +1,16 @@
-import { everyChoice, leadingPieces, origin } from "./glued.mjs";
-import { declarationOf, hasInput, isAllowedAddress, startsAtRoot } from "./input.mjs";
+import { DEEPEST, IDENTIFIER, everyChoice, leadingPieces, origin } from "./glued.mjs";
+import { AS_TEXT, declarationOf, hasInput, isAllowedAddress, startsAtRoot } from "./input.mjs";
 import { closing, expressionEnd, listAt } from "./source.mjs";
 
-const DEEPEST = 8;
-const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 const SAFE_START = /^(?:\/(?![/\\])[^]|\?|#|https?:\/\/[^/]+\/)/;
 const ENDS_THE_HOST = /^[/?#]/;
 const PATH_OF_ADDRESS = /\.\s*pathname(?![\w$])/;
 const PART_AFTER_HOST = /\.\s*(?:pathname|search|hash)$/;
-const AS_TEXT = /(?<!\s)\s*\.\s*(?:href|toString\s*\(\s*\))$/;
+const SAME_HOST = /(?:(?<!\s)\s*\.\s*(?:replace|split|toLowerCase|trim)\s*\(\s*(?:(?:["'`]\s*["'`]|\/\s*\/\w*)(?:\s*,\s*(?:["'`]\s*["'`]|-?\d+))?)?\s*\)(?:\s*\[\s*0\s*\])?)+$/;
 const PAGE = String.raw`(?:(?:window|document|self|globalThis)\s*\.\s*)?location`;
 const NEXT_URL = String.raw`(?:req|request)\s*\.\s*nextUrl(?:\s*\.\s*clone\s*\(\s*\))?`;
 const OWN_STRING = new RegExp(String.raw`^(?:${PAGE}\s*\.\s*(?:href|pathname)|(?:req|request)\s*\.\s*headers\s*(?:\.\s*host|\[\s*["']\s*["']\s*\]))`);
-const OWN_PAGE = new RegExp(String.raw`^(?:new\s+URL\s*\(\s*)?${PAGE}(?:\s*\.\s*href)?\s*\)?(?:\s*\.\s*split\s*\([^()]*\)\s*\[\s*0\s*\])?$`);
+const OWN_PAGE = new RegExp(String.raw`^(?:new\s+URL\s*\(\s*)?${PAGE}(?:\s*\.\s*href)?\s*\)?$`);
 const OWN_BASE = new RegExp(String.raw`^(?:(?:(?:c|ctx|context)\s*\.\s*)?(?:req|request)\s*\??\.\s*url|event\s*\.\s*(?:url|request\s*\.\s*url)|${NEXT_URL}|${PAGE}(?:\s*\.\s*href)?)$`);
 const OWN_OBJECT = new RegExp(`^${NEXT_URL}$`);
 const NEW_URL = /^new\s+URL\s*\(/;
@@ -54,7 +52,7 @@ function isOwnBase(file, range, allowed, depth) {
 function isOwnUrl(file, range, allowed, depth = 0) {
   if (depth > DEEPEST || hostWritten(file, range, allowed)) return false;
   const at = withoutAsText(file, range);
-  if (OWN_PAGE.test(at.text) || OWN_OBJECT.test(at.text)) return true;
+  if (OWN_PAGE.test(at.text.replace(SAME_HOST, "")) || OWN_OBJECT.test(at.text)) return true;
   if (NEW_URL.test(at.text)) {
     const open = at.start + at.text.indexOf("(");
     if (closing(file.code, open) !== at.end - 1) return false;

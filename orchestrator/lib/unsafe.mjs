@@ -70,16 +70,24 @@ function takenWhole(file, method, at, text) {
   return !"{[".includes(file.code[origin(file, text).start]) && hasInput(file, text);
 }
 
+const GLUED_QUESTION = "a database question put together from text; give the values as parameters instead";
+
 function queryFromText(file) {
-  return matches(file, /\.\s*(query|prepare|exec|execute|raw|unsafe|all|get|run|each|\$queryRawUnsafe|\$executeRawUnsafe)\s*(?:<[^()]*>)?\s*\(/g).flatMap(({ at, end, found }) => {
+  const parts = matches(file, /\.\s*(?:\w*[wW]hereRaw|(?:having|orderBy|groupBy|join|select|from)Raw|literal)\s*\(/g).map(({ at, end }) => {
+    const [text, bindings] = listAt(file.code, end - 1);
+    return { at, text, bound: bindings !== undefined };
+  });
+  const filters = matches(file, /(?<![\w$])\$where\s*["'`]?\s*:\s*/g).map(({ at, end }) => ({ at, text: { start: end, end: expressionEnd(file.code, end) } }));
+  const pieces = [...parts, ...filters].filter(({ text, bound }) => text !== undefined && (bound ? hasInput(file, text) : loose(file, text))).map(({ at }) => ({ at, what: GLUED_QUESTION }));
+  return [...pieces, ...matches(file, /\.\s*(query|prepare|exec|execute|raw|unsafe|all|get|run|each|\$queryRawUnsafe|\$executeRawUnsafe)\s*(?:<[^()]*>)?\s*\(/g).flatMap(({ at, end, found }) => {
     const [text] = listAt(file.code, end - 1);
     if (text === undefined) return [];
     if (takenWhole(file, found[1], at, text)) return [{ at, what: "a database question taken from input; write the question in the code and give the values as parameters" }];
     if (!isGlued(file, text)) return [];
     const start = startOf(file, text);
     if (!ROW_WORDS.test(start) && !(TABLE_WORDS.test(start) && hasInput(file, origin(file, text)))) return [];
-    return [{ at, what: "a database question put together from text; give the values as parameters instead" }];
-  });
+    return [{ at, what: GLUED_QUESTION }];
+  })];
 }
 
 function runsText(file) {
@@ -89,7 +97,11 @@ function runsText(file) {
     const [first] = listAt(file.code, end - 1);
     return first !== undefined && !/=>|\bfunction\b/.test(file.code.slice(first.start, first.end)) && readsInput(file, first) && hasInput(file, first);
   });
-  return [...timers.map(({ at }) => ({ at, what })), ...[...evals, ...matches(file, /\bnew\s+Function\s*\(/g)].flatMap(({ at, end }) =>
+  const sandboxed = matches(file, /(?<![\w$])(?:vm\s*\.\s*(?:runIn(?:New|This)?Context|compileFunction)|new\s+vm\s*\.\s*Script)\s*\(/g).filter(({ end }) => {
+    const [first] = listAt(file.code, end - 1);
+    return first !== undefined && hasInput(file, first);
+  });
+  return [...[...timers, ...sandboxed].map(({ at }) => ({ at, what })),...[...evals, ...matches(file, /\bnew\s+Function\s*\(/g)].flatMap(({ at, end }) =>
     listAt(file.code, end - 1).some((one) => !/^(["'`])\s*\1$/.test(file.code.slice(one.start, one.end))) ? [{ at, what }] : [])];
 }
 
@@ -106,11 +118,13 @@ function shownAsCode(file) {
     ...from(/(?<![\w$])__html\s*:\s*/g),
     ...from(/\.\s*srcdoc\s*=(?!=)\s*/g),
     ...argument(/\.\s*insertAdjacentHTML\s*\(/g, 1),
+    ...argument(/(?<![\w$])(?:\$|jQuery)\s*\([^()]*\)\s*\.\s*html\s*\(/g, 0),
+    ...argument(/\.\s*createContextualFragment\s*\(/g, 0),
     ...argument(/\bdocument\s*\.\s*write(?:ln)?\s*\(/g, 0),
   ];
   const sent = [
     ...argument(/(?<![\w$.])(?:res|response|reply)\s*\.(?:\s*\w+\s*\([^()]*\)\s*\.)*\s*(?:send|end|write)\s*\(/g, 0),
-    ...argument(/\bnew\s+Response\s*\(/g, 0),
+    ...argument(/\bnew\s+(?:Next)?Response\s*\(/g, 0),
     ...argument(/(?<![\w$.])(?:c|ctx)\s*\.\s*html\s*\(/g, 0),
   ].filter(({ value }) => value !== undefined && hasMarkup(file, origin(file, value)));
   return [...shown, ...sent].filter(({ value }) => value !== undefined && hasInput(file, value)).map(({ at }) => ({ at, what }));
@@ -126,7 +140,7 @@ function unchecked(file, range) {
 
 function pathFromInput(file) {
   const files = callsFrom(file, "fs(?:/promises)?", { spaces: ["fs", "fsp", "fsPromises"], names: [...READS_AND_WRITES, ...SHARED_NAMES], clear: READS_AND_WRITES });
-  const sent = matches(file, /\.\s*sendFile\s*\(/g).map(({ at, end }) => ({ at, name: "sendFile", args: listAt(file.code, end - 1) }));
+  const sent = matches(file, /(?:\.\s*sendFile|(?<![\w$.])(?:res|response|reply)\s*\.\s*download)\s*\(/g).map(({ at, end }) => ({ at, name: "sendFile", args: listAt(file.code, end - 1) }));
   const joined = callsFrom(file, "path", { spaces: ["path"], names: ["join", "resolve"], clear: [] });
   const kept = (at) => {
     const into = [...file.declared, ...file.assigned].filter((one) => one.whole && one.init.start <= at && at < one.init.end).at(-1);
@@ -157,7 +171,7 @@ function redirectToInput(file) {
     return { at, value: args.length > 1 && /^\d+$/.test(file.code.slice(args[0].start, args[0].end)) ? args[1] : args[0] };
   };
   const bare = matches(file, /(?<![\w$.])(?:permanentRedirect|redirect)\s*\(/g).filter(({ at }) => !/\bfunction\s*$/.test(file.code.slice(Math.max(0, at - 20), at)));
-  const redirects = [...matches(file, /\.\s*redirect\s*\(/g).map(given), ...bare.map(given).filter(({ value }) => value !== undefined && file.code[value.start] !== "{")];
+  const redirects = [...matches(file, /(?:\.\s*redirect|(?<![\w$.])(?:res|response|reply)\s*\.\s*location)\s*\(/g).map(given),...bare.map(given).filter(({ value }) => value !== undefined && file.code[value.start] !== "{")];
   const moves = matches(file, /(?<![\w$.])(?:(?:window|document|self|top|globalThis)\s*\.\s*location(?:\s*\.\s*href)?|location\s*\.\s*href)\s*=(?!=)\s*/g).map(({ at, end }) => ({ at, value: { start: end, end: expressionEnd(file.code, end) } }));
   const assigned = file.named.has("location") ? [] : matches(file, /(?<![\w$.])location\s*=(?!=)\s*(?![\s{])/g).map(({ at, end }) => ({ at, value: { start: end, end: expressionEnd(file.code, end) } }));
   const opens = matches(file, /(?<![\w$])(?:location\s*\.\s*(?:assign|replace)|window\s*\.\s*open)\s*\(/g).map(({ at, end }) => ({ at, value: listAt(file.code, end - 1)[0] }));
@@ -198,10 +212,19 @@ function purposeOf(code, at) {
   return "";
 }
 
+const SECRET_KEY = /sess|\bsid\b|token|secret|auth|csrf|passw|api[-_]?key/i;
+
+function storedAsSecret(file) {
+  return matches(file, /\.\s*(?:cookie|setCookie|setItem|setHeader)\s*\(/g).flatMap(({ end }) => {
+    const [key, ...values] = listAt(file.code, end - 1);
+    if (key === undefined || !SECRET_KEY.test(file.source.slice(key.start, key.end))) return [];
+    return values.flatMap(({ start, end: stop }) => [...file.code.slice(start, stop).matchAll(/(?<![\w$.])Math\s*\.\s*random\s*\(\s*\)/g)].map((found) => ({ at: start + found.index })));
+  });
+}
+
 function weakRandom(file) {
-  return matches(file, /(?<![\w$.])Math\s*\.\s*random\s*\(\s*\)/g)
-    .filter(({ at }) => namesSecret(purposeOf(file.code, at)))
-    .map(({ at }) => ({ at, what: "a guessable random number for something secret; use node:crypto (randomBytes, randomUUID) or crypto.getRandomValues" }));
+  const named = matches(file, /(?<![\w$.])Math\s*\.\s*random\s*\(\s*\)/g).filter(({ at }) => namesSecret(purposeOf(file.code, at)));
+  return [...named, ...storedAsSecret(file)].map(({ at }) => ({ at, what: "a guessable random number for something secret; use node:crypto (randomBytes, randomUUID) or crypto.getRandomValues" }));
 }
 
 const CHECKED_FIRST = 'checked first (a list with has or includes, an anchored pattern with test or match, in, Object.hasOwn, some with ===, a comparison with fixed texts that returns, a check named like isSafeName, or a cleaner assigned back to the same name)';

@@ -42,8 +42,8 @@ const NAME_REST = "(?<rest>[\\w.-]{0,60})\\\\?[\"'`]?\\]?[ \\t]{0,20}";
 const QUOTED = new RegExp(`${SECRET_NAME}${NAME_REST}(?:\\??:[ \\t]{0,20}string[ \\t]{0,20})?(?:={1,3}|:|=>|\\?\\?=?|\\|\\|=?)[ \\t]{0,20}\\\\?(?<quote>["'\`])(?<value>[^\\s"'\`\\\\]{16,512})\\\\?\\k<quote>`, "dgi");
 const BARE = new RegExp(`${SECRET_NAME}${NAME_REST}[=:][ \\t]{0,20}(?<value>[^\\s"'\`\\\\,;]{16,512})`, "dgi");
 const BEARER = /\bBearer[ \t]+(?<value>[^\s"'`\\,;]{16,512})/dg;
-const SETTINGS_FILE = /(?:^|\/)(?:\.env[^/]*|[^/]*\.env|env|\.npmrc)$|\.(?:ya?ml|ini|toml|properties|conf|cfg)$/;
-const SHELL_NAME = /(?:^|[^A-Za-z0-9_])(?:(?:export|ENV|ARG)[ \t]+\w*|[A-Z][A-Z0-9_]*)$/;
+const CALLED = new RegExp(`${SECRET_NAME}(?<rest>[\\w-]{0,60})\\\\?["'\`][ \\t]{0,20},[ \\t]{0,20}\\\\?(?<quote>["'\`])(?<value>[^\\s"'\`\\\\]{16,512})\\\\?\\k<quote>`, "dgi");
+const FLAG = new RegExp(`--[\\w-]{0,40}${SECRET_NAME}(?<rest>[\\w-]{0,40})[ \\t]{1,20}["'\`]?(?<value>[^\\s"'\`\\\\,;]{16,512})`, "dgi");
 const DIGEST_NAME = /(?:hash|digest|sum|fingerprint|sha-?\d+|etag|integrity)$/i;
 const LONG_ENOUGH_FOR_A_KEY = /\S{12}/;
 const ID_NAME = /(?:[_.-]id|Id|(?<![A-Z])ID)$/;
@@ -87,7 +87,7 @@ function isRealPassword(value, { host }) {
 
 const isPlaceholder = (value) => new Set(value).size < 6 || /x{6}|\*{3}/i.test(value);
 
-function spansOf(text, { bare }) {
+function spansOf(text) {
   if (!LONG_ENOUGH_FOR_A_KEY.test(text)) return [];
   const spans = [];
   const note = (found, kind, what) => {
@@ -102,11 +102,8 @@ function spansOf(text, { bare }) {
   }
   const named = ({ groups: { rest = "", value } }) => !DIGEST_NAME.test(rest) && !ID_NAME.test(rest) && looksRandom(value);
   const generic = "a long random text beside a word such as password or token";
-  for (const found of text.matchAll(QUOTED)) if (named(found)) note(found, "random-text", generic);
-  for (const found of text.matchAll(BEARER)) if (named(found)) note(found, "random-text", generic);
-  for (const found of text.matchAll(BARE)) {
-    const name = text.slice(Math.max(0, found.index - 80), found.index + found[0].search(/[^\w.-]/));
-    if ((bare || (SHELL_NAME.test(name) && /^[\w.-]+=\S/.test(found[0]))) && named(found)) note(found, "random-text", generic);
+  for (const form of [QUOTED, BEARER, BARE, CALLED, FLAG]) {
+    for (const found of text.matchAll(form)) if (named(found)) note(found, "random-text", generic);
   }
   return spans.sort((a, b) => a.start - b.start || b.end - a.end).reduce((kept, span) => {
     if (kept.length === 0 || span.start >= kept.at(-1).end) kept.push(span);
@@ -121,7 +118,7 @@ export function redact(text) {
   const open = String(text).replace(KEY_BLOCK, "[key: private-key]");
   let out = "";
   let at = 0;
-  for (const { start, end, kind } of spansOf(open, { bare: true })) {
+  for (const { start, end, kind } of spansOf(open)) {
     out += `${open.slice(at, start)}[key: ${kind}]`;
     at = end;
   }
@@ -137,10 +134,9 @@ function startsPrivateKey(added, at) {
 }
 
 function keysIn({ path, added, commit, named }) {
-  const bare = SETTINGS_FILE.test(path);
   const place = { path: redact(path), ...(commit === undefined ? {} : { commit }) };
   return added.flatMap(([line, text], at) => {
-    const kinds = new Map(spansOf(text, { bare }).map(({ kind, what }) => [kind, what]));
+    const kinds = new Map(spansOf(text).map(({ kind, what }) => [kind, what]));
     if (startsPrivateKey(added, at)) kinds.set("private-key", "a private key");
     return [...kinds].map(([kind, what]) => ({ rule: `keys/${kind}`, line, what: named ? `${what} in the file's name` : what, ...place }));
   });

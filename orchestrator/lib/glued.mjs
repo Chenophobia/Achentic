@@ -1,9 +1,9 @@
-import { declarationOf, isVetted } from "./input.mjs";
+import { declarationOf, isVetted, keepsListedOnly } from "./input.mjs";
 import { closing, listAt, opening, splitAt, trimmed } from "./source.mjs";
 
-const DEEPEST = 8;
+export const DEEPEST = 8;
 const QUOTED = /^(["'])\s*\1$/;
-const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+export const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 const FIXED = /^(?:-?\d[\w.]*|true|false|null|undefined|[A-Z][A-Z0-9_$]+(?:\.[\w$]+|\[[^\]]*\])*|__dirname|__filename|import\.meta\.\w+|process\.(?:execPath|pid|platform|arch)|process\.cwd\(\)|(?:os\.)?(?:tmpdir|homedir)\(\)|[\w$.]+\.(?:length|size))$/;
 const MAKES_SAFE = /^(?:(?:[\w$]+\.)*(?:Number|parseInt|parseFloat|Boolean|BigInt|\w*(?:[qQ]uote|[eE]scape)\w*)|Math\.(?:min|max|floor|ceil|round|trunc|abs))\s*\(/;
 const LISTED_ONLY = /^\(?\s*([\w$]+)\s*\)?\s*=>\s*([\w$]+)\s*\.\s*(?:includes|has)\s*\(\s*\1\s*\)$/d;
@@ -80,18 +80,19 @@ function pushedTo(file, name, { scope }) {
 function repeats(file, { start, end, text }, depth, seen) {
   if (/^(["'])\s*\1\.repeat\s*\(/.test(text)) return true;
   const open = file.code[end - 1] === ")" ? opening(file.code, end - 1) : -1;
-  const method = open < start ? null : /(?<!\s)\s*\.\s*(map|fill|filter|sort|slice|reverse)\s*$/.exec(file.code.slice(start, open));
+  const method = open < start ? null : /(?<!\s)\s*\.\s*(map|fill|filter|sort|slice|reverse|replace|replaceAll)\s*$/.exec(file.code.slice(start, open));
   if (method === null) return false;
   const [, name] = method;
   const ownList = () => isConstant(file, { start, end: start + method.index }, depth, new Set(seen));
   if (name === "sort" || name === "slice" || name === "reverse") return ownList();
+  if (name === "replace" || name === "replaceAll") return keepsListedOnly(file.source.slice(open + 1, closing(file.code, open)));
   const [given] = listAt(file.code, open);
   if (given === undefined) return false;
   if (name === "filter") return keepsListed(file, given, depth, seen) || ownList();
   const arrow = /^(?:async\s+)?(?:\(\s*([\w$]*)[^()]*\)|([\w$]+))\s*=>\s*/.exec(file.code.slice(given.start, given.end));
   const body = bare(file.code, { start: given.start + (arrow?.[0].length ?? 0), end: given.end });
   const placeholder = /^`[$:?@]\$\{[^`]*\}`$/.test(file.source.slice(body.start, body.end));
-  if (placeholder || isConstant(file, body, depth, new Set(seen))) return true;
+  if (placeholder || /^(?:Number|parseInt|parseFloat|Boolean)$/.test(body.text) || isConstant(file, body, depth, new Set(seen))) return true;
   const item = arrow?.[1] || arrow?.[2];
   return name === "map" && Boolean(item) && ownList() && isConstant(file, body, depth, new Set([...seen, item]));
 }
@@ -208,6 +209,13 @@ export function startOf(file, range, depth = 0) {
   return first === undefined ? "" : startOf(file, first, depth + 1);
 }
 
+function concatOf(code, { start, end }) {
+  if (code[end - 1] !== ")") return undefined;
+  const open = opening(code, end - 1);
+  const method = open < start ? null : /(?<!\s)\s*\.\s*concat\s*$/.exec(code.slice(start, open));
+  return method === null ? undefined : [{ start, end: start + method.index }, ...listAt(code, open)];
+}
+
 export function leadingPieces(file, range, depth = 0) {
   const at = bare(file.code, range);
   if (depth > DEEPEST) return [{ range: at }];
@@ -225,7 +233,8 @@ export function leadingPieces(file, range, depth = 0) {
     return pieces;
   }
   if (QUOTED.test(at.text)) return at.end - at.start > 2 ? [{ text: file.source.slice(at.start + 1, at.end - 1) }] : [];
-  return piecesOf(file.code, at)?.flatMap((one) => leadingPieces(file, one, depth + 1)) ?? [{ range: at }];
+  const parts = piecesOf(file.code, at) ?? concatOf(file.code, at);
+  return parts?.flatMap((one) => leadingPieces(file, one, depth + 1)) ?? [{ range: at }];
 }
 
 export function origin(file, range, stop = () => false, depth = 0) {
