@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { homeOf, readJson, writeJson } from "./src/files.mjs";
+import { startAtLogin } from "./src/login.mjs";
+import { PORT, computerOf, startHelper, startHub } from "./src/main.mjs";
+
+const USAGE = `achentic hub                          runs the list, mission control and this computer's agents
+achentic helper                       takes requests from the Mac mini's list
+achentic at-login hub|helper          starts it with this computer
+achentic computer --ai claude|codex|grok [--slots 2] [--name pc] [--unboxed]
+achentic project <id> --repo owner/name --key ABC [--name "..."] [--base main] [--from 36] [--gates "..."] [--old folder] [--copy]
+achentic add <project> "what you want" [--idea] [--first] [--full] [--hard] [--after ABC-1]
+achentic list
+achentic <yes|drop|up|pause|resume|again|note|over|check> <id> ["words"]
+achentic release <project> [new|fix|big] [--with-taken-back]
+achentic back <project>`;
+const CHANGES = ["yes", "drop", "up", "pause", "resume", "again", "note", "over", "check"];
+
+const settings = join(homedir(), ".achentic", "env");
+if (existsSync(settings) && !process.env.ACHENTIC_AGENT) process.loadEnvFile(settings);
+const home = homeOf();
+const address = `http://127.0.0.1:${Number(process.env.ACHENTIC_PORT) || PORT}`;
+
+async function ask(path, input) {
+  if (process.env.ACHENTIC_AGENT) throw new Error("An agent cannot do this");
+  const file = join(home, "private", "local-key");
+  if (!existsSync(file)) throw new Error("Achentic does not run on this computer");
+  const headers = { "x-achentic-key": readFileSync(file, "utf8"), "content-type": "application/json" };
+  const response = await fetch(`${address}${path}`, { headers, ...(input ? { method: "POST", body: JSON.stringify(input) } : {}) }).catch(() => {
+    throw new Error("Achentic does not run on this computer");
+  });
+  const said = await response.json();
+  if (!response.ok) throw new Error(said.error);
+  return input ? said.answer : said;
+}
+
+function keepRunning({ stop }) {
+  let ending;
+  for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(name, () => (ending ??= stop().then(() => process.exit(0))));
+}
+
+function setProject(id, { repo, key, name, base, from, gates, old, copy }) {
+  const file = join(home, "projects.json");
+  const all = readJson(file, {});
+  const folder = old && (old.includes("/") ? old : join(homedir(), ".achentic", old));
+  const live = folder && readJson(join(folder, "live.json"), undefined);
+  const test = folder && copy && readJson(join(folder, "development.json"), undefined);
+  all[id] = Object.fromEntries(Object.entries({ ...all[id], repo, key, name: name ?? live?.name, base, from: from && Number(from), gates, live, copy: test }).filter(([part, value]) => value !== undefined || all[id]?.[part] !== undefined).map(([part, value]) => [part, value ?? all[id][part]]));
+  if (!all[id].repo || !all[id].key) throw new Error("A new project needs --repo and --key");
+  writeJson(file, all);
+  return all[id];
+}
+
+const options = Object.fromEntries(["ai", "slots", "name", "repo", "key", "base", "from", "gates", "old", "title"].map((name) => [name, { type: "string" }]));
+for (const name of ["unboxed", "idea", "first", "full", "hard", "copy", "with-taken-back"]) options[name] = { type: "boolean" };
+options.after = { type: "string", multiple: true };
+
+async function main() {
+  const { values, positionals: [command, first, ...rest] } = parseArgs({ options, allowPositionals: true });
+  const words = rest.join(" ");
+  mkdirSync(home, { recursive: true });
+  if (command === "hub") return keepRunning(await startHub({ home }));
+  if (command === "helper") return keepRunning(await startHelper({ home }));
+  if (command === "at-login" && ["hub", "helper"].includes(first)) return console.log(startAtLogin(first, home));
+  if (command === "computer") {
+    const now = computerOf(home);
+    const kind = values.ai ?? now.ai.kind;
+    if (!["claude", "codex", "grok"].includes(kind)) throw new Error("--ai is claude, codex or grok");
+    writeJson(join(home, "computer.json"), { ...now, name: values.name ?? now.name, slots: Number(values.slots ?? now.slots), ai: { ...(kind === now.ai.kind ? now.ai : {}), kind, ...(values.unboxed ? { unboxed: true } : {}) } });
+    return console.log(readFileSync(join(home, "computer.json"), "utf8"));
+  }
+  if (command === "project" && first) return console.log(setProject(first, values), "\nRestart the hub so that it reads this.");
+  if (command === "add" && first && words) {
+    const made = await ask("/do", { act: "add", project: first, text: words, title: values.title, idea: values.idea, front: values.first, full: values.full, hard: values.hard, after: values.after });
+    return console.log(`${made.id}: ${made.title}`);
+  }
+  if (command === "list") {
+    const { requests } = await ask("/state");
+    for (const one of requests.filter((item) => !["merged", "dropped"].includes(item.status))) console.log([one.id, one.status, one.note, one.title, one.stopReason].filter(Boolean).join(" · "));
+    return undefined;
+  }
+  if (CHANGES.includes(command) && first) return console.log((await ask("/do", { act: "change", id: first, what: command, note: words })).status);
+  if (command === "release" && first) return console.log((await ask("/do", { act: "release", project: first, level: words || "new", withHeld: values["with-taken-back"] })) && "The release has started. Mission control shows how it goes.");
+  if (command === "back" && first) return console.log((await ask("/do", { act: "back", project: first })) && "Going back. Mission control shows how it goes.");
+  console.log(USAGE);
+  process.exitCode = 1;
+}
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

@@ -1,0 +1,23 @@
+const OPEN = ["idea", "queued", "working", "github", "stopped"];
+
+export const CALLS = ["claim", "ping", "report", "keep"];
+
+export function answer(hub, machine, call, input) {
+  if (call === "claim") return hub.claim(machine, input);
+  if (call === "ping") return hub.ping(machine, input);
+  if (call === "report") return hub.report(machine, input);
+  if (call === "keep") return hub.store.all().filter((one) => OPEN.includes(one.status)).map((one) => one.id);
+  throw new Error(`There is no call ${call}`);
+}
+
+export const localLine = (hub, name) => ({ name, ...Object.fromEntries(CALLS.map((call) => [call, async (input = {}) => answer(hub, name, call, input)])) });
+
+export function remoteLine({ url, key, name, fetcher = fetch }) {
+  const ask = async (call, input = {}) => {
+    const response = await fetcher(new URL(`/worker/${call}`, url), { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(input), signal: AbortSignal.timeout(30_000) });
+    const said = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(said.error ?? `the Mac mini answered ${response.status}`);
+    return said.answer;
+  };
+  return { name, ...Object.fromEntries(CALLS.map((call) => [call, (input) => ask(call, input)])) };
+}

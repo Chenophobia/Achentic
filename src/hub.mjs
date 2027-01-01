@@ -1,0 +1,331 @@
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { openStore } from "./store.mjs";
+
+const OFFLINE_MS = 90_000;
+const MOST_TRIES = 3;
+const MOST_CLASHES = 5;
+const NO_TESTS_MS = 15 * 60_000;
+const OPEN = new Set(["idea", "queued", "working", "github", "stopped"]);
+const KINDS = new Set(["new", "improved", "fixed"]);
+
+const digest = (key) => createHash("sha256").update(key).digest();
+const firstLine = (text) => text.trim().split("\n")[0].replace(/^#+\s*/, "").slice(0, 80);
+
+export class Refused extends Error {}
+
+export function createHub({ home, github, alerts = { send: async () => {} }, onMerged = () => {}, log = () => {} }) {
+  const store = openStore(home);
+  const live = new Map();
+
+  const project = (id) => {
+    const found = store.projects.value[id];
+    if (!found) throw new Refused(`There is no project named ${id}. Known: ${Object.keys(store.projects.value).join(", ") || "none"}`);
+    return { id, name: id, ais: ["claude"], base: "main", ...found };
+  };
+  const request = (id) => {
+    const found = store.requests.get(id);
+    if (!found) throw new Refused(`There is no request ${id}`);
+    return found;
+  };
+  const tell = (one, title, text, colour) => alerts.send(project(one.project), { title: `${one.id}: ${title}`, text, colour, id: one.id }).catch((error) => log(`alert: ${error.message}`));
+
+  function order() {
+    return store.all().filter((one) => one.status === "queued").sort((a, b) => (b.front ?? 0) - (a.front ?? 0) || a.created - b.created);
+  }
+
+  function add({ project: name, text, title, by = "owner", idea = false, after = [], full = false, kind, hard = false, source, job, ...rest }) {
+    const where = project(name);
+    if (!text?.trim()) throw new Refused("The request has no words");
+    if (source && store.all().some((one) => one.source === source)) return undefined;
+    for (const id of after) request(id);
+    const id = job ? `${where.key}-check-${Date.now().toString(36)}` : store.nextId(where);
+    const made = { id, project: name, text: text.trim(), title: title?.trim() || firstLine(text), by, kind: KINDS.has(kind) ? kind : "improved", status: idea ? "idea" : "queued", created: Date.now(), after, always: full, hard, source, job, tries: 0, steps: [], ...rest };
+    store.step(made, { who: by === "owner" ? "You" : by, what: idea ? "Suggested. It waits for your yes." : "Asked" });
+    if (idea) tell(made, "waits for your yes", made.title, "amber");
+    return made;
+  }
+
+  function stop(one, why) {
+    Object.assign(one, { status: "stopped", stopReason: why, claim: undefined, note: undefined });
+    store.step(one, { who: "Achentic", what: `Stopped: ${firstLine(why)}`, bad: true });
+    if (one.job) return jobEnded(one, { ok: false, broken: true, problem: why });
+    tell(one, "is stuck", why, "red");
+  }
+
+  function sendBack(one, reason, { counts = true, clash = false } = {}) {
+    one.feedback = reason;
+    one.ready = false;
+    if (clash) one.clashes = (one.clashes ?? 0) + 1;
+    if (counts) one.tries += 1;
+    if (one.tries >= MOST_TRIES) return stop(one, `It did not work after ${MOST_TRIES} tries. The last problem:\n${reason}`);
+    if ((one.clashes ?? 0) > MOST_CLASHES) return stop(one, "Other changes touched the same place again and again.");
+    Object.assign(one, { status: "queued", claim: undefined, note: undefined });
+    store.save(one);
+  }
+
+  const machine = (id) => {
+    store.machines.value[id] ??= { id, name: id };
+    return store.machines.value[id];
+  };
+  const isOn = (id) => Date.now() - (live.get(id)?.seen ?? 0) < OFFLINE_MS;
+  const isPaused = (one) => store.settings.value.paused || store.settings.value.pausedProjects.includes(one.project) || one.paused === true;
+  const mayBuild = (one, ai) => project(one.project).ais.includes(ai);
+  const isFree = (one) => (one.after ?? []).every((id) => ["merged", "dropped"].includes(store.requests.get(id)?.status ?? "merged"));
+
+  function claim(id, { active = [], ai, free = true, ...facts }) {
+    const own = machine(id);
+    live.set(id, { ...facts, ai, active, seen: Date.now() });
+    for (const one of store.all()) {
+      if (one.status !== "working" || one.machine !== id || active.includes(one.id)) continue;
+      Object.assign(one, { status: "queued", claim: undefined, note: undefined });
+      store.step(one, { who: "Achentic", what: "Goes on after a restart" });
+    }
+    const working = store.all().filter((one) => one.status === "working").length;
+    if (!free || own.hold?.until > Date.now() || working >= store.settings.value.most) return undefined;
+    own.hold = undefined;
+    const next = order().find((one) => !active.includes(one.id) && !isPaused(one) && isFree(one) && mayBuild(one, ai) && (one.machine === undefined || one.machine === id));
+    if (!next) return undefined;
+    Object.assign(next, { status: "working", machine: id, claim: randomUUID(), note: next.job ? "Checking" : "Starting", since: Date.now() });
+    store.save(next);
+    return { request: structuredClone(next), project: project(next.project) };
+  }
+
+  function held(id, { request: name, claim: key }) {
+    const one = store.requests.get(name);
+    return one?.status === "working" && one.machine === id && one.claim === key ? one : undefined;
+  }
+
+  function ping(id, { jobs = [], ...facts }) {
+    live.set(id, { ...live.get(id), ...facts, seen: Date.now() });
+    return jobs.map((job) => {
+      const one = held(id, job);
+      if (!one) return { request: job.request, order: "leave" };
+      if (job.note) one.note = job.note;
+      return { request: job.request, order: isPaused(one) ? "pause" : "go on" };
+    });
+  }
+
+  async function report(id, job) {
+    const one = held(id, job);
+    if (!one) return { order: "leave" };
+    const { kind, patch = {}, step } = job;
+    for (const name of ["session", "sessionAt", "checkSession", "checkedAt", "head", "lane", "why", "deep", "summary", "verdict", "title", "kind", "remarks", "feedback"]) if (name in patch) one[name] = patch[name] ?? undefined;
+    if (!KINDS.has(one.kind)) one.kind = "improved";
+    if (step) store.step(one, step);
+    else store.save(one);
+    if (kind === "pushed") {
+      one.quickTries = 0;
+      await openPull(one);
+    }
+    if (kind === "ready") {
+      Object.assign(one, { ready: true, feedback: undefined, status: "github", claim: undefined, note: "Waits for the tests at GitHub", waiting: Date.now() });
+      store.save(one);
+    }
+    if (kind === "failed") {
+      const count = job.quick ? "quickTries" : "tries";
+      one[count] = (one[count] ?? 0) + 1;
+      if (one[count] >= MOST_TRIES) stop(one, `It did not work after ${MOST_TRIES} tries. The last problem:\n${job.reason}`);
+      else store.save(one);
+    }
+    if (kind === "hold") {
+      machine(id).hold = { until: job.until, why: job.reason };
+      store.machines.save();
+      Object.assign(one, { status: "queued", claim: undefined, note: undefined });
+      store.step(one, { who: "Achentic", what: job.reason });
+      if (job.signIn) await alerts.send(project(one.project), { title: `${machine(id).name}: sign in again`, text: job.reason, colour: "red" }).catch(() => {});
+    }
+    if (kind === "paused") {
+      Object.assign(one, { status: "queued", claim: undefined, note: undefined });
+      store.save(one);
+    }
+    if (kind === "stuck") stop(one, job.reason);
+    if (kind === "checked") {
+      Object.assign(one, { status: "merged", claim: undefined });
+      store.save(one);
+      jobEnded(one, job.outcome);
+    }
+    return { order: one.status === "stopped" ? "leave" : "go on", tries: one.tries };
+  }
+
+  async function openPull(one) {
+    if (one.pull) return;
+    const where = project(one.project);
+    const body = [`> ${one.text.slice(0, 3000).replaceAll("\n", "\n> ")}`, one.summary, `Lane: ${one.lane}, because ${one.why}.`, "Built by Achentic."].filter(Boolean).join("\n\n");
+    one.pull = await github.open(where, { branch: branchOf(one), title: `${one.id}: ${one.title}`, body });
+    store.step(one, { who: "Achentic", what: `Opened pull request ${one.pull}` });
+  }
+
+  async function lookAt(one) {
+    const where = project(one.project);
+    const state = await github.state(where, one.pull);
+    if (state.merged) return merged(one, state.commit);
+    if (state.closed) return stop(one, "Its pull request was closed at GitHub without merging.");
+    if (one.status !== "github" || !one.ready || isPaused(one)) return;
+    if (state.clash) {
+      store.step(one, { who: "Achentic", what: "Another change touched the same place. It is adapted." });
+      return sendBack(one, undefined, { counts: false, clash: true });
+    }
+    if (state.head !== one.head) return stop(one, "Its branch at GitHub was changed by somebody else, so it was not merged.");
+    const tests = await github.tests(where, one.head);
+    if (tests.state === "red") {
+      one.redTests = (one.redTests ?? 0) + 1;
+      if (one.redTests >= 2) one.always = true;
+      store.step(one, { who: "GitHub", what: `A test failed: ${tests.failed.map((test) => test.name).join(", ")}`, bad: true });
+      return sendBack(one, `These tests failed at GitHub:\n${tests.failed.map((test) => `## ${test.name}\n${test.log}`).join("\n\n")}`);
+    }
+    if (tests.state !== "green") {
+      if (tests.none && Date.now() - one.waiting > NO_TESTS_MS) stop(one, "GitHub started no tests for it, so it was not merged.");
+      return;
+    }
+    if (one.lane !== "fast" && one.verdict !== "PASS") return stop(one, "It needs the checker's yes and does not have it.");
+    if (!state.mergeable) return;
+    const commit = await github.merge(where, one.pull, one.head, `${one.id}: ${one.title} (#${one.pull})`);
+    if (commit) await merged(one, commit);
+  }
+
+  async function merged(one, commit) {
+    Object.assign(one, { status: "merged", mergedAt: Date.now(), commit, claim: undefined, note: undefined });
+    store.step(one, { who: "GitHub", what: "All tests passed. It went in." });
+    tell(one, "merged", one.summary || one.title, "green");
+    await github.dropBranch(project(one.project), branchOf(one)).catch((error) => log(`${one.id}: ${error.message}`));
+    onMerged(project(one.project), one);
+  }
+
+  let looking;
+  async function look() {
+    if (looking) return looking;
+    looking = (async () => {
+      for (const one of store.all().filter((item) => item.pull && ["github", "working"].includes(item.status))) {
+        try {
+          await lookAt(one);
+        } catch (error) {
+          log(`${one.id}: ${error.message}`);
+        }
+      }
+    })();
+    try {
+      await looking;
+    } finally {
+      looking = undefined;
+    }
+  }
+
+  const waiting = new Map();
+  function jobEnded(one, outcome) {
+    waiting.get(one.id)?.(outcome);
+    waiting.delete(one.id);
+  }
+  function askCheck(details) {
+    const made = add({ ...details, by: "Achentic", front: Date.now() });
+    return new Promise((resolve) => waiting.set(made.id, resolve));
+  }
+  for (const one of store.all().filter((item) => item.job && OPEN.has(item.status))) store.save(Object.assign(one, { status: "dropped" }));
+
+  function change(id, action, input = {}) {
+    const one = request(id);
+    const say = (what) => store.step(one, { who: "You", what });
+    const can = (...statuses) => {
+      if (!statuses.includes(one.status)) throw new Refused(`${id} is ${one.status}, so this cannot be done now`);
+    };
+    const acts = {
+      yes() {
+        can("idea");
+        one.status = "queued";
+        say("Said yes");
+      },
+      drop() {
+        can("idea", "queued", "stopped", "working", "github");
+        const pull = one.pull;
+        Object.assign(one, { status: "dropped", claim: undefined, note: undefined });
+        say("Dropped it. Its branch is kept.");
+        if (pull) github.close(project(one.project), pull).catch((error) => log(`${id}: ${error.message}`));
+      },
+      up() {
+        can("queued");
+        one.front = Date.now();
+        say("Moved it up");
+      },
+      pause() {
+        can("queued", "working", "github");
+        one.paused = true;
+        say("Paused it");
+      },
+      resume() {
+        one.paused = false;
+        say("Let it go on");
+      },
+      again() {
+        can("stopped", "merged");
+        if (one.status === "merged") throw new Refused(`${id} is merged. Ask for the change as a new request`);
+        Object.assign(one, { status: "queued", tries: 0, quickTries: 0, clashes: 0, stopReason: undefined, feedback: [input.note && `The owner says: ${input.note}`, one.feedback].filter(Boolean).join("\n\n") || "Go on from the work that is there." });
+        say(input.note ? `Try again: ${firstLine(input.note)}` : "Try again");
+      },
+      note() {
+        can("idea", "queued", "working", "github", "stopped");
+        if (!input.note?.trim()) throw new Refused("The note has no words");
+        one.text += `\n\nAdded later: ${input.note.trim()}`;
+        if (one.status === "github" || one.status === "working" || one.head) one.feedback = [one.feedback, `The owner added: ${input.note.trim()}`].filter(Boolean).join("\n\n");
+        if (["github", "working"].includes(one.status)) Object.assign(one, { status: "queued", ready: false, claim: undefined });
+        say(`Added: ${firstLine(input.note)}`);
+      },
+      over() {
+        can("queued", "stopped", "working");
+        Object.assign(one, { status: "queued", machine: undefined, claim: undefined, tries: 0 });
+        say("Gave it to another computer");
+      },
+      check() {
+        one.always = true;
+        say("Asked for the full check");
+      },
+    };
+    if (!Object.hasOwn(acts, action)) throw new Refused(`Achentic does not know ${action}`);
+    acts[action]();
+    return one;
+  }
+
+  function set(input) {
+    const { value, save } = store.settings;
+    if (typeof input.paused === "boolean") value.paused = input.paused;
+    if (Number.isInteger(input.most) && input.most >= 1 && input.most <= 50) value.most = input.most;
+    if (input.project && typeof input.pausedProject === "boolean") value.pausedProjects = [...value.pausedProjects.filter((one) => one !== project(input.project).id), ...(input.pausedProject ? [input.project] : [])];
+    if (input.project && Array.isArray(input.ais) && input.ais.every((ai) => ["claude", "codex", "grok"].includes(ai))) {
+      store.projects.value[project(input.project).id].ais = input.ais;
+      store.projects.save();
+    }
+    save();
+  }
+
+  function addMachine(name) {
+    const id = String(name ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (!id || id === "mac-mini") throw new Refused("Give the computer a name of its own");
+    const key = randomBytes(32).toString("base64url");
+    store.machines.value[id] = { id, name: name.trim(), key: digest(key).toString("hex") };
+    store.machines.save();
+    return { id, key };
+  }
+
+  function dropMachine(id) {
+    delete store.machines.value[id];
+    live.delete(id);
+    store.machines.save();
+  }
+
+  function machineOf(key) {
+    if (!key) return undefined;
+    const asked = digest(key);
+    return Object.values(store.machines.value).find((one) => one.key && timingSafeEqual(Buffer.from(one.key, "hex"), asked))?.id;
+  }
+
+  function computers() {
+    const ids = new Set([...Object.keys(store.machines.value), ...live.keys()]);
+    return [...ids].map((id) => {
+      const { key, ...known } = store.machines.value[id] ?? { id, name: id };
+      const { ai, free: room, memory, disk, version, slots, seen } = live.get(id) ?? {};
+      return { ...known, ai, room, memory, disk, version, slots, seen, on: isOn(id), helper: key !== undefined };
+    });
+  }
+
+  return { store, project, request, order, add, claim, ping, report, look, change, set, addMachine, dropMachine, machineOf, computers, askCheck, isPaused, isOn };
+}
+
+export const branchOf = (one) => `agent/${one.id}`;

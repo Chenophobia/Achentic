@@ -1,0 +1,44 @@
+const MOST_LINES = 100;
+const LOCK = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/;
+const WHERE = [
+  ["sign-in or permissions", /(^|[/._-])(auth|login|logout|signin|signup|sign-in|password|permissions?|roles?|access|oauth|door)([/._-]|$)/i],
+  ["keys", /(^|[/._-])(secrets?|tokens?|credentials?|keys)([/._-]|$)|(^|\/)\.env/i],
+  ["money", /(^|[/._-])(payments?|billing|invoices?|bank(ing)?|transactions?|checkout|money)([/._-]|$)/i],
+  ["how data is stored", /(^|\/)(migrations?|drizzle|schema)(\/|\.)|\.sql$/i],
+  ["how it is checked or released", /^(\.github|deploy|scripts)\/|(^|\/)(Dockerfile|docker-compose[^/]*|compose\.ya?ml)$/],
+];
+const WHAT = [
+  ["deleting", /\bdelete\s+from\b|\bdrop\s+(table|column|database)\b|\btruncate\s+table\b|\.\s*delete\s*\(\s*["'`/]|\bunlink(Sync)?\s*\(|\brm(Sync|dir|dirSync)?\s*\(|\bdb\b[^\n]*\.delete\(/i],
+  ["sign-in or permissions", /\bpassword\b|\bset-cookie\b|\bauthorization\b|\bisAdmin\b|\bargon2\b|\bbcrypt\b|\bjwt\b/i],
+  ["keys", /\bapi[_-]?key\b|\bclient_?secret\b|\baccess_?token\b/i],
+];
+const TEST = /(^|\/)(test|tests|__tests__)\/|\.test\.[cm]?[jt]sx?$/;
+const SCREEN = /\.(css|scss|html|[jt]sx|vue|svelte)$|(^|\/)(public|page|static)\//;
+
+export function pickLane(files, { careful = [], always = false } = {}) {
+  const product = files.filter(({ path }) => !TEST.test(path));
+  const risks = new Set();
+  for (const { path, changed } of product) {
+    for (const [name, pattern] of WHERE) if (pattern.test(path)) risks.add(name);
+    for (const [name, pattern] of WHAT) if (pattern.test(changed)) risks.add(name);
+    if (careful.some((part) => path.includes(part))) risks.add(`${path}, which this project names as delicate`);
+  }
+  const lines = files.filter(({ path }) => !LOCK.test(path)).reduce((sum, one) => sum + one.lines, 0);
+  const packages = files.some(({ path, changed }) => LOCK.test(path) || (/(^|\/)package\.json$/.test(path) && changed !== ""));
+  const reasons = [
+    ...(risks.size > 0 ? [`it touches ${[...risks].join(", ")}`] : []),
+    ...(lines > MOST_LINES ? [`it changes ${lines} lines`] : []),
+    ...(packages ? ["it changes the packages"] : []),
+    ...(always ? ["a full check was asked for"] : []),
+  ];
+  return { lane: reasons.length > 0 ? "full" : "fast", deep: risks.size > 0, screen: files.some(({ path }) => SCREEN.test(path)), why: reasons.join("; ") || `it is small and harmless (${lines} lines)` };
+}
+
+export function filesOf(patch) {
+  return patch.split(/^diff --git /m).slice(1).map((part) => {
+    const path = /^\+\+\+ b\/(.+?)\t?$/m.exec(part)?.[1] ?? /^--- a\/(.+?)\t?$/m.exec(part)?.[1] ?? /^a\/.+ b\/(.+)$/m.exec(part)?.[1] ?? "";
+    const at = part.indexOf("\n@@");
+    const changed = at === -1 ? [] : part.slice(at).split("\n").filter((line) => /^[+-]/.test(line));
+    return { path: path.replace(/^"|"$/g, ""), lines: changed.length, changed: changed.join("\n") };
+  });
+}

@@ -1,0 +1,159 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { cleanEnv, run, tail } from "./run.mjs";
+import { writeWhole } from "./files.mjs";
+
+const TEXTS = new URL("../agents/", import.meta.url);
+const IDLE_MS = 15 * 60_000;
+const LONGEST_MS = 90 * 60_000;
+const HOUR_MS = 60 * 60_000;
+const LIMIT = /\b(?:session|usage|weekly|rate|5-hour) limit\b|\bhit your limit\b|too many requests|\bquota\b|\b429\b/i;
+const SIGN_IN = /not logged in|please (?:run|log in|sign in)|\blog ?in again\b|authenticat|oauth|invalid (?:api key|x-api-key|bearer)|unauthorized|\b401\b/i;
+const RESET = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i;
+const SECRET_PLACES = ["~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gh", "~/Library/Keychains", "~/.achentic/env", "~/.achentic/sensor-logins.txt", "~/.achentic/hub/private", "~/.netrc", "~/.claude/.credentials.json", "~/.codex/auth.json", "~/.grok"];
+const LOOKING = ["Read", "Glob", "Grep", "Bash", "WebSearch", "WebFetch"];
+const SEARCHER = { search: { description: "Finds where something is in the code and answers in a few lines.", prompt: "Find what you are asked for and answer in a few lines with the files and line numbers. Change nothing.", model: "claude-haiku-5-5", tools: ["Read", "Glob", "Grep"] } };
+
+export const textOf = (name) => readFileSync(new URL(`${name}.md`, TEXTS), "utf8");
+
+export const DEFAULTS = {
+  claude: { builder: "claude-sonnet-5-6", checker: "claude-opus-5-6", effort: { builder: "medium", hard: "high", checker: "medium", deep: "xhigh" }, keys: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR"] },
+  codex: { effort: { builder: "medium", hard: "high", checker: "medium", deep: "high" }, keys: ["CODEX_API_KEY", "OPENAI_API_KEY", "CODEX_HOME"] },
+  grok: { effort: { builder: "medium", hard: "high", checker: "medium", deep: "high" }, keys: ["XAI_API_KEY"] },
+};
+
+function claudeSettings({ tree, writable, boxed, look }) {
+  const closed = SECRET_PLACES.map((place) => `Read(${place}/**)`).concat(SECRET_PLACES.map((place) => `Read(${place})`));
+  const box = {
+    enabled: true,
+    failIfUnavailable: true,
+    autoAllowBashIfSandboxed: true,
+    allowUnsandboxedCommands: false,
+    filesystem: { denyRead: SECRET_PLACES, allowWrite: [tree, ...writable], denyWrite: writable.flatMap((path) => [join(path, "config"), join(path, "hooks")]) },
+    network: { allowedDomains: ["registry.npmjs.org"], allowLocalBinding: true },
+  };
+  return { permissions: { deny: [...closed, "Edit(~/.claude/**)", ...(look ? ["Edit", "Write"] : [])] }, ...(boxed ? { sandbox: box } : {}) };
+}
+
+function claude(job, session) {
+  const settings = join(job.scratch, "claude-settings.json");
+  const helpers = join(job.scratch, "claude-helpers.json");
+  const rules = join(job.scratch, "rules.md");
+  writeWhole(settings, JSON.stringify(claudeSettings(job)));
+  writeWhole(helpers, JSON.stringify(SEARCHER));
+  writeWhole(rules, job.rules);
+  const tools = job.look ? LOOKING : [...LOOKING, "Edit", "Write", "Agent"];
+  let id = session;
+  let answer;
+  return {
+    args: ["-p", "--model", job.model, "--effort", job.effort, "--permission-mode", job.look ? "dontAsk" : "acceptEdits", "--tools", tools.join(","), "--allowedTools", tools.join(","), "--strict-mcp-config", "--settings", settings, "--append-system-prompt-file", rules, ...(job.look ? [] : ["--agents", helpers]), ...(session ? ["--resume", session] : ["--session-id", (id = randomUUID())]), "--output-format", "stream-json", "--verbose"],
+    input: job.prompt,
+    hear(event) {
+      if (event.type === "result") answer = event;
+      return event.type === "assistant" ? event.message?.content?.filter((one) => one.type === "tool_use").map((one) => doing(one.name, one.input)).at(-1) : undefined;
+    },
+    read: () => ({ session: answer?.session_id ?? id, text: String(answer?.result ?? ""), failed: answer === undefined || answer.is_error === true, tokens: sum(answer?.usage), cost: answer?.total_cost_usd }),
+  };
+}
+
+function codex(job, session) {
+  let id = session;
+  let text = "";
+  let error;
+  let usage;
+  const box = job.boxed ? ["-c", `sandbox_mode="workspace-write"`, "-c", "sandbox_workspace_write.network_access=true", "-c", `sandbox_workspace_write.writable_roots=${JSON.stringify(job.writable)}`] : ["--dangerously-bypass-approvals-and-sandbox"];
+  const shared = ["--json", "--skip-git-repo-check", ...(job.model ? ["-m", job.model] : []), "--effort", job.effort, "-c", `approval_policy="never"`, ...box];
+  return {
+    args: session ? ["exec", "resume", ...shared, session, "-"] : ["exec", ...shared, "-"],
+    input: `${job.rules}\n\n${job.prompt}`,
+    hear(event) {
+      if (event.type === "thread.started") id = event.thread_id;
+      if (event.type === "turn.completed") usage = event.usage;
+      if (event.type === "turn.failed" || event.type === "error") error = event.error?.message ?? event.message;
+      if (event.type === "item.completed" && event.item?.type === "agent_message") text = event.item.text;
+      return event.type === "item.started" && event.item?.type === "command_execution" ? `Runs ${short(event.item.command)}` : undefined;
+    },
+    read: () => ({ session: id, text: text || String(error ?? ""), failed: usage === undefined, tokens: usage && (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0) }),
+  };
+}
+
+function grok(job, session) {
+  const id = session ?? randomUUID();
+  const asked = join(job.scratch, "prompt.md");
+  writeWhole(asked, `${job.rules}\n\n${job.prompt}`);
+  let text = "";
+  let ended;
+  let error;
+  return {
+    args: ["--prompt-file", asked, ...(job.model ? ["-m", job.model] : []), "--reasoning-effort", job.effort, "--always-approve", ...(job.boxed ? ["--sandbox", "enabled"] : []), ...(session ? ["-r", session] : ["-s", id]), "--output-format", "streaming-json"],
+    hear(event) {
+      if (event.type === "text") text += event.data;
+      if (event.type === "tool_call") text = "";
+      if (event.type === "end") ended = event;
+      if (event.type === "error") error = event.message;
+      return event.type === "tool_call" ? `Uses ${event.toolName}` : undefined;
+    },
+    read: () => ({ session: ended?.sessionId ?? id, text: text || String(error ?? ""), failed: ended === undefined || error !== undefined, tokens: sum(ended?.usage) }),
+  };
+}
+
+const CONNECTORS = { claude, codex, grok };
+
+const short = (text) => String(text ?? "").split("\n")[0].slice(0, 90);
+const sum = (usage) => usage && Object.entries(usage).reduce((total, [name, count]) => total + (/_?tokens$/i.test(name) && Number.isFinite(count) ? count : 0), 0);
+
+function doing(name, input = {}) {
+  if (name === "Bash") return `Runs ${short(input.description ?? input.command)}`;
+  if (name === "Edit" || name === "Write") return `Changes ${short(String(input.file_path ?? "").split(/[\\/]/).at(-1))}`;
+  return name === "Read" ? `Reads ${short(String(input.file_path ?? "").split(/[\\/]/).at(-1))}` : "Searches the code";
+}
+
+export function limitEnds(text, now = Date.now()) {
+  const found = RESET.exec(text);
+  if (!found) return now + HOUR_MS / 2;
+  const [, hour, minute = "0", half] = found;
+  const at = new Date(now);
+  at.setHours((Number(hour) % (half ? 12 : 24)) + (half?.toLowerCase() === "pm" ? 12 : 0), Number(minute), 0, 0);
+  if (at.getTime() <= now) at.setDate(at.getDate() + 1);
+  return Math.min(at.getTime() + 60_000, now + 6 * HOUR_MS);
+}
+
+export function troubleIn(text, now) {
+  if (LIMIT.test(text)) return { kind: "limit", until: limitEnds(text, now) };
+  if (SIGN_IN.test(text)) return { kind: "signin", until: (now ?? Date.now()) + 10 * 60_000 };
+  return undefined;
+}
+
+export async function askAgent(ai, job) {
+  const make = CONNECTORS[ai.kind];
+  if (!make) throw new Error(`Achentic has no connector for ${ai.kind}`);
+  const known = DEFAULTS[ai.kind];
+  const role = job.look ? "checker" : "builder";
+  const level = job.look ? (job.deep ? "deep" : "checker") : job.hard ? "hard" : "builder";
+  const asked = { ...job, rules: textOf("rules"), model: ai[role] ?? known[role], effort: ai.effort?.[level] ?? known.effort[level], boxed: !ai.unboxed };
+  const started = Date.now();
+  const connector = make(asked, job.session);
+  const outcome = await run(ai.command ?? ai.kind, connector.args, {
+    cwd: job.tree,
+    input: connector.input,
+    env: cleanEnv({ ...job.env, ACHENTIC_AGENT: "1" }, known.keys),
+    timeoutMs: LONGEST_MS,
+    idleMs: ai.idleMs ?? IDLE_MS,
+    signal: job.signal,
+    watch: job.watch,
+    onLine(line) {
+      try {
+        const note = connector.hear(JSON.parse(line));
+        if (note) job.onNote?.(note);
+      } catch {}
+    },
+  });
+  const said = connector.read();
+  const result = { ...said, model: asked.model ?? ai.kind, effort: asked.effort, ms: Date.now() - started };
+  if (outcome.stopped) return { ...result, ok: false, trouble: { kind: "stopped" } };
+  if (outcome.timedOut) return { ...result, ok: false, trouble: { kind: "hang" } };
+  if (!said.failed) return { ...result, ok: true };
+  const words = `${said.text}\n${tail(outcome.stderr, 10)}`.trim() || `it ended with ${outcome.code} and said nothing`;
+  return { ...result, ok: false, error: words, trouble: troubleIn(words) ?? { kind: "error" } };
+}
