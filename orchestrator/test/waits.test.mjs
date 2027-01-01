@@ -11,9 +11,10 @@ import { waitsOf } from "../lib/waits.mjs";
 import { judgedRef } from "../../sensors/lib/log.mjs";
 import { needsFrom, notWaitingFor } from "../../sensors/lib/tickets.mjs";
 import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PASS = { result: "looked fine\n\nVERDICT: PASS" };
+const PASS = { result: passing("looked fine") };
 const ABOUT_WAITS = "^You check whether the tickets";
 const LOG = "home/app/orchestrator.log";
 const LIMIT = { when: ABOUT_WAITS, result: "You've hit your session limit · resets 1am (Europe/Lisbon)", error: true };

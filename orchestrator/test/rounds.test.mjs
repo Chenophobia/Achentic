@@ -13,13 +13,14 @@ import { pause, resume } from "../lib/order.mjs";
 import { request } from "../lib/decisions.mjs";
 import { tempDir } from "./temp.mjs";
 import { waitFor } from "./wait-for.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ID = "001-thing";
 const BRANCH = `agent/${ID}`;
 const GOOD = { write: { "feature.txt": "x" }, commit: true };
 const FIX = { write: { "fix.txt": "y" }, commit: true };
-const PASS = { result: "looked fine\n\nVERDICT: PASS" };
+const PASS = { result: passing("looked fine") };
 const HELD = { ...PASS, until: { file: "release" } };
 const ONLY_OWN = /run only the tests and browser flows of what you changed, never all of them/i;
 
@@ -96,7 +97,7 @@ test("a smooth ticket runs all tests once, at GitHub: the machine runs only the 
   assert.equal(app.pr().isDraft, false);
   const judge = app.prompts().at(-1);
   assert.match(judge, /Do not run the project's tests or its gates/);
-  assert.doesNotMatch(judge, /Run sh scripts\/gates\.sh/);
+  assert.doesNotMatch(judge, /Run the checks yourself|Run the project's checks yourself/);
   assert.match(app.helpers(), ONLY_OWN);
   assert.match(app.log(), /001-thing: round at GitHub on \w{7}, started by the builder's change, passed after \d+ s/);
   await syncMerging(app.config, app.state);
@@ -208,7 +209,9 @@ test("while GitHub cannot be reached the ticket waits, and goes on by itself", a
 });
 
 test("when another change reached main meanwhile, the two are joined and the tests run on the result before the merge", async () => {
-  const app = await merging();
+  const app = setup([GOOD, PASS, PASS]);
+  app.checks(WAITING());
+  assert.equal(await runOnce(app.config, app.state), "merging");
   const other = join(app.root, "other");
   git(app.root, "clone", "-q", app.origin, other);
   git(other, "config", "user.name", "test");
@@ -223,10 +226,13 @@ test("when another change reached main meanwhile, the two are joined and the tes
   const joined = head(app);
   assert.notEqual(joined, before);
   assert.deepEqual(merges(app), []);
-  assert.deepEqual(app.ran(), ["quick", "quick"]);
+  assert.equal(await runOnce(app.config, app.state), "merging");
+  assert.equal(app.prompts().length, 3);
+  assert.ok(app.ran().every((line) => line === "quick"), app.ran().join());
   await syncMerging(app.config, app.state);
-  assert.deepEqual(merges(app), [`pr merge 1 --squash --match-head-commit ${joined}`]);
-  assert.match(app.log(), /started by the join with main, passed/);
+  assert.deepEqual(merges(app), [`pr merge 1 --squash --match-head-commit ${head(app)}`]);
+  git(app.repo, "merge-base", "--is-ancestor", joined, head(app));
+  assert.match(app.log(), /round at GitHub on \w{7}, started by [^\n]*, passed/);
 });
 
 test("a project that has not said github keeps its round on the machine, run once, and the judge does not repeat it", async () => {
@@ -445,7 +451,7 @@ test("a pass that arrives while the reopen still fails ends in a new pull reques
 });
 
 test("a test that fails while a passed ticket waits for the owner's yes comes back to the builder", async () => {
-  for (const [autoMerge, said] of [[false, PASS], ["1", { result: "fine, with notes\n\nVERDICT: PASS+NOTES" }]]) {
+  for (const [autoMerge, said] of [[false, PASS], ["1", { result: passing("fine, with notes", "PASS+NOTES") }]]) {
     const app = setup([GOOD, said], { autoMerge: autoMerge === "1" ? true : autoMerge });
     app.checks(WAITING());
     assert.equal(await runOnce(app.config, app.state), "review", said.result);
@@ -511,7 +517,7 @@ test("without pull requests a smooth ticket runs all tests once on the machine, 
 
 test("without pull requests, code that joins after the round is tested once, and only once", async () => {
   for (const [parallel, runs] of [[1, 2], [2, 2]]) {
-    const app = setup([GOOD, HELD], { ...LOCAL, parallel, poolPollMs: 50 });
+    const app = setup([GOOD, HELD, PASS], { ...LOCAL, parallel, poolPollMs: 50 });
     const run = runOnce(app.config, app.state);
     await waitFor(() => app.prompts().length === 2, "the judge at work");
     otherWorkReachesMain(app);

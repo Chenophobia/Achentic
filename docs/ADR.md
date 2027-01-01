@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-79: The judge goes by one checklist and six points
+
+Merged: 2027-01-01 · Short name: Six points for the judge · Change: improved · Pull request: #117
+
+A finished ticket merges only when every point was tried and passed.
+
+- A ticket now merges only when every line of its checklist and all six points passed, and a single no sends it back.
+- The judge compares the old and the new version side by side and must say which simple attacks it tried.
+- The guide pages are written after the code has passed, and a wrong page never sends the ticket back to the builder.
+
 ## ACH-82: Mission control opens only for somebody who is signed in
 
 Merged: 2027-01-01 · Short name: Signed in only · Change: improved · Pull request: #114

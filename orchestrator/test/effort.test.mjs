@@ -11,6 +11,7 @@ import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { repoRoot, scratch, shim } from "./scripts-harness.mjs";
 import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BRANCH = "agent/001-thing";
@@ -23,7 +24,7 @@ const CYCLE = [
   { when: "You are the judge", result: "Build it.\n\nWINNER: Sceptic" },
   { when: "Implement the ticket", write: { "feature.txt": "x" }, commit: true },
   { when: "You are the documentation writer", write: { [NOTE]: "# Documentation\n" }, commit: true, noNotes: true },
-  { when: "independent verifier", result: "looked fine\n\nVERDICT: PASS" },
+  { when: "independent verifier", result: passing("looked fine") },
 ];
 const ROLES = [
   ["router", /You decide how the ticket/],
@@ -96,9 +97,9 @@ test("a machine gives one role another level with its own setting, and an empty 
   assert.deepEqual(cycle("", set).levels, { builder: "low", verifier: "high", docs: "low", arena: "high", judge: "xhigh", router: "medium" });
 });
 
-test("a ticket's Effort line reaches every role but the documentation writer and wins over the machine", () => {
+test("a ticket's Effort line reaches every role but the documentation writer and the reviewer, and wins over the machine", () => {
   const { levels } = cycle("effort: High.", { ACHENTIC_BUILDER_EFFORT: "low", ACHENTIC_JUDGE_EFFORT: "medium", ACHENTIC_DOCS_EFFORT: "low" });
-  assert.deepEqual(levels, { router: "high", arena: "high", judge: "high", builder: "high", docs: "low", verifier: "high" });
+  assert.deepEqual(levels, { router: "high", arena: "high", judge: "high", builder: "high", docs: "low", verifier: "medium" });
 });
 
 test("the wait checker works at the reviewer's level", () => {

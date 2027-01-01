@@ -1,17 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
-import { checklistItems, verifierAsk } from "./checklist.mjs";
+import { POINTS, filedWords } from "./judge.mjs";
 import { chosen, modelEnv, modelsOf } from "./models.mjs";
 import { freezeIfHalted, portEnv, run } from "./proc.mjs";
 import { role } from "./roles.mjs";
 import { inScratch } from "./scratch.mjs";
 import { answerOf, recordPlan } from "./plan.mjs";
 import { dropStep, freeWorker, takeWorker, workerStarted } from "./workers.mjs";
+import { isHard, lineValue } from "../../sensors/lib/tickets.mjs";
 
 const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstack");
 
@@ -87,8 +88,6 @@ function settingsArgs(config, dir, env) {
   return ["--settings", JSON.stringify({ ...sandbox, env })];
 }
 
-const VERDICT_LINE = /^VERDICT: (PASS\+NOTES|PASS|FAIL)\s*$/gm;
-
 const slashed = (agent) => agent.skills.map((skill) => `/${skill} `).join("");
 
 export function noCommitMessage() {
@@ -119,10 +118,61 @@ function nudgePrompt(message, check) {
   return [message, checkNote(role("builder"), check)].filter(Boolean).join("\n\n");
 }
 
-export function verdictPrompt(ticket, branch, base, check) {
+function pstackSkill(name) {
+  const versions = existsSync(PSTACK_CACHE) ? readdirSync(PSTACK_CACHE).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : [];
+  return versions.map((version) => join(PSTACK_CACHE, version, "skills", name, "SKILL.md")).findLast((file) => existsSync(file)) ?? `the pstack skill ${name}`;
+}
+
+function tryOutSkills(repo) {
+  return [".claude/skills", ".cursor/skills"].flatMap((root) => (existsSync(join(repo, root)) ? readdirSync(join(repo, root)) : [])
+    .filter((name) => name.startsWith("verify"))
+    .map((name) => join(root, name, "SKILL.md"))
+    .filter((path) => existsSync(join(repo, path))));
+}
+
+function portsNote(agent, config) {
+  if (config.port === undefined) return "";
+  const size = config.portBlock ?? 10;
+  const half = Math.floor(size / 2);
+  return agent.say("Ports", { first: config.port, split: config.port + half - 1, second: config.port + half, last: config.port + size - 1 });
+}
+
+export function judgePrompt(config, job, { filed, before, copy, asked, hard, proof, documented }) {
+  const words = filedWords(filed);
   const agent = role("judge");
-  const ran = check === undefined ? agent.say("No check") : agent.say("Check declared", { command: check });
-  return `${slashed(agent)}${agent.say("", { ticket, branch, base, check: ran, checklist: verifierAsk(checklistItems()) })}`;
+  const tryOut = tryOutSkills(config.repo);
+  const command = checkLine(config);
+  const old = copy.problem === undefined ? "Old copy" : "Old copy not set up";
+  const ticket = agent.lay("This ticket", {
+    id: job.id,
+    branch: job.branch,
+    base: config.base,
+    ticket: job.ticket,
+    design: job.design,
+    report: job.report,
+    old: agent.say(old, { before, tree: copy.tree, problem: copy.problem }),
+    newdata: copy.data.new,
+    olddata: copy.data.old,
+    ports: portsNote(agent, config),
+    skills: agent.skills.map((skill) => pstackSkill(skill.split(":").at(-1))).join(" and "),
+    tryout: tryOut.length > 0 ? agent.say("Try-out", { files: tryOut.join(" and ") }) : agent.say("No try-out"),
+    hard: hard ? agent.say("Hard", { interrogate: pstackSkill("interrogate") }) : "",
+    check: command === undefined ? "" : agent.say("Check declared", { command }),
+    documented: documented ? agent.say("Documented") : "",
+    proof,
+  });
+  const lines = asked.length > 0 ? asked.map((line, index) => `${index + 1}. ${line}`).join("\n") : agent.say("No checklist");
+  const row = asked.length > 0 ? agent.say("Line row", { count: asked.length }) : "";
+  return [
+    agent.body,
+    "## This ticket",
+    ticket,
+    "## The checklist",
+    agent.lay("The checklist", { lines, filed: words === "" ? "" : agent.lay("Filed words", { words }) }),
+    "## The form of your answer",
+    agent.lay("The form of your answer", { linerow: row, points: POINTS.length }),
+    agent.say("Run ends"),
+  ].join("\n\n");
 }
 
 function parse(outcome, answer) {
@@ -190,14 +240,14 @@ function levelEnv(effort, helpers) {
   return { CLAUDE_CODE_EFFORT_LEVEL: "", CLAUDE_CODE_SUBAGENT_MODEL: "", ACHENTIC_HELPERS: JSON.stringify(allowed) };
 }
 
-async function claude(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false }) {
+async function claude(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, also = [] }) {
   const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--effort", effort, "--permission-mode", mode];
   if (resume !== undefined) args.push("--resume", resume);
   args.push(...toolArgs(tools), ...helperArgs(helpers));
   args.push("--max-budget-usd", String(maxUsd));
   args.push("--disallowedTools", "Workflow", "SendMessage", "--plugin-dir", WORKER_PLUGIN);
-  args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), "--output-format", "stream-json", "--verbose");
+  args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), ...also, "--output-format", "stream-json", "--verbose");
   const env = portEnv(config);
   const level = levelEnv(effort, helpers);
   const settingsEnv = apart ? { ...level, ACHENTIC_ADDED_DIR: config.repo } : level;
@@ -208,7 +258,7 @@ async function claude(config, { prompt, model, effort, mode, tools, helpers = []
         onSpawn(pid);
         taken(pid);
       };
-      const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir, settingsEnv)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      const ran = await run(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
       await endLeft();
       return ran;
     });
@@ -275,17 +325,32 @@ export async function build(config, job) {
   return runBuilder(config, { ...job, session: undefined, continuing: false });
 }
 
-export async function judge(config, { id, ticket, branch, effort }, signal) {
+export function judge(config, job, around, signal) {
   const agent = role("judge");
-  const result = await claude(config, {
-    prompt: verdictPrompt(ticket, branch, config.base, checkLine(config)),
-    ...chosen(config, id, "verifier", agent, effort),
+  const security = /^yes\b/i.test(lineValue(around.filed, "Security") ?? "");
+  return claude(config, {
+    prompt: judgePrompt(config, job, { ...around, hard: security || isHard(around.filed) }),
+    ...chosen(config, job.id, "verifier", agent, security ? agent.securityEffort : undefined),
     mode: "default",
     tools: agent.tools,
+    also: [around.copy.dir],
+    signal,
+    timeoutMs: config.verdictTimeoutMs,
+    maxUsd: config.verdictMaxUsd,
+  });
+}
+
+export function lookAgain(config, { session, model, effort, changed, since }) {
+  const agent = role("judge");
+  return claude(config, {
+    prompt: `${agent.lay("Second look", { changed: changed.join(", "), since })}\n${agent.say("Run ends")}`,
+    model,
+    effort,
+    mode: "default",
+    tools: agent.tools,
+    resume: session,
     timeoutMs: config.verdictTimeoutMs,
     maxUsd: config.verdictMaxUsd,
     signal,
   });
-  const verdict = [...result.text.matchAll(VERDICT_LINE)].at(-1)?.[1];
-  return { ...result, verdict };
 }

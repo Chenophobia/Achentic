@@ -46,9 +46,9 @@ export async function viewPull(config, number) {
   return JSON.parse(await gh(config, ["pr", "view", String(number), "--json", VIEW]));
 }
 
-export function covers(repo, bases, judged, head) {
-  if (!judged || !contains(repo, judged, head)) return false;
-  const since = git(repo, "rev-list", "--first-parent", "--parents", `${judged}..${head}`).split("\n").filter(Boolean);
+export function covers(repo, bases, passedAt, head) {
+  if (!passedAt || !contains(repo, passedAt, head)) return false;
+  const since = git(repo, "rev-list", "--first-parent", "--parents", `${passedAt}..${head}`).split("\n").filter(Boolean);
   return since.every((line) => {
     const [sha, first, ...joined] = line.split(" ");
     if (joined.length === 0) return onlyRecords(changedFiles(repo, first, sha));

@@ -6,11 +6,11 @@ A plain script, not an AI. It takes tickets from the queue and walks each throug
 tickets/ready/<ID>.md
         │
         ▼
-  builder (Sonnet, pstack) ──► checks ──► gates ──► check ──► verifier (Opus, fresh process)
-        ▲                        │          │             │                     │
-        └──── same session, finding as a bug report ◄─────┴──── FAIL ◄──────────┤
-                                                                                ▼
-                                                          PASS: ticket closed on the branch, then merged
+  builder (Sonnet, pstack) ──► checks ──► gates ──► check ──► judge (Opus, fresh process)
+        ▲                        │          │         │              │
+        └──── same session, finding as a bug report ◄─┴──── FAIL ◄───┤
+                                                                     ▼
+                     PASS: guide pages written and looked at, ticket closed on the branch, then merged
 ```
 
 ## Use
@@ -69,13 +69,13 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 3. Creates `agent/<ticket-id>` from the base branch.
 4. Runs the builder: `claude -p "/pstack:poteto-mode …"` on the ticket.
 5. Checks the branch: there is a commit, the tree is clean, no protected file changed, and the builder's design note and build report exist.
-6. Runs the gates, then the project's check if the app declares one (`ACHENTIC_CHECK`, else `scripts/check.sh`, else `tools/verify/drive.mjs all`), then the documentation writer if the app has the documentation standard (see "The documentation writer").
-7. Runs the verifier in a new process with a different model. It cannot edit; if the repository changed while it ran, the verdict is void. It runs neither the gates nor the whole of the project's check: it tries the running app. For a project whose round runs at GitHub, see "All tests once, at GitHub".
-8. On PASS or PASS+NOTES: saves the ticket, the gate output, the check output and the verdict under `docs/work/<ID>/`, commits them on the branch, marks the ticket `review`. A second commit then writes the ticket's entry into the decision log, `docs/ADR.md`, and takes `docs/work/<ID>/` and the ticket file out of the branch (see "The decision log", also for the one case where it cannot). Once the branch is merged, the entry on the base branch is what keeps the ticket out of the queue. In these files, and in what is sent to a pull request, paths inside the checkout are cut to relative ones and the home folder is written as `~`; the files under `~/.achentic/` keep the full paths.
-9. On a failed check, gate, verify or verdict: resumes the builder's session with the finding and tries again, three attempts in total.
+6. Runs the gates, then the project's check if the app declares one (`ACHENTIC_CHECK`, else `scripts/check.sh`, else `tools/verify/drive.mjs all`), in that order.
+7. Runs the judge in a new process (see "The judge"). The code and the logs also call it the verifier or the reviewer. It cannot edit; if the repository changed while it ran, the verdict is void. It runs neither the project's tests nor the whole of its check: it tries the running app. For a project whose round runs at GitHub, see "All tests once, at GitHub".
+8. On a pass, and after the documentation writer in a project with the documentation standard: saves the ticket, the gate output, the check output, the filled checklist and the verdict under `docs/work/<ID>/`, commits them on the branch, marks the ticket `review`. A second commit then writes the ticket's entry into the decision log, `docs/ADR.md`, and takes `docs/work/<ID>/` and the ticket file out of the branch (see "The decision log", also for the one case where it cannot). Once the branch is merged, the entry on the base branch is what keeps the ticket out of the queue. In these files, and in what is sent to a pull request, paths inside the checkout are cut to relative ones and the home folder is written as `~`; the files under `~/.achentic/` keep the full paths.
+9. On a failed check, gate or verdict: resumes the builder's session with the finding and tries again. Gates, check and judge share one count of three attempts. After the third no the ticket is blocked, and the reason says in plain words what stopped it. The count stays with the ticket after a pass: a no from a new judging, or from gates that fail with the base merged in, counts with the earlier ones, and judging again is not an attempt of its own. A merge conflict or a failing pull request check is no such no. Only your own send-back starts the count again.
 10. Returns to the base branch and logs what happened. What the builder of a paused or blocked ticket had not committed is kept as a commit on the ticket's branch; anything else left behind is stashed. Nothing here posts anywhere; see "Alerts to Discord" for what does.
 
-It never deploys, and never pushes to the default branch. It merges when `ACHENTIC_AUTO_MERGE=1` and the verdict is a plain PASS, when `ACHENTIC_AUTO_MERGE=notes` and the verdict is PASS or PASS+NOTES, or on a merge decision. Without one of those, a passing ticket waits as `review`. A ticket never reaches the base branch without the verifier's verdict unless a person merges it. With `ACHENTIC_MERGE=pr` the merge is a pull request; see "Shipping each ticket through its own pull request".
+It never deploys, and never pushes to the default branch. It merges when `ACHENTIC_AUTO_MERGE=1` and the verdict is a plain PASS, when `ACHENTIC_AUTO_MERGE=notes` and the verdict is PASS or PASS+NOTES, or on a merge decision. Without one of those, a passing ticket waits as `review`. A ticket never reaches the base branch without the judge's verdict unless a person merges it. With `ACHENTIC_MERGE=pr` the merge is a pull request; see "Shipping each ticket through its own pull request".
 
 ## The queue
 
@@ -135,6 +135,18 @@ A project with the documentation standard must list `docs/ADR.md` under `ignore`
 
 Tickets merged before the log existed are brought over by themselves, before the project's next ticket starts, as one change on the same road as a ticket's (a local merge, or a pull request from `agent/decision-log`).
 
+## The judge
+
+The judge works from [roles/judge.md](roles/judge.md), not from poteto-mode. The orchestrator adds the ticket, the checklist, the project's try-out skill (`.claude/skills/verify*` or `.cursor/skills/verify*`) and pstack's blast-radius. A ticket marked `Security: yes` or `Hardness: hard` also gets interrogate. It runs at medium effort, and at `xhigh` for `Security: yes`. The ticket's `Effort:` line does not change that.
+
+Before it starts, the orchestrator checks out the version before the change in a temporary folder and runs the project's set-up command there. The judge gets that copy, two empty data folders and two halves of the ticket's ports, and starts both copies itself. The copy and the folders are removed when it ends, with everything started in them; a judge that is started once more gets its own.
+
+**The checklist.** The lines are the numbered or bulleted lines under `## Checklist` in the ticket, or under `## Done-check` when there is none. The build report answers each one as `<number>. <what was made and where>` under `## Checklist`, and names anything else under `## Beyond the checklist`. The branch check sends a ticket back when an answer is missing, or when the builder changed any word of that section, also an introduction, a heading or a code block in it. The judge is given the section as filed beside the numbered lines. The judge answers with one `LINE <number>:` row for each line, one `POINT <number>:` row for each of the six points (`PASS`, `FAIL` or `DOES NOT APPLY`, each with its proof), an `ATTACKS:` row and the `VERDICT:` line.
+
+**What the code reads.** One `FAIL` row stops the merge, also beside `VERDICT: PASS`. A passing answer with a missing row, `VERDICT: BLOCKED`, or a judge that the machine ended is judged once more without using an attempt. The second time the ticket is blocked with both reasons. The filled checklist is saved as `4-test/checklist.json` on the branch and in `~/.achentic/<app>/checklists/`, and mission control's server returns it as `judged` on the ticket.
+
+**Code that changes after the verdict is judged again.** That includes code a merge of the base branch brings into the ticket's branch, also while its pull request waits. Auto-merge is switched off on the waiting pull request, and the merged branch is pushed only after the new verdict. With several pull requests open, one merge can therefore send others to the judge again. A base that brought only guide pages or record files does not. Guide pages are a `README.md`, a `CHANGELOG.md` and the Markdown under `docs/`; all other Markdown counts as code.
+
 ## Records in one folder
 
 `ACHENTIC_NOTES` names one folder for notes and records, with a folder in it for each project. A project moves there when you say so, and until then everything above holds for it, whatever the setting says.
@@ -160,13 +172,13 @@ The folder is a Git repository of its own, with its history in `<the folder>.git
 
 After the move, which tickets a commit holds is read from Git history: the merge that removed `tickets/ready/<id>.md`, a squash subject `<id>: … (#<n>)`, or a local `Merge agent/<id>`. Release notes take their words from the folder. No entry is written to `docs/ADR.md` on the base branch; a version cut before the move still has its own copy of the log, which is read, and which a fix released onto it keeps up to date.
 
-Every look at the folder runs in a process of its own and is given up on after `ACHENTIC_NOTES_LIMIT_MS`. While the folder cannot be read there is one alert, no new ticket of a moved project starts and no release is made (`release --back` still works). A project whose `decisions.md` is gone gets an alert of its own. A record that could not be written, or holds a key, stays queued with an alert that names it. A ticket with `Breaking: yes`, and one already started, goes on; the latter waits before the documentation writer (before the reviewer where a project has none). A moved project builds every ticket in its own checkout, so a breaking one can start while another waits, even past the number set for the project. What a breaking ticket wrote is saved when the folder is back. A run waits for that by itself, looking every `ACHENTIC_NOTES_POLL_MS`, and mission control writes what is left when no run is active. `status` only reports the folder and raises no alert.
+Every look at the folder runs in a process of its own and is given up on after `ACHENTIC_NOTES_LIMIT_MS`. While the folder cannot be read there is one alert, no new ticket of a moved project starts and no release is made (`release --back` still works). A project whose `decisions.md` is gone gets an alert of its own. A record that could not be written, or holds a key, stays queued with an alert that names it. A ticket with `Breaking: yes`, and one already started, goes on; the latter waits before the judge. A moved project builds every ticket in its own checkout, so a breaking one can start while another waits, even past the number set for the project. What a breaking ticket wrote is saved when the folder is back. A run waits for that by itself, looking every `ACHENTIC_NOTES_POLL_MS`, and mission control writes what is left when no run is active. `status` only reports the folder and raises no alert.
 
 ## The review checklist, and posting it on the pull request
 
-Every ticket is reviewed against the same list, [review/checklist.json](review/checklist.json): each gate by name, the project's check, each of the ticket's done-checks, strict typing, no comments in plain code, subtract first, no duplication or dead code, notes that match the code and, for an arena ticket, its lenses, winner and decision record. Each row is pass, fail or n.a. with a one-line reason, followed by the attempts and the cost.
+Every ticket is shown against the same list, [review/checklist.json](review/checklist.json): each gate by name, the project's check, each checklist line, the six points and, for an arena ticket, its lenses, winner and decision record. Each row is pass, fail or n.a. with a one-line reason, followed by the attempts and the cost.
 
-Nothing new is stored. The gate rows are read from the saved `4-test/gates.txt` (its `gate:` lines and exit code), the check rows from `4-test/check.txt` (a ticket built before this change still carries `4-test/browser.txt`; its `[flow] PASS` and `[flow] FAIL` lines, when it ran browser flows), the arena rows from `docs/adr/<ID>.md`, attempts and cost from `runs.jsonl`. The rows marked `"from": "verifier"` are asked of the verifier, which must end its report with one `CHECK <key>: PASS|FAIL|N/A - reason` line for each, just above the VERDICT line; they are read back out of `4-test/verdict.md`. A row the verifier left out shows as "not reported", which is also what a ticket judged before the checklist existed shows. To add a check, add an entry with `"from": "verifier"`, a `label` and an `ask` to the file: the verifier is asked for it, and it appears on the pull request and in mission control.
+Nothing new is stored for it. The gate rows are read from the saved `4-test/gates.txt` (its `gate:` lines and exit code), the check rows from `4-test/check.txt` (a ticket built before this change still carries `4-test/browser.txt`; its `[flow] PASS` and `[flow] FAIL` lines, when it ran browser flows), the line and point rows from `4-test/verdict.md`, the arena rows from `docs/adr/<ID>.md`, attempts and cost from `runs.jsonl`. A verdict written before the six points shows "not reported" for them.
 
 ```sh
 node orchestrator/orchestrator.mjs review --repo <app-repo>
@@ -217,14 +229,15 @@ A pull request never waits without a word:
 
 ## The documentation writer
 
-A repository that has `scripts/docs-standard.json` and `scripts/check-docs.mjs` gets one more agent run per attempt, after the gates and the check pass and before the verifier. A repository without them is built as before.
+A repository that has `scripts/docs-standard.json` and `scripts/check-docs.mjs` gets a documentation writer after the judge passed the code. A repository without them skips this. It runs on Sonnet at low effort.
 
 - The standard is one JSON file: the pages a repository may have, the H2 sections of each kind of page in order, the front matter (`type`, `title`, `sources`), the words not to use and the length limits. `node scripts/check-docs.mjs` checks a repository against it. Both files are copied from `template/scripts/` and are protected like the gates.
 - The writer's file is `orchestrator/roles/docs-writer.md`, see [Agent files](#agent-files). A project replaces its voice with its own `tickets/roles/docs-writer.md`; a `model:` or `effort:` line there replaces the built-in one (a machine's `ACHENTIC_DOCS_EFFORT` still wins over `effort:`), and its tools stay the built-in ones.
-- The writer reads the ticket, the design note, the build report and the diff. The orchestrator runs `node scripts/check-docs.mjs --affected <base>` first and tells it which pages list a changed file in their `sources`. It corrects what the change made untrue, adds the changelog line, and writes `docs/work/<ticket>/4-test/documentation.md`: what it changed, the evidence, what it did not verify.
-- It may touch Markdown only, and never `CLAUDE.md`, `tickets/`, `.claude/`, `.github/` or another ticket's notes. If it touches anything else its commits are thrown away and it is asked again.
-- After it, the orchestrator runs the check and saves the output as `4-test/docs.txt`. On a failure the writer gets the output and one more try in the same session. If the check still fails, the finding goes to the builder as any other failed check does.
-- The verifier's checklist has the line `docs`: the documentation matches the code.
+- The writer reads the ticket, the design note, the build report, the diff and what the judge saw. The orchestrator runs `node scripts/check-docs.mjs --affected <base>` first and tells it which pages list a changed file in their `sources`. It changes pages only when something changed that matters, and writes `docs/work/<ticket>/4-test/documentation.md`: what it changed, the evidence, what it did not verify. Under `## For the owner` it names what only a person may fix; that goes into the verdict file and the pull request.
+- It may touch guide pages only (a `README.md`, a `CHANGELOG.md`, the Markdown under `docs/`), and never a `CLAUDE.md`, `AGENTS.md` or `SKILL.md`, `docs/ADR.md`, `tickets/`, `orchestrator/roles/`, `.claude/`, `.cursor/`, `.github/` or another ticket's notes. If it touches anything else, also by moving or deleting it, its work is thrown away and it is asked again.
+- After it, the orchestrator runs the check, and looks that each `npm run` script and each script file named in a shell block of a changed page exists: at the root, beside the page, or in a folder the page's `cd` or `--prefix` names. The output of the check is saved as `4-test/docs.txt`.
+- Then the same judge, in the same session, reads the changed pages and ends with `PAGES: PASS` or `PAGES: FAIL`. A ticket that changed no guide page skips this.
+- A failed check, a wrong page or a writer run that fails goes back to the writer, never to the builder. After two tries the ticket merges with the guide pages as they were, and the verdict file and the pull request say so.
 
 ## Several tickets at once
 
@@ -342,8 +355,9 @@ Every ticket, with or without an arena: the builder is told to look first for wh
 
 - A change to `scripts/gates.sh`, `scripts/no-comments.sh`, `scripts/check-docs.mjs`, `scripts/docs-standard.json`, `biome.json`, `tsconfig.json`, `knip.json`, `CLAUDE.md`, `.github/` or `.claude/`.
 - A change to the `scripts` in `package.json`.
-- A builder or verifier run that errors, times out or goes over its spending cap (expired login, runaway run). The account's usage limit pauses the ticket instead.
-- A verifier that changed the repository or gave no verdict line.
+- A builder run that errors, times out or goes over its spending cap (expired login, runaway run). The account's usage limit pauses the ticket instead.
+- A judge that could not judge, twice: it errored, answered `VERDICT: BLOCKED` or left a row out.
+- A judge that changed the repository.
 - An arena researcher, judge or routing call that changed the repository.
 - A branch for the ticket that already exists.
 
@@ -396,20 +410,20 @@ Environment variables, all optional.
 | `ACHENTIC_TREE_SETUP` | `npm ci` when there is a lockfile | Command that prepares a ticket's checkout when building several at once |
 | `ACHENTIC_MAX_ATTEMPTS` | `3` | Builder attempts per ticket |
 | `ACHENTIC_BUILD_MAX_USD` | `25` | Runaway guard for one builder run, API-equivalent. Going over blocks the ticket |
-| `ACHENTIC_VERDICT_MAX_USD` | `8` | Same for one verifier run |
+| `ACHENTIC_VERDICT_MAX_USD` | `8` | Same for one judge run |
 | `ACHENTIC_DOCS_MAX_USD` | `5` | Same for one documentation writer run |
 | `ACHENTIC_DOCS_MINUTES` | `20` | Timeout for one documentation writer run |
 | `ACHENTIC_DOCS_MODEL` | `sonnet`, from its file | Model for the documentation writer, unless the project's own file names one |
 | `ACHENTIC_BUILDER_MODEL` | `sonnet`, from its file | Model for the builder |
-| `ACHENTIC_VERIFIER_MODEL` | `opus`, from its file | Model for the verifier |
+| `ACHENTIC_VERIFIER_MODEL` | `opus`, from its file | Model for the judge and the wait checker |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` | set by the repository in `lib/models.mjs` | The models `sonnet`, `opus` and `haiku` mean for every agent and helper. See [setup/SETUP.md](../setup/SETUP.md#which-models-the-builds-use) |
-| `ACHENTIC_BUILDER_EFFORT`, `ACHENTIC_VERIFIER_EFFORT`, `ACHENTIC_DOCS_EFFORT`, `ACHENTIC_ARENA_EFFORT` | from the agent's file | Effort level for the builder, the verifier (and the wait checker), the documentation writer and the researchers. See "How hard each agent thinks" |
+| `ACHENTIC_BUILDER_EFFORT`, `ACHENTIC_VERIFIER_EFFORT`, `ACHENTIC_DOCS_EFFORT`, `ACHENTIC_ARENA_EFFORT` | from the agent's file | Effort level for the builder, the judge (and the wait checker), the documentation writer and the researchers. See "How hard each agent thinks" |
 | `ACHENTIC_JUDGE_EFFORT` | `xhigh` | Effort level for the arena judge |
 | `ACHENTIC_ROUTER_EFFORT` | `low` | Effort level for the routing call |
 | `ACHENTIC_PR_STUCK_MINUTES` | 10 | How long a pull request may stay in a conflict the run cannot clear before its ticket goes back to the builder or is blocked, and how long one may show no check before it is named. See "When two tickets meet" |
 | `ACHENTIC_PR_REVIEW` | unset | `1` ends every run with `review`, which covers only pull requests still open then |
 | `ACHENTIC_BUILD_MINUTES` | `60` | Builder timeout |
-| `ACHENTIC_VERDICT_MINUTES` | `30` | Verifier timeout, and the arena judge's |
+| `ACHENTIC_VERDICT_MINUTES` | `30` | Judge timeout, and the arena judge's |
 | `ACHENTIC_ARENA_AUTO` | off | `1` sends every ticket without an `Arena:` line through the routing call |
 | `ACHENTIC_ARENA_LENSES` | `minimalist,sceptic,scalability,speed,user-advocate` | Order that `Arena: N` picks from |
 | `ACHENTIC_ARENA_CRITIQUE` | on | `0` skips the critique round |
@@ -435,7 +449,7 @@ The builder, the judge (called the verifier in the code), the documentation writ
 | Setting | What it does |
 |---|---|
 | `name`, `description`, `order` | What the agent is called and where it stands in the list |
-| `model`, `effort`, `hard-effort` | Which model, and how hard it thinks; `hard-effort` is for a ticket marked `Hardness: hard` |
+| `model`, `effort`, `hard-effort`, `security-effort` | Which model, and how hard it thinks; `hard-effort` is the builder's level for a ticket marked `Hardness: hard`, `security-effort` the judge's for `Security: yes` |
 | `tools` | Every tool the agent has. One that is not listed cannot be used |
 | `skills` | The skills it is started with |
 | `helpers`, `helper-effort`, `<helper>-tools` | The only helpers it may start, their models, level and tools. A larger model and pstack's arena are refused |
@@ -447,9 +461,9 @@ The environment notes every agent gets (the sandbox, its ports) are added by the
 
 Every agent is started with an effort level: `low`, `medium`, `high` or `xhigh`. The builder's helpers work at `low`; the helpers of any other agent work at its level. The level is chosen in this order, the first that says something wins:
 
-1. The ticket's `Effort:` line, for every role that works on the ticket except the documentation writer.
+1. The ticket's `Effort:` line, for every role that works on the ticket except the documentation writer and the judge. A `Security: yes` ticket is judged at `xhigh` whatever else is set.
 2. The role's `ACHENTIC_<ROLE>_EFFORT` setting on the machine. An empty one counts as not set.
-3. The level in the agent's file (`effort:`, or `hard-effort:` for a ticket marked `Hardness: hard`); `xhigh` for the arena judge and `low` for the routing call, which have no file.
+3. The level in the agent's file (`effort:`, or the builder's `hard-effort:` for a ticket marked `Hardness: hard`); `xhigh` for the arena judge and `low` for the routing call, which have no file.
 
 A setting that is not a level ends `run` and `waits` at the start with a sentence that names it. A ticket whose `Effort:` line says anything else is blocked when it is taken up, before an agent has started. The level replaces what the orchestrator's own environment and the Claude settings files say, so `CLAUDE_CODE_EFFORT_LEVEL` is no longer used. Every record in `runs.jsonl` has the level in `effort`.
 
@@ -591,7 +605,7 @@ The tests drive the pipeline against throwaway git repositories with a fake agen
 
 ## Limits
 
-- A ticket brought up to date by a clean merge is not judged again by the verifier; only the gates and the project's check are rerun.
+- A merge of a finished ticket into a base that moved, made on a person's decision, is checked by the gates and the project's check, not judged again.
 - Sandbox mode covers the agents' commands, not the gates and the check the orchestrator runs itself. The separate user that covers those is scripted but was never set up.
 - Tickets come from files. GitHub issues reach it only through the [intake](../intake/README.md).
 - Runs for different projects are not coordinated against the account's weekly limit.
