@@ -76,6 +76,8 @@ This only shows. Nothing sends an alert about it, and no build is held back or s
 
 ### An address for something you build
 
+`GET /api/agents` lists the agent files in the order of the line, each with `id`, `name`, `description`, `file`, `model`, `effort`, `hardEffort`, `tools`, `skills` and `history` (`commit`, `at`, `title`). The page does not use it yet.
+
 `GET /api/recent` gives the ten tickets finished last over all projects, newest first, under the same access word as the other addresses. Each has `project`, `id`, `title`, `sentence` and `at`, and `version` (the first version tag that holds it) and `url` when there are any. The page does not use it.
 
 ## Where it gets this

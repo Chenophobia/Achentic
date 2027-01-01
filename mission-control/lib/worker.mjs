@@ -11,6 +11,7 @@ import { readText } from "../../orchestrator/lib/proc.mjs";
 import { runHolds, writeLog } from "../../orchestrator/lib/state.mjs";
 import { setLimit, workerBoard } from "../../orchestrator/lib/workers.mjs";
 import { filedRecord } from "../../sensors/lib/tickets.mjs";
+import { agentFiles } from "./agents.mjs";
 import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./data.mjs";
 import { monitoring, settings } from "./monitoring.mjs";
 import { startPreview, stopPreview } from "./preview.mjs";
@@ -131,6 +132,7 @@ async function api(config, history, { method, path, search, input, from, disk })
   if (path === "/api/overview") return reply(200, withRunCommand(config, await overviewNow(config.home, config.claudeHome)));
   if (path === "/api/recent" && read) return reply(200, finished(config.home));
   if (path === "/api/workforce" && read) return reply(200, workforce(config, history, disk));
+  if (path === "/api/agents" && read) return reply(200, agentFiles());
   if (path === "/api/limits") return limits(config, method, input);
   const [, , kind, name, ...parts] = path.split("/").map(decodeURIComponent);
   const app = kind === "apps" ? listApps(config.home).find((item) => item.name === name) : undefined;
