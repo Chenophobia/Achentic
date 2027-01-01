@@ -12,7 +12,9 @@ const SCHEMA = new Map([
   ["app_browser_errors_total", { labels: ["page"], counter: true }],
 ]);
 const WORD = /^[a-z][a-z0-9_-]{0,31}$/i;
-const VERSION = /^(?:[a-f0-9]{7,40}|[a-f0-9]{64}|v?\d+(?:\.\d+)*(?:-[a-z0-9.-]+)?(?:\+[a-z0-9.-]+)?)$/i;
+const COMMIT = /^(?:[a-f0-9]{7,40}|[a-f0-9]{64})$/i;
+const VERSION = /^v?(?:\d+|\d+(?:\.\d+)+(?:-[a-z0-9-]+(?:\.[a-z0-9-]+)*)?(?:\+[a-z0-9-]+(?:\.[a-z0-9-]+)*)?)$/i;
+const MAX_WORDS = 15;
 const SAMPLE = /^([a-z_][a-z0-9_]*)(?:\{([^}]*)\})?[ \t]+([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(?:[ \t]+-?\d+)?$/i;
 const LOOPBACK = /^(?:127(?:\.\d+){3}|\[::1\]|localhost)$/;
 const MAX_BYTES = 64 * 1024;
@@ -20,7 +22,7 @@ const attribute = (key, stringValue) => ({ key, value: { stringValue } });
 
 function labelValue(key, value) {
   if (key === "result") return ["ok", "refused", "failed"].includes(value);
-  if (key === "version") return value.length <= 64 && VERSION.test(value);
+  if (key === "version") return value.length <= 64 && (VERSION.test(value) || COMMIT.test(value));
   return WORD.test(value);
 }
 
@@ -36,7 +38,7 @@ function labelsOf(raw, expected) {
   if (found.size === expected.length) return expected.map((key) => found.get(key));
 }
 
-function metricsOf(text, previous, timeUnixNano) {
+function metricsOf(text, state, timeUnixNano) {
   const metrics = new Map();
   const starts = new Map();
   for (const line of text.split("\n")) {
@@ -48,10 +50,13 @@ function metricsOf(text, previous, timeUnixNano) {
     if (!spec || !Number.isFinite(asDouble) || asDouble < 0 || (name === "app_info" && asDouble !== 1)) continue;
     const labels = labelsOf(raw, spec.labels);
     if (!labels) continue;
+    const words = state.words.get(spec.labels[0]);
+    if (words && !words.has(labels[0]) && words.size >= MAX_WORDS) continue;
+    words?.add(labels[0]);
     const series = [name, ...labels].join(",");
     const point = { attributes: spec.labels.map((key, index) => attribute(key, labels[index])), timeUnixNano, asDouble };
     if (spec.counter) {
-      const last = previous?.get(series);
+      const last = state.starts?.get(series);
       point.startTimeUnixNano = last && asDouble >= last.asDouble ? last.startTimeUnixNano : timeUnixNano;
       starts.set(series, { asDouble, startTimeUnixNano: point.startTimeUnixNano });
     }
@@ -121,9 +126,10 @@ export function collectNumbers({ hub, env, fetcher }) {
         const text = await readLocal(address);
         if (!text) return;
         const timeUnixNano = (BigInt(Date.now()) * 1_000_000n).toString();
-        const { metrics, starts } = metricsOf(text, previous?.address === address ? previous.starts : undefined, timeUnixNano);
+        const state = previous?.address === address ? previous : { address, words: new Map([["page", new Set()], ["part", new Set()]]) };
+        const { metrics, starts } = metricsOf(text, state, timeUnixNano);
         if (metrics.length === 0) return;
-        projects.set(id, { address, starts });
+        projects.set(id, { ...state, starts });
         return { resource: { attributes: [attribute("service.name", project.name)] }, scopeMetrics: [{ metrics }] };
       } catch {}
     }));
