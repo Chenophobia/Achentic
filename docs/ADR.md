@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-87: Every change is checked for security before it goes in
 
-Merged: 2027-01-01 · Short name: Security checks · Change: new
+Merged: 2027-01-01 · Short name: Security checks · Change: new · Pull request: #126
 
 Every change is checked for keys, unsafe code and packages with known holes before it goes in.
 
