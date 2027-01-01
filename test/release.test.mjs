@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createAlerts } from "../src/alerts.mjs";
 import { createGithub } from "../src/github.mjs";
 import { createReleases } from "../src/release.mjs";
-import { workshop } from "./support.mjs";
+import { until, workshop } from "./support.mjs";
 
 async function shopWithLiveApp(t) {
   const shop = workshop(t);
   const running = join(shop.root, "running-commit");
   const server = createServer((_, res) => res.end("ok"));
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise((resolve) => server.listen(Number(process.env.PORT ?? 0), "127.0.0.1", resolve));
   t.after(() => server.close());
   const first = shop.git("rev-parse", "main").trim();
   writeFileSync(running, first);
@@ -34,6 +36,48 @@ async function shopWithLiveApp(t) {
   };
   return { ...shop, hub, releases, merge, broken, first, live: () => readFileSync(running, "utf8") };
 }
+
+test("a ticket process started during a release command can finish", async (t) => {
+  const shop = workshop(t);
+  const ticket = join(shop.home, "work", "app", "trees", "AP-1");
+  mkdirSync(ticket, { recursive: true });
+  const ready = join(shop.root, "release-ready");
+  const finish = join(shop.root, "release-finish");
+  const commit = shop.git("rev-parse", "main").trim();
+  const script = `
+    const { existsSync, readdirSync, writeFileSync } = require("node:fs");
+    const [ready, finish, commit] = process.argv.slice(1);
+    writeFileSync(ready, JSON.stringify({ cwd: process.cwd(), entries: readdirSync(".") }));
+    const timer = setInterval(() => {
+      if (!existsSync(finish)) return;
+      clearInterval(timer);
+      console.log(commit);
+    }, 20);
+  `;
+  const hub = shop.open();
+  const releases = createReleases({ home: shop.home, hub });
+  const project = { ...hub.project("app"), live: { commit: [process.execPath, "-e", script, ready, finish, commit] } };
+  const looking = releases.look(project);
+  let child;
+  let exited;
+  try {
+    await until(() => existsSync(ready) && readFileSync(ready, "utf8"), "the release command");
+    child = spawn(process.execPath, ["-e", "process.stdin.resume()"], { cwd: ticket, stdio: ["pipe", "ignore", "ignore"] });
+    exited = once(child, "exit");
+    await once(child, "spawn");
+  } finally {
+    writeFileSync(finish, "");
+    try {
+      await looking;
+    } finally {
+      child?.stdin.end();
+    }
+  }
+  assert.deepEqual(await exited, [0, null], "the release command stopped the ticket");
+  const { cwd, entries } = JSON.parse(readFileSync(ready, "utf8"));
+  assert.deepEqual(entries, [], "the release command must start in an empty folder");
+  assert.equal(existsSync(cwd), false, "the release command left its folder behind");
+});
 
 test("nothing goes live or is deleted without the owner's yes, and small changes are looked at first", async (t) => {
   const shop = await shopWithLiveApp(t);

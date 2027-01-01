@@ -1,6 +1,7 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { answers } from "./copies.mjs";
+import { removeAll } from "./files.mjs";
 import { cloneOf, fetched, git, quiet } from "./git.mjs";
 import { cleanEnv, run, sleep, tail } from "./run.mjs";
 import { Refused } from "./hub.mjs";
@@ -28,9 +29,16 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
   const liveOf = (id) => recordOf(id).list.findLast((one) => one.status === "live");
 
   async function command([file, ...args], more, project, minutes) {
-    const outcome = await run(file, [...args, ...more], { cwd: home, env: cleanEnv({}, project.live.env ?? []), timeoutMs: minutes * 60_000, watch: join(home, "running", `release-${project.id}.json`) });
-    if (outcome.code !== 0) throw new Error(outcome.timedOut ? `it did not end within ${minutes} minutes` : tail(outcome.stderr || outcome.stdout, 12) || `it ended with ${outcome.code}`);
-    return outcome.stdout.trim();
+    const running = join(home, "running");
+    mkdirSync(running, { recursive: true });
+    const cwd = mkdtempSync(join(running, "release-"));
+    try {
+      const outcome = await run(file, [...args, ...more], { cwd, env: cleanEnv({}, project.live.env ?? []), timeoutMs: minutes * 60_000, watch: `${cwd}.json` });
+      if (outcome.code !== 0) throw new Error(outcome.timedOut ? `it did not end within ${minutes} minutes` : tail(outcome.stderr || outcome.stdout, 12) || `it ended with ${outcome.code}`);
+      return outcome.stdout.trim();
+    } finally {
+      removeAll(cwd);
+    }
   }
 
   const runs = async (project) => (await command(project.live.commit, [], project, 1).catch(() => "")).split(/\s/).at(-1);
@@ -112,7 +120,6 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
     const requests = [...fresh, ...held];
     const before = liveOf(id);
     if (same(before?.commit, commit)) throw new Refused("Everything that is merged is live already");
-    mkdirSync(join(home, "running"), { recursive: true });
     await check(project, clone, commit, requests);
     const tags = (await git(clone, "tag", "--list", "v*", "--sort=-v:refname")).split("\n").filter((tag) => /^v\d+\.\d+\.\d+$/.test(tag));
     const version = nextVersion(tags[0]?.slice(1), level);
@@ -161,7 +168,6 @@ export function createReleases({ home, hub, github, copies, alerts, log = () => 
     const now = liveOf(id);
     const before = list.slice(0, list.indexOf(now)).findLast((one) => one.status === "live");
     if (!project.live || !now || !before) throw new Refused("There is no version before this one that Achentic knows");
-    mkdirSync(join(home, "running"), { recursive: true });
     busy.set(id, `Going back to version ${before.version}`);
     await put(project, before.version, before.commit);
     now.status = "taken back";
