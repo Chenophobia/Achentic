@@ -61,6 +61,17 @@ test("builds the launcher's own settings and keeps the caller out", () => {
   assert.deepEqual(extra, []);
 });
 
+test("no Discord address reaches the run, whatever its project, and the other settings do", () => {
+  const { home, path, proj } = prepare("run-channels");
+  const names = ["ACHENTIC_DISCORD_WEBHOOK_URL", "ACHENTIC_DISCORD_WEBHOOK_URL_MY_APP", "ACHENTIC_DISCORD_WEBHOOK_URL_NOTES"];
+  const settings = names.map((name, index) => `${name}=https://example.test/hook-${index}\n`).join("");
+  writeFileSync(join(home, ".achentic", "env"), `${settings}ACHENTIC_FOO=fromenv\n`);
+  run({ HOME: home, USER: "t", PATH: path }, [proj]);
+  const env = calls(home)[0].env;
+  assert.deepEqual(Object.keys(env).filter((key) => key.startsWith("ACHENTIC_DISCORD")), []);
+  assert.equal(env.ACHENTIC_FOO, "fromenv");
+});
+
 test("the port base is deterministic from the project folder name", () => {
   const { home: home1, path: path1, proj: proj1 } = prepare("run-det1");
   const { home: home2, path: path2, proj: proj2 } = prepare("run-det2");

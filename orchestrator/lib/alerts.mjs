@@ -200,27 +200,34 @@ function backUpEmbed(b, now) {
   return { color: GREEN, title: clip(`Back up: ${b.subject}`, TITLE_LIMIT), fields, timestamp: b.nowIso };
 }
 
-async function post(config, embed, log) {
-  const body = { username: "Achentic", content: "", embeds: [embed], allowed_mentions: { parse: [] } };
-  if (config.discordUrl === undefined || config.discordUrl === "") {
+function channelFor(config, folder) {
+  const setting = "ACHENTIC_DISCORD_WEBHOOK_URL";
+  const own = folder && `${setting}_${folder.replace(/[^A-Za-z0-9]/g, "_").toUpperCase()}`;
+  return own && config.env?.[own] ? { setting: own, url: config.env[own] } : { setting, url: config.discordUrl };
+}
+
+async function post(config, folder, embed, log) {
+  const { setting, url } = channelFor(config, folder);
+  const body = { content: "",embeds: [embed], allowed_mentions: { parse: [] } };
+  if (!url) {
     log(`would post: ${embed.title}`);
     return true;
   }
   try {
-    const response = await fetch(config.discordUrl, {
+    const response = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) {
-      log(`post failed: Discord answered ${response.status}`);
+      log(`post failed: ${setting}: Discord answered ${response.status}`);
       return false;
     }
     log(`posted: ${embed.title}`);
     return true;
   } catch (error) {
-    log(`post failed: ${error.message}`);
+    log(`post failed: ${setting}: no answer (${error.name})`);
     return false;
   }
 }
@@ -260,6 +267,7 @@ function checkBlocked(apps, seen, now, baseline, config, send) {
       if (now().getTime() - Date.parse(seen.blockedPending[key].since) < config.blockGraceMs) continue;
       work.push({
         postedKey,
+        folder: app.name,
         embed: blockedEmbed(
           {
             id,
@@ -282,7 +290,7 @@ function checkBlocked(apps, seen, now, baseline, config, send) {
   }
   return Promise.all(
     work.map(async (item) => {
-      if (await send(item.embed)) seen.blockedPosted[item.postedKey] = true;
+      if (await send(item.folder, item.embed)) seen.blockedPosted[item.postedKey] = true;
     }),
   );
 }
@@ -300,7 +308,7 @@ async function checkBreakingStarts(apps, now, baseline, send) {
       const told = readJson(file);
       const id = name.replace(/\.json$/, "");
       const bug = { id, shortName: shortNameOf(ticketText(app.repo, id), told?.title ?? id), project: repoTitle(app.repo, app.name), brief: told?.brief ?? "" };
-      if (baseline || (await send(breakingEmbed(bug, "Breaking fix started", now())))) rmSync(file, { force: true });
+      if (baseline || (await send(app.name, breakingEmbed(bug, "Breaking fix started", now())))) rmSync(file, { force: true });
     }
   }
 }
@@ -316,7 +324,7 @@ async function checkHeldBugs(apps, seen, now, baseline, config, send) {
       if (seen.heldBugs[one.key]) continue;
       const bug = { id: one.id, shortName: shortNameOf(ticketText(app.repo, one.id), one.id), project: repoTitle(app.repo, app.name), brief: ownerBrief(ticketText(app.repo, one.id) ?? "") };
       const waits = wideField("It waits because of a pause. Press Resume to let the fix go on.");
-      if (baseline || (await send(breakingEmbed(bug, "Breaking bug waits", now(), [waits])))) seen.heldBugs[one.key] = true;
+      if (baseline || (await send(app.name, breakingEmbed(bug, "Breaking bug waits", now(), [waits])))) seen.heldBugs[one.key] = true;
     }
   }
   for (const key of Object.keys(seen.heldBugs)) if (!held.has(key)) delete seen.heldBugs[key];
@@ -389,7 +397,7 @@ async function checkClones(apps, seen, now, baseline, send) {
     if (fresh.length === 0) continue;
     for (const change of changesBetween(app.repo, undefined, baseOf(app)).filter((one) => fresh.includes(one.id))) {
       const ticket = { id: change.id, shortName: clip(change.name, TITLE_LIMIT), sentence: clip(change.sentence, SENTENCE_LIMIT) };
-      if (await send(mergedEmbed({ project: repoTitle(app.repo, app.name), development: developmentSettings(app.dir)?.url, mergedAt: now().toISOString(), tickets: [ticket] }))) known.push(change.id);
+      if (await send(app.name, mergedEmbed({ project: repoTitle(app.repo, app.name), development: developmentSettings(app.dir)?.url, mergedAt: now().toISOString(), tickets: [ticket] }))) known.push(change.id);
     }
   }
 }
@@ -397,8 +405,8 @@ async function checkClones(apps, seen, now, baseline, send) {
 async function checkMerged(apps, seen, baseline, config, send, log) {
   const byKey = new Map();
   const entries = [
-    ...apps.filter(onGitHub).map((app) => ({ repo: app.repo, project: repoTitle(app.repo, app.name), development: developmentSettings(app.dir)?.url })),
-    ...config.extraRepos.map((repo) => ({ repo, project: repoTitle(repo, basename(repo)) })),
+    ...apps.filter(onGitHub).map((app) => ({ repo: app.repo, folder: app.name, project: repoTitle(app.repo, app.name), development: developmentSettings(app.dir)?.url })),
+    ...config.extraRepos.map((repo) => ({ repo, folder: apps.find((app) => repoKey(app.repo) === repoKey(repo))?.name, project: repoTitle(repo, basename(repo)) })),
   ];
   for (const entry of entries) {
     const key = repoKey(entry.repo);
@@ -445,7 +453,7 @@ async function checkMerged(apps, seen, baseline, config, send, log) {
         mergedAt: pull.mergedAt,
         tickets: await Promise.all(ids.map((id) => mergedTicketInfo(config, entry.repo, pull, id))),
       });
-      if (await send(embed)) seen.merged[mkey] = true;
+      if (await send(entry.folder, embed)) seen.merged[mkey] = true;
     }
   }
 }
@@ -460,7 +468,7 @@ async function checkReleases(apps, seen, now, baseline, send) {
         continue;
       }
       const embed = release.status === "live" ? releasedEmbed(release, now()) : notLiveEmbed(release, { project: repoTitle(app.repo, app.name), now: now() });
-      if (await send(embed)) seen.released[key] = true;
+      if (await send(app.name, embed)) seen.released[key] = true;
     }
   }
 }
@@ -511,7 +519,7 @@ async function checkUptime(apps, seen, now, baseline, config, send, log) {
           const downSince = downSinceFrom(beats, now().toISOString());
           const sentence = (latest.msg ?? "").trim() || "Not answering.";
           const embed = downEmbed({ subject: name, project, since: downSince, sentence, statusLink }, now());
-          if (await send(embed)) {
+          if (await send(app.name, embed)) {
             entry.posted = true;
             entry.downSince = downSince;
           }
@@ -525,7 +533,7 @@ async function checkUptime(apps, seen, now, baseline, config, send, log) {
         const entry = seen.uptime[key];
         if (entry?.posted) {
           const embed = backUpEmbed({ subject: name, project, downSince: entry.downSince, statusLink, nowIso: now().toISOString() }, now());
-          if (await send(embed)) seen.uptime[key] = { fails: 0 };
+          if (await send(app.name, embed)) seen.uptime[key] = { fails: 0 };
         } else {
           seen.uptime[key] = { fails: 0 };
         }
@@ -535,7 +543,7 @@ async function checkUptime(apps, seen, now, baseline, config, send, log) {
 }
 
 function matchApp(apps, key) {
-  return apps.find((app) => key === app.name || key.startsWith(`${app.name}-`));
+  return apps.filter((app) => key === app.name || key.startsWith(`${app.name}-`)).sort((a, b) => b.name.length - a.name.length)[0];
 }
 
 function titleCase(words) {
@@ -547,7 +555,7 @@ function alertSubject(apps, key) {
   const app = matchApp(apps, key);
   if (app) {
     const rest = key.slice(app.name.length).replace(/^-+/, "");
-    return { project: repoTitle(app.repo, app.name), subject: titleCase(rest || key) };
+    return { folder: app.name, project: repoTitle(app.repo, app.name), subject: titleCase(rest || key) };
   }
   return { project: "Mac mini", subject: titleCase(key) };
 }
@@ -577,11 +585,11 @@ async function checkAlertFiles(apps, seen, now, baseline, config, send) {
     }
     entry.passes = (entry.passes ?? 1) + 1;
     if (entry.passes >= 2 && !entry.posted) {
-      const { project, subject } = alertSubject(apps, key);
+      const { folder, project, subject } = alertSubject(apps, key);
       const since = now().toISOString();
       const head = summary.trim();
       const sentence = detail ? `${head}\n${detail}`.trim() : head;
-      if (await send(downEmbed({ subject, project, since, sentence }, now()))) {
+      if (await send(folder, downEmbed({ subject, project, since, sentence }, now()))) {
         entry.posted = true;
         entry.downSince = since;
       }
@@ -595,8 +603,8 @@ async function checkAlertFiles(apps, seen, now, baseline, config, send) {
       delete seen.alertFiles[key];
       continue;
     }
-    const { project, subject } = alertSubject(apps, key);
-    if (await send(backUpEmbed({ subject, project, downSince: entry.downSince, nowIso: now().toISOString() }, now()))) {
+    const { folder, project, subject } = alertSubject(apps, key);
+    if (await send(folder, backUpEmbed({ subject, project, downSince: entry.downSince, nowIso: now().toISOString() }, now()))) {
       delete seen.alertFiles[key];
     }
   }
@@ -614,8 +622,8 @@ export async function runOnce(config) {
   }
   seen.since ??= now().toISOString();
   let posted = 0;
-  const send = async (embed) => {
-    const ok = await post(config, embed, log);
+  const send = async (folder, embed) => {
+    const ok = await post(config, folder, embed, log);
     if (ok) posted += 1;
     return ok;
   };
