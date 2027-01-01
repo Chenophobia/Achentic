@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-78: Every agent has one file you can read and change
+
+Merged: 2027-01-01 · Short name: One file per agent · Change: new
+
+You can read and change what each agent is told, in one file per agent.
+
+- Every agent on the line now has one file with its instructions, model, effort and tools, and a change to it counts from the next agent that starts.
+- The builder may only start two small helpers, one that searches and one that writes code, and a ticket marked hard makes the builder think at extra high.
+- A project's own file can change an agent's voice, model and effort but never its tools, and a setting on the machine wins over the built-in file only when it is set.
+
 ## ACH-73: The number of workers at work is right everywhere
 
 Merged: 2026-12-31 · Short name: The right number of workers · Change: fixed · Pull request: #106
