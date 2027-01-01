@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import { dirname, join } from "node:path";
@@ -298,13 +298,42 @@ test("after a failed release nothing is deleted, after a live one everything ins
   assert.match(tidyReport(config, state).join("\n"), /^stuck: T-3, \d+ KB on disk, only you can delete it/m);
 });
 
-test("a project that releases versions without putting them live keeps a waiting ticket and empties a released one", async () => {
-  const { home, state, config, releasedAs } = released();
+test("a version that was never put live deletes nothing of a ticket but old saved outputs", async () => {
+  const { home, claudeHome, state, config, releasedAs } = released();
   put(home, "live.json", JSON.stringify({ name: "App" }));
   releasedAs("released");
+  state.setTicket("T-1", { status: "merged", mergedAt: new Date().toISOString(), verdict: "PASS" });
   await tidy(config, state);
-  assert.equal(outputOf(home, "T-1"), false);
-  assert.ok(outputOf(home, "T-2"), "it waits for the next version, however old");
+  assert.ok(outputOf(home, "T-1"), "merged today");
+  assert.equal(outputOf(home, "T-2"), false, "older than the seven days, as before");
+  assert.deepEqual(recorded(claudeHome, OURS), [true, true, true]);
+  assert.match(readFileSync(join(home, "orchestrator.log"), "utf8"), / T-1 Thing/);
+});
+
+test("once live, its lines leave the run and keeper logs, also one still being written, and its pictures go", async () => {
+  const { home, state, config, releasedAs } = released();
+  const at = "2026-06-01T00:00:00.000Z";
+  const log = join(home, "run-2026-06-01.log");
+  put(home, "run-2026-06-01.log", `${at} T-1 Thing: attempt 1 · building\nHEAD is now at 1234567 T-2: merged\n${at} T-2 Thing: attempt 1 · building\n`);
+  put(home, "keeper.log", "2026-06-01T00:00:00Z keeper: putting T-1 back in the queue\n2026-06-01T00:00:00Z keeper: starting a run\n");
+  for (const id of ["T-1", "T-3"]) put(home, `sensor-evidence/${id}/shot.png`);
+  const writing = openSync(log, "a");
+  releasedAs("live");
+  await tidy(config, state);
+  writeSync(writing, "the run goes on\n");
+  closeSync(writing);
+  assert.equal(readFileSync(log, "utf8"), `${at} T-2 Thing: attempt 1 · building\nthe run goes on\n`);
+  assert.equal(readFileSync(join(home, "keeper.log"), "utf8"), "2026-06-01T00:00:00Z keeper: starting a run\n");
+  assert.equal(existsSync(join(home, "sensor-evidence", "T-1")), false);
+  assert.ok(existsSync(join(home, "sensor-evidence", "T-3", "shot.png")), "stuck work keeps its pictures");
+});
+
+test("a merged branch is not called held before a clean-up has looked at it", () => {
+  const { repo, state, config } = project({ "tickets/ready/T-1.md": "# One\n" });
+  branch(repo, "agent/T-1");
+  git(repo, "merge", "-q", "--no-ff", "-m", "Merge agent/T-1", "agent/T-1");
+  state.setTicket("T-1", { status: "merged", mergedAt: "2026-06-01T00:00:00.000Z" });
+  assert.doesNotMatch(tidyReport(config, state).join("\n"), /held/);
 });
 
 function upFor(context, seconds) {
