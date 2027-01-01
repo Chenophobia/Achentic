@@ -39,9 +39,9 @@ All tests run at GitHub and nowhere else. The machine is free for building, and 
 - The code now goes to GitHub before the judge has seen it. So the quick checks and the security checks always come before the push.
 - Extra high effort, because it decides which proof a merge needs.
 
-Depends on: ACH-78, ACH-81
+Depends on: ACH-78
 Needs from ACH-78: the files of the builder, its helpers and the judge, because what each of them runs is written there.
-Needs from ACH-81: the records outside the branch, so that they do not start the tests again.
+Not waiting for ACH-81: it is built and close to its merge, so this ticket starts beside it. It brings the records outside the branch, so that they do not start the tests again. Read its work with `git diff master...agent/ACH-81` and build so that the two fit together, but do not merge that branch, because the judge has not passed it yet. Merge master before you hand over. Should ACH-81 not be in master by then, say in the report what of done-check 8 still waits for it.
 
 Short name: Tests at GitHub only
 
