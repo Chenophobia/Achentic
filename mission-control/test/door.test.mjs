@@ -68,7 +68,7 @@ async function control({ interfaces = WITH_PRIVATE, access = { team: "crew", aud
   return { world, said, door, ask };
 }
 
-const READS = ["/", "/icon.svg", "/api/overview", "/api/workforce", "/api/recent", "/api/memory", "/api/limits", "/api/apps/learn-japanese/tickets", "/api/apps/learn-japanese/tickets/LJA-5"];
+const READS = ["/", "/icon.svg", "/api/overview", "/api/workforce", "/api/recent", "/api/agents", "/api/memory", "/api/limits", "/api/apps/learn-japanese/tickets", "/api/apps/learn-japanese/tickets/LJA-5"];
 const BUTTONS = [
   ["/login", { token: "open-sesame" }],
   ["/api/apps/learn-japanese/tickets/LJA-5/decision", { action: "restart", note: "again" }],

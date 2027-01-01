@@ -73,6 +73,7 @@ export function createDoor({ access = {}, interfaces = networkInterfaces, now = 
   const check = tokenCheck(access, now);
   const said = new Set();
   const own = () => Object.entries(interfaces()).filter(([name]) => TUNNEL.test(name)).flatMap(([, list]) => list.map((one) => one.address)).filter(onPrivateNetwork);
+  const straight = (req, from) => onPrivateNetwork(from) && own().includes(plain(req.socket.localAddress)) && (isIP(hostOf(req)) === 4 || PRIVATE_NAME.test(hostOf(req)));
 
   async function signedIn(token, fromHere) {
     let reason = "it did not come through a tunnel on this machine";
@@ -90,7 +91,7 @@ export function createDoor({ access = {}, interfaces = networkInterfaces, now = 
     if (token !== undefined) return signedIn(String(token), LOOPBACK.test(from));
     const forwarded = Object.keys(req.headers).filter((name) => FORWARDED.test(name));
     if (forwarded.some((name) => name.startsWith("cf-"))) return false;
-    if (!LOOPBACK.test(from))return forwarded.length === 0 && onPrivateNetwork(from) && own().includes(plain(req.socket.localAddress)) && (isIP(hostOf(req)) === 4 || PRIVATE_NAME.test(hostOf(req)));
+    if (!LOOPBACK.test(from)) return forwarded.length === 0 && straight(req, from);
     if (forwarded.length === 0) return OWN_NAME.test(hostOf(req));
     const client = String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1).trim();
     return req.headers["tailscale-user-login"] !== undefined && req.headers["tailscale-funnel-request"] === undefined && onPrivateNetwork(client) && own().length > 0;
