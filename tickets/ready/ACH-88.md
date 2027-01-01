@@ -41,6 +41,14 @@ Effort: high
 - Do not edit gate or CI configuration.
 - Commit locally on the branch the orchestrator checked out. Do not push.
 
+## Added 2027-01-01, 13:10: fewer and shorter rounds
+
+The owner wants the open tickets to use less. Real faults still count, and nothing merges with less proof.
+
+- **Builder:** keep one section "Since the last verdict" in the build report: the commit that was judged, each finding in one line and what you did about it. Replace it each round.
+- **Judge, when the ticket was judged before:** start with that section. Check each finding, then read what changed since the judged commit (`git diff <commit>..HEAD`) and try to break that and what it touches. The rest of the ticket was judged already, so do not start over there. Fill in the whole checklist all the same, from the earlier proof where nothing changed.
+- **Judge, always:** when you find a fault, finish looking before you answer, and name every fault you know in one verdict. Style, wording and small repetitions are notes.
+
 ## Which tests run on the machine
 
 All tests run at GitHub before anything merges. This replaces every line in `CLAUDE.md` and in your instructions that asks for a full round on the machine.
