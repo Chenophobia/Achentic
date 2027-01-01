@@ -122,3 +122,5 @@ Ordinary code does the counting. The ticket shows it, and mission control warns 
 **30 percent is a target, not a promise.** Nobody has measured yet how much the agents read today. So the counting is built first, and then you can compare before and after. In a very small project the share can be higher, because a few files are already a lot of it.
 
 Two jobs do not count, because they have to read everything: writing the first notes of a project, and a ticket that changes the whole code.
+
+Depends on: ACH-81
