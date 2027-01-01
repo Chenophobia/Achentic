@@ -38,7 +38,7 @@ const C = {
   good: 'bg-ink text-page',
 };
 const DOT = { waiting: C.grey, queued: C.grey, paused: C.grey, proposed: C.grey, rejected: C.grey, building: C.blue, checking: C.violet, merging: C.violet, review: C.amber, blocked: C.red, merged: C.green, done: C.green };
-const S = { giveTo: null, mac: null,loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', view: '', sel: null, selNumber: null, detail: null, asking: null, asked: {}, det: {}, find: '', ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, limits: null, limitsSeq: 0 };
+const S = { giveTo: null, mac: null, loaded: false, apps: [], tickets: [], wf: null, watch: {}, app: '', view: '', sel: null, selNumber: null, detail: null, asking: null, asked: {}, det: {}, find: '', ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, limits: null, limitsSeq: 0 };
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const usd = (value) => '$' + (Number(value) || 0).toFixed(2);
@@ -371,8 +371,7 @@ function totsHtml(wf) {
   const waiting = shownApps().filter((app) => app.run?.state === 'waiting');
   if (waiting.length) return esc(waiting.map((app) => `${many() ? `${titleFor(app.name)}: ` : ''}${waitPhrase(app.run)}`).join(' · '));
   const running = S.tickets.filter((t) => t.status === 'building').length;
-  const hand = wf.byHand?.working > 0 ? ` · ${wf.byHand.working} by hand on ${esc(wf.byHand.machines.map((machine) => machine.name).join(', '))}` : '';
-  return `${plural(running, 'ticket')} running${hand}`;
+  return `${plural(running, 'ticket')} running`;
 }
 function censusHtml() {
   const wf = S.wf;
@@ -383,15 +382,6 @@ function censusHtml() {
     return `<li class="flex justify-between gap-4 py-2.5" data-role="${esc(role.id)}"><span>${esc(role.name)}<span class="${C.sub}">${on.length ? `on ${esc(on.join(', '))}` : 'on nothing'}${most ? ` · most lately ${most}` : ''}</span></span><b class="font-medium tabular-nums">${role.working}</b></li>`;
   });
   return `<p><b>${wf.total}</b> working · ${totsHtml(wf)}</p>${fold('roles', 'By role', `${list(rows)}<p class="${C.soft}">Roles are inferred from what each agent touches.</p>`)}`;
-}
-function sessionRow(one) {
-  const busy = one.helpers.filter((helper) => helper.state === 'working');
-  return `<li class="py-2"><b>${esc(one.project || 'Unknown folder')}</b> <span class="${C.soft}">${one.state === 'working' ? 'working' : `idle, last active ${esc(since(one.lastAt))}`}${one.model ? ` · ${esc(one.model)}` : ''}</span>${one.title ? `<div>${esc(one.title)}</div>` : ''}${one.last ? `<div class="${C.soft}">${esc(since(one.last.at))} › ${esc(one.last.tool)} ${esc(one.last.text)}</div>` : ''}${busy.map((helper) => `<div class="${C.soft}">helper · ${esc(helper.kind)}: ${esc(helper.description)}${helper.last ? ` › ${esc(helper.last.tool)} ${esc(helper.last.text)}` : ''}</div>`).join('')}</li>`;
-}
-function machinesHtml() {
-  if (!S.loaded) return '<p>Loading…</p>';
-  if (!S.machines.length) return `<p>No other machine reports here yet. Copy <code>mission-control/reporter.mjs</code> to that machine and run <code>node reporter.mjs ${esc(location.origin)}</code>. It sends what Claude Code is doing there every five seconds.</p>`;
-  return S.machines.map((machine) => `<div class="py-2"><b>${esc(machine.name)}</b> <span class="${C.soft}">${machine.online ? `online · ${plural(machine.working, 'session')} working, ${plural(machine.helpers, 'helper agent')} at work, ${plural(machine.sessions.length - machine.working, 'session')} idle` : `not reporting · last heard from ${esc(since(machine.seenAt))}. The reporter there has stopped or cannot reach this page.`}</span>${machine.online && !machine.sessions.length ? `<div class="${C.soft}">No Claude Code session has been active there in the last 30 minutes.</div>` : ''}${list([...machine.sessions].sort((a, b) => (a.state === b.state ? 0 : a.state === 'working' ? -1 : 1)).map(sessionRow))}</div>`).join('');
 }
 const stepRow = (step) => `<li class="flex gap-3 py-1"><time class="flex-none text-soft">${esc(clock(step.at))}</time><span class="min-w-0"><b class="font-medium">${esc(step.who)}</b> ${esc(step.text)}</span></li>`;
 const stepList = (steps) => (steps?.length ? `<ol class="steps text-sm">${steps.map(stepRow).join('')}</ol>` : `<p class="${C.soft}">No steps yet.</p>`);
@@ -491,7 +481,7 @@ const PAGES = {
   },
   settings: {
     nav: 'settings', seg: 'settings',
-    frame: () => `${h1('Settings')}${section('Agent limits', '<div id="wlist"></div>')}${section('Agents at work', '<div id="census"></div>')}${section('Claude plan', '<div id="plan"></div>')}${section('This machine', `<div id="machine"></div><details class="${C.fold}" data-d="settings|mac"${S.det['settings|mac'] ? ' open' : ''}><summary id="bmac" class="${C.summary}"></summary><div id="mbody" class="pb-4"></div></details>`)}${section('Other machines', '<div id="ovmachines"></div>')}${section('More', '<div id="activity"></div>')}`,
+    frame: () => `${h1('Settings')}${section('Agent limits', '<div id="wlist"></div>')}${section('Agents at work', '<div id="census"></div>')}${section('Claude plan', '<div id="plan"></div>')}${section('This machine', `<div id="machine"></div><details class="${C.fold}" data-d="settings|mac"${S.det['settings|mac'] ? ' open' : ''}><summary id="bmac" class="${C.summary}"></summary><div id="mbody" class="pb-4"></div></details>`)}${section('More', '<div id="activity"></div>')}`,
     fill: () => {
       const limited = S.apps.find((app) => app.run?.state === 'waiting' && app.run.reason === 'account limit');
       put('#plan', `<p class="py-3">${!S.loaded ? 'Loading…' : limited ?`No room for more work. It starts again ${esc(when(limited.run.until))}.` : "No run is held by the plan's limit."}</p>`);
@@ -499,7 +489,6 @@ const PAGES = {
       put('#census', censusHtml());
       put('#machine', S.loaded ? facts([['Disk', S.wf?.free === undefined ? 'not known' : `${esc(S.wf.free)} GB free`], ...moneyRows(S.apps)]) : '<p>Loading…</p>');
       renderMac();
-      put('#ovmachines', machinesHtml());
       put('#activity', fold('activity', 'Activity', activityHtml()));
     },
   },
@@ -868,9 +857,9 @@ async function refresh() {
   if (refreshing) return;
   refreshing = true;
   try {
-    const [apps, wf, machines] = await Promise.all([call('/api/overview'), call('/api/workforce'), call('/api/machines')]);
+    const [apps, wf] = await Promise.all([call('/api/overview'), call('/api/workforce')]);
     const lists = await Promise.all(apps.map(async (app) => (await call(api(app.name, 'tickets'))).map((ticket) => ({ ...ticket, app: app.name }))));
-    S.apps = apps; S.wf = wf; S.machines = machines; S.tickets = lists.flat(); S.loaded = true; S.error = '';
+    S.apps = apps; S.wf = wf; S.tickets = lists.flat(); S.loaded = true; S.error = '';
     showBox($('#login'), false);
     applyBuild(wf.build);
     renderAll();

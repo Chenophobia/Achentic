@@ -87,7 +87,7 @@ test("no notice when the first ticket answer is genuinely empty", async () => {
 test("going from one project's page to Home announces nothing that was already waiting elsewhere", async () => {
   const { sandbox, notices, S } = loadPage();
   await settle();
-  const answers = { "/api/overview": [{ name: "one", now: [], release: {} }, { name: "two", now: [], release: {} }], "/api/workforce": { roles: [] }, "/api/machines": [], "/api/apps/one/tickets": [], "/api/apps/two/tickets": [ticket("TWO-1", "two", "blocked", "2026-01-01T00:00:00Z")] };
+  const answers = { "/api/overview": [{ name: "one", now: [], release: {} }, { name: "two", now: [], release: {} }], "/api/workforce": { roles: [] }, "/api/apps/one/tickets": [], "/api/apps/two/tickets": [ticket("TWO-1", "two", "blocked", "2026-01-01T00:00:00Z")] };
   sandbox.call = async (path) => answers[path] ?? { bugs: [], uptime: { state: "unset" } };
   sandbox.renderAll = () => {};
   const round = async (app) => {

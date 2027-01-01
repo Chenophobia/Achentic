@@ -28,13 +28,54 @@ The scripts in `setup/bin/` run everything under your own account. The machine m
 | 2 | Claude | `sh setup/bin/install-services.sh`, then the `launchctl` commands it prints. It installs mission control, the Discord watcher, the keeper of the development copies, the container keeper, the login step and the queue that starts ready tickets (`--replace` overwrites ones that differ) | http://localhost:4400 answers |
 | 3 | You | To have each ticket merge through its own pull request: on GitHub turn on "Allow auto-merge" and require status checks on the default branch. Without required checks GitHub merges a pull request as soon as it opens | A direct push to the default branch is refused |
 | 4 | Claude | Have a ticket ready; the queue starts it (below) | The log shows a ticket being built |
-| 5 | You | Deploy the app so it has an address (see "Hosting") | The address answers |
+| 5 | You | Deploy the app so it has an address (see "Hosting"), and choose how you open mission control from your phone ([signing in](#signing-in-to-mission-control)) | The address answers |
 | 6 | You | Add the [live check](../sensors/README.md), [uptime check](../sensors/uptime-kuma/README.md) and [error collection](../sensors/glitchtip/README.md) | Monitors green; a test error shows up as an issue |
 | 7 | You | Optional: create a Discord webhook and add `ACHENTIC_DISCORD_WEBHOOK_URL=…` to `~/.achentic/env` ([alerts](../orchestrator/README.md#alerts-to-discord)) | Blocking a ticket on purpose posts once |
 
 Claude's part in level 2: explain each step, check the "done when" with `sh setup/status.sh` and the logs, and read errors. It does not run the `sudo` steps or handle a token or the webhook.
 
 To run everything as a separate macOS user instead, with more walls around the agents, see [agent-user/README.md](agent-user/README.md). That has never been set up.
+
+## Signing in to mission control
+
+Mission control opens three ways and checks each one itself. Everything else gets a refusal ([the exact rules](../mission-control/README.md#who-can-open-it)).
+
+| Way | Where you open it | What to set up |
+|---|---|---|
+| This machine | http://localhost:4400 | Nothing |
+| Private network (Tailscale) | `http://<machine name>:4400`, or the HTTPS address from `tailscale serve` | Tailscale, signed in on this machine and on your phone and computer. Nothing in Achentic |
+| Public address with a login (Cloudflare Tunnel and Access) | `https://<your address>` | Two settings in `~/.achentic/env` |
+
+**Private network.** All of it is yours to do.
+
+1. Install Tailscale on this machine, your phone and your computer, and sign all three in to your account.
+2. Open `http://<machine name>:4400` on the phone. For an HTTPS address instead, run `tailscale serve --bg --https=8443 http://127.0.0.1:4400` on this machine. Use `serve`, never `funnel`: funnel is the public internet. A device that has a tag in Tailscale names no user over the HTTPS address, so open the plain one from it.
+
+**Public address.** All of it is yours to do, in this order.
+
+1. In Cloudflare Zero Trust, under Access, add a self-hosted application for the address, with a policy that lets in only your own login.
+2. Add the address to your tunnel, pointing at `http://localhost:4400`. The tunnel has to run on this machine and reach it that way.
+3. Put two lines in `~/.achentic/env`: the team name (the first part of `<team>.cloudflareaccess.com`) and the application's "Application Audience (AUD) Tag", which its overview page shows.
+
+```
+ACHENTIC_MC_ACCESS_TEAM=<team>
+ACHENTIC_MC_ACCESS_AUD=<tag>
+```
+
+4. Restart it: `launchctl kickstart -k gui/$(id -u)/com.achentic.mission-control`, and the same for `com.achentic.development` if you use the development copy.
+
+**Done when** the log, `~/Library/Logs/achentic-mission-control.log`, names the ways that are open, the phone opens the page, and `curl -s -o /dev/null -w '%{http_code}' http://<this machine's home network address>:4400/` prints `403`.
+
+### When a sign-in does not work
+
+You can always get in on this machine, at http://localhost:4400. Then:
+
+| What you see | What to do |
+|---|---|
+| "Mission control does not open this way" over the private network | Check that Tailscale is connected on both ends (`tailscale status`). Use the Tailscale name or address, not the home network one. If your home network itself uses addresses from 100.64 to 100.127, only the HTTPS address from `tailscale serve` opens |
+| The same at the public address | The log says once why: no team name and tag set, made for another application (check the tag), run out, the team's key could not be read (the machine could not reach Cloudflare), or it did not come through a tunnel on this machine (point the tunnel at `http://localhost:4400`). Correct it and restart |
+| Cloudflare lets you in, and later does not | Sign out at `https://<team>.cloudflareaccess.com/cdn-cgi/access/logout` and sign in again |
+| The page asks for an access word you do not have | It is the line `ACHENTIC_MC_TOKEN` in `~/.achentic/env`. Change it or take it out, then restart |
 
 ## Keeping a project running
 

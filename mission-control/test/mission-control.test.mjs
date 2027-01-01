@@ -299,7 +299,7 @@ test("the page asks only this server for its files and data and holds no made-up
   for (const phase of ["Plan", "Design", "Build", "Test", "Deploy", "Done"]) assert.ok(script.includes(`'${phase}'`), phase);
   const all = `${html}${script}`;
   for (const part of ["Building now", "All tickets", "Agent limits", "Access word"]) assert.ok(all.includes(part), part);
-  for (const path of ["/api/overview", "/api/workforce", "/api/machines", "tickets", "monitoring", "decision", "preview", "/login"]) assert.ok(script.includes(path), path);
+  for (const path of ["/api/overview", "/api/workforce", "tickets", "monitoring", "decision", "preview", "/login"]) assert.ok(script.includes(path), path);
   assert.deepEqual([...all.matchAll(/https?:\/\/[^\s"'`<)]+/g)].map((found) => found[0]).filter((url) => !url.startsWith("http://127.0.0.1")), []);
   assert.doesNotMatch(all, /LJA-\d|Math\.random|localStorage/);
   assert.doesNotMatch(style, /@import|url\(\s*["']?https?:/);
