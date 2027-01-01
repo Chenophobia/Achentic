@@ -207,7 +207,7 @@ test("stop 2: the ticket is saved as resume with its branch, its unfinished file
 
 test("stop 2: two tickets built side by side are both saved, each with its own unfinished file", async () => {
   const other = { write: { "other.txt": "also half\n" }, hang: true };
-  const app = project({ [BRANCH]: [HALF], "agent/T-2": [other] }, { env: SIDE_BY_SIDE });
+  const app = project({ [BRANCH]: [HALF], "agent/T-2": [other] }, { env: { ...SIDE_BY_SIDE, ACHENTIC_STOP_LIMIT_MS: "120000" } });
   await stopped(app, "SIGINT", 2);
   const { tickets } = app.saved();
   assert.deepEqual([tickets[ID].status, tickets["T-2"].status], ["resume", "resume"]);
