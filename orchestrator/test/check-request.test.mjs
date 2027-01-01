@@ -7,9 +7,10 @@ import { fileURLToPath } from "node:url";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PASS = { result: "looked fine\n\nVERDICT: PASS" };
+const PASS = { result: passing("looked fine") };
 const ID = "001-thing";
 
 function git(repo, ...args) {

@@ -10,9 +10,10 @@ import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { MISSING, note, readTicketLog, readingLines, readingWarning, wordsIn } from "../lib/ticketlog.mjs";
 import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PASS = { result: "looked fine\n\nVERDICT: PASS" };
+const PASS = { result: passing("looked fine") };
 const FAIL = { result: "crashes on empty input\n\nVERDICT: FAIL" };
 const GOOD = { write: { "feature.txt": "a\nb\nc\n" }, remove: ["old.js"], commit: true, usage: { input_tokens: 5, output_tokens: 7 }, modelUsage: { "claude-sonnet-5-6": { costUSD: 1 } } };
 const AGAIN = { write: { "more.txt": "d\n" }, commit: true };
@@ -133,15 +134,12 @@ test("a send back from the command line is a no with its note, with and without 
 
 const verdict = () => [
   "# Verdict: FAIL",
-  "",
-  "The change fails on done-check 3.",
   ...Array.from({ length: 30 }, (_, n) => `- finding detail ${n + 1}, written out at some length so the answer is long`),
-  "CHECK done-check 1: PASS - every start had its line.",
-  "CHECK done-check 3: FAIL - a ticket sent back for a conflict gets no line.",
-  ...Array.from({ length: 12 }, (_, n) => `CHECK done-check ${n + 4}: PASS - a run proved it, as the rerun tests show in detail.`),
-  "CHECK notes: FAIL - the report calls it proven.",
-  "CHECK docs: N/A - the repository has no documentation standard.",
-  "",
+  "POINT 1: PASS - every start had its line",
+  "POINT 2: FAIL - a ticket sent back for a conflict gets no line",
+  ...[3, 4, 5].map((n) => `POINT ${n}: PASS - a run proved it, as the rerun tests show in detail`),
+  "POINT 6: FAIL - the report calls it proven",
+  "ATTACKS: none fits this change",
   "VERDICT: FAIL",
 ].join("\n");
 
@@ -152,14 +150,11 @@ const suite = (failing) => [
   ...failing.map((name) => `test("${name}", () => assert.deepEqual({ found: 1 }, { found: 2 }));`),
 ].join("\n");
 
-test("a judge's no says which checks failed, out of a full-length verdict", async () => {
+test("a judge's no says which points failed, out of a full-length verdict", async () => {
   const { config, state, lines } = setup([GOOD, { result: verdict() }, AGAIN, PASS]);
   assert.equal(await runOnce(config, state), "review");
   const no = lines().find((line) => line.type === "no");
-  assert.match(no.reason, /^A non-author verifier failed the change:/);
-  assert.match(no.reason, /CHECK done-check 3: FAIL - a ticket sent back for a conflict gets no line\./);
-  assert.match(no.reason, /CHECK notes: FAIL - the report calls it proven\./);
-  assert.doesNotMatch(no.reason, /PASS/);
+  assert.equal(no.reason, "- Nothing else broke: no. a ticket sent back for a conflict gets no line\n- The notes are honest: no. the report calls it proven");
 });
 
 test("a gate's no names the gate and the tests that failed in real test output", async () => {

@@ -8,9 +8,10 @@ import { checkLine } from "../lib/check.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PASS = { result: "looked fine\n\nVERDICT: PASS" };
+const PASS = { result: passing("looked fine") };
 const GOOD = { write: { "feature.txt": "x" }, commit: true };
 const ID = "001-thing";
 

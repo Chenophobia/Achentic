@@ -1,48 +1,7 @@
 [
   { "key": "gates", "from": "gates", "label": "Gate" },
   { "key": "check", "from": "check", "label": "Check" },
-  {
-    "key": "done-check",
-    "from": "verifier",
-    "label": "Done-check",
-    "each": true,
-    "ask": "one line for each numbered or bulleted done-check in the ticket, named by its number: did you see it hold on the running app"
-  },
-  {
-    "key": "typing",
-    "from": "verifier",
-    "label": "Strict typing",
-    "ask": "the change adds no any, no non-null assertion, no unsound type assertion and no ts-ignore or ts-expect-error"
-  },
-  {
-    "key": "comments",
-    "from": "verifier",
-    "label": "No comments in plain code",
-    "ask": "the change adds no comment to TypeScript or JavaScript; workflow files, Dockerfiles, CSS and shell do not count"
-  },
-  {
-    "key": "subtract",
-    "from": "verifier",
-    "label": "Subtract first",
-    "ask": "the change removed, merged or simplified existing code before adding; the reason names what went, or why nothing could"
-  },
-  {
-    "key": "lean",
-    "from": "verifier",
-    "label": "No duplication or dead code",
-    "ask": "the change adds no near-duplicate of code the repository already had and leaves no code dead or unneeded"
-  },
-  {
-    "key": "notes",
-    "from": "verifier",
-    "label": "Notes match the code",
-    "ask": "the design note and the build report describe what the code really does"
-  },
-  {
-    "key": "docs",
-    "from": "verifier",
-    "label": "Documentation matches the code",
-    "ask": "README.md, CHANGELOG.md and the pages under docs/ say nothing this change made untrue and leave out nothing it made a reader need; N/A when the repository has no scripts/docs-standard.json"
-  },
+  { "key": "line", "from": "verifier", "label": "Line", "kind": "LINE" },
+  { "key": "point", "from": "verifier", "label": "Point", "kind": "POINT" },
   { "key": "arena", "from": "arena", "label": "Arena" }
 ]

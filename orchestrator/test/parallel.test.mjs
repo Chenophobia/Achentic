@@ -13,9 +13,10 @@ import { tickets } from "../../mission-control/lib/data.mjs";
 import { readTicketLog } from "../lib/ticketlog.mjs";
 import { tempDir } from "./temp.mjs";
 import { waitFor } from "./wait-for.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PASS = { result: "looked fine\n\nVERDICT: PASS" };
+const PASS = { when: "^# Judge", result: passing("looked fine") };
 const A = "agent/T-1";
 const B = "agent/T-2";
 const C = "agent/T-3";
@@ -218,7 +219,8 @@ test("with auto-merge, the second ticket is brought up to date, rechecked and me
   assert.equal(await runOnce(config, state), "2 merged");
   assertHome(repo, state);
   assert.ok(existsSync(join(repo, "one.txt")) && existsSync(join(repo, "two.txt")));
-  assert.equal(calls().length, 4);
+  assert.equal(calls().length, 5);
+  assert.equal(calls().filter((call) => call.branch === B && call.args[1].startsWith("# Judge")).length, 2);
   assert.match(readFileSync(join(state.dir, "orchestrator.log"), "utf8"), /T-2 Two: brought up to date with main, checking again/);
   assert.match(readFileSync(join(state.dir, "restore.tsv"), "utf8"), /\tbranch\tagent\/T-2\t[0-9a-f]{40}$/m);
   assert.equal(git(repo, "branch", "--list", "agent/*"), "");
@@ -597,7 +599,7 @@ test("ticket step 3: two tickets that finish together are never merged at the sa
   assert.equal(readFileSync(checks, "utf8"), "start\nend\nstart\nend\n");
 });
 
-const NOTES = { result: "looked fine\n\nVERDICT: PASS+NOTES" };
+const NOTES = { when: "^# Judge", result: passing("looked fine", "PASS+NOTES") };
 
 function ownersTurn(blocksWhen, exit, secondBuildsUntil) {
   const plan = {

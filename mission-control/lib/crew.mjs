@@ -60,8 +60,8 @@ export function stageOf(said) {
   const last = since.findLast((line) => line.text.includes(" · "))?.text.split(" · ").at(-1) ?? "";
   if (/^(research|critique|judging)\b/.test(last)) return "arena";
   if (/^documenting\b/.test(last)) return "docs";
-  if (/^((check|documentation) passed|verifier paused)/.test(last)) return "verifier";
-  if (/^verdict PASS/.test(last)) return "landing";
+  if (/^(check passed|verifier paused|the judge could not judge it)/.test(last)) return "verifier";
+  if (/^(verdict PASS|documentation (passed|dropped))/.test(last)) return "landing";
   return STEPS.find((step) => step.after.test(last))?.key ?? "builder";
 }
 

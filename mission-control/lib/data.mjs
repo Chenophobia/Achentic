@@ -436,7 +436,8 @@ export async function ticket(app, claudeHome, id) {
       ? withPath(await previewFor(app, id, merged ? merged.commit : summary.branch), path)
       : undefined;
   const crew = crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building", ticketSeats(dirname(app.dir), app.name));
-  if (summary.log) return { ...summary, description: snapshot(app.dir)?.tickets[id], crew, preview, developmentUrl, runs: runs.map(({ role, attempt, round, lens, model, effort, wallMs, costUsd }) => ({ role, attempt, round, lens, model, effort, wallMs, costUsd })) };
+  const judged = json(join(app.dir, "checklists", `${id}.json`), undefined);
+  if (summary.log) return { ...summary, judged, description: snapshot(app.dir)?.tickets[id], crew, preview, developmentUrl, runs: runs.map(({ role, attempt, round, lens, model, effort, wallMs, costUsd }) => ({ role, attempt, round, lens, model, effort, wallMs, costUsd })) };
   const verdictText = verdictPaths(id).map((path) => read(join(app.repo, path)) || fromBranch(app, id, path)).find(Boolean) ?? "";
   const base = summary.branch ? git(app.repo, "merge-base", "HEAD", summary.branch) : "";
   const gates = saved(app, id, "4-test/gates.txt") || read(join(app.dir, "logs", `${id}-gates.txt`));
@@ -445,6 +446,7 @@ export async function ticket(app, claudeHome, id) {
   const orchestratorConfig = json(join(app.dir, "orchestrator.json"), {});
   return {
     ...summary,
+    judged,
     crew,
     removed: notWaitingFor(text),
     reason: full?.reason,
