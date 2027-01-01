@@ -5,14 +5,10 @@ Every ticket now gets three checks after the project's own: keys, unsafe code, p
 cannot run blocks it. A small set of rules can not find everything, so the judge still looks at every change for security.
 
 ## Since the last verdict
-Judged commit: aa632da.
-- A value in running text was found only after "is": one rule now finds a random value directly beside its word, before or after
-  it, with small marks or one joining word between. It replaces three single patterns; each spelling has a test.
-- Found 200 times in 200 for 32 random characters in each of 21 spellings, in text and commit messages alike; `redact` hides them.
-- False alarms: commit ids, checksums, versions, file names and long words near such a word are tested as quiet; no new finding on
-  the repository, its messages and added lines, or installed npm packages.
-- The README, notes and this report claimed more than was found: they now say what is measured.
-- Merged master: its new draft push, made while the judge works, goes through the same push guard.
+Judged commit: f806b6a (PASS). The pull request then conflicted with master, which had moved.
+- Merged master: one conflict, the usage line in `orchestrator.mjs`; it lists both `security` and `features`. The ticket file
+  equals master's. Master's new code has no push of its own.
+- On the merged tree: quick gates and 111 tests of both sides pass, `security` on Achentic finds 0, 0 and 0, the push guard nothing.
 
 ## Checklist
 1. `ownChecks` in `pipeline.mjs` runs `securityCheck` (`security.mjs`) after gates and project check, also on re-checks and after the documentation writer; no project setup.
