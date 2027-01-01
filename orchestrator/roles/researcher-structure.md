@@ -1,5 +1,5 @@
 ---
-name: Architect
+name: Structure
 description: Argues for the shape that fits this codebase and stays easy to change.
 model: opus
 effort: medium

@@ -46,7 +46,7 @@ export function helperRole(agent) {
 
 export function leadRole(role, activity) {
   if (role === "researcher") return "research";
-  if (role === "judge") return "design";
+  if (role === "architect" || role === "judge") return "design";
   if (role === "docs-writer") return "docs";
   return role === "verifier" ? "review" : (byFiles(activity?.files) ?? "dev");
 }
@@ -58,7 +58,7 @@ export function liveRole(stage) {
 export function stageOf(said) {
   const since = said.slice(said.findLastIndex((line) => /: started/.test(line.text)) + 1);
   const last = since.findLast((line) => line.text.includes(" · ") && !line.text.endsWith(" · security checks passed"))?.text.split(" · ").at(-1) ?? "";
-  if (/^(research|critique|judging)\b/.test(last)) return "arena";
+  if (/^(deciding|research|critique|judging)\b/.test(last)) return "arena";
   if (/^documenting\b/.test(last)) return "docs";
   if (/^(check passed|verifier paused|the judge could not judge it)/.test(last)) return "verifier";
   if (/^(verdict PASS|documentation (passed|dropped))/.test(last)) return "landing";
@@ -110,6 +110,7 @@ const title = (key) => `${key.charAt(0).toUpperCase()}${key.slice(1).replace(/-/
 
 function leadName(session) {
   if (session.role === "researcher") return `${title(session.lens ?? "arena")} researcher`;
+  if (session.role === "architect") return "Architect";
   if (session.role === "judge") return "Arena judge";
   if (session.role === "docs-writer") return "Documentation writer";
   return session.role === "verifier" ? "Verifier" : "Builder";
@@ -125,9 +126,10 @@ function seatState(session, seats) {
 }
 
 function inArena(said, found) {
-  const line = said.findLast((entry) => /arena · (research|critique|judging)\b/.test(entry.text));
-  const [, step, listed = ""] = line?.text.match(/arena · (research|critique|judging): ?(.*)$/) ?? [];
-  const working = step === "judging" ? [{ role: "judge" }] : listed.split(", ").filter(Boolean).map((name) => ({ role: "researcher", lens: lensKey(name) }));
+  const asked = /(?:arena|architect) · (deciding|research|critique|judging)\b:? ?(.*)$/;
+  const line = said.findLast((entry) => asked.test(entry.text));
+  const [, step, listed = ""] = line?.text.match(asked) ?? [];
+  const working = step === "deciding" || step === "judging" ? [{ role: "architect" }] : listed.split(", ").filter(Boolean).map((name) => ({ role: "researcher", lens: lensKey(name) }));
   const busy = working.map((one) => ({ ...found.find((session) => session.role === one.role && session.lens === one.lens), ...one, id: `live-${one.role}-${one.lens ?? ""}`, busy: true, activity: { startedAt: line?.at } }));
   return [...found.filter((session) => !busy.some((one) => one.role === session.role && one.lens === session.lens)), ...busy];
 }

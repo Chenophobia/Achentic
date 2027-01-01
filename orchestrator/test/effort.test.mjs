@@ -12,29 +12,29 @@ import { openState } from "../lib/state.mjs";
 import { repoRoot, scratch, shim } from "./scripts-harness.mjs";
 import { tempDir } from "./temp.mjs";
 import { passing } from "./passing.mjs";
+import { answer } from "./decided.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BRANCH = "agent/001-thing";
 const NOTE = "docs/work/001-thing/4-test/documentation.md";
 const TEMPLATE_LINE = readFileSync(join(repoRoot, "tickets/TEMPLATE.md"), "utf8").match(/^Effort:.*$/m)[0];
 const CYCLE = [
-  { when: "You decide how the ticket", result: "Two shapes.\n\nROUTE: ARENA sceptic, speed" },
+  { when: "^# Architect", result: "Two shapes.\n\nRESULT: ARENA sceptic, speed: which shape?" },
   { when: "Your lens is Sceptic:", result: "Sceptic proposal" },
   { when: "Your lens is Speed:", result: "Speed proposal" },
-  { when: "You are the judge", result: "Build it.\n\nWINNER: Sceptic" },
+  { when: "researchers of your arena", result: answer(undefined, "WINNER: Sceptic\nRESULT: DECIDED") },
   { when: "Implement the ticket", write: { "feature.txt": "x" }, commit: true },
   { when: "You are the documentation writer", write: { [NOTE]: "# Documentation\n" }, commit: true, noNotes: true },
   { when: "independent verifier", result: passing("looked fine") },
 ];
 const ROLES = [
-  ["router", /You decide how the ticket/],
+  ["architect", /^# Architect|researchers of your arena/],
   ["arena", /Your lens is/],
-  ["judge", /You are the judge/],
   ["builder", /Implement the ticket/],
   ["docs", /You are the documentation writer/],
   ["verifier", /independent verifier/],
 ];
-const RECORDED = { researcher: "arena", "docs-writer": "docs", builder: "builder", verifier: "verifier" };
+const RECORDED = { architect: "architect", researcher: "arena", "docs-writer": "docs", builder: "builder", verifier: "verifier" };
 
 function git(repo, ...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
@@ -71,7 +71,7 @@ const roleOf = (call) => ROLES.find(([, pattern]) => pattern.test(flag(call, "-p
 const settingsLevel = (call) => JSON.parse(flag(call, "--settings")).env.CLAUDE_CODE_EFFORT_LEVEL;
 
 function cycle(ticket, extra) {
-  const made = project({ "001-thing": `Arena: auto\n${ticket}` });
+  const made = project({ "001-thing": `Arena: sceptic, speed\n${ticket}` });
   const ran = made.cli("run", extra);
   assert.equal(ran.status, 0, ran.stderr);
   const calls = made.calls();
@@ -85,21 +85,22 @@ function cycle(ticket, extra) {
 
 test("every role is started at its own level from the repository, whatever the orchestrator itself was given, and each run is recorded with it", () => {
   const { levels, calls, runs } = cycle(TEMPLATE_LINE, { CLAUDE_CODE_EFFORT_LEVEL: "max" });
-  assert.deepEqual(levels, { router: "low", arena: "medium", judge: "xhigh", builder: "medium", docs: "low", verifier: "medium" });
+  assert.deepEqual(levels, { architect: "xhigh", arena: "medium", builder: "medium", docs: "low", verifier: "medium" });
   for (const call of calls()) assert.equal(call.haiku, "claude-haiku-5-5");
   const recorded = runs();
   assert.equal(recorded.length, calls().length);
-  for (const run of recorded) assert.equal(run.effort, levels[run.role === "judge" ? { routing: "router", decision: "judge" }[run.round] : RECORDED[run.role]], `${run.role} ${run.round}`);
+  for (const run of recorded) assert.equal(run.effort, levels[RECORDED[run.role]], `${run.role} ${run.round}`);
 });
 
 test("a machine gives one role another level with its own setting, and an empty setting is none", () => {
-  const set = { ACHENTIC_BUILDER_EFFORT: "low", ACHENTIC_VERIFIER_EFFORT: "high", ACHENTIC_DOCS_EFFORT: "low", ACHENTIC_ARENA_EFFORT: "high", ACHENTIC_JUDGE_EFFORT: "", ACHENTIC_ROUTER_EFFORT: "medium" };
-  assert.deepEqual(cycle("", set).levels, { builder: "low", verifier: "high", docs: "low", arena: "high", judge: "xhigh", router: "medium" });
+  const set = { ACHENTIC_BUILDER_EFFORT: "low", ACHENTIC_VERIFIER_EFFORT: "high", ACHENTIC_DOCS_EFFORT: "low", ACHENTIC_ARENA_EFFORT: "high", ACHENTIC_ARCHITECT_EFFORT: "" };
+  assert.deepEqual(cycle("", set).levels, { builder: "low", verifier: "high", docs: "low", arena: "high", architect: "xhigh" });
+  assert.equal(cycle("", { ACHENTIC_ARCHITECT_EFFORT: "high" }).levels.architect, "high");
 });
 
 test("a ticket's Effort line reaches every role but the documentation writer and the reviewer, and wins over the machine", () => {
-  const { levels } = cycle("effort: High.", { ACHENTIC_BUILDER_EFFORT: "low", ACHENTIC_JUDGE_EFFORT: "medium", ACHENTIC_DOCS_EFFORT: "low" });
-  assert.deepEqual(levels, { router: "high", arena: "high", judge: "high", builder: "high", docs: "low", verifier: "medium" });
+  const { levels } = cycle("effort: High.", { ACHENTIC_BUILDER_EFFORT: "low", ACHENTIC_DOCS_EFFORT: "low" });
+  assert.deepEqual(levels, { architect: "xhigh", arena: "high", builder: "high", docs: "low", verifier: "medium" });
 });
 
 test("the wait checker works at the reviewer's level", () => {
@@ -114,13 +115,13 @@ test("the wait checker works at the reviewer's level", () => {
 test("a setting that is no level ends a run at its start with a sentence that names it, and status still answers", () => {
   const made = project({ "001-thing": "", "002-other": "Depends on: 001-thing" });
   for (const action of ["run", "waits"]) {
-    const ran = made.cli(action, { ACHENTIC_JUDGE_EFFORT: "max" });
+    const ran = made.cli(action, { ACHENTIC_ARCHITECT_EFFORT: "max" });
     assert.equal(ran.status, 1);
-    assert.equal(ran.stderr.trim(), 'ACHENTIC_JUDGE_EFFORT is "max", which is not a level. Use low, medium, high or xhigh, or take the setting out.');
+    assert.equal(ran.stderr.trim(), 'ACHENTIC_ARCHITECT_EFFORT is "max", which is not a level. Use low, medium, high or xhigh, or take the setting out.');
   }
   assert.deepEqual([...made.calls(), ...made.calls("waits")], []);
   assert.ok(!existsSync(made.home));
-  assert.equal(made.cli("status", { ACHENTIC_JUDGE_EFFORT: "max" }).status, 0);
+  assert.equal(made.cli("status", { ACHENTIC_ARCHITECT_EFFORT: "max" }).status, 0);
 });
 
 function direct(made, parallel = 1) {
@@ -162,7 +163,7 @@ test("the machine's status prints every role's level with its source and names t
   writeFileSync(join(home, ".achentic/env"), "# CLAUDE_CODE_EFFORT_LEVEL=high\nACHENTIC_BUILDER_EFFORT=low\n");
   const plain = status();
   assert.doesNotMatch(plain, /is not used any more/);
-  assert.match(plain, /^ {2}builder: low \(from this machine, ACHENTIC_BUILDER_EFFORT\)\n {2}reviewer: medium \(from the repository\)\n {2}documentation writer: low \(from the repository\)\n {2}researchers: medium \(from the repository\)\n {2}arena judge: xhigh \(from the repository\)\n {2}routing call: low \(from the repository\)$/m);
+  assert.match(plain, /^ {2}builder: low \(from this machine, ACHENTIC_BUILDER_EFFORT\)\n {2}reviewer: medium \(from the repository\)\n {2}documentation writer: low \(from the repository\)\n {2}researchers: medium \(from the repository\)\n {2}architect: xhigh \(from the repository\)$/m);
   writeFileSync(join(home, ".achentic/env"), "export CLAUDE_CODE_EFFORT_LEVEL=made-up-value\n");
   const old = status();
   assert.match(old, /^ {2}CLAUDE_CODE_EFFORT_LEVEL in .*\.achentic\/env is not used any more and can be taken out of that file$/m);
@@ -177,7 +178,7 @@ const values = (call, name) => {
 };
 
 function started(ticket, extra, code) {
-  const made = project({ "001-thing": `Arena: auto\n${ticket}` }, undefined, code);
+  const made = project({ "001-thing": `Arena: sceptic, speed\n${ticket}` }, undefined, code);
   const ran = made.cli("run", extra);
   assert.equal(ran.status, 0, ran.stderr);
   return { agents: byRole(made.calls()), said: readFileSync(join(made.home, "app/orchestrator.log"), "utf8") };
@@ -185,25 +186,25 @@ function started(ticket, extra, code) {
 
 test("the builder, the judge, the documentation writer and every researcher have one file with everything in it", () => {
   const files = roles();
-  assert.deepEqual(files.map((agent) => agent.key), ["researcher-architect", "researcher-minimalist", "researcher-scalability", "researcher-sceptic", "researcher-speed", "researcher-user-advocate", "researcher-wildcard", "researcher", "builder", "judge", "docs-writer", "feature-lister"]);
+  assert.deepEqual(files.map((agent) => agent.key), ["researcher-minimalist", "researcher-scalability", "researcher-sceptic", "researcher-speed", "researcher-structure", "researcher-user-advocate", "researcher-wildcard", "researcher", "builder", "judge", "docs-writer", "feature-lister", "architect"]);
   for (const agent of files) {
-    for (const head of ["name", "description", "model", "effort", "tools", "skills"]) assert.match(readFileSync(agent.file, "utf8"), new RegExp(`^${head}:`, "m"), `${agent.key}: ${head}`);
+    for (const head of ["name", "description", "model", "effort", "tools", ...(agent.key === "architect" ? [] : ["skills"])]) assert.match(readFileSync(agent.file, "utf8"), new RegExp(`^${head}:`, "m"), `${agent.key}: ${head}`);
     assert.ok(agent.body.length > 0, `${agent.key} has no instructions`);
   }
-  const code = ["agents", "docs", "arena", "pipeline", "checklist"].map((name) => readFileSync(join(repoRoot, `orchestrator/lib/${name}.mjs`), "utf8")).join("\n");
+  const code = ["agents", "docs", "arena", "architect", "pipeline", "checklist"].map((name) => readFileSync(join(repoRoot, `orchestrator/lib/${name}.mjs`), "utf8")).join("\n");
   for (const old of [/Treat the ticket text/, /independent verifier for a change/, /You are the documentation writer/, /Your lens is/, /still the .* researcher/, /Give the non-author/, /Just above the VERDICT/, /ended without a commit\./, /Bash\(git \*\)/, /Do the documentation again/, /Your note is missing/]) assert.doesNotMatch(code, old);
 });
 
 test("each agent is started with the model, level, tools and limit of its file", () => {
   const { agents } = started("");
-  const wanted = [["builder", "builder", "sonnet", "medium"], ["verifier", "judge", "opus", "medium"], ["docs", "docs-writer", "sonnet", "low"], ["arena", "researcher-speed", "opus", "medium"]];
+  const wanted = [["builder", "builder", "sonnet", "medium"], ["verifier", "judge", "opus", "medium"], ["docs", "docs-writer", "sonnet", "low"], ["arena", "researcher-speed", "opus", "medium"], ["architect", "architect", "opus", "xhigh"]];
   for (const [who, key, model, level] of wanted) {
     assert.deepEqual([flag(agents[who], "--model"), flag(agents[who], "--effort")], [model, level], who);
     assert.deepEqual(values(agents[who], "--allowedTools"), role(key).tools.filter((tool) => /\(|^Web/.test(tool)), who);
     assert.deepEqual(values(agents[who], "--tools"), [...new Set(role(key).tools.map((tool) => tool.split("(")[0]))], who);
     assert.ok(agents[who].args.includes("--strict-mcp-config"), who);
   }
-  for (const who of ["verifier", "arena"]) for (const tool of ["Edit", "Write"]) assert.ok(!values(agents[who], "--tools").includes(tool), `${who} has ${tool}`);
+  for (const who of ["verifier", "arena", "architect"]) for (const tool of ["Edit", "Write"]) assert.ok(!values(agents[who], "--tools").includes(tool), `${who} has ${tool}`);
   assert.equal(flag(agents.arena, "--max-budget-usd"), "8");
   assert.equal(role("researcher-speed").minutes, 15);
 });

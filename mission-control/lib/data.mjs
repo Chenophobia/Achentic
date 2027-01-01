@@ -250,8 +250,8 @@ function runDetail(app, claudeHome, run) {
 }
 
 function arenaOf(app, id, runs) {
-  const mine = runs.filter((run) => run.role === "researcher" || run.role === "judge");
-  if (mine.length === 0) return undefined;
+  const mine = runs.filter((run) => ["researcher", "architect", "judge"].includes(run.role));
+  if (mine.every((run) => run.role === "architect")) return undefined;
   const decision = saved(app, id, "2-design/arena/decision.md");
   const lenses = [...new Set(mine.filter((run) => run.role === "researcher").map((run) => run.lens))];
   return {
@@ -465,7 +465,7 @@ export async function ticket(app, claudeHome, id) {
         gates,
         check,
         verdict: verdictText,
-        checklist: reviewOf(id, { gates, check, verdict: verdictText, adr: arena?.record, runs }),
+        checklist: reviewOf(id, { gates, check, verdict: verdictText, adr: arena?.record, decision: arena?.decision, runs }),
         runs: runs.filter((run) => run.role === "verifier"),
       },
       Deploy: { merged, branch: summary.branch, ready: summary.status === "review", mergedBy: full?.mergedBy },

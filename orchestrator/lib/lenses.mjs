@@ -5,8 +5,6 @@ import { ROLES_DIR, fill, withOwn } from "./roles.mjs";
 
 const BUILT_IN = join(dirname(fileURLToPath(import.meta.url)), "../arena");
 const OWN = "tickets/arena";
-const MAX_LENSES = 5;
-const DEFAULT_ORDER = ["minimalist", "sceptic", "scalability", "speed", "user-advocate"];
 
 export function slug(name) {
   return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -32,15 +30,6 @@ export function knownLenses(config) {
     ...keys(ROLES_DIR, PREFIX).map((key) => [key, lens(key)]),
     ...keys(own, "").map((key) => [key, lens(key, join(own, `${key}.md`))]),
   ]);
-}
-
-export function lensesFor(config, asked) {
-  if (asked === undefined || asked.auto) return { unknown: [] };
-  const known = knownLenses(config);
-  const wanted = asked.names ?? (config.arenaLenses ?? DEFAULT_ORDER).slice(0, asked.count);
-  const keys = [...new Set(wanted.map(slug))];
-  const lenses = keys.filter((key) => known.has(key)).slice(0, MAX_LENSES).map((key) => known.get(key));
-  return { lenses: lenses.length >= 2 ? lenses : undefined, unknown: keys.filter((key) => !known.has(key)) };
 }
 
 export function rubricFor(config) {

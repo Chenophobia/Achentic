@@ -9,9 +9,8 @@ export const MODEL_DEFAULTS = {
   ANTHROPIC_DEFAULT_HAIKU_MODEL: "claude-haiku-5-5",
 };
 
-const EFFORT_DEFAULTS = { judge: "xhigh", router: "low" };
-const ROLE_FILES = { builder: "builder", verifier: "judge", docs: "docs-writer", arena: "researcher" };
-const ROLE_WORDS = { builder: "builder", verifier: "reviewer", docs: "documentation writer", arena: "researchers", judge: "arena judge", router: "routing call" };
+const ROLE_FILES = { builder: "builder", verifier: "judge", docs: "docs-writer", arena: "researcher", architect: "architect" };
+const ROLE_WORDS = { builder: "builder", verifier: "reviewer", docs: "documentation writer", arena: "researchers", architect: "architect" };
 const effortSetting = (role) => `ACHENTIC_${role.toUpperCase()}_EFFORT`;
 
 export function notALevel(where, word, way) {
@@ -24,8 +23,7 @@ export function roleEfforts(env) {
     verifier: env.ACHENTIC_VERIFIER_EFFORT,
     docs: env.ACHENTIC_DOCS_EFFORT,
     arena: env.ACHENTIC_ARENA_EFFORT,
-    judge: env.ACHENTIC_JUDGE_EFFORT,
-    router: env.ACHENTIC_ROUTER_EFFORT,
+    architect: env.ACHENTIC_ARCHITECT_EFFORT,
   };
 }
 
@@ -34,7 +32,7 @@ export function effortProblem(env) {
   return bad && notALevel(`${effortSetting(bad[0])} is`, bad[1], "take the setting out");
 }
 
-export function effortFor(config, who, ticketLevel, own = EFFORT_DEFAULTS[who]) {
+export function effortFor(config, who, ticketLevel, own) {
   return (who !== "docs" && ticketLevel) || config.effort?.[who] || own;
 }
 
@@ -50,7 +48,7 @@ export function chosen(config, ticket, who, agent, ticketLevel) {
 export function effortLines(env) {
   const set = roleEfforts(env);
   return Object.entries(ROLE_WORDS).map(([who, words]) => {
-    const level = ROLE_FILES[who] === undefined ? EFFORT_DEFAULTS[who] : role(ROLE_FILES[who]).effort;
+    const level = role(ROLE_FILES[who]).effort;
     return `${words}: ${set[who] || level} (from ${set[who] ? `this machine, ${effortSetting(who)}` : "the repository"})`;
   });
 }

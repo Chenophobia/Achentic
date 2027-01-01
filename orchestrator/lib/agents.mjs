@@ -18,7 +18,7 @@ import { answerOf, recordPlan } from "./plan.mjs";
 import { RULES, notesCopy, reading } from "./pages.mjs";
 import { draftsFolder, notesRoot } from "../../sensors/lib/notes.mjs";
 import { dropStep, freeWorker, takeWorker, workerStarted } from "./workers.mjs";
-import { isHard, lineValue, yesRoot } from "../../sensors/lib/tickets.mjs";
+import { isHard, isSecurity, markedValue, unmarked, yesRoot } from "../../sensors/lib/tickets.mjs";
 
 const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstack");
 
@@ -110,6 +110,20 @@ function settingsArgs(config, dir, env, draft, closed) {
 
 const slashed = (agent) => agent.skills.map((skill) => `/${skill} `).join("");
 
+const ASKED = /^ARCHITECT[\s*_`]*:/;
+const OTHER_MARKER = /^[A-Z][A-Z-]*:/;
+
+export function choiceIn(reply) {
+  const lines = reply.split("\n").map(unmarked).filter(Boolean);
+  return lines.flatMap((line, at) => {
+    if (!ASKED.test(line)) return [];
+    const same = markedValue(line);
+    const question = same || lines[at + 1];
+    const none = question === undefined || question.startsWith("<") || (!same && OTHER_MARKER.test(question));
+    return none ? [] : [question];
+  }).at(-1);
+}
+
 export function noCommitMessage() {
   return role("builder").say("No commit");
 }
@@ -122,11 +136,9 @@ function failedCheck(check, feedback) {
   return check !== undefined && feedback !== undefined && feedback.startsWith(`${CHECK_FAILURE_LABEL} (`);
 }
 
-export function buildPrompt({ ticket, branch, design, report, arena, check }) {
+export function buildPrompt({ ticket, branch, design, report, check }) {
   const builder = role("builder");
-  const decided = arena?.decision === undefined ? "Arena undecided" : "Arena decided";
-  const note = arena === undefined ? "" : builder.say(decided, { ...arena, design });
-  return `${slashed(builder)}${builder.say("", { ticket, branch, design, report, arena: note, check: checkNote(builder, check) })}`;
+  return `${slashed(builder)}${builder.say("", { ticket, branch, design, report, check: checkNote(builder, check) })}`;
 }
 
 function retryPrompt(builder, feedback, check) {
@@ -397,10 +409,11 @@ function continuePrompt(builder, prompt, feedback, kept) {
   ].join("\n");
 }
 
-function builderPrompt(config, builder, { ticket, branch, design, report, arena, feedback, session, continuing, kept }) {
+function builderPrompt(config, builder, { ticket, branch, design, report, feedback, session, continuing, decided, kept }) {
   const check = checkLine(config);
   if (continuing) return nudgePrompt(noCommitMessage(), check);
-  if (session === undefined) return continuePrompt(builder, buildPrompt({ ticket, branch, design, report, arena, check }), feedback, kept);
+  if (session === undefined) return continuePrompt(builder, buildPrompt({ ticket, branch, design, report, check }), feedback, kept);
+  if (decided) return nudgePrompt([builder.say("Decided", { ticket }), feedback].filter(Boolean).join("\n\n"), check);
   return feedback === undefined ? nudgePrompt(builder.say("Stopped"), check) : retryPrompt(builder, feedback, check);
 }
 
@@ -433,7 +446,7 @@ export async function build(config, job) {
 
 export function judge(config, job, around) {
   const agent = role("judge");
-  const security = /^yes\b/i.test(lineValue(around.filed, "Security") ?? "");
+  const security = isSecurity(around.filed);
   return claude(config, {
     prompt: judgePrompt(config, job, { ...around, hard: security || isHard(around.filed) }),
     agent: "reviewer",

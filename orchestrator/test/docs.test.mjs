@@ -12,6 +12,7 @@ import { readTicketLog } from "../lib/ticketlog.mjs";
 import { tempDir } from "./temp.mjs";
 import { OLD_PAGES, oldShape } from "./old-project.mjs";
 import { passing } from "./passing.mjs";
+import { answer } from "./decided.mjs";
 import { newProject } from "./project.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -27,13 +28,13 @@ function git(repo, ...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
 }
 
-function setup(plan) {
+function setup(plan, { shape = oldShape, ticket = "# Thing\n" } = {}) {
   const root = tempDir("orchestrator-docs-");
   const repo = join(root, "app");
   newProject(repo);
-  oldShape(repo);
+  shape(repo);
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
-  writeFileSync(join(repo, "tickets/ready/001-thing.md"), "# Thing\n");
+  writeFileSync(join(repo, "tickets/ready/001-thing.md"), ticket);
   git(repo, "init", "-q", "-b", "main");
   git(repo, "config", "user.name", "test");
   git(repo, "config", "user.email", "test@localhost");
@@ -111,6 +112,33 @@ test("the documentation writer starts after the judge passed the code, gets what
   for (const file of [NOTE, "docs/work/001-thing/4-test/docs.txt", "docs/work/001-thing/4-test/verdict.md"]) assert.ok(files.includes(file), file);
   assert.match(git(repo, "show", "agent/001-thing:docs/work/001-thing/4-test/docs.txt"), /^\$ node scripts\/check-docs\.mjs\ndocs: ok[\s\S]*exit 0/);
   assert.match(onBranch(repo), /The greeting is louder/);
+});
+
+test("line 1: the documentation writer hands the architect a question, from its first pages or from the judge's look at them", async () => {
+  const index = `${readFileSync(join(OLD_PAGES, "docs/README.md"), "utf8")}\n- [Thing](adr/001-thing.md)\n`;
+  const listed = { ...WRITTEN, write: { ...WRITTEN.write, "docs/README.md": index } };
+  const asks = { result: "The pages need a choice.\n\nARCHITECT: which store?", session: "writer-1" };
+  const decides = { when: "^# Architect", result: answer() };
+  for (const [who, before] of [["documentation writer", [asks]], ["judge", [WRITTEN, asks]]]) {
+    const { config, state, calls, runs } = setup([BUILT, PASS, ...before, decides, { result: "Followed it." }, PASS, listed, RIGHT]);
+    assert.equal(await runOnce(config, state), "review");
+    const [architect] = calls().filter((call) => promptOf(call).startsWith("# Architect"));
+    assert.match(promptOf(architect), new RegExp(`The ${who} of this ticket stopped at this choice`));
+    assert.match(promptOf(writers(calls())[0]), /ARCHITECT: <the one question>/);
+    assert.equal(runs().filter((run) => run.role === "verifier" && run.attempt === 1).length > 1, true);
+    assert.equal(state.tickets["001-thing"].attempts, 1);
+    assert.match(onBranch(config.repo), /The greeting is louder/);
+  }
+});
+
+test("line 8: a project whose docs standard has no place for a record page keeps the choice in its decision log, and its pages check passes", async () => {
+  const noted = { write: { [NOTE]: "# Documentation\n" }, commit: true, noNotes: true };
+  const decides = { when: "^# Architect", result: answer() };
+  const { repo, config, state, said } = setup([decides, BUILT, PASS, noted], { shape: () => {}, ticket: "# Thing\n\nSecurity: yes\n" });
+  assert.equal(await runOnce(config, state), "review");
+  assert.match(said(), /documentation passed/);
+  assert.match(git(repo, "show", "agent/001-thing:docs/ADR.md"), /^- The architect decided: Keep one table\.$/m);
+  assert.doesNotMatch(git(repo, "ls-tree", "-r", "--name-only", "agent/001-thing"), /^docs\/adr\//m);
 });
 
 test("the writer's model is Sonnet and its effort low when nothing sets them", async () => {

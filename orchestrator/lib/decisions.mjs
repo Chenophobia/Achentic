@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { clearAlert, writeAlert } from "./alertfiles.mjs";
+import { keepNote } from "./architect.mjs";
 import { noteMerge, noteNo } from "./ticketlog.mjs";
 import { hasMoved, judgedRef, show, ticketTextAt, verdictPaths } from "../../sensors/lib/log.mjs";
 import { today, workDir } from "../../sensors/lib/tickets.mjs";
@@ -289,6 +290,7 @@ export function resume(config, state, id, note) {
   if (!hasBranch(config.repo, entry.branch)) throw new Error(`branch ${entry.branch} no longer exists; retry without --keep`);
   if (state.working[id] !== undefined) throw new Error(`${id} was cut off or is still in work; send it back after the next run has saved its work`);
   noteNo(state.dir, id, "you", note || "Sent back to the builder");
+  keepNote(state, id, note);
   carryOn(state, id, note);
 }
 
