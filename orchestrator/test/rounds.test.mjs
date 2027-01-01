@@ -4,12 +4,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { runOnce } from "../lib/pipeline.mjs";
+import { runAll, runOnce } from "../lib/pipeline.mjs";
 import { gitProgram } from "../lib/proc.mjs";
 import { covers, proofOf, refusedBy } from "../lib/rounds.mjs";
 import { syncMerging } from "../lib/ship.mjs";
 import { openState } from "../lib/state.mjs";
 import { pause, resume } from "../lib/order.mjs";
+import { request } from "../lib/decisions.mjs";
 import { tempDir } from "./temp.mjs";
 import { waitFor } from "./wait-for.mjs";
 
@@ -404,4 +405,128 @@ test("a ticket the owner pauses during the judge's look keeps the pass, and Resu
   assert.equal(app.prompts().length, 2);
   assert.equal(merges(app).length, 1);
   assert.match(app.log(), /round at GitHub on \w{7}, started by the builder's change, passed/);
+});
+
+const BAD_GATEWAY = "HTTP 502: Bad Gateway (https://api.github.com/graphql)";
+
+async function looks(app, count) {
+  for (let n = 0; n < count; n += 1) await syncMerging(app.config, app.state);
+}
+
+test("a GitHub that fails between Achentic's close and reopen of its own pull request does not block the ticket", async () => {
+  const app = await merging();
+  app.checks([]);
+  app.config.prStuckMs = 0;
+  app.fail({ "pr reopen": BAD_GATEWAY });
+  await looks(app, 4);
+  assert.equal(app.state.tickets[ID].status, "merging");
+  app.fail({});
+  await looks(app, 1);
+  assert.equal(app.pr().state, "OPEN");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  app.checks(GREEN());
+  await looks(app, 1);
+  assert.equal(app.pr().state, "MERGED");
+});
+
+test("a pass that arrives while the reopen still fails ends in a new pull request that merges", async () => {
+  const app = setup([GOOD, HELD], { prStuckMs: 0 });
+  app.checks([]);
+  app.fail({ "pr reopen": BAD_GATEWAY });
+  const run = runOnce(app.config, app.state);
+  await waitFor(() => app.asked().some((call) => call.startsWith("pr reopen")), "a reopen that failed");
+  writeFileSync(join(app.root, "release"), "");
+  assert.equal(await run, "merging");
+  app.fail({});
+  app.config.prStuckMs = 600_000;
+  app.checks(GREEN());
+  await looks(app, 1);
+  assert.deepEqual(merges(app).map((call) => call.split(" ")[2]), ["2"]);
+});
+
+test("a test that fails while a passed ticket waits for the owner's yes comes back to the builder", async () => {
+  for (const [autoMerge, said] of [[false, PASS], ["1", { result: "fine, with notes\n\nVERDICT: PASS+NOTES" }]]) {
+    const app = setup([GOOD, said], { autoMerge: autoMerge === "1" ? true : autoMerge });
+    app.checks(WAITING());
+    assert.equal(await runOnce(app.config, app.state), "review", said.result);
+    await looks(app, 1);
+    assert.equal(app.state.tickets[ID].status, "review");
+    app.checks([check("FAILURE")]);
+    await looks(app, 1);
+    assert.equal(app.state.tickets[ID].status, "resume");
+    assert.match(app.state.tickets[ID].finding, /checks failed|and they failed/);
+    assert.match(app.log(), /started by the builder's change, failed \(tests\) after/);
+  }
+});
+
+test("a green round leaves a waiting ticket for the owner, merges nothing and is logged once", async () => {
+  const app = setup([GOOD, PASS], { autoMerge: false });
+  app.checks(WAITING());
+  assert.equal(await runOnce(app.config, app.state), "review");
+  app.checks(GREEN());
+  await looks(app, 3);
+  assert.equal(app.state.tickets[ID].status, "review");
+  assert.deepEqual(merges(app), []);
+  assert.equal(app.pr().isDraft, true);
+  assert.equal(app.log().match(/started by the builder's change, passed after/g).length, 1);
+});
+
+test("run --all does not end while the round of a ticket that waits for the owner still runs", async () => {
+  const app = setup([GOOD, PASS, FIX, PASS], { autoMerge: false });
+  app.checks(WAITING());
+  const sleep = async () => app.checks([check("FAILURE")], { fixedBy: "fix.txt", fixed: GREEN() });
+  await runAll(app.config, app.state, { sleep });
+  assert.equal(app.prompts().length, 4);
+  assert.equal(app.state.tickets[ID].status, "review");
+});
+
+const LOCAL = { merge: "local", round: undefined };
+
+function otherWorkReachesMain(app) {
+  if (git(app.repo, "branch", "--show-current") === "main") {
+    writeFileSync(join(app.repo, "theirs.txt"), "theirs\n");
+    git(app.repo, "add", "theirs.txt");
+    return git(app.repo, "commit", "-q", "-m", "theirs");
+  }
+  const blob = execFileSync(gitProgram(), ["hash-object", "-w", "--stdin"], { cwd: app.repo, input: "theirs\n", encoding: "utf8" }).trim();
+  const index = { ...process.env, GIT_INDEX_FILE: join(app.root, "other-index") };
+  const plumb = (...args) => execFileSync(gitProgram(), args, { cwd: app.repo, env: index, encoding: "utf8" }).trim();
+  plumb("read-tree", "main");
+  plumb("update-index", "--add", "--cacheinfo", `100644,${blob},theirs.txt`);
+  git(app.repo, "update-ref", "refs/heads/main", git(app.repo, "commit-tree", plumb("write-tree"), "-p", "main", "-m", "theirs"));
+}
+
+test("without pull requests a smooth ticket runs all tests once on the machine, also when the owner merges it", async () => {
+  const app = setup([GOOD, PASS], LOCAL);
+  assert.equal(await runOnce(app.config, app.state), "merged");
+  assert.deepEqual(app.ran(), ["full"]);
+  assert.equal(git(app.repo, "show", "main:feature.txt"), "x");
+  const waiting = setup([GOOD, PASS], { ...LOCAL, autoMerge: false });
+  assert.equal(await runOnce(waiting.config, waiting.state), "review");
+  request(waiting.state.dir, ID, "merge");
+  await runOnce(waiting.config, waiting.state);
+  assert.equal(waiting.state.tickets[ID].status, "merged");
+  assert.deepEqual(waiting.ran(), ["full"]);
+});
+
+test("without pull requests, code that joins after the round is tested once, and only once", async () => {
+  for (const [parallel, runs] of [[1, 2], [2, 2]]) {
+    const app = setup([GOOD, HELD], { ...LOCAL, parallel, poolPollMs: 50 });
+    const run = runOnce(app.config, app.state);
+    await waitFor(() => app.prompts().length === 2, "the judge at work");
+    otherWorkReachesMain(app);
+    writeFileSync(join(app.root, "release"), "");
+    await run;
+    assert.equal(app.state.tickets[ID].status, "merged", `parallel ${parallel}`);
+    assert.equal(app.ran().length, runs, `parallel ${parallel}`);
+  }
+});
+
+test("a ticket merged by hand without a passing verdict is still tested before it reaches main", async () => {
+  const app = setup([GOOD, { result: "it does not hold\n\nVERDICT: FAIL" }], { ...LOCAL, maxAttempts: 1 });
+  assert.equal(await runOnce(app.config, app.state), "blocked");
+  request(app.state.dir, ID, "merge");
+  await runOnce(app.config, app.state);
+  assert.equal(app.state.tickets[ID].status, "merged");
+  assert.deepEqual(app.ran(), ["full", "full"]);
 });
