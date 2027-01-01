@@ -6,34 +6,32 @@ and rule; a check that cannot run blocks it; every push is searched for keys fir
 the protected `scripts/security-allow.txt`, security rules for the builder.
 
 ## After the rejections
-- 1 to 3: red old tests, key in a file name, older Biome, input taken whole, old package holes, slow files, checked redirects.
-- 4: `window.location.…` and other dotted or destructured reads were not seen, because any match after a dot was dropped.
-  Correct checked code still stopped tickets; a key as the author's name was pushed; the README overstated the reruns.
-- Found while fixing: wider input made the page's own address a false redirect in `next-auth`; my own first version of
-  "compared with fixed text" accepted an unrelated use.
-- Merged ACH-79: the writer now commits after the judge, so keys are searched again then. Its judge text replaces my line.
-- Merged ACH-80: its ticket log kept keys as written; it no longer does. A finding after the writer is now logged there too.
+- 1 to 4: red old tests, keys in names, older Biome, missed spellings of input, old package holes, slow files, false alarms.
+- 5 to 6: merged ACH-80 (its ticket log kept keys; it no longer does). A redirect to a fixed page of the app blocked a ticket,
+  with six smaller false alarms. The redirect rule now asks whether the address is the app's own (`lib/redirect.mjs`); doing
+  so showed one miss, a host rewritten on a URL built from a fixed address. Merged ACH-85.
 
 ## Removed or simplified
 The check lists and project-line runners became one each; one "checked first" list serves three rules; five notes key
-patterns, the Biome rule config, an unused import and my judge line are gone.
+patterns, the Biome rule config and my judge line are gone; the redirect logic left `unsafe.mjs`.
 
 ## Proof, by done-check line
-- 1, 2: `security.test.mjs`: nothing set up in the project, three tries, then blocked. Real Biome 1.8.0 to 2.6.8: harmless passes.
+- 1, 2: `security.test.mjs`: nothing set up in the project, three tries, then blocked. Real Biome 1.8.0 to 2.6.8.
 - 3, 4: `keys.test.mjs`; push guard over merges, file names, author and committer; no network, no value in any file.
-- 5: `unsafe-code.test.mjs`: found and fine samples, both spellings, and "only looks like a check" cases that stay found.
+- 5: `unsafe-code.test.mjs`: found and fine samples, both spellings, and look-alike cases that stay reported.
 - 6, 7, 8: real `npm audit` package cases; agent's own allow line; no internet; linter missing.
-- 9: long and made-up files under 1 s; 496 code files of 8 packages in about 1 s, slowest 0.1 s, no new finding.
-- 10: over Achentic itself: keys 0, unsafe code 0, packages 0, in 1.6 s.
+- 9, times on `examples/tiny-notes-ts` with real Biome 2.6.8 and `npm audit`, three planted runs each:
+  keys 9 to 11 ms, unsafe code 107 to 125 ms, packages 508 to 516 ms, all three together 546 to 649 ms; a harmless change 954 ms.
+- 10: over Achentic itself: keys 0, unsafe code 0, packages 0.
+- Real code: 1395 files of 10 packages, 4 findings (8 before the last fix, the difference was Hono's trailing-slash code).
 
 ## Gate results
-Green after the last merge: 491 tests in the files covering the change and the merge, gates quick. New tests were red first.
-All tests run at GitHub.
+Gates quick green, and every test file covering the change and the merges. New tests were red first. All tests run at GitHub.
 
 ## Behaviour the owner may notice
 - A ticket changing packages on yarn, pnpm or bun, or with no lockfile, is blocked; so is Biome older than 1.8.
 - The reruns right at a merge run gates and the project's check only.
 
 ## Not verified
-A run with real agents and the new judge; a real push stopped by the guard; `npm audit` truly offline. A check counts when
-it is there, not only when it guards that use. Parameter destructuring and a framework's bare `redirect()` are not seen.
+A run with real agents; a real push stopped by the guard; `npm audit` truly offline. A check counts when it is there, not
+only when it guards that use. Parameter destructuring and a framework's bare `redirect()` are not seen.

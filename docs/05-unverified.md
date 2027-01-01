@@ -1651,3 +1651,10 @@ before cutting a reason to length. Tests run after the merge, 491, all passed: `
 `notes`, `shareable`, `guides`, `ship`, `parallel`, `stop`, `release`, mission-control `data`, `done`, `filed`, `recent`.
 Not proved: the log with a real agent's words, since the stand-in never produces them in these runs.
 
+ACH-87, after the sixth verdict: a redirect to a fixed page of the app (`new URL("/login", request.url)`, the address's
+own origin, path or protocol) stopped a ticket, and six other forms of correct code did too. A host rewritten on a URL
+built from a fixed address was not seen. Merged ACH-85. On 1395 code files of 10 published packages: four false alarms
+gone (Hono's trailing-slash code), no new finding. On `examples/tiny-notes-ts` with real Biome and `npm audit`: keys
+9-11 ms, unsafe code 107-125 ms, packages 508-516 ms, all three together 546-954 ms. Not proved: the real agents; the
+owner's projects.
+

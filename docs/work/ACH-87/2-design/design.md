@@ -33,7 +33,7 @@
 - `command()` and `check()` in the pipeline become one way to run a project line and keep its output.
 - Five notes patterns that the shared list covers are deleted; so are the Biome rule config, its JSON reading and an unused import.
 ## Files
-`orchestrator/lib/{keys,unsafe,glued,input,source,holes,security}.mjs`, `check.mjs`, `shareable.mjs`, `pipeline.mjs`, `state.mjs`, `ship.mjs`, `publish.mjs`, `decisions.mjs`, `release.mjs`, `orchestrator.mjs`, `sensors/lib/keys.mjs`, `roles/{builder,judge}.md`, `orchestrator/test/`, `orchestrator/README.md`, `docs/05-unverified.md`.
+`orchestrator/lib/{keys,unsafe,glued,input,source,redirect,holes,security}.mjs`, `check.mjs`, `shareable.mjs`, `pipeline.mjs`, `state.mjs`, `ship.mjs`, `publish.mjs`, `decisions.mjs`, `release.mjs`, `orchestrator.mjs`, `sensors/lib/keys.mjs`, `ticketlog.mjs`, `roles/builder.md`, `docs/08-phases.md`, `orchestrator/test/`, `orchestrator/README.md`, `docs/05-unverified.md`.
 
 ## Risks
 - A wrong rule blocks a ticket until the owner allows it. Input passed between functions or files is not followed; only JS, TS and npm.
