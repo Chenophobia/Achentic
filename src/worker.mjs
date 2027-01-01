@@ -68,7 +68,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     };
     const hears = (said) => {
       Object.assign(job, { heard: Date.now(), ...(said && { note: said.what, detail: said.detail }) });
-      if (said?.command) remember("commands", said.what);
+      if (said?.command) remember("commands", said.command);
     };
     const npmCache = join(folderOf(home, project), "npm");
     const env = { PORT: String(job.port), TMPDIR: scratch, TMP: scratch, TEMP: scratch, ...(platform() === "win32" && { npm_config_cache: npmCache }) };

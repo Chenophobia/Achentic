@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanEnv, run, tail } from "./run.mjs";
 import { writeWhole } from "./files.mjs";
+import { redact } from "./security/keys.mjs";
 
 const TEXTS = new URL("../agents/", import.meta.url);
 const IDLE_MS = 15 * 60_000;
@@ -51,7 +52,7 @@ function claude(job, session) {
     input: job.prompt,
     hear(event) {
       if (event.type === "result") answer = event;
-      return event.type === "assistant" ? event.message?.content?.filter((one) => one.type === "tool_use").map((one) => doing(one.name, one.input)).at(-1) : undefined;
+      return event.type === "assistant" ? event.message?.content?.filter((one) => one.type === "tool_use").map((one) => doing(one.name, one.input)) : undefined;
     },
     read: () => ({ session: answer?.session_id ?? id, text: String(answer?.result ?? ""), failed: answer === undefined || answer.is_error === true, tokens: sum(answer?.usage), cost: answer?.total_cost_usd }),
   };
@@ -115,7 +116,13 @@ const COMMANDS = [
   [/get-content|get-childitem|select-string|\b(?:cat|sed|rg|grep|ls|find|head|tail)\b/i, "Reads the code"],
 ];
 
-const running = (command) => ({ what: COMMANDS.find(([pattern]) => pattern.test(command ?? ""))?.[1] ?? "Runs a command", command: true });
+function running(command = "") {
+  const shell = /^(?:"[^"]*[\\/])?(?:\S*[\\/])?(?:powershell|pwsh|bash|sh)(?:\.exe)?"?\s+-(?:command|[a-z]+)\s+(['"])([\s\S]*)\1$/i.exec(command);
+  const text = (shell?.[2] ?? command).trim();
+  const what = COMMANDS.find(([pattern]) => pattern.test(text))?.[1] ?? "Runs a command";
+  const sensitive = /\b(?:authorization|bearer|password|passwd|secret|[\w-]*(?:api.?key|token))\b[\s"']*[:=\s]|\bhttps?:\/\/[^/\s]+@/i;
+  return { what, command: text && !sensitive.test(text) && redact(text) === text ? text : undefined };
+}
 
 function doing(name, input = {}) {
   const file = short(String(input.file_path ?? "").split(/[\\/]/).at(-1));
@@ -167,7 +174,7 @@ export async function askAgent(ai, job) {
     onLine(line) {
       try {
         const doingNow = connector.hear(JSON.parse(line));
-        job.onNote?.(doingNow);
+        for (const activity of [doingNow].flat()) job.onNote?.(activity);
         note();
       } catch {}
     },
