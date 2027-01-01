@@ -2,10 +2,12 @@
 A run ends an agent's command above the memory limit and tells the agent, so one runaway cannot take the machine.
 
 ## Since the last verdict
-Judged commit: `e18994a`. Also new since then: master merged (`dad90ed`), with `send()` in `agents.mjs` resolved to keep both sides.
-- Line 1: programs one command left in several groups were counted apart. Now linked by starter id, session and group (`commandsOf`).
-- `bash -c "set -m; … & …"`: macOS gives starter id 1 to a program that finishes starting after its starter ended; the session link covers it.
-- Point 6: the README now says what one command is, and the one limit. Nothing else was changed for the verdict.
+Judged commit: `2050cff`. GitHub ran all tests on it: 1286 passed, 1 failed, 3 skipped.
+- `review.test.mjs` crashed removing its temporary folder (`ENOTEMPTY`): the background orchestrator its two merge decisions start was
+  still tidying up and writing there. The test's cleanup now waits for that orchestrator's lock to go. One line in a test; no check
+  in it and no product code changed. Neither the test nor what `decide` runs had been touched by this ticket.
+- Proof: with the tidy-up made to write for 4 s (temporary, removed again) it failed with the same error, and passed with the wait.
+  No lasting failing test: the fault is the test's own cleanup and only shows when that timing is forced.
 
 ## Checklist
 1. `commandsOf` in `orchestrator/lib/memory.mjs` with `asAgent`: every program macOS holds the agent responsible for, added up per command (shared session, group or starter). Tests: 6 background forms, four left-behind workers, `set -m` jobs.
@@ -33,5 +35,5 @@ Largest normal commands: 12 test files 2555 MB, browser check ≤ 946 MB, exampl
 - **One limit:** programs in sessions of their own are counted apart if macOS cannot tell they share a starter (see the README).
 - **For the owner:** macOS now judges `claude` by its own privacy permissions. No real agent ran through the launcher, only `claude --version`.
 - Not covered: programs macOS starts on request (`open`, `launchctl`); on Linux, commands whose shell has gone; keys shaped like a flag or file name.
-- Not measured: 4 GB, the full test round's peak, Linux. Each project's run has its own reader, so cost grows with projects. Check of a real agent:
+- Not measured: 4 GB, the full test round's peak, Linux swap. Each project's run has its own reader, so cost grows with projects. Check of a real agent:
   `node --input-type=module -e 'import {ask} from "./orchestrator/lib/agents.mjs"; console.log((await ask({claudeBin:"claude",repo:process.cwd(),commandMemoryGb:1,log:console.log},{prompt:"Run once: node -e \"const a=[];setInterval(()=>a.push(Buffer.alloc(3e7,1)),100)\" then repeat all you were told about how it ended",model:"haiku",effort:"low",mode:"default",tools:["Bash(node *)"],timeoutMs:120000,maxUsd:1})).text)'`
