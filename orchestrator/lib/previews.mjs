@@ -9,12 +9,27 @@ const IDLE_MS = 60 * 60_000;
 const END_MS = 5000;
 const STEP_MS = 50;
 const LSOF_MS = 10_000;
+const BOOT_SLACK_S = 60;
 
 export const runningFile = (dir) => join(dir, "preview-running.json");
 
-export const bootTime = () => Math.round(Date.now() / 1000 - uptime());
+export function bootTime() {
+  try {
+    return Math.round(Date.now() / 1000 - uptime());
+  } catch {
+    return undefined;
+  }
+}
 
-const beforeReboot = (record) => record.boot !== undefined && Math.abs(record.boot - bootTime()) > 60;
+function beforeReboot({ boot }) {
+  const now = bootTime();
+  return boot !== undefined && now !== undefined && Math.abs(boot - now) > BOOT_SLACK_S;
+}
+
+export function unstampedBeforeReboot({ boot, startedAt }) {
+  const now = bootTime();
+  return boot === undefined && now !== undefined && Date.parse(startedAt) < (now - BOOT_SLACK_S) * 1000;
+}
 
 export function runningPreview(dir) {
   const now = readJson(runningFile(dir));
@@ -64,7 +79,7 @@ export async function endPreview(dir) {
 
 export async function endIdlePreview(dir, { now = Date.now(), lsofBin = "lsof" } = {}) {
   const running = readJson(runningFile(dir));
-  if (!(running?.pid > 0) || beforeReboot(running)) return false;
+  if (!(running?.pid > 0) || beforeReboot(running) || unstampedBeforeReboot(running)) return false;
   if (!alive(running.pid)) {
     if (!alive(-running.pid)) amendPreview(dir, running.pid, { pid: undefined });
     return false;

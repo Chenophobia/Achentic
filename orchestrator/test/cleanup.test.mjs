@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import os from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -13,7 +15,7 @@ import { composeEntry } from "../lib/closing.mjs";
 import { applyDecisions, request } from "../lib/decisions.mjs";
 import { lowSpace, shortage } from "../lib/disk.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
-import { endIdlePreview, endPreview, runningPreview } from "../lib/previews.mjs";
+import { bootTime, endIdlePreview, endPreview, runningPreview } from "../lib/previews.mjs";
 import { openState } from "../lib/state.mjs";
 import { tidy, tidyReport } from "../lib/tidy.mjs";
 import { tempDir } from "./temp.mjs";
@@ -105,7 +107,7 @@ test("a preview started before its ticket merged ends at the merge, one opened a
   const { repo, home, state, config } = project();
   const preview = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
   context.after(() => preview.kill("SIGKILL"));
-  const started = (at) => put(home, "preview-running.json", JSON.stringify({ pid: preview.pid, ticket: "T-1", startedAt: at }));
+  const started = (at) => put(home, "preview-running.json", JSON.stringify({ pid: preview.pid, ticket: "T-1", boot: bootTime(), startedAt: at }));
   state.setTicket("T-1", { status: "merged", mergedAt: "2026-06-01T00:00:00.000Z" });
   git(repo, "worktree", "add", "-q", "--detach", join(home, "preview-tree"), "main");
   started("2026-06-02T00:00:00.000Z");
@@ -247,14 +249,28 @@ test("a project that releases versions without putting them live keeps a waiting
   assert.ok(outputOf(home, "T-2"), "it waits for the next version, however old");
 });
 
+function upFor(context, seconds) {
+  const mocked = context.mock.method(os, "uptime", () => seconds);
+  syncBuiltinESMExports();
+  context.after(() => {
+    mocked.mock.restore();
+    syncBuiltinESMExports();
+  });
+}
+
 test("a preview record from before a restart of the machine never stops the program that took its number", async (context) => {
-  const { home } = project();
+  upFor(context, 100);
+  const { home, state, config } = project();
   const other = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
   context.after(() => other.kill("SIGKILL"));
   put(home, "preview.json", JSON.stringify({ command: "true", port: 7352 }));
   put(home, "preview-running.json", JSON.stringify({ pid: other.pid, ticket: "T-1", boot: 1, startedAt: new Date(0).toISOString() }));
   assert.equal(await endIdlePreview(home), false);
   assert.equal(await endPreview(home), false);
+  put(home, "preview-running.json", JSON.stringify({ pid: other.pid, ticket: "T-1", startedAt: new Date(0).toISOString() }));
+  state.setTicket("T-1", { status: "merged", mergedAt: "2026-06-01T00:00:00.000Z" });
+  assert.equal(await endIdlePreview(home), false, "a record without a stamp is not ended by itself either");
+  await tidy(config, state);
   assert.doesNotThrow(() => process.kill(other.pid, 0));
 });
 

@@ -6,7 +6,7 @@ import { kept } from "./closing.mjs";
 import { checkoutsOf } from "./development.mjs";
 import { cacheItems, dockerSizes, dockerUsage, imageItems } from "./docker.mjs";
 import { modelsOf, outputFile } from "./models.mjs";
-import { endPreview, runningFile, runningPreview } from "./previews.mjs";
+import { endPreview, runningFile, runningPreview, unstampedBeforeReboot } from "./previews.mjs";
 import { dropCheckout, git, quietGit, readJson, tail } from "./proc.mjs";
 import { recordPaths, removeRecord, sessionsOf } from "./records.mjs";
 import { aboutTicket, alive } from "./state.mjs";
@@ -90,7 +90,7 @@ function stagesOf(config, state, fail) {
 
 function previewItem(state, { merged, cancelled }) {
   const running = runningPreview(state.dir);
-  if (running === undefined) return [];
+  if (running === undefined || unstampedBeforeReboot(running)) return [];
   const record = cancelled.get(running.ticket);
   const finished = record ? Date.parse(record.cancelled) : merged.has(running.ticket) ? mergedAt(merged.get(running.ticket)) : undefined;
   if (!(Date.parse(running.startedAt) < finished)) return [];
