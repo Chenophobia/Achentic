@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-88: A command of an agent can not use up the memory
 
-Merged: 2027-01-01 · Short name: memory limit for agents · Change: new
+Merged: 2027-01-01 · Short name: memory limit for agents · Change: new · Pull request: #127
 
 A runaway command of an agent is ended by itself before it takes the memory of the whole machine.
 
