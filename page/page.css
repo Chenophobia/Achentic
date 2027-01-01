@@ -29,6 +29,7 @@ section > h2 small { margin-left: auto; min-width: 28px; padding: 2px 8px; borde
 section > p, section > h3, section > .buttons { padding: 0 4px; }
 .columns { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
 .board { align-items: stretch; }
+@media (min-width: 960px) { .board { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; justify-content: space-between; min-height: 64px; margin-top: 8px; padding: 12px 14px; background: var(--card); border: 1px solid var(--edge); border-radius: 12px; }
 .row:has(.open) { position: relative; }
 .row:has(.open):hover { border-color: var(--soft); }
@@ -39,7 +40,7 @@ section > p, section > h3, section > .buttons { padding: 0 4px; }
 .days h2, .days .empty { grid-column: 1 / -1; margin: 0; }
 .days .row { margin: 0; }
 .row > :first-child { min-width: 0; flex: 1 1 130px; }
-.row button + button { margin-left: 4px; }
+.row span button + button { margin-left: 4px; }
 .open { all: unset; cursor: pointer; display: block; }
 .open:focus-visible::after { outline: 2px solid var(--blue); outline-offset: 2px; }
 .name { display: block; overflow-wrap: anywhere; font-weight: 500; }
