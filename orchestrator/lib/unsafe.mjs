@@ -18,7 +18,8 @@ const SHARED_NAMES = ["rm", "mkdir", "rename", "open", "cp", "truncate", "chmod"
 const SECRET_WORDS = /\b(?:token|secret|password|passwd|passcode|nonce|salt|otp|csrf|auth)\b|\bapi key\b|\bsession (?:id|key)\b|\b(?:reset|invite|verification|verify|login) code\b/;
 const COUNT_WORDS = /\b(?:count|max|min|length|size|usage|total|index|color|limit|number|used|cost)\b/;
 const SAFE_START = /^(?:\/(?![/\\])[^]|\?|#|https?:\/\/[^/]+\/)/;
-const OWN_ADDRESS = /^(?:window\s*\.\s*|document\s*\.\s*)?location\s*\.\s*(?:href|pathname|origin)|^(?:req|request)\s*\.\s*headers\s*(?:\.\s*host|\[\s*["']\s*["']\s*\])/;
+const SETS_HEADER = /(?:\.\s*(?:setHeader|header|appendHeader)|(?:(?<![\w$])(?:res|response|reply)\s*\.(?:\s*\w+\s*\([^()]*\)\s*\.)*|[Hh]eaders\s*\.)\s*(?:set|append))\s*$/;
+const OWN_ADDRESS =/^(?:window\s*\.\s*|document\s*\.\s*)?location\s*\.\s*(?:href|pathname|origin)|^(?:req|request)\s*\.\s*headers\s*(?:\.\s*host|\[\s*["']\s*["']\s*\])/;
 
 const matches = (file, pattern) => [...file.code.matchAll(pattern)].map((found) => ({ at: found.index, end: found.index + found[0].length, found }));
 const definedHere = (file, name) => new RegExp(`\\bfunction\\s+${name}\\b|\\b(?:const|let|var)\\s+${name}\\b`).test(file.code);
@@ -122,11 +123,11 @@ function leadsAway(file, value) {
 function headerValues(file) {
   return [...file.source.matchAll(/(?:(["'`])location\1|(?<![\w$.])Location)\s*([,:])\s*/gi)].flatMap((found) => {
     const at = found.index;
-    if (file.code[at] !== file.source[at] || (found[1] === undefined && !found[0].startsWith("L"))) return [];
+    if (file.code[at] !== file.source[at] || (found[1] === undefined && found[2] === ",")) return [];
     const open = opening(file.code, at);
     const before = file.code.slice(Math.max(0, open - 80), Math.max(0, open));
     const outer = file.code.slice(Math.max(0, opening(file.code, Math.max(0, open)) - 40), Math.max(0, open));
-    const isHeader = found[2] === "," ? /\.\s*(?:setHeader|header|set|append|appendHeader)\s*$/.test(before) : /\bheaders\s*:\s*$|\bnew\s+Headers\s*\(\s*$/.test(before) || /\bwriteHead\s*\(/.test(outer);
+    const isHeader = found[2] === "," ? SETS_HEADER.test(before) : /\bheaders\s*:\s*$|\bnew\s+Headers\s*\(\s*$/.test(before) || /\bwriteHead\s*\(/.test(outer);
     const start = at + found[0].length;
     return isHeader ? [{ at, value: { start, end: expressionEnd(file.code, start) } }] : [];
   });

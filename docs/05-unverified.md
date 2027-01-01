@@ -1543,3 +1543,7 @@ Achentic itself found 0, 0 and 0 in 1.9 s.
 Not proved: a run with real agents; a project larger than the example; a real `npm audit` with no internet (the stand-in
 says what npm says then); a real push to GitHub stopped by the guard; how often the rules raise a false alarm in the
 owner's other projects; `security` on those projects.
+After the failed verdict: keys in file names, one key list for tickets and notes, the lowercase `location` header, and the 12
+old tests this change had turned red. Ran: `orchestrator` (33), `billed-models` (8), `docs` (7), `notes` (39), `keys`,
+`unsafe-code` and `security` (20), `ship` (51), `publish` (15), `release` (65), `decisions` (15). The full gates were not
+run again here.

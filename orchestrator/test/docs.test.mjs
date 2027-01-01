@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
+import { copyUninstalled } from "./uninstalled.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const template = join(here, "../../template");
@@ -25,7 +26,7 @@ function git(repo, ...args) {
 function setup(plan) {
   const root = tempDir("orchestrator-docs-");
   const repo = join(root, "app");
-  cpSync(template, repo, { recursive: true, filter: (path) => !path.includes("node_modules") });
+  copyUninstalled(template, repo);
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
   writeFileSync(join(repo, "tickets/ready/001-thing.md"), "# Thing\n");
   git(repo, "init", "-q", "-b", "main");

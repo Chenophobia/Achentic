@@ -46,6 +46,7 @@ const FOUND = {
     ["export function back(req, res) {\n  res.writeHead(302, { location: req.query.next });\n  res.end();\n}", 2],
     ["export const back = (req) => new Response(null, { status: 302, headers: { location: req.query.next } });", 1],
     ['export const back = (req, res) => res.set("Location", req.query.next);', 1],
+    ['export const back = (req, res) => res.status(302).set("location", req.query.next).end();', 1],
     ['export const back = (req) => {\n  const headers = new Headers();\n  headers.set("location", req.query.next);\n};', 3],
     ['const next = new URLSearchParams(location.search).get("next");\nwindow.location.href = next;', 2],
     ['const next = new URLSearchParams(location.search).get("next");\nwindow.open(next);', 2],

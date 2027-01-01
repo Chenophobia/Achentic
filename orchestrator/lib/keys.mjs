@@ -133,13 +133,13 @@ function startsPrivateKey(added, at) {
   return [text.slice(head.index + head[0].length), ...near.map(([, line]) => line)].some((part) => BODY.test(part));
 }
 
-function keysIn({ path, added, commit }) {
+function keysIn({ path, added, commit, named }) {
   const bare = SETTINGS_FILE.test(path);
   const place = { path: redact(path), ...(commit === undefined ? {} : { commit }) };
   return added.flatMap(([line, text], at) => {
     const kinds = new Map(spansOf(text, { bare }).map(({ kind, what }) => [kind, what]));
     if (startsPrivateKey(added, at)) kinds.set("private-key", "a private key");
-    return [...kinds].map(([kind, what]) => ({ rule: `keys/${kind}`, line, what, ...place }));
+    return [...kinds].map(([kind, what]) => ({ rule: `keys/${kind}`, line, what: named ? `${what} in the file's name` : what, ...place }));
   });
 }
 

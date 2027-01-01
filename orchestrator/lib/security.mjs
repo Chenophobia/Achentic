@@ -2,14 +2,14 @@ import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { isPackageFile, packageCheck } from "./holes.mjs";
-import { keyCheck } from "./keys.mjs";
+import { keyCheck, redact } from "./keys.mjs";
 import { notify } from "./notify.mjs";
 import { CannotRun, codeCheck } from "./unsafe.mjs";
 
 export const ALLOWED = "scripts/security-allow.txt";
 
 const LINTER = "@biomejs/biome";
-const HISTORY = ["-c", "core.quotePath=false", "-c", "log.showRoot=true", "-c", "log.showSignature=false", "log", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "--patch", "--cc", "--unified=0", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--no-notes", "--format=%x00%H%x00%B%x00"];
+const HISTORY = ["-c", "core.quotePath=false", "-c", "log.showRoot=true", "-c", "log.showSignature=false", "log", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "--raw", "--patch", "--cc", "--unified=0", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--no-notes", "--format=%x00%H%x00%B%x00"];
 const SHOWN_PLACES = 5;
 
 function ask(repo, ...args) {
@@ -38,6 +38,9 @@ function changes(repo, base) {
   return found;
 }
 
+const unquoted = (path) => path.replace(/^"(.*)"$/, "$1");
+const nameOf = (path, commit) => ({ path, commit, named: true, added: [[1, path]] });
+
 function addedLines(log) {
   const files = [];
   let commit;
@@ -60,8 +63,11 @@ function addedLines(log) {
       file = { path: "", commit, added: [] };
       hunk = undefined;
       files.push(file);
+    } else if (file === undefined && raw.startsWith(":")) {
+      const [head, ...paths] = raw.split("\t");
+      if (/ [ACR]+\d*$/.test(head)) files.push(nameOf(unquoted(paths.at(-1)), commit));
     } else if (file !== undefined && hunk === undefined && raw.startsWith("+++ ")) {
-      file.path = raw.slice(4).replace(/\t$/, "").replace(/^"(.*)"$/, "$1").replace(/^b\//, "");
+      file.path = unquoted(raw.slice(4).replace(/\t$/, "")).replace(/^b\//, "");
     } else if (file !== undefined && raw.startsWith("@@")) {
       const [, ats, line] = /^(@+) .*?\+(\d+)/.exec(raw);
       hunk = { columns: ats.length - 1, line: Number(line) };
@@ -141,7 +147,7 @@ function allThree(config, keys, { code, packages }) {
   ]);
 }
 
-const placeOf = ({ path, line, commit }) => `${path}:${line}${commit === undefined ? "" : ` (commit ${commit.slice(0, 10)})`}`;
+const placeOf = ({ path, line, commit }) => `${redact(path)}:${line}${commit === undefined ? "" : ` (commit ${commit.slice(0, 10)})`}`;
 const lineFor = (one) => `- ${one.rule} in ${placeOf(one)}: ${one.what}`;
 
 function adviceFor(config, findings) {
@@ -188,7 +194,7 @@ export async function checkProject(config) {
   const files = allFiles(repo);
   const allowed = allowedAt(repo, "HEAD");
   const lines = ({ path, head }) => ({ path, added: head.replaceAll("\0", "").split("\n").map((text, at) => [at + 1, text]) });
-  const outcomes = await allThree(config, () => keyCheck(files.code.map(lines)), files);
+  const outcomes = await allThree(config, () => keyCheck(files.code.flatMap((one) => [lines(one), nameOf(one.path)])), files);
   const sections = outcomes.map(({ name, findings, problem, unchecked = [] }) => ({ name, problem, unchecked, findings: findings.filter((one) => !allowed(one)) }));
   const at = new Date().toISOString();
   const file = join(config.home, "security", `${at.replace(/[:.]/g, "-")}.md`);

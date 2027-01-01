@@ -23,12 +23,16 @@
 
 - A folder below the root that names Biome but has nothing installed (`template/`, the TypeScript example) is read by our rules only and the output says so; blocking would stop Achentic's own tickets on those folders. The root still blocks.
 
+## One list of key forms
+`sensors/lib/keys.mjs` (the notes guard, from master) is the shared list plus only the looser shapes: shorter tokens, bare hex, tracker addresses. Loosening the shared list instead would block tickets on placeholders.
+
 ## Removed or simplified
 - The three check lists become one.
 - `command()` and `check()` in the pipeline become one way to run a project line and keep its output.
+- Five notes patterns that the shared list covers are deleted.
 
 ## Files
-`orchestrator/lib/{keys,unsafe,glued,input,source,holes,security}.mjs`, `check.mjs`, `shareable.mjs`, `pipeline.mjs`, `state.mjs`, `ship.mjs`, `publish.mjs`, `decisions.mjs`, `release.mjs`, `orchestrator.mjs`, `roles/{builder,judge}.md`, `orchestrator/test/`, `orchestrator/README.md`, `docs/05-unverified.md`.
+`orchestrator/lib/{keys,unsafe,glued,input,source,holes,security}.mjs`, `check.mjs`, `shareable.mjs`, `pipeline.mjs`, `state.mjs`, `ship.mjs`, `publish.mjs`, `decisions.mjs`, `release.mjs`, `orchestrator.mjs`, `sensors/lib/keys.mjs`, `roles/{builder,judge}.md`, `orchestrator/test/`, `orchestrator/README.md`, `docs/05-unverified.md`.
 
 ## Risks
 - A rule that is wrong blocks a ticket until the owner allows it: rules fire only on what they can see.
