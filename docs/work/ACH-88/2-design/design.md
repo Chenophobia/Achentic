@@ -15,25 +15,25 @@
   permission checks. Chosen: a note in the agent's scratch folder, handed over by a PostToolUse(Failure) hook.
 
 ## Chosen
-- `lib/memory.mjs`: one watch per run process. A command is a child of an agent (or an orphan left in the agent's own
-  process group) with its family by `withFamily`. Its members are remembered with their start time, so a reused
-  number is never signalled and an orphan stays counted.
-- Orphans never seen with their parent (found by review and verifier): any program whose environment holds the agent's
-  note folder names its command; walk up to the orphaned top, never past a program that started before the agent or shows
-  another environment. Rejected: session id (each Claude shell starts its own), folder (the ticket forbids it).
+- `lib/memory.mjs`: one watch per run process. A program is an agent's if the agent is its parent or macOS holds the agent
+  responsible for it; one command is one process group, with its family by `withFamily`, members known by start time.
+- A shell gone before the first look leaves no parent. Rejected: environment setting (hidden for system programs, lost by
+  `env -i`; failed twice), session id (the dead shell is unknown), folder (forbidden). Chosen: the launcher starts the
+  agent with `responsibility_spawnattrs_setdisclaim` (same process number), the kernel then hands it down for good.
 - Over the limit: look again, log and write the note, freeze (SIGSTOP), look again, SIGKILL. No grace: 300 MB/s.
 - The agent itself is never a candidate, nothing is picked by name or folder; each helper gets each note once (`agent_id`).
 - Shown command: program, flags, file names; every other word is `…`. A list of key shapes failed twice, so the rule now
   names what may be shown, not what may not.
 - Setting `ACHENTIC_COMMAND_MEMORY_GB`, default 4.
 ## Removed or simplified
-Nothing could go: no code watches memory per command today; the watch reuses `withFamily`, `holdsKey` and the worker plugin.
+No older code to remove: the watch reuses `withFamily`, `holdsKey`, the plugin. Its own environment-setting lookup is gone.
 
 ## Files
 `lib/memory.mjs`, `lib/memory-hook.mjs`, `worker-plugin/hooks/hooks.json`, `lib/agents.mjs`, `orchestrator.mjs`,
 `test/memory.test.mjs`, `test/fake-claude.mjs`, `mission-control/lib/data.mjs` (phase words), READMEs, SETUP.md, docs.
 
 ## Risks
-- Open gap: a background command made only of macOS system programs, its shell gone within one look, is not watched.
+- macOS now judges `claude` by its own privacy permissions; the function is Apple's private one (failing it only misses).
+- Linux: a command whose shell has gone is not watched. A subreaper was left out: it leaves zombies and is untested here.
 - Needs `/usr/bin/python3` on macOS (comes with the command line tools git needs). Without it: nothing ended, one log line.
 - The hook text reaching a real Claude cannot be run here (no network to the model).

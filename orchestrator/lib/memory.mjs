@@ -11,25 +11,24 @@ const ANSWER_MS = 5000;
 const DEFAULT_LIMIT_GB = 4;
 const GB = 1024 ** 3;
 const SHOWN_CHARS = 300;
-const MARK = "ACHENTIC_MEMORY_NOTES";
 const NO_KEY_IN = [/^-[A-Za-z]{1,2}$/, /^--[a-z][a-z-]*$/, /^[\w./-]+\.(?:[cm]?[jt]sx?|json|sh|py|md|txt|log|ya?ml|html|css|rb|go|rs|swift)$/];
 
 const LAUNCH = `
 import ctypes, os, signal, sys
+locale, file, argv = sys.argv[1], sys.argv[2], sys.argv[2:]
+os.environ.pop("LC_CTYPE", None)
+if locale:
+    os.environ["LC_CTYPE"] = locale
 for one in (signal.SIGPIPE, signal.SIGXFSZ):
     signal.signal(one, signal.SIG_DFL)
-file, argv = sys.argv[1], sys.argv[1:]
 try:
     system = ctypes.CDLL(None)
-    if sys.platform == "darwin":
-        attr = ctypes.c_void_p()
-        system.posix_spawnattr_init(ctypes.byref(attr))
-        system.posix_spawnattr_setflags(ctypes.byref(attr), 0x40)
-        system.responsibility_spawnattrs_setdisclaim(ctypes.byref(attr), 1)
-        words = (ctypes.c_char_p * (len(argv) + 1))(*map(os.fsencode, argv), None)
-        system.posix_spawnp(None, os.fsencode(file), None, ctypes.byref(attr), words, ctypes.c_void_p.in_dll(system, "environ"))
-    else:
-        system.prctl(36, 1, 0, 0, 0)
+    attr = ctypes.c_void_p()
+    system.posix_spawnattr_init(ctypes.byref(attr))
+    system.posix_spawnattr_setflags(ctypes.byref(attr), 0x40)
+    system.responsibility_spawnattrs_setdisclaim(ctypes.byref(attr), 1)
+    words = (ctypes.c_char_p * (len(argv) + 1))(*map(os.fsencode, argv), None)
+    system.posix_spawnp(None, os.fsencode(file), None, ctypes.byref(attr), words, ctypes.c_void_p.in_dll(system, "environ"))
 except (AttributeError, OSError, ValueError):
     pass
 os.execvp(file, argv)
@@ -42,8 +41,9 @@ function realPython() {
   return python;
 }
 
-export function asAgent(command, args) {
-  return realPython() ? [realPython(), ["-IS", "-c", LAUNCH, command, ...args]] : [command, args];
+export function asAgent(command, args, env = process.env) {
+  const launcher = process.platform === "darwin" && realPython();
+  return launcher ? [launcher, ["-IS", "-c", LAUNCH, env.LC_CTYPE ?? "", command, ...args]] : [command, args];
 }
 
 const DARWIN_READER = `
@@ -53,43 +53,27 @@ system = ctypes.CDLL(None)
 pids = (ctypes.c_int * 16384)()
 info = (ctypes.c_uint32 * 34)()
 usage = (ctypes.c_uint64 * 64)()
-text = ctypes.create_string_buffer(1 << 20)
-marks = {}
-
-def strings(pid):
-    size = ctypes.c_size_t(len(text))
-    if system.sysctl((ctypes.c_int * 3)(1, 49, int(pid)), 3, text, ctypes.byref(size), None, ctypes.c_size_t(0)) != 0:
-        return 0, []
-    raw = ctypes.string_at(text, size.value)
-    parts = raw[4:].split(b"\\0")[1:]
-    while parts and not parts[0]:
-        parts.pop(0)
-    return int.from_bytes(raw[:4], sys.byteorder), [part.decode("utf-8", "replace") for part in parts]
-
-def mark(key):
-    if key in marks:
-        return marks[key]
-    count, parts = strings(key[0])
-    if not any(parts[count:]):
-        return None
-    return next((part.partition("=")[2] for part in parts[count:] if part.startswith("${MARK}=")), "")
+responsible = getattr(libproc, "responsibility_get_pid_responsible_for_pid", None) or getattr(system, "responsibility_get_pid_responsible_for_pid", None)
 
 def look(_):
-    global marks
     rows = []
     for pid in pids[:libproc.proc_listallpids(pids, ctypes.sizeof(pids))]:
         if libproc.proc_pidinfo(pid, 3, ctypes.c_uint64(0), info, 136) != 136:
             continue
         read = libproc.proc_pid_rusage(pid, 2, usage) == 0
-        rows.append({"pid": pid, "ppid": info[4], "pgid": info[25], "start": usage[10] if read else 0, "bytes": usage[9] if read else None})
-    for row in rows:
-        row["mark"] = mark((row["pid"], row["start"]))
-    marks = {(row["pid"], row["start"]): row["mark"] for row in rows if row["mark"] is not None}
+        rows.append({"pid": pid, "ppid": info[4], "pgid": info[25], "owner": responsible and responsible(pid), "start": usage[10] if read else 0, "bytes": usage[9] if read else None})
     return rows
 
 def argv(about):
-    count, parts = strings(about)
-    return parts[:count]
+    size = ctypes.c_size_t(1 << 20)
+    text = ctypes.create_string_buffer(size.value)
+    if system.sysctl((ctypes.c_int * 3)(1, 49, int(about)), 3, text, ctypes.byref(size), None, ctypes.c_size_t(0)) != 0:
+        return []
+    raw = text.raw[:size.value]
+    parts = raw[4:].split(b"\\0")[1:]
+    while parts and not parts[0]:
+        parts.pop(0)
+    return [part.decode("utf-8", "replace") for part in parts[:int.from_bytes(raw[:4], sys.byteorder)]]
 
 for line in sys.stdin:
     what, _, about = line.strip().partition(" ")
@@ -141,14 +125,13 @@ export function linuxReader(root = "/proc") {
     }
   };
   const kilobytes = (status, name) => Number(new RegExp(`^${name}:\\s+(\\d+) kB`, "m").exec(status)?.[1] ?? 0);
-  const markOf = (environ) => (environ === "" ? null : environ.split("\0").find((entry) => entry.startsWith(`${MARK}=`))?.slice(MARK.length + 1) ?? "");
   const row = (name) => {
     const stat = text(name, "stat");
     if (stat === "") return [];
     const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
     const status = text(name, "status");
     const bytes = status === "" ? null : (kilobytes(status, "VmRSS") + kilobytes(status, "VmSwap")) * 1024;
-    return [{ pid: Number(name), ppid: Number(fields[1]), pgid: Number(fields[2]), start: Number(fields[19]), bytes, mark: markOf(text(name, "environ")) }];
+    return [{ pid: Number(name), ppid: Number(fields[1]), pgid: Number(fields[2]), start: Number(fields[19]), bytes }];
   };
   return {
     look: async () => readdirSync(root).filter((name) => /^\d+$/.test(name)).flatMap(row),
@@ -175,33 +158,21 @@ function familyOf(command, table) {
   return family;
 }
 
-function topOf(orphan, programs, agent) {
-  let top = orphan;
-  for (let up = programs.get(top.ppid); up && up.start >= agent.start && (up.mark === null || up.mark === agent.marker); up = programs.get(top.ppid)) top = up;
-  return top;
-}
-
 function commandsOf(agent, table) {
   const self = table.find(({ pid }) => pid === agent.pid);
   if (self === undefined || (agent.start ??= self.start) !== self.start) return [];
   const rest = table.filter(({ pid }) => pid !== agent.pid);
-  for (const { pid, ppid, pgid, start } of rest) {
-    const own = ppid === agent.pid || (ppid === 1 && pgid === agent.pid);
-    if (own && !agent.commands.some((command) => command.get(pid) === start)) agent.commands.push(new Map([[pid, start]]));
-  }
-  const found = agent.commands.map((command) => ({ command, family: familyOf(command, rest) })).filter(({ family }) => family.length > 0);
-  const claimed = new Set(found.flatMap(({ family }) => family.map(({ pid }) => pid)));
   const programs = new Map(rest.map((one) => [one.pid, one]));
+  const own = (one) => one !== undefined && (one.ppid === agent.pid || (one.owner === agent.pid && one.start >= agent.start));
+  const known = ({ pid, start }) => [...agent.commands.values()].some((command) => command.get(pid) === start);
   for (const one of rest) {
-    if (!one.mark || one.mark !== agent.marker || claimed.has(one.pid)) continue;
-    const top = topOf(one, programs, agent);
-    if (top.ppid !== 1) continue;
-    const command = new Map([[top.pid, top.start]]);
-    const family = familyOf(command, rest);
-    for (const { pid } of family) claimed.add(pid);
-    found.push({ command, family });
+    if (!own(one) || own(programs.get(one.ppid)) || known(one)) continue;
+    const group = one.pgid === agent.pid ? one.pid : one.pgid;
+    if (!agent.commands.has(group)) agent.commands.set(group, new Map());
+    agent.commands.get(group).set(one.pid, one.start);
   }
-  agent.commands = found.map(({ command }) => command);
+  const found = [...agent.commands].map(([group, command]) => ({ group, command, family: familyOf(command, rest) })).filter(({ family }) => family.length > 0);
+  agent.commands = new Map(found.map(({ group, command }) => [group, command]));
   return found;
 }
 
@@ -283,8 +254,8 @@ export function createWatch({ reader = systemReader, everyMs = EVERY_MS } = {}) 
 
   return {
     stop,
-    add({ pid, marker, limit, ended, blind }) {
-      const agent = { pid, marker, limit, ended, blind, commands: [] };
+    add({ pid, limit, ended, blind }) {
+      const agent = { pid, limit, ended, blind, commands: new Map() };
       agents.add(agent);
       if (agents.size === 1) schedule();
       return async () => {
@@ -319,9 +290,9 @@ export function guardMemory(config, dir, who) {
   };
   const blind = (why) => config.log?.(`${about}: the memory of the agents' commands cannot be read, so none is ended: ${why}`);
   return {
-    env: { [MARK]: notes },
+    env: { ACHENTIC_MEMORY_NOTES: notes },
     watch(pid) {
-      stop = watch.add({ pid, marker: notes, limit, ended, blind });
+      stop = watch.add({ pid, limit, ended, blind });
     },
     stop: () => stop(),
   };

@@ -1622,5 +1622,7 @@ files of this repository 2.5 GB, the browser check under 1 GB, the gates and `np
 310 MB or less. Not proved: that a real Claude reads the hook's text after a killed command, a run at the 4 GB default,
 the full test round's peak, and the Linux reader with memory really in swap.
 After the verifier's FAIL (a background script was never watched; some keys were shown): real run with `sh round.sh &`
-at 0.3 GB, ended at 510 MB (before: 1500 MB, never ended). Watching took 0.53% over 90 s. Measured and still open: a
-background `head | grep` whose shell has exited is not ended, in `sh` or `zsh`, because macOS hides their settings.
+at 0.3 GB, ended at 510 MB (before: 1500 MB, never ended). Watching took 0.53% over 90 s.
+After a second FAIL (a background `head | grep` and a program under `env -i` were never watched): agents now start through a
+launcher that makes macOS hold them responsible. The judge's two runs end within 1 s of passing 0.3 GB, before never.
+`claude --version` starts through it. Not proved: a real agent run through it (sign-in, privacy permissions, hook text).

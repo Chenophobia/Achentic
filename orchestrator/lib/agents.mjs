@@ -274,7 +274,8 @@ async function send(config, { agent, prompt, model, effort, mode, tools, helpers
         taken(pid);
         memory.watch(pid);
       };
-      const ran = await run(...asAgent(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv)]), { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: { ...env, ...modelEnv(env), ...level, ...seat, ...memory.env, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      const own = { ...env, ...modelEnv(env), ...level, ...seat, ...memory.env, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir };
+      const ran = await run(...asAgent(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv)], own), { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: own, onSpawn: spawned });
       await memory.stop();
       await endLeft();
       return ran;

@@ -202,6 +202,7 @@ test("an orphan of a command stays counted with it, and an agent above the limit
   assert.equal(alive(agent), true);
 });
 
+const NOT_MACOS = process.platform !== "darwin" && "only macOS says which agent a program without its shell belongs to";
 const SHELLS = ["/bin/sh", "/bin/zsh"].filter(existsSync);
 const FORMS = {
   "a program": (program) => `${program} &`,
@@ -211,7 +212,7 @@ const FORMS = {
   },
   "a command list": (program, folder) => `cd "${folder}" && ${program} &`,
   "a group": (program, folder) => `(cd "${folder}"; ${program}; echo done) &`,
-  "only programs of the system": () => `(head -c 230000000 /dev/zero | tr '\\0' a; sleep 40) | grep x >/dev/null 2>&1 &`,
+  "only programs of the system": () => `(head -c 300000000 /dev/zero | LC_ALL=C tr '\\0' a; sleep 40) | grep x >/dev/null 2>&1 &`,
   "a cleared environment": (program) => `env -i ${program} &`,
 };
 
@@ -230,7 +231,7 @@ const members = (group) => {
   }
 };
 
-test("a program started in the background is ended however it was started, once its shell is gone", { timeout: 90_000 }, async (t) => {
+test("a program started in the background is ended however it was started, once its shell is gone", { timeout: 90_000, skip: NOT_MACOS }, async (t) => {
   const cases = SHELLS.flatMap((shell) => Object.entries(FORMS).map(([form, write]) => ({ shell, form, write, folder: tempDir("background-"), ended: [] })));
   const groups = () => cases.flatMap(({ folder }) => pidsIn(join(folder, "group")));
   t.after(() => {
@@ -251,7 +252,7 @@ test("a program started in the background is ended however it was started, once 
   await waitFor(() => !groups().some(members), "everything the commands started gone", 5000);
 });
 
-test("a program that lost its shell and its environment is its own agent's and nobody else's", { timeout: 60_000 }, async (t) => {
+test("a program that lost its shell and its environment is its own agent's and nobody else's", { timeout: 60_000, skip: NOT_MACOS }, async (t) => {
   const folder = tempDir("owners-");
   const names = ["mine", "theirs", "nobody"];
   const pid = (name) => pidsIn(join(folder, name))[0];
@@ -288,11 +289,13 @@ test("the programs of one command count together after its shell is gone, and no
   assert.deepEqual([agent, older, another].map(alive), [true, true, true]);
 });
 
-test("an agent started through the launcher keeps its number, arguments, folder and signals", () => {
+test("an agent started through the launcher keeps its number, arguments, folder, signals and locale", () => {
   const folder = realpathSync(tempDir("launch-"));
-  const script = 'yes | head -n1 >/dev/null; printf "%s|%s|%s|%s" "$$" "${PIPESTATUS[0]}" "$1" "$PWD"';
-  const done = spawnSync(...asAgent("/bin/bash", ["-c", script, "bash", "ü — 漢"]), { cwd: folder, encoding: "utf8" });
-  assert.equal(done.stdout, `${done.pid}|141|ü — 漢|${folder}`);
+  const script = 'yes | head -n1 >/dev/null; printf "%s|%s|%s|%s|%s" "$$" "${PIPESTATUS[0]}" "$1" "$PWD" "${LC_CTYPE-unset}"';
+  for (const [env, locale] of [[{ PATH: process.env.PATH }, "unset"], [{ PATH: process.env.PATH, LC_CTYPE: "C" }, "C"]]) {
+    const done = spawnSync(...asAgent("/bin/bash", ["-c", script, "bash", "ü — 漢"], env), { cwd: folder, env, encoding: "utf8" });
+    assert.equal(done.stdout, `${done.pid}|141|ü — 漢|${folder}|${locale}`);
+  }
 });
 
 test("an agent that stops waits for the look that is running, and looks never overlap", async () => {

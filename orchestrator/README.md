@@ -364,12 +364,13 @@ This holds even when `ACHENTIC_PARALLEL` is 1: every ticket now gets a port bloc
 
 While an agent is at work, the run reads every 2 seconds how much memory each command of that agent and its helpers takes, the command counted together with everything it started. The number is the physical footprint on macOS, which `top` shows and which includes what was moved to the disk (`VmRSS` plus `VmSwap` on Linux). A command above `ACHENTIC_COMMAND_MEMORY_GB` is ended at once with everything it started (SIGKILL).
 
-- Only programs below one of the run's own agents are ever ended. Nothing is picked by name, folder or size, and the agent, the run, mission control and previews are never candidates. A process number that has gone to another program is recognised by its start time.
+- Only programs that one of the run's own agents started are ever ended. Nothing is picked by name, folder or size, and the agent, the run, mission control and previews are never candidates. A process number that has gone to another program is recognised by its start time.
 - The agent goes on in the same session. A hook hands it the command, the memory, the limit and the advice to work in parts; every helper reads it once. No try is counted and the ticket is not paused or blocked.
 - The ticket's log and `orchestrator.log` get a line per ended command. It shows the program, its flags and file names; every other word is shown as `…`, so no value that could be a key is written down. The agent reads the same words.
 - If the memory cannot be read, nothing is ended and the log says so once. macOS needs `/usr/bin/python3`, which comes with the command line tools.
-- A background command whose shell is gone before the next look is recognised by a setting its programs inherited from the agent. One program that shows it is enough: the shells and scripts above it are taken with it.
-- **Not covered:** macOS hides the settings of its own programs. A background command made only of those (`grep`, `head`, `tail` started by `sh` or `zsh`), whose shell has exited before the next look, is not watched. When the agent ends it is ended with the other left-behind programs, if it runs in the ticket's checkout or temporary folder.
+- A background command is still watched after its shell has gone, macOS's own programs and a cleared environment included. Each agent is started through a small launcher that makes macOS hold the agent responsible for everything it starts.
+- **For the owner:** macOS therefore judges `claude` by its own privacy permissions, not by those of the program that started the run. A project under Desktop, Documents, Downloads or iCloud may need `claude` to be allowed there.
+- **Not covered:** a program that macOS itself starts on request (`open`, `launchctl`) is not the agent's. On Linux a command whose shell has gone is not watched.
 
 ## Room on the disk
 
