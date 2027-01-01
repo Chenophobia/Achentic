@@ -19,7 +19,7 @@ export const textOf = (name) => readFileSync(new URL(`${name}.md`, TEXTS), "utf8
 
 export const DEFAULTS = {
   claude: { builder: "claude-sonnet-5-6", checker: "claude-opus-5-6", effort: { builder: "medium", hard: "high", checker: "medium", deep: "xhigh" }, keys: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR"] },
-  codex: { effort: { builder: "medium", hard: "high", checker: "medium", deep: "high" }, keys: ["CODEX_API_KEY", "OPENAI_API_KEY", "CODEX_HOME"] },
+  codex: { builder: "gpt-6.2-sol", checker: "gpt-6.3-astra", effort: { builder: "medium", hard: "high", checker: "medium", deep: "high" }, keys: ["CODEX_API_KEY", "OPENAI_API_KEY", "CODEX_HOME"] },
   grok: { effort: { builder: "medium", hard: "high", checker: "medium", deep: "high" }, keys: ["XAI_API_KEY"] },
 };
 
