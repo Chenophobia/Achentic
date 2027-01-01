@@ -206,6 +206,18 @@ test("a file with a very long text or comment is read quickly", async () => {
   }
 });
 
+test("a value with elements in it is read past their closing tags", async () => {
+  const pages = [
+    "const next = flag ? <b>a</b> : req.query.next;",
+    "const next = (flag && <br />) || <><i>a</i></> && req.query.next;",
+    "const next = flag ? <ul><li>a<br/></li></ul> : req.query.next;",
+  ];
+  for (const line of pages) {
+    const found = await check(`export function go(req, res, flag) {\n  ${line}\n  res.redirect(next);\n}`);
+    assert.deepEqual(found.map((one) => one.rule), ["unsafe/redirect-to-input"], line);
+  }
+});
+
 test("input is still followed along a chain that has a long function in it", async () => {
   const filler = Array.from({ length: 60 }, (_, at) => `    const part${at} = ${at};`).join("\n");
   const found = await check(`export function go(req, res) {\n  req.body.items.filter((x) => {\n${filler}\n    return true;\n  }).forEach((name) => res.redirect(name));\n}`);

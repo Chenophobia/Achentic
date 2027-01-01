@@ -28,4 +28,6 @@ export const LONG_FILES = {
   "one text over many joined lines": (size) => used(`"${words(size / 2, '" +\n  "')}"`),
   "one large component": (size) => `${used('"a"')}export const Page = ({ title }) => (\n  <main>\n${repeated(size, (at) => `    <div className="card" id="card-${at}">{title}</div>\n`)}  </main>\n);\n`,
   "one drawing as JSX": (size) => `${used('"a"')}export const Drawing = () => (\n  <svg viewBox="0 0 100 100">\n${repeated(size, (at) => `    <path d="M${at} 1L2 3Z" fill="#000" strokeWidth="1" />\n`)}  </svg>\n);\n`,
+  "attributes named like words, as JSX": (size) => `${used('"a"')}export const Filters = () => (\n  <svg>\n${repeated(size, (at) => `    <feMergeNode result="r${at}" in="blur" />\n    <Text variant="body" as="p">${at}</Text>\n`)}  </svg>\n);\n`,
+  "page text that looks like code, as JSX": (size) => `${used('"a"')}export const Help = ({ total }) => (\n  <ul>\n${repeated(size, (at) => `    <li>speed = distance over time ${at}</li>\n    <li>Total = {total}</li>\n`)}  </ul>\n);\n`,
 };

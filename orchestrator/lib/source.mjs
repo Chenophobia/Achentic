@@ -4,7 +4,8 @@ const CLOSERS = new Set([")", "]", "}"]);
 const GOES_ON_BEFORE = /(?:[=(,:[&|?{+\-*/%~^<>!.]|=>|\b(?:return|typeof|await|new|in|of|instanceof|as|extends))\s*$/;
 const GOES_ON_AFTER = /^\s*(?:[.?:&|+*/%=,)\]}`]|-(?!-)|in\b|instanceof\b|as\b)/;
 const CONTENT = /\S/g;
-const CANNOT_FOLLOW = /\s*(?:\/?>(?![=>])|\{|(?!(?:in|instanceof|as|satisfies)(?![\w$]))[A-Za-z_$])/y;
+const TAG_NAME = /[A-Za-z_$>]/;
+const CANNOT_FOLLOW = /\s*(?:\/?>(?![=>])|\{|(?!(?:in|instanceof|as|satisfies)(?![\w$-]|\s*[=/>]))[A-Za-z_$])/y;
 const BEFORE_A_BODY = /\)(?:\s*:[^{}=;()]*)?\s*(?:=>\s*)?$|(?<![\w$])([\w$]+)\s*=>\s*$/;
 export const CONTROL_BLOCK = /\b(?:if|for|while|switch|catch|with)\s*\([^{}]*\)\s*$|\b(?:else|do|try|finally)\s*$/;
 
@@ -144,11 +145,18 @@ export function expressionEnd(code, start) {
   const content = CONTENT.exec(code)?.index ?? code.length;
   const ended = valueEnd(code, content);
   if (ended !== undefined) return ended;
+  let elements = 0;
   for (let at = start; at < code.length; at += 1) {
     const char = code[at];
     if (char in OPENERS) at = closing(code, at);
     else if (char === "`") at = templateEnd(code, at);
     else if (char === ";" || char === "," || CLOSERS.has(char)) return at;
+    else if (char === "<" && code[at + 1] === "/") {
+      if (elements === 0) return at;
+      elements -= 1;
+      at += 1;
+    } else if (char === "<" && TAG_NAME.test(code[at + 1] ?? "")) elements += 1;
+    else if (char === "/" && code[at + 1] === ">" && elements > 0) elements -= 1;
     else if (char === "\n" && content < at && !GOES_ON_BEFORE.test(code.slice(Math.max(start, at - 40), at)) && !GOES_ON_AFTER.test(code.slice(at, at + 200))) return at;
   }
   return code.length;
