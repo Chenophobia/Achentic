@@ -11,7 +11,7 @@ import { createWorker } from "../src/worker.mjs";
 const AGENT = fileURLToPath(new URL("./fake-agent.mjs", import.meta.url));
 const IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
 
-export async function until(work, what = "it", ms = 30_000) {
+export async function until(work, what = "it", ms = process.platform === "win32" ? 90_000 : 30_000) {
   const deadline = Date.now() + ms;
   for (;;) {
     const found = await work();

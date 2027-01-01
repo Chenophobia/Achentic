@@ -73,7 +73,7 @@ test("ending an agent never stops a program it did not start, and agents get no 
   const ours = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: "/", stdio: "ignore", detached: true });
   t.after(() => live.kill("SIGKILL"));
   await family(undefined, { root: ours.pid, since: Date.now() - 1000, known: [[live.pid, 1]] }).end();
-  await until(() => ours.signalCode !== null, "the agent's program ends");
+  await until(() => ours.signalCode !== null || ours.exitCode !== null, "the agent's program ends");
   assert.equal(live.signalCode, null);
   process.env.ACHENTIC_DISCORD_WEBHOOK_URL = "x";
   process.env.SOME_TOKEN = "x";

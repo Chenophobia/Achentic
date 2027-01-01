@@ -114,8 +114,8 @@ export function family(file, { folder, since = Date.now(), root, known = [] } = 
     for (const one of table) if (root !== undefined && (one.pid === root || one.group === root) && one.started + SAME_START_MS >= since) add(one);
     for (let size = -1; size !== members.size; ) {
       size = members.size;
-      const parents = new Set(table.filter(mine).map((one) => one.pid));
-      for (const one of table) if (parents.has(one.parent)) add(one);
+      const parents = new Map(table.filter(mine).map((one) => [one.pid, one.started]));
+      for (const one of table) if (one.started + SAME_START_MS >= parents.get(one.parent)) add(one);
     }
     if (members.size !== before) keep();
     return table.filter(mine);

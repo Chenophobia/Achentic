@@ -21,7 +21,7 @@ test("the test copy shows the newest merge and keeps the last good one", async (
   const copies = createCopies({ home: shop.home, tell: (_, message) => told.push(message) });
   shop.ends.push(() => copies.stop());
   await copies.follow(project);
-  const said = async () => (await fetch(`http://127.0.0.1:${port}/`, { headers: { connection: "close" } })).text();
+  const said = async () => (await fetch(`http://127.0.0.1:${port}/`, { headers: { connection: "close" } }).catch((error) => assert.fail(`${error.cause}\n${JSON.stringify([told, copies.states])}`))).text();
   assert.equal(await said(), "one");
   shop.commit("app.cjs", app("two"));
   await copies.follow(project);

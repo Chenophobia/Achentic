@@ -49,6 +49,15 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
 
 let helper;
 
+async function awake(work) {
+  const timer = setInterval(() => {}, 60_000);
+  try {
+    return await work;
+  } finally {
+    clearInterval(timer);
+  }
+}
+
 function start() {
   const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(SCRIPT, "utf16le").toString("base64")], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
   const waiting = [];
@@ -67,17 +76,17 @@ function start() {
   return {
     child,
     opened,
-    ask: (line) => new Promise((resolve) => {
+    ask: (line) => awake(new Promise((resolve) => {
       waiting.push(resolve);
       child.stdin.write(`${line}\r\n`);
-    }),
+    })),
   };
 }
 
 export async function openGroups() {
   helper ??= start();
   const mine = helper;
-  return (await mine.opened) ? mine : undefined;
+  return (await awake(mine.opened)) ? mine : undefined;
 }
 
 export const addToGroup = async (name, pid) => (await openGroups())?.ask(`add ${name} ${pid}`);

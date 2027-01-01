@@ -51,5 +51,5 @@ test("two requests that change the same place both go in, and a stuck one holds 
   await shop.reaches(hub, "AP-1", "merged");
   await shop.reaches(hub, "AP-2", "merged");
   assert.equal(shop.main("readme.txt"), "hello from one and two\n");
-  assert.equal(hub.request("AP-3").status, "working");
+  assert.equal(hub.request("AP-3").status, "working", hub.request("AP-3").stopReason);
 });

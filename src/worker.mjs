@@ -242,7 +242,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       if ((await push()).length === 0) job.savedAt = now;
     };
 
-    const service = await startLook({ port: job.port + PORTS - 1, folder: scratch, watch: watch("browser") });
+    const service = await startLook({ port: job.port + PORTS - 1, folder: scratch, watch: watch("browser") }).catch((error) => write(`no browser: ${error.message}`));
     job.look = service && job.port + PORTS - 1;
     try {
       await prepare();
