@@ -82,7 +82,7 @@ test("the long parts of an open ticket are folded, and a fold that was opened st
 
 test("nothing of the mine theme is served or described", () => {
   const theme = /chamber|galler|crystal|gold bar|bars? of gold|\brails?\b|role shapes?|\bmine\b|\bgems?\b|\bcarts?\b/i;
-  for (const [name, text] of [["index.html", html], ["page.js", script], ["page.css", style], ["README.md", read("../README.md")]]) assert.doesNotMatch(text, theme, name);
+  for (const [name, text] of [["index.html", html], ["page.js", script], ["page.css", style], ["README.md", read("../README.md")], ["docs/08-phases.md", read("../../docs/08-phases.md")]]) assert.doesNotMatch(text, theme, name);
 });
 
 test("text meets 4.5 to 1 in light and in dark, also on a hovered row", () => {
