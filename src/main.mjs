@@ -54,8 +54,8 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
   const open = await page.listen(port, host);
   const { ai, slots } = computerOf(home);
   const worker = createWorker({ home, hub: localLine(hub, "mac-mini"), ai, slots, log });
-  await worker.start({ take: workers });
   bot = createDiscordBot({ env, hub, log });
+  await worker.start({ take: workers });
   const watch = createWatch({ hub, alerts, env, log });
   const projects = () => Object.keys(hub.store.projects.value).map(hub.project);
 

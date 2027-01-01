@@ -117,7 +117,7 @@ function gateway({ api, token, Socket, ready, disconnected, interaction, log }) 
 export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, Socket = WebSocket }) {
   const token = env.ACHENTIC_DISCORD_BOT_TOKEN;
   const owner = env.ACHENTIC_DISCORD_OWNER_ID;
-  if (!token || !snowflake(owner)) return;
+  const enabled = token && snowflake(owner);
 
   const lifetime = new AbortController();
   const { discord: outbox } = hub.store;
@@ -143,49 +143,91 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
   }
   const api = (path, options) => call(API + path, { ...options, auth: true });
 
-  async function findMessage(channel, author, stamp, webhookId) {
-    const after = BigInt(Date.parse(stamp) - 1420070400000 - 1000) << 22n;
-    const response = await api(`${messagePath(channel)}?after=${after}&limit=100`);
-    if (!response?.ok) return;
-    const messages = await response.json().catch(() => undefined);
-    if (!Array.isArray(messages)) return;
-    const found = messages.find((message) => (message.webhook_id ? message.webhook_id === webhookId : message.author?.id === author) &&
-      message.embeds?.some((embed) => Date.parse(embed.timestamp) === Date.parse(stamp)));
-    if (snowflake(found?.id)) return found.webhook_id ? false : found.id;
-    if (messages.length < 100) return null;
+  const hasButton = (message, id) => message.components?.some((group) => group.components?.some((button) => button.custom_id === id));
+
+  async function copiesOf(card) {
+    const after = BigInt(Date.parse(card.stamp) - 1420070400000 - 1000) << 22n;
+    const copies = [];
+    let before;
+    for (;;) {
+      const response = await api(`${messagePath(card.channel)}?limit=100${before ? `&before=${before}` : ""}`);
+      if (!response?.ok) return;
+      const messages = await response.json().catch(() => undefined);
+      if (!Array.isArray(messages)) return;
+      for (const message of messages) {
+        if (!message.webhook_id && message.author?.id === card.author && snowflake(message.id) &&
+          card.buttons.some(({ id }) => hasButton(message, id))) copies.push(message.id);
+      }
+      const oldest = messages.at(-1)?.id;
+      if (messages.length < 100 || (snowflake(oldest) && BigInt(oldest) <= after)) return copies;
+      if (!snowflake(oldest) || oldest === before) return;
+      before = oldest;
+    }
   }
 
-  async function post(channel, data) {
+  async function post(channel, data, uncertain, mayHaveSent) {
     const path = messagePath(channel);
-    let uncertain = false;
     for (let attempt = 0; attempt < 2 && !stopped(); attempt += 1) {
       const response = await api(path, { method: "POST", data });
       if (response?.ok) {
         const message = await response.json().catch(() => undefined);
         if (snowflake(message?.id)) return message.id;
       } else if (response && (response.notSent || response.status < 500) && !uncertain) return null;
+      if (!uncertain) mayHaveSent();
       uncertain = true;
       if (attempt === 0) await wait(1000, undefined, { signal: lifetime.signal });
     }
   }
 
-  async function settle(delivery, message) {
-    if (stopped() || message === undefined) return false;
-    const { stamp, request, setting, payload } = delivery;
+  async function recover(delivery) {
+    const { request, stamp, setting, payload } = delivery;
+    const url = env[setting];
+    if (!url || stopped()) return false;
     const one = hub.store.requests.get(request);
-    const card = one?.discord?.find((item) => item.stamp === stamp);
-    if (message === null || message === false) {
-      if (message === null) {
-        const webhook = env[setting];
-        if (!webhook) return false;
-        if (!delivery.webhookTried) {
-          delivery.webhookTried = true;
-          outbox.save();
+    let card = one?.discord?.find((item) => item.stamp === stamp);
+    if (!card && !delivery.webhookTried && one && delivery.question?.status === one.status) {
+      card = { ...delivery.question };
+      (one.discord ??= []).push(card);
+      save(one);
+    }
+    let message = card?.message;
+    if (!message && !delivery.webhookTried && user && (!delivery.author || delivery.author === user)) {
+      const author = user;
+      const route = delivery.channel ? undefined : await call(url);
+      const webhook = route?.ok && await route.json().catch(() => undefined);
+      if (stopped()) return false;
+      const channel = delivery.channel ?? webhook?.channel_id;
+      if (snowflake(channel) && user === author) {
+        const attempted = Boolean(delivery.channel);
+        Object.assign(delivery, { channel, author, nonce: delivery.nonce ?? randomUUID().slice(0, 25) });
+        if (card) {
+          Object.assign(card, { channel, author });
+          if (attempted) card.uncertain = true;
+          save(one);
         }
-        await sendWebhook(webhook, payload, fetcher, lifetime.signal);
+        outbox.save();
+        message = await post(channel, {
+          ...payload,
+          ...(card && (card.answer ? { content: decided(card.answer) } : { components: row(card.buttons) })),
+          nonce: delivery.nonce, enforce_nonce: true,
+        }, attempted, () => {
+          if (card && !stopped()) {
+            card.uncertain = true;
+            save(one);
+          }
+        });
         if (stopped()) return false;
+        if (message === null && card) forget(one, card);
       }
-      if (card) forget(one, card);
+    }
+    if (!message) {
+      if (!delivery.webhookTried) {
+        delivery.webhookTried = true;
+        outbox.save();
+      }
+      await sendWebhook(url, payload, fetcher, lifetime.signal);
+      if (stopped()) return false;
+      if (card && !card.channel) forget(one, card);
     } else if (card && !card.message) {
       card.message = message;
       save(one);
@@ -195,52 +237,16 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
     return true;
   }
 
-  async function recover(delivery) {
-    const { request, stamp, author, setting } = delivery;
-    const one = hub.store.requests.get(request);
-    const card = one?.discord?.find((item) => item.stamp === stamp);
-    if (!delivery.channel) {
-      if (!env[setting]) return false;
-      const route = await call(env[setting]);
-      const webhook = route?.ok && await route.json().catch(() => undefined);
-      if (stopped()) return false;
-      if (!snowflake(webhook?.channel_id)) return delivery.webhookTried ? false : settle(delivery, null);
-      delivery.channel = webhook.channel_id;
-      delivery.webhookId = snowflake(webhook.id) ? webhook.id : undefined;
-      if (card) {
-        card.channel = delivery.channel;
-        save(one);
-      }
-      outbox.save();
-      if (!delivery.webhookTried) {
-        const message = await post(delivery.channel, {
-          ...delivery.payload,
-          ...(card && (card.answer ? { content: decided(card.answer) } : { components: row(card.buttons) })),
-          nonce: randomUUID().slice(0, 25), enforce_nonce: true,
-        });
-        if (stopped()) return false;
-        if (message !== undefined) return settle(delivery, message);
-      }
-    }
-    return settle(delivery, card?.message ?? await findMessage(delivery.channel, author, stamp, delivery.webhookId));
-  }
-
   async function send(setting, payload, id, status) {
-    const author = user;
-    if (!author) return false;
     const one = status && hub.request(id);
     const stamp = new Date(lastStamp = Math.max(Date.now(), lastStamp + 1)).toISOString();
-    const card = one && one.status === status && {
-      status, author, stamp,
+    const question = enabled && one && one.status === status ? {
+      status, stamp,
       buttons: status === "idea" ? [button("yes", "Yes", 3), button("drop", "No", 4)] : [button("again", "Try again", 3), button("drop", "Drop it", 4)],
-    };
+    } : undefined;
     inFlight.add(stamp);
-    if (card) {
-      (one.discord ??= []).push(card);
-      save(one);
-    }
     const delivery = {
-      stamp, author, request: one ? id : undefined, setting,
+      stamp, request: one ? id : undefined, setting, question,
       payload: { ...payload, embeds: [{ ...payload.embeds[0], timestamp: stamp }] },
     };
     outbox.value[stamp] = delivery;
@@ -257,12 +263,12 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
   }
 
   function schedule(delay = 0) {
-    if (stopped() || !user || updating) return;
+    if (stopped() || updating) return;
     clearTimeout(updateTimer);
     updateTimer = setTimeout(() => {
       updating = sync().catch(() => { logFailure(); return true; }).then((retry) => {
         updating = undefined;
-        if (retry || Object.values(outbox.value).some(({ stamp, author }) => author === user && !inFlight.has(stamp)) ||
+        if (retry || Object.keys(outbox.value).some((stamp) => !inFlight.has(stamp)) ||
             hub.store.all().some((one) => one.discord?.some((card) => card.author === user && card.answer && !inFlight.has(card.stamp)))) schedule(5000);
       });
     }, delay).unref();
@@ -271,34 +277,23 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
   async function sync() {
     let retry = false;
     for (const delivery of Object.values(outbox.value)) {
-      if (delivery.author !== user || inFlight.has(delivery.stamp) || stopped()) continue;
+      if (inFlight.has(delivery.stamp) || stopped()) continue;
       if (!await recover(delivery).catch(() => { logFailure(); return false; })) retry = true;
     }
     for (const one of hub.store.all()) {
       for (const card of one.discord ?? []) {
-        if (card.author !== user || inFlight.has(card.stamp) || outbox.value[card.stamp] || stopped()) continue;
+        if (!user || card.author !== user || inFlight.has(card.stamp) || outbox.value[card.stamp] || stopped()) continue;
         if (!card.channel) {
           forget(one, card);
           continue;
         }
-        if (!card.message) {
-          const found = await findMessage(card.channel, card.author, card.stamp);
-          if (found === null) {
-            forget(one, card);
-            continue;
-          }
-          if (!found) {
-            retry = true;
-            continue;
-          }
-          card.message = found;
-          save(one);
-        }
         if (!card.answer) continue;
-        const edited = await api(messagePath(card.channel, card.message), {
-          method: "PATCH", data: { content: decided(card.answer), components: [], allowed_mentions: { parse: [] } },
-        });
-        if (edited?.ok || edited?.status === 404) forget(one, card);
+        const copies = card.uncertain || !card.message ? await copiesOf(card) : [];
+        const edits = await Promise.all([...new Set([card.message, ...(copies ?? [])].filter(Boolean))].map((id) =>
+          api(messagePath(card.channel, id), {
+            method: "PATCH", data: { content: decided(card.answer), components: [], allowed_mentions: { parse: [] } },
+          })));
+        if (copies && edits.every((edited) => edited?.ok || edited?.status === 404)) forget(one, card);
         else retry = true;
       }
     }
@@ -308,7 +303,8 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
   function findPress(channel, message, pressed) {
     if (message.webhook_id || !snowflake(message.id) || !snowflake(channel)) return;
     for (const one of hub.store.all()) {
-      const card = one.discord?.find((item) => item.author === message.author.id && item.channel === channel && item.message === message.id);
+      const card = one.discord?.find((item) => item.author === message.author.id && item.channel === channel &&
+        item.buttons.some(({ id }) => id === pressed) && (item.message === message.id || hasButton(message, pressed)));
       const choice = card?.buttons.find((item) => item.id === pressed);
       if (choice) return { one, card, choice };
     }
@@ -357,11 +353,12 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
     }
   }
 
-  const close = gateway({
+  const close = enabled && gateway({
     api, token, Socket, log,
     ready(id) { user = id; schedule(); },
-    disconnected() { user = undefined; clearTimeout(updateTimer); },
+    disconnected() { user = undefined; },
     interaction(event, author) { void handle(event, author).catch(logFailure); },
   });
-  return { send, update: schedule, stop() { lifetime.abort(); clearTimeout(updateTimer); close(); } };
+  if (Object.keys(outbox.value).length) schedule(enabled ? 5000 : 0);
+  return { send, update: schedule, stop() { lifetime.abort(); clearTimeout(updateTimer); if (close) close(); } };
 }
