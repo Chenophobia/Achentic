@@ -1553,15 +1553,16 @@ Ran: the test files covering the change and each merge of master, all passing; t
 were written to fail first. On a copy of `examples/tiny-notes-ts` with its real Biome 2.6.8 and a real `npm audit`, one
 planted mistake of each kind was found, and on a busy machine keys took 15-22 ms, unsafe code 204-219 ms, packages
 967-1122 ms and all three together 984-1205 ms. Real Biome 1.8.0 to 2.6.8 pass a harmless change. On the code of ten
-published packages no new false alarm came with the last changes. A long random value of 32 characters beside its word was
-found 98 to 100 times in 100, in prose, commit messages, calls and command flags. `security` over Achentic itself found 0,
-0 and 0.
+published packages no new false alarm came with the last changes. `security` over Achentic itself found 0, 0 and 0.
 After the eighth verdict: new tests for the stage mission control shows while the judge works and for the time large files
 take; a made-up 277 KB file with 3500 followed values went from 35 s to 3 s, and on 1364 real files the findings stayed
 the same (none). A real run with a stand-in judge showed the right stage in a real mission control, and the orchestrator's
 check passed 41 of 41 flows. Made-up files with thousands of chained calls or assignments are still slower than in step.
 After the ninth verdict: five forms judges had named are found and have tests; old and new findings, keys included, did not
 differ on 1937 real files.
+After the eleventh try: a random value directly beside its word, before or after it, is found by one rule, with a test for
+each spelling; 32 random characters were found 200 times in 200 in each of 21 spellings. That rule added no finding on this
+repository's files, its commit messages and added lines, or the npm packages installed on the machine.
 Not proved: a run with real agents; mission control looked at in a browser; a real push to GitHub stopped by the guard; `npm audit` truly offline; how often the
 rules raise a false alarm in the owner's other projects. A small set of rules can not find everything, so the judge still looks at every change for security.
 

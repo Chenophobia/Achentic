@@ -38,6 +38,25 @@ const BESIDE = [
   ["src/app.js", "setToken('", "');"],
   ["README.md", "The token is ", " and it works."],
   ["README.md", 'The password is "', '".'],
+  ["README.md", "Use the token ", " to sign in."],
+  ["README.md", "Use the token `", "` to sign in."],
+  ["README.md", "Sign in with password '", "'."],
+  ["commit message", "rotate token ", ""],
+  ["README.md", "the token (", ") works"],
+  ["README.md", "The token **", "** works"],
+  ["README.md", "The token __", "__ works"],
+  ["README.md", "The password was ", ""],
+  ["README.md", "the token called ", "."],
+  ["README.md", "| token | ", " |"],
+  ["README.md", "the secret key ", ""],
+  ["docs/page.html", "<p>Sign in with the token ", "</p>"],
+  ["README.md", "The token — ", ""],
+  ["README.md", "| token | `", "` |"],
+  ["README.md", "", " is the token"],
+  ["README.md", "`", "` is your API token."],
+  ["README.md", "**", "** is the token"],
+  ["src/app.js", "// sign in with the token ", ""],
+  ["deploy.sh", 'curl -H "Authorization: Bearer ', '"'],
 ];
 
 test("a value beside its word is found in prose, in calls and behind command flags", () => {
@@ -47,6 +66,7 @@ test("a value beside its word is found in prose, in calls and behind command fla
     assert.deepEqual(found(text, path).map((one) => one.rule), ["keys/random-text"], `${path}: ${before}<value>${after}`);
     assert.ok(!redact(text).includes(secret), `${path}: ${before}<value>${after}`);
   }
+  assert.deepEqual(found(`${hex(64)} is the token`, "README.md").map((one) => one.rule), ["keys/random-text"]);
 });
 
 const HARMLESS = [
@@ -82,6 +102,17 @@ const HARMLESS = [
   ['localStorage.setItem("token", "refreshToken2");'],
   ['const FIELDS = ["password", "confirmPassword2"];'],
   ["Set the token: paste it from the settings page of your account."],
+  [`The token check was added in commit ${hex(40)}.`, "README.md"],
+  [`${hex(40)} Token refresh is fixed`, "commit message"],
+  [`${hex(40)} API token changes`, "commit message"],
+  [`${hex(64)}  token.txt`, "checksums.txt"],
+  [`The checksum of the secret file is ${hex(64)}.`, "README.md"],
+  ["the token 2.10.3-rc.1+sha.5114f85 release", "CHANGELOG.md"],
+  ["The screenshot of the password is waits-queue-390x844.png", "README.md"],
+  ["see the secret in docs/2027-01-01-r2d2-c3po-v8.md", "README.md"],
+  ["The secret is internationalization2024.", "README.md"],
+  ["const token = await refreshAccessToken2(session1);"],
+  ["hashPassword(password, base64ToUtf8Sha256(salt));"],
 ];
 
 test("harmless texts are not taken for keys", () => {

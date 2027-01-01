@@ -37,13 +37,20 @@ const KNOWN = [
   ["url-password", "an address with a password in it", "\\b[a-z][a-z0-9+.-]{1,20}://[^\\s:@/\"'`<>{}$]{0,100}:(?<value>[^\\s@/\"'`<>{}$]{6,200})@(?<host>[^\\s/\"'`:?#<>,]+)", isRealPassword],
 ].map(([kind, what, pattern, fits = () => true]) => ({ kind, what, find: new RegExp(pattern, "dg"), fits }));
 
-const SECRET_NAME = "(?:passw(?:or)?d|passphrase|secret|token|api[ _-]?key|private[ _-]?key|access[ _-]?key|bearer)";
+const SECRET_NAME = "(?:passw(?:or)?d|passphrase|secret(?:[ _-]?key)?|token|api[ _-]?key|private[ _-]?key|access[ _-]?key|bearer)";
 const NAME_REST = "(?<rest>[\\w.-]{0,60})\\\\?[\"'`]?\\]?[ \\t]{0,20}";
 const QUOTED = new RegExp(`${SECRET_NAME}${NAME_REST}(?:\\??:[ \\t]{0,20}string[ \\t]{0,20})?(?:={1,3}|:|=>|\\?\\?=?|\\|\\|=?)[ \\t]{0,20}\\\\?(?<quote>["'\`])(?<value>[^\\s"'\`\\\\]{16,512})\\\\?\\k<quote>`, "dgi");
-const BARE = new RegExp(`${SECRET_NAME}${NAME_REST}(?:[=:][ \\t]{0,20}|(?<=[ \\t])is[ \\t]{1,20}["'\`]?)(?<value>[^\\s"'\`\\\\,;]{16,512})`, "dgi");
-const BEARER = /\bBearer[ \t]+(?<value>[^\s"'`\\,;]{16,512})/dg;
-const CALLED = new RegExp(`${SECRET_NAME}(?<rest>[\\w-]{0,60})(?:\\\\?["'\`][ \\t]{0,20},|\\()[ \\t]{0,20}\\\\?(?<quote>["'\`])(?<value>[^\\s"'\`\\\\]{16,512})\\\\?\\k<quote>`, "dgi");
-const FLAG = new RegExp(`--[\\w-]{0,40}${SECRET_NAME}(?<rest>[\\w-]{0,40})[ \\t]{1,20}["'\`]?(?<value>[^\\s"'\`\\\\,;]{16,512})`, "dgi");
+const BARE = new RegExp(`${SECRET_NAME}${NAME_REST}[=:][ \\t]{0,20}(?<value>[^\\s"'\`\\\\,;]{16,512})`, "dgi");
+const BETWEEN = "[ \\t\"'`*_~|()\\[\\]{}<>:=,\\\\–—→-]{1,20}";
+const JOINED = `${BETWEEN}(?:(?:is|was|are|be|as|of|to|for|with|called|named|equals|value|now)(?![A-Za-z])${BETWEEN})?(?:(?:the|a|an|my|your|our|this)(?![A-Za-z])${BETWEEN})?`;
+const VALUE = "[^\\s\"'`\\\\,;|()\\[\\]{}<>]";
+const VALUE_ENDS = "(?=$|</|[\\s\"'`\\\\,;|)\\]}>])";
+const AFTER_WORD = new RegExp(`${SECRET_NAME}(?=(?<rest>[\\w-]{0,60})${JOINED}(?<value>${VALUE}{16,512})${VALUE_ENDS})`, "dgi");
+const BEFORE_WORD = new RegExp(`(?<![^\\s"'\`|(\\[{<])(?<value>${VALUE}{16,512})(?=${JOINED}(?:(?:api|auth|access)[ _-]?)?${SECRET_NAME}(?<rest>[\\w-]{0,60}))`, "dgi");
+const AROUND = /^[*~]+|(?:[.:!?*~]|__)+$/g;
+const FILE_OR_VERSION = /\.(?:[cm]?[jt]sx?|json|md|txt|ya?ml|toml|sh|py|png|jpe?g|gif|svg|webp|html|css|lock|log|env|csv|pdf|zip|gz|pem|key)$|^v?\d+(?:\.\d+)+(?:[-+][\w.+-]*)?$/i;
+const COMMIT_OR_CHECKSUM = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const ITS_TITLE = new RegExp(`^[ \\t]+(?:(?:api|auth|access)[ _-]?)?${SECRET_NAME}`, "i");
 const DIGEST_NAME = /(?:hash|digest|sum|fingerprint|sha-?\d+|etag|integrity)$/i;
 const LONG_ENOUGH_FOR_A_KEY = /\S{12}/;
 const ID_NAME = /(?:[_.-]id|Id|(?<![A-Z])ID)$/;
@@ -74,7 +81,7 @@ function entropy(value) {
 }
 
 function looksRandom(value) {
-  if (NOT_A_VALUE.test(value) || PLACEHOLDER.test(value)) return false;
+  if (NOT_A_VALUE.test(value) || PLACEHOLDER.test(value) || FILE_OR_VERSION.test(value)) return false;
   if (!/[A-Za-z]/.test(value) || !/\d/.test(value) || entropy(value) < 2.8) return false;
   if (value.split(/[^A-Za-z0-9]+/).every((part) => WORD.test(part))) return false;
   const inWords = (value.match(/[a-z]{3,}/g) ?? []).join("").length / value.length;
@@ -100,10 +107,16 @@ function spansOf(text) {
       if (!isPlaceholder(value) && fits(value, found.groups ?? {})) note(found, kind, what);
     }
   }
-  const named = ({ groups: { rest = "", value } }) => !DIGEST_NAME.test(rest) && !ID_NAME.test(rest) && looksRandom(value);
   const generic = "a long random text beside a word such as password or token";
-  for (const form of [QUOTED, BEARER, BARE, CALLED, FLAG]) {
-    for (const found of text.matchAll(form)) if (named(found)) note(found, "random-text", generic);
+  for (const form of [QUOTED, BARE, AFTER_WORD, BEFORE_WORD]) {
+    for (const found of text.matchAll(form)) {
+      const { rest = "" } = found.groups;
+      const value = found.groups.value.replace(AROUND, "");
+      if (DIGEST_NAME.test(rest) || ID_NAME.test(rest) || !looksRandom(value)) continue;
+      const start = found.indices.groups.value[0] + found.groups.value.indexOf(value);
+      if (form === BEFORE_WORD && COMMIT_OR_CHECKSUM.test(value) && ITS_TITLE.test(text.slice(start + value.length, start + value.length + 40))) continue;
+      spans.push({ start, end: start + value.length, kind: "random-text", what: generic });
+    }
   }
   return spans.sort((a, b) => a.start - b.start || b.end - a.end).reduce((kept, span) => {
     if (kept.length === 0 || span.start >= kept.at(-1).end) kept.push(span);

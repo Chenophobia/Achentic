@@ -344,7 +344,7 @@ Every ticket of every project gets three checks of Achentic's own after the gate
 
 | Check | Looks at | Stops the ticket when |
 |---|---|---|
-| Keys | every line, message and new file name of every commit the branch adds | it finds a key of a known form, or a long random value beside a name such as password or token |
+| Keys | every line, message and new file name of every commit the branch adds | it finds a key of a known form, or a long random value directly beside a word such as password or token: before or after it, with nothing between but spaces, quotes, brackets, bold or table marks, `=` or `:`, or one joining word such as `is` |
 | Unsafe code | changed JavaScript and TypeScript: six rules in [lib/unsafe.mjs](lib/unsafe.mjs), plus the security rules of the project's own Biome (1.8 or newer) where it has Biome | the ticket brings a finding the base did not have |
 | Packages | `npm audit` on the lockfile, only when the ticket changes the packages | the ticket brings a hole of level high or critical; one that was there before gives a note. Where the base had no lockfile, npm works one out for it, to tell old from new |
 
