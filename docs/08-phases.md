@@ -44,7 +44,7 @@ The orchestrator starts the builder with `/pstack:poteto-mode`, and pstack then 
 - Test is three scripts and one agent run, or three agent runs in a project that has the documentation standard (`scripts/docs-standard.json`): the documentation writer runs after the judge passed the code, and the judge then reads the changed pages. The writer is not part of Build, so the author does not describe its own work, and not part of Deploy, so nothing lands that the judge has not read.
 - Deploy ends at the merge as far as the orchestrator goes. It restarts no app.
 - Maintain is not per ticket. It is the project's sensors; what they find comes back as tickets.
-- Mission control calls this sixth chamber Done, not Maintain: it is where merged and done-earlier tickets land, grouped by project with what each project has cost. The phase keeps its name everywhere else.
+- Mission control calls this sixth phase Done, not Maintain: it is where merged and done-earlier tickets land. The phase keeps its name everywhere else.
 
 ## Ticket names
 

@@ -3,13 +3,12 @@ import { test } from "node:test";
 import { loadPage } from "./support/dom.mjs";
 
 function app(name, title, run) {
-  return { name, title, now: [], run, days: [], today: { usd: 0, runs: 0 }, week: { usd: 0, runs: 0 }, total: { usd: 0, runs: 0 } };
+  return { name, title, now: [], run, release: { waiting: [] }, days: [], today: { usd: 0, runs: 0 }, week: { usd: 0, runs: 0 }, total: { usd: 0, runs: 0 } };
 }
 
 const waitingRun = (reason, until) => ({ state: "waiting", reason, since: "2026-01-01T00:00:00.000Z", until });
 const stoppedRun = (ready, endedAt, endedReason) => ({ state: "stopped", ready, endedAt, endedReason, command: "node orchestrator/orchestrator.mjs run --all --repo /work/demo" });
 const clockLike = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-const childHtml = (node) => (node.children ?? []).map((child) => child.innerHTML ?? "").join("");
 
 test("the top bar reads a daily cap pause and an account limit pause in their own words", () => {
   const { sandbox, S } = loadPage();
@@ -21,30 +20,21 @@ test("the top bar reads a daily cap pause and an account limit pause in their ow
   assert.match(sandbox.totsHtml({}), new RegExp(`Paused until ${clockLike("2026-01-01T01:31:00.000Z")}, account limit`));
 });
 
-test("metaOf shows a paused ticket's continue time, not Queued", () => {
-  const { sandbox } = loadPage();
-  const t = { status: "paused", resumesAt: "2026-01-01T01:31:00.000Z" };
-  assert.equal(sandbox.metaOf(t), `Continues ${clockLike("2026-01-01T01:31:00.000Z")}`);
-});
-
-test("ticketTip reads a paused ticket as Paused, with its reason and continue time, not Queued", () => {
-  const { sandbox } = loadPage();
+test("a paused ticket's row reads as Paused, with its reason and continue time, not Queued", () => {
+  const { sandbox, S } = loadPage();
+  S.apps = [app("demo", "demo")];
   const t = { app: "demo", id: "A-1", title: "Thing", status: "paused", phase: 2, resumesAt: "2026-01-01T01:31:00.000Z", reason: "Claude usage limit reached" };
-  const html = sandbox.ticketTip(t);
-  assert.match(html, /Paused/);
+  const html = sandbox.queueRow(t);
+  assert.match(html, />Paused</);
   assert.doesNotMatch(html, /Queued/);
   assert.match(html, new RegExp(`Continues ${clockLike("2026-01-01T01:31:00.000Z")} · Claude usage limit reached`));
 });
 
-test("a paused ticket still renders a card in its phase chamber", () => {
+test("a paused ticket is listed in the queue", () => {
   const { sandbox, S } = loadPage();
-  const nodes = {};
-  sandbox.document.querySelector = (selector) => (nodes[selector] ??= sandbox.document.createElement());
-  S.loaded = true;
   S.apps = [app("demo", "demo")];
   S.tickets = [{ app: "demo", id: "A-1", title: "Thing", status: "paused", phase: 2, resumesAt: "2026-01-01T01:31:00.000Z" }];
-  sandbox.renderChambers();
-  assert.match(childHtml(nodes["#chb2"]), /A-1/, "the paused ticket's card is not silently dropped from its chamber");
+  assert.deepEqual([...sandbox.queued()].map((t) => t.id), ["A-1"], "the paused ticket is not silently dropped");
 });
 
 test("needs() carries one entry per project whose run stopped with work left, filtered by the chosen project", () => {
@@ -88,65 +78,35 @@ test("needsCountFor counts a project's own stopped run alongside its review/bloc
   assert.equal(sandbox.needsCountFor("demo"), 2);
 });
 
-test("the top bar's working count is replaced by the waiting phrase, and falls back once the run goes on", () => {
+test("the count of tickets running is replaced by the waiting phrase, and falls back once the run goes on", () => {
   const { sandbox, S } = loadPage();
   S.apps = [app("demo", "demo", waitingRun("account limit", "2026-01-01T01:31:00.000Z"))];
   S.tickets = [];
-  let html = sandbox.totsHtml({});
   const phrase = `Paused until ${clockLike("2026-01-01T01:31:00.000Z")}, account limit`;
-  assert.match(html, new RegExp(`title="${phrase}"`));
-  assert.match(html, new RegExp(`>${phrase}<`));
+  assert.equal(sandbox.totsHtml({}), phrase);
 
   S.apps[0].run = { state: "building" };
-  html = sandbox.totsHtml({});
-  assert.doesNotMatch(html, /Paused until/);
-  assert.match(html, /0 tickets running/);
+  assert.equal(sandbox.totsHtml({}), "0 tickets running");
 });
 
-test("a waiting project's tab carries the same state, a building or idle one does not", () => {
+test("a waiting project's row carries the same state, a building or idle one does not", () => {
   const { sandbox, S } = loadPage();
-  const captured = {};
-  const base = sandbox.document.querySelector;
-  sandbox.document.querySelector = (selector) => (selector === "#tabsin" ? (captured.node ??= {}) : base(selector));
   S.loaded = true;
   S.apps = [app("demo", "demo", waitingRun("account limit", "2026-01-01T01:31:00.000Z")), app("other", "other", { state: "building" })];
-  sandbox.renderTabs();
-  assert.match(captured.node.innerHTML, /data-app="demo"[^]*?>Paused</);
-  assert.doesNotMatch(captured.node.innerHTML.split('data-app="other"')[1], /Paused/);
+  const [demo, other] = sandbox.projectsHtml().split("</li>");
+  assert.match(demo, /Paused until/);
+  assert.doesNotMatch(other, /Paused/);
 });
 
-test("a merging ticket's card reads as in progress, with the pull request badge and a link to it, in the Deploy chamber", () => {
+test("a merging ticket is on Home as in pull request, with its link, and is not counted as finished", () => {
   const { sandbox, S } = loadPage();
-  const nodes = {};
-  sandbox.document.querySelector = (selector) => (nodes[selector] ??= sandbox.document.createElement());
   S.loaded = true;
   S.apps = [app("demo", "demo")];
   S.tickets = [{ app: "demo", id: "A-1", title: "Thing", status: "merging", phase: 4, pr: { number: 7, url: "https://github.test/me/app/pull/7" } }];
-  sandbox.renderChambers();
-  const html = childHtml(nodes["#chb4"]);
-  assert.match(html, /A-1/);
-  assert.match(nodes["#chb4"].children[0].className, /k-work/, "not styled as ready to merge or blocked");
-  assert.match(html, /In pull request/);
-  assert.match(html, /Pull request <a href="https:\/\/github\.test\/me\/app\/pull\/7"[^>]*target="_blank"[^>]*>#7<\/a> · waiting for GitHub's checks/);
-  assert.doesNotMatch(childHtml(nodes["#chb5"]) ?? "", /A-1/, "a merging ticket is not counted as done");
-});
-
-test("at a narrow chamber width, a merging ticket's card still shows its badge and the pull request line, not just one or the other", () => {
-  const { sandbox, S, G } = loadPage();
-  const nodes = {};
-  sandbox.document.querySelector = (selector) => (nodes[selector] ??= sandbox.document.createElement());
-  S.loaded = true;
-  G.narrow = true;
-  S.apps = [app("demo", "demo")];
-  S.tickets = [{ app: "demo", id: "A-1", title: "Thing", status: "merging", phase: 4, pr: { number: 7, url: "https://github.test/me/app/pull/7" } }];
-  sandbox.renderChambers();
-  const html = childHtml(nodes["#chb4"]);
-  assert.match(html, /In pull request/, "the badge still shows at a narrow width");
-  assert.match(
-    html,
-    /Pull request <a href="https:\/\/github\.test\/me\/app\/pull\/7"[^>]*>#7<\/a> · waiting for GitHub's checks/,
-    "the full pull request line still shows at a narrow width, not replaced by the badge alone",
-  );
+  const home = sandbox.homeHtml();
+  assert.match(home.now, />In pull request</);
+  assert.match(home.now, /Pull request <a href="https:\/\/github\.test\/me\/app\/pull\/7"[^>]*target="_blank"[^>]*>#7<\/a> · waiting for GitHub's checks/);
+  assert.equal(home.needs, "");
 });
 
 test("a merging ticket is never counted in needs you, even once it shows up in the ticket list", () => {
@@ -191,14 +151,12 @@ test("the Deploy phase story names GitHub's pull request merge for a project con
 
 test("All tickets shows a merging ticket's pull request number next to its status", () => {
   const { sandbox, S } = loadPage();
-  const nodes = {};
-  sandbox.document.querySelector = (selector) => (nodes[selector] ??= sandbox.document.createElement());
-  sandbox.document.body.classList.add("books");
+  S.loaded = true;
   S.apps = [app("demo", "demo")];
   S.tickets = [{ app: "demo", id: "A-1", title: "Thing", status: "merging", phase: 4, pr: { number: 7, url: "https://github.test/me/app/pull/7" } }];
-  sandbox.renderBooks();
-  assert.match(nodes["#books"].innerHTML, /In pull request/);
-  assert.match(nodes["#books"].innerHTML, /#<a href="https:\/\/github\.test\/me\/app\/pull\/7"[^>]*>7<\/a>/);
+  const html = sandbox.foundHtml();
+  assert.match(html, /In pull request/);
+  assert.match(html, /<a href="https:\/\/github\.test\/me\/app\/pull\/7"[^>]*>#7<\/a>/);
 });
 
 test("with All chosen, every waiting project's phrase shows; with one chosen, only its own", () => {
@@ -216,30 +174,20 @@ test("with All chosen, every waiting project's phrase shows; with one chosen, on
   assert.match(html, /Paused until/);
 });
 
-test("a tile reads a limit-expired ticket as waiting for a free place, not Paused, at a wide and a narrow chamber", () => {
-  const { sandbox, G } = loadPage();
-  const t = { status: "queued", waitsFor: [] };
-  assert.equal(sandbox.metaOf(t), "Waiting for a free place");
-  G.narrow = true;
-  assert.equal(sandbox.metaOf(t), "Waiting for a free place");
-});
-
-test("a tile reads a ticket sent back as continuing its earlier work, not plain Queued", () => {
+test("a waiting row reads a limit-expired ticket as waiting for a free place, not Paused", () => {
   const { sandbox } = loadPage();
-  const t = { status: "queued", waitsFor: [], reason: "Sent back to the builder on the same branch" };
-  assert.equal(sandbox.metaOf(t), "Continues its earlier work");
+  assert.equal(sandbox.queueReason({ status: "queued", waitsFor: [] }), "Waiting for a free place");
 });
 
-test("a tile and the open ticket show both the held-until and the tries-again time for a ticket a far-off reset still holds, at a wide and a narrow chamber", () => {
-  const { sandbox, S, G } = loadPage();
-  const t = { id: "A-1", app: "demo", title: "Thing", status: "paused", phase: 2, phases: {}, resumesAt: "2026-01-01T01:31:00.000Z", heldUntil: "2026-01-02T06:41:00.000Z", reason: "Weekly limit reached", needsDecision: false };
-  const wide = sandbox.metaOf(t);
-  assert.match(wide, /Held until/);
-  assert.match(wide, /tries again/);
-  G.narrow = true;
-  const narrow = sandbox.metaOf(t);
-  assert.equal(narrow, wide, "the same words show at a narrow chamber width");
+test("a waiting row reads a ticket sent back as continuing its earlier work, not plain Queued", () => {
+  const { sandbox } = loadPage();
+  assert.equal(sandbox.queueReason({ status: "queued", waitsFor: [], reason: "Sent back to the builder on the same branch" }), "Continues its earlier work");
+});
 
+test("a waiting row and the open ticket show both the held-until and the tries-again time for a ticket a far-off reset still holds", () => {
+  const { sandbox, S } = loadPage();
+  const t = { id: "A-1", app: "demo", title: "Thing", status: "paused", phase: 2, phases: {}, resumesAt: "2026-01-01T01:31:00.000Z", heldUntil: "2026-01-02T06:41:00.000Z", reason: "Weekly limit reached", needsDecision: false };
+  assert.match(sandbox.queueReason(t), /Held until .*tries again/);
   const nodes = {};
   sandbox.document.querySelector = (selector) => (nodes[selector] ??= sandbox.document.createElement());
   S.sel = "demo/A-1";

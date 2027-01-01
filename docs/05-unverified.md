@@ -1499,6 +1499,15 @@ against a local stand-in for the service: a forked project skill at a full total
 a forked skill built into Claude Code, which has no file and is not counted; whether one started by a helper shows in the
 header.
 
+## The new look of mission control (ACH-77), 2027-01-01
+
+Ran: `sh scripts/gates.sh` (922 tests, exit 0), `drive.mjs all` in headless Chrome (41 flows passed on a second run; in the
+first, made while the tests ran beside it, `pages` timed out waiting for a load and passed alone), and
+`mission-control/styles/build.sh`, which left `page.css` unchanged. Not proved: a real phone or tablet, Safari, the page
+with this machine's own projects and agents, and a screen reader.
+After the verdict's fixes: the mission-control tests and `guides.test.mjs` (308 passed) and `drive.mjs all` (41 passed);
+the full gates were not run again here.
+
 ## One file per agent (ACH-78), 2027-01-01
 
 Ran: `sh scripts/gates.sh` with the fake Claude, and one arena ticket with the code before and after, to compare what each

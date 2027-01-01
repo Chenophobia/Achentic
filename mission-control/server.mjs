@@ -19,6 +19,8 @@ const JSON_TYPE = "application/json; charset=utf-8";
 const VIEW_ONLY = "This copy of mission control only shows. Nothing can be changed here.";
 const PUBLIC_FILES = new Map([
   ["/", { file: "index.html", type: "text/html; charset=utf-8" }],
+  ["/page.css", { file: "page.css", type: "text/css; charset=utf-8" }],
+  ["/page.js", { file: "page.js", type: "text/javascript; charset=utf-8" }],
   ["/icon.svg", { file: "icon.svg", type: "image/svg+xml" }],
   ["/icon-180.png", { file: "icon-180.png", type: "image/png" }],
   ["/icon-192.png", { file: "icon-192.png", type: "image/png" }],

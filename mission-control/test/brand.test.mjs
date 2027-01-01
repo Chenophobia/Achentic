@@ -66,11 +66,12 @@ test("the browser tab and an iPhone's home screen carry the name Achentic", () =
   assert.match(page, /<meta name="apple-mobile-web-app-title" content="Achentic">/);
 });
 
-test("the page names the tab icon, its fallback picture and the home screen icon", () => {
+test("the page names the tab icon, its fallback picture, the home screen icon and its own stylesheet", () => {
   assert.deepEqual(links(), [
     { rel: "icon", href: "/icon-192.png", type: "image/png", sizes: "192x192" },
     { rel: "icon", href: "/icon.svg", type: "image/svg+xml", sizes: "any" },
     { rel: "apple-touch-icon", href: "/icon-180.png" },
+    { rel: "stylesheet", href: "/page.css" },
   ]);
 });
 
