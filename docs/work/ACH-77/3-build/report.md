@@ -11,7 +11,6 @@ needs panel, bar of places, the three overlay views, hand-rolled scroll restore.
 - 6, 13: folds, 200 tickets, silent server, loading (`board`); flows `ticket-popup`, `refresh`, `reload`, `loading`.
 - 7: design note, checked by hand. 9, 10, 12: the word, contrast and stale-stylesheet tests.
 - 11, 14: flows `looks` (360, 390, 820, 1440) and `pages`.
-- Pictures: `.verify-evidence/looks-{narrow,phone,tablet,computer}-<page>-{light,dark}.png`.
 ## Flows and tests that went or moved
 Flows `board`, `needs-you`, `done`, `overview`, `ticket`, `phone`, `tablet`, `ticket-popup`, `brand` were replaced by
 `pages`, `projects`, `looks`, `refresh` and a new `ticket-popup`. The 1100 px width went with the chambers, as did the
