@@ -134,6 +134,12 @@ export async function askAgent(ai, job) {
   const asked = { ...job, rules: textOf("rules"), model: ai[role] ?? known[role], effort: ai.effort?.[level] ?? known.effort[level], boxed: !ai.unboxed };
   const started = Date.now();
   const connector = make(asked, job.session);
+  let session;
+  const note = () => {
+    const { session: now } = connector.read();
+    if (now && now !== session) job.onSession?.((session = now));
+  };
+  note();
   const outcome = await run(ai.command ?? ai.kind, connector.args, {
     cwd: job.tree,
     input: connector.input,
@@ -144,8 +150,9 @@ export async function askAgent(ai, job) {
     watch: job.watch,
     onLine(line) {
       try {
-        const note = connector.hear(JSON.parse(line));
-        if (note) job.onNote?.(note);
+        const doingNow = connector.hear(JSON.parse(line));
+        if (doingNow) job.onNote?.(doingNow);
+        note();
       } catch {}
     },
   });

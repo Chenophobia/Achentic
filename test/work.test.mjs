@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { spawn } from "node:child_process";
 import { test } from "node:test";
+import { endLeftovers } from "../src/run.mjs";
 import { until, workshop } from "./support.mjs";
 
 const isRunning = (pid) => {
@@ -33,6 +35,20 @@ test("a stop and a start lose nothing and leave no agent running", async (t) => 
   assert.equal(shop.main("half.txt"), "whole\n");
   const [one, two] = shop.calls();
   assert.deepEqual([two.resumed, two.session], [true, one.session]);
+});
+
+test("agents that outlive a crash are ended at the next start", async (t) => {
+  const { root } = workshop(t);
+  const agent = "require('fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000)";
+  const program = `import { run } from ${JSON.stringify(new URL("../src/run.mjs", import.meta.url).href)};\nawait run(process.execPath, ["-e", ${JSON.stringify(agent)}], { cwd: ${JSON.stringify(root)}, watch: ${JSON.stringify(join(root, "running", "one.json"))} });`;
+  const hub = spawn(process.execPath, ["--input-type=module", "-e", program], { stdio: "ignore" });
+  const file = join(root, "pid");
+  const pid = await until(() => existsSync(file) && Number(readFileSync(file, "utf8")), "the agent runs");
+  await until(() => JSON.parse(readFileSync(join(root, "running", "one.json"), "utf8")).known.length > 0, "it is written down");
+  hub.kill("SIGKILL");
+  assert.equal(isRunning(pid), true);
+  await endLeftovers(join(root, "running"));
+  assert.equal(isRunning(pid), false);
 });
 
 test("a used-up plan pauses the work and it goes on later", async (t) => {

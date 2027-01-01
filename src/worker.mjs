@@ -19,6 +19,7 @@ const FIRST_PORT = 4710;
 const PORTS = 10;
 const LEAST_DISK_GB = 10;
 const LEAST_MEMORY_GB = 1.5;
+const NO_START_MS = 20_000;
 
 class Leave extends Error {}
 
@@ -100,18 +101,24 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       if (outcome.code !== 0) throw new Error(`The project could not be set up (${line}):\n${tail(outcome.stderr || outcome.stdout, 15)}`);
     }
 
-    async function ask(role, prompt, session) {
+    const sessions = (look, id) => ({ sessionAt: hub.name, [look ? "checkSession" : "session"]: id });
+
+    async function ask(role, prompt, session, fresh = prompt) {
       const look = role === "checker";
       let answer;
       for (let again = false; ; again = true) {
         job.note = look ? "Checking" : "Building";
         write(`${role} starts`);
-        answer = await askAgent(ai, { ...shared, look, prompt: again ? "You were cut off. Go on from where you were and finish." : prompt, session: again ? answer.session : session, deep: one.deep, hard: one.hard, watch: watch(role) });
+        const lost = again && session !== undefined && answer.ms < NO_START_MS;
+        const words = lost ? fresh : again ? "You were cut off. Go on from where you were and finish." : prompt;
+        const resumed = lost ? undefined : again ? answer.session : session;
+        const onSession = (id) => report("noted", { patch: sessions(look, id) }).catch(() => {});
+        answer = await askAgent(ai, { ...shared, onSession, look, prompt: words, session: resumed, deep: one.deep, hard: one.hard, watch: watch(role) });
         write(`${role} ended after ${Math.round(answer.ms / 1000)} s\n${answer.text}`);
         if (answer.ok) return answer;
         if (!look) await saveWork();
         const { kind, until } = answer.trouble;
-        const patch = look ? { checkSession: answer.session } : { session: answer.session };
+        const patch = sessions(look, answer.session);
         if (kind === "stopped") throw Object.assign(new Leave(kind), { patch });
         if (kind === "limit" || kind === "signin") {
           const words = kind === "limit" ? `The plan of ${ai.kind} is used up. It goes on at ${new Date(until).toISOString().slice(11, 16)} UTC.` : `The sign-in of ${ai.kind} on this computer has run out. Sign in there again.`;
@@ -120,18 +127,18 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
           throw new Leave(kind);
         }
         if (again) throw Object.assign(new Error(kind === "hang" ? `The ${role} gave no sign of life twice.` : `The ${role} ended with an error twice: ${answer.error}`), { patch });
-        session = answer.session;
       }
     }
 
     async function build(feedback) {
-      const first = one.session && one.sessionAt === hub.name ? undefined : say.builderFirst(one, job.port);
-      const prompt = feedback ? [first, say.builderAgain(feedback)].filter(Boolean).join("\n\n") : (first ?? "Go on from where you were and finish.");
+      const known = one.session && one.sessionAt === hub.name;
+      const fresh = [say.builderFirst(one, job.port), feedback && say.builderAgain(feedback)].filter(Boolean).join("\n\n");
+      const more = feedback ? say.builderAgain(feedback) : "Go on from where you were and finish.";
       const before = await head();
-      let answer = await ask("builder", prompt, first ? undefined : one.session);
+      let answer = await ask("builder", known ? more : fresh, known ? one.session : undefined, fresh);
       await saveWork();
       if ((await head()) === before) {
-        answer = await ask("builder", say.builderNudge, answer.session);
+        answer = await ask("builder", say.builderNudge, answer.session, `${fresh}\n\n${say.builderNudge}`);
         await saveWork();
       }
       const said = say.builderSaid(answer.text);
@@ -149,7 +156,10 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       if ((await quiet(tree, "merge", "-q", "--no-edit", base)) !== undefined) return false;
       const files = (await git(tree, "diff", "--name-only", "--diff-filter=U")).split("\n").filter(Boolean);
       if (files.length === 0) throw new Error("The newest main branch could not be merged into it");
-      await ask("builder", say.builderClash(files), one.sessionAt === hub.name ? one.session : undefined);
+      const clash = say.builderClash(files);
+      const fresh = `${say.builderFirst(one, job.port)}\n\n${clash}`;
+      const known = one.session && one.sessionAt === hub.name;
+      await ask("builder", known ? clash : fresh, known ? one.session : undefined, fresh);
       const left = (await git(tree, "diff", "--name-only", "--diff-filter=U")).split("\n").filter(Boolean);
       const marked = await quiet(tree, "grep", "-l", "-E", "^(<<<<<<<|>>>>>>>) ", "--", ...files);
       if (left.length > 0 || marked) {
@@ -160,11 +170,12 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       return true;
     }
 
-    async function check(look, prompt, session) {
+    async function check(look, first, { session, again } = {}) {
       const at = await head();
       const service = look ? await startLook({ port: job.port + PORTS - 1, folder: scratch, watch: watch("browser") }) : undefined;
       try {
-        const answer = await ask("checker", prompt(service && job.port + PORTS - 1), session);
+        const fresh = first(service && job.port + PORTS - 1);
+        const answer = await ask("checker", again ?? fresh, session, fresh);
         let said = say.checkerSaid(answer.text);
         if (!said.verdict) said = say.checkerSaid((await ask("checker", "End with the form, and with the line VERDICT: PASS or VERDICT: FAIL.", answer.session)).text);
         if (!said.verdict) throw new Error("The checker gave no answer that says PASS or FAIL");
@@ -211,7 +222,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
           return;
         }
         const second = one.checkedAt && one.checkSession && one.sessionAt === hub.name;
-        const result = await check(screen, (look) => (second ? say.checkerAgain(one.checkedAt) : say.checkerFirst(one, { port: job.port, look, base, summary: one.summary })), second ? one.checkSession : undefined);
+        const result = await check(screen, (look) => say.checkerFirst(one, { port: job.port, look, base, summary: one.summary }), second ? { session: one.checkSession, again: say.checkerAgain(one.checkedAt) } : {});
         const { answer } = result;
         one.checkedAt = now;
         one.checkSession = answer.session;
