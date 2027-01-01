@@ -146,6 +146,20 @@ export function readJson(file) {
   }
 }
 
+export function jsonLines(file) {
+  return (readText(file) ?? "").split("\n").filter(Boolean).flatMap((line) => {
+    try {
+      return [JSON.parse(line)];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export function checkedOut(repo, branch) {
+  return git(repo, "worktree", "list", "--porcelain").split("\n").includes(`branch refs/heads/${branch}`);
+}
+
 export function dropCheckout(repo, path) {
   if (quietGit(repo, "worktree", "remove", "--force", path) !== undefined) return;
   rmSync(path, { recursive: true, force: true });

@@ -9,7 +9,7 @@ import { answerOf, pending } from "../../orchestrator/lib/decisions.mjs";
 import { limitReset } from "../../orchestrator/lib/limits.mjs";
 import { billedOn, outputFile } from "../../orchestrator/lib/models.mjs";
 import { queue } from "../../orchestrator/lib/pipeline.mjs";
-import { runHolds } from "../../orchestrator/lib/state.mjs";
+import { aboutTicket, runHolds } from "../../orchestrator/lib/state.mjs";
 import { FREE_TO_START, USAGE_LIMIT, busyWorkers, capOf, defaultCap, holding, readLimits, ticketsUnderWay, turnWait, ticketSeats } from "../../orchestrator/lib/workers.mjs";
 import { minFreeGb, shortage } from "../../orchestrator/lib/disk.mjs";
 import { waitsOf } from "../../orchestrator/lib/waits.mjs";
@@ -17,7 +17,7 @@ import { PHASES, skillsByPhase } from "./phases.mjs";
 import { previewFor, previewSettings } from "./preview.mjs";
 import { crewOf, helperModel, liveRole, stageOf } from "./crew.mjs";
 import { activity, liveAction, liveSession, sessionSteps, short } from "./transcript.mjs";
-import { quietGit, readJson, readText, repoTitle } from "../../orchestrator/lib/proc.mjs";
+import { jsonLines, quietGit, readJson, readText, repoTitle } from "../../orchestrator/lib/proc.mjs";
 
 export { repoTitle };
 
@@ -35,16 +35,6 @@ export const json = (file, fallback) => readJson(file) ?? fallback;
 function publishBranch(config) {
   const raw = config?.publish;
   return raw === undefined || raw === "off" ? undefined : raw;
-}
-
-function jsonLines(file) {
-  return read(file).split("\n").filter(Boolean).flatMap((line) => {
-    try {
-      return [JSON.parse(line)];
-    } catch {
-      return [];
-    }
-  });
 }
 
 export function logLines(dir) {
@@ -111,9 +101,7 @@ function additionsByTarget(app, ticketsState) {
   return additions;
 }
 
-function mentions(lines, id) {
-  return lines.filter((line) => line.text.startsWith(`${id} `) || line.text.includes(` ${id}:`) || line.text.includes(` ${id} `) || line.text.startsWith(`${id}:`));
-}
+const mentions = (lines, id) => lines.filter((line) => aboutTicket(line.text, id));
 
 function fromBranch(app, id, path) {
   return git(app.repo, "show", `agent/${id}:${path}`) || (show(app.repo, judgedRef(app.repo, `agent/${id}`, id), path) ?? "");
@@ -346,6 +334,7 @@ export function tickets(app, claudeHome, nowMs = Date.now()) {
       heldUntil: status === "paused" ? heldUntilOf(entry, nowMs) : undefined,
       branch: entry?.branch,
       pr: entry?.pr,
+      cleared: entry?.cleared,
       stuck: status === "merging" ? entry.stuck : undefined,
       attempts: Math.max(0, ...mine.map((run) => run.attempt ?? 0)),
       cost: mine.reduce((total, run) => total + (run.costUsd ?? 0), 0),
@@ -415,6 +404,7 @@ export async function ticket(app, claudeHome, id) {
   const lines = logLines(app.dir);
   const file = ticketFiles(app.repo)[id]?.file;
   const text = file ? read(file) : saved(app, id, "1-plan/ticket.md") || (ticketTextAt(app.repo, "HEAD", id) ?? "");
+  if (summary.cleared && !summary.log) return { ...summary, removed: notWaitingFor(text), timeline: [], phases: { Plan: { text, origin: origin(text) } }, skills: skillsByPhase([]) };
   const runs = jsonLines(join(app.dir, "runs.jsonl")).filter((run) => run.ticket === id).map((run) => runDetail(app, claudeHome, run));
   const builders = runs.filter((run) => run.role === "builder");
   const full = json(join(app.dir, "state.json"), { tickets: {} }).tickets[id];
@@ -426,7 +416,7 @@ export async function ticket(app, claudeHome, id) {
       ? withPath(await previewFor(app, id, merged ? merged.commit : summary.branch), path)
       : undefined;
   const crew = crewFor(app, claudeHome, id, runs, mentions(lines, id), summary.status === "building", ticketSeats(dirname(app.dir), app.name));
-  if (summary.log) return { ...summary, crew, preview, developmentUrl, runs: runs.map(({ role, attempt, round, lens, model, effort, wallMs, costUsd }) => ({ role, attempt, round, lens, model, effort, wallMs, costUsd })) };
+  if (summary.log) return { ...summary, description: text, crew, preview, developmentUrl, runs: runs.map(({ role, attempt, round, lens, model, effort, wallMs, costUsd }) => ({ role, attempt, round, lens, model, effort, wallMs, costUsd })) };
   const verdictText = verdictPaths(id).map((path) => read(join(app.repo, path)) || fromBranch(app, id, path)).find(Boolean) ?? "";
   const base = summary.branch ? git(app.repo, "merge-base", "HEAD", summary.branch) : "";
   const gates = saved(app, id, "4-test/gates.txt") || read(join(app.dir, "logs", `${id}-gates.txt`));

@@ -8,6 +8,7 @@ import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { checklistItems, verifierAsk } from "./checklist.mjs";
 import { effortFor, modelEnv, modelsOf } from "./models.mjs";
 import { freezeIfHalted, portEnv, run } from "./proc.mjs";
+import { noteSession } from "./records.mjs";
 import { inScratch } from "./scratch.mjs";
 import { dropStep, freeWorker, takeWorker, workerStarted } from "./workers.mjs";
 
@@ -282,7 +283,11 @@ async function seated(config, signal, lens, work) {
 async function claude(config, { prompt, model, effort, mode, tools, resume, timeoutMs, maxUsd, signal, lens, apart = false }) {
   const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--permission-mode", mode];
-  if (resume !== undefined) args.push("--resume", resume);
+  const session = resume ?? (config.home === undefined ? undefined : randomUUID());
+  const noted = (id) => {
+    if (config.home !== undefined && id !== undefined) noteSession(config.home, config.ticket, id);
+  };
+  if (session !== undefined) args.push(resume === undefined ? "--session-id" : "--resume", session);
   args.push("--allowedTools", ...tools);
   args.push("--max-budget-usd", String(maxUsd));
   args.push("--disallowedTools", "Workflow", "SendMessage", "--plugin-dir", WORKER_PLUGIN);
@@ -292,6 +297,7 @@ async function claude(config, { prompt, model, effort, mode, tools, resume, time
   const settingsEnv = apart ? { ...level, ACHENTIC_ADDED_DIR: config.repo } : level;
   return seated(config, signal, lens, async (seat, taken) => {
     const started = Date.now();
+    noted(session);
     const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
       const spawned = (pid) => {
         onSpawn(pid);
@@ -301,7 +307,9 @@ async function claude(config, { prompt, model, effort, mode, tools, resume, time
       await endLeft();
       return ran;
     });
-    return { ...parse(outcome), effort, wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
+    const said = parse(outcome);
+    if (said.session !== session) noted(said.session);
+    return { ...said, effort, wallMs: Date.now() - started, raw: outcome.stdout || outcome.stderr };
   });
 }
 

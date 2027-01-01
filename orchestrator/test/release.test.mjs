@@ -31,6 +31,7 @@ const env = () => ({
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("ACHENTIC_"))),
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_NOSYSTEM: "1",
+  ACHENTIC_TIDY_DOCKER: "off",
 });
 
 function git(repo, ...args) {

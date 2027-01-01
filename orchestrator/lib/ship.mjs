@@ -5,7 +5,7 @@ import { inScratch } from "./scratch.mjs";
 import { prepare } from "./decisions.mjs";
 import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
-import { changedFiles, contains, dropCheckout, finding, git, gitRemote, quietGit, quietGitRemote, reapByCwd, tail } from "./proc.mjs";
+import { changedFiles, checkedOut, contains, dropCheckout, finding, git, gitRemote, quietGit, quietGitRemote, reapByCwd, tail } from "./proc.mjs";
 import { judgedRef, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -45,10 +45,6 @@ async function checkTree(config) {
 }
 
 export const updating = new Set();
-
-function checkedOut(repo, branch) {
-  return git(repo, "worktree", "list", "--porcelain").split("\n").includes(`branch refs/heads/${branch}`);
-}
 
 async function mergeAside(config, state, tree, { id, branch, lacking, recheck, onRecheck }) {
   const before = git(config.repo, "rev-parse", branch);
@@ -249,7 +245,7 @@ async function settleMerged(config, state, id, entry, pull) {
   const ticket = ticketTextAt(config.repo, entry.branch, id);
   const at = pull.mergedAt ?? new Date().toISOString();
   closeOut(config, id, { date: today(at), pr: entry.pr?.number });
-  state.setTicket(id, { ...entry, status: "merged", mergedBy, ...kept(ticket, at) });
+  state.setTicket(id, { ...entry, status: "merged", mergedBy, mergedHead: pull.headRefOid, ...kept(ticket, at) });
   state.log(`ship: ${id}: merged by ${mergedBy} via pull request #${entry.pr.number}`);
   return true;
 }
@@ -354,7 +350,7 @@ async function reconcile(config, state, id, target) {
   const number = entry.pr?.number;
   let pull;
   try {
-    pull = JSON.parse(await gh(config, ["pr", "view", String(number), "--json", "number,state,url,mergeable,mergeStateStatus,statusCheckRollup,mergedBy,mergedAt"]));
+    pull = JSON.parse(await gh(config, ["pr", "view", String(number), "--json", "number,state,url,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,mergedBy,mergedAt"]));
   } catch (error) {
     state.log(`ship: could not look at pull request #${number} for ${id}: ${tail(String(error.message ?? error), 3)}`);
     return { down: true, stop: false };

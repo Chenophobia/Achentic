@@ -1,17 +1,26 @@
 import { appendFileSync, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { logAt, ticketTextAt } from "../../sensors/lib/log.mjs";
+import { branchItems, localBranches, ownerOf } from "./branches.mjs";
 import { kept } from "./closing.mjs";
+import { checkoutsOf } from "./development.mjs";
+import { cacheItems, dockerSizes, dockerUsage, imageItems } from "./docker.mjs";
 import { modelsOf, outputFile } from "./models.mjs";
-import { dropCheckout, git, gitRemote, quietGit, quietGitRemote, readJson, run, tail } from "./proc.mjs";
-import { alive } from "./state.mjs";
+import { endPreview, runningFile, runningPreview } from "./previews.mjs";
+import { dropCheckout, git, quietGit, readJson, tail } from "./proc.mjs";
+import { recordPaths, removeRecord, sessionsOf } from "./records.mjs";
+import { aboutTicket, alive } from "./state.mjs";
+import { loadLiveConfig, readReleases, ticketsAt } from "./versions.mjs";
 
 const DAY = 86_400_000;
-const DOCKER_TIMEOUT_MS = 10 * 60_000;
+const EVERY_TICKET = { has: () => true };
 export const PREVIEW_HOME = "achentic-preview-";
 
 const lines = (text) => String(text ?? "").split("\n").filter(Boolean);
 const real = (path) => (existsSync(path) ? realpathSync(path) : path);
+const namesIn = (folder) => (existsSync(folder) ? readdirSync(folder) : []);
+const why = (error) => tail(String(error.message ?? error), 3).replaceAll("\n", " ");
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function measure(path) {
   const stat = lstatSync(path);
@@ -20,8 +29,23 @@ function measure(path) {
   return readdirSync(path).map((name) => measure(join(path, name))).reduce((total, one) => ({ bytes: total.bytes + one.bytes, newest: Math.max(total.newest, one.newest) }), own);
 }
 
+function sizeOf(path) {
+  try {
+    return measure(path).bytes;
+  } catch {
+    return 0;
+  }
+}
+
+const totalSize = (paths) => paths.reduce((total, path) => total + sizeOf(path), 0);
+
 export function sizeWords(bytes) {
-  return bytes < 1e6 ? `${Math.ceil(bytes / 1e3)} KB` : `${(bytes / 1e6).toFixed(1)} MB`;
+  if (bytes < 1e6) return `${Math.ceil(bytes / 1e3)} KB`;
+  return bytes < 1e9 ? `${(bytes / 1e6).toFixed(1)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
+}
+
+function fileItem(kind, path, name = path) {
+  return { kind, name, bytes: sizeOf(path), remove: () => rmSync(path, { recursive: true, force: true }) };
 }
 
 function mergedTickets(config, state) {
@@ -38,15 +62,43 @@ function mergedAt({ record, entry }) {
   return Date.parse(record?.mergedAt ?? recorded ?? entry?.date ?? record?.updatedAt);
 }
 
-function owner(name) {
-  return name.match(/^(?:agent|kept)\/(.+)$/)?.[1] ?? name.match(/^stale\/(.+)-\d+$/)?.[1];
+function knownTickets(config, state) {
+  const files = lines(quietGit(config.repo, "ls-files", "--", "tickets")).map((path) => path.split("/").at(-1).replace(/\.md$/, ""));
+  return new Set([...Object.keys(state.tickets), ...logAt(config.repo, config.base).map((entry) => entry.id), ...files]);
 }
 
-function branches(config) {
-  return lines(git(config.repo, "for-each-ref", "--format=%(refname:short)%09%(objectname)%09%(committerdate:unix)%09%(worktreepath)", "refs/heads"))
-    .map((line) => line.split("\t"))
-    .map(([name, sha, at, tree]) => ({ name, sha, at: Number(at) * 1000, tree }))
-    .filter((branch) => branch.name !== config.base);
+function releasing(state, fail) {
+  const live = loadLiveConfig(state.dir);
+  if (live.problem) fail("live.json", new Error(live.problem));
+  return Boolean(live.problem || live.deploy);
+}
+
+function confirmedLive(config, state, fail) {
+  try {
+    return new Set(readReleases(state.dir).releases.filter((one) => one.status === "live").flatMap((one) => ticketsAt(config.repo, one.commit)));
+  } catch (error) {
+    fail("the release list", error);
+    return new Set();
+  }
+}
+
+function stagesOf(config, state, fail) {
+  const idle = ([id]) => state.working[id] === undefined;
+  const merged = new Map([...mergedTickets(config, state)].filter(idle));
+  const cancelled = new Map(Object.entries(state.tickets).filter(([, record]) => record.cancelled).filter(idle));
+  const releases = releasing(state, fail);
+  const live = releases ? confirmedLive(config, state, fail) : new Set();
+  const emptied = new Set([...cancelled.keys(), ...[...merged.keys()].filter((id) => live.has(id))]);
+  return { merged, cancelled, done: new Set([...merged.keys(), ...cancelled.keys()]), releases, emptied, known: knownTickets(config, state) };
+}
+
+function previewItem(state, { merged, cancelled }) {
+  const running = runningPreview(state.dir);
+  if (running === undefined) return [];
+  const record = cancelled.get(running.ticket);
+  const finished = record ? Date.parse(record.cancelled) : merged.has(running.ticket) ? mergedAt(merged.get(running.ticket)) : undefined;
+  if (!(Date.parse(running.startedAt) < finished)) return [];
+  return [{ kind: "preview", name: `of ${running.ticket}`, remove: () => endPreview(state.dir) }];
 }
 
 function stashes(config) {
@@ -55,14 +107,14 @@ function stashes(config) {
     .map(([ref, sha, at, subject]) => ({ ref, sha, at: Number(at) * 1000, name: subject, ticket: subject.match(/^On [^:]+: orchestrator (\S+)$/)?.[1] }));
 }
 
-function checkoutItems(config, state, merged) {
-  return [...merged.keys()].flatMap((id) => {
+function checkoutItems(config, state, done) {
+  return [...done].flatMap((id) => {
     const path = join(state.dir, "worktrees", id);
     if (!existsSync(path)) return [];
     return [{
       kind: "checkout",
       name: path,
-      bytes: measure(path).bytes,
+      bytes: sizeOf(path),
       tree: real(path),
       remove() {
         dropCheckout(config.repo, path);
@@ -71,15 +123,9 @@ function checkoutItems(config, state, merged) {
   });
 }
 
-function branchItems(config, merged, going) {
-  return branches(config)
-    .filter((branch) => merged.has(owner(branch.name)) && (!branch.tree || going.has(real(branch.tree))))
-    .map(({ name, sha }) => ({ kind: "branch", name, sha, remove: () => git(config.repo, "branch", "-q", "-D", name) }));
-}
-
-function stashItems(config, merged) {
+function stashItems(config, done) {
   return stashes(config)
-    .filter((stash) => merged.has(stash.ticket))
+    .filter((stash) => done.has(stash.ticket))
     .map(({ sha, name }) => ({
       kind: "stash",
       name,
@@ -93,79 +139,81 @@ function stashItems(config, merged) {
     }));
 }
 
-async function remoteItems(config, merged) {
-  const heads = await quietGitRemote(config.repo, "ls-remote", "--heads", "origin");
-  return lines(heads).flatMap((line) => {
-    const [sha, ref] = line.split("\t");
-    const name = ref.replace("refs/heads/", "");
-    if (!name.startsWith("agent/") || !merged.has(name.slice("agent/".length))) return [];
-    return [{ kind: "branch on GitHub", name, sha, remove: () => gitRemote(config.repo, "push", "-q", "origin", "--delete", name) }];
-  });
-}
-
-function outputItems(config, state, merged) {
+function outputItems(config, state, { merged, releases, emptied, known }) {
   const logs = join(state.dir, "logs");
   const keep = (config.keepOutputsDays ?? 7) * DAY;
-  const tickets = quietGit(config.repo, "ls-files", "--", "tickets") ?? "";
-  const known = [...new Set([...Object.keys(state.tickets), ...merged.keys(), ...lines(tickets).map((path) => path.split("/").at(-1).replace(/\.md$/, ""))])];
-  const old = new Set([...merged].filter(([, ticket]) => state.now().getTime() - mergedAt(ticket) > keep).map(([id]) => id));
+  const old = releases ? [] : [...merged].filter(([, ticket]) => state.now().getTime() - mergedAt(ticket) > keep).map(([id]) => id);
+  const going = new Set([...emptied, ...old]);
   return readdirSync(logs).flatMap((file) => {
-    const ticket = known.filter((id) => file.startsWith(`${id}-`)).sort((a, b) => b.length - a.length)[0];
-    if (!old.has(ticket)) return [];
-    const path = join(logs, file);
-    return [{ kind: "saved output", name: file, ticket, bytes: measure(path).bytes, remove: () => rmSync(path, { recursive: true, force: true }) }];
+    const ticket = [...known, ...merged.keys()].filter((id) => file.startsWith(`${id}-`)).sort((a, b) => b.length - a.length)[0];
+    if (!going.has(ticket)) return [];
+    return [{ ...fileItem("saved output", join(logs, file), file), ticket }];
   });
 }
 
-function previewItems(config, state) {
-  const items = [];
+function previewHomeItems(config, state) {
   const root = config.previewRoot;
-  for (const name of root ? readdirSync(root).filter((entry) => entry.startsWith(PREVIEW_HOME)) : []) {
+  return (root ? readdirSync(root).filter((entry) => entry.startsWith(PREVIEW_HOME)) : []).flatMap((name) => {
     const path = join(root, name);
     try {
-      const { bytes, newest } = measure(path);
+      const { newest } = measure(path);
       const pid = Number(existsSync(join(path, "owner")) ? readFileSync(join(path, "owner"), "utf8") : 0);
-      if (pid > 0 ? alive(pid) : state.now().getTime() - newest < DAY) continue;
-      items.push({ kind: "preview home", name: path, bytes, remove: () => rmSync(path, { recursive: true, force: true }) });
-    } catch {}
-  }
+      if (pid > 0 ? alive(pid) : state.now().getTime() - newest < DAY) return [];
+      return [fileItem("preview home", path)];
+    } catch {
+      return [];
+    }
+  });
+}
+
+function previewTreeItems(config, state) {
   const tree = join(state.dir, "preview-tree");
-  const previewing = () => {
-    const running = readJson(join(state.dir, "preview-running.json"));
-    return Boolean(running) && alive(running.pid);
-  };
-  if (existsSync(tree) && !previewing()) {
-    items.push({
-      kind: "preview checkout",
-      name: tree,
-      bytes: measure(tree).bytes,
-      remove() {
-        if (previewing()) return false;
-        dropCheckout(config.repo, tree);
-      },
-    });
-  }
-  return items;
-}
-
-async function docker(config, ...args) {
-  return run(config.dockerBin ?? "docker", args, { cwd: config.repo, timeoutMs: DOCKER_TIMEOUT_MS });
-}
-
-async function dockerItems(config) {
-  if (!config.tidyDocker) return [];
-  const df = await docker(config, "system", "df", "--format", "{{.Type}}\t{{.Size}}");
-  const size = df.code === 0 ? df.stdout.match(/^Build Cache\t(.+)$/m)?.[1] : undefined;
-  if (size === undefined || size === "0B") return [];
+  if (!existsSync(tree) || runningPreview(state.dir)) return [];
   return [{
-    kind: "Docker build cache",
-    name: `older than a day (${size} in all)`,
-    async remove() {
-      const outcome = await docker(config, "builder", "prune", "--force", "--filter", "until=24h");
-      if (outcome.code !== 0) throw new Error(tail(outcome.stderr, 3));
-      const freed = outcome.stdout.match(/^Total:\s*(.+)$/m)?.[1]?.trim();
-      this.name = `older than a day, ${freed ?? "an unknown amount"} freed`;
-      return freed !== "0B";
+    kind: "preview checkout",
+    name: tree,
+    bytes: sizeOf(tree),
+    remove() {
+      if (runningPreview(state.dir)) return false;
+      dropCheckout(config.repo, tree);
+    },
+  }];
+}
+
+function recordItems(config, state, emptied) {
+  return recordPaths(config.claudeHome, sessionsOf(state.dir, emptied, state.tickets))
+    .map((path) => ({ kind: "agent record", name: path, bytes: sizeOf(path), remove: () => removeRecord(config.claudeHome, path) }));
+}
+
+function leftoverItems(state, emptied) {
+  const answers = [...emptied].map((id) => join(state.dir, "answers", `${id}.json`)).filter((path) => existsSync(path));
+  const log = join(state.dir, "preview.log");
+  const previewed = emptied.has(readJson(runningFile(state.dir))?.ticket) && !runningPreview(state.dir) && existsSync(log);
+  return [...answers.map((path) => fileItem("answer", path)), ...(previewed ? [fileItem("preview log", log)] : [])];
+}
+
+function logLineItems(state, { emptied, known }) {
+  const file = join(state.dir, "orchestrator.log");
+  if (emptied.size === 0 || !existsSync(file)) return [];
+  const others = [...known].filter((id) => !emptied.has(id)).map((id) => new RegExp(`(?<![\\w-])${escaped(id)}(?![\\w-])`));
+  const goes = (record) => {
+    const said = record.split("\n").map((line, at) => (at === 0 ? line.slice(line.indexOf(" ") + 1) : line));
+    return said.some((line) => [...emptied].some((id) => aboutTicket(line, id))) && !others.some((other) => said.some((line) => other.test(line)));
+  };
+  const read = () => {
+    const records = readFileSync(file, "utf8").split(/^(?=\d{4}-\d{2}-\d{2}T)/m);
+    const stays = records.filter((record) => !goes(record));
+    return { gone: records.length - stays.length, text: stays.join(""), bytes: Buffer.byteLength(records.join("")) - Buffer.byteLength(stays.join("")) };
+  };
+  const { gone, bytes } = read();
+  if (gone === 0) return [];
+  return [{
+    kind: "log lines",
+    name: `${gone} of released and cancelled tickets`,
+    bytes,
+    remove() {
+      writeFileSync(`${file}.tmp`, read().text);
+      renameSync(`${file}.tmp`, file);
     },
   }];
 }
@@ -198,49 +246,145 @@ function remember(config, state, merged) {
   }
 }
 
-export async function tidy(config, state, { dryRun = false } = {}) {
-  const merged = mergedTickets(config, state);
-  const checkouts = checkoutItems(config, state, merged);
+function clearTickets(state, emptied) {
+  const cleared = state.now().toISOString();
+  for (const id of emptied) {
+    const entry = state.tickets[id];
+    if (entry === undefined || entry.cleared !== undefined) continue;
+    const { finding, verdict, session, kept: commit, reason, ...stays } = entry;
+    state.setTicket(id, { ...stays, ...(entry.cancelled ? { reason } : {}), cleared });
+  }
+}
+
+export async function usage(config, state, sizes) {
+  const found = [];
+  const add = (name, look) => {
+    try {
+      const bytes = look();
+      if (bytes > 0) found.push({ name, bytes });
+    } catch {}
+  };
+  add("saved outputs", () => sizeOf(join(state.dir, "logs")));
+  add("agent records", () => totalSize(recordPaths(config.claudeHome, sessionsOf(state.dir, EVERY_TICKET, state.tickets))));
+  for (const id of namesIn(join(state.dir, "worktrees"))) add(`working copy ${id}`, () => sizeOf(join(state.dir, "worktrees", id)));
+  add("preview checkout", () => sizeOf(join(state.dir, "preview-tree")));
+  add("development copies", () => sizeOf(checkoutsOf(state.dir)));
+  add("release checkout", () => sizeOf(join(state.dir, "release", "tree")));
+  if (config.tidyDocker) {
+    try {
+      for (const { name, bytes } of dockerUsage(sizes ?? (await dockerSizes(config)))) add(name, () => bytes);
+    } catch {}
+  }
+  return found.sort((a, b) => b.bytes - a.bytes);
+}
+
+function writeRecord(config, state, removed, rest) {
+  const file = join(state.dir, "tidy.json");
+  const last = readJson(file);
+  const at = state.now().toISOString();
+  const freed = removed.reduce((total, item) => total + (item.bytes ?? 0), 0);
+  const names = removed.map((item) => `${item.kind} ${item.name}`);
+  const what = removed.length > 0 ? { removedAt: at, removed: names, freed } : { removedAt: last?.removedAt, removed: last?.removed, freed: last?.freed };
+  writeFileSync(file, `${JSON.stringify({ at, ...what, ...rest }, null, 2)}\n`);
+  if (removed.length === 0 && rest.failed.length === 0) return;
+  const sized = removed.map((item) => `${item.kind} ${item.name}${item.bytes ? ` (${sizeWords(item.bytes)})` : ""}`);
+  const failed = rest.failed.length > 0 ? `; failed: ${rest.failed.join("; ")}` : "";
+  appendFileSync(join(state.dir, "cleanup.log"), `${at} freed ${sizeWords(freed)}, removed ${removed.length}: ${sized.join(", ")}${failed}\n`);
+  if (removed.length > 0) state.log(`tidy: removed ${removed.length}: ${names.slice(0, 8).join(", ")}${removed.length > 8 ? ", …" : ""}`);
+}
+
+async function clean(config, state, { dryRun = false } = {}) {
+  const failed = [];
+  const fail = (what, error) => {
+    failed.push(`${what}: ${why(error)}`);
+    if (!dryRun) state.log(`tidy: could not remove ${what}: ${why(error)}`);
+  };
+  const find = async (what, look, none = []) => {
+    try {
+      return await look();
+    } catch (error) {
+      fail(what, error);
+      return none;
+    }
+  };
+  const removed = [];
+  const remove = async (items) => {
+    for (const item of items) {
+      try {
+        if (item.sha) appendFileSync(join(state.dir, "restore.tsv"), `${state.now().toISOString()}\t${item.kind}\t${item.name}\t${item.sha}\n`);
+        if ((await item.remove()) !== false) removed.push(item);
+      } catch (error) {
+        fail(`${item.kind} ${item.name}`, error);
+      }
+    }
+  };
+
+  const stages = stagesOf(config, state, fail);
+  const preview = await find("the preview", () => previewItem(state, stages));
+  if (!dryRun) await remove(preview);
+  const checkouts = await find("working copies", () => checkoutItems(config, state, stages.done));
+  const trees = new Set(checkouts.map((item) => item.tree));
+  const branches = await find("branches", () => branchItems(config, state, { ...stages, freed: (tree) => trees.has(real(tree)) }, fail), { items: [], held: [] });
   const items = [
     ...checkouts,
-    ...branchItems(config, merged, new Set(checkouts.map((item) => item.tree))),
-    ...stashItems(config, merged),
-    ...(await remoteItems(config, merged)),
-    ...outputItems(config, state, merged),
-    ...previewItems(config, state),
-    ...(await dockerItems(config)),
+    ...branches.items,
+    ...(await find("stashes", () => stashItems(config, stages.done))),
+    ...(await find("saved outputs", () => outputItems(config, state, stages))),
+    ...(await find("preview homes", () => previewHomeItems(config, state))),
+    ...(await find("the preview checkout", () => previewTreeItems(config, state))),
+    ...(await find("agent records", () => recordItems(config, state, stages.emptied))),
+    ...(await find("answers", () => leftoverItems(state, stages.emptied))),
+    ...(await find("log lines", () => logLineItems(state, stages))),
   ];
-  if (dryRun) return items;
-  remember(config, state, merged);
+  const sizes = await find("Docker", () => (config.tidyDocker ? dockerSizes(config) : new Map()), new Map());
+  items.push(...cacheItems(config, sizes));
+  if (config.tidyDocker) items.push(...(await find("Docker images", () => imageItems(config, state))));
+  if (dryRun) return [...preview, ...items];
+
+  remember(config, state, stages.merged);
   keepModels(state, new Set(items.flatMap((item) => (item.kind === "saved output" ? [item.ticket] : []))));
-  const removed = [];
-  for (const item of items) {
-    try {
-      if (item.sha) appendFileSync(join(state.dir, "restore.tsv"), `${state.now().toISOString()}\t${item.kind}\t${item.name}\t${item.sha}\n`);
-      if ((await item.remove()) !== false) removed.push(item);
-    } catch (error) {
-      state.log(`tidy: could not remove ${item.kind} ${item.name}: ${tail(String(error.message ?? error), 3)}`);
-    }
-  }
-  const last = readJson(join(state.dir, "tidy.json"));
-  const at = state.now().toISOString();
-  const what = removed.length > 0 ? { removedAt: at, removed: removed.map((item) => `${item.kind} ${item.name}`) } : { removedAt: last?.removedAt, removed: last?.removed };
-  writeFileSync(join(state.dir, "tidy.json"), `${JSON.stringify({ at, ...what }, null, 2)}\n`);
-  if (removed.length > 0) state.log(`tidy: removed ${removed.length}: ${what.removed.slice(0, 8).join(", ")}${removed.length > 8 ? ", …" : ""}`);
+  await remove(items);
+  clearTickets(state, stages.emptied);
+  writeRecord(config, state, removed, { failed, held: branches.held, usage: await usage(config, state, sizes) });
   return removed;
+}
+
+let last = Promise.resolve();
+
+export function tidy(config, state, options) {
+  const mine = last.then(() => clean(config, state, options));
+  last = mine.catch(() => {});
+  return mine;
+}
+
+function ticketBytes(config, state, id) {
+  const logs = join(state.dir, "logs");
+  return totalSize([
+    ...namesIn(logs).filter((file) => file.startsWith(`${id}-`)).map((file) => join(logs, file)),
+    ...recordPaths(config.claudeHome, sessionsOf(state.dir, new Set([id]), state.tickets)),
+    join(state.dir, "worktrees", id),
+  ]);
 }
 
 export function tidyReport(config, state) {
   const said = [];
-  const last = readJson(join(state.dir, "tidy.json"));
-  said.push(last ? `tidied: ${last.at}` : "tidied: never");
-  if (last?.removed?.length) {
-    const shown = last.removed.slice(0, 5).join(", ");
-    said.push(`last removal ${last.removedAt}: ${last.removed.length} (${shown}${last.removed.length > 5 ? ", …" : ""})`);
+  const done = readJson(join(state.dir, "tidy.json"));
+  said.push(done ? `tidied: ${done.at}` : "tidied: never");
+  if (done?.removed?.length) {
+    const shown = done.removed.slice(0, 5).join(", ");
+    said.push(`last removal ${done.removedAt}: ${done.removed.length} (${shown}${done.removed.length > 5 ? ", …" : ""})`, `freed ${sizeWords(done.freed ?? 0)}`);
   }
+  if (done?.failed?.length) said.push(`warning: clean-up failed, it is tried again at the next merge: ${done.failed.join("; ")}`);
   const merged = mergedTickets(config, state);
+  const local = localBranches(config);
+  const owned = local.filter((branch) => merged.has(ownerOf(branch.name)) && branch.name === `agent/${ownerOf(branch.name)}`);
+  const held = new Set([...owned.map((branch) => `branch ${branch.name}`), ...(done?.held ?? [])]);
+  for (const one of held) said.push(`held, has commits the merge did not take: ${one}`);
   const age = (at) => `${Math.max(0, Math.floor((state.now().getTime() - at) / DAY))} days old`;
-  for (const branch of branches(config)) if (!merged.has(owner(branch.name))) said.push(`held, not merged: branch ${branch.name}, ${age(branch.at)}`);
+  for (const branch of local) if (!merged.has(ownerOf(branch.name)) && !held.has(`branch ${branch.name}`)) said.push(`held, not merged: branch ${branch.name}, ${age(branch.at)}`);
   for (const stash of stashes(config)) if (!merged.has(stash.ticket)) said.push(`held, not merged: stash "${stash.name}", ${age(stash.at)}`);
+  for (const [id, entry] of Object.entries(state.tickets)) {
+    if (entry.status === "blocked") said.push(`stuck: ${id}, ${sizeWords(ticketBytes(config, state, id))} on disk, only you can delete it: reject it in mission control`);
+  }
   return said;
 }

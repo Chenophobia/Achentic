@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import { freeOf, minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
+import { freeOf, lowSpace, minFreeGb, shortage, warnFreeGb } from "../orchestrator/lib/disk.mjs";
 import { createMemory, createProbe } from "./lib/memory.mjs";
 import { originOf } from "./lib/origin.mjs";
 
@@ -133,7 +133,7 @@ async function inputOf(req, res, path) {
 async function api(config, ask, req, res, path, search) {
   const input = req.method === "POST" ? await inputOf(req, res, path) : undefined;
   if (res.headersSent) return;
-  const disk = path === "/api/workforce" ? { disk: shortage(config.home, config), free: freeOf(config.home, config) } : undefined;
+  const disk = path === "/api/workforce" ? { disk: shortage(config.home, config) ?? lowSpace(config.home, config), free: freeOf(config.home, config) } : undefined;
   const { status, payload } = await ask({ method: req.method, path, search, input, from: originOf(req), disk });
   write(res, status, payload);
 }
@@ -239,6 +239,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     runCommand: env.ACHENTIC_MC_RUN_COMMAND,
     buildFile: env.ACHENTIC_MC_BUILD_FILE || undefined,
     minFreeGb: minFreeGb(),
+    warnFreeGb: warnFreeGb(),
     viewOnly: env.ACHENTIC_MC_VIEW_ONLY === "1",
     probe: env.ACHENTIC_MC_MEMORY_FILE ? async () => JSON.parse(readFileSync(env.ACHENTIC_MC_MEMORY_FILE, "utf8")) : createProbe(),
     memoryEveryMs: env.ACHENTIC_MC_MEMORY_FILE ? 1000 : undefined,

@@ -228,7 +228,7 @@ function mixed() {
   stash(repo, "orchestrator T-2");
   stash(repo, "my own work");
   const old = new Date(Date.now() - 30 * 86_400_000).toISOString();
-  state.setTicket("T-1", { status: "merged", branch: "agent/T-1", mergedAt: old });
+  state.setTicket("T-1", { status: "merged", branch: "agent/T-1", mergedAt: old, mergedHead: git(repo, "rev-parse", "agent/T-1") });
   state.setTicket("T-2", { status: "blocked", branch: "agent/T-2" });
   state.setTicket("T-3", { status: "resume", branch: "agent/T-3" });
   state.setTicket("T-4", { status: "rejected", branch: "stale/T-4-5" });
@@ -314,7 +314,7 @@ test("orchestrator.mjs tidy lists with sizes on a dry run, and removes without i
   branch(repo, "agent/T-1");
   const home = join(root, "home");
   const state = openState(join(home, "app"));
-  state.setTicket("T-1", { status: "merged", branch: "agent/T-1", mergedAt: new Date(0).toISOString() });
+  state.setTicket("T-1", { status: "merged", branch: "agent/T-1", mergedAt: new Date(0).toISOString(), mergedHead: git(repo, "rev-parse", "agent/T-1") });
   output(state, "T-1-builder-1.json");
   const env = { ...process.env, ACHENTIC_HOME: home, ACHENTIC_TIDY_DOCKER: "off", TMPDIR: root };
   const cli = (...args) => execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "tidy", ...args, "--repo", repo], { env, encoding: "utf8" });

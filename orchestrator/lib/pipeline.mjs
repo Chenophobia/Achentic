@@ -532,7 +532,7 @@ async function land(config, state, id, result) {
   if (result !== "review" || decision === undefined) return result;
   let landed;
   try {
-    landed = await shipOrMerge(config, state, id, decision);
+    landed = await thenTidy(config, state, () => shipOrMerge(config, state, id, decision));
   } finally {
     state.end(id);
   }
@@ -703,9 +703,18 @@ function ticker(nextDelayMs, task) {
   };
 }
 
+const finished = (state) => Object.values(state.tickets).filter((entry) => entry.status === "merged" || entry.cancelled).length;
+
+async function thenTidy(config, state, work) {
+  const before = finished(state);
+  const result = await work();
+  if (finished(state) > before) await tidyUp(config, state);
+  return result;
+}
+
 async function look(config, state) {
   await settleBringOver(config, state);
-  return syncMerging(config, state);
+  return thenTidy(config, state, () => syncMerging(config, state));
 }
 
 function watchMerging(config, state, fillOnce) {
@@ -790,7 +799,7 @@ async function fleetBuild(config, state, checker) {
     const id = pendingDecisions(state.dir).find((decision) => decision.action === "merge")?.id;
     await turn({ id, label: id }, async () => {
       await drainInbox(config, state);
-      await applyDecisions(config, state);
+      await thenTidy(config, state, () => applyDecisions(config, state));
       checker.apply();
     });
   };
@@ -1025,7 +1034,7 @@ async function awaitCheck(config, state, checker) {
     await Promise.race([checking, sleep(config.poolPollMs ?? 60_000, undefined, { signal: nap.signal })]).finally(() => nap.abort());
     await look(config, state);
     await drainInbox(config, state);
-    await applyDecisions(config, state);
+    await thenTidy(config, state, () => applyDecisions(config, state));
     checker.apply();
   }
 }

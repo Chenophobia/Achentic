@@ -105,5 +105,9 @@ export function judgedRef(repo, ref, id) {
 
 export function ticketTextAt(repo, ref, id) {
   const judged = judgedRef(repo, ref, id);
-  return ticketPaths(id).map((path) => show(repo, judged, path)).find((text) => text !== undefined);
+  const text = ticketPaths(id).map((path) => show(repo, judged, path)).find((found) => found !== undefined);
+  if (text !== undefined) return text;
+  const [filed] = ticketPaths(id);
+  const removed = quietGit(repo, "log", "-1", "--full-history", "--diff-filter=D", "--format=%H", ref, "--", filed);
+  return removed ? show(repo, `${removed}^`, filed) : undefined;
 }

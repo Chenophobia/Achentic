@@ -8,14 +8,14 @@ import { beat } from "./lib/heartbeat.mjs";
 import { billedOn, effortProblem, outputFile, roleEfforts } from "./lib/models.mjs";
 import { held, inboxAdditions, inboxIdeas, queue, recover, runAll, runOnce, tidyUp } from "./lib/pipeline.mjs";
 import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
-import { minFreeGb } from "./lib/disk.mjs";
+import { freeOf, lowSpace, minFreeGb, shortage, warnFreeGb } from "./lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "./lib/docs.mjs";
 import { GONE_MS, endRest, halt, mirror, noteDescendants, watchCheckout } from "./lib/proc.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
 import { RELEASE_USAGE, release as releaseVersion, releaseArgs } from "./lib/release.mjs";
 import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
-import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
+import { sizeWords, tidy, tidyReport, usage } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
 import { reservePort, setLimit, workerBoard } from "./lib/workers.mjs";
 import { listApps } from "../mission-control/lib/data.mjs";
@@ -58,6 +58,8 @@ function configFor(repo) {
     home,
     tryRoot: env.CLAUDE_CODE_TMPDIR || "/tmp",
     minFreeGb: minFreeGb(),
+    warnFreeGb: warnFreeGb(),
+    claudeHome: env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
     keepOutputsDays: number("ACHENTIC_KEEP_OUTPUTS_DAYS", 7),
     tidyDocker: env.ACHENTIC_TIDY_DOCKER !== "off",
     dockerBin: env.ACHENTIC_DOCKER_BIN ?? "docker",
@@ -160,6 +162,11 @@ async function status(config, state) {
   if (rejectsLog(config.repo)) console.log(`needs you: ${ALLOW_LOG}`);
   for (const line of lastRuns(state.dir)) console.log(line);
   for (const line of tidyReport(config, state)) console.log(line);
+  console.log(`free on the disk: ${freeOf(state.dir, config)} GB`);
+  const low = shortage(state.dir, config) ?? lowSpace(state.dir, config);
+  if (low) console.log(`warning: ${low}`);
+  console.log("takes the most:");
+  for (const { name, bytes } of (await usage(config, state)).slice(0, 5)) console.log(`  ${name}: ${sizeWords(bytes)}`);
   for (const idea of inboxIdeas(config, state)) console.log(`${idea.id}: idea — ${idea.title}`);
   for (const addition of inboxAdditions(config, state)) console.log(`${addition.id}: addition: ${addition.title}`);
   const views = waitsOf(config.repo, { home: state.dir, states: state.tickets });

@@ -113,6 +113,8 @@ export function lockAt(lock, { run = false } = {}) {
   };
 }
 
+export const aboutTicket = (text, id) => text.startsWith(`${id} `) || text.startsWith(`${id}:`) || text.includes(` ${id}:`) || text.includes(` ${id} `);
+
 export function writeLog(dir, message, at = new Date()) {
   const line = `${at.toISOString()} ${message}`;
   try {

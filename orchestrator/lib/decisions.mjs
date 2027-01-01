@@ -12,7 +12,7 @@ import { appendNote, writeShared } from "./shareable.mjs";
 import { closeMerging, findOwnPull, hasBranch, isFree, logOnce, shipTicket, updating } from "./ship.mjs";
 
 const ACTIONS = ["merge", "retry", "reject", "restart"];
-const WAIT_FOR_SAVED_WORK = ["retry", "restart"];
+const WAIT_FOR_SAVED_WORK = ["retry", "restart", "reject"];
 const NOTE_LIMIT = 4000;
 
 function folder(dir) {
@@ -217,11 +217,10 @@ async function reject(config, state, id, decision) {
   if (existsSync(join(repo, from))) {
     mkdirSync(join(repo, "tickets/rejected"), { recursive: true });
     git(repo, "mv", from, to);
-    appendNote(config, to, `Rejected (${stamp(decision.at)})`, decision.note || "Rejected in mission control.", `${id}: rejected in mission control`);
+    appendNote(config, to, `Cancelled (${stamp(decision.at)})`, decision.note || "Cancelled in mission control.", `${id}: cancelled in mission control`);
   }
-  const stale = setAside(config, id, entry.branch);
-  state.setTicket(id, { ...entry, status: "rejected", branch: stale ?? entry.branch, reason: decision.note || "Rejected in mission control" });
-  return { ok: true, text: `rejected${stale ? `, its work kept as ${stale}` : ""}` };
+  state.setTicket(id, { ...entry, status: "rejected", cancelled: state.now().toISOString(), reason: decision.note || "Cancelled in mission control" });
+  return { ok: true, text: "cancelled and cleaned up" };
 }
 
 const APPLY = { merge: shipOrMerge, retry, reject, restart };
