@@ -8,7 +8,7 @@ import { Refused } from "./hub.mjs";
 import { launch, readyWithin, treeFor } from "./supervise.mjs";
 
 export const SELF = "achentic";
-export const SELF_PROJECT = { name: "Achentic", key: "ACH", repo: "Chenophobia/Achentic" };
+export const SELF_PROJECT = { name: "Achentic", key: "ACH", repo: "Chenophobia/Achentic", base: "master" };
 const TESTS = ["--test", "--test-timeout=150000", "test/*.test.mjs"];
 const VALID_VERSION = /^\d+\.\d+\.\d+$/;
 const HEADINGS = [["new", "New"], ["improved", "Improved"], ["fixed", "Fixed"]];
@@ -99,6 +99,18 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
     return { fresh: all.filter((one) => !held.includes(one.id)), held: all.filter((one) => held.includes(one.id)) };
   }
 
+  async function markInstalled(clone) {
+    const installed = recordOf(SELF).list[0];
+    const { fresh } = waiting(SELF);
+    if (!installed || !fresh.length) return;
+    const history = await quiet(clone, "rev-list", installed.commit);
+    if (!history) return;
+    const commits = new Set(history.split("\n"));
+    for (const one of fresh) {
+      if (commits.has(one.commit) && !one.version) hub.store.save(Object.assign(one, { version: installed.version }));
+    }
+  }
+
   async function others(project, clone, commit) {
     const from = liveOf(project.id)?.commit ?? (await runs(project));
     const lines = from && (await quiet(clone, "log", "--first-parent", "--format=%H %s", `${from}..${commit}`));
@@ -110,6 +122,7 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
     if (!project.live) return;
     const clone = await cloneOf(home, project);
     await fetched(clone);
+    if (self && project.id === SELF) await markInstalled(clone);
     also.set(project.id, await others(project, clone, `refs/remotes/origin/${project.base}`));
   }
 
@@ -118,8 +131,10 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
     if (!project.live) throw new Refused(`${project.name} has no live app set up here`);
     const clone = await cloneOf(home, project);
     await fetched(clone);
-    const commit = self && id === SELF ? await commitAt(clone, `refs/remotes/origin/${project.base}`) : project.copy ? copies.commitOf(id) : await copies.newest(project);
-    if (!commit) throw new Refused("The test copy is not running, so nobody could look at it. Nothing was released.");
+    const own = self && id === SELF;
+    const commit = own ? await commitAt(clone, `refs/remotes/origin/${project.base}`) : project.copy ? copies.commitOf(id) : await copies.newest(project);
+    if (!commit) throw new Refused(own ? `Achentic's ${project.base} branch was not found. Nothing was released.` : "The test copy is not running, so nobody could look at it. Nothing was released.");
+    if (own) await markInstalled(clone);
     const inside = async (one) => one.commit && (await quiet(clone, "merge-base", "--is-ancestor", one.commit, commit)) !== undefined;
     const { fresh, held } = waiting(id);
     const pick = async (list) => (await Promise.all(list.map(async (one) => ((await inside(one)) ? one : undefined)))).filter(Boolean);

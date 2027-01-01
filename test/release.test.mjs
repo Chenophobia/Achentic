@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { createAlerts } from "../src/alerts.mjs";
 import { createGithub } from "../src/github.mjs";
 import { readJson, writeJson } from "../src/files.mjs";
-import { createReleases } from "../src/release.mjs";
+import { SELF, SELF_PROJECT, createReleases } from "../src/release.mjs";
 import { runningPage, supervise, switchFile, treeFor } from "../src/supervise.mjs";
 import { until, workshop } from "./support.mjs";
 
@@ -90,6 +90,28 @@ test("a message reaches the project's own Discord channel", async () => {
   await alerts.send({ id: "app", name: "App", repo: "t/my-app" }, { title: "AP-1: is stuck", text: "why", colour: "red" });
   await alerts.send({ id: "b", name: "B", repo: "t/b" }, { title: "x" });
   assert.deepEqual(sent.map(([url, { embeds }]) => [url, embeds[0].title]), [["own", "AP-1: is stuck"], ["all", "x"]]);
+});
+
+test("Achentic looks at master and counts only changes since the installed version", async (t) => {
+  const shop = workshop(t);
+  const installed = shop.git("rev-parse", "main").trim();
+  shop.git("branch", "-m", "main", "master");
+  const hub = shop.open({ ownProject: { ...SELF_PROJECT, url: shop.origin, live: { url: "http://localhost" } } });
+  const merged = (title, commit) => hub.store.save(Object.assign(hub.add({ project: SELF, text: title }), { status: "merged", commit }));
+  const old = merged("Already installed", installed);
+  const releases = createReleases({ home: shop.home, hub, self: { switching: () => false } });
+  releases.recover({ current: { commit: installed, version: "installed" } });
+  await releases.look(hub.project(SELF));
+  assert.equal(old.version, "installed");
+  assert.deepEqual(releases.waiting(SELF).fresh, []);
+  await assert.rejects(releases.release(SELF), /Everything that is merged is live already/);
+
+  const next = shop.git("commit-tree", "master^{tree}", "-p", "master", "-m", "New change").trim();
+  shop.git("update-ref", "refs/heads/master", next);
+  const fresh = merged("New change", next);
+  await releases.look(hub.project(SELF));
+  assert.deepEqual(releases.waiting(SELF).fresh.map((one) => one.id), [fresh.id]);
+  assert.deepEqual(releases.also.get(SELF), []);
 });
 
 test("the supervisor brings mission control back when the new hub cannot start", async (t) => {
