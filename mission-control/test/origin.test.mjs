@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { request as send } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
+import { createDoor } from "../lib/door.mjs";
 import { originOf } from "../lib/origin.mjs";
 import { createMissionControl } from "../server.mjs";
 import { buildDemoHome } from "./support/demo-home.mjs";
@@ -27,11 +28,12 @@ test("the page's server logs a decision request at once and files where it came 
   const root = tempDir("mc-origin-");
   const { home, claudeHome } = buildDemoHome(root);
   const dir = join(home, "learn-japanese");
-  const server = createMissionControl({ home, claudeHome, token: "", applyDecisions: false, minFreeGb: 0.001 });
+  const door = createDoor({ interfaces: () => ({ utun4: [{ address: "100.64.0.1" }] }) });
+  const server = createMissionControl({ home, claudeHome, token: "", door, applyDecisions: false, minFreeGb: 0.001 });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
     const status = await new Promise((resolve, reject) => {
-      const post = send({ host: "127.0.0.1", port: server.address().port, method: "POST", path: "/api/apps/learn-japanese/tickets/LJA-5/decision", headers: { "content-type": "application/json", "user-agent": PHONE, "x-forwarded-for": "100.64.0.7" } }, (answer) => {
+      const post = send({ host: "127.0.0.1", port: server.address().port, method: "POST", path: "/api/apps/learn-japanese/tickets/LJA-5/decision", headers: { "content-type": "application/json", "user-agent": PHONE, "x-forwarded-for": "100.64.0.7", "tailscale-user-login": "owner@example.com" } }, (answer) => {
         answer.resume();
         resolve(answer.statusCode);
       });

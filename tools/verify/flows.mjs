@@ -6,7 +6,6 @@ import { pagesUsed } from "../../mission-control/lib/memory.mjs";
 import { sleep, waitFor } from "./lib/cdp.mjs";
 import { FlowFailure, expect, expectThat } from "./lib/expect.mjs";
 import { sound } from "./lib/layout.mjs";
-import { demoMachineReport } from "../../mission-control/test/support/demo-home.mjs";
 
 const q = JSON.stringify;
 const OPEN = "document.getElementById('detail').open";
@@ -200,10 +199,11 @@ async function projects({ cdp, appUrl, mutateHome, setRemoteName, screenshot }) 
   await go(cdp, "#achentic-tools");
   await says(cdp, "#pbody", ["No version yet"]);
 
-  await cdp.evalExpr(`fetch('/api/machines/verify-pc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: ${q(q(demoMachineReport()))} }).then((answer) => answer.status)`);
   await go(cdp, "#/settings");
-  await says(cdp, "#ovmachines", ["verify-pc", "space-game", "2 sessions working"]);
   await says(cdp, "#activity", ["Activity"]);
+  expect("no section for other machines (#ovmachines)", 0, await count(cdp, "#ovmachines"));
+  const settings = await seen(cdp, "#main");
+  expectThat("nothing in Settings speaking of other machines", !/other machine|reporter\.mjs|\d by hand/i.test(settings), q(settings));
 
   const long = "A".repeat(40);
   setRemoteName(long);
@@ -1251,7 +1251,7 @@ async function pages({ cdp, sizes, appUrl, setRun, screenshot, log }) {
           const drawn = await cdp.evalExpr("document.body.innerText");
           await screenshot(`loading-${name}-${width}`);
           expectThat("it saying that it is loading", /Loading/.test(drawn), q(drawn));
-          const untrue = drawn.match(/\b0\s+working|No project has run yet|No tickets yet|No other machine|Nothing is running|Nothing is being built|Nothing needs you|Nothing is waiting/);
+          const untrue = drawn.match(/\b0\s+working|No project has run yet|No tickets yet|Nothing is running|Nothing is being built|Nothing needs you|Nothing is waiting/);
           expectThat("nothing saying that there is none", !untrue, q(untrue?.[0]));
         });
       }
@@ -1297,8 +1297,7 @@ async function looks({ cdp, sizes, setupPreview, setRun, mutateHome, appendLiveS
   await setRun({ lock: process.pid });
   await setRun({ lock: 0, appendLog: `${new Date().toISOString()} run: 1 blocked, the run stopped on its own`, appName: "achentic-tools" });
   for (let step = 0; step < 20; step += 1) await appendLiveStep(`node --test step-${step}`);
-  await cdp.evalExpr(`fetch('/api/machines/verify-pc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: ${q(q(demoMachineReport()))} }).then((answer) => answer.status)`);
-  await until(cdp, "S.tickets.some((t) => t.id === 'LJA-10' && t.status === 'blocked') && S.tickets.some((t) => t.id === 'LJA-7' && t.status === 'building') && S.apps.some((a) => a.run?.state === 'stopped') && S.machines.length > 0", "a blocked and a running ticket, a stopped run and a second machine", 25000);
+  await until(cdp, "S.tickets.some((t) => t.id === 'LJA-10' && t.status === 'blocked') && S.tickets.some((t) => t.id === 'LJA-7' && t.status === 'building') && S.apps.some((a) => a.run?.state === 'stopped')", "a blocked and a running ticket and a stopped run", 25000);
   await complete(cdp);
 
   const grounds = [];

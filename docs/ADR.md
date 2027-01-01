@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-82: Mission control opens only for somebody who is signed in
+
+Merged: 2027-01-01 · Short name: Signed in only · Change: improved · Pull request: #114
+
+Only you can open mission control, and it shows only the machine Achentic runs on.
+
+- Mission control opens in three ways only: on the machine itself, over your private Tailscale network, or at a public address after a Cloudflare sign-in.
+- The access word is an extra lock on top and lets nobody in by itself.
+- Mission control shows only the machine it runs on, and the program that reported from other computers is gone.
+
 ## ACH-86: The queue starts by itself, and you steer it
 
 Merged: 2027-01-01 · Short name: The queue starts by itself · Change: new · Pull request: #116
