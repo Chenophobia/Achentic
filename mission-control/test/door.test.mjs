@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHmac, generateKeyPairSync, sign } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createDoor } from "../lib/door.mjs";
+import { askTailscale } from "../lib/tailscale.mjs";
 import { createMissionControl } from "../server.mjs";
 import { buildDemoHome } from "./support/demo-home.mjs";
 import { tempDir } from "../../orchestrator/test/temp.mjs";
@@ -18,6 +19,15 @@ const theirs = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const KEYS = [{ ...ours.publicKey.export({ format: "jwk" }), kid: "k1" }];
 const HOME_ONLY = { en0: [{ address: "192.168.1.10" }], lo0: [{ address: "127.0.0.1" }] };
 const WITH_PRIVATE = { ...HOME_ONLY, utun4: [{ address: "100.101.102.103" }, { address: "fd7a:115c:a1e0::1" }] };
+
+const connected = (addresses = WITH_PRIVATE.utun4.map((one) => one.address), state = "Running") => ({ BackendState: state, Self: { TailscaleIPs: addresses } });
+const up = async () => connected();
+const stopped = async () => connected(undefined, "Stopped");
+const signedOut = async () => ({ BackendState: "NeedsLogin" });
+const absent = async () => undefined;
+const silent = async () => {
+  throw new Error("no answer");
+};
 
 const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
@@ -37,6 +47,8 @@ const tunnel = { "cf-connecting-ip": "203.0.113.5", "cf-ray": "abc", "x-forwarde
 const publicly = (jwt) => ({ remote: "127.0.0.1", local: "127.0.0.1", headers: { host: "control.example.com", ...tunnel, "cf-access-jwt-assertion": jwt } });
 const plus = (way, headers) => ({ ...way, headers: { ...way.headers, ...headers } });
 const without = (way, name) => ({ ...way, headers: Object.fromEntries(Object.entries(way.headers).filter(([key]) => key !== name)) });
+const arriving = (way) => ({ headers: way.headers, socket: { remoteAddress: way.remote, localAddress: way.local } });
+const settled = () => new Promise(setImmediate);
 
 const open = [];
 
@@ -44,10 +56,10 @@ after(() => {
   for (const server of open) server.close();
 });
 
-async function control({ interfaces = WITH_PRIVATE, access = { team: "crew", aud: AUD, readKeys: async () => KEYS }, word = "" } = {}) {
+async function control({ interfaces = WITH_PRIVATE, tailscale = up, access = { team: "crew", aud: AUD, readKeys: async () => KEYS }, word = "" } = {}) {
   const world = buildDemoHome(tempDir("mc-door-"));
   const said = [];
-  const door = createDoor({ access, interfaces: () => interfaces, say: (line) => said.push(line) });
+  const door = createDoor({ access, interfaces: () => interfaces, tailscale, say: (line) => said.push(line) });
   const server = createMissionControl({ home: world.home, claudeHome: world.claudeHome, token: word, door, applyDecisions: false, minFreeGb: 0.001 });
   let from = here;
   server.prependListener("connection", (socket) => Object.defineProperties(socket, { remoteAddress: { value: from.remote }, localAddress: { value: from.local } }));
@@ -169,18 +181,18 @@ test("this machine's own programs reach it, by name or number", async () => {
 });
 
 test("with neither way set up the start says what to do, and nothing opens to everybody", async () => {
-  const { ask, door } = await control({ interfaces: HOME_ONLY, access: {} });
-  assert.match(door.words(), /on this machine only\..*Tailscale.*ACHENTIC_MC_ACCESS_TEAM and ACHENTIC_MC_ACCESS_AUD.*setup\/SETUP\.md/);
+  const { ask, door } = await control({ interfaces: HOME_ONLY, tailscale: signedOut, access: {} });
+  assert.match(await door.words(), /on this machine only\..*Tailscale.*ACHENTIC_MC_ACCESS_TEAM and ACHENTIC_MC_ACCESS_AUD.*setup\/SETUP\.md/);
   for (const way of [home, straight, served, publicly(token())]) assert.equal((await ask(way)).status, 403, way.headers.host);
 });
 
-test("the start says which ways are open, and when the public one is only half set up", () => {
-  const words = (access, interfaces) => createDoor({ access, interfaces: () => interfaces }).words();
-  assert.equal(words({}, WITH_PRIVATE), "mission control opens on this machine, and over the private network (Tailscale).");
-  assert.equal(words({ team: "https://crew.cloudflareaccess.com/", aud: AUD }, HOME_ONLY), "mission control opens on this machine, and over the public address with its sign-in (Cloudflare Access).");
-  assert.match(words({ team: "crew" }, HOME_ONLY), /on this machine only\..*not set up yet.*Both are needed/);
-  assert.match(words({ team: "evil.example/x", aud: AUD }, HOME_ONLY), /on this machine only/);
-  assert.match(words({ team: "Crew", aud: AUD }, HOME_ONLY), /over the public address/);
+test("the start says which ways are open, and when the public one is only half set up", async () => {
+  const words = (access, tailscale = signedOut) => createDoor({ access, tailscale }).words();
+  assert.equal(await words({}, up), "mission control opens on this machine, and over the private network (Tailscale).");
+  assert.equal(await words({ team: "https://crew.cloudflareaccess.com/", aud: AUD }), "mission control opens on this machine, and over the public address with its sign-in (Cloudflare Access). The private network is closed: Tailscale is not connected.");
+  assert.match(await words({ team: "crew" }), /on this machine only\..*not set up yet.*Both are needed/);
+  assert.match(await words({ team: "evil.example/x", aud: AUD }), /on this machine only/);
+  assert.match(await words({ team: "Crew", aud: AUD }), /over the public address/);
 });
 
 test("the team's keys are asked for at its own address, kept, and not again for every unknown key", async () => {
@@ -219,6 +231,105 @@ test("a computer that still runs the old reporter is refused, and nothing is wri
   }
   assert.deepEqual(said, []);
   assert.equal(readFileSync(log, "utf8"), before);
+});
+
+test("the private network opens only at an address Tailscale itself reports, to a caller from that network", async () => {
+  const admits = (tailscale, way = straight) => createDoor({ interfaces: () => HOME_ONLY, tailscale }).admits(arriving(way));
+  assert.equal(await admits(up), true);
+  assert.equal(await admits(up, { ...straight, remote: home.remote }), false, "from the home network");
+  assert.equal(await admits(async () => connected(["100.64.0.99"])), false, "Tailscale reports another address");
+  assert.equal(await admits(stopped), false, "Tailscale is not connected");
+});
+
+test("a network card counts for what Tailscale says about its address, whatever the card is called", async () => {
+  const reported = "100.64.0.1";
+  const other = "100.64.0.2";
+  const admits = (cards, local) => createDoor({ interfaces: () => cards, tailscale: async () => connected([reported]) }).admits(arriving({ ...straight, local }));
+  for (const name of ["utun9", "tailscale0", "en0", "wg0"]) {
+    assert.equal(await admits({ [name]: [{ address: reported }] }, reported), true, name);
+    assert.equal(await admits({ [name]: [{ address: other }] }, other), false, name);
+    assert.equal(await admits({ utun4: [{ address: reported }], [name]: [{ address: other }] }, other), false, name);
+  }
+});
+
+test("the HTTPS address opens only while Tailscale is connected", async () => {
+  for (const [tailscale, status] of [[up, 200], [stopped, 403], [signedOut, 403]]) {
+    const { ask } = await control({ tailscale, access: {} });
+    assert.equal((await ask(served)).status, status);
+  }
+});
+
+test("without Tailscale's confirmation only the private network closes, it says why once, and it opens again within a minute", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const aMinute = async () => {
+    t.mock.timers.tick(60_000);
+    await settled();
+  };
+  for (const [broken, why] of [[absent, "Tailscale is not installed"], [stopped, "Tailscale is not connected"], [silent, "Tailscale gives no answer"]]) {
+    let tailscale = broken;
+    const said = [];
+    const door = createDoor({ access: { team: "crew", aud: AUD, readKeys: async () => KEYS }, interfaces: () => WITH_PRIVATE, tailscale: () => tailscale(), say: (line) => said.push(line) });
+    const admitted = () => Promise.all([straight, served, here, publicly(token())].map((way) => door.admits(arriving(way))));
+    assert.deepEqual(await admitted(), [false, false, true, true], why);
+    assert.equal((await door.words()).split(why).length, 2, why);
+    await aMinute();
+    assert.deepEqual(said, [], why);
+    tailscale = up;
+    await aMinute();
+    assert.deepEqual(await admitted(), [true, true, true, true], why);
+    await aMinute();
+    assert.deepEqual(said.splice(0), ["mission control opens over the private network again"]);
+    tailscale = broken;
+    await aMinute();
+    await aMinute();
+    assert.deepEqual(await admitted(), [false, false, true, true], why);
+    assert.deepEqual(said, [`mission control closed the private network: ${why}`]);
+  }
+});
+
+test("only the first request over the private network waits for Tailscale", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let asked = 0;
+  let answer;
+  const tailscale = () => {
+    asked += 1;
+    return new Promise((resolve) => (answer = resolve));
+  };
+  const door = createDoor({ access: { team: "crew", aud: AUD, readKeys: async () => KEYS }, interfaces: () => WITH_PRIVATE, tailscale });
+  const admits = (way) => door.admits(arriving(way));
+  assert.deepEqual([await admits(here), await admits(publicly(token())), await admits(home), asked], [true, true, false, 0]);
+  let first;
+  const waiting = (async () => (first = await admits(straight)))();
+  await settled();
+  assert.equal(first, undefined);
+  answer(connected());
+  await waiting;
+  assert.equal(first, true);
+  for (let minute = 0; minute < 2; minute += 1) {
+    t.mock.timers.tick(60_000);
+    await settled();
+    assert.deepEqual([await admits(straight), await admits(served), asked], [true, true, 2]);
+  }
+});
+
+function program(body) {
+  const path = join(tempDir("mc-tailscale-"), "tailscale");
+  writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  return path;
+}
+
+test("Tailscale's program is looked for in each place until one gives an answer that can be read", async () => {
+  const missing = join(tempDir("mc-tailscale-"), "tailscale");
+  const wordy = program('echo "Tailscale cannot be used from here."');
+  const working = program(`echo "$TAILSCALE_BE_CLI $*" > "$0.asked"\necho '{"BackendState":"Running"}'`);
+  assert.equal(await askTailscale([missing]), undefined);
+  assert.deepEqual(await askTailscale([missing, wordy, working]), { BackendState: "Running" });
+  assert.equal(readFileSync(`${working}.asked`, "utf8"), "1 status --json --peers=false\n");
+  await assert.rejects(askTailscale([missing, wordy, program("exit 1")]));
+});
+
+test("a Tailscale program that hangs is cut off, and no other place is tried", async () => {
+  await assert.rejects(askTailscale([program("exec sleep 30"), program("echo '{}'")], 200), { killed: true });
 });
 
 test("the started server says who can open it", async () => {

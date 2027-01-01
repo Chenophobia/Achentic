@@ -2,16 +2,17 @@ import { createPublicKey, verify } from "node:crypto";
 import { BlockList, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { LOOPBACK } from "./origin.mjs";
+import { askTailscale } from "./tailscale.mjs";
 
 const PRIVATE_NETWORK = new BlockList();
 PRIVATE_NETWORK.addSubnet("100.64.0.0", 10, "ipv4");
 PRIVATE_NETWORK.addSubnet("fd7a:115c:a1e0::", 48, "ipv6");
-const TUNNEL = /^(utun|tailscale)\d*$/;
 const FORWARDED = /^(forwarded|via|x-real-ip|x-forwarded-.+|tailscale-.+|cf-.+)$/;
 const OWN_NAME = /^(localhost|127(\.\d+){3}|\[::1\])$/;
 const PRIVATE_NAME = /^([^.]+|\d+\.\d+\.\d+\.\d+)$|\.ts\.net$/;
 const KEYS_KEPT_MS = 60 * 60_000;
 const KEYS_AGAIN_MS = 60_000;
+const TAILSCALE_AGAIN_MS = 30_000;
 
 const plain = (address) => String(address ?? "").replace(/^::ffff:/, "");
 const onPrivateNetwork = (address) => isIP(address) !== 0 && PRIVATE_NETWORK.check(address, `ipv${isIP(address)}`);
@@ -69,11 +70,43 @@ function tokenCheck({ team, aud, readKeys = fetchKeys }, now) {
   };
 }
 
-export function createDoor({ access = {}, interfaces = networkInterfaces, now = Date.now, say = console.log } = {}) {
+async function answerOf(ask) {
+  try {
+    const status = await ask();
+    if (status === undefined) return { addresses: [], why: "Tailscale is not installed" };
+    const addresses = status.BackendState === "Running" ? (status.Self?.TailscaleIPs ?? []) : [];
+    return { addresses, why: addresses.length > 0 ? undefined : "Tailscale is not connected" };
+  } catch {
+    return { addresses: [], why: "Tailscale gives no answer" };
+  }
+}
+
+function keptAnswer(ask, say) {
+  let latest;
+  let first;
+  async function refresh() {
+    const answer = await answerOf(ask);
+    if (latest && !latest.why !== !answer.why) say(answer.why ? `mission control closed the private network: ${answer.why}` : "mission control opens over the private network again");
+    latest = answer;
+    setTimeout(refresh, TAILSCALE_AGAIN_MS).unref();
+  }
+  return async () => {
+    await (first ??= refresh());
+    return latest;
+  };
+}
+
+export function createDoor({ access = {}, interfaces = networkInterfaces, tailscale = askTailscale, now = Date.now, say = console.log } = {}) {
   const check = tokenCheck(access, now);
   const said = new Set();
-  const held = (tunnel) => Object.entries(interfaces()).filter(([name]) => TUNNEL.test(name) === tunnel).flatMap(([, list]) => list.map((one) => one.address)).filter(onPrivateNetwork);
-  const straight = (req, from) => onPrivateNetwork(from) && held(true).includes(plain(req.socket.localAddress)) && held(false).length === 0;
+  const confirmed = keptAnswer(tailscale, say);
+
+  async function straight(req, from) {
+    if (!onPrivateNetwork(from)) return false;
+    const { addresses } = await confirmed();
+    const onCards = Object.values(interfaces()).flat().map((one) => one.address).filter(onPrivateNetwork);
+    return addresses.includes(plain(req.socket.localAddress)) && onCards.every((address) => addresses.includes(address));
+  }
 
   async function signedIn(token, fromHere) {
     let reason = "it did not come through a tunnel on this machine";
@@ -85,7 +118,7 @@ export function createDoor({ access = {}, interfaces = networkInterfaces, now = 
     return reason === undefined;
   }
 
-  function admits(req) {
+  async function admits(req) {
     const from = plain(req.socket.remoteAddress);
     const token = req.headers["cf-access-jwt-assertion"];
     if (token !== undefined) return signedIn(String(token), LOOPBACK.test(from));
@@ -95,14 +128,16 @@ export function createDoor({ access = {}, interfaces = networkInterfaces, now = 
     if (!PRIVATE_NAME.test(hostOf(req))) return false;
     if (!LOOPBACK.test(from)) return forwarded.length === 0 && straight(req, from);
     const client = String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1).trim();
-    return req.headers["tailscale-user-login"] !== undefined && req.headers["tailscale-funnel-request"] === undefined && onPrivateNetwork(client) && held(true).length > 0;
+    return req.headers["tailscale-user-login"] !== undefined && req.headers["tailscale-funnel-request"] === undefined && onPrivateNetwork(client) && (await confirmed()).addresses.length > 0;
   }
 
-  function words() {
-    const ways = [held(true).length > 0 && "the private network (Tailscale)", check !== undefined && "the public address with its sign-in (Cloudflare Access)"].filter(Boolean);
+  async function words() {
+    const { why } = await confirmed();
+    const ways = [why === undefined && "the private network (Tailscale)", check !== undefined && "the public address with its sign-in (Cloudflare Access)"].filter(Boolean);
     const half = check === undefined && (access.team || access.aud) ? " The public address is not set up yet: check ACHENTIC_MC_ACCESS_TEAM, the team name, and ACHENTIC_MC_ACCESS_AUD. Both are needed." : "";
-    if (ways.length > 0) return `mission control opens on this machine, and over ${ways.join(" and ")}.${half}`;
-    return `mission control opens on this machine only. To open it from a phone or another computer, set up one of two ways: sign this machine in to Tailscale, or put ACHENTIC_MC_ACCESS_TEAM and ACHENTIC_MC_ACCESS_AUD in ~/.achentic/env for a public address with Cloudflare Access. Steps: setup/SETUP.md, "Signing in to mission control".${half}`;
+    const closed = why === undefined ? "" : ` The private network is closed: ${why}.`;
+    if (ways.length > 0) return `mission control opens on this machine, and over ${ways.join(" and ")}.${half}${closed}`;
+    return `mission control opens on this machine only. To open it from a phone or another computer, set up one of two ways: sign this machine in to Tailscale, or put ACHENTIC_MC_ACCESS_TEAM and ACHENTIC_MC_ACCESS_AUD in ~/.achentic/env for a public address with Cloudflare Access. Steps: setup/SETUP.md, "Signing in to mission control".${half}${closed}`;
   }
 
   return { admits, words };
