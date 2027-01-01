@@ -162,3 +162,81 @@ test("features --draft writes a draft outside the repository, and only the accep
   const shown = await cli();
   assert.equal(shown.stdout, "Review cards: live\nCount the streak: live · 1 of 1 finished · AP-1\n");
 });
+
+for (const [name, dates] of [["on later dates", ["2026-12-26", "2026-12-27", "2026-12-30"]], ["on one date", ["2026-12-26", "2026-12-26", "2026-12-26"]]]) {
+  test(`a removal takes what was merged before it, whatever the ticket numbers, ${name}`, async () => {
+    const w = world();
+    w.merge("AP-1", "Feature: Export\nChange: new", dates[0]);
+    w.plan("AP-5", "Removes feature: Export");
+    w.merge("AP-6", "Feature: Export\nChange: fixed", dates[1]);
+    w.merge("AP-5", "Removes feature: Export", dates[2]);
+    assert.deepEqual(await w.board(), []);
+  });
+}
+
+test("a removal leaves a ticket that is still open", async () => {
+  const w = world();
+  w.merge("AP-7", "Feature: Search\nChange: new");
+  w.plan("AP-8", "Feature: Search\nChange: new");
+  w.merge("AP-9", "Removes feature: Search");
+  assert.deepEqual((await w.board()).map((one) => [one.name, one.state, one.total]), [["Search", "planned", 1]]);
+});
+
+test("a ticket that names its feature no feature named counts as unnamed", async () => {
+  const w = world();
+  w.plan("AP-1", "Change: new");
+  w.plan("AP-2", "Feature: No feature named");
+  assert.deepEqual((await w.board()).map((one) => [one.name, one.total]), [["no feature named", 2]]);
+});
+
+function withCli(w) {
+  const claude = join(w.base, "claude");
+  const started = join(w.base, "started");
+  const answer = JSON.stringify({ type: "result", result: "- Review cards\n", session_id: "s", num_turns: 1 });
+  writeFileSync(claude, `#!/usr/bin/env node\nrequire("node:fs").appendFileSync(${JSON.stringify(started)}, "x");\nconsole.log(${JSON.stringify(answer)});\n`);
+  chmodSync(claude, 0o755);
+  const cli = (...args) =>
+    new Promise((resolve) => {
+      execFile(process.execPath, [CLI, "features", ...args, "--repo", w.repo], { env: { ...process.env, ACHENTIC_HOME: w.root, ACHENTIC_CLAUDE_BIN: claude } }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }));
+    });
+  return { cli, runs: () => (existsSync(started) ? readFileSync(started, "utf8").length : 0) };
+}
+
+test("features --draft never writes over a corrected draft or an accepted list, and starts no agent to try", async () => {
+  const w = world();
+  const { cli, runs } = withCli(w);
+  const draft = join(w.home, "features-draft.md");
+  const accepted = join(w.home, "features.md");
+  assert.equal((await cli("--draft")).code, 0);
+  writeFileSync(draft, readFileSync(draft, "utf8").replace("Review cards", "Cards"));
+  const corrected = readFileSync(draft, "utf8");
+
+  const again = await cli("--draft");
+  assert.notEqual(again.code, 0);
+  assert.match(again.stderr, /features-draft\.md already exists/);
+  assert.equal(readFileSync(draft, "utf8"), corrected);
+
+  assert.equal((await cli("--accept")).code, 0);
+  const list = readFileSync(accepted, "utf8");
+  assert.doesNotMatch(list, /It is a draft: nothing uses it/);
+  const late = await cli("--draft");
+  assert.notEqual(late.code, 0);
+  assert.match(late.stderr, /features\.md already exists/);
+  assert.equal(readFileSync(accepted, "utf8"), list);
+  assert.equal(existsSync(draft), false);
+  assert.equal(runs(), 1);
+
+  writeFileSync(draft, "- Other\n");
+  const over = await cli("--accept");
+  assert.notEqual(over.code, 0);
+  assert.match(over.stderr, /features\.md already exists/);
+  assert.equal(readFileSync(accepted, "utf8"), list);
+  assert.equal(readFileSync(draft, "utf8"), "- Other\n");
+});
+
+test("features with an unknown argument prints the usage and fails", async () => {
+  const { cli } = withCli(world());
+  const wrong = await cli("--nonsense");
+  assert.notEqual(wrong.code, 0);
+  assert.match(wrong.stderr, /usage: orchestrator\.mjs/);
+});
