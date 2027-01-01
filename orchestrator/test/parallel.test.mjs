@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { held, queue, runOnce } from "../lib/pipeline.mjs";
 import { judgedRef } from "../../sensors/lib/log.mjs";
 import { request } from "../lib/decisions.mjs";
 import { openState } from "../lib/state.mjs";
+import { gitProgram } from "../lib/proc.mjs";
 import { setLimit } from "../lib/workers.mjs";
 import { tickets } from "../../mission-control/lib/data.mjs";
 import { tempDir } from "./temp.mjs";
@@ -29,27 +30,40 @@ function logLines(state) {
 }
 
 function git(repo, ...args) {
-  return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+  return execFileSync(gitProgram(), args, { cwd: repo, encoding: "utf8" }).trim();
+}
+
+const examples = new Map();
+
+function example(files) {
+  const key = JSON.stringify(files);
+  if (!examples.has(key)) {
+    const repo = join(tempDir("parallel-example-"), "app");
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(repo, path)), { recursive: true });
+      writeFileSync(join(repo, path), text);
+    }
+    git(repo, "init", "-q", "-b", "main");
+    git(repo, "config", "user.name", "test");
+    git(repo, "config", "user.email", "test@localhost");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", "init");
+    examples.set(key, repo);
+  }
+  return examples.get(key);
 }
 
 function setup(plan, tickets = { "T-1": "# One\n", "T-2": "# Two\n" }, extra = {}) {
   const root = tempDir("parallel-");
   const repo = join(root, "app");
-  mkdirSync(join(repo, "scripts"), { recursive: true });
-  mkdirSync(join(repo, "tickets/ready"), { recursive: true });
-  writeFileSync(join(repo, "scripts/gates.sh"), "test ! -e bad && ! grep -qs broken shared.txt\n");
-  writeFileSync(join(repo, "package.json"), '{"scripts":{"gates":"sh scripts/gates.sh"}}\n');
-  writeFileSync(join(repo, "shared.txt"), "start\n");
-  if (extra.checkScript !== undefined) {
-    writeFileSync(join(repo, "scripts/check.sh"), extra.checkScript);
-    writeFileSync(join(repo, ".gitignore"), ".verify-evidence/\n");
-  }
-  for (const [id, text] of Object.entries(tickets)) writeFileSync(join(repo, `tickets/ready/${id}.md`), text);
-  git(repo, "init", "-q", "-b", "main");
-  git(repo, "config", "user.name", "test");
-  git(repo, "config", "user.email", "test@localhost");
-  git(repo, "add", "-A");
-  git(repo, "commit", "-q", "-m", "init");
+  const checked = extra.checkScript === undefined ? {} : { "scripts/check.sh": extra.checkScript, ".gitignore": ".verify-evidence/\n" };
+  cpSync(example({
+    "scripts/gates.sh": "test ! -e bad && ! grep -qs broken shared.txt\n",
+    "package.json": '{"scripts":{"gates":"sh scripts/gates.sh"}}\n',
+    "shared.txt": "start\n",
+    ...checked,
+    ...Object.fromEntries(Object.entries(tickets).map(([id, text]) => [`tickets/ready/${id}.md`, text])),
+  }), repo, { recursive: true });
   const planFile = join(root, "plan.json");
   writeFileSync(planFile, JSON.stringify(plan));
   process.env.FAKE_PLAN = planFile;
