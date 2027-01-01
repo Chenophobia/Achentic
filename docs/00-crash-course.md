@@ -122,7 +122,7 @@ cd examples/tiny-notes-ts && npm ci && npm run gates && node tools/verify/drive.
 | Guard | Stops |
 |---|---|
 | [Sandbox](../setup/agent-user/README.md) (`ACHENTIC_SANDBOX=1`) | Agent commands writing outside the repository, reading key folders, reaching the internet beyond npm and localhost |
-| Protected files | A change to gate files, `.github/`, `.claude/`, `CLAUDE.md` or `package.json` scripts blocks the ticket at once |
+| Protected files | A change to gate files, `.github/`, `.claude/`, `AGENTS.md`, `CLAUDE.md` or `package.json` scripts blocks the ticket at once |
 | Verifier cannot edit | A verdict from a verifier that touched the repository is thrown away |
 | Required checks | GitHub does not merge a ticket's pull request until they pass |
 | Caps | Tickets per day, attempts per ticket, one run per project |

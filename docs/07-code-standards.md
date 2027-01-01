@@ -36,7 +36,7 @@ Every rule has one enforcer. If a rule has none, it is a wish.
 | This repository: no comments, every test, no dead link or unread setting in a guide | `scripts/gates.sh` | Gates, CI | Yes |
 | Feature works for a user | `verify-<app>` drive script | CI (example app); orchestrator | Yes, on the example app |
 | Change judged by a non-author | Orchestrator runs a fresh Opus process | `orchestrator/` | Yes, with a fake agent and in real runs |
-| Agent cannot weaken a gate, locally | Orchestrator blocks any change to gate files, `.github/`, `.claude/`, `CLAUDE.md` or `package.json` scripts | `orchestrator/` | Yes, with a fake agent |
+| Agent cannot weaken a gate, locally | Orchestrator blocks any change to gate files, `.github/`, `.claude/`, `AGENTS.md`, `CLAUDE.md` or `package.json` scripts | `orchestrator/` | Yes, with a fake agent |
 | Nothing merges on GitHub before the checks pass | Branch protection + required checks | GitHub settings (yours to set) | Not by a seeded bad change |
 | pstack for code, Pocock for five named uses | Orchestrator prompts; `CLAUDE.md` | See [06-which-tool-when.md](06-which-tool-when.md) | Held in one build with both plugins enabled |
 

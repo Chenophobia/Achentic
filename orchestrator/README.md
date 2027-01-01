@@ -339,7 +339,7 @@ Every ticket, with or without an arena: the builder is told to look first for wh
 
 ## Blocked at once, no retry
 
-- A change to `scripts/gates.sh`, `scripts/no-comments.sh`, `scripts/check-docs.mjs`, `scripts/docs-standard.json`, `biome.json`, `tsconfig.json`, `knip.json`, `CLAUDE.md`, `.github/` or `.claude/`.
+- A change to `scripts/gates.sh`, `scripts/no-comments.sh`, `scripts/check-docs.mjs`, `scripts/docs-standard.json`, `biome.json`, `tsconfig.json`, `knip.json`, `AGENTS.md`, `CLAUDE.md`, `.github/` or `.claude/`.
 - A change to the `scripts` in `package.json`.
 - A builder run that errors, times out or goes over its spending cap (expired login, runaway run). The account's usage limit pauses the ticket instead.
 - A judge that could not judge, twice: it errored, answered `VERDICT: BLOCKED` or left a row out.
@@ -636,6 +636,33 @@ node orchestrator/orchestrator.mjs retry MA-4 --keep --note "The flow's test rec
 The same builder session continues on the same branch with the last finding and your note, and the gates, the project's check and the verifier run again. If the session cannot be resumed, a new one starts on the same branch. Without `--keep`, `retry` sets the branch aside and starts from the base as before.
 
 A ticket that continues, after a pause or through `retry --keep`, has its builder's unfinished work back. When the ticket stopped, whatever the builder had not committed was committed as "unfinished work, kept when the ticket stopped"; the continue undoes that commit, so the changes are uncommitted in the checkout again and the builder is told they are unchecked. A commit made in the middle of a merge stays on the branch. Merging a stopped ticket by hand leaves that work out and keeps it on the branch `kept/<id>`; if the merge does not go through, the continue still brings it back, as conflicts where it clashes with what the base has brought in since, and deletes that branch. After a merge that did go through, or a `retry` without `--keep`, the branch stays until you delete it. What an arena, verifier or documentation writer left behind is kept this way only when the run was stopped.
+
+## Pages and notes
+
+A project whose `scripts/docs-standard.json` has a `notes` section uses the one shape of pages. Other projects work as before.
+
+- The documentation writer changes `README.md` and a draft of the notes. The judge's second look reads both.
+- A draft is `<ACHENTIC_NOTES>/<project>/drafts/<ticket>/`. It is saved with the decision log entry at the merge, and dropped when the ticket file is gone.
+- Notes are compared with the newest ones when they are saved, after the merge. If another ticket changed the same sentence, the writer writes once more from the newest note. The page check looks at that rewrite; the judge does not.
+- A breaking ticket built while the notes folder is away gets its notes written when the folder is back.
+- A note in the inbox with `Asked by: agent <id>` stays there. It files no ticket.
+- Each agent of a project with `AGENTS.md` is given the map and the notes under the ticket's `## Read first`, or else the note of its `Feature:`. Only the documentation writer can write in the notes folder, and only its draft.
+- `node scripts/check-docs.mjs` checks `README.md` and `AGENTS.md`. With `--notes <folder>` it checks the notes.
+
+### When the writer does not finish
+
+Pages count only when the judge has accepted them. Every other way out puts the branch back on the commit the judge passed, and the draft of that writing never counts.
+
+| Way out | What happens to the ticket |
+|---|---|
+| Pages rejected twice, a writer run that fails twice, or a judge that cannot look or changes the repository | Merges without the new pages |
+| Usage limit, notes folder away, a stop or crash of the run | Continues by itself with the writer, not the builder |
+| You pause it while the writer works | Waits, then continues with the writer |
+| `retry --keep --note` | Goes to the builder with your note |
+
+Accepted notes stay with the ticket through a second verdict, a pause and a send-back, until they are saved. Starting the ticket over drops them.
+
+Writing after the merge, for a clash or a folder that was away, waits at a usage limit and is tried again at the next run. A record leaves the queue only once it is saved: if the note changes again while it is rewritten, it is written again at the next delivery. Two failed tries keep both texts, or no notes, and leave you a note.
 
 ## The log on every ticket
 
