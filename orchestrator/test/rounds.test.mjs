@@ -59,8 +59,9 @@ function setup(plan, extra = {}) {
   const checks = (list, more = {}, file = "checks.json") => writeFileSync(join(gh, file), JSON.stringify({ checks: list, fixedBy: "none", fixed: list, ...more }));
   const read = (file) => (existsSync(file) ? readFileSync(file, "utf8") : "");
   const lines = (file) => read(file).split("\n").filter(Boolean);
+  const fail = (said) => writeFileSync(join(gh, "fails.json"), JSON.stringify(said));
   return {
-    repo, origin, root, config, state, gh, checks,
+    repo, origin, root, config, state, gh, checks, fail,
     ran: () => lines(ran),
     asked: () => lines(join(gh, "calls")).map((line) => JSON.parse(line).path),
     prompts: () => lines(`${planFile}.calls`).map((line) => JSON.parse(line)).map((args) => args[args.indexOf("-p") + 1]),
@@ -305,7 +306,7 @@ test("a check list that looks green does not merge while a run on that commit ha
 test("a merge GitHub keeps refusing blocks the ticket with the reason instead of waiting forever", async () => {
   const app = await merging();
   app.checks(GREEN());
-  writeFileSync(join(app.gh, "refuse-merge"), "");
+  app.fail({ "pr merge": "GraphQL: At least 1 approving review is required" });
   await syncMerging(app.config, app.state);
   assert.equal(app.state.tickets[ID].status, "merging");
   app.config.prStuckMs = 0;
@@ -320,5 +321,48 @@ test("a refused push blocks the ticket, and an unreachable GitHub only pauses it
     writeFileSync(join(app.origin, "hooks", "pre-receive"), `#!/bin/sh\n${hook}\nexit 1\n`, { mode: 0o755 });
     assert.equal(await runOnce(app.config, app.state), outcome);
     assert.match(app.state.tickets[ID].reason, reason);
+  }
+});
+
+const NO = { result: "it does not hold\n\nVERDICT: FAIL" };
+
+test("a GitHub that does not answer makes the ticket wait, whatever it says, also longer than a refusal may last", async () => {
+  for (const said of ["Get \"https://api.github.com/graphql\": dial tcp: i/o timeout", "net/http: TLS handshake timeout", "connect: no route to host", "HTTP 403: API rate limit exceeded"]) {
+    const app = setup([GOOD, PASS]);
+    app.fail({ "pr list": said });
+    assert.equal(await runOnce(app.config, app.state), "paused", said);
+  }
+  const app = await merging();
+  app.checks(GREEN());
+  app.config.prStuckMs = 0;
+  app.fail({ "pr merge": "Post \"https://api.github.com/graphql\": dial tcp: i/o timeout" });
+  await syncMerging(app.config, app.state);
+  await syncMerging(app.config, app.state);
+  assert.equal(app.state.tickets[ID].status, "merging");
+  app.fail({});
+  await syncMerging(app.config, app.state);
+  assert.equal(app.pr().state, "MERGED");
+});
+
+test("the round of a change the judge turns down for the last time still gets its line in the log", async () => {
+  const app = setup([GOOD, NO], { maxAttempts: 1 });
+  app.checks(WAITING());
+  assert.equal(await runOnce(app.config, app.state), "blocked");
+  assert.match(app.log(), /round at GitHub on \w{7}, started by the builder's change, was left running[^\n]* after \d+ s/);
+});
+
+test("when the judge says no and the tests fail at the same time, the builder hears both", async () => {
+  const app = setup([GOOD, NO, FIX, PASS]);
+  app.checks([check("FAILURE")], { fixedBy: "fix.txt", fixed: GREEN(), once: "../state/logs/001-thing-verifier-1.json" });
+  writeFileSync(join(app.gh, "runs", "7.log"), "not ok 1 - adds two numbers\n");
+  assert.equal(await runOnce(app.config, app.state), "merging");
+  const again = app.prompts()[2];
+  assert.match(again, /not ok 1 - adds two numbers/);
+  assert.match(again, /A non-author verifier failed the change/);
+});
+
+test("no ticket form and no filed ticket asks for the output of all tests as proof", () => {
+  for (const file of ["template/.github/ISSUE_TEMPLATE/agent-ticket.yml", "template/tickets/TEMPLATE.md", "tickets/TEMPLATE.md", "sensors/lib/verify-live.mjs", "sensors/lib/errors.mjs"]) {
+    assert.doesNotMatch(readFileSync(join(here, "../..", file), "utf8"), /(npm run gates|gates\.sh)[^\n]*output/, file);
   }
 });

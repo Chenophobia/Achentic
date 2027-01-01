@@ -25,7 +25,8 @@ function resolvedHeadRefOid(pull) {
 function checksFor(pull) {
   const file = join(dir, "checks.json");
   if (!existsSync(file)) return pull.statusCheckRollup ?? [];
-  const { checks, fixedBy, fixed } = JSON.parse(readFileSync(file, "utf8"));
+  const { checks, fixedBy, fixed, once } = JSON.parse(readFileSync(file, "utf8"));
+  if (once !== undefined && !existsSync(join(repo, once))) return [{ name: "tests", status: "IN_PROGRESS", conclusion: "" }];
   try {
     execFileSync("git", ["cat-file", "-e", `${resolvedHeadRefOid(pull)}:${fixedBy}`], { cwd: repo, stdio: "ignore" });
     return fixed;
@@ -118,6 +119,12 @@ if (args[0] === "api") {
     console.error("HTTP 401: Bad credentials");
     process.exit(1);
   }
+  const fails = join(dir, "fails.json");
+  const failure = existsSync(fails) ? JSON.parse(readFileSync(fails, "utf8"))[`${args[0]} ${args[1]}`] : undefined;
+  if (failure !== undefined) {
+    console.error(failure);
+    process.exit(1);
+  }
   if (args[0] === "repo" && args[1] === "view") {
     console.log(JSON.stringify({ url: "https://github.test/me/app", defaultBranchRef: { name: "main" } }));
   } else if (args[0] === "pr" && args[1] === "list") {
@@ -176,10 +183,6 @@ if (args[0] === "api") {
   } else if (args[0] === "pr" && args[1] === "merge") {
     const number = Number(args[2]);
     const asked = option("--match-head-commit");
-    if (asked !== undefined && existsSync(join(dir, "refuse-merge"))) {
-      console.error("GraphQL: At least 1 approving review is required");
-      process.exit(1);
-    }
     const pull = loadPrs().find((entry) => entry.number === number);
     if (asked !== undefined && (pull.isDraft || asked !== resolvedHeadRefOid(pull))) {
       console.error("GraphQL: Head branch was modified, or the pull request is a draft");
