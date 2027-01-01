@@ -21,7 +21,6 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 <observable behaviour of the orchestrator, a sensor, mission control or a setup script, as a test or a command with its output>
 
 ## Proof wanted
-- `sh scripts/gates.sh` output, green.
 - <output of the test that fails without the change>
 
 ## Known

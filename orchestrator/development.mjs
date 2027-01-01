@@ -8,7 +8,7 @@ import { logAt } from "../sensors/lib/log.mjs";
 import { clearAlert, writeAlert } from "./lib/alertfiles.mjs";
 import { STATE_FILE, SETTINGS_FILE, answers, checkoutsOf, developmentSettings, refusal, statusLines } from "./lib/development.mjs";
 import { freeOf, minFreeGb } from "./lib/disk.mjs";
-import { contains, dropCheckout, endProcesses, git, isUnder, quietGit, quietGitRemote, readJson, realOf, repoTitle, tail } from "./lib/proc.mjs";
+import { contains, dropCheckout, endProcesses, git, pidsUnder, quietGit, quietGitRemote, readJson, repoTitle, tail } from "./lib/proc.mjs";
 import { alive } from "./lib/state.mjs";
 import { ticketsBetween } from "./lib/versions.mjs";
 
@@ -91,10 +91,9 @@ function forwarder(copy) {
 }
 
 function end(copy, folder, children) {
-  const real = realOf(folder);
   const groups = new Set(children.map((child) => child.pid));
-  const mine = ({ pgid, cwd }) => groups.has(pgid) || isUnder(real, cwd);
-  return endProcesses((table) => table.filter(mine), { graceMs: END_GRACE_MS, log: (line) => say(copy, line) });
+  const mine = (table) => [...table.filter(({ pgid }) => groups.has(pgid)), ...pidsUnder(folder, table)];
+  return endProcesses(mine, { graceMs: END_GRACE_MS, log: (line) => say(copy, line) });
 }
 
 async function clear(copy, slot, child) {
