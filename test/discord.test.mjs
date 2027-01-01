@@ -8,12 +8,17 @@ async function discord(t) {
   const shop = workshop(t);
   const sent = [], sockets = [];
   let denyPost = false, loseAnswer = false, accepted, offline = false;
+  let routing;
   const response = (data, status = 200) => ({ ok: status < 400, status, json: async () => data });
-  const fetcher = async (url, { method, body }, generation) => {
+  const fetcher = async (url, { method, body, signal }, generation) => {
     const data = body && JSON.parse(body);
     sent.push({ url, method, data, generation });
     if (url.endsWith("/gateway/bot")) return response({ url: "wss://gateway.discord.gg", session_start_limit: { remaining: 100 } });
-    if (url === "local webhook") return response({ channel_id: "22", id: "55" });
+    if (url === "local webhook") {
+      if (routing === "held" && method === "GET") return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+      if (routing === "offline") throw new DOMException("Timed out", "TimeoutError");
+      return response({ channel_id: "22", id: "55" });
+    }
     if (url.endsWith("/channels/22/messages") && method === "POST") {
       if (offline) throw new DOMException("Timed out", "TimeoutError");
       if (denyPost) return response({}, 403);
@@ -79,6 +84,7 @@ async function discord(t) {
     refused() { denyPost = true; },
     lostAnswer() { loseAnswer = true; },
     offline(value) { offline = value; },
+    routing(value) { routing = value; },
   };
 }
 
@@ -179,4 +185,33 @@ test("an alert falls back exactly once after a restart during a Discord timeout"
   assert.equal(webhookPosts()[0].data.embeds[0].title, "Waits for your yes: an idea");
   assert.equal(fake.hub.request(idea.id).status, "idea");
   assert.equal(fake.hub.request(idea.id).discord, undefined);
+});
+
+test("a restart during channel lookup keeps the card queued for delivery", async (t) => {
+  const fake = await discord(t);
+  fake.routing("held");
+  const idea = fake.hub.add({ project: "app", text: "an idea", idea: true });
+  await until(() => fake.sent.some(({ url, method }) => url === "local webhook" && method === "GET"));
+  fake.restart();
+  const socket = await until(() => fake.sockets[1]);
+  fake.routing(undefined);
+  fake.hello(socket);
+  fake.ready(socket);
+  const reloaded = fake.hub.request(idea.id);
+  await until(() => reloaded.discord?.some(({ message }) => message), "the bot card", 3000);
+  assert.equal(reloaded.status, "idea");
+  assert.equal(fake.sent.filter(({ method }) => method === "POST").length, 1);
+});
+
+test("an alert survives timeouts from both channel lookup and webhook delivery", async (t) => {
+  const fake = await discord(t);
+  fake.routing("offline");
+  const idea = fake.hub.add({ project: "app", text: "an idea", idea: true });
+  const posts = () => fake.sent.filter(({ url, method }) => url === "local webhook" && method === "POST");
+  await until(() => posts().length === 1);
+  fake.routing(undefined);
+  await until(() => posts().length === 2, "the webhook retry", 7000);
+  assert.equal(fake.hub.request(idea.id).status, "idea");
+  assert.deepEqual(posts()[0].data, posts()[1].data);
+  assert.equal(fake.sent.filter(({ method }) => method === "POST").length, 2);
 });
