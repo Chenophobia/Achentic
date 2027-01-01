@@ -59,14 +59,14 @@ function strayed(config, before, note) {
   return [...new Set([...committed, ...loose])].filter((path) => path && !allowed(path, note));
 }
 
-async function inspect(config, state, job, before, note) {
+async function inspect(config, state, job, writer, before, note) {
   const outside = strayed(config, before, note);
   if (outside.length > 0) {
     git(config.repo, "reset", "-q", "--hard", before);
     git(config.repo, "clean", "-fdq");
-    return `You changed files a documentation writer may not touch, so all of your work was discarded: ${outside.join(", ")}. Do the documentation again without them.`;
+    return writer.say("Strayed", { files: outside.join(", ") });
   }
-  if (!existsSync(join(config.repo, note))) return `Your note is missing; write and commit it: ${note}`;
+  if (!existsSync(join(config.repo, note))) return writer.say("No note", { note });
   const dirty = git(config.repo, "status", "--porcelain");
   if (dirty !== "") return `The working tree is not clean:\n${dirty}`;
   const outcome = await run("node", CHECK, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: portEnv(config) });
@@ -103,7 +103,7 @@ export async function document(config, state, job, attempt) {
     record(config, state, job, attempt, round, start.model, result);
     if (!result.ok) return { kind: "failed", error: result.error };
     session = result.session;
-    finding = await inspect(config, state, job, before, note);
+    finding = await inspect(config, state, job, writer, before, note);
     if (finding === undefined) return { kind: "ok" };
   }
   return { kind: "retry", message: `The documentation still fails its check after the documentation writer tried ${ROUNDS} times. Fix the documentation so the check passes, and change nothing else:\n\n${finding}` };

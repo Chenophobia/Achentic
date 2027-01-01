@@ -168,7 +168,8 @@ async function seated(config, signal, lens, work) {
 
 function toolArgs(tools) {
   const present = [...new Set(tools.map((tool) => tool.split("(")[0]))];
-  return ["--tools", ...present, "--allowedTools", ...tools, "--strict-mcp-config"];
+  const approved = tools.filter((tool) => tool.includes("(") || tool.startsWith("Web"));
+  return ["--tools", ...present, "--allowedTools", ...approved, "--strict-mcp-config"];
 }
 
 function helperArgs(helpers) {

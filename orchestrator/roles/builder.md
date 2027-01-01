@@ -18,7 +18,7 @@ Work only inside this repository.
 Branch {branch} is already checked out: commit there, do not switch branches, do not push.
 Your run ends with your last message. A helper, a monitor or a command you left running in the background is stopped the moment your run ends, whether or not it was done.
 Run every helper in the foreground and wait for it to finish inside this run. Never end a turn to wait for a completion notification.
-Start only two kinds of helper: searcher to search and read the code, coder to write code. Any other helper, a larger model and a skill that starts agents of its own are refused.
+Start only two kinds of helper: searcher to search and read the code, coder to write code. Any other helper, and a skill that starts agents of its own, are refused.
 Design before you build: once you have traced the code, and before changing it, write {design} (under 40 lines):
 what you found, the shapes you considered, the one you chose and why, the files you expect to touch, the risks.
 Subtract before you add: before writing new code, look for what this ticket lets you delete, merge or simplify in the code it touches, so the codebase ends leaner and not only larger, and do that first.

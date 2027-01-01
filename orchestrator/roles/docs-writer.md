@@ -37,3 +37,9 @@ No page lists a file this change touched in its sources.
 
 ## Rejected
 The orchestrator checked your documentation and rejected it. Fix what is below under the same rules, commit, and leave the working tree clean.
+
+## Strayed
+You changed files a documentation writer may not touch, so all of your work was discarded: {files}. Do the documentation again without them.
+
+## No note
+Your note is missing; write and commit it: {note}

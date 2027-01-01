@@ -150,7 +150,7 @@ test("two tickets never get the same ports, in any project, nor the port set asi
 });
 
 const callHook = (seat, home, input, env = {}) =>
-  execFileSync(process.execPath, [hook], { input: JSON.stringify(input), encoding: "utf8", env: { ...process.env, ...env, ACHENTIC_SEAT: seat, ACHENTIC_SEAT_ROOT: home } });
+  execFileSync(process.execPath, [hook], { input: JSON.stringify(input), encoding: "utf8", env: { ...process.env, ACHENTIC_HELPERS: "", ...env, ACHENTIC_SEAT: seat, ACHENTIC_SEAT_ROOT: home } });
 
 test("a helper is counted, refused at once when the total is used up, and freed however it ends", () => {
   const home = root();

@@ -154,7 +154,7 @@ A pull request never waits without a word:
 A repository that has `scripts/docs-standard.json` and `scripts/check-docs.mjs` gets one more agent run per attempt, after the gates and the check pass and before the verifier. A repository without them is built as before.
 
 - The standard is one JSON file: the pages a repository may have, the H2 sections of each kind of page in order, the front matter (`type`, `title`, `sources`), the words not to use and the length limits. `node scripts/check-docs.mjs` checks a repository against it. Both files are copied from `template/scripts/` and are protected like the gates.
-- The writer's file is `orchestrator/roles/docs-writer.md`, see [Agent files](#agent-files). A project replaces its voice with its own `tickets/roles/docs-writer.md`; a `model:` or `effort:` line there picks those, and its tools stay the built-in ones.
+- The writer's file is `orchestrator/roles/docs-writer.md`, see [Agent files](#agent-files). A project replaces its voice with its own `tickets/roles/docs-writer.md`; a `model:` or `effort:` line there replaces the built-in one (a machine's `ACHENTIC_DOCS_EFFORT` still wins over `effort:`), and its tools stay the built-in ones.
 - The writer reads the ticket, the design note, the build report and the diff. The orchestrator runs `node scripts/check-docs.mjs --affected <base>` first and tells it which pages list a changed file in their `sources`. It corrects what the change made untrue, adds the changelog line, and writes `docs/work/<ticket>/4-test/documentation.md`: what it changed, the evidence, what it did not verify.
 - It may touch Markdown only, and never `CLAUDE.md`, `tickets/`, `.claude/`, `.github/` or another ticket's notes. If it touches anything else its commits are thrown away and it is asked again.
 - After it, the orchestrator runs the check and saves the output as `4-test/docs.txt`. On a failure the writer gets the output and one more try in the same session. If the check still fails, the finding goes to the builder as any other failed check does.
@@ -340,7 +340,7 @@ Environment variables, all optional.
 | `ACHENTIC_ARENA_MODEL` | `opus`, from their files | Model for researchers, unless a project's own lens names one |
 | `ACHENTIC_JUDGE_MODEL` | the verifier's model | Model for the arena judge |
 | `ACHENTIC_ROUTER_MODEL` | the arena model | Model for the routing call |
-| `ACHENTIC_ARENA_MAX_USD` | `8`, from the researcher files | Cap for each research, critique and routing run. The judge uses `ACHENTIC_VERDICT_MAX_USD` |
+| `ACHENTIC_ARENA_MAX_USD` | `8`, from the researcher files; routing `3` | Cap for each research, critique and routing run. The judge uses `ACHENTIC_VERDICT_MAX_USD` |
 | `ACHENTIC_ARENA_MINUTES` | `15`, from the researcher files | Timeout for each research, critique and routing run |
 | `ACHENTIC_GATES_MINUTES` | `10` | Gates and check timeout |
 | `ACHENTIC_AUTO_MERGE` | unset | `1` merges a plain PASS into the base branch on this machine, after gates on the base; PASS+NOTES and blocked tickets wait for you. `notes` merges PASS+NOTES too; the notes stay in the ticket's `4-test/verdict.md` |

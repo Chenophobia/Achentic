@@ -28,6 +28,7 @@ const ON = {
 };
 
 const RANKS = ["haiku", "sonnet", "opus", "fable"];
+const rankOf = (model) => RANKS.findIndex((rank) => String(model).includes(rank));
 const ARENA_SKILL = /(^|[:/])arena$/;
 const ARENA_FILE = /\/skills\/arena\//;
 
@@ -41,8 +42,8 @@ function refusal({ tool_name: tool, tool_input: input = {}, cwd }) {
   const names = Object.entries(allowed).map(([name, model]) => `${name} (${model})`).join(" or ");
   const model = allowed[input.subagent_type];
   if (model === undefined) return `Start only ${names} as a helper.`;
-  const asked = input.model === undefined ? 0 : RANKS.indexOf(input.model);
-  return asked === -1 || asked > RANKS.indexOf(model) ? `A helper may not run on a larger model. Start ${names}, without naming a model.` : undefined;
+  const asked = input.model === undefined ? 0 : rankOf(input.model);
+  return asked === -1 || asked > rankOf(model) ? `A helper may not run on a larger model. Start ${names}, without naming a model.` : undefined;
 }
 
 function guarded(input) {

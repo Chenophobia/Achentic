@@ -18,6 +18,7 @@ const ADRS = "docs/adr";
 const ADRS_SHOWN = 60;
 const MAX_ROUTED = 4;
 const MINUTE = 60_000;
+const ROUTING_LIMITS = { timeoutMs: 15 * MINUTE, maxUsd: 3 };
 const RULES = "Do not edit, create or delete any file, do not commit, and do not start a server. Your reply is your whole output.";
 
 function researchPrompt(job, lens, others) {
@@ -137,8 +138,7 @@ async function judged(config, state, job, dir, entries) {
 async function routed(config, state, job, say) {
   const known = knownLenses(config);
   const model = config.routerModel ?? config.arenaModel ?? config.builderModel ?? role("builder").model;
-  const limits = role("researcher");
-  const result = await ask(config, { prompt: routePrompt(config, job, [...known.values()]), model, effort: effortFor(config, "router", job.effort), mode: "default", tools: READ_ONLY_TOOLS, timeoutMs: config.arenaTimeoutMs ?? limits.minutes * MINUTE, maxUsd: config.arenaMaxUsd ?? limits.maxUsd });
+  const result = await ask(config, { prompt: routePrompt(config, job, [...known.values()]), model, effort: effortFor(config, "router", job.effort), mode: "default", tools: READ_ONLY_TOOLS, timeoutMs: config.arenaTimeoutMs ?? ROUTING_LIMITS.timeoutMs, maxUsd: config.arenaMaxUsd ?? ROUTING_LIMITS.maxUsd });
   record(state, job, "judge", "judge", "routing", model, result);
   if (limited(result)) return { paused: result };
   const [, route, rest = ""] = [...result.text.matchAll(ROUTE_LINE)].at(-1) ?? [];

@@ -78,6 +78,6 @@ export function withOwn(key, own) {
   const builtIn = parse(join(ROLES_DIR, `${key}.md`));
   if (own === undefined || !existsSync(own)) return { ...agent(key, join(ROLES_DIR, `${key}.md`), builtIn.head, builtIn.parts), voice: undefined };
   const { head, body } = parse(own);
-  const taken = Object.fromEntries(OWN_SETTINGS.filter((name) => head[name] !== undefined).map((name) => [name, head[name]]));
+  const taken = Object.fromEntries(OWN_SETTINGS.filter((name) => head[name] !== undefined && (name !== "effort" || EFFORTS.includes(head[name]))).map((name) => [name, head[name]]));
   return { ...agent(key, own, { ...builtIn.head, ...taken }, builtIn.parts), ownName: head.name, ownModel: head.model, voice: body.trim().replace(/\s+/g, " ") };
 }

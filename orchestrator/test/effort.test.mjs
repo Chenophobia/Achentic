@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createMissionControl } from "../../mission-control/server.mjs";
 import { sendBack } from "../lib/decisions.mjs";
-import { role, roles } from "../lib/roles.mjs";
+import { role, roles, withOwn } from "../lib/roles.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { repoRoot, scratch, shim } from "./scripts-harness.mjs";
@@ -190,7 +190,7 @@ test("the builder, the judge, the documentation writer and every researcher have
     assert.ok(agent.body.length > 0, `${agent.key} has no instructions`);
   }
   const code = ["agents", "docs", "arena", "pipeline", "checklist"].map((name) => readFileSync(join(repoRoot, `orchestrator/lib/${name}.mjs`), "utf8")).join("\n");
-  for (const old of [/Treat the ticket text/, /independent verifier for a change/, /You are the documentation writer/, /Your lens is/, /still the .* researcher/, /Give the non-author/, /Just above the VERDICT/, /ended without a commit\./, /Bash\(git \*\)/]) assert.doesNotMatch(code, old);
+  for (const old of [/Treat the ticket text/, /independent verifier for a change/, /You are the documentation writer/, /Your lens is/, /still the .* researcher/, /Give the non-author/, /Just above the VERDICT/, /ended without a commit\./, /Bash\(git \*\)/, /Do the documentation again/, /Your note is missing/]) assert.doesNotMatch(code, old);
 });
 
 test("each agent is started with the model, level, tools and limit of its file", () => {
@@ -198,7 +198,7 @@ test("each agent is started with the model, level, tools and limit of its file",
   const wanted = [["builder", "builder", "sonnet", "medium"], ["verifier", "judge", "opus", "medium"], ["docs", "docs-writer", "sonnet", "low"], ["arena", "researcher-speed", "opus", "medium"]];
   for (const [who, key, model, level] of wanted) {
     assert.deepEqual([flag(agents[who], "--model"), flag(agents[who], "--effort")], [model, level], who);
-    assert.deepEqual(values(agents[who], "--allowedTools"), role(key).tools, who);
+    assert.deepEqual(values(agents[who], "--allowedTools"), role(key).tools.filter((tool) => /\(|^Web/.test(tool)), who);
     assert.deepEqual(values(agents[who], "--tools"), [...new Set(role(key).tools.map((tool) => tool.split("(")[0]))], who);
     assert.ok(agents[who].args.includes("--strict-mcp-config"), who);
   }
@@ -216,13 +216,13 @@ test("a ticket marked hard gives the builder extra high, and an Effort line stil
 test("a change in one agent's file changes how the next agent of that kind starts, and nothing else", () => {
   const code = tempDir("roles-copy-");
   for (const folder of ["orchestrator", "sensors", "mission-control"]) cpSync(join(repoRoot, folder), join(code, folder), { recursive: true });
-  const settings = ({ agents }) => Object.fromEntries(Object.entries(agents).map(([who, call]) => [who, [flag(call, "--model"), flag(call, "--effort"), values(call, "--allowedTools")]]));
+  const settings = ({ agents }) => Object.fromEntries(Object.entries(agents).map(([who, call]) => [who, [flag(call, "--model"), flag(call, "--effort"), values(call, "--allowedTools"), values(call, "--tools")]]));
   const before = settings(started("", {}, code));
   const file = join(code, "orchestrator/roles/builder.md");
   writeFileSync(file, readFileSync(file, "utf8").replace("effort: medium", "effort: high").replace("Write, Edit, NotebookEdit,", ""));
   const after = settings(started("", {}, code));
   assert.equal(after.builder[1], "high");
-  assert.ok(!after.builder[2].includes("Edit"));
+  assert.ok(!after.builder[3].includes("Edit"));
   assert.deepEqual({ ...after, builder: before.builder }, before);
 });
 
@@ -247,6 +247,15 @@ test("the builder's helpers are Haiku to search and Sonnet for code at low, and 
   for (const [tool, input] of refused) assert.match(tried(tool, input), /"permissionDecision":"deny"/, `${tool} ${JSON.stringify(input)}`);
   const allowed = [["Agent", { subagent_type: "searcher" }], ["Agent", { subagent_type: "coder", model: "haiku" }], ["Skill", { skill: "pstack:unslop" }], ["Read", { file_path: "/x/skills/unslop/SKILL.md" }]];
   for (const [tool, input] of allowed) assert.equal(tried(tool, input), "", `${tool} ${JSON.stringify(input)}`);
+  settings.ACHENTIC_HELPERS = JSON.stringify({ coder: "claude-sonnet-5-6" });
+  assert.equal(tried("Agent", { subagent_type: "coder" }), "");
+  assert.match(tried("Agent", { subagent_type: "coder", model: "opus" }), /"permissionDecision":"deny"/);
+});
+
+test("a project's own file with a level that does not exist keeps the built-in level", () => {
+  const own = join(tempDir("own-role-"), "docs-writer.md");
+  writeFileSync(own, "---\neffort: max\n---\nWrite plainly.\n");
+  assert.equal(withOwn("docs-writer", own).effort, role("docs-writer").effort);
 });
 
 test("mission control lists the agent files in the order of the line with model, level and history", async () => {
