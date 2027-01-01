@@ -2,6 +2,8 @@ import { blockAround, bodyTaking, closing, expressionEnd, forgetBrackets, listAt
 
 const INPUT = /(?<![\w$])(?:(?:(?:c|ctx|context)\s*\.\s*)?(?:req|request)\s*\??\.\s*(?:query|queries|params?|body|parseBody|headers?|cookies|url|originalUrl|formData|json|text)|searchParams\s*\??\.\s*(?:get|getAll)|location\s*\.\s*(?:search|hash|href)|window\s*\.\s*name|document\s*\.\s*(?:cookie|referrer|URL))(?![\w$])/g;
 const NAME = /(?<![\w$])[A-Za-z_$][\w$]*/g;
+const OWNERS = /(?:(?<![\w$])[A-Za-z_$][\w$]*\s*\??\.\s*)+$/;
+const A_MEMBER = /(?<!\.\.)\.\s*$/;
 const MEMBER = /\s*!?\s*\??\.\s*([\w$]+)\s*(\()?/y;
 const INDEX = /\s*!?\s*(?:\?\.)?\s*\[/y;
 const DIRECT_CALL = /\s*(?:\?\.\s*)?\(/y;
@@ -17,6 +19,9 @@ const UPWARDS = /^\s*["'`]\.\./;
 const ONE_SLASH = /^\s*(["'`])\/\1\s*$/;
 const TWO_SLASHES = /^\s*(["'`])\/\/\1\s*$/;
 const ONE_SLASH_PATTERN = /\/\^\\\/\(\?!(?:\\\/|\[(?:\\\/|\\\\){2}\])\)[^\n]{0,100}\/\w*\s*$/;
+const FIXED_TEXT = `(?:"[^"\\n]*"|'[^'\\n]*'|\`[^\`$\\n]*\`)`;
+const A_SAFETY_CHECK = "(?<![\\w$])(?:is|assert|check|ensure|validate|verify)[\\w$]*?(?:[Ss]afe|[Ll]ocal|[Rr]elative|[Aa]llow|[Ii]nternal|[Ss]ameOrigin|[Tt]rusted|[Rr]edirect|[Ii]nside|[Ww]ithin)[\\w$]*\\s*\\(\\s*(?:[^()]*,\\s*)?";
+const AS_TEXT = /(?<!\s)\s*\??\.\s*(?:href|toString\s*\(\s*\))$/;
 const WORDS = new Set(["return", "await", "typeof", "in", "of", "case", "yield", "throw", "void"]);
 const DECLARED = /(?<![\w$.])(?:const|let|var)\s+/g;
 const ASSIGNED = /(?=[A-Za-z_$])(?<![\w$.]|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)\s*(\+=|\?\?=|\|\|=|=(?![=>]))\s*(?!\{)/g;
@@ -95,9 +100,37 @@ function checksOf({ code, source }, word, from, to) {
     return source.slice(open + 1, closing(code, open));
   });
   const testedBy = (pattern) => uses(`\\.\\s*test\\s*\\(\\s*${word}\\s*\\)`).some((found) => pattern.test(source.slice(Math.max(from, from + found.index - 200), from + found.index)));
-  const vetted = uses(`\\.\\s*(?:has|includes)\\s*\\(\\s*${word}\\s*[,)]`).length > 0 || testedBy(A_PATTERN);
+  const found = (pattern) => uses(pattern).length > 0;
+  const is = `${word}\\s*===?\\s*${FIXED_TEXT}`;
+  const isNot = `${word}\\s*!==?\\s*${FIXED_TEXT}`;
+  const vetted =
+    found(`\\.\\s*(?:has|includes)\\s*\\(\\s*${word}\\s*[,)]`) ||
+    testedBy(A_PATTERN) ||
+    found(`${A_SAFETY_CHECK}${word}\\s*[,)]`) ||
+    found(`(?<![\\w$.])${isNot}(?:\\s*&&\\s*${isNot})*\\s*\\)\\s*(?:\\{[^{}]{0,200}?)?(?<![\\w$])(?:return|throw)(?![\\w$])`) ||
+    found(`(?<![\\w$.])${is}(?:\\s*\\|\\|\\s*${is})*\\s*[)?]\\s*(?:\\{\\s*)?[^;{}]{0,200}?(?<![\\w$.])${word}(?![\\w$])(?!\\s*=(?!=))`) ||
+    uses(`(?<![\\w$.])${word}\\s*=(?![=>])\\s*(?:await\\s+)?([\\w$]+(?:\\.[\\w$]+)*)\\s*\\(\\s*(?:[^()]*,\\s*)?${word}\\s*[,)]`).some(([, by]) => !KEPT_BY_CALL.has(by));
   return { uses, passedTo, testedBy, vetted };
 }
+
+function hasCheckedOrigin(uses, word) {
+  const compared = (name) => {
+    const origin = `(?<![\\w$.])${name}\\s*\\??\\.\\s*(?:origin|host|hostname)(?![\\w$])`;
+    return uses(`${origin}\\s*[!=]==?|[!=]==?\\s*${origin}|\\.\\s*(?:has|includes)\\s*\\(\\s*${origin}`).length > 0;
+  };
+  return compared(word) || uses(`(?<![\\w$])([\\w$]+)\\s*=\\s*new\\s+URL\\s*\\(\\s*${word}\\s*[,)]`).some(([, url]) => compared(url));
+}
+
+export const isVetted = (file, name, { init, scope }) => checksOf(file, asPattern(name), init.end, scope.end).vetted;
+
+function checksBefore(file, { start, text }, end) {
+  const [base] = /^[\w$]+/.exec(text);
+  const declaration = declarationOf(file, base, start);
+  const from = declaration?.init.end ?? bodyTaking(file.code, start, base);
+  return checksOf(file, asPattern(text), from, Math.min(end, declaration?.scope.end ?? end));
+}
+
+export const isVettedHere = (file, value) => DOTTED.test(value.text) && checksBefore(file, value, value.start).vetted;
 
 export function isChecked(file, name, { init, scope }) {
   const word = asPattern(name);
@@ -110,15 +143,14 @@ export function isChecked(file, name, { init, scope }) {
   );
 }
 
-export function isAllowedAddress(file, { start, text }, end) {
+export function isAllowedAddress(file, { start, text: written }, end) {
+  const text = written.replace(AS_TEXT, "");
   if (!DOTTED.test(text)) return false;
-  const [base] = /^[\w$]+/.exec(text);
-  const declaration = declarationOf(file, base, start);
-  const from = declaration?.init.end ?? bodyTaking(file.code, start, base);
-  const { passedTo, testedBy, vetted } = checksOf(file, asPattern(text), from, Math.min(end, declaration?.scope.end ?? end));
+  const { uses, passedTo, testedBy, vetted } = checksBefore(file, { start, text }, end);
   const prefixes = passedTo("startsWith");
   return (
     vetted ||
+    hasCheckedOrigin(uses, asPattern(text)) ||
     prefixes.some((one) => NOT_LITERAL.test(one)) ||
     (prefixes.some((one) => ONE_SLASH.test(one)) && prefixes.some((one) => TWO_SLASHES.test(one))) ||
     testedBy(ONE_SLASH_PATTERN)
@@ -170,7 +202,7 @@ function carriedOut(code, range, at) {
 
 function arrives(code, range, start, after, plain) {
   const before = code.slice(Math.max(0, start - 20), start);
-  if (/(?<!\.\.)\.\s*$/.test(before) || COMPARED_BEFORE.test(before)) return undefined;
+  if (COMPARED_BEFORE.test(before)) return undefined;
   const end = match(DIRECT_CALL, code, after) && plain === "call" ? closing(code, code.indexOf("(", after)) + 1 : after;
   if (/^\s*:/.test(code.slice(end, end + 5)) && /[{,(]\s*$/.test(before)) return undefined;
   const rest = chain(code, end);
@@ -190,12 +222,13 @@ function levelIn(file, range) {
   const levels = [];
   for (const found of text.matchAll(INPUT)) {
     const at = range.start + found.index;
-    levels.push(arrives(code, range, at, at + found[0].length, "call"));
+    const whole = at - (OWNERS.exec(code.slice(Math.max(0, at - 80), at))?.[0].length ?? 0);
+    levels.push(arrives(code, range, whole, at + found[0].length, "call"));
   }
   if (file.tainted.size > 0) {
     for (const found of text.matchAll(NAME)) {
       const at = range.start + found.index;
-      const level = taintAt(file, found[0], at);
+      const level = A_MEMBER.test(code.slice(Math.max(0, at - 20), at)) ? undefined : taintAt(file, found[0], at);
       if (level !== undefined) levels.push(arrives(code, range, at, at + found[0].length, level === "input"));
     }
   }
@@ -204,17 +237,26 @@ function levelIn(file, range) {
 
 export const hasInput = (file, range) => levelIn(file, range) === "input";
 
+function inputIn(file, one) {
+  const from = file.code.slice(one.init.start, one.init.end).trim();
+  if (one.each && /^(?:req|request)$/.test(from)) return { level: "input", names: one.names };
+  const level = levelIn(file, one.init);
+  if (level !== undefined) return { level, names: one.names };
+  const names = one.whole ? [] : one.names.filter(({ key }) => `${from}.${key}`.match(INPUT) !== null);
+  return names.length > 0 ? { level: "input", names } : undefined;
+}
+
 function followInput(file) {
   const open = [...file.declared, ...file.assigned];
   for (let grew = true; grew; ) {
     grew = false;
     for (const one of open) {
       if (one.level !== undefined) continue;
-      const streamed = one.each && /^\s*(?:req|request)\s*$/.test(file.code.slice(one.init.start, one.init.end));
-      one.level = streamed ? "input" : levelIn(file, one.init);
+      const given = inputIn(file, one);
+      one.level = given?.level;
       if (one.level === undefined) continue;
       grew = true;
-      for (const { name, key } of one.names) {
+      for (const { name, key } of given.names) {
         if (isChecked(file, name, one)) continue;
         const level = key === "pathname" ? "path of an address" : one.level;
         file.tainted.set(name, [...(file.tainted.get(name) ?? []), { scope: one.scope, level }]);

@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { everyChoice, isConstant, isGlued, leadingPieces, origin, startOf } from "./glued.mjs";
-import { calls, hasInput, importsOf, isAllowedAddress, isChecked, read, spacesOf } from "./input.mjs";
+import { calls, declarationOf, hasInput, importsOf, isAllowedAddress, isChecked, isVettedHere, read, spacesOf } from "./input.mjs";
 import { run } from "./proc.mjs";
 import { inScratch } from "./scratch.mjs";
 import { CONTROL_BLOCK, expressionEnd, lineAt, listAt, opening } from "./source.mjs";
@@ -10,6 +10,7 @@ export class CannotRun extends Error {}
 
 const CODE_FILE = /\.[cm]?[jt]sx?$/;
 const BIOME_LIMIT_MS = 50_000;
+const FAR_ENOUGH = 300;
 const SHELL = /^["'`](?:\/(?:usr\/)?bin\/)?(?:sh|bash|zsh|dash|cmd|cmd\.exe|powershell)["'`]$/;
 const SQLITE_NAME = /(?<![\w$])(?:db|database|sqlite|[\w$]*(?:Db|DB|Database))(?:\s*\(\s*\))?\s*\??$/;
 const DATABASE_NAME = /(?<![\w$])(?:db|dbClient|database|sqlite|sql|conn|connection|pool|client|trx|tx|prisma|knex|sequelize|pg|mysql|[\w$]*(?:Db|DB|Database|Pool|Connection))(?:\s*\(\s*\))?\s*\??$/;
@@ -22,6 +23,8 @@ const SECRET_WORDS = /\b(?:token|secret|password|passwd|passcode|nonce|salt|otp|
 const COUNT_WORDS = /\b(?:count|max|min|length|size|usage|total|index|color|limit|number|used|cost)\b/;
 const SAFE_START = /^(?:\/(?![/\\])[^]|\?|#|https?:\/\/[^/]+\/)/;
 const SETS_HEADER = /(?:\.\s*(?:setHeader|header|appendHeader)|(?:(?<![\w$])(?:res|response|reply)\s*\.(?:\s*\w+\s*\([^()]*\)\s*\.)*|[Hh]eaders\s*\.)\s*(?:set|append))\s*$/;
+const AS_ADDRESS = /(?<!\s)\s*\.\s*(?:href|toString\s*\(\s*\))$/;
+const OWN_URL = /^(?:new\s+URL\s*\(\s*)?(?:(?:window|document|self)\s*\.\s*)?location(?:\s*\.\s*href)?\s*\)?(?:\s*\.\s*split\s*\([^()]*\)\s*\[\s*0\s*\])?$/;
 const OWN_ADDRESS = /^(?:window\s*\.\s*|document\s*\.\s*)?location\s*\.\s*(?:href|pathname|origin)|^(?:req|request)\s*\.\s*headers\s*(?:\.\s*host|\[\s*["']\s*["']\s*\])/;
 
 const matches = (file, pattern) => [...file.code.matchAll(pattern)].map((found) => ({ at: found.index, end: found.index + found[0].length, found }));
@@ -107,6 +110,14 @@ function shownAsCode(file) {
   return [...shown, ...sent].filter(({ value }) => value !== undefined && hasInput(file, value)).map(({ at }) => ({ at, what }));
 }
 
+function unchecked(file, range) {
+  if (!hasInput(file, range)) return false;
+  const at = origin(file, range);
+  if (!hasInput(file, at)) return true;
+  const joined = /^(?:path\s*\.\s*)?(?:join|resolve)\s*\(/.exec(at.text);
+  return joined ? listAt(file.code, at.start + joined[0].length - 1).some((one) => unchecked(file, one)) : !isVettedHere(file, at);
+}
+
 function pathFromInput(file) {
   const files = callsFrom(file, "fs(?:/promises)?", { spaces: ["fs", "fsp", "fsPromises"], names: [...READS_AND_WRITES, ...SHARED_NAMES], clear: READS_AND_WRITES });
   const sent = matches(file, /\.\s*sendFile\s*\(/g).map(({ at, end }) => ({ at, name: "sendFile", args: listAt(file.code, end - 1) }));
@@ -117,8 +128,14 @@ function pathFromInput(file) {
   };
   const paths = (call) => (/^(?:copyFile|rename|cp|symlink)/.test(call.name) ? call.args.slice(0, 2) : call.args.slice(0, 1));
   return [...[...files, ...sent].map((call) => ({ at: call.at, values: paths(call) })), ...joined.map((call) => ({ at: call.at, values: call.args }))]
-    .filter(({ at, values }) => values.some((one) => hasInput(file, one)) && !kept(at))
+    .filter(({ at, values }) => values.some((one) => unchecked(file, one)) && !kept(at))
     .map(({ at }) => ({ at, what: "a path built from input; check that the result stays inside its folder" }));
+}
+
+function assignedOnly(file, { start, text }) {
+  const declared = declarationOf(file, text, start);
+  if (declared !== undefined && (declared.whole || hasInput(file, declared.init))) return [];
+  return file.assigned.filter((one) => one.names[0].name === text && one.scope.start <= start && start < one.scope.end).map(({ init }) => init);
 }
 
 function leadsAway(file, value) {
@@ -128,7 +145,18 @@ function leadsAway(file, value) {
   if (first === undefined || (first.text !== undefined && SAFE_START.test(first.text))) return false;
   const decides = first.text === undefined ? first : /^(?:\/{1,2}|https?:\/\/)$/.test(first.text) ? pieces[1] : undefined;
   if (decides?.range === undefined || OWN_ADDRESS.test(file.code.slice(decides.range.start, decides.range.end))) return false;
-  return !everyChoice(file, decides.range, (one) => !hasInput(file, one) || allowed(origin(file, one, allowed)));
+  const seen = new Set();
+  const stays = (range) => everyChoice(file, range, (one) => {
+    if (!hasInput(file, one)) return true;
+    const from = origin(file, one, allowed);
+    if (allowed(from)) return true;
+    const base = origin(file, { start: from.start, end: from.start + from.text.replace(AS_ADDRESS, "").length }, allowed);
+    if (OWN_URL.test(base.text)) return true;
+    if (from.start !== one.start && hasInput(file, from)) return stays(from);
+    const given = assignedOnly(file, base);
+    return given.length > 0 && given.every((init) => seen.has(init) || (seen.add(init), stays(init)));
+  });
+  return !stays(decides.range);
 }
 
 function headerValues(file) {
@@ -173,8 +201,9 @@ function functionAround(code, at) {
 }
 
 function purposeOf(code, at) {
-  for (let back = at - 1; back >= 0; back -= 1) {
+  for (let back = at - 1, steps = 0; back >= 0 && steps < FAR_ENOUGH; back -= 1) {
     const char = code[back];
+    if (char !== " " && char !== "\n") steps += 1;
     const before = code.slice(Math.max(0, back - 200), back);
     if (char === ")" || char === "]" || char === "}") back = opening(code, back);
     else if (char === ";") return "";

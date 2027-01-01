@@ -9,7 +9,7 @@ import { CannotRun, codeCheck } from "./unsafe.mjs";
 export const ALLOWED = "scripts/security-allow.txt";
 
 const LINTER = "@biomejs/biome";
-const HISTORY = ["-c", "core.quotePath=false", "-c", "log.showRoot=true", "-c", "log.showSignature=false", "log", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "--raw", "--patch", "--cc", "--unified=0", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--no-notes", "--format=%x00%H%x00%B%x00"];
+const HISTORY = ["-c", "core.quotePath=false", "-c", "log.showRoot=true", "-c", "log.showSignature=false", "log", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "--raw", "--patch", "--cc", "--unified=0", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--no-notes", "--format=%x00%H%x00%an <%ae>, %cn <%ce>%x00%B%x00"];
 const SHOWN_PLACES = 5;
 
 function ask(repo, ...args) {
@@ -52,12 +52,12 @@ function addedLines(log) {
       message.added.push([message.added.length + 1, raw.split("\0")[0]]);
       if (raw.includes("\0")) message = undefined;
     } else if (raw.startsWith("\0")) {
-      const [, sha, first, end] = raw.split("\0");
+      const [, sha, who, first, end] = raw.split("\0");
       commit = sha;
       file = undefined;
       hunk = undefined;
       message = { path: "commit message", commit, added: [[1, first]] };
-      files.push(message);
+      files.push({ path: "commit author", commit, added: [[1, who]] }, message);
       if (end !== undefined) message = undefined;
     } else if (raw.startsWith("diff --")) {
       file = { path: "", commit, added: [] };

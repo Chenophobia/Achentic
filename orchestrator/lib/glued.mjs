@@ -1,11 +1,12 @@
-import { declarationOf } from "./input.mjs";
+import { declarationOf, isVetted } from "./input.mjs";
 import { closing, listAt, opening, splitAt, trimmed } from "./source.mjs";
 
 const DEEPEST = 8;
 const QUOTED = /^(["'])\s*\1$/;
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 const FIXED = /^(?:-?\d[\w.]*|true|false|null|undefined|[A-Z][A-Z0-9_$]+(?:\.[\w$]+|\[[^\]]*\])*|__dirname|__filename|import\.meta\.\w+|process\.(?:execPath|pid|platform|arch)|[\w$.]+\.(?:length|size))$/;
-const MAKES_SAFE = /^(?:[\w$]+\.)*(?:Number|parseInt|parseFloat|Boolean|BigInt|\w*(?:[qQ]uote|[eE]scape)\w*)\s*\(/;
+const MAKES_SAFE = /^(?:(?:[\w$]+\.)*(?:Number|parseInt|parseFloat|Boolean|BigInt|\w*(?:[qQ]uote|[eE]scape)\w*)|Math\.(?:min|max|floor|ceil|round|trunc|abs))\s*\(/;
+const LISTED_ONLY = /^\(?\s*([\w$]+)\s*\)?\s*=>\s*([\w$]+)\s*\.\s*(?:includes|has)\s*\(\s*\1\s*\)$/d;
 const plus = (code, at) => (code[at] === "+" && code[at + 1] !== "+" && code[at - 1] !== "+" && code[at + 1] !== "=" ? 1 : 0);
 const either = (code, at) => (code.startsWith("??", at) || code.startsWith("||", at) ? 2 : 0);
 const question = (code, at) => (code[at] === "?" && code[at + 1] !== "." && code[at + 1] !== "?" && code[at - 1] !== "?" ? 1 : 0);
@@ -75,13 +76,27 @@ function pushedTo(file, name, { scope }) {
 function repeats(file, { start, end, text }, depth, seen) {
   if (/^(["'])\s*\1\.repeat\s*\(/.test(text)) return true;
   const open = file.code[end - 1] === ")" ? opening(file.code, end - 1) : -1;
-  if (open < start || !/\.\s*(?:map|fill)\s*$/.test(file.code.slice(start, open))) return false;
+  const method = open < start ? null : /(?<!\s)\s*\.\s*(map|fill|filter|sort|slice|reverse)\s*$/.exec(file.code.slice(start, open));
+  if (method === null) return false;
+  const [, name] = method;
+  const ownList = () => isConstant(file, { start, end: start + method.index }, depth, new Set(seen));
+  if (name === "sort" || name === "slice" || name === "reverse") return ownList();
   const [given] = listAt(file.code, open);
   if (given === undefined) return false;
-  const arrow = /^(?:async\s+)?(?:\([^()]*\)|[\w$]+)\s*=>\s*/.exec(file.code.slice(given.start, given.end));
+  if (name === "filter") return keepsListed(file, given, depth, seen) || ownList();
+  const arrow = /^(?:async\s+)?(?:\(\s*([\w$]*)[^()]*\)|([\w$]+))\s*=>\s*/.exec(file.code.slice(given.start, given.end));
   const body = bare(file.code, { start: given.start + (arrow?.[0].length ?? 0), end: given.end });
   const placeholder = /^`[$:?@]\$\{[^`]*\}`$/.test(file.source.slice(body.start, body.end));
-  return placeholder || isConstant(file, body, depth, seen);
+  if (placeholder || isConstant(file, body, depth, new Set(seen))) return true;
+  const item = arrow?.[1] || arrow?.[2];
+  return name === "map" && Boolean(item) && ownList() && isConstant(file, body, depth, new Set([...seen, item]));
+}
+
+function keepsListed(file, given, depth, seen) {
+  const found = LISTED_ONLY.exec(file.code.slice(given.start, given.end));
+  if (found === null) return false;
+  const [start, end] = found.indices[2].map((at) => given.start + at);
+  return isConstant(file, { start, end }, depth, new Set(seen));
 }
 
 function isConstantList(file, range, depth, seen) {
@@ -101,10 +116,16 @@ export function isConstant(file, range, depth = 0, seen = new Set()) {
   if (at.text === "" || QUOTED.test(at.text) || FIXED.test(at.text)) return true;
   if (MAKES_SAFE.test(at.text) && closing(file.code, at.start + at.text.indexOf("(")) === at.end - 1) return true;
   if (IDENTIFIER.test(at.text)) {
+    if (seen.has(at.text)) return true;
+    const declaration = declarationOf(file, at.text, at.start);
+    const vetted = () => declaration !== undefined && isVetted(file, at.text, declaration);
     const given = givenTo(file, at.text, at.start);
-    if (given === undefined || seen.has(given.declaration)) return given !== undefined;
-    seen.add(given.declaration);
-    return all([given.declaration.init, ...given.later.map((one) => one.init)]);
+    if (given === undefined) return vetted();
+    if (seen.has(given.declaration)) return true;
+    const tried = new Set(seen).add(given.declaration);
+    if (![given.declaration.init, ...given.later.map((one) => one.init)].every((one) => isConstant(file, one, next, tried))) return vetted();
+    for (const one of tried) seen.add(one);
+    return true;
   }
   const parts = holesOf(file.code, at) ?? choicesOf(file.code, at) ?? piecesOf(file.code, at);
   if (parts !== undefined) return all(parts);

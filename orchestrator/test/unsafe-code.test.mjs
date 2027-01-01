@@ -303,7 +303,7 @@ const OTHER_SPELLINGS = [
   'const next = new URL(window.location.href).searchParams.get("next");\nwindow.location.href = next;',
   "class Page { go(res) { res.redirect(this.req.query.next); } }",
   'export async function load(event) {\n  const data = await event.request.formData();\n  element.innerHTML = data.get("a");\n}',
-  'export const load = (event) => redirect(event.url.searchParams.get("next"));',
+  'export const load = (event) => Response.redirect(event.url.searchParams.get("next"));',
   'export const GET = (request) => Response.redirect(request.nextUrl.searchParams.get("next"));',
   route("const { query } = req;", "res.redirect(query.next);"),
   route("const { body: sent } = req;", "eval(sent.code);"),
@@ -347,6 +347,30 @@ test("correct code that checks its input first does not stop a ticket", async ()
     `${PATH}export function page(req) {\n  if (!PAGES.has(req.query.page)) return;\n  return readFileSync(join("files", req.query.page));\n}`,
   ]) {
     assert.deepEqual(await check(source), [], source);
+  }
+});
+
+test("the page's own address never leads away, whole or rebuilt, and what is read out of it still does", async () => {
+  for (const source of [
+    "const back = options.back ?? window.location.href;\nconst url = data.url ?? back;\nwindow.location.href = url;",
+    "const here = window.location.href;\nwindow.location.replace(here);",
+    'window.location.assign(window.location.href.split("#")[0]);',
+    'const url = new URL(window.location.href);\nurl.searchParams.set("tab", "a");\nwindow.location.href = url.toString();',
+    "const url = new URL(location.href);\nwindow.location.assign(url.href);",
+    "const { back = window.location.href } = options ?? {};\nwindow.location.href = data.url ?? back;",
+    "var given, back;\ngiven = options.back, back = given === void 0 ? window.location.href : given;\nwindow.location.href = back;",
+    "var picked, back, url;\npicked = options.back, back = picked === void 0 ? window.location.href : picked;\nurl = data.url !== void 0 ? data.url : back;\nwindow.location.href = url;",
+  ]) {
+    assert.equal(await redirects(source), 0, source);
+  }
+  for (const source of [
+    'const url = new URL(window.location.href);\nconst next = url.searchParams.get("next");\nwindow.location.href = next;',
+    'const next = options.back ?? new URL(location.href).searchParams.get("next");\nwindow.location.href = next;',
+    "const next = window.location.hash.slice(1);\nwindow.location.href = next;",
+    route("const { next = window.location.href } = req.query;", "res.redirect(next);"),
+    "var next;\nnext = window.location.href;\nif (jump) next = window.location.hash.slice(1);\nwindow.location.href = next;",
+  ]) {
+    assert.equal(await redirects(source), 1, source);
   }
 });
 
