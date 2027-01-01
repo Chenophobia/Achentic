@@ -36,6 +36,7 @@ function setup(plan, extra = {}) {
   const repo = join(root, "app");
   git(root, "init", "-q", "--bare", "-b", "main", origin);
   git(root, "init", "-q", "-b", "main", repo);
+  writeFileSync(join(origin, "hooks", "post-receive"), `#!/bin/sh\nwhile read old new ref; do case "$ref" in refs/heads/agent/*) echo "$new" >> "${join(root, "pushes")}";; esac; done\n`, { mode: 0o755 });
   git(repo, "config", "user.name", "test");
   git(repo, "config", "user.email", "test@localhost");
   git(repo, "remote", "add", "origin", origin);
@@ -67,6 +68,8 @@ function setup(plan, extra = {}) {
   return {
     repo, origin, root, config, state, gh, checks, fail,
     ran: () => lines(ran),
+    pushes: () => lines(join(root, "pushes")).filter((sha) => !/^0+$/.test(sha)),
+    rounds: () => [...read(join(state.dir, "orchestrator.log")).matchAll(/round at GitHub on (\w{7}), started by ([^,]+), (.+) after \d+ (?:s|min)/g)].map(([, sha, why, end]) => ({ sha, why, end })),
     asked: () => lines(join(gh, "calls")).map((line) => JSON.parse(line).path),
     prompts: () => lines(`${planFile}.calls`).map((line) => JSON.parse(line)).map((args) => args[args.indexOf("-p") + 1]),
     helpers: () => lines(`${planFile}.calls`).map((line) => JSON.parse(line)).map((args) => args[args.indexOf("--agents") + 1])[0],
@@ -251,7 +254,7 @@ test("when another change reached main meanwhile, the two are joined and the tes
   await syncMerging(app.config, app.state);
   assert.deepEqual(merges(app), [`pr merge 1 --squash --match-head-commit ${head(app)}`]);
   git(app.repo, "merge-base", "--is-ancestor", joined, head(app));
-  assert.match(app.log(), /round at GitHub on \w{7}, started by [^\n]*, passed/);
+  assert.match(app.log(), /round at GitHub on \w{7}, started by the join with main, passed/);
 });
 
 test("a project that has not said github keeps its round on the machine, run once, and the judge does not repeat it", async () => {
@@ -763,4 +766,68 @@ test("a ticket cancelled while the judge works beside GitHub has its draft close
   assert.equal(app.state.tickets[ID].status, "rejected");
   assert.equal(app.pr().state, "CLOSED");
   assert.equal(git(app.origin, "branch", "--list", BRANCH), "");
+});
+
+function everyPushLogged(app) {
+  const logged = app.rounds().map((round) => round.sha);
+  assert.ok(app.pushes().length > 0);
+  for (const sha of app.pushes()) assert.ok(logged.includes(sha.slice(0, 7)), `no line for ${sha.slice(0, 7)}\n${app.log()}`);
+}
+
+async function finish(app) {
+  for (let turn = 0; turn < 10 && !["merged", "blocked"].includes(app.state.tickets[ID].status); turn += 1) {
+    if (app.state.tickets[ID].status === "resume") await runOnce(app.config, app.state);
+    else await syncMerging(app.config, app.state);
+  }
+  assert.equal(app.state.tickets[ID].status, "merged", app.state.tickets[ID].reason);
+}
+
+test("a join with main while the judge works is logged as the join, with the records on the branch or outside it", async (t) => {
+  for (const [moved, causes] of [[false, ["the builder's change", "the join with main", "the records"]], [true, ["the builder's change", "the join with main"]]]) {
+    const app = setup([GOOD, HELD, PASS, PASS]);
+    if (moved) recordsMoved(t, app);
+    app.checks(WAITING());
+    const run = runOnce(app.config, app.state);
+    await waitFor(() => app.prompts().length === 2, "the judge at work");
+    pushed(app, "main", "theirs.txt");
+    writeFileSync(join(app.root, "release"), "");
+    await run;
+    app.checks(GREEN());
+    await finish(app);
+    assert.deepEqual(app.rounds().map((round) => round.why), causes, app.log());
+    everyPushLogged(app);
+  }
+});
+
+test("a round the owner cuts off, by sending the ticket back or starting it over, is logged as left running", async () => {
+  for (const [action, why, next] of [["retry", "the ticket went back to work", FIX], ["restart", "the ticket starts over", GOOD]]) {
+    const app = setup([GOOD, PASS, next, PASS], { autoMerge: false });
+    app.checks(WAITING());
+    assert.equal(await runOnce(app.config, app.state), "review");
+    const first = app.pushes().at(-1).slice(0, 7);
+    request(app.state.dir, ID, action);
+    await runOnce(app.config, app.state);
+    const line = app.rounds().find((round) => round.sha === first);
+    assert.equal(line?.end, `was left running, ${why},`, `${action}\n${app.log()}`);
+    assert.equal(app.state.tickets[ID].status, "review");
+    app.checks(GREEN());
+    await syncMerging(app.config, app.state);
+    everyPushLogged(app);
+    if (action === "restart") assert.deepEqual(app.rounds().map((round) => round.why), ["the builder's change", "the records", "the builder's change", "the records"]);
+  }
+});
+
+test("every commit sent to GitHub has its line, also when main moves again before the next look", async () => {
+  const app = setup([GOOD, PASS, PASS, PASS, PASS]);
+  app.checks(WAITING());
+  assert.equal(await runOnce(app.config, app.state), "merging");
+  for (const name of ["first.txt", "second.txt"]) {
+    pushed(app, "main", name);
+    await syncMerging(app.config, app.state);
+    if (app.state.tickets[ID].status === "resume") await runOnce(app.config, app.state);
+  }
+  app.checks(GREEN());
+  await finish(app);
+  everyPushLogged(app);
+  assert.equal(app.rounds().filter((round) => round.why === "the join with main").length, 2, app.log());
 });
