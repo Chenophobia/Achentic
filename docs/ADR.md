@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-76: Achentic sets the number of agents by itself
 
-Merged: 2027-01-01 · Short name: Number of agents · Change: new
+Merged: 2027-01-01 · Short name: Number of agents · Change: new · Pull request: #113
 
 Achentic decides how many agents the machine can carry, and you divide them.
 
