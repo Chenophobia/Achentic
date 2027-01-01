@@ -18,7 +18,8 @@ import { publish, syncBase } from "./lib/publish.mjs";
 import { RELEASE_USAGE, release as releaseVersion, releaseArgs } from "./lib/release.mjs";
 import { review } from "./lib/review.mjs";
 import { checkProject } from "./lib/security.mjs";
-import { logLeftover } from "./lib/ship.mjs";
+import { logLeftover, whoseTurn } from "./lib/ship.mjs";
+import { inLine, lineWords } from "./lib/turn.mjs";
 import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
 import { movePages, moveRecords } from "./lib/move.mjs";
@@ -205,6 +206,10 @@ async function status(config, state) {
     for (const line of waitLines(id, views.get(id))) console.log(line);
   }
   for (const [id, entry] of Object.entries(state.tickets)) {
+    if (inLine(entry)) {
+      console.log(`${id}: ${lineWords(id, whoseTurn(config, state))}`);
+      continue;
+    }
     if (entry.status === "merging") {
       const stuck = entry.stuck ? `. ${entry.stuck.text}, since ${new Date(entry.stuck.since).toLocaleString("sv-SE").slice(0, 16)}` : "";
       console.log(`${id}: merging in pull request #${entry.pr?.number}${stuck}`);

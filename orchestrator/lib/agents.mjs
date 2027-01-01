@@ -426,7 +426,7 @@ export async function build(config, job) {
   return runBuilder(config, { ...job, session: undefined, continuing: false });
 }
 
-export function judge(config, job, around, signal) {
+export function judge(config, job, around) {
   const agent = role("judge");
   const security = /^yes\b/i.test(lineValue(around.filed, "Security") ?? "");
   return claude(config, {
@@ -436,7 +436,6 @@ export function judge(config, job, around, signal) {
     mode: "default",
     tools: agent.tools,
     also: [around.copy.dir],
-    signal,
     timeoutMs: config.verdictTimeoutMs,
     maxUsd: config.verdictMaxUsd,
   });

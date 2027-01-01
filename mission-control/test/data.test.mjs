@@ -187,6 +187,17 @@ test("a ticket whose own pull request is open reads as merging, in the Deploy ph
   assert.equal(detail.prMerge, true);
 });
 
+test("a finished ticket in the line to merge says which ticket it waits behind", () => {
+  const { app } = bareApp("mc-line-", ({ repo, dir }) => {
+    for (const id of ["A-2", "A-3"]) writeFileSync(join(repo, `tickets/ready/${id}.md`), "# One\n");
+    const entry = (id, lined) => ({ status: "merging", proof: "github", branch: `agent/${id}`, lined });
+    writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: { "A-2": entry("A-2", "2027-01-01T10:02:00Z"), "A-3": entry("A-3", "2027-01-01T10:01:00Z") }, days: {} }));
+  });
+  const held = Object.fromEntries(tickets(app).map(({ id, held }) => [id, held]));
+  assert.equal(held["A-2"], "Waiting for its turn to merge, behind A-3");
+  assert.equal(held["A-3"], "Its turn to merge has come");
+});
+
 test("without the pr setting, a ticket detail reads prMerge as false", async () => {
   const { app, claudeHome } = bareApp("mc-local-merge-", ({ dir }) => {
     writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: {}, days: {} }));
