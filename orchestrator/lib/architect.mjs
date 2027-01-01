@@ -46,9 +46,9 @@ function questionsIn(text) {
   const asked = (label) => markedValues(text, label).filter((value) => value !== "" && !value.startsWith("<"));
   const arena = asked("Arena|Crew").find((value) => !/^(0|1|none|no)\b/i.test(value));
   return [
-    ...(isSecurity(text) ? [["security", "This ticket touches logins, keys, private data or money. Decide how it handles them safely."]] : []),
-    ...asked("Architect").map((line) => [`architect ${line}`, line]),
-    ...(arena === undefined ? [] : [["arena", `The ticket asks for the arena (${arena}). Decide the design this ticket needs, and whether the arena is called for.`]]),
+    ...(isSecurity(text) ? ["This ticket touches logins, keys, private data or money. Decide how it handles them safely."] : []),
+    ...asked("Architect"),
+    ...(arena === undefined ? [] : [`The ticket asks for the arena (${arena}). Decide the design this ticket needs, and whether the arena is called for.`]),
   ];
 }
 
@@ -57,7 +57,7 @@ export const decidedIn = (ticket = "") => ticket.split(/^(?=## )/m).filter((part
 export function unsettled(config, state, job) {
   const { decisions, settled } = choicesOf(state, job.id);
   const own = decisions.reduce((text, decision) => text.replace(decision, ""), readText(join(config.repo, job.ticket)) ?? "");
-  return [...new Map(questionsIn(`${job.filed}\n${own}`))].filter(([key]) => !settled.includes(key));
+  return [...new Set(questionsIn(`${job.filed}\n${own}`))].filter((words) => !settled.includes(words));
 }
 
 const choicesFile = (state, id) => join(state.dir, "choices", `${id}.json`);
@@ -122,12 +122,13 @@ function firstPrompt(config, job, { question, known, who }, lenses) {
   ].join("\n\n");
 }
 
-function rulingPrompt(config, dir, entries, open) {
+function rulingPrompt(config, dir, entries, open, question) {
   const files = entries.flatMap((entry) => [`${entry.lens.key}.md`, ...(entry.critique ? [`${entry.lens.key}-critique.md`] : [])]);
   return [
     entries.length < 2
       ? `Your arena is over, and only ${entries.length} of its researchers answered. Decide alone now.`
       : "The researchers of your arena have answered. Judge their designs as your instructions say.",
+    `You were asked: ${question}`,
     ...(files.length > 0 ? [`In ${dir} are the proposals and, where a file name ends in -critique, a researcher's objections and revised proposal: ${files.join(", ")}. Read every one, and check in the code any claim the choice turns on.`] : []),
     `Score with this rubric, and give the score table under ## Why:\n\n${rubricFor(config)}`,
     "If all designs agree, take that one and give no points.",
@@ -217,6 +218,8 @@ export async function decide(config, state, job, asked) {
   const lenses = knownLenses(config);
   const head = git(config.repo, "rev-parse", "HEAD");
   let { question } = asked;
+  const about = JSON.stringify([question, job.filed, readText(join(config.repo, job.ticket))]);
+  if (state.working[job.id]?.heard?.about !== about) state.note(job.id, { heard: { about } });
 
   async function consult(step, prompt, resume, open) {
     const request = { agent: "architect", prompt, ...chosen(config, job.id, "architect", agent), mode: "default", tools: agent.tools, resume, timeoutMs: config.verdictTimeoutMs, maxUsd: config.verdictMaxUsd };
@@ -226,7 +229,7 @@ export async function decide(config, state, job, asked) {
     };
     let { result, said } = await heard("architect", request);
     if (result.ok && said.wrong) {
-      const again = `Your answer cannot be used: ${said.wrong}. Give your whole answer again in the form asked for.`;
+      const again = `Your answer cannot be used: ${said.wrong}. Give your whole answer again in the form asked for. You were asked: ${asked.question}`;
       ({ result, said } = await heard("asked-again", { ...request, prompt: again, resume: result.session }));
     }
     if (limited(result)) return { stop: pauseFor("architect", result) };
@@ -245,13 +248,14 @@ export async function decide(config, state, job, asked) {
     entries = held.entries;
     const open = round === 1 && entries.length >= 2;
     await say("arena")("judging", names(entries));
-    answer = await consult(`ruling-${round}`, rulingPrompt(config, dir, entries, open), answer.session, open);
+    answer = await consult(`ruling-${round}`, rulingPrompt(config, dir, entries, open, asked.question), answer.session, open);
   }
   if (answer.stop) return answer.stop;
 
-  const { decisions } = choicesOf(state, job.id);
+  const { decisions, settled } = choicesOf(state, job.id);
   const written = writeDecision(config, job, question, answer.decided, entries, decisions.length);
-  keepChoices(state, job.id, { decisions: [...decisions, written] });
+  keepChoices(state, job.id, { decisions: [...decisions, written], settled: [...settled, ...(asked.filed ?? [])] });
+  state.note(job.id, { heard: undefined });
   const lesson = answer.decided.text.match(LESSON_LINE)?.[1];
   if (entries && lesson && learn(config, lesson, `${job.id}, ${today()}`)) await say("arena")("lesson kept", lesson);
   await say("architect")("decided", answer.decided.sections.get("Decision").split("\n")[0]);

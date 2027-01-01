@@ -488,15 +488,14 @@ async function work(config, state, job, earlier = {}) {
     state.note(job.id, { attempts: attempt - 1, finding: feedback, session, last, noes, verifying: undefined, judged: undefined, passed: undefined });
     const waiting = { attempts: attempt - 1, session, last, noes, finding: feedback, kept };
     if (isPaused(state, job)) return { kind: "held", ...waiting };
-    const { decisions, settled, open, tell } = choicesOf(state, job.id);
+    const { decisions, open, tell } = choicesOf(state, job.id);
     const filed = unsettled(config, state, job);
-    const question = filed.length > 0 ? { question: filed.map(([, words]) => words).join(" ") } : open;
+    const question = filed.length > 0 ? { question: filed.join(" "), filed } : open;
     if (question) {
       keepWork(config, state, job);
       const answer = await decide(config, state, job, question);
       if (answer.kind !== "ok") return byOthers({ ...answer, ...waiting, finding: feedback ?? "" });
-      keepChoices(state, job.id, { settled: [...settled, ...filed.map(([key]) => key)], open: question === open ? undefined : open, tell: session !== undefined });
-      state.note(job.id, { heard: undefined });
+      keepChoices(state, job.id, { open: question === open ? undefined : open, tell: session !== undefined });
       continue;
     }
     const outcome = await attemptOnce(config, state, { ...job, decisions, decided: tell, kept }, attempt, feedback, session);
