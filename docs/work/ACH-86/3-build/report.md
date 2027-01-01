@@ -25,8 +25,7 @@ Goal: an approved ticket starts by itself when a place is free, and you can chan
 - A ticket already waiting for the notes folder keeps its place if its project is paused then.
 ## To do after the release
 - `sh setup/bin/install-services.sh`, then the printed `launchctl` lines for `com.achentic.queue`. Until then no run
-  starts by itself. Once loaded, every registered project with a ready ticket builds on its own.
-- A release refuses while a run is at work, so `pause all` before it and `resume all` after.
+  starts by itself; then every project with a ready ticket does. Before a release `pause all`, after it `resume all`.
 
 ## Proof
 Done-check lines 1 to 11 are covered by `queue.test.mjs` (orchestrator and mission control), `install-services.test.mjs`
