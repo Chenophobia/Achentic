@@ -17,7 +17,8 @@ Judged commit: `df6a273`.
   run, the old-program folder lookup, the advice to run the whole check. New settings: `ACHENTIC_ROUND`, `_QUICK`, `_STOP_LIMIT_MS`.
 - A local merge runs the gates again only when the merged code is not what passed them.
 ## Proof
-- Before ACH-79 was merged, every test file: 1,033 tests, 0 failed. Since, only the files covering each change (see below).
+- Before ACH-79 was merged, every test file: 1,033 tests, 0 failed. Since, only the files covering each change:
+  this round 326 tests of merges, guide pages, rounds and `private-names`, 0 failed; `drive.mjs all`: 41 passed.
 - No test removed. Times the judge measured, full round in the sandbox: master 485 s (991 tests); this branch 655 s and 541 s.
 - `parallel.test.mjs` processor time: 54.6 + 165.2 s system before, 35.8 + 88.3 after; git starts 5,182 to 4,898.
 - `rounds.test.mjs` (fake Claude and `gh`): done-checks 1-9, 11-13. The slow-test list is tested on logs the runner writes.
