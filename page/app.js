@@ -105,7 +105,7 @@ function live(one) {
   const quiet = one.now?.quiet > QUIET_MS && `no sign of life for ${minutes(one.now.quiet)}`;
   const who = isChecked(one) ? "Checker" : ["Preparing", "Quick checks"].includes(one.now?.phase) ? "Achentic" : "Builder";
   const time = one.now?.since && minutes(state.now - one.now.since);
-  return { what: one.note ?? "Works", brief: quiet ? [quiet] : [time, one.pull && atGithub(one)], more: [dots(who, computer?.name ?? one.machine), time && `for ${time}`, quiet, one.pull && atGithub(one)], detail: one.now?.detail };
+  return { what: one.note ?? "Works", more: [dots(who, computer?.name ?? one.machine), time && `for ${time}`, quiet, one.pull && atGithub(one)], detail: one.now?.detail };
 }
 
 function nowBox(one) {
@@ -113,9 +113,12 @@ function nowBox(one) {
   return make("div", { class: "live", hidden: !now, "aria-live": "polite" }, now && [make("p", {}, dot(look(one)[1]), now.what), make("p", { class: "soft" }, dots(...now.more)), now.detail && make("p", { class: "soft detail" }, now.detail)]);
 }
 
-function row(one, side, extra) {
-  const now = live(one);
-  return make("div", { class: `row ${look(one)[1] ?? ""}` }, make("button", { class: "open", onclick: () => (location.hash = `#/request/${one.id}`) }, make("span", { class: "name" }, one.title), make("span", { class: "soft" }, dots(one.job ? "Before a release" : one.id, !onlyProject && projectOf(one.project).name, extra)), now && make("span", { class: "doing" }, dot(look(one)[1]), now.what), now && make("span", { class: "soft" }, dots(...(now.brief ?? now.more)))), side);
+const opens = (one) => () => (location.hash = `#/request/${one.id}`);
+
+const row = (one, side, extra) => make("div", { class: `row ${look(one)[1] ?? ""}` }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "name" }, one.title), make("span", { class: "soft" }, dots(one.id, projectOf(one.project).name, extra))), side);
+
+function card(one, colour, says, side) {
+  return make("div", { class: "row" }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "soft" }, one.job ? "Before a release" : one.id), make("span", { class: "name" }, one.title), says && make("span", { class: `doing ${["working", "github"].includes(one.status) && !one.paused ? "busy" : ""}` }, dot(colour), says)), side);
 }
 
 const column = (title, colour, rows, empty) => make("section", { class: colour ?? "" }, make("h2", {}, colour !== undefined && dot(colour), title, rows.length > 0 && make("small", {}, rows.length)), rows.length > 0 ? rows : make("p", { class: "soft empty" }, empty));
@@ -162,12 +165,18 @@ function inOrder(list) {
 function home() {
   const list = state.requests.filter((one) => !onlyProject || one.project === onlyProject);
   const open = list.filter((one) => ["working", "github"].includes(one.status));
-  const shownAs = (some) => some.map((one) => row(one, one.paused && label("Paused", "amber")));
-  const merged = list.filter((one) => one.status === "merged" && !one.job).sort((a, b) => b.mergedAt - a.mergedAt).slice(0, 5).map((one) => row(one, one.version && label(...look(one)), dayName(one.mergedAt) === "Today" ? hour(one.mergedAt) : new Date(one.mergedAt).toLocaleDateString([], { day: "numeric", month: "short" })));
+  const shownAs = (some, colour) => some.map((one) => (one.paused ? card(one, "amber", "Paused") : card(one, colour, live(one).what)));
+  const merged = list.filter((one) => one.status === "merged" && !one.job).sort((a, b) => b.mergedAt - a.mergedAt).slice(0, 5).map((one) => card(one, "green", one.version && `Live in ${one.version}`));
   const first = state.queue[0];
-  const queue = inOrder(list).map((one) => row(one, needsYou(one) ? label("Needs you", "amber") : one.paused ? label("Paused", "amber") : one.id !== first && up(one), one.after?.length > 0 && `After ${one.after.join(", ")}`));
+  const waitsFor = (one) => (one.after ?? []).filter((id) => state.requests.find((other) => other.id === id)?.status !== "merged");
+  const queue = inOrder(list).map((one) => {
+    if (needsYou(one)) return card(one, "amber", "Waits for you");
+    if (one.paused) return card(one, "amber", "Paused");
+    if (waitsFor(one).length > 0) return card(one, "", `Waits for ${waitsFor(one).join(", ")}`, up(one));
+    return one.id === first ? card(one, "", "Next") : card(one, "", "Waits for its turn", up(one));
+  });
   const paused = state.settings.paused && make("p", { class: "buttons" }, label("Everything is paused", "amber"), press("Go on", { act: "set", paused: false }, "main"));
-  return [banner(), paused, byProject(), make("div", { class: "columns board" }, column("Queue", "", queue, "Nothing waits."), column("Building", "blue", shownAs(open.filter((one) => !isChecked(one))), "Nothing is being built."), column("Checking", "violet", shownAs(open.filter(isChecked)), "Nothing is being checked."), column("Merged", "green", merged, "Nothing yet."))];
+  return [banner(), paused, byProject(), make("div", { class: "columns board" }, column("Queue", "", queue, "Nothing waits."), column("Building", "blue", shownAs(open.filter((one) => !isChecked(one)), "blue"), "Nothing is being built."), column("Checking", "violet", shownAs(open.filter(isChecked), "violet"), "Nothing is being checked."), column("Merged", "green", merged, "Nothing yet."))];
 }
 
 function dayName(at) {

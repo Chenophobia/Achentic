@@ -41,7 +41,7 @@ section > p, section > h3, section > .buttons { padding: 0 4px; }
 .count { margin-left: 8px; padding: 1px 7px; border-radius: 99px; background: color-mix(in srgb, var(--amber) 22%, transparent); color: var(--text); font-size: 12px; font-weight: 600; }
 button.up { padding: 0; width: 40px; justify-content: center; }
 .doing { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; font-size: 14px; font-weight: 500; }
-.doing .dot, .live .dot { animation: beat 1.6s ease-in-out infinite; }
+.busy .dot, .live .dot { animation: beat 1.6s ease-in-out infinite; }
 @keyframes beat { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .dot { animation: none !important; } }
 .live { background: var(--panel); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
