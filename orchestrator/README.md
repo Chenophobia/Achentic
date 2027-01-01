@@ -713,11 +713,12 @@ A ticket that continues, after a pause or through `retry --keep`, has its builde
 A project whose `scripts/docs-standard.json` has a `notes` section uses the one shape of pages. Other projects work as before.
 
 - The documentation writer changes `README.md` and a draft of the notes. The judge's second look reads both.
-- A draft is `<ACHENTIC_NOTES>/<project>/drafts/<ticket>/`. It is saved with the decision log entry at the merge, and dropped when the ticket file is gone.
+- A draft is `~/.achentic/<project>/notes-drafts/<ticket>/`. It is saved with the decision log entry at the merge, and dropped when the ticket file is gone.
 - Notes are compared with the newest ones when they are saved, after the merge. If another ticket changed the same sentence, the writer writes once more from the newest note. The page check looks at that rewrite; the judge does not.
 - A breaking ticket built while the notes folder is away gets its notes written when the folder is back.
 - A note in the inbox with `Asked by: agent <id>` stays there. It files no ticket.
-- Each agent of a project with `AGENTS.md` is given the map and the notes under the ticket's `## Read first`, or else the note of its `Feature:`. Only the documentation writer can write in the notes folder, and only its draft.
+- Agents never touch the notes folder itself. macOS asks for each program that reads another disk, and every new version of `claude` would stand still until someone answers. Code copies the notes to `~/.achentic/<project>/notes-copy/` before each agent starts; when the folder is away, the last copy is used.
+- Each agent of a project with `AGENTS.md` is given the map and the notes under the ticket's `## Read first`, or else the note of its `Feature:`. No agent can write in the copy, and only the documentation writer can write a draft.
 - `node scripts/check-docs.mjs` checks `README.md` and `AGENTS.md`. With `--notes <folder>` it checks the notes.
 
 ### When the writer does not finish
