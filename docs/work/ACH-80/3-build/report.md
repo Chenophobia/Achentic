@@ -24,6 +24,7 @@ One `keepRun` for four copies of "save output, record run"; `subagentFiles` and 
 - 6, 7: `reading.test`; 8: "a project's share is the mean"; 10: "the log stays whole over a retry and a new run". 9: the table above.
 - This round: `reading`, `ticketlog`, `review` and `mission-control` tests and `gates.sh quick` pass. The full round is left to the run.
 - After merging ACH-81 (conflicts in `worker.mjs` and `decisions.mjs`, both sides kept): `ticketlog`, `decisions`, `mission-control`, `notes` tests (79) and `gates.sh quick` pass.
+- After merging ACH-86 and ACH-82: both sides kept in `arena.mjs` and `pipeline.mjs`. A paused ticket's log showed an agent that never started; the line is now written when it starts. 209 covering tests and `gates.sh quick` pass.
 
 ## Failures and what I did
 - The verifier failed done-check 3 again: a "no" kept the last lines of a message, which rarely held the reason. It now keeps the failed `CHECK` lines of a judge, the failed test or flow names taken from the full output, else the first lines. All 33 saved failing verdicts on this machine keep every failed check. An agent start that throws now ends its line.
