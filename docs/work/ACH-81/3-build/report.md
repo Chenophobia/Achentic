@@ -4,36 +4,37 @@
 - `ACHENTIC_NOTES` plus `move-records` move a project's decision log, ticket descriptions and release notes into
   one folder with its own Git history beside it. A project not moved behaves as before.
 - Every touch of the folder is a child process with a time limit. Without it no new ticket or release starts,
-  running tickets wait before the docs writer and reviewer, and breaking tickets go through and are written later.
-- Which tickets a commit holds now comes from Git history; the words come from the folder.
-- Fixed after review: a late reject deleted a record, a run could end while tickets waited, a renamed folder
-  took no writes, alerts would have flapped, and hand edits could be overwritten.
-- Merged `master` twice (ACH-78, then ACH-77). Removed a leftover `tickets/ready/ACH-78.md` to match `master`.
+  running tickets wait, and breaking tickets go through and are written later.
+## Fixed after the verdict
+- Key in an alert: a note was named after a ticket's `Feature:` or `Epic:` line. Such a value now names a note only
+  if it is short and not key-like. A very long one had also blocked the run and printed itself.
+- Slow after a move: one queue read of this history started 1,028 git processes (7.0 s), now 6 (0.1 s), then 0.
+  A whole ticket run: 533 processes, 11.6 s, against 484, 12.0 s not moved (one run each).
+- A second move keeps what the folder says; a log line no entry keeps stops it before anything is written.
+- More key shapes (checksums still saved); a save waits for another project's Git lock.
+- `master` is merged in, through ACH-76.
 
 ## Removed or simplified
-- One way to start `decide` from mission control (`lib/decide.mjs`), one function that raises folder alerts.
-  Also gone: the `composeEntry` re-export, an extra history check, an inline copy of `dropBranch`.
+- One way to start `decide` from mission control, one function that raises folder alerts.
+- `read` and two hand-written JSON reads (now `readText`, `readJson`), per-ticket history lookups.
 
-## Proof, by done-check (tests in `orchestrator/test/notes.test.mjs`)
-1, 2: "a finished ticket is written to the folder with links...", "mission control reads the log...".
-3: "moving a project shows every change first..."; on a clone of this repository, 76 of 76 entries, no line lost.
-4: "without the folder...", "a breaking ticket still goes through...", "a running ticket waits...".
-5: the first test and "an edit made by hand...". 6: "a key is refused...".
-7: "a project that has not moved...". 8: "a folder that never answers...". 9: all use temporary folders.
-- Last runs, all green: notes, release, log, ship, orchestrator, decisions, review, alerts, docs, kept, guides,
-  private-names, parallel, workers, stop, waits; mission control's mission-control, data, recent, filed, done,
-  waiting. `waits` and `stop`, the two named timing tests, passed. `ticket-popup` passes on the merged tree.
+## Proof (tests in `orchestrator/test/notes.test.mjs`, 39 of 39; the six for the verdict failed first)
+- Done-checks 1, 2: "a finished ticket is written...", "mission control reads...". 3: "moving a project shows...".
+- 4: "without the folder...", "a breaking ticket...", "a running ticket waits...". 5: "an edit made by hand...".
+- 6: the "key" tests. 7: "a project that has not moved...". 8: "a folder that never answers...". 9: temp folders.
+- Also green after the fixes: log, publish, kept, proc, guides, private-names, orchestrator, decisions, review,
+  alerts, docs, limits, lock, sensors. Last green before them: release, ship, parallel, workers, stop, waits,
+  mission control's files and the `ticket-popup` flow.
 
 ## Gate failures
-- `sh scripts/gates.sh` not run, as instructed; its green output is the orchestrator's. My own test failures
-  while fixing (a look read every note; a save error read as "folder gone") are fixed.
+- `sh scripts/gates.sh quick` is ok. The full round is left to the run, as instructed. One large group of test
+  files passed the 10-minute shell limit on the busy machine; release tests were then not finished.
 
 ## Not verified
-A real external disk, the macOS permission question, launchd services, a real GitHub squash merge, publish or
-removal pull request, mission control writing a waiting record by itself (no test), every kind of key.
+- A real external disk, the macOS question, launchd, real GitHub, stopping a moved project's run, unknown key shapes.
+- A first move accepts an empty folder, so the setup guide now says to name a folder inside the disk.
+
 ## For the owner
 - `CLAUDE.md` still says `docs/ADR.md` holds the log. After a project moves that is wrong; it needs a direct PR.
-- Kept: `releases.json` on the machine (go-back reads it), `CHANGELOG.md`, and GitHub's own release notes.
-- `release --back` works without the folder. No page was added; a ticket's description is in the API only.
-- No agent is told to read the folder yet; I took that to belong to ACH-84.
-- ACH-57, ACH-75 and ACH-78 move with a log entry but no description (not in the history of `master`).
+- `releases.json`, `CHANGELOG.md` and GitHub's release notes stay. No page was added.
+- No agent is told to read the folder yet (ACH-84). ACH-57, ACH-75 and ACH-78 move without a description.

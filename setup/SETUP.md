@@ -103,7 +103,7 @@ A ticket's `Effort:` line wins over the machine's setting, and the machine's set
 
 Optional. It keeps decision logs, release notes and ticket descriptions off this Mac's own disk.
 
-1. Make an empty folder on the disk you want. Achentic never makes it, so that an unplugged disk is not replaced by a folder on the internal one.
+1. Make an empty folder inside the disk you want, not at its top level. Achentic never makes it, so that an unplugged disk is not replaced by a folder on the internal one.
 2. Write `ACHENTIC_NOTES=<that folder>` into `~/.achentic/env` yourself. The path stays on this Mac; never put it into a repository.
 3. Keys never go into the folder. Code refuses to save a note that looks like it holds one.
 4. Restart the services, then move one project at a time: `sh setup/bin/with-env.sh node orchestrator/orchestrator.mjs move-records --repo <app-repo>` shows every change, and `--yes` does it.

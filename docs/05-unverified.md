@@ -1473,14 +1473,14 @@ Ran: all test folders (810 pass), `sh scripts/gates.sh` (ok), the `ticket` and `
 
 ## Records in one folder (ACH-81), 2027-01-01
 
-Ran: `orchestrator/test/notes.test.mjs` (30 of 30, with stand-in folders and agents; the 8 tests added after a review
-fail on the source before it), the test files of the pipeline, decisions, alerts, releases, shipping and mission
-control's data and service, the `ticket-popup` browser flow, and `move-records` on a throwaway clone of this
-repository into a temporary folder: 76 log entries, no line lost, no false key alarm. Three of them (ACH-57, ACH-75,
-ACH-78) have no description in the history of `master`. Not proved: a real external disk, the macOS permission
-question (a pipe that never answers stands in for it), a launchd service, a real GitHub squash merge, publish or
-removal pull request, mission control writing a waiting record by itself (no test), and the key check against every
-kind of key.
+Ran: `orchestrator/test/notes.test.mjs` (39 of 39, with stand-in folders and agents), the test files of the pipeline,
+decisions, alerts, releases, shipping and mission control's data and service, the `ticket-popup` browser flow, and
+`move-records` on a throwaway clone of this repository: 76 log entries, no line lost. One queue read of that moved
+clone started 1,028 git processes (7.0 s) before the fix for the review's finding, and 6 (0.1 s), then 0, after it.
+A whole run of one ticket with stand-in agents: 484 git processes and 12.0 s not moved, 533 and 11.6 s moved (one run
+each). Not rerun after that fix: release, shipping, side-by-side and mission control tests. Not proved: a real
+external disk, the macOS permission question, a launchd service, a real GitHub squash merge, publish or removal pull
+request, stopping a moved project's run, and the key check against every kind of key.
 
 ## Try again carries on (ACH-72) — 2026-12-31
 
