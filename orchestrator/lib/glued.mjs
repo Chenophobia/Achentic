@@ -16,11 +16,13 @@ const either = (code, at) => (code.startsWith("??", at) || code.startsWith("||",
 const question = (code, at) => (code[at] === "?" && code[at + 1] !== "." && code[at + 1] !== "?" && code[at - 1] !== "?" ? 1 : 0);
 const colon = (code, at) => (code[at] === ":" ? 1 : 0);
 
+const TYPE_REACH = 200;
+
 function bare(code, range) {
   let { start, end } = trimmed(code, range);
   for (;;) {
     const word = /^await\s+/.exec(code.slice(start, end));
-    const type = /(?:(?<!\s)\s+(?:as|satisfies)\s+[\w.<>[\]]+|!)$/.exec(code.slice(start, end));
+    const type = /(?:(?<!\s)\s+(?:as|satisfies)\s+[\w.<>[\]]+|!)$/.exec(code.slice(Math.max(start, end - TYPE_REACH), end));
     if (word) start += word[0].length;
     else if (type) end -= type[0].length;
     else if (code[start] === "(" && closing(code, start) === end - 1) ({ start, end } = trimmed(code, { start: start + 1, end: end - 1 }));
@@ -133,6 +135,11 @@ function fixedTable(file, { start, end, text }, depth, seen) {
   const [, name] = found;
   const declaration = declarationOf(file, name, start);
   if (declaration === undefined || !declaration.whole || seen.has(declaration)) return false;
+  const fixed = () => isFixedTable(file, name, declaration, depth, seen);
+  return seen.size === 0 ? once(file, "fixed-table", `${declaration.at} ${name}`, fixed) : fixed();
+}
+
+function isFixedTable(file, name, declaration, depth, seen) {
   const table = trimmed(file.code, declaration.init);
   if (!"{[".includes(file.code[table.start]) || closing(file.code, table.start) !== table.end - 1) return false;
   const word = name.replaceAll("$", "\\$");
@@ -208,6 +215,10 @@ export function isGlued(file, range, depth = 0, seen = new Set()) {
 }
 
 export function startOf(file, range, depth = 0) {
+  return once(file, "starts", `${range.start} ${range.end} ${depth}`, () => startFrom(file, range, depth));
+}
+
+function startFrom(file, range, depth) {
   const at = bare(file.code, range);
   if (depth > DEEPEST) return "";
   if (IDENTIFIER.test(at.text)) {

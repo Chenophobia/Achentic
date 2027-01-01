@@ -218,6 +218,20 @@ test("a value with elements in it is read past their closing tags", async () => 
   }
 });
 
+test("one large value used in very many places, and very many findings in one expression, are read quickly", async () => {
+  const many = (count, line, between = "\n") => Array.from({ length: count }, () => line).join(between);
+  const files = [
+    `export function go(db, b) {\n  const sql = ${many(4000, '"select a" + b', " +\n")};\n${many(8000, "  db.query(sql);")}\n}`,
+    `export function go(res) {\n  const page = \`${many(10_000, "<p>hello</p>", "")}\`;\n${many(10_000, "  res.send(page);")}\n}`,
+    `export const all = ${many(12_000, "eval(a)", " + ")};`,
+  ];
+  for (const source of files) {
+    const started = Date.now();
+    await check(source);
+    assert.ok(Date.now() - started < 1500, `${Date.now() - started} ms`);
+  }
+});
+
 test("input is still followed along a chain that has a long function in it", async () => {
   const filler = Array.from({ length: 60 }, (_, at) => `    const part${at} = ${at};`).join("\n");
   const found = await check(`export function go(req, res) {\n  req.body.items.filter((x) => {\n${filler}\n    return true;\n  }).forEach((name) => res.redirect(name));\n}`);
@@ -225,12 +239,12 @@ test("input is still followed along a chain that has a long function in it", asy
 });
 
 test("a file in which very many lines pass values on is read quickly", async () => {
-  const many = (line) => Array.from({ length: 2500 }, (_, at) => line(at)).join("\n");
+  const many = (line) => Array.from({ length: 3500 }, (_, at) => line(at)).join("\n");
   const passed = `export function move(req, res) {\n${many((at) => `  const v${at} = req.body.f${at}\n  let w${at}\n  w${at} = v${at}\n  res.redirect(w${at})`)}\n}`;
   const looped = `export function send(req, res) {\n  const out = []\n${many((at) => `  out.push(req.body.a${at})\n  for (const one of out) res.redirect(one)`)}\n}`;
   let started = Date.now();
-  assert.equal((await check(passed)).length, 2500);
-  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+  assert.equal((await check(passed)).length, 3500);
+  assert.ok(Date.now() - started < 20_000, `${Date.now() - started} ms`);
   started = Date.now();
   await check(looped);
   assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);

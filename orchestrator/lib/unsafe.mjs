@@ -79,7 +79,7 @@ function queryFromText(file) {
   });
   const filters = matches(file, /(?<![\w$])\$where\s*["'`]?\s*:\s*/g).map(({ at, end }) => ({ at, text: { start: end, end: expressionEnd(file.code, end) } }));
   const pieces = [...parts, ...filters].filter(({ text, bound }) => text !== undefined && (bound ? hasInput(file, text) : loose(file, text))).map(({ at }) => ({ at, what: GLUED_QUESTION }));
-  return [...pieces, ...matches(file, /\.\s*(query|prepare|exec|execute|raw|unsafe|all|get|run|each|\$queryRawUnsafe|\$executeRawUnsafe)\s*(?:<[^()]*>)?\s*\(/g).flatMap(({ at, end, found }) => {
+  return [...pieces, ...matches(file, /\.\s*(query|prepare|exec|execute|raw|unsafe|all|get|run|each|\$queryRawUnsafe|\$executeRawUnsafe)\s*(?:<[^()]{0,600}>)?\s*\(/g).flatMap(({ at, end, found }) => {
     const [text] = listAt(file.code, end - 1);
     if (text === undefined) return [];
     if (takenWhole(file, found[1], at, text)) return [{ at, what: "a database question taken from input; write the question in the code and give the values as parameters" }];
@@ -106,7 +106,7 @@ function runsText(file) {
 }
 
 function hasMarkup(file, { start, end }) {
-  return [...file.source.slice(start, end).matchAll(/<[a-zA-Z!/]/g)].some((found) => file.code[start + found.index] === " ");
+  return once(file, "markup", `${start} ${end}`, () => [...file.source.slice(start, end).matchAll(/<[a-zA-Z!/]/g)].some((found) => file.code[start + found.index] === " "));
 }
 
 function shownAsCode(file) {
@@ -190,7 +190,7 @@ function functionAround(code, at) {
     if (code[open] !== "{") continue;
     const before = code.slice(Math.max(0, open - 400), open);
     if (CONTROL_BLOCK.test(before)) continue;
-    const named = /(?:\bfunction\s*\*?\s*([\w$]+)|([\w$]+)\s*(?::[^=;{}]*)?=\s*(?:async\s*)?(?:function\b[^(]*)?|(?<![\w$.])([\w$]+))\s*(?:<[^()]*>)?\([^{}]*\)\s*(?::\s*[^{}=;]+)?\s*(?:=>)?\s*$/.exec(before);
+    const named = /(?:\bfunction\s*\*?\s*([\w$]+)|([\w$]+)\s*(?::[^=;{}]*)?=\s*(?:async\s*)?(?:function\b[^(]*)?|(?<![\w$.])([\w$]+))\s*(?:<[^()]{0,600}>)?\([^{}]*\)\s*(?::\s*[^{}=;]+)?\s*(?:=>)?\s*$/.exec(before);
     return named?.[1] ?? named?.[2] ?? named?.[3] ?? "";
   }
   return "";
@@ -247,15 +247,18 @@ const RULES = {
   "weak-random": weakRandom,
 };
 
+const FINDING_REACH = 4_000;
+
 function ownFindings(path, source) {
   const file = read(source);
   const found = new Map();
   for (const [name, rule] of Object.entries(RULES)) {
     for (const { at, what } of rule(file)) {
       const line = lineAt(source, at);
-      const text = source.slice(source.lastIndexOf("\n", at - 1) + 1, expressionEnd(file.code, at));
       const key = `${name} ${line}`;
-      if (!found.has(key)) found.set(key, { rule: `unsafe/${name}`, path, line, what, text });
+      if (found.has(key)) continue;
+      const text = source.slice(source.lastIndexOf("\n", at - 1) + 1, expressionEnd(file.code, at, Math.min(source.length, at + FINDING_REACH)));
+      found.set(key, { rule: `unsafe/${name}`, path, line, what, text });
     }
   }
   return [...found.values()];

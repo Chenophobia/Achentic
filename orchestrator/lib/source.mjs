@@ -140,13 +140,13 @@ function valueEnd(code, at) {
   return CANNOT_FOLLOW.test(code) ? end + 1 : undefined;
 }
 
-export function expressionEnd(code, start) {
+export function expressionEnd(code, start, limit = code.length) {
   CONTENT.lastIndex = start;
   const content = CONTENT.exec(code)?.index ?? code.length;
   const ended = valueEnd(code, content);
   if (ended !== undefined) return ended;
   let elements = 0;
-  for (let at = start; at < code.length; at += 1) {
+  for (let at = start; at < limit; at += 1) {
     const char = code[at];
     if (char in OPENERS) at = closing(code, at);
     else if (char === "`") at = templateEnd(code, at);
@@ -159,7 +159,7 @@ export function expressionEnd(code, start) {
     else if (char === "/" && code[at + 1] === ">" && elements > 0) elements -= 1;
     else if (char === "\n" && content < at && !GOES_ON_BEFORE.test(code.slice(Math.max(start, at - 40), at)) && !GOES_ON_AFTER.test(code.slice(at, at + 200))) return at;
   }
-  return code.length;
+  return limit;
 }
 
 function parametersOf(code, brace) {
