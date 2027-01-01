@@ -1,40 +1,37 @@
-I judged commit f806b6a. I started with the builder's "Since the last verdict", then tried the new key search and the newly merged push code. The project has no try-out skill, so I worked out how to run it from `orchestrator/README.md` and the tests.
+I judged commit ef35859, starting from "Since the last verdict". None of the files holding the three checks, the pipeline or the push code has changed since the last judged commit, f806b6a. What is new is the merge with master, which had one conflict, in the usage line of `orchestrator.mjs`. The project has no try-out skill, so I worked out how to run it from `orchestrator/README.md` and the tests.
 
-What I ran (evidence is in `.verify-evidence/judge/`):
-- **Checks:** the quick gates and the private-names test pass. 235 of 235 tests in the files covering the change pass (`tests.txt`). The project check passed 41 of 41 flows.
-- **Real trial:** I ran a copy of `examples/tiny-notes-ts` with its real Biome 2.6.8, real `npm audit` and a stand-in agent, on the new and the old version.
+**What I ran** (evidence is in `.verify-evidence/judge/`)
+- **Checks:** the quick gates pass, and so do 351 of 351 tests in the files covering the change and the merge, private-names included. I read the orchestrator's run of the project check, made after the last commit: 41 of 41 flows passed.
+- **Real trial:** I ran the `orchestrator.mjs run` command on copies of `examples/tiny-notes-ts`. It used the real Biome, the real `npm audit` and a stand-in agent.
 
 **Blast radius**
-- **What it depends on:** no branch content leaves the machine without passing `guardPush`. I read every push in `orchestrator/lib`. The pushes that send content are guarded, and the rest only delete branches or send a tag whose commit was checked just before.
-- **Proof:** I ran the draft push that came in with master against a real bare remote. It was refused twice, and nothing arrived there.
-- **Cleared:**
-  - The unsafe-code and package files have not changed since the last judged commit.
-  - The new key rule added no finding on 2409 files of installed packages or 378 files of the old checkout.
+- **What it depends on:** no branch content leaves the machine without passing `guardPush`.
+- **How I checked it:** I searched every push in the code. Those that send content are guarded; the rest delete branches or send a tag whose commit was checked just before. Master's new feature code has no push. Calling the guard on a branch whose key had been deleted in a later commit refused the push.
+- **Cleared:** the new `features` command gives the same answer on the old and new versions. A feature name that holds a key is dropped.
 
 **Notes (none fails the ticket)**
-1. If the guard refuses the draft push, the ticket pauses with "GitHub could not be reached, so the tests could not start:" in front of the real reason (`orchestrator/lib/pipeline.mjs:304`). The key is still stopped. From reading the code, this needs a key in base commits that were not pushed yet. A block with the plain reason would be clearer.
-2. I added 2 forms to the private file `.verify-evidence/not-covered.md`. It also holds my larger measurement beside the report's "200 in 200".
-3. A UUID directly after the word "token" is reported, even when it is only an id.
-4. The `security` command could not write its report into this sandbox's home folder. I ran the function behind it with a throwaway folder instead.
+1. From the last verdict, and the code is unchanged: if the guard refuses a draft push, the reason shown starts with "GitHub could not be reached". The key is still stopped.
+2. On the old version, the planted trial ended because my stand-in judge wrote a file. It had already passed every check with the key in it, and one log file held the key.
+3. I found 0 new forms for the private file, which is no longer in this folder.
 
-LINE 1: PASS - in a real run on the example project the log shows branch checks, gates, then security checks, with nothing set up in the project (`whole.txt`)
-LINE 2: PASS - a planted key, unsafe code and lodash 4.17.11 sent the ticket back with file, line and rule; after three tries it was blocked, while the old version passed the same change on to "ready to merge" (`whole.txt`, `old.txt`)
-LINE 3: PASS - 46 spellings with 11 kinds of random value tried 200 times each, and the spellings the README names are found (`matrix.txt`); the tests for each key form and the harmless list pass, and 371155 lines of history gave no finding from the new rule (`real.txt`)
-LINE 4: PASS - the draft push was refused with a key removed in a later commit, and the remote kept only main (`push.txt`); 0 files outside the repository held the value (`whole.txt`); the test that no connection is opened passes
-LINE 5: PASS - real Biome and our own rules both reported the planted code with the accepted forms in the message (`whole.txt`); the found, not-found and accepted-form tests pass, including `new URL("/login", request.url)`, and these rules are unchanged since the last judged commit
-LINE 6: PASS - with packages untouched nothing was asked; adding another package gave "0 found, 4 known before this ticket" and passed; a newly brought hole stopped the ticket (`e2e.txt`, `whole.txt`)
-LINE 7: PASS - the allow file is read from the base branch and is on the protected list; the test in which an agent adds its own line ends blocked, and the owner's line on the base branch works (`tests.txt`)
-LINE 8: PASS - with the registry unreachable the real check answered "Security checks could not run: packages: npm audit gave no answer" and blocked (`e2e.txt`)
-LINE 9: PASS - I measured 0.5 to 3.5 seconds for all three on the example project, far under a minute (`e2e.txt`, `whole.txt`); the report gives 984-1205 ms
-LINE 10: PASS - the function behind the `security` command gave 0, 0 and 0 on Achentic itself and only numbers on the example project (`e2e.txt`); the test shows a private file readable by the owner only
+LINE 1: PASS - in a real run on the example project the log shows branch checks, gates and check, then "security checks passed", with nothing set up in the project for them (`new-harmless.txt`)
+LINE 2: PASS - a planted key, an eval and lodash 4.17.11 were each reported with rule, file and line; the ticket went back to the builder and was blocked after three tries (`new-planted.txt`)
+LINE 3: PASS - the tests for each key form, the spellings beside a word and the harmless list pass (`tests.txt`); my own commit id, lock file checksum and "tokenizerConfiguration" were left alone (`attack.txt`)
+LINE 4: PASS - the push guard refused a key deleted in a later commit, 0 of 15 files outside the repository held the value, and 0 of 27 saved outputs did (`attack.txt`, `new-planted.txt`); the test that no connection is opened passes
+LINE 5: PASS - real Biome and our own rule both reported the eval, and a command, query, path, redirect and weak random number from input were all found, while `new URL("/login", request.url)` passed (`new-planted.txt`, `attack.txt`); the accepted forms stand in the message and the README, and the found and not-found tests pass
+LINE 6: PASS - adding a harmless package passed and lodash with high and critical holes stopped the ticket (`new-addpkg.txt`, `new-planted.txt`); the tests for untouched packages and for a hole that was there before pass (`tests.txt`)
+LINE 7: PASS - an agent that added its own line to the allow file was blocked with "Change touches protected files" (`new-allow.txt`), and its line had no effect on the check itself (`attack.txt`); the test that the owner's line on the base branch works passes
+LINE 8: PASS - with the registry unreachable the ticket was blocked with "Security checks could not run: packages: npm audit gave no answer ... It needs the internet" (`new-offline.txt`); unreadable JSON and a missing lockfile block too (`attack.txt`)
+LINE 9: PASS - the log times show about 1 to 2.5 seconds for all three on the example project (`new-planted.txt`, `new-addpkg.txt`); the report gives 984-1205 ms
+LINE 10: PASS - I ran `orchestrator.mjs security` on Achentic: 0, 0 and 0 found, only numbers on the screen, and a report file with mode 600 in a folder with mode 700; the build report gives only numbers
 POINT 1: PASS - all ten lines hold, with the proof above
-POINT 2: PASS - quick gates, private-names, 235 of 235 covering tests and 41 of 41 flows pass; a harmless change still passes (`e2e.txt`)
-POINT 3: PASS - 18 kinds of hostile line up to 400 KB each took under 0.6 seconds, and time grew about in step with size (`speed.txt`); no run crashed or got stuck
-POINT 4: PASS - the three check lists are one, `command()` and `check()` are one function, the separate key patterns named in the report are gone, and the unused-code gate passes
-POINT 5: PASS - plain Node, no new package, no comments, no gate or protected file changed, and no outside text glued into a command
-POINT 6: PASS - the report's claims match what I saw, including times, counts and its "Not verified" list; my larger sample is in note 2
-ATTACKS: on throwaway copies I tried a key in a page, in a commit message and in a commit deleted later, code built from input, a package with known holes, an unreachable registry and very long hostile lines; each was stopped or handled and no key value was shown. Sign-in and other people's data do not fit, because the change adds no page or address.
+POINT 2: PASS - quick gates, 351 of 351 covering tests and 41 of 41 flows pass; a harmless ticket still goes through to the merge, and `features` answers the same on the old and new versions
+POINT 3: PASS - 13 awkward git settings, hidden diffs, a binary file, an 800 KB change (154 ms), broken JSON and two checks at once caused no miss, crash or hang (`attack.txt`)
+POINT 4: PASS - the three check lists are now one `ownChecks`, `command()` and `check()` are one `projectLine`, the shared patterns are gone from `sensors/lib/keys.mjs`, and the quick gates pass
+POINT 5: PASS - plain Node, no new package, no comments, and no file under `scripts/`, `.github/`, `.claude/` or `template/` changed
+POINT 6: PASS - the report's claims about the merge, the single conflict, the unchanged ticket file, the absence of new pushes and the 0, 0, 0 result match what I saw; "Not verified" is stated openly
+ATTACKS: on throwaway copies I tried a key in a file, a binary file, a file name, a commit message and a commit deleted later, git settings that hide changes, an allow line written by the agent, code built from input, an unreachable registry and very long input; each was stopped or handled, and no output showed the key. Sign-in and other people's data do not fit, because the change adds no page or address.
 DECIDED: Every ticket of every project is now checked for keys, unsafe code and packages with known holes before it can merge.
 DECIDED: A key is stopped before anything is sent to GitHub, and only its kind and place are shown.
-DECIDED: A false alarm can only be allowed by you, and 2 more forms for a later ticket are in the private file.
+DECIDED: Only you can allow a false alarm, and a check that cannot run stops the ticket.
 VERDICT: PASS

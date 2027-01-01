@@ -1,76 +1,76 @@
 {
   "outcome": "pass",
-  "attacks": "on throwaway copies I tried a key in a page, in a commit message and in a commit deleted later, code built from input, a package with known holes, an unreachable registry and very long hostile lines; each was stopped or handled and no key value was shown. Sign-in and other people's data do not fit, because the change adds no page or address.",
+  "attacks": "on throwaway copies I tried a key in a file, a binary file, a file name, a commit message and a commit deleted later, git settings that hide changes, an allow line written by the agent, code built from input, an unreachable registry and very long input; each was stopped or handled, and no output showed the key. Sign-in and other people's data do not fit, because the change adds no page or address.",
   "lines": [
     {
       "n": 1,
       "asked": "After the checks of the project, Achentic runs three checks of its own on every ticket of every project: keys, unsafe code and packages. Nothing in the project has to be set up for them.",
       "made": "`ownChecks` in `pipeline.mjs` runs `securityCheck` (`security.mjs`) after gates and project check, also on re-checks and after the documentation writer; no project setup.",
       "seen": "PASS",
-      "proof": "in a real run on the example project the log shows branch checks, gates, then security checks, with nothing set up in the project (`whole.txt`)"
+      "proof": "in a real run on the example project the log shows branch checks, gates and check, then \"security checks passed\", with nothing set up in the project for them (`new-harmless.txt`)"
     },
     {
       "n": 2,
       "asked": "One planted mistake of each kind sends the ticket back to its builder with the file, the line and the rule. It counts as one of the three tries.",
       "made": "A finding returns \"retry\" with `rule in file:line` and counts as a try; `security.test.mjs` plants one of each kind for three tries.",
       "seen": "PASS",
-      "proof": "a planted key, unsafe code and lodash 4.17.11 sent the ticket back with file, line and rule; after three tries it was blocked, while the old version passed the same change on to \"ready to merge\" (`whole.txt`, `old.txt`)"
+      "proof": "a planted key, an eval and lodash 4.17.11 were each reported with rule, file and line; the ticket went back to the builder and was blocked after three tries (`new-planted.txt`)"
     },
     {
       "n": 3,
       "asked": "The search for keys is our own code. It knows the forms of the keys these projects use and of the best known services, and finds a long random text beside a word such as password, secret or token. Each form has an example that must be found, and there is a list of harmless texts that must not be: a commit id, a checksum in a lock file, a name that only contains the word token.",
       "made": "Own search in `keys.mjs`: known forms, and a random value directly beside its word; examples per form in `made-up-keys.mjs`, spellings and harmless list in `keys.test.mjs`.",
       "seen": "PASS",
-      "proof": "46 spellings with 11 kinds of random value tried 200 times each, and the spellings the README names are found (`matrix.txt`); the tests for each key form and the harmless list pass, and 371155 lines of history gave no finding from the new rule (`real.txt`)"
+      "proof": "the tests for each key form, the spellings beside a word and the harmless list pass (`tests.txt`); my own commit id, lock file checksum and \"tokenizerConfiguration\" were left alone (`attack.txt`)"
     },
     {
       "n": 4,
       "asked": "A key is stopped before anything is pushed. Its value stands in no log, report or alert, only its kind and place. The tool never tries whether a key works: a test shows that it makes no network call.",
       "made": "`guardPush` runs before each push that sends content; logs, saved outputs, ticket log and the state alerts are built from are redacted; tests show no network call.",
       "seen": "PASS",
-      "proof": "the draft push was refused with a key removed in a later commit, and the remote kept only main (`push.txt`); 0 files outside the repository held the value (`whole.txt`); the test that no connection is opened passes"
+      "proof": "the push guard refused a key deleted in a later commit, 0 of 15 files outside the repository held the value, and 0 of 27 saved outputs did (`attack.txt`, `new-planted.txt`); the test that no connection is opened passes"
     },
     {
       "n": 5,
       "asked": "Unsafe code is found by the linter's own security rules where a project has the linter, and by a small set of rules in this repository for the rest, each with one example that must be found and one that must not. At least: a command or a database question built from input, input shown as program code, a path built from input, a redirect to an address from input, a weak random number for something secret. What must be found, here and in line 3, is fixed: the forms that judges had named until 1 January 2027, 13:00 UTC. Each of them is found and has an example in the tests, or it stands in the private file with a reason. A form that somebody finds later is a note for a later ticket and goes into the private file. It is a fault only when the README says that the checks find it. (The owner decided this on 1 January 2027.) Correct code that is still reported is a note, not a fault, when the README lists the accepted forms and one of them does the same job. The message a builder gets for a finding names the accepted forms or says where the README lists them, so that it can get past a false alarm in one try. (Limit added on 1 January 2027, because correct code can be written in endless ways. The redirect to a fixed page of the app, `new URL(\"/login\", request.url)`, is accepted all the same.)",
       "made": "Biome security rules where a project has Biome, plus own rules (`unsafe.mjs`); tests found and not found, also for the five forms above; accepted forms in README and message; later forms in private file.",
       "seen": "PASS",
-      "proof": "real Biome and our own rules both reported the planted code with the accepted forms in the message (`whole.txt`); the found, not-found and accepted-form tests pass, including `new URL(\"/login\", request.url)`, and these rules are unchanged since the last judged commit"
+      "proof": "real Biome and our own rule both reported the eval, and a command, query, path, redirect and weak random number from input were all found, while `new URL(\"/login\", request.url)` passed (`new-planted.txt`, `attack.txt`); the accepted forms stand in the message and the README, and the found and not-found tests pass"
     },
     {
       "n": 6,
       "asked": "The package check runs only when the ticket changes the packages. A hole of level high or critical that the ticket brings stops it. One that was there before gives a note and does not.",
       "made": "`holes.mjs`: asks only when packages change; a new high or critical hole stops, an older one is a note; tests in `security.test.mjs`.",
       "seen": "PASS",
-      "proof": "with packages untouched nothing was asked; adding another package gave \"0 found, 4 known before this ticket\" and passed; a newly brought hole stopped the ticket (`e2e.txt`, `whole.txt`)"
+      "proof": "adding a harmless package passed and lodash with high and critical holes stopped the ticket (`new-addpkg.txt`, `new-planted.txt`); the tests for untouched packages and for a hole that was there before pass (`tests.txt`)"
     },
     {
       "n": 7,
       "asked": "A false alarm can be allowed only with the exact place and a reason, and that needs the yes of the owner like every change of a rule. An agent cannot allow one itself: a test tries.",
       "made": "`scripts/security-allow.txt` (rule, file:line, reason), read from the base branch and protected like a gate; a test shows an agent's own line does nothing.",
       "seen": "PASS",
-      "proof": "the allow file is read from the base branch and is on the protected list; the test in which an agent adds its own line ends blocked, and the owner's line on the base branch works (`tests.txt`)"
+      "proof": "an agent that added its own line to the allow file was blocked with \"Change touches protected files\" (`new-allow.txt`), and its line had no effect on the check itself (`attack.txt`); the test that the owner's line on the base branch works passes"
     },
     {
       "n": 8,
       "asked": "A check that cannot run, such as the package check without internet, stops the ticket with a clear message. It never counts as passed.",
       "made": "A check that cannot run blocks with \"Security checks could not run\"; tested without internet and without the linter.",
       "seen": "PASS",
-      "proof": "with the registry unreachable the real check answered \"Security checks could not run: packages: npm audit gave no answer\" and blocked (`e2e.txt`)"
+      "proof": "with the registry unreachable the ticket was blocked with \"Security checks could not run: packages: npm audit gave no answer ... It needs the internet\" (`new-offline.txt`); unreadable JSON and a missing lockfile block too (`attack.txt`)"
     },
     {
       "n": 9,
       "asked": "All three together add at most one minute to a ticket of an example project. The measured times stand in the report.",
       "made": "On `examples/tiny-notes-ts`, before the last speed changes: keys 15-22 ms, unsafe code 204-219 ms, packages 967-1122 ms, all three 984-1205 ms.",
       "seen": "PASS",
-      "proof": "I measured 0.5 to 3.5 seconds for all three on the example project, far under a minute (`e2e.txt`, `whole.txt`); the report gives 984-1205 ms"
+      "proof": "the log times show about 1 to 2.5 seconds for all three on the example project (`new-planted.txt`, `new-addpkg.txt`); the report gives 984-1205 ms"
     },
     {
       "n": 10,
       "asked": "One command runs all three over a whole project. It is run on Achentic itself. What it finds goes into a private file on the machine, not into the repository, the pull request or the build report, which give only the number of findings.",
       "made": "`orchestrator.mjs security --repo <path>` writes a private file, prints numbers; on Achentic at this code: keys 0, unsafe code 0, packages 0.",
       "seen": "PASS",
-      "proof": "the function behind the `security` command gave 0, 0 and 0 on Achentic itself and only numbers on the example project (`e2e.txt`); the test shows a private file readable by the owner only"
+      "proof": "I ran `orchestrator.mjs security` on Achentic: 0, 0 and 0 found, only numbers on the screen, and a report file with mode 600 in a folder with mode 700; the build report gives only numbers"
     }
   ],
   "points": [
@@ -83,31 +83,31 @@
     {
       "n": 2,
       "seen": "PASS",
-      "proof": "quick gates, private-names, 235 of 235 covering tests and 41 of 41 flows pass; a harmless change still passes (`e2e.txt`)",
+      "proof": "quick gates, 351 of 351 covering tests and 41 of 41 flows pass; a harmless ticket still goes through to the merge, and `features` answers the same on the old and new versions",
       "name": "Nothing else broke"
     },
     {
       "n": 3,
       "seen": "PASS",
-      "proof": "18 kinds of hostile line up to 400 KB each took under 0.6 seconds, and time grew about in step with size (`speed.txt`); no run crashed or got stuck",
+      "proof": "13 awkward git settings, hidden diffs, a binary file, an 800 KB change (154 ms), broken JSON and two checks at once caused no miss, crash or hang (`attack.txt`)",
       "name": "It holds up"
     },
     {
       "n": 4,
       "seen": "PASS",
-      "proof": "the three check lists are one, `command()` and `check()` are one function, the separate key patterns named in the report are gone, and the unused-code gate passes",
+      "proof": "the three check lists are now one `ownChecks`, `command()` and `check()` are one `projectLine`, the shared patterns are gone from `sensors/lib/keys.mjs`, and the quick gates pass",
       "name": "The old parts are gone"
     },
     {
       "n": 5,
       "seen": "PASS",
-      "proof": "plain Node, no new package, no comments, no gate or protected file changed, and no outside text glued into a command",
+      "proof": "plain Node, no new package, no comments, and no file under `scripts/`, `.github/`, `.claude/` or `template/` changed",
       "name": "It follows our code rules"
     },
     {
       "n": 6,
       "seen": "PASS",
-      "proof": "the report's claims match what I saw, including times, counts and its \"Not verified\" list; my larger sample is in note 2",
+      "proof": "the report's claims about the merge, the single conflict, the unchanged ticket file, the absence of new pushes and the 0, 0, 0 result match what I saw; \"Not verified\" is stated openly",
       "name": "The notes are honest"
     }
   ]
