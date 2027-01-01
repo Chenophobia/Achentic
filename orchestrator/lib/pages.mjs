@@ -1,12 +1,13 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readJson, readText } from "./proc.mjs";
+import { portEnv, readJson, readText, run, tail } from "./proc.mjs";
 import { hasMoved } from "../../sensors/lib/log.mjs";
 import { fileName, notesRoot } from "../../sensors/lib/notes.mjs";
 import { lineValue } from "../../sensors/lib/tickets.mjs";
 
 export const STANDARD = "scripts/docs-standard.json";
+export const CHECK = "scripts/check-docs.mjs";
 export const RULES = join(dirname(fileURLToPath(import.meta.url)), "../rules.md");
 
 const NOTE = /^(?:(?:features|reference)\/|architecture\.md|runbook\.md)/;
@@ -37,4 +38,12 @@ export function leaveNote(state, id, title, body, at = new Date()) {
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, `${id}-pages.md`), `Asked by: agent ${id}\nSeen: ${at.toISOString()}\n\n# ${title}\n\n${body}\n`);
   state.log(`${id}: left a note, ${title}`);
+}
+
+export async function pageCheck(config, args = []) {
+  const outcome = await run("node", [CHECK, ...args], { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: portEnv(config) });
+  const output = `${outcome.stdout}${outcome.stderr}`;
+  const passed = outcome.code === 0 && !outcome.timedOut;
+  const failure = passed ? undefined : `node ${CHECK} ${outcome.timedOut ? "timed out" : `exited ${outcome.code}`}:\n${tail(output, 60)}`;
+  return { output, code: outcome.code, failure };
 }

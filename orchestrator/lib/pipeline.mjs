@@ -632,7 +632,7 @@ function treeFor(config, state, job) {
     takeBack(tree, job.id, before.kept);
   }
   const shared = git(config.repo, "rev-parse", "--path-format=absolute", "--git-common-dir");
-  return { ...attemptConfig(config, state, job), repo: tree, tree, writable: [shared] };
+  return { ...attemptConfig(config, state, job), repo: tree, tree, writable: [...(config.writable ?? []), shared] };
 }
 
 async function treeOrBlock(config, state, job) {

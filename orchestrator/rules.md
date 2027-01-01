@@ -22,8 +22,8 @@ pstack is the engine. Any task that touches code runs through `/pstack:poteto-mo
 ## Done
 
 - The gates exit 0, the ticket's done-check passes on the running app with evidence saved, and the report says what was not verified.
-- A documentation writer, a separate agent, writes the pages and notes. Leave them alone and say in the report what a reader now needs to know.
+- A documentation writer, a separate agent, writes the pages and notes. Unless your task is to write them, leave them alone and say in the report what a reader now needs to know.
 
 ## Limits
 
-Commit locally on the branch the ticket names. Do not push, deploy, delete data or write under `.claude/`. Never change AGENTS.md or CLAUDE.md. Stop every process you start.
+Commit locally on the branch the ticket names. Do not push, deploy, delete data or write under `.claude/`. Never change AGENTS.md or CLAUDE.md unless your task says to write them. Stop every process you start.

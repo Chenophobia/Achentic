@@ -11,10 +11,18 @@
 - Template: CHANGELOG.md, four pages under docs/, and the copied rules in CLAUDE.md.
 
 ## Proof
-- `sh scripts/gates.sh`: exit 0, 1001 tests pass, `gates: ok`.
+- `sh scripts/gates.sh`: exit 0, 1002 tests pass, `gates: ok`.
 - New tests in `orchestrator/test/pages.test.mjs` cover lines 1 to 9, 12, 13 and 14.
 - Copy of Achentic: `move-records`, then `move-pages` preview and `--yes`, with a fake writer.
 - A second agent reviewed the diff; its findings on code were fixed and the gates run again.
+
+## After the first verdict
+- The first judge is now told the pages come later and gives `CHECK docs: N/A`.
+- The notes check refuses empty parts, every missing or unmarked path under Files, and a map that misses a note; `sh check` runs in the project.
+- A test lets a builder try to write in the notes folder; without `denyWrite` it fails. The fake Claude applies the settings, not the OS.
+- A rewrite after a clash had dropped the ticket's other drafted notes; it keeps them now.
+- `rules.md` no longer contradicts the writer; three repeats merged; four guide pages corrected.
+- `treeFor` now adds to `config.writable` instead of replacing it.
 
 ## Failures and fixes
 - One Biome import order in the template page check. Fixed.

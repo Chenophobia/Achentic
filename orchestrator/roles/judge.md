@@ -17,7 +17,7 @@ Run sh scripts/gates.sh.
 {check}
 Check the ticket's done-check on the running app yourself, then try to break the change with real runs the author did not make.
 The author's design note and build report are in docs/work/: read them, and say where the code does not match what they claim.
-If scripts/docs-standard.json exists, a documentation writer who is not the author updated the documentation after the build and left a note in docs/work/: read what it changed in README.md, CHANGELOG.md and docs/, and say where a page no longer matches the code or leaves out what this change made a reader need.
+{pages}
 Check that the change subtracts before it adds: say where it adds code that duplicates something the repository already had, where it leaves existing code dead or unneeded, and where it added beside old code it could have replaced.
 The gates already catch unused files and exports and copy-pasted blocks, so trust their output for those and look for what they cannot see: near-duplicates, and code that still runs but no longer needs to.
 Judge the code against CLAUDE.md's standards; for any type assertion or other escape hatch the change adds, say whether it is sound.
@@ -26,6 +26,12 @@ Reply with the verdict as markdown: what you ran, what you found, what you could
 {checklist}
 If the change passes, add at most three lines that start with DECIDED: and each hold one plain sentence on what was decided, written for the owner and not for a programmer. They go into the project's decision log.
 End your reply with exactly one line: VERDICT: PASS, VERDICT: PASS+NOTES, or VERDICT: FAIL.
+
+## Pages written
+If scripts/docs-standard.json exists, a documentation writer who is not the author updated the documentation after the build and left a note in docs/work/: read what it changed in README.md, CHANGELOG.md and docs/, and say where a page no longer matches the code or leaves out what this change made a reader need.
+
+## Pages later
+The pages are not written yet. A documentation writer writes README.md and the notes only after you pass the change, and you look at them then. The builder leaves them alone. Do not fail the change because a page or a note is missing or out of date, count a done-check line that asks for one as N/A, and give CHECK docs: N/A.
 
 ## Check declared
 Then run the project's own check, {command} (or, if you cannot run it yourself, read the orchestrator's run of it in .verify-evidence/orchestrator-check.txt).

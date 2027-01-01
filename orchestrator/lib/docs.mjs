@@ -1,21 +1,20 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ask, judgePages, measured } from "./agents.mjs";
-import { STANDARD, leaveNote, pagesShape, projectNotes } from "./pages.mjs";
+import { CHECK, STANDARD, leaveNote, pageCheck, pagesShape, projectNotes } from "./pages.mjs";
 import { ask as notesAsk } from "../../sensors/lib/notes.mjs";
 import { chosen } from "./models.mjs";
 import { withOwn } from "./roles.mjs";
-import { git, portEnv, readJson, readText, run, tail } from "./proc.mjs";
+import { git, loosePaths, portEnv, readJson, readText, run } from "./proc.mjs";
 import { LOG } from "../../sensors/lib/log.mjs";
 import { workDir } from "../../sensors/lib/tickets.mjs";
 
 const OWN = "tickets/roles/docs-writer.md";
-const CHECK = ["scripts/check-docs.mjs"];
 const OFF_LIMITS = ["AGENTS.md", "CLAUDE.md", "docs/ADR.md", "tickets/", ".claude/", ".github/"];
 const ROUNDS = 2;
 
 export function documented(config) {
-  return existsSync(join(config.repo, STANDARD)) && existsSync(join(config.repo, CHECK[0]));
+  return existsSync(join(config.repo, STANDARD)) && existsSync(join(config.repo, CHECK));
 }
 
 export function rejectsLog(repo) {
@@ -37,7 +36,7 @@ function firstPrompt(config, job, writer, note, affected) {
   return writer.say("", {
     voice: writer.voice ?? writer.say("Voice"),
     standard: STANDARD,
-    script: CHECK[0],
+    script: CHECK,
     branch: job.branch,
     base: config.base,
     ticket: job.ticket,
@@ -50,21 +49,19 @@ function firstPrompt(config, job, writer, note, affected) {
 }
 
 async function affectedBy(config) {
-  const outcome = await run("node", [...CHECK, "--affected", config.base], { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: portEnv(config) });
+  const outcome = await run("node", [CHECK, "--affected", config.base], { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: portEnv(config) });
   return outcome.code === 0 ? outcome.stdout.trim() : "";
 }
 
 function strayed(config, before, note, may) {
   const committed = git(config.repo, "diff", "--name-only", before, "HEAD").split("\n");
-  const loose = git(config.repo, "status", "--porcelain").split("\n").map((line) => line.trim().replace(/^\S+\s+/, "").split(" -> ").at(-1));
-  return [...new Set([...committed, ...loose])].filter((path) => path && !may(path, note));
+  return [...new Set([...committed, ...loosePaths(config.repo)])].filter((path) => path && !may(path, note));
 }
 
 async function checked(config, state, job, args) {
-  const outcome = await run("node", [...CHECK, ...args], { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: portEnv(config) });
-  state.saveOutput(`${job.id}-docs.txt`, `$ node ${CHECK[0]}\n${outcome.stdout}${outcome.stderr}\nexit ${outcome.code}\n`);
-  if (outcome.code === 0 && !outcome.timedOut) return undefined;
-  return `node ${CHECK[0]} ${outcome.timedOut ? "timed out" : `exited ${outcome.code}`}:\n${tail(outcome.stdout + outcome.stderr, 60)}`;
+  const { output, code, failure } = await pageCheck(config, args);
+  state.saveOutput(`${job.id}-docs.txt`, `$ node ${CHECK}\n${output}\nexit ${code}\n`);
+  return failure;
 }
 
 async function inspect(config, state, job, writer, before, note, may = allowed) {
@@ -130,25 +127,25 @@ function toForeman(config, state, job, note) {
   if (said) leaveNote(state, job.id, "The documentation writer found something for you", said);
 }
 
-export async function writePages(config, state, job, attempt, passed, again = "") {
+export async function writePages(config, state, job, attempt, passed, { again = "", ready } = {}) {
   const writer = withOwn("docs-writer", join(config.repo, OWN));
   const note = `${workDir(job.id)}/4-test/documentation.md`;
   const folder = projectNotes(config);
-  const made = folder === undefined ? {} : await notesAsk(config.home, { op: "draft", draft: job.id });
+  const made = ready ?? (folder === undefined ? {} : await notesAsk(config.home, { op: "draft", draft: job.id }));
   if (made.away) return lost(made.away);
   const draft = made.dir;
   const start = git(config.repo, "rev-parse", "HEAD");
   const first = writer.say("Pages", {
     voice: writer.voice ?? writer.say("Voice"),
     standard: STANDARD,
-    script: CHECK[0],
+    script: CHECK,
     branch: job.branch,
     base: config.base,
     ticket: job.ticket,
     design: job.design,
     report: job.report,
     saw: "SAW",
-    drafted: draft === undefined ? writer.say("No drafted") : writer.say("Drafted", { draft, script: CHECK[0] }),
+    drafted: draft === undefined ? writer.say("No drafted") : writer.say("Drafted", { draft, script: CHECK }),
     offlimits: OFF_LIMITS.join(", "),
     note,
   }).replace("SAW", () => passed.text);
@@ -196,12 +193,14 @@ export async function freshNotes(config, state, job, attempt, passed) {
   const { ids = [] } = await notesAsk(config.home, { op: "drafts" });
   if (!ids.includes(job.id)) return { kind: "ok" };
   const { files, base } = await notesAsk(config.home, { op: "drafted", draft: job.id });
-  const { conflicts } = await notesAsk(config.home, { op: "rebase", draft: job.id });
-  if (conflicts === undefined) return { kind: "ok" };
+  const rebased = await notesAsk(config.home, { op: "rebase", draft: job.id });
+  if (rebased.away) return lost(rebased.away);
+  const { conflicts } = rebased;
+  if (conflicts.length === 0) return { kind: "ok" };
   const writer = withOwn("docs-writer", join(config.repo, OWN));
   const earlier = conflicts.map((name) => `--- ${name}\n${files[name]}`).join("\n");
   const start = git(config.repo, "rev-parse", "HEAD");
-  const written = await writePages(config, state, job, attempt, passed, `${writer.say("Again", { files: conflicts.join(", ") })}\n\n${earlier}`);
+  const written = await writePages(config, state, job, attempt, passed, { again: `${writer.say("Again", { files: conflicts.join(", ") })}\n\n${earlier}`, ready: rebased });
   if (written.kind === "ok" && !written.left) return written;
   git(config.repo, "reset", "-q", "--hard", start);
   git(config.repo, "clean", "-fdq");

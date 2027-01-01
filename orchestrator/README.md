@@ -301,7 +301,7 @@ Every ticket, with or without an arena: the builder is told to look first for wh
 
 ## Blocked at once, no retry
 
-- A change to `scripts/gates.sh`, `scripts/no-comments.sh`, `scripts/check-docs.mjs`, `scripts/docs-standard.json`, `biome.json`, `tsconfig.json`, `knip.json`, `CLAUDE.md`, `.github/` or `.claude/`.
+- A change to `scripts/gates.sh`, `scripts/no-comments.sh`, `scripts/check-docs.mjs`, `scripts/docs-standard.json`, `biome.json`, `tsconfig.json`, `knip.json`, `AGENTS.md`, `CLAUDE.md`, `.github/` or `.claude/`.
 - A change to the `scripts` in `package.json`.
 - A builder or verifier run that errors, times out or goes over its spending cap (expired login, runaway run). The account's usage limit pauses the ticket instead.
 - A verifier that changed the repository or gave no verdict line.

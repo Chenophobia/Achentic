@@ -143,7 +143,7 @@ function checkFences(page) {
     }
     if (flag !== "check") continue;
     const outcome = spawnSync("sh", ["-c", fence.code.join("\n")], {
-      cwd: root,
+      cwd: repo,
       encoding: "utf8",
       timeout: 60_000,
     });
@@ -251,7 +251,7 @@ function checkPage(path) {
   checkFrontMatter(page, rule);
   checkHeadingShape(page);
   checkSections(page, rule);
-  if (notesAt !== -1) checkFiles(page, rule);
+  if (notesAt !== -1) checkNote(page, rule);
   checkFences(page);
   const targets = checkLinks(page).map((target) =>
     normalize(join(dirname(path), target.split("#")[0])),
@@ -272,19 +272,54 @@ function addedSince(path) {
   return held(base, path) && !held(git("merge-base", base, "HEAD")[0], path);
 }
 
-function checkFiles(page, rule) {
-  if (!rule.headings?.includes("Files")) return;
-  let inside = false;
-  let found = 0;
-  for (const { line, text } of page.body) {
-    if (text.startsWith("## ")) inside = text === "## Files";
-    const named = inside ? text.match(/^\s*[-*]\s+`([^`]+)`/) : null;
-    if (!named) continue;
-    found += 1;
-    if (!existsSync(join(repo, named[1])) && !addedSince(named[1]))
-      report(page.path, line, `names the file ${named[1]}, which is gone`);
+function sectionsOf(page) {
+  const found = page.headings.filter((heading) => heading.depth === 2);
+  return found.map(({ line, title }, at) => ({
+    line,
+    title,
+    lines: page.lines.slice(line, (found[at + 1]?.line ?? page.lines.length + 1) - 1),
+  }));
+}
+
+const isPath = (word) =>
+  /^[\w.@-]*\/[\w.@/-]+$|^[\w@.-]+\.(?:[cm]?[jt]sx?|json|sh|md|css|html|py|swift|ya?ml|toml|sql)$/.test(
+    word,
+  );
+
+function checkFile(page, line, path) {
+  if (!existsSync(join(repo, path)) && !addedSince(path))
+    report(page.path, line, `names the file ${path}, which is gone`);
+}
+
+function checkFileLine(page, line, text) {
+  const item = text.match(/^[-*]\s+`([^`]+)`(.*)$/);
+  if (!item && !/^\s+\S/.test(text))
+    return report(page.path, line, "start each line under Files with a path in backticks");
+  const rest = item ? item[2] : text;
+  if (item) checkFile(page, line, item[1]);
+  for (const [, path] of rest.matchAll(/`([^`]+)`/g)) if (isPath(path)) checkFile(page, line, path);
+  for (const word of rest.replace(/`[^`]*`/g, " ").split(/[\s,;()]+/)) {
+    const path = word.replace(/[.:]+$/, "");
+    if (isPath(path)) report(page.path, line, `put ${path} in backticks, so that it is checked`);
   }
-  if (found === 0) report(page.path, 1, "lists no file under Files, as a path in backticks");
+}
+
+function checkNote(page, rule) {
+  for (const { line, title, lines } of sectionsOf(page)) {
+    if (rule.headings?.includes(title) && lines.every((text) => text.trim() === ""))
+      report(page.path, line, `section "${title}" is empty`);
+    if (title !== "Files") continue;
+    lines.forEach((text, at) => {
+      if (text.trim() !== "") checkFileLine(page, line + at + 1, text);
+    });
+  }
+}
+
+function checkMap(checked) {
+  const features = checked.filter((page) => page.path.startsWith("features/"));
+  const map = checked.find((page) => page.path === "architecture.md");
+  for (const { path } of features)
+    if (!map?.targets.includes(path)) report("architecture.md", 1, `does not link to ${path}`);
 }
 
 function notePages() {
@@ -324,6 +359,7 @@ function check() {
   for (const path of notesAt === -1 ? standard.required : [])
     if (!existsSync(join(root, path))) report(path, 1, "is required and missing");
   const checked = pages().map(checkPage);
+  if (notesAt !== -1) checkMap(checked);
   const index = checked.find((page) => page.path === "docs/README.md");
   for (const page of checked) {
     if (

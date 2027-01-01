@@ -3,11 +3,11 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ask as askAgent } from "./agents.mjs";
 import { chosen } from "./models.mjs";
-import { STANDARD, projectNotes } from "./pages.mjs";
+import { CHECK, STANDARD, pageCheck, projectNotes } from "./pages.mjs";
 import { withOwn } from "./roles.mjs";
 import { unbrought } from "./closing.mjs";
 import { openBringOver } from "./decisions.mjs";
-import { git, quietGit, readJson, readText, run, tail } from "./proc.mjs";
+import { git, loosePaths, quietGit, readJson, readText } from "./proc.mjs";
 import { releaseList } from "./release.mjs";
 import { LOG, closedAt, closedEntries, composeEntry, hasMoved, logBlocks, markMoved, parseLog, withEntries } from "../../sensors/lib/log.mjs";
 import { ask, namedIn, notesRoot, ticketNote } from "../../sensors/lib/notes.mjs";
@@ -135,12 +135,12 @@ const TEMPLATE = join(dirname(fileURLToPath(import.meta.url)), "../../template")
 const PAGES_BRANCH = "agent/pages";
 const PAGES_TITLE = "One shape for the project's pages";
 const FIRST = "first-pages";
-const STANDARD_FILES = ["scripts/check-docs.mjs", STANDARD];
+const STANDARD_FILES = [CHECK, STANDARD];
 const ROOT_PAGES = ["README.md", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md"];
 
 function takeStandard(repo) {
   mkdirSync(join(repo, "scripts"), { recursive: true });
-  cpSync(join(TEMPLATE, "scripts/check-docs.mjs"), join(repo, "scripts/check-docs.mjs"));
+  cpSync(join(TEMPLATE, CHECK), join(repo, CHECK));
   const standard = readJson(join(TEMPLATE, STANDARD));
   const beside = git(repo, "ls-files", "--", "*.md").split("\n").filter((path) => path && !path.startsWith("docs/") && !ROOT_PAGES.includes(path));
   const own = beside.map((path) => (path.includes("/") ? `${path.split("/")[0]}/` : path));
@@ -149,11 +149,7 @@ function takeStandard(repo) {
 }
 
 async function pagesProblem(config, draft) {
-  for (const args of [[], ["--notes", draft]]) {
-    const outcome = await run("node", ["scripts/check-docs.mjs", ...args], { cwd: config.repo, timeoutMs: config.gatesTimeoutMs });
-    if (outcome.code !== 0) return tail(outcome.stdout + outcome.stderr, 60);
-  }
-  return undefined;
+  return (await pageCheck(config)).failure ?? (await pageCheck(config, ["--notes", draft])).failure;
 }
 
 function removeOld(repo) {
@@ -164,7 +160,7 @@ function removeOld(repo) {
 
 async function writeFirst(config, draft) {
   const writer = withOwn("docs-writer", join(config.repo, "tickets/roles/docs-writer.md"));
-  const first = writer.say("First pages", { voice: writer.say("Voice"), standard: STANDARD, script: "scripts/check-docs.mjs", draft });
+  const first = writer.say("First pages", { voice: writer.say("Voice"), standard: STANDARD, script: CHECK, draft });
   let finding;
   let session;
   for (let round = 1; round <= 2; round += 1) {
@@ -181,7 +177,7 @@ async function writeFirst(config, draft) {
     });
     if (!result.ok) throw new Error(`the documentation writer failed: ${result.error}`);
     session = result.session;
-    const strayed = git(config.repo, "status", "--porcelain").split("\n").map((line) => line.trim().replace(/^\S+\s+/, "")).filter((path) => path && !path.endsWith(".md") && !STANDARD_FILES.includes(path));
+    const strayed = loosePaths(config.repo).filter((path) => !path.endsWith(".md") && !STANDARD_FILES.includes(path));
     if (strayed.length > 0) throw new Error(`the documentation writer changed files that are not pages: ${strayed.join(", ")}`);
     removeOld(config.repo);
     finding = await pagesProblem(config, draft);

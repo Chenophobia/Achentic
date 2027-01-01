@@ -192,10 +192,9 @@ const OPS = {
   rebase: (request) => {
     connected(request.root);
     const { pages, gone, conflicts, current } = merged(request, false);
-    if (conflicts.length > 0) return { conflicts };
     const own = { ...current, ...pages };
     for (const name of gone) delete own[name];
-    return fill(request, current, own);
+    return { ...fill(request, current, own), conflicts };
   },
   drop: (request) => {
     rmSync(draftOf(request), { recursive: true, force: true });

@@ -390,3 +390,7 @@ export function endRest(log) {
 export function reapByCwd(dir, log = () => {}, { graceMs = REAP_GRACE_MS, ...which } = {}) {
   return endProcesses((table) => under(dir, table, which), { graceMs, log: (line) => log(`${line}, left behind, cwd under ${dir}`) });
 }
+
+export function loosePaths(repo) {
+  return git(repo, "status", "--porcelain").split("\n").map((line) => line.trim().replace(/^\S+\s+/, "").split(" -> ").at(-1)).filter(Boolean);
+}

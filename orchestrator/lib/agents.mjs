@@ -11,7 +11,7 @@ import { freezeIfHalted, portEnv, run } from "./proc.mjs";
 import { role } from "./roles.mjs";
 import { inScratch } from "./scratch.mjs";
 import { answerOf, recordPlan } from "./plan.mjs";
-import { RULES, projectNotes, reading } from "./pages.mjs";
+import { RULES, pagesShape, projectNotes, reading } from "./pages.mjs";
 import { notesRoot } from "../../sensors/lib/notes.mjs";
 import { dropStep, freeWorker, takeWorker, workerStarted } from "./workers.mjs";
 
@@ -123,10 +123,11 @@ function nudgePrompt(message, check) {
   return [message, checkNote(role("builder"), check)].filter(Boolean).join("\n\n");
 }
 
-export function verdictPrompt(ticket, branch, base, check) {
+export function verdictPrompt(ticket, branch, base, check, pagesLater = false) {
   const agent = role("judge");
   const ran = check === undefined ? agent.say("No check") : agent.say("Check declared", { command: check });
-  return `${slashed(agent)}${agent.say("", { ticket, branch, base, check: ran, checklist: verifierAsk(checklistItems()) })}`;
+  const pages = agent.say(pagesLater ? "Pages later" : "Pages written");
+  return `${slashed(agent)}${agent.say("", { ticket, branch, base, pages, check: ran, checklist: verifierAsk(checklistItems()) })}`;
 }
 
 function parse(outcome, answer) {
@@ -279,25 +280,10 @@ export async function build(config, job) {
   return runBuilder(config, { ...job, session: undefined, continuing: false });
 }
 
-export async function judge(config, { id, ticket, branch, effort }) {
+async function judged(config, { id, effort, prompt, session }) {
   const agent = role("judge");
   const result = await claude(config, {
-    prompt: verdictPrompt(ticket, branch, config.base, checkLine(config)),
-    ...chosen(config, id, "verifier", agent, effort),
-    mode: "default",
-    tools: agent.tools,
-    timeoutMs: config.verdictTimeoutMs,
-    maxUsd: config.verdictMaxUsd,
-  });
-  const verdict = [...result.text.matchAll(VERDICT_LINE)].at(-1)?.[1];
-  return { ...result, verdict };
-}
-
-export async function judgePages(config, { id, effort, session, before, notes }) {
-  const agent = role("judge");
-  const drafted = notes === undefined ? "" : agent.say("Drafted notes", { draft: notes });
-  const result = await claude(config, {
-    prompt: agent.say("Pages", { before, notes: drafted }),
+    prompt,
     ...chosen(config, id, "verifier", agent, effort),
     mode: "default",
     tools: agent.tools,
@@ -307,4 +293,15 @@ export async function judgePages(config, { id, effort, session, before, notes })
   });
   const verdict = [...result.text.matchAll(VERDICT_LINE)].at(-1)?.[1];
   return { ...result, verdict };
+}
+
+export function judge(config, { id, ticket, branch, effort }) {
+  const prompt = verdictPrompt(ticket, branch, config.base, checkLine(config), pagesShape(config.repo));
+  return judged(config, { id, effort, prompt });
+}
+
+export function judgePages(config, { id, effort, session, before, notes }) {
+  const agent = role("judge");
+  const drafted = notes === undefined ? "" : agent.say("Drafted notes", { draft: notes });
+  return judged(config, { id, effort, session, prompt: agent.say("Pages", { before, notes: drafted }) });
 }
