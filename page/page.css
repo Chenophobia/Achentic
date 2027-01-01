@@ -37,6 +37,7 @@ section > p, section > h3, section > .buttons { padding: 0 4px; }
 .needs li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 4px 0; }
 .needs li + li { border-top: 1px solid color-mix(in srgb, var(--tone) 20%, var(--back)); }
 .needs li > span { min-width: 0; }
+.needs button { flex: none; width: 84px; padding: 0; justify-content: center; }
 .needs li .name { display: inline; margin-right: 10px; }
 .count { margin-left: 8px; padding: 1px 7px; border-radius: 99px; background: color-mix(in srgb, var(--amber) 22%, transparent); color: var(--text); font-size: 12px; font-weight: 600; }
 button.up { padding: 0; width: 40px; justify-content: center; }

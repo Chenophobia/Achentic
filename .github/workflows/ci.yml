@@ -1,8 +1,6 @@
 name: CI
 on:
   pull_request:
-  push:
-    branches: [claude/project-thread-8hdk4s]
 permissions:
   contents: read
 concurrency:
