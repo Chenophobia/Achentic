@@ -2,16 +2,6 @@
 
 What each merged ticket did, newest first.
 
-## ACH-96: Every project posts in its own Discord channel
-
-Merged: 2027-01-01 · Short name: A Discord channel for each project · Change: new · Pull request: #128
-
-Every project posts its messages in its own Discord channel.
-
-- Each project can now post its messages in its own Discord channel, and projects without one keep using the common channel.
-- Every message now appears under the name and picture you gave that channel's bot in Discord.
-- Nothing already posted is posted again when you add a channel, and a broken channel does not stop messages to the others.
-
 ## ACH-87: Every change is checked for security before it goes in
 
 Merged: 2027-01-01 · Short name: Security checks · Change: new · Pull request: #126
