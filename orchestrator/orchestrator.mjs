@@ -125,12 +125,14 @@ function reserveOwnPort(config) {
 }
 
 function limitLines(root, apps) {
-  const { total, projects } = workerBoard(root, apps);
+  const { total, projects, notice } = workerBoard(root, apps);
   const workers = total.set ? `${total.busy} of ${total.value} workers in use` : `not set, ${total.busy} workers in use`;
-  const paused = (value) => (value === 0 ? ", paused" : "");
+  const paused = (held) => (held ? ", paused" : "");
+  const stopped = total.set && total.value === 0;
   return [
-    `total: ${workers}${total.set ? paused(total.value) : ""}`,
-    ...projects.map((one) => `${one.name}: ${one.underWay} of ${one.cap} tickets at once${one.set ? "" : " (not set)"}${paused(one.cap)}`),
+    `total: ${workers}${paused(stopped)}`,
+    ...projects.map((one) => `${one.name}: ${one.cap} ${total.set ? "agents" : "tickets at once"}, ${one.working} at work${one.set ? "" : " (not set)"}${paused(one.paused || stopped)}`),
+    ...(notice === undefined ? [] : [notice]),
   ];
 }
 
@@ -140,7 +142,7 @@ function limits([name, value, ...more]) {
   if (name !== undefined) {
     if (value === undefined || more.length > 0) throw new Error(USAGE);
     if (name !== "total" && !apps.some((app) => app.name === name)) throw new Error(`There is no project called ${name}. The projects are: ${apps.map((app) => app.name).join(", ") || "none yet"}.`);
-    setLimit(root, name, value.trim() === "" ? NaN : Number(value));
+    setLimit(root, name, value.trim() === "" ? NaN : Number(value), { apps });
   }
   for (const line of limitLines(root, apps)) console.log(line);
 }
