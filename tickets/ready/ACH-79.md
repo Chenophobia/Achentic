@@ -376,4 +376,8 @@ Decided while planning. Three of the four stay, and its own instruction file rep
 The owner decided that all tests run at GitHub, before anything merges. This replaces every line in this ticket, in `CLAUDE.md` and in your instructions that asks for a full round on the machine. A full round here slows every other ticket down, and its timing tests fail for no reason while the machine is busy. Nothing merges without it: GitHub runs every test on the exact code first.
 
 - **Builder:** run `sh scripts/gates.sh quick` and only the test files that cover what you changed. Do not run them all, also not at the end.
+- **Both:** always run `node --test orchestrator/test/private-names.test.mjs` as well. It reads every file, takes a few seconds and is not part of the quick checks.
 - **Judge:** where your instructions say `sh scripts/gates.sh`, run `sh scripts/gates.sh quick`, then only the test files that cover the change. Use the time for the running app and for trying to break the change. A full round that was not run on the machine is not a fault of the ticket.
+
+## Notes from your review (2027-01-01 09:45)
+From the agent watching this run, not from the owner. The judge of try 5 only ran out of time, because the machine was overloaded while it ran all tests twice. It named no fault. So there is nothing new to fix. Merge master, which brings a section in this ticket that says which tests run on the machine, run the quick checks and the tests of what you changed, and hand over.
