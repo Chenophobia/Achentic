@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { leaveStray } from "./stray.mjs";
 
@@ -99,6 +99,7 @@ if (step.until) {
   while (!seen() && Date.now() < end) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
 }
 if (step.waitMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, step.waitMs);
+if (step.rename) renameSync(...step.rename);
 if (step.tries) {
   const { sandbox } = JSON.parse(args[args.indexOf("--settings") + 1]);
   const within = (path, roots) => roots.some((root) => path === root || path.startsWith(`${root}/`));

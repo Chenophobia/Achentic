@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { markMoved } from "../../sensors/lib/log.mjs";
 import { ask } from "../../sensors/lib/notes.mjs";
 import { inboxEntries } from "../../sensors/lib/tickets.mjs";
-import { movePages } from "../lib/move.mjs";
+import { movePages, moveRecords } from "../lib/move.mjs";
 import { runOnce, tidyUp } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
@@ -20,6 +20,7 @@ const PASS = { result: "looked fine\n\nVERDICT: PASS", session: "judge-1" };
 const LOOK_OK = { result: "VERDICT: PASS" };
 const LOOK_NO = { result: "The how-to is wrong.\n\nVERDICT: FAIL" };
 const BUILT = { write: { "src/extra.ts": "export const extra = 1;\n" }, commit: true, session: "builder-1" };
+const LIMIT = { result: "You've hit your session limit · resets 1am (Europe/Lisbon)", error: true };
 const REPORT = { [NOTE]: "# Documentation\n" };
 const TOLD = { [NOTE]: "# Documentation\n\n## For the foreman\n\nAGENTS.md names a folder that is gone.\n" };
 const feature = (title, what = "It exports.", link = "None.") => `# ${title}\n\n## What it does\n\n${what}\n\n## Why\n\nSo that cards can be kept.\n\n## Files\n\n- \`src/main.ts\`\n\n## Links\n\n${link}\n`;
@@ -70,13 +71,13 @@ function project(source = template) {
     treeSetup: "",
     log: () => {},
   };
-  const commit = () => {
+  const commit = ({ moved = true } = {}) => {
     git(root, "init", "-q", "-b", "main", repo);
     git(repo, "config", "user.name", "test");
     git(repo, "config", "user.email", "test@localhost");
     git(repo, "add", "-A");
     git(repo, "commit", "-q", "-m", "init");
-    markMoved(repo);
+    if (moved) markMoved(repo);
   };
   return { root, repo, notes, home, config, commit, note: (path) => text(join(notes, "app", path)) };
 }
@@ -295,6 +296,40 @@ test("a documentation writer whose run fails does not hold back code the judge p
   assert.match(inbox(at), /Merged without new pages[\s\S]*boom/);
 });
 
+const resume = (at) => {
+  at.state.setTicket(ID, { ...at.state.tickets[ID], notBefore: undefined });
+  return runOnce(at.config, at.state);
+};
+const REJECTED = { write: { ...REPORT, "README.md": `${readme()}\nWrong.\n` }, commit: true, noNotes: true };
+
+for (const [name, later, notes] of [
+  ["the writer then changes nothing", [{ write: { [NOTE]: "# Documentation\n\nAgain.\n" }, commit: true, noNotes: true }, LOOK_OK], false],
+  ["both later tries are rejected", [{ write: { [NOTE]: "# Documentation\n\nAgain.\n" }, commit: true, noNotes: true }, LOOK_NO, { result: "again" }, LOOK_NO], true],
+]) {
+  test(`README text the judge rejected never merges after a usage limit, when ${name}`, async () => {
+    const at = world(() => [BUILT, PASS, REJECTED, LOOK_NO, LIMIT, PASS, ...later]);
+    assert.equal(await runOnce(at.config, at.state), "paused");
+    assert.equal(await resume(at), "merged");
+    assert.equal(git(at.repo, "show", "main:README.md"), readme().trim());
+    assert.equal(existsSync(join(at.home, "inbox")) && /merges without them/.test(inbox(at)), notes);
+  });
+}
+
+test("a notes folder that leaves during a rewrite pauses the ticket, and the unjudged rewrite never counts", async () => {
+  const path = "features/Export-cards.md";
+  const at = world((w) => [
+    BUILT,
+    PASS,
+    { write: { ...REPORT, ...drafted(w, { [path]: feature("Export cards", "It exports to a file."), "architecture.md": map("Export-cards") }), [join(w.notes, "app", path)]: feature("Export cards", "It exports cards and decks.") }, commit: true, noNotes: true },
+    LOOK_OK,
+    { write: { "README.md": `${readme()}\nWrong.\n`, [NOTE]: "# Documentation\n\nAgain.\n" }, commit: true, noNotes: true, rename: [w.notes, `${w.notes}.away`] },
+  ]);
+  put(at.notes, `app/${path}`, feature("Export cards"));
+  assert.equal(await runOnce(at.config, at.state), "paused");
+  assert.equal(git(at.repo, "show", "main:README.md"), readme().trim());
+  assert.doesNotMatch(git(at.repo, "show", "agent/001-thing:README.md"), /Wrong/);
+});
+
 test("a ticket that touches AGENTS.md is stopped, and the draft of a dropped ticket goes", async () => {
   const at = world(() => [{ write: { "AGENTS.md": "# Changed\n" }, commit: true }]);
   await ask(at.home, { op: "draft", draft: "002-gone" });
@@ -307,7 +342,13 @@ test("a ticket that touches AGENTS.md is stopped, and the draft of a dropped tic
 test("the example app moves to the new pages: every change is shown first, and yes applies it", async () => {
   const at = project(join(here, "../../examples/tiny-notes"));
   put(at.repo, "docs/how.md", "# How\n\nOld words.\n");
-  at.commit();
+  put(at.repo, "docs/pic.svg", "<svg/>\n");
+  at.commit({ moved: false });
+  rmSync(join(at.notes, "app"), { recursive: true });
+  const records = await moveRecords(at.config, openState(at.home), { yes: true });
+  assert.ok(records.includes("remove docs/verdicts/verdict-003.md"), records.join("\n"));
+  assert.match(at.note("decisions.md"), /^## 003[\s\S]*/m);
+  assert.equal(git(at.repo, "ls-files", "docs/verdicts"), "");
   const page = `# tiny-notes\n\nA small notes app.\n\n**Status:** an example.\n\n## Why\n\nTo try things.\n\n## Requirements\n\nNode 22.\n\n## Install\n\nNothing to install.\n\n## Usage\n\nStart it and write a note.\n\n## Development\n\nRun the gates.\n\n## License\n\nPrivate.\n`;
   const agents = readFileSync(join(template, "AGENTS.md"), "utf8");
   const draft = join(at.notes, "app/drafts/first-pages/new");
@@ -318,6 +359,7 @@ test("the example app moves to the new pages: every change is shown first, and y
 
   const shown = (await movePages(at.config, state, { yes: false })).join("\n");
   assert.match(shown, /docs\/how\.md/);
+  assert.match(shown, /remove docs\/pic\.svg/);
   assert.match(shown, /\+@AGENTS\.md/);
   assert.match(shown, /new note features\/notes\.md/);
   assert.equal(at.note("features/notes.md"), undefined);
