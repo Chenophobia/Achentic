@@ -1,6 +1,6 @@
 # Open questions and test log
 
-First what is still open, then a dated log of every test run. In the log, `sandbox/tiny-notes` is the local working copy with full branch history; its final state is published as [examples/tiny-notes](../examples/tiny-notes), with the two verdict files under `docs/verdicts/`.
+First what is still open, then a dated log of every test run. In the log, `sandbox/tiny-notes` is the local working copy with full branch history; it and the starter kit `template/` were removed on 2027-01-01, and are in the Git history before that day.
 
 Rows keep their numbers, because the log refers to them. A row that is not here is closed.
 
@@ -1690,3 +1690,11 @@ Ran: `features` (orchestrator 6, mission control 1), `effort`, `log`, `private-n
 (94 of 94), `sh scripts/gates.sh quick` and `drive.mjs all` (41 of 41). On the demo project the command wrote a draft,
 took it over and showed all four states. Not proved: a run with the real Claude, how good its list of a real project is,
 and a release of a real project moving a feature to live.
+
+## The starter kit and the notes apps are gone, and GitHub's checks have topics, 2027-01-01
+
+Removed `template/`, `examples/` and `setup/new-project.sh`, with their three checks. The files `move-pages` gives a project are
+now in `orchestrator/standard/`. `scripts/gates.sh <topic>` runs one of eight topics; GitHub runs all eight side by side. A
+failed topic waits for the end of GitHub's run, because its log can be read only then. Ran on the machine: the tests of the
+changed files and `sh scripts/gates.sh quick`; GitHub ran all tests on the pull request. Not proved: a real ticket sent back
+by a failed topic, and a new project set up by the steps in `setup/SETUP.md`.

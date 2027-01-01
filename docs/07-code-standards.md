@@ -20,21 +20,23 @@ Observed in the test runs: agents followed the playbook order and wrote small di
 
 ## The enforcement table
 
+The rows about TypeScript are what the gates of the apps built so far check. Achentic ships no copy of them; a new app brings its own.
+
 Every rule has one enforcer. If a rule has none, it is a wish.
 
 | Rule | Enforcer | Where | Proven to fail on a bad change |
 |---|---|---|---|
-| Strict types, no implicit any, unchecked index access, unused locals | `tsc --noEmit` with `template/tsconfig.json` | Gates, CI | Yes |
-| No explicit `any`, no non-null `!`, bounded complexity, formatting | Biome, `template/biome.json` | Gates, CI | Yes |
-| No `as` except `as const`, no unawaited promise, no nested ternary, no `@ts-ignore` (pstack's `typescript-best-practices`) | Biome, `template/biome.json` | Gates, CI | Yes |
-| External data starts as `unknown`: `JSON.parse` and `.json()` only on a line declaring `: unknown =` | `grep` in `template/scripts/gates.sh` | Gates, CI | Yes |
-| No comments in TypeScript or JavaScript, no exceptions, suppressions included | `template/scripts/no-comments.sh` | Gates, CI | Yes |
+| Strict types, no implicit any, unchecked index access, unused locals | `tsc --noEmit` with the app's `tsconfig.json` | Gates, CI | Yes |
+| No explicit `any`, no non-null `!`, bounded complexity, formatting | Biome, the app's `biome.json` | Gates, CI | Yes |
+| No `as` except `as const`, no unawaited promise, no nested ternary, no `@ts-ignore` (pstack's `typescript-best-practices`) | Biome, the app's `biome.json` | Gates, CI | Yes |
+| External data starts as `unknown`: `JSON.parse` and `.json()` only on a line declaring `: unknown =` | `grep` in the app's `scripts/gates.sh` | Gates, CI | Yes |
+| No comments in TypeScript or JavaScript, no exceptions, suppressions included | the app's `scripts/no-comments.sh` | Gates, CI | Yes |
 | No unused files, exports, dependencies | knip | Gates, CI | Yes |
 | No copy-pasted blocks | jscpd | Gates, CI | Yes |
 | Tests pass | `node --test` | Gates, CI | Yes |
-| Docs keep the standard's pages, sections and length | `template/scripts/check-docs.mjs` | CI; the orchestrator's documentation writer | Yes, in the tests |
+| Docs keep the standard's pages, sections and length | `scripts/check-docs.mjs`, from `orchestrator/standard/` | CI; the orchestrator's documentation writer | Yes, in the tests |
 | This repository: no comments, every test, no dead link or unread setting in a guide | `scripts/gates.sh` | Gates, CI | Yes |
-| Feature works for a user | `verify-<app>` drive script | CI (example app); orchestrator | Yes, on the example app |
+| Feature works for a user | `verify-<app>` drive script | CI of the app; orchestrator | Yes, on an example app that is no longer kept |
 | Change judged by a non-author | Orchestrator runs a fresh Opus process | `orchestrator/` | Yes, with a fake agent and in real runs |
 | Agent cannot weaken a gate, locally | Orchestrator blocks any change to gate files, `.github/`, `.claude/`, `AGENTS.md`, `CLAUDE.md` or `package.json` scripts | `orchestrator/` | Yes, with a fake agent |
 | Nothing merges on GitHub before the checks pass | Branch protection + required checks | GitHub settings (yours to set) | Not by a seeded bad change |
@@ -44,8 +46,8 @@ Every rule has one enforcer. If a rule has none, it is a wish.
 
 GitHub Actions, GitHub-hosted runners. Deterministic gates only: no AI in CI, so it costs no quota and cannot be argued with.
 
-- This repo: `.github/workflows/ci.yml` runs `scripts/gates.sh`, the template's gates and each example app's gates and browser verification, once on each pull request.
-- Each app repo: `template/.github/workflows/ci.yml`, one job, `npm run gates` and `npm run docs`, on each pull request. Add the verify step once the app has its skill.
+- This repo: `.github/workflows/ci.yml` runs `scripts/gates.sh` once on each pull request, split into eight topics that run side by side. "All checks passed" is green only when every topic is, and is the one check the branch rule needs. `scripts/gates.sh` decides which topic a test file belongs to; a new file that no line names runs under "Building and judging tickets".
+- Each app repo brings its own workflow: its gates on each pull request, and the verify step once the app has its skill.
 
 The AI steps (build, verdict) stay on your own Mac under the orchestrator, on the subscription.
 
@@ -60,8 +62,6 @@ Yours to do in GitHub settings for each app repo: protect the default branch, re
 
 ## Known gaps
 
-- `examples/tiny-notes` is plain JavaScript, written before the template existed, with its own simpler gates. `examples/tiny-notes-ts` is the same app rebuilt on the template by one headless pstack run (2026-11-23): all six gates green, verdict PASS.
-- `examples/tiny-notes-ts` still carries the older gate files, so its three `as` assertions and the old comment exceptions remain there.
 - pstack rules with no enforcer: brand semantic primitives, name guards `isX`, object arguments, no `console.log` in shipped code, and that a type guard really checks what it claims. A value typed `any` that is passed straight into a typed parameter is not caught either; the `unknown` gate covers only the two usual sources.
 - Plain JavaScript under `tools/` is neither linted nor type-checked.
-- A raw line budget was gamed once by deleting blank lines; the template uses a formatter instead, which removes that trick.
+- A raw line budget was gamed once by deleting blank lines; the gates use a formatter instead, which removes that trick.

@@ -3,7 +3,6 @@ type: how-to
 title: Start from this template
 sources:
   - package.json
-  - .github/
 ---
 
 # Start from this template

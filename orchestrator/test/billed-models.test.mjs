@@ -10,10 +10,9 @@ import { repoRoot, scratch, shim } from "./scripts-harness.mjs";
 import { tempDir } from "./temp.mjs";
 import { OLD_PAGES, oldShape } from "./old-project.mjs";
 import { passing } from "./passing.mjs";
-import { copyUninstalled } from "./uninstalled.mjs";
+import { newProject } from "./project.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const template = join(repoRoot, "template");
 const SHORT_NAMES = ["ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL"];
 const USAGE = { "claude-opus-5-6[1m]": { costUSD: 0.4 }, "claude-sonnet-5-6": { costUSD: 2.1 } };
 const CHANGELOG = `${readFileSync(join(OLD_PAGES, "CHANGELOG.md"), "utf8")}\n### Changed\n\n- The greeting is louder. 001-thing\n`;
@@ -55,7 +54,7 @@ function jsonLines(file) {
 async function cycle(steps, arenaAuto = true) {
   const root = tempDir("billed-");
   const repo = join(root, "app");
-  copyUninstalled(template, repo);
+  newProject(repo);
   oldShape(repo);
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
   writeFileSync(join(repo, "tickets/ready/001-thing.md"), "# Thing\n");

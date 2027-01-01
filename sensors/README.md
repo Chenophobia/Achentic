@@ -34,7 +34,7 @@ What one run does:
 - runs only flows that are safe on a deployed app: they clean up what they create and send no malformed requests;
 - prints `[flow] FAILED: reason` for a failing flow and exits non-zero.
 
-`examples/tiny-notes-ts/tools/verify/drive.mjs` does this. Its live flows are add-then-delete a note and the dark mode toggle; it refuses to run the other flows against a deployed address.
+Flows that are safe on a live app clean up after themselves, such as adding a note and deleting it. Refuse to run the others against a deployed address.
 
 ### Limits built in
 

@@ -1,6 +1,6 @@
 # Achentic
 
-This repository is the tooling for an agentic development cycle: an orchestrator script that walks tickets through build, gates and a non-author verdict; sensors that watch live apps; a template for new app repositories. It is not an app itself.
+This repository is the tooling for an agentic development cycle: an orchestrator script that walks tickets through build, gates and a non-author verdict; sensors that watch live apps. It is not an app itself.
 
 Map: [README.md](README.md). How it works: [docs/00-crash-course.md](docs/00-crash-course.md).
 
@@ -10,7 +10,7 @@ Follow [setup/SETUP.md](setup/SETUP.md) from the top. Start by running `sh setup
 
 ## When asked to start a new project
 
-Run `sh setup/new-project.sh <name>`. It creates `~/work/<name>` from `template/`, installs both plugins for it, runs the gates and makes the first commit. Then help write the first ticket from `tickets/TEMPLATE.md`.
+Follow "A new project" in [setup/SETUP.md](setup/SETUP.md). There is no starter kit: the project brings its own code and checks. Then help write the first ticket from `tickets/TEMPLATE.md`.
 
 ## When asked how things are going
 
@@ -32,7 +32,7 @@ Say it again the way one person tells another: no technical words, no file names
 - Never run `sudo`. Print the exact command and let the person run it.
 - Never push straight to a default branch and never merge by hand. The routes that are allowed are in the next section.
 - Check `claude auth status` shows the personal account before any headless run. A work login must not be used for this.
-- Do not edit `template/scripts/`, `template/biome.json`, `template/tsconfig.json` or `template/knip.json` to make something pass. Those are the gates.
+- Do not edit a project's gates (`scripts/`, `biome.json`, `tsconfig.json`, `knip.json`) to make something pass.
 
 ## The owner's standing rules
 

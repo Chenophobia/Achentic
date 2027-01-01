@@ -11,94 +11,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  template-gates:
-    name: Template gates (TypeScript strict)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: template
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: template/package-lock.json
-      - run: npm ci
-      - run: npm run gates
-
-  typescript-example:
-    name: TypeScript example gates and browser verification
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: examples/tiny-notes-ts
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: examples/tiny-notes-ts/package-lock.json
-      - run: npm ci
-      - name: Gates
-        run: npm run gates
-      - name: Drive the running app in headless Chrome
-        run: |
-          node tools/verify/drive.mjs all 2>&1 | tee drive.log || {
-            grep -h "FAILED" drive.log | cut -c1-900 | sed 's/^/::error::/'
-            exit 1
-          }
-        shell: bash -o pipefail {0}
-      - name: Upload evidence
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: verify-evidence-ts
-          path: examples/tiny-notes-ts/.verify-evidence/
-          include-hidden-files: true
-          if-no-files-found: warn
-
-  example-gates-and-verify:
-    name: Example app gates and browser verification
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: examples/tiny-notes
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - name: Gates
-        run: sh scripts/gates.sh
-      - name: Drive the running app in headless Chrome
-        run: |
-          node tools/verify/drive.mjs all 2>&1 | tee drive.log || {
-            grep -h "FAILED" drive.log | cut -c1-900 | sed 's/^/::error::/'
-            exit 1
-          }
-        shell: bash -o pipefail {0}
-      - name: Upload evidence
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: verify-evidence
-          path: examples/tiny-notes/.verify-evidence/
-          include-hidden-files: true
-          if-no-files-found: warn
-
-  orchestrator-tests:
-    name: Orchestrator pipeline tests
+  topic:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - topic: tickets
+            name: Building and judging tickets
+          - topic: parallel
+            name: Queue and tickets side by side
+          - topic: stopping
+            name: Stopping, restarting and memory
+          - topic: shipping
+            name: Merging, releases and clean-up
+          - topic: notes
+            name: Notes and guide pages
+          - topic: security
+            name: Security and code rules
+          - topic: mission-control
+            name: Mission control
+          - topic: alerts
+            name: Alerts and watching live apps
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: sh scripts/gates.sh
+      - run: sh scripts/gates.sh ${{ matrix.topic }}
 
+  all:
+    name: All checks passed
+    needs: topic
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.topic.result }}" = success

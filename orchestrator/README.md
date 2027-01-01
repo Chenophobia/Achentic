@@ -28,7 +28,7 @@ node orchestrator/orchestrator.mjs tidy --dry-run --repo <app-repo>  # what woul
 node orchestrator/orchestrator.mjs security --repo <app-repo>        # the security checks over the whole project
 ```
 
-The app repo is a clone that belongs to the orchestrator. It must be on the base branch with a clean tree and have gates (`sh scripts/gates.sh` unless set otherwise). A project made from `template/` also has both plugins installed.
+The app repo is a clone that belongs to the orchestrator. It must be on the base branch with a clean tree and have gates (`sh scripts/gates.sh` unless set otherwise). The pstack plugin must be installed for it ([a new project](../setup/SETUP.md#a-new-project)).
 
 The everyday way to run it, sandboxed and unattended, is the launcher in [setup/SETUP.md](../setup/SETUP.md), "Keeping a project running".
 
@@ -133,7 +133,7 @@ A run that was killed or crashed could not do any of this, so the next run (or `
 
 The work files stay in the branch until the review has passed. They remain readable afterwards in the branch's commits and in the pull request. A ticket that is sent back gets them back before its builder continues. Two open ticket branches both add to the log, and in a project with a `CHANGELOG.md` often a line at the same place in it. Every merge the orchestrator makes joins both by itself, so neither ticket goes back to its builder: the log's entries are put in order, and each changelog line stays in the section it was written into. The changelog is joined only when both sides added lines and neither changed or removed one; anything else is a real conflict. A merge by hand reports a conflict, resolved by keeping both.
 
-A project with the documentation standard must list `docs/ADR.md` under `ignore` in `scripts/docs-standard.json`; until it does, its ticket files stay where they are. `status` (and `sh setup/status.sh`) and a line across the top of mission control say so until the line is there. That file is one of the project's gates, so the orchestrator never adds the line itself. A project made from `template/` needs it too.
+A project with the documentation standard must list `docs/ADR.md` under `ignore` in `scripts/docs-standard.json`; until it does, its ticket files stay where they are. `status` (and `sh setup/status.sh`) and a line across the top of mission control say so until the line is there. That file is one of the project's gates, so the orchestrator never adds the line itself.
 
 Tickets merged before the log existed are brought over by themselves, before the project's next ticket starts, as one change on the same road as a ticket's (a local merge, or a pull request from `agent/decision-log`).
 
@@ -233,7 +233,7 @@ A pull request never waits without a word:
 
 A repository that has `scripts/docs-standard.json` and `scripts/check-docs.mjs` gets a documentation writer after the judge passed the code. A repository without them skips this. It runs on Sonnet at low effort.
 
-- The standard is one JSON file: the pages a repository may have, the H2 sections of each kind of page in order, the front matter (`type`, `title`, `sources`), the words not to use and the length limits. `node scripts/check-docs.mjs` checks a repository against it. Both files are copied from `template/scripts/` and are protected like the gates.
+- The standard is one JSON file: the pages a repository may have, the H2 sections of each kind of page in order, the front matter (`type`, `title`, `sources`), the words not to use and the length limits. `node scripts/check-docs.mjs` checks a repository against it. `move-pages` copies both files from `orchestrator/standard/scripts/`, and they are protected like the gates.
 - The writer's file is `orchestrator/roles/docs-writer.md`, see [Agent files](#agent-files). A project replaces its voice with its own `tickets/roles/docs-writer.md`; a `model:` or `effort:` line there replaces the built-in one (a machine's `ACHENTIC_DOCS_EFFORT` still wins over `effort:`), and its tools stay the built-in ones.
 - The writer reads the ticket, the design note, the build report, the diff and what the judge saw. The orchestrator runs `node scripts/check-docs.mjs --affected <base>` first and tells it which pages list a changed file in their `sources`. It changes pages only when something changed that matters, and writes `docs/work/<ticket>/4-test/documentation.md`: what it changed, the evidence, what it did not verify. Under `## For the owner` it names what only a person may fix; that goes into the verdict file and the pull request.
 - It may touch guide pages only (a `README.md`, a `CHANGELOG.md`, the Markdown under `docs/`), and never a `CLAUDE.md`, `AGENTS.md` or `SKILL.md`, `docs/ADR.md`, `tickets/`, `orchestrator/roles/`, `.claude/`, `.cursor/`, `.github/` or another ticket's notes. If it touches anything else, also by moving or deleting it, its work is thrown away and it is asked again.
