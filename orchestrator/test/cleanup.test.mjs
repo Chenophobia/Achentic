@@ -457,7 +457,9 @@ test("each clean-up writes down what went and how much came free; one that fails
   const { root, repo, home, state, config } = project();
   const stopped = script(root, "stopped", "echo Cannot connect to the Docker daemon >&2; exit 1");
   await tidy({ ...config, tidyDocker: true, dockerBin: stopped }, state);
-  assert.doesNotMatch(tidyReport(config, state).join("\n"), /warning/, "a Docker that does not run is left alone, as before");
+  assert.match(tidyReport(config, state).join("\n"), /warning: clean-up failed, it is tried again at the next merge: Docker: .*Cannot connect/);
+  await tidy({ ...config, tidyDocker: true, dockerBin: join(root, "no-docker") }, state);
+  assert.doesNotMatch(tidyReport(config, state).join("\n"), /warning/, "a machine without Docker has nothing to report");
   branch(repo, "agent/T-1");
   state.setTicket("T-1", { status: "merged", mergedHead: git(repo, "rev-parse", "agent/T-1") });
   const broken = join(root, "broken");
@@ -472,4 +474,76 @@ test("each clean-up writes down what went and how much came free; one that fails
   const written = readFileSync(join(home, "cleanup.log"), "utf8");
   assert.match(written, /removed 1: branch agent\/T-1.*failed: Docker build cache/);
   assert.match(written, /freed 1\.5 GB, removed 1: Docker build cache/);
+});
+
+const building = (config) => ({ ...config, claudeBin: join(here, "fake-claude.mjs"), builderModel: "sonnet", verifierModel: "opus", autoMerge: true, portBase: 7310, portBlock: 1, dailyCap: 5, buildMaxUsd: 6, verdictMaxUsd: 4, maxAttempts: 1, buildTimeoutMs: 60_000, verdictTimeoutMs: 20_000 });
+
+function planned(root, plan) {
+  const planFile = join(root, "plan.json");
+  writeFileSync(planFile, JSON.stringify(plan));
+  process.env.FAKE_PLAN = planFile;
+  return () => (existsSync(`${planFile}.calls`) ? readFileSync(`${planFile}.calls`, "utf8").trim().split("\n").map((line) => JSON.parse(line).branch) : []);
+}
+
+function assertCancelled(repo, state) {
+  assert.equal(git(repo, "ls-tree", "--name-only", "main", "--", "one.txt"), "", "never merged");
+  assert.equal(state.tickets["T-1"].status, "rejected");
+  assert.ok(state.tickets["T-1"].cancelled);
+  assert.ok(existsSync(join(repo, "tickets", "rejected", "T-1.md")));
+  assert.deepEqual(heads(repo), ["main"]);
+}
+
+for (const parallel of [1, 2]) {
+  test(`a ticket cancelled while it is being built stops its agent and is never merged, ${parallel} at a time`, async () => {
+    const { root, repo, home, state, config } = project({ "tickets/ready/T-1.md": "# One\n", "tickets/ready/T-2.md": "# Two\n" });
+    const pass = { result: "VERDICT: PASS" };
+    const calls = planned(root, {
+      "agent/T-1": [{ until: { file: "never" }, write: { "one.txt": "1" }, commit: true }, pass],
+      "agent/T-2": [{ write: { "two.txt": "2" }, commit: true }, pass],
+    });
+    let filed;
+    const cancel = setInterval(() => {
+      if (filed !== undefined || !calls().includes("agent/T-1")) return;
+      filed = Date.now();
+      request(home, "T-1", "reject");
+    }, 50);
+    try {
+      await runOnce({ ...building(config), parallel }, state);
+    } finally {
+      clearInterval(cancel);
+    }
+    assert.ok(Date.now() - filed < 20_000, "the builder, which would wait 30 seconds, is stopped");
+    assert.equal(calls().filter((name) => name === "agent/T-1").length, 1, "no further agent starts");
+    assertCancelled(repo, state);
+    if (parallel === 2) assert.equal(git(repo, "ls-tree", "--name-only", "main", "--", "two.txt"), "two.txt", "the other ticket goes on");
+  });
+}
+
+for (const moment of ["as the verdict passes", "while the merge is being checked"]) {
+  test(`a cancel that arrives ${moment} keeps the ticket out of the base`, async () => {
+    const { root, repo, home, state, config } = project({ "tickets/ready/T-1.md": "# One\n" });
+    const decision = join(home, "decisions", "T-1.json");
+    const filed = JSON.stringify({ action: "reject", at: "2026-06-01T00:00:00.000Z" });
+    const verdict = { result: "VERDICT: PASS" };
+    if (moment === "as the verdict passes") verdict.write = { [decision]: filed };
+    else commit(repo, { "scripts/gates.sh": `[ "$(git branch --show-current)" != main ] || { mkdir -p "${dirname(decision)}"; echo '${filed}' > "${decision}"; }\n` }, "gates that cancel");
+    planned(root, { "agent/T-1": [{ write: { "one.txt": "1" }, commit: true }, verdict] });
+    await runOnce(building(config), state);
+    assertCancelled(repo, state);
+  });
+}
+
+test("a copy made with git clone cannot delete or rewrite a branch of the project", async () => {
+  const { root, repo, state, config } = project();
+  branch(repo, "agent/T-9");
+  const tip = git(repo, "rev-parse", "agent/T-9");
+  await runOnce(config, state);
+  const copy = join(root, "copy");
+  git(root, "clone", "-q", repo, copy);
+  assert.throws(() => git(copy, "push", "-q", "origin", "--delete", "agent/T-9"));
+  assert.throws(() => git(copy, "push", "-q", "--force", "origin", "main:agent/T-9"));
+  assert.equal(git(repo, "rev-parse", "agent/T-9"), tip);
+  git(repo, "config", "receive.denyDeletes", "false");
+  await runOnce(config, state);
+  assert.equal(git(repo, "config", "--get", "receive.denyDeletes"), "false", "a setting that is there stays");
 });
