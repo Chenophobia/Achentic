@@ -34,7 +34,8 @@ Security belongs to every ticket:
 8. A new package needs a reason: less from outside means fewer holes.
 {arena}
 {check}
-When the work is done write {report} (under 40 lines): what changed and why, what you removed or simplified, how you proved it, every gate failure and how you resolved it, what you could not verify.
+If the ticket has a ## Checklist, or else a ## Done-check, the report has a section headed ## Checklist that answers each of its lines as <number>. <what you made and where>, counted from 1 through any ## Added sections (a done-check written as one paragraph is line 1), and a section headed ## Beyond the checklist that names what you made that no line asks for, or says Nothing. Never change the words of a checklist line.
+When the work is done write {report} (under 40 lines besides those two sections): what changed and why, what you removed or simplified, how you proved it, every gate failure and how you resolved it, what you could not verify.
 Commit both notes with the change. Leave the working tree clean. Stop every process you start.
 End with one short paragraph naming the playbook you followed.
 

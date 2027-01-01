@@ -18,7 +18,7 @@ function history(file) {
 }
 
 export function agentFiles() {
-  return roles().map(({ key, file, name, description, model, effort, hardEffort, tools, skills }) => ({
+  return roles().map(({ key, file, name, description, model, effort, hardEffort, securityEffort, tools, skills }) => ({
     id: key,
     name,
     description,
@@ -26,6 +26,7 @@ export function agentFiles() {
     model,
     effort,
     hardEffort,
+    securityEffort,
     tools,
     skills,
     history: history(file),

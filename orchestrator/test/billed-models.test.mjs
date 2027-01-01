@@ -8,6 +8,7 @@ import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { repoRoot, scratch, shim } from "./scripts-harness.mjs";
 import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
 import { copyUninstalled } from "./uninstalled.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -21,8 +22,9 @@ const WHOLE_CYCLE = [
   { when: "Your lens is Speed:", result: "Speed proposal", session: "s-2" },
   { when: "You are the judge", result: "Build it.\n\nWINNER: Sceptic" },
   { result: "Built", write: { "src/extra.ts": "export const extra = 1;\n" }, commit: true },
+  { result: passing("looked fine") },
   { write: { "CHANGELOG.md": CHANGELOG, "docs/work/001-thing/4-test/documentation.md": "# Documentation\n" }, commit: true, noNotes: true },
-  { result: "looked fine\n\nVERDICT: PASS" },
+  { result: "PAGES: PASS" },
 ];
 const CONTINUED = [{ result: "I will wait for my helper" }, { write: { "src/extra.ts": "export const extra = 1;\n" }, commit: true }, ...WHOLE_CYCLE.slice(5)];
 const machine = {};
@@ -94,7 +96,7 @@ function assertBilled(runs) {
 
 test("the record of every role keeps the exact models of its run, largest cost first, beside the name asked for", async () => {
   const { runs, folders } = await cycle(WHOLE_CYCLE);
-  assert.deepEqual(runs.map((run) => run.role).sort(), ["builder", "docs-writer", "judge", "judge", "researcher", "researcher", "verifier"]);
+  assert.deepEqual(runs.map((run) => run.role).sort(), ["builder", "docs-writer", "judge", "judge", "researcher", "researcher", "verifier", "verifier"]);
   assertBilled(runs);
   assert.equal(new Set(folders).size, runs.length);
   assert.ok(folders.every((folder) => !existsSync(folder)), "every role's temporary folder is gone");
@@ -102,20 +104,20 @@ test("the record of every role keeps the exact models of its run, largest cost f
 
 test("the record of a continued builder keeps the exact models of its run too", async () => {
   const { runs } = await cycle(CONTINUED, false);
-  assert.deepEqual(runs.map((run) => run.role), ["builder", "builder-continued", "docs-writer", "verifier"]);
+  assert.deepEqual(runs.map((run) => run.role), ["builder", "builder-continued", "verifier", "docs-writer", "verifier"]);
   assertBilled(runs);
 });
 
 test("on a machine with no model setting every Claude program is started with the 5.6 models behind the short names", async () => {
   const calls = [...(await cycle(WHOLE_CYCLE)).calls, ...(await cycle(CONTINUED, false)).calls];
-  assert.equal(calls.length, 11);
+  assert.equal(calls.length, 13);
   for (const call of calls) assert.deepEqual([call.sonnet, call.opus], ["claude-sonnet-5-6", "claude-opus-5-6"]);
 });
 
 test("a machine that sets one short name keeps its own model for that one only", async () => {
   process.env.ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-9";
   const { calls } = await cycle(WHOLE_CYCLE);
-  assert.equal(calls.length, 7);
+  assert.equal(calls.length, 8);
   for (const call of calls) assert.deepEqual([call.sonnet, call.opus], ["claude-sonnet-5-6", "claude-opus-9"]);
 });
 

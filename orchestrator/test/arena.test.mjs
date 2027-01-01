@@ -7,9 +7,10 @@ import { fileURLToPath } from "node:url";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PASS = { result: "looked fine\n\nVERDICT: PASS" };
+const PASS = { result: passing("looked fine") };
 const GOOD = { write: { "feature.txt": "x" }, commit: true };
 const DIR = "docs/work/001-thing/2-design/arena";
 const research = (name, extra = {}) => ({ when: `Your lens is ${name}:`, result: `${name} proposal`, session: `s-${name}`, ...extra });

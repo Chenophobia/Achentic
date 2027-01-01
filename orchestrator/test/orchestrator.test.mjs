@@ -9,9 +9,10 @@ import { applyDecisions, request, resume } from "../lib/decisions.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PASS = { result: "looked fine\n\nVERDICT: PASS" };
+const PASS = { result: passing("looked fine") };
 const FAIL = { result: "crashes on empty input\n\nVERDICT: FAIL" };
 const GOOD = { write: { "feature.txt": "x" }, commit: true };
 
@@ -144,7 +145,7 @@ const ENDINGS = {
   "a builder paused at the usage limit": { plan: [LIMIT], outcome: "paused", runs: 1 },
   "a reviewer paused at the usage limit": { plan: [GOOD, LIMIT], outcome: "paused", runs: 2 },
   "a crash of the builder": { plan: [CRASH], outcome: "blocked", runs: 1 },
-  "a crash of the reviewer": { plan: [GOOD, CRASH], outcome: "blocked", runs: 2 },
+  "a crash of the reviewer": { plan: [GOOD, CRASH], outcome: "blocked", runs: 3 },
 };
 
 for (const [name, { plan, outcome, runs }] of Object.entries(ENDINGS)) {
@@ -224,7 +225,7 @@ test("each agent run carries its own spending cap, and going over it blocks the 
   assert.deepEqual(caps, ["6", "4"]);
   assert.doesNotMatch(calls()[0][1], /arena|larger model/);
   assert.match(calls()[0][1], /Subtract before you add[\s\S]*section headed Removed or simplified[\s\S]*what you removed or simplified/);
-  assert.match(calls()[1][1], /subtracts before it adds[\s\S]*near-duplicates/);
+  assert.match(calls()[1][1], /what the ticket said to remove is gone\. Nothing is copied, unused or left over/);
   const over = setup([{ error: true, result: null, subtype: "error_max_budget_usd" }]);
   assert.equal(await runOnce(over.config, over.state), "blocked");
   assert.match(over.state.tickets["001-thing"].reason, /error_max_budget_usd/);
@@ -334,7 +335,7 @@ test("a builder that skips its design or build note is sent back for them", asyn
 
 test("gate failure goes back to the same builder session with the output", async () => {
   const fix = { remove: ["bad"], commit: true };
-  const { config, state, calls } = setup([{ write: { bad: "x" }, commit: true }, fix, { result: "ok\nVERDICT: PASS+NOTES" }]);
+  const { config, state, calls } = setup([{ write: { bad: "x" }, commit: true }, fix, { result: passing("ok", "PASS+NOTES") }]);
   assert.equal(await runOnce(config, state), "review");
   assert.equal(state.tickets["001-thing"].attempts, 2);
   assert.equal(state.tickets["001-thing"].verdict, "PASS+NOTES");
@@ -371,7 +372,7 @@ test("editing package.json scripts blocks", async () => {
 });
 
 test("uncommitted work is sent back, and a verifier that edits is void", async () => {
-  const meddle = { write: { "feature.txt": "tampered" }, result: "VERDICT: PASS" };
+  const meddle = { write: { "feature.txt": "tampered" }, result: passing("") };
   const { repo, config, state, calls } = setup([{ write: { "feature.txt": "x" } }, { commit: true }, meddle]);
   assert.equal(await runOnce(config, state), "blocked");
   assert.match(calls()[1][1], /Your run ended without a commit/);

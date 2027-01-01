@@ -11,16 +11,18 @@ import { runOnce } from "../lib/pipeline.mjs";
 import { checkProject, guardPush, securityCheck } from "../lib/security.mjs";
 import { openState } from "../lib/state.mjs";
 import { EXAMPLES } from "./made-up-keys.mjs";
+import { passing } from "./passing.mjs";
 import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PASS = { result: "looked fine\n\nVERDICT: PASS" };
+const PASS = { result: passing("looked fine") };
 const KEY = EXAMPLES.github;
 const KEY_FILE = `export const id = 1;\n${KEY.text}\n`;
 const EVAL = "export const one = 1;\nexport const sum = (text) => eval(text);\n";
 
 const FAKE_NPM = `#!/usr/bin/env node
 const { appendFileSync, readFileSync, writeFileSync } = require("node:fs");
+if (process.argv[2] === "ci") process.exit(0);
 appendFileSync(process.env.FAKE_NPM_CALLS, "asked\\n");
 if (process.env.FAKE_NPM_OFFLINE === "1") {
   console.log(JSON.stringify({ message: "request to the registry failed, reason: getaddrinfo ENOTFOUND" }));
