@@ -42,8 +42,7 @@ button.plain { border-color: transparent; color: var(--soft); }
 button.sure { border-color: var(--red); color: var(--red); }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-input, select, textarea { font: inherit; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; width: 100%; min-height: 40px; }
-textarea { min-height: 72px; resize: vertical; margin-top: 16px; }
+input, select { font: inherit; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; width: 100%; min-height: 40px; }
 select { width: auto; }
 .filter { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 .filter input { max-width: 320px; }

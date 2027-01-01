@@ -179,26 +179,20 @@ const SHOWS = {
 
 function decisions(one) {
   if (!state.owner) return make("p", { class: "soft" }, LOOK_ONLY);
-  const words = make("textarea", { placeholder: one.status === "stopped" ? "Say what to do differently (optional)" : "Add something", "aria-label": "Your words" });
-  const to = (what) => () => ({ act: "change", id: one.id, what, note: words.value });
-  const clear = (what, kind) => make("button", { class: kind, onclick: async (event) => { const input = to(what)(); words.value = ""; if (!(await act(input, event.currentTarget))) words.value = input.note; } }, { yes: "Yes, build it", again: "Try again", note: "Add" }[what]);
+  const to = (what) => ({ act: "change", id: one.id, what });
   const open = ["queued", "working", "github"].includes(one.status);
   if (!open && !["idea", "stopped"].includes(one.status)) return "";
-  return [words, make("div", { class: "buttons" },
-    one.status === "idea" && clear("yes", "main"),
-    one.status === "stopped" && clear("again", "main"),
-    one.status !== "stopped" && clear("note"),
-    open && (one.paused ? press("Go on", to("resume")) : press("Pause", to("pause"))),
-    open && one.lane !== "full" && !one.always && press("Full check", to("check")),
-    one.status === "stopped" && state.computers.length > 1 && press("Another computer", to("over")),
-    sure(one.status === "idea" ? "No" : "Drop it", "Yes, drop it", to("drop")))];
+  return make("div", { class: "buttons" },
+    one.status === "idea" && press("Yes, build it", to("yes"), "main"),
+    one.status === "stopped" && press("Try again", to("again"), "main"),
+    open && (one.paused ? press("Go on", to("resume"), "main") : press("Pause", to("pause"))),
+    sure(one.status === "idea" ? "No" : "Drop it", "Yes, drop it", () => to("drop")));
 }
 
 async function openRequest(id, again = false) {
   const one = await ask(`/request/${encodeURIComponent(id)}`);
   if (opened !== id) return;
-  const typed = dialog.querySelector("textarea");
-  if (again && (typed?.value || typed === document.activeElement || dialog.querySelector(".sure"))) return;
+  if (again && dialog.querySelector(".sure")) return;
   const text = JSON.stringify(one);
   if (again && dialog.dataset.shown === text) return;
   dialog.dataset.shown = text;
@@ -214,7 +208,7 @@ async function openRequest(id, again = false) {
   const at = dialog.scrollTop;
   dialog.replaceChildren(
     make("div", { class: "top" }, make("div", {}, make("h2", { id: "title" }, one.title), make("p", { class: "soft" }, dots(one.id, project.name, one.machine), " \u00a0", label(words, colour)), one.pull && project.repo && make("a", { class: "soft", href: `https://github.com/${project.repo}/pull/${one.pull}`, target: "_blank", rel: "noreferrer" }, `Pull request ${one.pull}`)), make("button", { class: "plain", "aria-label": "Close", onclick: () => dialog.close() }, "✕")),
-    stage(one), tabs, body, ...[decisions(one)].flat().filter(Boolean), make("p", { class: "said bad", role: "alert" }),
+    ...[decisions(one)].filter(Boolean), make("p", { class: "said bad", role: "alert" }), stage(one), tabs, body,
   );
   choose(tab);
   if (!dialog.open) dialog.showModal();
