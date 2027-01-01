@@ -1,7 +1,8 @@
 import { existsSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { LOG, VERDICT_FILE, judgedRef, logAt, readLog, show, ticketPaths, unionLog, verdictPaths, withEntries, withoutEntry, workDir } from "../../sensors/lib/log.mjs";
-import { lineValue, oneSentence, previewPath, ticketChange, ticketNumber, titleOf, today } from "../../sensors/lib/tickets.mjs";
+import { basename, join } from "node:path";
+import { LOG, VERDICT_FILE, closedAt, composeEntry, hasMoved, judgedRef, logAt, readLog, show, ticketPaths, unionLog, verdictPaths, withEntries, withoutEntry, workDir } from "../../sensors/lib/log.mjs";
+import { dropRecord, namedIn, queueRecord, queuedRecord } from "../../sensors/lib/notes.mjs";
+import { previewPath, ticketNumber, today } from "../../sensors/lib/tickets.mjs";
 import { rejectsLog } from "./docs.mjs";
 import { changedFiles, git, quietGit, readText } from "./proc.mjs";
 import { writeShared } from "./shareable.mjs";
@@ -105,23 +106,8 @@ function joinedRecords(repo, conflicts, newer) {
   return joined;
 }
 
-const REVIEWED = {
-  PASS: "It passed its review.",
-  "PASS+NOTES": "It passed its review, with minor notes.",
-  OVERRIDE: "It was merged by hand, without a passing review.",
-};
-
 const workPaths = (id) => [workDir(id), `tickets/ready/${id}.md`, `docs/verdicts/verdict-${id}.md`];
 
-export function composeEntry({ id, ticket = "", verdict = "", date, pr }) {
-  const title = titleOf(ticket, id);
-  const sentence = oneSentence(ticket) || title;
-  const shortName = lineValue(ticket, "Short name") || undefined;
-  const decided = [...verdict.matchAll(/^DECIDED:[ \t]*(.+?)\s*$/gm)].map((match) => match[1]).slice(-3);
-  const word = [...verdict.matchAll(/^VERDICT: (\S+)\s*$/gm)].at(-1)?.[1];
-  if (decided.length === 0 && REVIEWED[word]) decided.push(REVIEWED[word]);
-  return { id, title, date, ...(shortName ? { shortName } : {}), change: ticketChange(ticket), pr, sentence, decided };
-}
 
 export function kept(ticket, at = new Date()) {
   return {
@@ -150,8 +136,27 @@ function writeLog(config, entries) {
   git(config.repo, "add", LOG);
 }
 
+function queueTicket(config, { id, ticket, verdict, date, pr }) {
+  const epic = namedIn(ticket, "Epic");
+  queueRecord(config.home, id, {
+    entry: composeEntry({ id, ticket, verdict, date, pr }),
+    ticket,
+    epic: epic && readText(join(config.repo, "tickets/epics", `${basename(epic)}.md`)),
+  });
+}
+
+function closeForNotes(config, id, { date, pr }) {
+  const { ticket, verdict } = onDisk(config.repo, id);
+  const held = queuedRecord(config.home, id);
+  if (ticket !== undefined || verdict !== undefined) queueTicket(config, { id, ticket, verdict, date: date ?? today(), pr });
+  else if (held) queueRecord(config.home, id, { ...held, entry: { ...held.entry, date: date ?? held.entry.date, pr: pr ?? held.entry.pr } });
+  removeWork(config.repo, [id]);
+  commitStaged(config.repo, `${id}: the work files leave the branch`);
+}
+
 export function closeOut(config, id, { date, pr } = {}) {
   const { repo } = config;
+  if (hasMoved(repo)) return closeForNotes(config, id, { date, pr });
   if (rejectsLog(repo)) return;
   const logged = readLog(repo).find((entry) => entry.id === id);
   const { ticket, verdict } = onDisk(repo, id);
@@ -161,17 +166,25 @@ export function closeOut(config, id, { date, pr } = {}) {
   commitStaged(repo, `${id}: decision log entry, the work files leave the branch`);
 }
 
+export function forgetRecord(config, id) {
+  if (queuedRecord(config.home, id) && !closedAt(config.repo, config.base).has(id)) dropRecord(config.home, id);
+}
+
 export function reopen(config, id) {
   const { repo } = config;
   if (onDisk(repo, id).verdict !== undefined || !readLog(repo).some((entry) => entry.id === id)) return;
   const ref = judgedRef(repo, "HEAD", id);
   const paths = workPaths(id).filter((path) => git(repo, "ls-tree", "--name-only", ref, "--", path) !== "");
   if (paths.length > 0) git(repo, "checkout", ref, "--", ...paths);
-  const left = withoutEntry(readText(join(repo, LOG)), id);
-  if (left === undefined) git(repo, "rm", "-q", LOG);
-  else {
-    writeFileSync(join(repo, LOG), left);
-    git(repo, "add", LOG);
+  forgetRecord(config, id);
+  const log = readText(join(repo, LOG));
+  if (log !== undefined) {
+    const left = withoutEntry(log, id);
+    if (left === undefined) git(repo, "rm", "-q", LOG);
+    else {
+      writeFileSync(join(repo, LOG), left);
+      git(repo, "add", LOG);
+    }
   }
   commitStaged(repo, `${id}: the work files are back for another try`);
 }
@@ -239,7 +252,8 @@ export function bringOver(config, ids, tickets = {}) {
     .filter((one) => !logged.has(one.id))
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || (ticketNumber(b.id) ?? 0) - (ticketNumber(a.id) ?? 0));
   const later = readLog(repo).filter((entry) => Date.parse(tickets[entry.id]?.mergedAt) > Date.parse(added[0]?.at));
-  if (added.length > 0) writeLog(config, [...later, ...added.map((one) => composeEntry({ ...one, date: today(one.at) }))]);
+  if (hasMoved(repo)) for (const one of found.filter((one) => one.ticket !== undefined || one.verdict !== undefined)) queueTicket(config, { ...one, date: today(one.at) });
+  else if (added.length > 0) writeLog(config, [...later, ...added.map((one) => composeEntry({ ...one, date: today(one.at) }))]);
   removeWork(repo, ids);
   commitStaged(repo, "Decision log: merged tickets get their entry and their work files leave the main branch");
   return found.map((one) => ({ id: one.id, pr: one.pr, ...kept(one.ticket, one.at) }));

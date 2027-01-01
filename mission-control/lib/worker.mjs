@@ -1,6 +1,4 @@
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parentPort, workerData } from "node:worker_threads";
@@ -13,7 +11,10 @@ import { planNow } from "../../orchestrator/lib/plan.mjs";
 import { noticeSeen, setLimit, workerBoard } from "../../orchestrator/lib/workers.mjs";
 import { filedRecord } from "../../sensors/lib/tickets.mjs";
 import { agentFiles } from "./agents.mjs";
+import { refreshNotes } from "../../sensors/lib/notes.mjs";
+import { hasMoved } from "../../sensors/lib/log.mjs";
 import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./data.mjs";
+import { applySoon } from "./decide.mjs";
 import { monitoring, settings } from "./monitoring.mjs";
 import { startPreview, stopPreview } from "./preview.mjs";
 import { finished } from "./recent.mjs";
@@ -23,24 +24,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const RUN_COMMAND_DEFAULT = "node orchestrator/orchestrator.mjs run --all --repo {repo}";
 
 const reply = (status, body) => ({ status, payload: JSON.stringify(body) });
-
-function childEnv(config) {
-  const env = { ...process.env, ACHENTIC_HOME: config.home };
-  delete env.ACHENTIC_BASE;
-  delete env.ACHENTIC_GATES;
-  return env;
-}
-
-function orchestrator(config, app, ...args) {
-  return [join(here, "../../orchestrator/orchestrator.mjs"), ...args, "--repo", app.repo];
-}
-
-function applySoon(config, app) {
-  if (existsSync(join(app.dir, "lock"))) return false;
-  const child = spawn(process.execPath, orchestrator(config, app, "decide"), { env: childEnv(config), detached: true, stdio: "ignore" });
-  child.unref();
-  return true;
-}
 
 function decide(config, app, id, input, from) {
   const found = tickets(app).find((item) => item.id === id);
@@ -115,7 +98,7 @@ const UNREACHABLE = "GitHub cannot be reached, so tickets filed by pull request 
 function asks(home) {
   const said = listApps(home).flatMap((app) => {
     const { unreachable, stuck } = filedRecord(app.repo);
-    return [rejectsLog(app.repo) && ALLOW_LOG, unreachable && UNREACHABLE, stuck && `a merged ticket cannot be brought into the ticket copy, because ${stuck}`].filter(Boolean).map((words) => `${app.name}: ${words}`);
+    return [!hasMoved(app.repo) && rejectsLog(app.repo) && ALLOW_LOG, unreachable && UNREACHABLE, stuck && `a merged ticket cannot be brought into the ticket copy, because ${stuck}`].filter(Boolean).map((words) => `${app.name}: ${words}`);
   });
   return said.length > 0 ? said.join(" · ") : undefined;
 }
@@ -161,6 +144,7 @@ parentPort.on("message", async (message) => {
   newTurn();
   let answer;
   try {
+    await Promise.all(listApps(workerData.home).map((app) => refreshNotes(app)));
     answer = await api(workerData, history, message);
   } catch (error) {
     answer = reply(400, { error: error.message });

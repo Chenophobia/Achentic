@@ -6,9 +6,9 @@ import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { overview, overviewNow } from "../../mission-control/lib/data.mjs";
-import { withEntries } from "../../sensors/lib/log.mjs";
+import { composeEntry, withEntries } from "../../sensors/lib/log.mjs";
 import { runOnce } from "../lib/alerts.mjs";
-import { closeOut, composeEntry } from "../lib/closing.mjs";
+import { closeOut } from "../lib/closing.mjs";
 import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
