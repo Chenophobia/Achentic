@@ -8,6 +8,7 @@ import { runOnce as alertPass } from "../lib/alerts.mjs";
 import { moveUp, pause, readOrder, resume } from "../lib/order.mjs";
 import { parked, queue, runAll, runOnce } from "../lib/pipeline.mjs";
 import { lockHeld, openState } from "../lib/state.mjs";
+import { readTicketLog } from "../lib/ticketlog.mjs";
 import { setLimit } from "../lib/workers.mjs";
 import { pass } from "../queue.mjs";
 import { tempDir } from "./temp.mjs";
@@ -186,6 +187,7 @@ test("a pause lets the agent at work finish its step, keeps its work, starts not
   assert.equal(git(app.repo, "show", "agent/T-1:T-1.txt"), "T-1");
   assert.equal(await runOnce(app.config, app.state), "idle");
   assert.deepEqual(on.built(), ["agent/T-1"]);
+  assert.deepEqual(readTicketLog(app.home, "T-1").map((line) => line.agent ?? line.reason), ["builder", "Paused after its last step; its work is saved"]);
 
   resume(on.root, ["app"]);
   assert.equal(await runOnce(app.config, app.state), "merged");

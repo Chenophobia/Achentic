@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { noteMerge, noteNo } from "./ticketlog.mjs";
 import { checkLine, runLine, setupLine } from "./check.mjs";
 import { changesResult, closeOut, kept, mergeKeepingLog, onlyRecords } from "./closing.mjs";
 import { isCode } from "./docs.mjs";
@@ -25,6 +26,7 @@ function leaving(state, id, entry, why) {
 }
 
 function blocked(state, id, { stuck, ...entry }, reason) {
+  noteNo(state.dir, id, "pull request", reason);
   state.setTicket(id, { ...leaving(state, id, entry, "the ticket is blocked"), status: "blocked", reason, finding: undefined });
   return { ok: false, text: reason };
 }
@@ -32,6 +34,7 @@ function blocked(state, id, { stuck, ...entry }, reason) {
 const refused = (entry) => ({ ...entry, noes: (entry.noes ?? 0) + 1 });
 
 function sentBack(state, id, { stuck, ...entry }, finding, reason = "Sent back to the builder on the same branch") {
+  noteNo(state.dir, id, "pull request", finding);
   state.setTicket(id, { ...leaving(state, id, entry, "the ticket went back to work"), status: "resume", finding, reason });
 }
 
@@ -312,6 +315,9 @@ async function settleMerged(config, state, id, entry, pull) {
   const at = pull.mergedAt ?? new Date().toISOString();
   closeOut(config, id, { date: today(at), pr: entry.pr?.number });
   state.setTicket(id, { ...leaving(state, id, entry, "the pull request was merged"), status: "merged", mergedBy, ...kept(ticket, at) });
+  const squashed = pull.mergeCommit?.oid;
+  const known = squashed && quietGit(config.repo, "cat-file", "-e", squashed) !== undefined;
+  noteMerge(state.dir, id, mergedBy, config.repo, ...(known ? [`${squashed}^`, squashed] : [`${since}...${entry.branch}`]));
   state.log(`ship: ${id}: merged by ${mergedBy} via pull request #${entry.pr.number}`);
   return true;
 }

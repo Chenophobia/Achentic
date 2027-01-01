@@ -1,3 +1,4 @@
+import { readLimit, readingWarning } from "../../orchestrator/lib/ticketlog.mjs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +15,7 @@ import { filedRecord } from "../../sensors/lib/tickets.mjs";
 import { agentFiles } from "./agents.mjs";
 import { refreshNotes } from "../../sensors/lib/notes.mjs";
 import { hasMoved } from "../../sensors/lib/log.mjs";
-import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./data.mjs";
+import { listApps, overviewNow, previewRef, ticket, ticketLog, ticketStory, tickets } from "./data.mjs";
 import { applySoon } from "./decide.mjs";
 import { monitoring, settings } from "./monitoring.mjs";
 import { startPreview, stopPreview } from "./preview.mjs";
@@ -100,6 +101,10 @@ async function get(config, app, parts, query) {
   if (parts.length === 1 && parts[0] === "tickets") return reply(200, tickets(app, config.claudeHome));
   if (parts.length === 1 && parts[0] === "monitoring") return reply(200, await monitoring(app, { token: config.glitchtipToken, ttlMs: config.monitoringTtlMs }));
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "log") return logRoute(config, app, parts[1], query);
+  if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "story") {
+    const lines = ticketStory(app, parts[1]);
+    return lines === undefined ? reply(404, { error: "No such ticket." }) : reply(200, lines);
+  }
   if (parts.length === 2 && parts[0] === "tickets") {
     const found = await ticket(app, config.claudeHome, parts[1]);
     return found ? reply(200, found) : reply(404, { error: "No such ticket." });
@@ -112,7 +117,7 @@ const UNREACHABLE = "GitHub cannot be reached, so tickets filed by pull request 
 function asks(home) {
   const said = listApps(home).flatMap((app) => {
     const { unreachable, stuck } = filedRecord(app.repo);
-    return [!hasMoved(app.repo) && rejectsLog(app.repo) && ALLOW_LOG, unreachable && UNREACHABLE, stuck && `a merged ticket cannot be brought into the ticket copy, because ${stuck}`].filter(Boolean).map((words) => `${app.name}: ${words}`);
+    return [readingWarning(app.dir, readLimit(process.env)), !hasMoved(app.repo) && rejectsLog(app.repo) && ALLOW_LOG, unreachable && UNREACHABLE, stuck && `a merged ticket cannot be brought into the ticket copy, because ${stuck}`].filter(Boolean).map((words) => `${app.name}: ${words}`);
   });
   return said.length > 0 ? said.join(" · ") : undefined;
 }

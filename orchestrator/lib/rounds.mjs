@@ -3,7 +3,7 @@ import { onlyRecords } from "./closing.mjs";
 import { gh } from "./gh.mjs";
 import { changedFiles, contains, finding, git, quietGit, readText, tail } from "./proc.mjs";
 
-const VIEW = "number,state,url,mergeable,mergeStateStatus,statusCheckRollup,mergedBy,mergedAt,headRefOid,isDraft";
+const VIEW = "number,state,url,mergeable,mergeStateStatus,statusCheckRollup,mergedBy,mergedAt,mergeCommit,headRefOid,isDraft";
 const PASSED = new Set(["SUCCESS", "NEUTRAL"]);
 const FAILED = new Set(["FAILURE", "ERROR"]);
 const RUNNING = new Set(["PENDING", "EXPECTED"]);

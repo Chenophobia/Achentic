@@ -11,6 +11,7 @@ import { openState } from "../lib/state.mjs";
 import { gitProgram } from "../lib/proc.mjs";
 import { setLimit } from "../lib/workers.mjs";
 import { tickets } from "../../mission-control/lib/data.mjs";
+import { readTicketLog } from "../lib/ticketlog.mjs";
 import { tempDir } from "./temp.mjs";
 import { waitFor } from "./wait-for.mjs";
 import { passing } from "./passing.mjs";
@@ -255,6 +256,9 @@ test("a ticket that conflicts with one merged before it goes back to its builder
   assert.ok(second[2].args.includes("--resume"));
   assert.match(second[2].args[1], /The files in conflict: shared\.txt\./);
   assert.equal(state.tickets["T-2"].attempts, 2);
+  const [said] = readTicketLog(state.dir, "T-2").filter((line) => line.type === "no");
+  assert.equal(said.who, "merge conflict");
+  assert.match(said.reason, /shared\.txt/);
   assert.match(git(repo, "show", `${judgedRef(repo, "main", "T-2")}:docs/work/T-2/4-test/verdict.md`), /VERDICT: PASS/);
 });
 

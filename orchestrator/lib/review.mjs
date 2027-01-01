@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { jsonRows } from "./jsonl.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checklist, checklistItems, markdown, marker } from "./checklist.mjs";
@@ -29,13 +30,7 @@ async function gh(config, ...args) {
 function runsOf(state, id) {
   const file = join(state.dir, "runs.jsonl");
   if (!existsSync(file)) return [];
-  return readFileSync(file, "utf8").split("\n").filter(Boolean).flatMap((line) => {
-    try {
-      return [JSON.parse(line)];
-    } catch {
-      return [];
-    }
-  }).filter((entry) => entry.ticket === id);
+  return jsonRows(readFileSync(file, "utf8")).filter((entry) => entry.ticket === id);
 }
 
 function bodyFor(config, state, pull, id) {

@@ -1,11 +1,12 @@
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { ask, measured } from "./agents.mjs";
+import { ask, keepRun } from "./agents.mjs";
 import { onlyRecords } from "./closing.mjs";
 import { LIMIT } from "./limits.mjs";
 import { chosen } from "./models.mjs";
 import { changedFiles, git, portEnv, readJson, readText, run, tail } from "./proc.mjs";
 import { withOwn } from "./roles.mjs";
+import { noteNo } from "./ticketlog.mjs";
 import { LOG } from "../../sensors/lib/log.mjs";
 import { workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -119,8 +120,7 @@ async function inspect(config, state, job, writer, { before, start, note }) {
 
 function record(config, state, job, attempt, round, model, result) {
   const log = `${job.id}-docs-writer-${attempt}-${round}.json`;
-  state.saveOutput(log, result.raw ?? "");
-  state.recordRun({ ticket: job.id, role: "docs-writer", attempt, round, log, model, cwd: config.tree, ...measured(result) });
+  keepRun(state, log, { ticket: job.id, role: "docs-writer", attempt, round, log, model, cwd: config.tree }, result);
 }
 
 function forOwner(repo, note) {
@@ -139,6 +139,7 @@ export async function document(config, state, job, attempt, { seen, look }) {
     const before = git(config.repo, "rev-parse", "HEAD");
     const result = await ask(config, {
       engine: writer.engine,
+      agent: "documentation writer",
       prompt: session === undefined ? firstPrompt(config, job, writer, note, affected, seen) : `${writer.say("Rejected")}\n\n${finding}`,
       ...how,
       mode: "acceptEdits",
@@ -153,17 +154,22 @@ export async function document(config, state, job, attempt, { seen, look }) {
     if (!result.ok) {
       dropDraft(config.repo, before);
       finding = `The documentation writer run failed: ${result.error}`;
+      noteNo(state.dir, job.id, "documentation writer", finding);
       session = undefined;
       continue;
     }
     session = result.session;
     finding = await inspect(config, state, job, writer, { before, start, note });
-    if (finding !== undefined) continue;
+    if (finding !== undefined) {
+      noteNo(state.dir, job.id, "documentation check", finding);
+      continue;
+    }
     const pages = pagesSince(config.repo, start);
     const said = pages.length === 0 ? { ok: true } : await look(pages, start, round);
     if (said.kind !== undefined) return said;
     if (said.ok) return { kind: "ok", forOwner: forOwner(config.repo, note) };
     finding = said.finding;
+    noteNo(state.dir, job.id, "judge, on the pages", finding);
     if (said.unseen) break;
   }
   const words = forOwner(config.repo, note);

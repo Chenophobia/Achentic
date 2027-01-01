@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { READ_ONLY_TOOLS, ask, measured } from "./agents.mjs";
+import { READ_ONLY_TOOLS, ask, keepRun } from "./agents.mjs";
 import { knownLenses, learn, lessonsFor, rubricFor, slug } from "./lenses.mjs";
 import { LIMIT } from "./limits.mjs";
 import { chosen, effortFor } from "./models.mjs";
@@ -89,8 +89,7 @@ function judgePrompt(config, job, dir, entries) {
 
 function record(state, job, role, name, round, model, result) {
   const log = `${job.id}-${role}-${name}-${round}.json`;
-  state.saveOutput(log, result.raw ?? "");
-  state.recordRun({ ticket: job.id, role, lens: role === "judge" ? undefined : name, round, attempt: 1, log, model, ...measured(result) });
+  keepRun(state, log, { ticket: job.id, role, lens: role === "judge" ? undefined : name, round, attempt: 1, log, model }, result);
 }
 
 async function askOnce(config, state, job, [role, name, step], request) {
@@ -115,6 +114,7 @@ function round(config, state, job, name, entries, promptFor) {
       const result = await askOnce(config, state, job, ["researcher", entry.lens.key, name], {
         engine: entry.lens.engine,
         lens: entry.lens.name,
+        agent: `researcher: ${entry.lens.name}`,
         prompt: promptFor(entry.lens, entries.filter((other) => other !== entry).map((other) => other.lens)),
         ...start,
         mode: "default",
@@ -136,7 +136,7 @@ const pauseFor = (who, result) => (result.held ? { kind: "held" } : { kind: "pau
 
 async function judged(config, state, job, dir, entries) {
   const model = config.judgeModel ?? config.verifierModel ?? role("judge").model;
-  const result = await askOnce(config, state, job, ["judge", "judge", "decision"], { prompt: judgePrompt(config, job, dir, entries), model, effort: effortFor(config, "judge", job.effort), mode: "default", tools: READ_ONLY_TOOLS, timeoutMs: config.verdictTimeoutMs, maxUsd: config.verdictMaxUsd });
+  const result = await askOnce(config, state, job, ["judge", "judge", "decision"], { agent: "judge", prompt: judgePrompt(config, job, dir, entries), model, effort: effortFor(config, "judge", job.effort), mode: "default", tools: READ_ONLY_TOOLS, timeoutMs: config.verdictTimeoutMs, maxUsd: config.verdictMaxUsd });
   if (limited(result)) return { paused: result };
   const winner = [...result.text.matchAll(WINNER_LINE)].at(-1)?.[1];
   if (!result.ok || winner === undefined) return undefined;
@@ -146,7 +146,7 @@ async function judged(config, state, job, dir, entries) {
 async function routed(config, state, job, say) {
   const known = knownLenses(config);
   const model = config.routerModel ?? config.arenaModel ?? config.builderModel ?? role("builder").model;
-  const result = await askOnce(config, state, job, ["judge", "judge", "routing"], { prompt: routePrompt(config, job, [...known.values()]), model, effort: effortFor(config, "router", job.effort), mode: "default", tools: READ_ONLY_TOOLS, timeoutMs: config.arenaTimeoutMs ?? ROUTING_LIMITS.timeoutMs, maxUsd: config.arenaMaxUsd ?? ROUTING_LIMITS.maxUsd });
+  const result = await askOnce(config, state, job, ["judge", "judge", "routing"], { agent: "router", prompt: routePrompt(config, job, [...known.values()]), model, effort: effortFor(config, "router", job.effort), mode: "default", tools: READ_ONLY_TOOLS, timeoutMs: config.arenaTimeoutMs ?? ROUTING_LIMITS.timeoutMs, maxUsd: config.arenaMaxUsd ?? ROUTING_LIMITS.maxUsd });
   if (limited(result)) return { paused: result };
   const [, route, rest = ""] = [...result.text.matchAll(ROUTE_LINE)].at(-1) ?? [];
   const keys = [...new Set(rest.split(",").map(slug))];

@@ -1527,6 +1527,19 @@ documentation are the only source for `--tools`, for `model`, `effort` and `tool
 its own level while `CLAUDE_CODE_EFFORT_LEVEL` is empty, and for the hook's `subagent_type` and `file_path`. In the sandbox
 the `Bash(...)` patterns of a file do not limit which commands run, as before.
 
+## A log on every ticket (ACH-80), 2027-01-01
+
+Ran: `sh scripts/gates.sh quick` and the test files that cover the change, with stand-in agents and made-up session
+records; the full round is left to GitHub. The orchestrator's `drive.mjs all` passed 41 of 41. Not proved: a real run with
+real agents, that the real Claude program accepts `--session-id` with the other arguments, and the log of a real ticket.
+
+`node tools/measure-reading.mjs ~/.achentic/Achentic .` on this machine's run list and session records: builder 95 sessions,
+middle 7.1%, highest 34.6%; reviewer 193 sessions, middle 4.2%, highest 11.4%. Not proved: old runs are counted against
+today's code, code shown by a script, a loop's own variable or a variable set from a command is not counted, and the wait checker is left out.
+
+`waits.test.mjs`, "a ticket filed while a run with nothing else to build waits", depends on the load of the machine: with 26
+copies at once it failed every time, with and without ACH-80. Its 8 s limit on the hanging check is real time.
+
 ## Achentic sets the number of agents (ACH-76), 2027-01-01
 
 Ran: `sh scripts/gates.sh`, `drive.mjs all` (76 of 76), and a replay of made-up readings through the real `steer` and `admit`

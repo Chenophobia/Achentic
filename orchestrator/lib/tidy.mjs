@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { logAt, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { kept } from "./closing.mjs";
 import { modelsOf, outputFile } from "./models.mjs";
+import { note } from "./ticketlog.mjs";
 import { dropCheckout, git, gitRemote, quietGit, quietGitRemote, readJson, run, tail } from "./proc.mjs";
 import { alive } from "./state.mjs";
 
@@ -194,6 +195,7 @@ function remember(config, state, merged) {
     const { record } = ticket;
     if (record?.status === "merged" && record.mergedAt !== undefined) continue;
     const at = mergedAt(ticket);
+    if (record !== undefined && record.status !== "merged") note(state.dir, id, { type: "merge", by: "outside the run" });
     state.setTicket(id, { ...record, status: "merged", ...kept(ticketTextAt(config.repo, config.base, id), Number.isNaN(at) ? state.now() : at) });
   }
 }

@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { POINTS, filedWords } from "./judge.mjs";
 import { chosen, modelEnv, modelsOf } from "./models.mjs";
+import { projectFiles, sessionFiles, shareRead } from "./reading.mjs";
+import { LOG_AGAIN, LOG_ASK, MISSING, complete, noteStart, note, wordsIn } from "./ticketlog.mjs";
 import { freezeIfHalted, portEnv, run } from "./proc.mjs";
 import { role } from "./roles.mjs";
 import { inScratch } from "./scratch.mjs";
@@ -189,6 +191,7 @@ function parse(outcome, answer) {
       durationMs: body.duration_ms,
       costUsd: body.total_cost_usd,
       models: models.length > 0 ? models : undefined,
+      tokens: body.usage && Object.entries(body.usage).reduce((sum, [name, count]) => sum + (name.endsWith("_tokens") ? count : 0), 0),
     };
   } catch {
     const detail = outcome.stderr.trim() || answer.trim().slice(0, 500);
@@ -240,10 +243,11 @@ function levelEnv(effort, helpers) {
   return { CLAUDE_CODE_EFFORT_LEVEL: "", CLAUDE_CODE_SUBAGENT_MODEL: "", ACHENTIC_HELPERS: JSON.stringify(allowed) };
 }
 
-async function claude(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, also = [] }) {
+async function send(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, also = [], id, onStart }) {
   const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--effort", effort, "--permission-mode", mode];
   if (resume !== undefined) args.push("--resume", resume);
+  else if (id !== undefined) args.push("--session-id", id);
   args.push(...toolArgs(tools), ...helperArgs(helpers));
   args.push("--max-budget-usd", String(maxUsd));
   args.push("--disallowedTools", "Workflow", "SendMessage", "--plugin-dir", WORKER_PLUGIN);
@@ -252,6 +256,7 @@ async function claude(config, { prompt, model, effort, mode, tools, helpers = []
   const level = levelEnv(effort, helpers);
   const settingsEnv = apart ? { ...level, ACHENTIC_ADDED_DIR: config.repo } : level;
   return seated(config, signal, lens, async (seat, taken) => {
+    onStart?.();
     const started = Date.now();
     const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
       const spawned = (pid) => {
@@ -268,7 +273,72 @@ async function claude(config, { prompt, model, effort, mode, tools, helpers = []
   });
 }
 
-export function measured({ ok, session, turns, durationMs, wallMs, costUsd, models, effort }) {
+export function filesAtStart(config) {
+  try {
+    return projectFiles(config.repo);
+  } catch {
+    return undefined;
+  }
+}
+
+export function readBy(project, session, since) {
+  try {
+    const records = sessionFiles(session);
+    return project && records.length > 0 ? shareRead(records, project, since) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function withWords(config, request) {
+  const first = await send(config, { ...request, prompt: `${request.prompt}\n\n${LOG_ASK}` });
+  const { words, text } = wordsIn(first.text);
+  if (!first.ok || complete(words)) return { ...first, text, words };
+  const again = await send(config, { ...request, prompt: LOG_AGAIN, resume: first.session });
+  const sum = (key) => (first[key] ?? 0) + (again[key] ?? 0);
+  return { ...first, text, words: { ...wordsIn(again.text).words, ...words }, costUsd: sum("costUsd"), turns: sum("turns"), tokens: sum("tokens"), wallMs: sum("wallMs") };
+}
+
+async function claude(config, request) {
+  const { agent, model, effort } = request;
+  if (agent === undefined || config.ticket === undefined || config.home === undefined) return send(config, request);
+  const run = randomUUID();
+  const project = filesAtStart(config);
+  const since = Date.now();
+  let began = false;
+  const onStart = () => {
+    if (!began) noteStart(config.home, config.ticket, { run, agent, model, effort });
+    began = true;
+  };
+  const { words = {}, thrown, ...result } = await withWords(config, { ...request, id: run, onStart }).catch((error) => ({ ok: false, error: error.message, thrown: error }));
+  if (!began) {
+    if (thrown) throw thrown;
+    return result;
+  }
+  const missing = result.ok ? MISSING : `no answer: ${result.error.split("\n")[0].slice(0, 200)}`;
+  const { ok, models, costUsd, turns, tokens, wallMs } = result;
+  note(config.home, config.ticket, {
+    type: "end",
+    run,
+    ok,
+    models,
+    costUsd,
+    turns,
+    tokens,
+    durationMs: wallMs,
+    read: readBy(project, result.session ?? request.resume ?? run, since),
+    ...Object.fromEntries(["what", "why", "proof", "result"].map((key) => [key, words[key] ?? missing])),
+  });
+  if (thrown) throw thrown;
+  return result;
+}
+
+export function keepRun(state, log, run, result) {
+  state.saveOutput(log, result.raw ?? "");
+  state.recordRun({ ...run, ...measured(result) });
+}
+
+function measured({ ok, session, turns, durationMs, wallMs, costUsd, models, effort }) {
   return { ok, session, turns, durationMs, wallMs, costUsd, models, effort };
 }
 
@@ -306,6 +376,7 @@ function runBuilder(config, job) {
   return claude(config, {
     prompt: job.kept === undefined ? prompt : `${prompt}\n\n${builder.say("Kept work", { kept: job.kept })}`,
     ...chosen(config, job.id, "builder", own, job.effort),
+    agent: "builder",
     mode: "acceptEdits",
     tools: builder.tools,
     helpers: builder.helpers,
@@ -330,6 +401,7 @@ export function judge(config, job, around, signal) {
   const security = /^yes\b/i.test(lineValue(around.filed, "Security") ?? "");
   return claude(config, {
     prompt: judgePrompt(config, job, { ...around, hard: security || isHard(around.filed) }),
+    agent: "reviewer",
     ...chosen(config, job.id, "verifier", agent, security ? agent.securityEffort : undefined),
     mode: "default",
     tools: agent.tools,
@@ -348,6 +420,7 @@ export function lookAgain(config, { session, model, effort, changed, since }) {
     effort,
     mode: "default",
     tools: agent.tools,
+    agent: "reviewer",
     resume: session,
     timeoutMs: config.verdictTimeoutMs,
     maxUsd: config.verdictMaxUsd,
