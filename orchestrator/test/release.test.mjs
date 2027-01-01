@@ -220,6 +220,28 @@ test("the notes list every ticket once under New, Improved and Fixed, reading ol
   assert.match(read(join(w.repo, "docs/ADR.md")), /· Change: fixed ·/);
 });
 
+test("changes that came without a ticket stand in the version's notes, records and plain commits do not", async () => {
+  const w = world();
+  w.squash("AP-1", "Change: new");
+  await w.ok();
+  put(w.repo, "speed.txt", "fast\n");
+  w.commit("The page opens faster (#21)");
+  put(w.repo, "tickets/ready/AP-9.md", "# Thing AP-9\n");
+  w.commit("A ticket is filed (#22)");
+  put(w.repo, "other.txt", "x\n");
+  w.commit("no pull request");
+
+  const said = await w.ok("--fix");
+
+  assert.match(said, /\n## Also changed\n\n- The page opens faster \(#21\)\n\n\*\*All changes:/);
+  assert.deepEqual(w.records().releases.at(-1).direct, ["The page opens faster"]);
+
+  w.squash("AP-2", "Change: fixed");
+  const notes = await w.ok("--dry-run");
+  assert.match(notes, /AP-2/);
+  assert.doesNotMatch(notes, /The page opens faster/, "a later version does not list it again");
+});
+
 test("on GitHub the release is a pre-release until it is live, then the latest, and one New version card follows", async () => {
   const w = world();
   w.squash("AP-1", "Change: new");
