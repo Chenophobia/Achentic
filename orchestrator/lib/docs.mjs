@@ -147,6 +147,7 @@ export async function document(config, state, job, attempt, { seen, look }) {
       timeoutMs: config.docsTimeoutMs ?? config.verdictTimeoutMs,
       maxUsd: config.docsMaxUsd ?? config.verdictMaxUsd,
     });
+    if (result.held) return { kind: "held" };
     record(config, state, job, attempt, round, how.model, result);
     if (!result.ok && LIMIT.test(result.error)) return { kind: "failed", error: result.error };
     if (!result.ok) {
@@ -160,7 +161,7 @@ export async function document(config, state, job, attempt, { seen, look }) {
     if (finding !== undefined) continue;
     const pages = pagesSince(config.repo, start);
     const said = pages.length === 0 ? { ok: true } : await look(pages, start, round);
-    if (said.kind === "failed") return said;
+    if (said.kind !== undefined) return said;
     if (said.ok) return { kind: "ok", forOwner: forOwner(config.repo, note) };
     finding = said.finding;
     if (said.unseen) break;

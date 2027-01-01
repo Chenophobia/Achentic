@@ -30,7 +30,7 @@ The app repo is a clone that belongs to the orchestrator. It must be on the base
 
 The everyday way to run it, sandboxed and unattended, is the launcher in [setup/SETUP.md](../setup/SETUP.md), "Keeping a project running".
 
-To queue work, commit a ticket to `tickets/ready/` on the base branch. The lowest number goes first.
+To queue work, commit a ticket to `tickets/ready/` on the base branch. It starts by itself; see "The queue".
 
 ## Ticket names and files
 
@@ -77,9 +77,33 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 
 It never deploys, and never pushes to the default branch. It merges when `ACHENTIC_AUTO_MERGE=1` and the verdict is a plain PASS, when `ACHENTIC_AUTO_MERGE=notes` and the verdict is PASS or PASS+NOTES, or on a merge decision. Without one of those, a passing ticket waits as `review`. A ticket never reaches the base branch without the judge's verdict unless a person merges it. With `ACHENTIC_MERGE=pr` the merge is a pull request; see "Shipping each ticket through its own pull request".
 
+## The queue
+
+One small service, `orchestrator/queue.mjs` (`com.achentic.queue`, installed by `setup/bin/install-services.sh`), looks at every project every 15 seconds. When a project has a ready ticket, a note in its inbox, a waiting decision or a merging pull request, and no run of it is at work, it starts one (`setup/bin/run-tickets.sh`). It runs again after the machine restarts. The same work that a run left as it was is tried again after 15 minutes, or at once after you pause, resume or move something up.
+
+The order in a project: breaking bugs (a ticket with a line `Breaking: yes`), tickets you moved up, tickets that others wait for, then the oldest (filed first; the number decides only between tickets filed together). Across projects the limits decide who gets a free place (see "How much is worked on at once"); among projects with the same claim to it, a breaking bug and then a moved-up ticket go first.
+
+```sh
+node orchestrator/orchestrator.mjs move-up my-app/MA-7           # ahead of all but breaking bugs
+node orchestrator/orchestrator.mjs move-up my-app/MA-9 --both    # with the tickets it needs, in the right order
+node orchestrator/orchestrator.mjs pause my-app my-other-app     # or all, my-app/MA-7, my-app/EP-2
+node orchestrator/orchestrator.mjs resume my-app                 # resume all clears every pause
+```
+
+- A ticket that needs another one is not moved up alone; the refusal names the other one.
+- A pause lets an agent finish its step, then the ticket waits with its work saved. That includes what an arena has found so far, and a reviewer's pass: the ticket merges after `resume`, without asking the reviewer again. Nothing new starts there until `resume`, and other projects use the places.
+- A merge that had already begun is finished, and GitHub still merges a pull request that was already open. A merge you order yourself is carried out.
+- Notes in the inbox of a paused project are still filed as tickets, which starts no agent.
+- A breaking bug in a paused project waits too, and the alerts watcher says so within a minute or so of the ticket being filed.
+- `resume <project>` while all are paused leaves each of the other projects paused by name. A ticket or epic cannot be resumed alone while its project, its epic or all are paused; the refusal says what to resume.
+- Order and pauses are kept in `$ACHENTIC_HOME/workers/queue.json`, so a restart keeps them.
+- A release of Achentic refuses while any run is at work, so `pause all` first and `resume all` after.
+
+Mission control gives the same over HTTP, behind its sign-in: `GET /api/queue` lists what waits for your yes, what is being built and by which agent, and what comes next with the reason each ticket waits. `POST /api/queue/pause` and `/api/queue/resume` take `{"names": ["my-app"]}`, `/api/queue/up` takes `{"project": "my-app", "ticket": "MA-9", "both": true}`.
+
 ## Stopping a run
 
-Stop the keeper first if one runs (`setup/bin/keep-tickets-running.sh`): it starts a new run a minute after one has ended. Then press Ctrl-C in the run's terminal, or send its process SIGINT or SIGTERM:
+The queue starts a run again while there is work, so pause first (`orchestrator.mjs pause all`). Then press Ctrl-C in the run's terminal, or send its process SIGINT or SIGTERM:
 
 ```sh
 pkill -TERM -f "orchestrator.mjs run --all --repo <app-repo>"
@@ -356,7 +380,7 @@ Environment variables, all optional.
 | `ACHENTIC_MERGE` | `local` | `pr` ships every would-be merge as the ticket's own pull request with GitHub auto-merge instead of merging on the machine; remembered like the base and the gates. See "Shipping each ticket through its own pull request" |
 | `ACHENTIC_CHECK` | unset | Command run after the gates to check the running app; remembered like the base and gates. Unset falls back to `scripts/check.sh`, then `tools/verify/drive.mjs all`, then no check. `off` turns it off |
 | `ACHENTIC_LIVE_POLL_MS` | `5000` | How often `release` asks whether the released commit is running, in milliseconds |
-| `ACHENTIC_DAILY_CAP` | `3` | Tickets started per day; continuing a ticket paused at the account's usage limit does not count. The launcher in `setup/bin/` raises it to 8, the keeper to 80 |
+| `ACHENTIC_DAILY_CAP` | `3` | Tickets started per day; continuing a ticket paused at the account's usage limit does not count. The launcher in `setup/bin/` raises it to 8 |
 | `ACHENTIC_MIN_FREE_GB` | `10` | Free space in GB under which no ticket is started or continued. See "Room on the disk" |
 | `ACHENTIC_KEEP_OUTPUTS_DAYS` | `7` | Days after the merge for which a ticket's saved outputs are kept. See "Room on the disk" |
 | `ACHENTIC_TIDY_DOCKER` | unset | `off` keeps the tidy step away from Docker's build cache |
@@ -514,9 +538,10 @@ An app in Docker, whose images a GitHub workflow builds from the version tag (`p
 
 ## Alerts to Discord
 
-Nothing above posts anywhere; it only logs. One long-running watcher, `orchestrator/alerts.mjs`, is the only thing in this repository that posts to Discord, and it posts six kinds of card, each a single Discord embed (coloured red for Blocked/Down/Not up yet, green for Merged/Back up, blue for New version) with a title, a row of fact fields, a plain-language sentence and a link:
+Nothing above posts anywhere; it only logs. One long-running watcher, `orchestrator/alerts.mjs`, is the only thing in this repository that posts to Discord, and it posts seven kinds of card, each a single Discord embed (coloured red for Blocked/Breaking bug waits/Down/Not up yet, green for Merged/Back up, blue for New version) with a title, a row of fact fields, a plain-language sentence and a link:
 
 - **Blocked** — title `Blocked: <ticket's short name>`; fields Project, Ticket, Tries, Stuck since; sentence is why it's stuck; link opens the ticket's project in mission control, at `<folder under ~/.achentic>`, never the GitHub name.
+- **Breaking bug waits** — title `Breaking bug waits: <short name>`; fields Project, Ticket; posted at the next pass (within a minute) for a breaking bug that a pause holds, once per pause.
 - **Merged** — title `Merged: <short name>` or `Merged: <n> tickets` for a pull request carrying several; fields Project, Ticket (one id or a comma list), Pull request; sentence is what changed for the user (one line per ticket for a multi-ticket PR); link opens the pull request. Every merged ticket gives one, in every project, saying that it waits for the next release.
 - **New version** — title `New version: <name> 1.3.0`; fields Before (the version that ran until now) and Changes (how many the version carries); links open the app and the release notes. Posted once, when a release is live.
 - **Not up yet** — title `Not up yet: <name> 1.3.0`; fields Project, Before, Changes; sentence is "It was released, but it did not go live:" and the reason (its end, when it is longer than the 1,024 characters Discord allows); link opens the notes, which say why. Posted once, only for a release that did not go live, never for a merge.
@@ -572,7 +597,7 @@ The tests drive the pipeline against throwaway git repositories with a fake agen
 A run left alone overnight must not stop on anything a person has to answer. These make that so:
 
 - `run --all` keeps going: after a ticket merges it takes the next one, including tickets that were waiting on it with `Depends on:`. It ends when the queue is empty or a round merges nothing.
-- The keeper (`setup/bin/keep-tickets-running.sh`) starts a new run when one has ended and work is left. A ticket whose pull request is still merging counts as work, so the merge is noticed and what depends on it starts. When nothing else is left it looks again every five minutes, as for a paused ticket, until the pull request is merged or the keeper's time limit is reached.
+- The queue service starts a new run when one has ended and work is left (see "The queue"). A ticket whose pull request is still merging counts as work, so the merge is noticed and what depends on it starts.
 - `ACHENTIC_AUTO_MERGE=notes` lets the orchestrator merge PASS and PASS+NOTES itself. No session and no person merges by hand.
 - A builder that hits the account's usage limit does not block the ticket and does not use up an attempt. The ticket is paused, and it continues on the same branch one minute past the time the limit message names (or after `ACHENTIC_PAUSE_MINUTES`, when no time can be read from it or it is more than six hours off). `run --all` waits for it; continuing it does not count against `ACHENTIC_DAILY_CAP`.
 - `run --all` that finds the daily cap reached while a ticket is still ready waits until the next day begins by the machine's clock, then goes on, instead of ending. `run` without `--all` still ends as before.

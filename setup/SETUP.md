@@ -25,9 +25,9 @@ The scripts in `setup/bin/` run everything under your own account. The machine m
 | # | Who | Step | Done when |
 |---|---|---|---|
 | 1 | You | Put the settings in `~/.achentic/env`, one `NAME=value` per line (below) | The file exists, readable by you alone |
-| 2 | Claude | `sh setup/bin/install-services.sh`, then the `launchctl` commands it prints. It installs mission control, the Discord watcher, the keeper of the development copies, the container keeper and the login step (`--replace` overwrites ones that differ) | http://localhost:4400 answers |
+| 2 | Claude | `sh setup/bin/install-services.sh`, then the `launchctl` commands it prints. It installs mission control, the Discord watcher, the keeper of the development copies, the container keeper, the login step and the queue that starts ready tickets (`--replace` overwrites ones that differ) | http://localhost:4400 answers |
 | 3 | You | To have each ticket merge through its own pull request: on GitHub turn on "Allow auto-merge" and require status checks on the default branch. Without required checks GitHub merges a pull request as soon as it opens | A direct push to the default branch is refused |
-| 4 | Claude | Start a run, detached (below) | The log shows a ticket being built |
+| 4 | Claude | Have a ticket ready; the queue starts it (below) | The log shows a ticket being built |
 | 5 | You | Deploy the app so it has an address (see "Hosting") | The address answers |
 | 6 | You | Add the [live check](../sensors/README.md), [uptime check](../sensors/uptime-kuma/README.md) and [error collection](../sensors/glitchtip/README.md) | Monitors green; a test error shows up as an issue |
 | 7 | You | Optional: create a Discord webhook and add `ACHENTIC_DISCORD_WEBHOOK_URL=…` to `~/.achentic/env` ([alerts](../orchestrator/README.md#alerts-to-discord)) | Blocking a ticket on purpose posts once |
@@ -38,8 +38,8 @@ To run everything as a separate macOS user instead, with more walls around the a
 
 ## Keeping a project running
 
-- Start a run, detached so it outlives the session: `nohup setup/bin/run-tickets.sh ~/work/<name> >> ~/.achentic/<name>/run-$(date +%F).log 2>&1 &`. It builds every ready ticket, sandboxed, two side by side, merges `PASS` and `PASS+NOTES`, and waits out the account's usage limit. For a project's first run, set `ACHENTIC_BASE` if its branch is not `main`.
-- Keep it going overnight, also detached: `nohup setup/bin/keep-tickets-running.sh ~/work/<name> >> ~/.achentic/<name>/keeper.log 2>&1 &`. It starts a new run while a ticket can still be built, puts a blocked ticket back once, keeps looking while a pull request is merging so that what waits for it starts, and ends when nothing is left or after 14 hours (`KEEP_HOURS`).
+- The queue service starts a run by itself whenever a project has work. The run builds every ready ticket, sandboxed, two side by side, merges `PASS` and `PASS+NOTES`, and waits out the account's usage limit. Its output is in `~/.achentic/<name>/run-<date>.log`, the queue's own in `~/Library/Logs/achentic-queue.log`. Pause it with `node orchestrator/orchestrator.mjs pause <name>` ([the queue](../orchestrator/README.md#the-queue)).
+- A project's first run is started by hand if its branch is not `main`: `ACHENTIC_BASE=<branch> setup/bin/run-tickets.sh ~/work/<name>`. The branch is remembered.
 - The container keeper starts the containers named in `~/.achentic/keep-running.txt` when Docker leaves them stopped; copy `setup/bin/keep-running.txt.example` there.
 
 How much is worked on at once can be changed while runs are going: mission control's Settings page, or `node orchestrator/orchestrator.mjs limits`. It has a cap per project, the tickets of that project at once, which wins over `ACHENTIC_PARALLEL`, and one total, the agents and their helpers at work on the whole machine. Lowering stops no agent: nothing new starts until there is room again, and 0 pauses: no ticket, agent or helper starts, also not the next step of a ticket under way. See `orchestrator/README.md`, "How much is worked on at once".
@@ -47,7 +47,7 @@ How much is worked on at once can be changed while runs are going: mission contr
 | Setting | The launcher uses | Where it is kept |
 |---|---|---|
 | `ACHENTIC_PARALLEL` | `2` unless set | `~/.achentic/env` |
-| `ACHENTIC_DAILY_CAP` | `8` unless set (the keeper sets 80) | The shell that starts the run, or `~/.achentic/env` |
+| `ACHENTIC_DAILY_CAP` | `8` unless set | The shell that starts the run, or `~/.achentic/env` |
 | `ACHENTIC_MERGE` | Not set, so it merges on this machine. Set `pr` for a pull request per ticket | `~/.achentic/env`; also remembered per project in `~/.achentic/<app>/orchestrator.json` |
 | `ACHENTIC_PR_STUCK_MINUTES` | `10` unless set: how long a pull request may be stuck before the run acts or names it | `~/.achentic/env` |
 | `ACHENTIC_MIN_FREE_GB` | `10` unless set: with less free space no ticket starts | `~/.achentic/env` |
@@ -164,7 +164,7 @@ ACHENTIC_BASE=master ~/work/Achentic/setup/bin/run-tickets.sh ~/work/projects/Ac
 
 The folder must be named `Achentic`: that name is the project in mission control, the folder under `~/.achentic/` and the ticket key, `ACH`. The base branch is remembered. Its gates are `sh scripts/gates.sh`: no comments, and every test.
 
-Set `ACHENTIC_MERGE=pr` in `~/.achentic/env` to have every ticket go through its own pull request ([how](../orchestrator/README.md#shipping-each-ticket-through-its-own-pull-request)). `ACHENTIC_PUBLISH=achentic-tickets` additionally carries to GitHub whatever the clone's base holds that no ticket's pull request does, such as a ticket filed there. Merged tickets change nothing that runs: the checkout that runs mission control and the orchestrator moves only by a release (see [Releases](#releases)), which runs `setup/bin/update-running-copy.sh <version>` there. That script goes to a released version, forward or back, restarts the page, the Discord watcher and the keeper of the development copies (each copy is down while it is built again), and goes back by itself when the page does not answer.
+Set `ACHENTIC_MERGE=pr` in `~/.achentic/env` to have every ticket go through its own pull request ([how](../orchestrator/README.md#shipping-each-ticket-through-its-own-pull-request)). `ACHENTIC_PUBLISH=achentic-tickets` additionally carries to GitHub whatever the clone's base holds that no ticket's pull request does, such as a ticket filed there. Merged tickets change nothing that runs: the checkout that runs mission control and the orchestrator moves only by a release (see [Releases](#releases)), which runs `setup/bin/update-running-copy.sh <version>` there. That script goes to a released version, forward or back, restarts the page, the Discord watcher, the queue and the keeper of the development copies (each copy is down while it is built again), and goes back by itself when the page does not answer.
 
 ## Where to look
 
@@ -174,7 +174,7 @@ Set `ACHENTIC_MERGE=pr` in `~/.achentic/env` to have every ticket go through its
 | The same in a terminal | `sh setup/status.sh` |
 | What is in the queue, what is waiting for me | `node orchestrator/orchestrator.mjs status --repo <app>` |
 | What happened, step by step | `~/.achentic/<app>/orchestrator.log` |
-| Output of a detached run, and of the keeper | `~/.achentic/<app>/run-<date>.log`, `~/.achentic/<app>/keeper.log` |
+| Output of a run, and of the queue that starts it | `~/.achentic/<app>/run-<date>.log`, `~/Library/Logs/achentic-queue.log` |
 | What an agent actually said | `~/.achentic/<app>/logs/<ticket>-builder-1.json`, `…-verifier-1.json` |
 | What it cost | `~/.achentic/<app>/runs.jsonl` |
 | The Discord watcher's output | `~/Library/Logs/achentic-notify-tickets.log` |
@@ -195,6 +195,6 @@ Set `ACHENTIC_MERGE=pr` in `~/.achentic/env` to have every ticket go through its
 | Ticket `blocked`: "Still failing after 3 attempts" | The ticket is too big or the done-check is unclear | Send it back with what you found: `retry <ID> --keep --note "…"`, or rewrite it smaller |
 | `skipped: working tree is not clean` | Someone left changes in the project's clone | Commit or stash them there |
 | `skipped: daily cap` | The day's cap is reached | Wait, or raise `ACHENTIC_DAILY_CAP` |
-| Nothing has run for hours | The keeper ended, or the Mac slept | `keeper.log` and `night-done` in the project's folder; `sh setup/status.sh` |
+| Nothing has run for hours | A pause, the queue service is not loaded, or the Mac slept | `node orchestrator/orchestrator.mjs status --repo <app>`; `~/Library/Logs/achentic-queue.log`; `sh setup/status.sh` |
 | Uptime Kuma says a push monitor is down | The job stopped running or crashes before its end | The job's own log file, above |
 | Live check `down` | The app or the tunnel is unreachable | That is hosting, not code: check the container and `cloudflared` |
