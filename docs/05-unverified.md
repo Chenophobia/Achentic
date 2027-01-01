@@ -1515,3 +1515,10 @@ agent is started with (`docs/work/ACH-78/3-build/arguments.md`). Not proved: any
 documentation are the only source for `--tools`, for `model`, `effort` and `tools` in `--agents`, for a helper following
 its own level while `CLAUDE_CODE_EFFORT_LEVEL` is empty, and for the hook's `subagent_type` and `file_path`. In the sandbox
 the `Bash(...)` patterns of a file do not limit which commands run, as before.
+
+## Achentic sets the number of agents (ACH-76), 2027-01-01
+
+Ran: `sh scripts/gates.sh`, `drive.mjs all` (76 of 76), and a replay of made-up readings through the real `steer` and `admit`
+over three projects (`docs/work/ACH-76/3-build/total-log.txt` on the ticket's branch).
+Not proved: a run with real agents; the total on real machine readings (the build sandbox refuses `sysctl`); that Claude
+sends `utilization` to background runs, and on which scale. Until it does, the plan's use reads "not known".
