@@ -17,17 +17,15 @@ Built from the ticket; the first attempt had committed nothing. Master is merged
 - With ACH-85: a ticket cancelled while the judge works closes its draft and deletes its branch.
 - Merged with ACH-86 and ACH-79: a pause keeps the proven commit; the guide pages written after the judge are part of it; the
   judge runs no tests; a red GitHub test is one of the three noes; new code from main is judged again.
-
 ## Proof
 - Before ACH-79 was merged, every test file: 1,033 tests, 0 failed. After ACH-85, the files covering the change, with
-  `private-names`: 418 tests, 417 passed; the one failure held a merge open through the gates, and passes through the check.
+  `private-names`: 418 tests, 417 passed; the one failure held a merge open through the gates, and passes through the check. Then `drive.mjs all`: 41 passed.
 - No test removed. Times the judge measured, full round in the sandbox: master 485 s (991 tests); this branch 655 s and 541 s.
 - `parallel.test.mjs` processor time: 54.6 + 165.2 s system before, 35.8 + 88.3 after; git starts 5,182 to 4,898.
-- `rounds.test.mjs` (fake Claude and `gh`): done-checks 1-9, 11-13 (clashes since verdict 4), findings committed failing first. The slow-test list
-  is tested on logs the runner writes; `rounds`, `proc`, `private-names` pass on Node 22.24.0 (47 of 47).
+- `rounds.test.mjs` (fake Claude and `gh`): done-checks 1-9, 11-13 (clashes since verdict 4), findings committed failing first. The slow-test list is
+  tested on logs the runner writes; `rounds`, `proc`, `private-names` pass on Node 22.24.0 (47 of 47).
 - Speed-dependent tests: `grep` for elapsed-time assertions and limits under 10 s in the four test folders. Fixed `waits`,
   `check`, `memory`, `scratch`, `stop 2`. Left: limits meant to run out, one 8 s hang in `waits`. Sleeps were not searched.
-
 ## Gates and failures
 `gates.sh quick` passed. On the ACH-79 merge 17 tests failed: a `signal` argument landed in the judge's second look; removed.
 
