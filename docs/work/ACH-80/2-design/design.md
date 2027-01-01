@@ -3,7 +3,7 @@
 ## Found
 - Every agent starts in `claude()` (`orchestrator/lib/agents.mjs`): builder, reviewer, docs writer, researchers, judge, router, wait checker.
 - `runs.jsonl` already holds model, cost, time, turns and effort. Nothing holds what was decided, and `runs.jsonl` rows are per run only.
-- Claude writes a session record (`~/.claude/projects/*/<session>.jsonl`, helpers under `<session>/subagents/`). `Read` results carry numbered lines; `Bash`/`Grep` carry the command and its output. A resumed run appends to the same record.
+- Claude writes a session record (`~/.claude/projects/*/<session>.jsonl`, helpers under `<session>/subagents/`). `Read` results carry numbered lines; `Bash`/`Grep` carry the command and its output, or a preview and the file the whole output was saved in, which counts when the agent opens it. A resumed run appends to the same record.
 - Four places repeat "save output, record run" (pipeline, arena, docs, waits).
 
 ## Shapes

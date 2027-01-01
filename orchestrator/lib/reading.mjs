@@ -145,6 +145,11 @@ function rangesOf([program, ...rest], length) {
   return from ? [[Number(from), Infinity]] : undefined;
 }
 
+function searched([program], output) {
+  const found = SEARCHES.test(program ?? "") ? [...output.matchAll(/^(\d+):/gm)].map(([, line]) => [Number(line), Number(line)]) : [];
+  return found.length > 0 ? found : undefined;
+}
+
 function upTo(open, path, ranges) {
   if (ranges === undefined) return open.whole(path);
   for (const [from, to] of ranges) open.lines(path, from, to);
@@ -159,7 +164,7 @@ function shell(open, command, output, cwd, root) {
       if (rest[0] === "-C" && rest[1]) [from, rest] = [resolve(from, rest[1]), rest.slice(2)];
       if (rest[0] === "grep") [program, rest] = ["grep", rest.slice(1)];
     }
-    const piped = (path) => (pipes.length === 1 ? rangesOf(pipes[0], open.length(path)) : undefined);
+    const piped = (path) => (pipes.length === 1 ? (rangesOf(pipes[0], open.length(path)) ?? searched(pipes[0], output)) : undefined);
     if (program === "cd" && rest[0]) here = resolve(here, rest[0]);
     if (program === "git" && /^(diff|show|log)$/.test(rest[0] ?? "")) {
       patched(open, output, root);
@@ -209,18 +214,43 @@ function result(open, root, use, output, cwd) {
   for (const line of numbers) open.lines(path, line, line);
 }
 
+const SAVED = /^<persisted-output>[\s\S]*?saved to:\s*(\S+\/tool-results\/\S+)/;
+const GAP = "diff --git gap";
+
+function opens({ name, input = {} }) {
+  return String((name === "Read" ? input.file_path : name === "Grep" ? input.path : input.command) ?? "");
+}
+
+function reopened(source, use, output) {
+  if (use.name === "Read") {
+    for (const [, at, line] of output.matchAll(/^\s*(\d+)[\t→](.*)$/gm)) source.lines[at - 1] = line;
+    return Array.from(source.lines, (line) => line ?? GAP).join("\n");
+  }
+  const numbered = use.name === "Grep" || /\b(grep|rg)\b[^|;&]*\s-[a-zA-Z]*n/.test(opens(use));
+  return numbered ? output.replace(/^\d+[:-]/gm, "") : output;
+}
+
 export function linesRead(records, project, since = 0) {
   const seen = new Map();
   const open = opener(project, seen);
   for (const record of records) {
     const uses = new Map();
+    const saved = new Map();
     for (const row of jsonRows(readText(record))) {
-      if (!Array.isArray(row.message?.content) || Date.parse(row.timestamp) < since) continue;
+      if (!Array.isArray(row.message?.content)) continue;
+      const cwd = row.cwd ?? project.root;
       for (const block of row.message.content) {
         if (block.type === "tool_use") uses.set(block.id, block);
         const use = block.type === "tool_result" && uses.get(block.tool_use_id);
-        if (block.is_error && use?.name !== "Bash") continue;
-        if (use) result(open, project.root, use, textOf(block.content), row.cwd ?? project.root);
+        if (!use || (block.is_error && use.name !== "Bash")) continue;
+        const output = textOf(block.content);
+        const source = [...saved].find(([path]) => opens(use).includes(path))?.[1];
+        const path = output.match(SAVED)?.[1];
+        if (path) saved.set(path, source ?? { use, cwd, lines: [] });
+        const again = source && reopened(source, use, output);
+        if (Date.parse(row.timestamp) < since) continue;
+        result(open, project.root, use, output, cwd);
+        if (source) result(open, project.root, source.use, again, source.cwd);
       }
     }
   }

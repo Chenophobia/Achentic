@@ -1,14 +1,14 @@
 # ACH-80 build report
 
 ## Reading before this change (done-check 9)
-`node tools/measure-reading.mjs ~/.achentic/Achentic .`, each session once, against today's code (about 37,700 lines):
+`node tools/measure-reading.mjs ~/.achentic/Achentic .`, each session once, against today's code (about 39,900 lines):
 
 | Agent | Sessions | Middle share | Highest share | Middle lines of notes |
 |---|---|---|---|---|
-| Builder | 91 | 7.4% | 29.1% (ACH-47) | 334 |
-| Reviewer | 163 | 3.9% | 11% (ACH-56) | 63 |
+| Builder | 95 | 7.2% | 33.5% (ACH-83) | 374 |
+| Reviewer | 183 | 4.3% | 11.7% (ACH-81) | 82 |
 
-Both are under the 30% target. Code shown by a script or a loop is not counted, so real shares can be higher. The wait checker is not measured: its record does not say where the project was.
+The middle session is well under the 30% target; the highest builder session is above it. Saved output that an agent opens is counted. Code shown by a script or a loop is not, so real shares can be higher. The wait checker is not measured: its record does not say where the project was.
 
 ## What changed
 - Every ticket has `ticket-logs/<id>.jsonl`: agent starts with model, effort, time, usage and share read; four plain lines from the agent; switch, no, pause and merge lines with removed/added.
@@ -27,6 +27,7 @@ One `keepRun` for four copies of "save output, record run"; `subagentFiles` and 
 - After merging ACH-86 and ACH-82: both sides kept in `arena.mjs` and `pipeline.mjs`. A paused ticket's log showed an agent that never started; the line is now written when it starts. 209 covering tests and `gates.sh quick` pass.
 
 ## Failures and what I did
+- The verifier failed done-check 7: output Claude saved to a file and the agent then opened counted as nothing. It now counts as output of its command; test failed first. `git show … | grep -n` counts the named lines, not the file.
 - The verifier failed done-check 3 again: a "no" kept the last lines of a message, which rarely held the reason. It now keeps the failed `CHECK` lines of a judge, the failed test or flow names taken from the full output, else the first lines. All 33 saved failing verdicts on this machine keep every failed check. An agent start that throws now ends its line.
 - The verifier failed done-check 3: a merge conflict and a rejected documentation writer sent work back with no line. So did `retry` from the command line. All write a line now; tests failed first. `/bin/cat` and `then cat` are counted now.
 - The verifier failed done-check 9: I had said the session records were out of reach without trying the tool on them. Run now; it also counted a continued session once per run, now once.
