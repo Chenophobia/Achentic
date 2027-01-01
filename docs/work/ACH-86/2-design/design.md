@@ -15,9 +15,10 @@
 
 ## Data
 `~/.achentic/workers/queue.json`: `{ up: ["app/T-2"], paused: ["all" | "app" | "app/T-2" | "app/EP-1"] }`, written under the worker lock.
-- Order in a project: breaking, moved up (list order), waited for by another ticket, number. One function (`lib/order.mjs`) used by runs and the list.
+- Order in a project: breaking, moved up (list order), waited for, filing time, number. One function (`lib/order.mjs`) for runs and the list.
 - `ready()` = no unmet wait, ordered. `queue()` = `ready()` minus paused ones, empty while a release of the project goes out.
-- Pause at a step boundary: asked before every agent (arena, builder, docs, judge). The result `held` is stored as `resume` with no time.
+- Pause at a step boundary: asked before every agent and before an automatic merge. `held` is stored as `resume` with no time,
+  with the reviewer's pass (`passed`) and the arena's answered calls (`heard`), so neither is asked again.
 - Across projects: the shares first; among equal claims a breaking bug, then a moved-up ticket, then by turn (`rank` on the start claim).
 - Breaking bug held by a pause: the alerts watcher posts it on its first pass, no grace time, once per pause.
 - Mission control: `GET /api/queue`, `POST /api/queue/{pause,resume,up}`. CLI: `pause`, `resume`, `move-up`. No page changes.
@@ -25,7 +26,7 @@
 ## Removed or simplified
 - `setup/bin/keep-tickets-running.sh`, its test and its fake-node states are gone; the service replaces them.
 - Its second try of a blocked ticket is not carried over (a blocked ticket waits for a decision).
-- The account-limit pause and the owner pause share one branch in `settle` and `work`; runs and the list share one ticket reader.
+- The account-limit pause and the owner pause share one branch in `settle` and `work`; runs and the list share one ticket reader and its filing times.
 
 ## Files
 New: `orchestrator/queue.mjs`, `lib/order.mjs`, `mission-control/lib/queue.mjs`, `setup/bin/launchd/com.achentic.queue.plist`, two test files.

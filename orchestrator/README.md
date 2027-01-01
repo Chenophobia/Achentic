@@ -79,9 +79,9 @@ It never deploys, and never pushes to the default branch. It merges when `ACHENT
 
 ## The queue
 
-One small service, `orchestrator/queue.mjs` (`com.achentic.queue`, installed by `setup/bin/install-services.sh`), looks at every project every 15 seconds. When a project has a ready ticket, a note in its inbox, a waiting decision or a merging pull request, and no run of it is at work, it starts one (`setup/bin/run-tickets.sh`). It runs again after the machine restarts. The same work that a run left as it was is tried again after 15 minutes, not at once.
+One small service, `orchestrator/queue.mjs` (`com.achentic.queue`, installed by `setup/bin/install-services.sh`), looks at every project every 15 seconds. When a project has a ready ticket, a note in its inbox, a waiting decision or a merging pull request, and no run of it is at work, it starts one (`setup/bin/run-tickets.sh`). It runs again after the machine restarts. The same work that a run left as it was is tried again after 15 minutes, or at once after you pause, resume or move something up.
 
-The order in a project: breaking bugs (a ticket with a line `Breaking: yes`), tickets you moved up, tickets that others wait for, then the oldest. Across projects the limits decide who gets a free place (see "How much is worked on at once"); among projects with the same claim to it, a breaking bug and then a moved-up ticket go first.
+The order in a project: breaking bugs (a ticket with a line `Breaking: yes`), tickets you moved up, tickets that others wait for, then the oldest (filed first; the number decides only between tickets filed together). Across projects the limits decide who gets a free place (see "How much is worked on at once"); among projects with the same claim to it, a breaking bug and then a moved-up ticket go first.
 
 ```sh
 node orchestrator/orchestrator.mjs move-up my-app/MA-7           # ahead of all but breaking bugs
@@ -91,8 +91,11 @@ node orchestrator/orchestrator.mjs resume my-app                 # resume all cl
 ```
 
 - A ticket that needs another one is not moved up alone; the refusal names the other one.
-- A pause lets an agent finish its step, then the ticket waits with its work saved. Nothing new starts there until `resume`, and other projects use the places.
-- A breaking bug in a paused project waits too, and the alerts watcher says so at once.
+- A pause lets an agent finish its step, then the ticket waits with its work saved. That includes what an arena has found so far, and a reviewer's pass: the ticket merges after `resume`, without asking the reviewer again. Nothing new starts there until `resume`, and other projects use the places.
+- A merge that had already begun is finished, and GitHub still merges a pull request that was already open. A merge you order yourself is carried out.
+- Notes in the inbox of a paused project are still filed as tickets, which starts no agent.
+- A breaking bug in a paused project waits too, and the alerts watcher says so within a minute or so of the ticket being filed.
+- `resume <project>` while all are paused leaves each of the other projects paused by name. A ticket or epic cannot be resumed alone while its project, its epic or all are paused; the refusal says what to resume.
 - Order and pauses are kept in `$ACHENTIC_HOME/workers/queue.json`, so a restart keeps them.
 - A release of Achentic refuses while any run is at work, so `pause all` first and `resume all` after.
 

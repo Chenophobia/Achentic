@@ -1543,3 +1543,8 @@ Ran, one file at a time with `--test-concurrency=3`: `orchestrator/test/queue` (
 service took a ticket from an empty queue to a merge without a command, with the fake Claude. The full round is left to
 the run. Not proved: launchd loading the service or starting it after a restart of the machine (only the plist's text is
 tested), a run or a pause with the real Claude, and the queue over this machine's own projects.
+After the verifier's FAIL: `queue` (16, the new ones failed first), mission-control `queue` (5), `arena`, `orchestrator`,
+`parallel`, `stop`, `alerts`, `waits`, `docs`, `ship`, `notes`, `decisions` and the quick gates passed. The real service,
+commands and server on port 7321 with the fake agent showed the inbox alert, the kept research, no merge while paused
+and a start at the next look after Resume. Not proved: that the real Claude can continue a researcher's session after a
+pause.

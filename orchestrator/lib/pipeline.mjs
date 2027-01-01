@@ -336,6 +336,7 @@ async function work(config, state, job, earlier = {}) {
   let from = earlier.attempts ?? 0;
   let plan = earlier.plan;
   let planning = earlier.planning;
+  if (earlier.passed !== undefined) return { ...earlier.passed, attempts: from, session };
   if (earlier.verifying !== undefined) {
     const attempt = from + 1;
     const step = await reverify(config, state, job, attempt, earlier.verifying, earlier.undocumented);
@@ -355,12 +356,12 @@ async function work(config, state, job, earlier = {}) {
     if (decided.kind === "pause") return byOthers({ ...decided, attempts: 0, session });
     plan = decided.plan;
     planning = false;
-    state.note(job.id, { planning, plan });
+    state.note(job.id, { planning, plan, heard: undefined });
   }
   const last = earlier.last ?? from + config.maxAttempts;
   for (let attempt = from + 1; attempt <= last; attempt += 1) {
     const kept = !fresh && attempt === (earlier.attempts ?? 0) + 1 ? earlier.kept : undefined;
-    state.note(job.id, { attempts: attempt - 1, finding: feedback, session, verifying: undefined, undocumented: undefined });
+    state.note(job.id, { attempts: attempt - 1, finding: feedback, session, verifying: undefined, undocumented: undefined, passed: undefined });
     if (isPaused(state, job)) return { kind: "held", attempts: attempt - 1, session, finding: feedback, plan, planning, kept };
     const outcome = await attemptOnce(config, state, { ...job, arena: plan, kept }, attempt, feedback, session);
     session = outcome.session;
@@ -444,7 +445,7 @@ function resumes(state, id) {
 function earlier(state, id) {
   const entry = state.tickets[id];
   if (entry?.status !== "resume") return undefined;
-  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, verifying: entry.verifying, undocumented: entry.undocumented, kept: entry.kept, plan: entry.plan, planning: entry.planning };
+  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, verifying: entry.verifying, undocumented: entry.undocumented, kept: entry.kept, plan: entry.plan, planning: entry.planning, passed: entry.passed, heard: entry.heard };
 }
 
 function markStarted(state, job, extra) {
@@ -525,6 +526,10 @@ function resumeTime(config, state, message) {
 }
 
 async function settle(config, state, job, result) {
+  if (result.kind === "pass" && autoMerges(config, result) && isPaused(state, job)) {
+    const { kind, verdict, text, attempts, session } = result;
+    return settle(config, state, job, { kind: "held", others: true, passed: { kind, verdict, text }, attempts, session });
+  }
   if (result.kind === "pass") {
     close(config, state, job, result);
     const decision = { id: job.id, action: "merge", by: `the orchestrator (verdict ${result.verdict}, auto-merge on)` };
@@ -538,7 +543,7 @@ async function settle(config, state, job, result) {
   if (stops(result)) {
     const byOwner = result.kind === "held";
     const notBefore = byOwner ? undefined : resumeTime(config, state, result.message);
-    state.setTicket(job.id, { status: "resume", branch: job.branch, reason: byOwner ? HELD_REASON : result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying, undocumented: result.undocumented, kept: kept ?? (byOwner ? result.kept : undefined), plan: result.plan, planning: result.planning });
+    state.setTicket(job.id, { status: "resume", branch: job.branch, reason: byOwner ? HELD_REASON : result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying, undocumented: result.undocumented, kept: kept ?? (byOwner ? result.kept : undefined), plan: result.plan, planning: result.planning, passed: result.passed, heard: state.working[job.id]?.heard });
     await notify(config, state, `${job.label}: ${byOwner ? "waits for Resume" : "paused, it continues by itself"}`, byOwner ? HELD_REASON : `Continues at ${notBefore}.\n${result.message}`);
     return byOwner ? "held" : "paused";
   }
@@ -1116,7 +1121,7 @@ export async function runOnce(config, state, checker = checkerFor(config, state)
       return "skipped";
     }
     await bringOverFirst(config, state);
-    const shared = config.ownCheckouts || hasMoved(config.repo) || isSet(rootOf(state), appOf(state));
+    const shared = config.ownCheckouts || hasMoved(config.repo) || isSet(rootOf(state), appOf(state)) || state.tickets[next[0]]?.passed !== undefined;
     const room = Math.min(config.parallel ?? 1, config.dailyCap - state.startedToday());
     if (!shared && room <= 1) {
       checker.ask();

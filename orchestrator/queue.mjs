@@ -8,7 +8,7 @@ import { appFolders } from "../mission-control/lib/data.mjs";
 import { inboxEntries } from "../sensors/lib/tickets.mjs";
 import { pending } from "./lib/decisions.mjs";
 import { newTurn } from "./lib/kept.mjs";
-import { pausedBy, releaseGoing } from "./lib/order.mjs";
+import { orderStamp, releaseGoing } from "./lib/order.mjs";
 import { queue } from "./lib/pipeline.mjs";
 import { readJson } from "./lib/proc.mjs";
 import { lockHeld } from "./lib/state.mjs";
@@ -21,10 +21,10 @@ function waitingWork(root, app, now) {
   const tickets = readJson(join(app.dir, "state.json"))?.tickets ?? {};
   const ready = queue({ repo: app.repo }, { dir: app.dir, tickets, now });
   const merging = Object.keys(tickets).filter((id) => tickets[id].status === "merging");
-  const inbox = pausedBy(root, app.name) === undefined ? inboxEntries(app.dir).map((entry) => entry.name) : [];
+  const inbox = inboxEntries(app.dir).map((entry) => entry.name);
   const decided = pending(app.dir).map((decision) => decision.id);
   const work = [ready, merging, inbox, decided];
-  return work.some((list) => list.length > 0) ? JSON.stringify(work) : undefined;
+  return work.some((list) => list.length > 0) ? JSON.stringify([orderStamp(root), work]) : undefined;
 }
 
 function launch(root, app, now) {

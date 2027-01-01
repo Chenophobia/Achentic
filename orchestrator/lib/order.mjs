@@ -1,8 +1,8 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { isJudged, lineValue, ticketNumber } from "../../sensors/lib/tickets.mjs";
-import { kept } from "./kept.mjs";
-import { readJson, readText } from "./proc.mjs";
+import { kept, refsKept } from "./kept.mjs";
+import { quietGit, readJson, readText } from "./proc.mjs";
 import { lockHeld } from "./state.mjs";
 import { openWaits } from "./waits.mjs";
 import { locked, writeJson } from "./workers.mjs";
@@ -14,6 +14,8 @@ const statesOf = (root, app) => readJson(join(root, app, "state.json"))?.tickets
 
 export const isBreaking = (text) => lineValue(text, "Breaking")?.toLowerCase() === "yes";
 export const epicOf = (text) => lineValue(text, "Epic") || undefined;
+
+export const orderStamp = (root) => statSync(queueFile(root), { throwIfNoEntry: false })?.mtimeMs;
 
 export function readOrder(root) {
   const { up = [], paused = [] } = kept(queueFile(root), JSON.parse) ?? {};
@@ -28,9 +30,22 @@ function change(root, work) {
   });
 }
 
+function filedTimes(repo) {
+  return refsKept(repo, "filed", () => {
+    const times = new Map();
+    let at;
+    for (const line of (quietGit(repo, "log", "--diff-filter=A", "--format=%ct", "--name-only", "--", "tickets/ready") ?? "").split("\n")) {
+      if (/^\d+$/.test(line)) at = Number(line);
+      else if (line !== "") times.set(basename(line, ".md"), at);
+    }
+    return times;
+  });
+}
+
 export function candidates(repo, app, states) {
   const dir = join(repo, "tickets/ready");
   if (!existsSync(dir)) return [];
+  const filed = filedTimes(repo);
   const found = readdirSync(dir)
     .filter((name) => ticketNumber(name) !== undefined)
     .map((name) => basename(name, ".md"))
@@ -38,7 +53,7 @@ export function candidates(repo, app, states) {
     .sort((a, b) => ticketNumber(a) - ticketNumber(b))
     .map((id) => {
       const text = readText(join(dir, `${id}.md`)) ?? "";
-      return { id, key: `${app}/${id}`, number: ticketNumber(id), breaking: isBreaking(text), epic: epicOf(text), needs: openWaits(repo, text) };
+      return { id, key: `${app}/${id}`, number: ticketNumber(id), filedAt: filed.get(id) ?? Number.MAX_SAFE_INTEGER, breaking: isBreaking(text), epic: epicOf(text), needs: openWaits(repo, text) };
     });
   const needed = new Set(found.flatMap(({ id, needs }) => needs.filter((on) => on !== id)));
   return found.map((one) => ({ ...one, waitedFor: needed.has(one.id) }));
@@ -47,7 +62,7 @@ export function candidates(repo, app, states) {
 export const rankOf = (one, up) => (one.breaking ? 0 : up.includes(one.key) ? 1 : 2);
 
 function placeOf(one, up) {
-  return [rankOf(one, up), up.includes(one.key) ? up.indexOf(one.key) : up.length, one.waitedFor ? 0 : 1, one.filedAt ?? 0, one.number];
+  return [rankOf(one, up), up.includes(one.key) ? up.indexOf(one.key) : up.length, one.waitedFor ? 0 : 1, one.filedAt, one.number];
 }
 
 export function inOrder(list, up) {
@@ -103,9 +118,11 @@ function check(root, name) {
 }
 
 function named(names) {
-  if (!Array.isArray(names) || names.length === 0) throw new Error("Say what: all, a project, project/ticket or project/epic.");
+  if (!Array.isArray(names) || names.length === 0 || !names.every((name) => typeof name === "string")) throw new Error("Say what: all, a project, project/ticket or project/epic.");
   return names;
 }
+
+const projects = (root) => readdirSync(root).filter((name) => existsSync(join(root, name, "repo")));
 
 export function pause(root, names) {
   for (const name of named(names)) check(root, name);
@@ -116,9 +133,19 @@ export function pause(root, names) {
 
 export function resume(root, names) {
   const { paused } = readOrder(root);
-  for (const name of named(names)) if (!paused.includes(name)) check(root, name);
+  for (const name of named(names)) {
+    if (paused.includes(name)) continue;
+    check(root, name);
+    const [app, what] = name.split("/");
+    if (what === undefined) continue;
+    const epic = candidates(repoOf(root, app), app, statesOf(root, app)).find((one) => one.id === what)?.epic;
+    const wider = pausedBy(root, app, what, epic);
+    if (wider && !names.some((other) => ["all", app, wider].includes(other))) throw new Error(`${name} cannot be resumed alone. ${pauseReason(wider, app, what)}, so resume ${wider} first.`);
+  }
   change(root, (order) => {
-    order.paused = names.includes("all") ? [] : order.paused.filter((name) => !names.includes(name));
+    const oneOfAll = order.paused.includes("all") && names.some((name) => !name.includes("/"));
+    const held = oneOfAll ? [...new Set([...order.paused, ...projects(root)])].filter((name) => name !== "all") : order.paused;
+    order.paused = names.includes("all") ? [] : held.filter((name) => !names.includes(name));
   });
 }
 

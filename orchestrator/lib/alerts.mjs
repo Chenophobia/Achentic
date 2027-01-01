@@ -286,7 +286,7 @@ function checkBlocked(apps, seen, now, baseline, config, send) {
 }
 
 function heldBugEmbed(b, now) {
-  const fields = [inlineField("Project", b.project), inlineField("Ticket", b.id), wideField("It waits because of a pause. Press Resume to have the fix built.")];
+  const fields = [inlineField("Project", b.project), inlineField("Ticket", b.id), wideField("It waits because of a pause. Press Resume to let the fix go on.")];
   return { color: RED, title: clip(`Breaking bug waits: ${b.shortName}`, TITLE_LIMIT), fields, timestamp: now.toISOString() };
 }
 

@@ -1,21 +1,8 @@
-import { basename, join } from "node:path";
-import { gitKept } from "../../orchestrator/lib/kept.mjs";
+import { join } from "node:path";
 import { candidates, heldReason, inOrder, readOrder } from "../../orchestrator/lib/order.mjs";
 import { readJson } from "../../orchestrator/lib/proc.mjs";
 import { FREE_TO_START, USAGE_LIMIT } from "../../orchestrator/lib/workers.mjs";
-import { git, listApps, tickets } from "./data.mjs";
-
-function filedTimes(repo) {
-  return gitKept(repo, "filed", () => {
-    const times = new Map();
-    let at;
-    for (const line of git(repo, "log", "--diff-filter=A", "--format=%ct", "--name-only", "--", "tickets/ready").split("\n")) {
-      if (/^\d+$/.test(line)) at = Number(line);
-      else if (line !== "") times.set(basename(line, ".md"), at);
-    }
-    return times;
-  });
-}
+import { listApps, tickets } from "./data.mjs";
 
 function startOrder(list, up) {
   const left = inOrder(list, up);
@@ -53,7 +40,6 @@ export function queueBoard(home, claudeHome) {
     const states = readJson(join(app.dir, "state.json"))?.tickets ?? {};
     const away = readJson(join(app.dir, "waiting.json"))?.reason === "notes folder";
     const open = new Map(candidates(app.repo, app.name, states).map((one) => [one.id, one]));
-    const filed = filedTimes(app.repo);
     const list = tickets(app, claudeHome);
     titles.set(app.name, new Map(list.map((one) => [one.id, one.title])));
     for (const ticket of list) {
@@ -67,7 +53,7 @@ export function queueBoard(home, claudeHome) {
       else if (open.has(ticket.id) && ["queued", "paused"].includes(ticket.status)) {
         const one = open.get(ticket.id);
         const notesAway = away && !one.breaking && states[ticket.id] === undefined;
-        waiting.push({ ...one, notesAway, filedAt: filed.get(ticket.id) ?? Number.MAX_SAFE_INTEGER, app, item, ticket });
+        waiting.push({ ...one, notesAway, app, item, ticket });
       }
     }
   }

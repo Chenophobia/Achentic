@@ -161,6 +161,7 @@ test("all projects, one, several, an epic or a single ticket can be paused and r
   pause(on.root, ["one/EP-1"]);
   assert.deepEqual(ready(), [["T-3"], ["T-1"]]);
   assert.equal(why()[1], "T-2 Paused: its epic EP-1 is paused");
+  assert.throws(() => resume(on.root, ["one/T-2"]), /its epic EP-1 is paused/);
   resume(on.root, ["one/EP-1"]);
   assert.equal(cli(on, "pause", "one/T-2").status, 0);
   assert.deepEqual(ready(), [["T-1", "T-3"], ["T-1"]]);
