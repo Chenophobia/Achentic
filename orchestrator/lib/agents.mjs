@@ -6,7 +6,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { POINTS, filedWords } from "./judge.mjs";
-import { guardMemory } from "./memory.mjs";
+import { asAgent, guardMemory } from "./memory.mjs";
 import { chosen, modelEnv, modelsOf } from "./models.mjs";
 import { projectFiles, sessionFiles, shareRead } from "./reading.mjs";
 import { LOG_AGAIN, LOG_ASK, MISSING, complete, noteStart, note, wordsIn } from "./ticketlog.mjs";
@@ -274,7 +274,7 @@ async function send(config, { agent, prompt, model, effort, mode, tools, helpers
         taken(pid);
         memory.watch(pid);
       };
-      const ran = await run(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv)], { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: { ...env, ...modelEnv(env), ...level, ...seat, ...memory.env, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      const ran = await run(...asAgent(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv)]), { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: { ...env, ...modelEnv(env), ...level, ...seat, ...memory.env, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
       await memory.stop();
       await endLeft();
       return ran;

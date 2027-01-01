@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createWatch, linuxReader, shownCommand, systemReader } from "../lib/memory.mjs";
+import { asAgent, createWatch, linuxReader, shownCommand, systemReader } from "../lib/memory.mjs";
 import { alive } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
 import { passing } from "./passing.mjs";
@@ -154,9 +154,8 @@ test("on Linux what is in swap counts too", async () => {
   writeFileSync(join(root, "12/stat"), "12 (a b) S 1 12 12 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 4711 0 0\n");
   writeFileSync(join(root, "12/status"), "Name:\ta\nVmRSS:\t  500 kB\nVmSwap:\t 1500 kB\n");
   writeFileSync(join(root, "12/cmdline"), "node\0x.js\0");
-  writeFileSync(join(root, "12/environ"), "A=1\0ACHENTIC_MEMORY_NOTES=/x/notes\0");
   const reader = linuxReader(root);
-  assert.deepEqual(await reader.look(), [{ pid: 12, ppid: 1, pgid: 12, start: 4711, bytes: 2000 * 1024, mark: "/x/notes" }]);
+  assert.deepEqual(await reader.look(), [{ pid: 12, ppid: 1, pgid: 12, start: 4711, bytes: 2000 * 1024 }]);
   assert.deepEqual(await reader.argv(12), ["node", "x.js"]);
 });
 
@@ -172,11 +171,11 @@ function madeUp(tables) {
 
 const row = (pid, ppid, bytes, start = 1, pgid = pid) => ({ pid, ppid, pgid, start, bytes });
 
-async function watched(tables, { agent, marker, forMs = 300 }) {
+async function watched(tables, { agent, forMs = 300 }) {
   const ended = [];
   const blind = [];
   const made = madeUp(tables);
-  const stop = watching(createWatch({ reader: made.reader, everyMs: 20 }), { pid: agent, marker, limit: 100, ended: (one) => ended.push(one), blind: (why) => blind.push(why) });
+  const stop = watching(createWatch({ reader: made.reader, everyMs: 20 }), { pid: agent, limit: 100, ended: (one) => ended.push(one), blind: (why) => blind.push(why) });
   await sleep(forMs);
   await stop();
   return { ended, blind, looks: made.looks() };
@@ -212,45 +211,88 @@ const FORMS = {
   },
   "a command list": (program, folder) => `cd "${folder}" && ${program} &`,
   "a group": (program, folder) => `(cd "${folder}"; ${program}; echo done) &`,
+  "only programs of the system": () => `(head -c 230000000 /dev/zero | tr '\\0' a; sleep 40) | grep x >/dev/null 2>&1 &`,
+  "a cleared environment": (program) => `env -i ${program} &`,
 };
 
-test("a program started in the background is ended however it was started, once its shell is gone", { timeout: 60_000 }, async (t) => {
+function agentRunning(shell, command) {
+  const program = `require("node:child_process").spawn(${JSON.stringify(shell)}, ["-c", ${JSON.stringify(command)}], { detached: true, stdio: "ignore" }); setInterval(() => {}, 1000);`;
+  return background(...asAgent(process.execPath, ["-e", program])).pid;
+}
+
+const grown = (file) => `"${process.execPath}" "${GROW}" 230 "${file}" >/dev/null 2>&1`;
+const members = (group) => {
+  try {
+    process.kill(-group, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+test("a program started in the background is ended however it was started, once its shell is gone", { timeout: 90_000 }, async (t) => {
   const cases = SHELLS.flatMap((shell) => Object.entries(FORMS).map(([form, write]) => ({ shell, form, write, folder: tempDir("background-"), ended: [] })));
-  const pids = () => cases.flatMap(({ folder }) => pidsIn(join(folder, "pids")));
+  const groups = () => cases.flatMap(({ folder }) => pidsIn(join(folder, "group")));
   t.after(() => {
-    for (const pid of pids().filter(alive)) process.kill(pid, "SIGKILL");
+    for (const group of groups().filter(members)) process.kill(-group, "SIGKILL");
   });
   const watch = createWatch({ everyMs: 1000 });
-  const stops = cases.map(({ shell, write, folder, ended }) => {
-    const marker = join(folder, "notes");
-    const command = write(`"${process.execPath}" "${GROW}" 400 "${join(folder, "pids")}" >/dev/null 2>&1`, folder);
-    const program = `require("node:child_process").spawn(${JSON.stringify(shell)}, ["-c", ${JSON.stringify(command)}], { detached: true, stdio: "ignore" }); setInterval(() => {}, 1000);`;
-    const agent = background(process.execPath, ["-e", program], { env: { ...process.env, ACHENTIC_MEMORY_NOTES: marker } }).pid;
-    return watching(watch, { pid: agent, marker, limit: 200 << 20, ended: (one) => ended.push(one), blind: (why) => assert.fail(why) });
+  const agents = cases.map(({ shell, write, folder, ended }) => {
+    const pid = agentRunning(shell, `echo $$ > "${join(folder, "group")}"; ${write(grown(join(folder, "pids")), folder)}`);
+    return { pid, stop: watching(watch, { pid, limit: 200 << 20, ended: (one) => ended.push(one), blind: (why) => assert.fail(why) }) };
   });
   const missed = () => cases.filter(({ ended }) => ended.length === 0).map(({ shell, form }) => `${shell}: ${form}`);
-  for (const end = Date.now() + 20_000; missed().length > 0 && Date.now() < end; ) await sleep(200);
-  await Promise.all(stops.map((stop) => stop()));
+  for (const end = Date.now() + 25_000; missed().length > 0 && Date.now() < end; ) await sleep(200);
+  await Promise.all(agents.map(({ stop }) => stop()));
   assert.deepEqual(missed(), []);
-  assert.equal(pids().length, cases.length);
-  await waitFor(() => !pids().some(alive), "the background programs gone", 5000);
+  assert.equal(groups().length, cases.length);
+  assert.ok(agents.every(({ pid }) => alive(pid)));
+  for (const { pid } of agents) process.kill(pid, "SIGKILL");
+  await waitFor(() => !groups().some(members), "everything the commands started gone", 5000);
 });
 
-test("an orphan is the agent's only by what it was started with, and nothing above it that is not the agent's is taken", async () => {
-  const [agent, shell, own, daemon, worker, other, older, late] = Array.from({ length: 8 }, sleeper);
+test("a program that lost its shell and its environment is its own agent's and nobody else's", { timeout: 60_000 }, async (t) => {
+  const folder = tempDir("owners-");
+  const names = ["mine", "theirs", "nobody"];
+  const pid = (name) => pidsIn(join(folder, name))[0];
+  const leaves = (name) => `env -i ${grown(join(folder, name))} &`;
+  t.after(() => {
+    for (const one of names.map(pid).filter(alive)) process.kill(one, "SIGKILL");
+  });
+  const mine = agentRunning("/bin/sh", leaves("mine"));
+  agentRunning("/bin/sh", leaves("theirs"));
+  background("/bin/sh", ["-c", leaves("nobody")]);
+  await waitFor(() => names.every((name) => read(join(folder, name)).includes("full")), "all three above the limit");
+  const ended = [];
+  const stop = watching(createWatch({ everyMs: 100 }), { pid: mine, limit: 200 << 20, ended: (one) => ended.push(one), blind: (why) => assert.fail(why) });
+  await waitFor(() => ended.length > 0, "the orphan ended", 10_000);
+  await sleep(500);
+  await stop();
+  assert.equal(ended.length, 1);
+  process.kill(mine, "SIGKILL");
+  await waitFor(() => !alive(pid("mine")), "the orphan gone", 5000);
+  assert.deepEqual([pid("theirs"), pid("nobody")].map(alive), [true, true]);
+});
+
+test("the programs of one command count together after its shell is gone, and no older program is taken", async () => {
+  const [agent, head, grep, older, another] = Array.from({ length: 5 }, sleeper);
   const found = await watched(() => [
     row(agent, 1, 500, 5),
-    { ...row(shell, 1, 10, 6), mark: null },
-    { ...row(own, shell, 500, 6), mark: "mine" },
-    { ...row(daemon, 1, 500, 6), mark: "" },
-    { ...row(worker, daemon, 500, 6), mark: "mine" },
-    { ...row(other, 1, 500, 6), mark: "theirs" },
-    { ...row(older, 1, 500, 4), mark: null },
-    { ...row(late, older, 500, 6), mark: "mine" },
-  ], { agent, marker: "mine" });
-  assert.equal(found.ended[0].bytes, 510);
-  await waitFor(() => ![shell, own].some(alive), "the agent's own orphan ended", 5000);
-  assert.deepEqual([agent, daemon, worker, other, older, late].map(alive), [true, true, true, true, true, true]);
+    { ...row(head, 1, 60, 6, 999), owner: agent },
+    { ...row(grep, 1, 60, 6, 999), owner: agent },
+    { ...row(older, 1, 500, 4), owner: agent },
+    { ...row(another, 1, 500, 6), owner: another },
+  ], { agent });
+  assert.equal(found.ended[0].bytes, 120);
+  await waitFor(() => ![head, grep].some(alive), "both ended", 5000);
+  assert.deepEqual([agent, older, another].map(alive), [true, true, true]);
+});
+
+test("an agent started through the launcher keeps its number, arguments, folder and signals", () => {
+  const folder = realpathSync(tempDir("launch-"));
+  const script = 'yes | head -n1 >/dev/null; printf "%s|%s|%s|%s" "$$" "${PIPESTATUS[0]}" "$1" "$PWD"';
+  const done = spawnSync(...asAgent("/bin/bash", ["-c", script, "bash", "ü — 漢"]), { cwd: folder, encoding: "utf8" });
+  assert.equal(done.stdout, `${done.pid}|141|ü — 漢|${folder}`);
 });
 
 test("an agent that stops waits for the look that is running, and looks never overlap", async () => {

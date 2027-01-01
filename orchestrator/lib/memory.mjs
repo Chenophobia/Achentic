@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -13,6 +13,38 @@ const GB = 1024 ** 3;
 const SHOWN_CHARS = 300;
 const MARK = "ACHENTIC_MEMORY_NOTES";
 const NO_KEY_IN = [/^-[A-Za-z]{1,2}$/, /^--[a-z][a-z-]*$/, /^[\w./-]+\.(?:[cm]?[jt]sx?|json|sh|py|md|txt|log|ya?ml|html|css|rb|go|rs|swift)$/];
+
+const LAUNCH = `
+import ctypes, os, signal, sys
+for one in (signal.SIGPIPE, signal.SIGXFSZ):
+    signal.signal(one, signal.SIG_DFL)
+file, argv = sys.argv[1], sys.argv[1:]
+try:
+    system = ctypes.CDLL(None)
+    if sys.platform == "darwin":
+        attr = ctypes.c_void_p()
+        system.posix_spawnattr_init(ctypes.byref(attr))
+        system.posix_spawnattr_setflags(ctypes.byref(attr), 0x40)
+        system.responsibility_spawnattrs_setdisclaim(ctypes.byref(attr), 1)
+        words = (ctypes.c_char_p * (len(argv) + 1))(*map(os.fsencode, argv), None)
+        system.posix_spawnp(None, os.fsencode(file), None, ctypes.byref(attr), words, ctypes.c_void_p.in_dll(system, "environ"))
+    else:
+        system.prctl(36, 1, 0, 0, 0)
+except (AttributeError, OSError, ValueError):
+    pass
+os.execvp(file, argv)
+`;
+
+let python;
+
+function realPython() {
+  python ??= spawnSync("/usr/bin/python3", ["-IS", "-c", "import sys; print(sys.executable)"], { encoding: "utf8" }).stdout?.trim() ?? "";
+  return python;
+}
+
+export function asAgent(command, args) {
+  return realPython() ? [realPython(), ["-IS", "-c", LAUNCH, command, ...args]] : [command, args];
+}
 
 const DARWIN_READER = `
 import ctypes, json, sys
