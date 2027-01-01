@@ -1,6 +1,7 @@
 # ACH-83 build report
 
-Built from the ticket; the first attempt had committed nothing. Master is merged in, up to ACH-82 and ACH-86.
+Built from the ticket; the first attempt had committed nothing. Master is merged in, with the stage 1 ticket texts. Every test
+file was run before their new rule that the machine runs only what covers the change arrived.
 ## Changed
 - A project with `achentic.json` `{"round":"github"}` and pull requests runs only the quick line, opens a draft, starts the
   judge beside GitHub's tests, and merges itself only the exact green commit the judge's pass covers (`rounds.mjs`, `ship.mjs`).
@@ -12,7 +13,6 @@ Built from the ticket; the first attempt had committed nothing. Master is merged
   the builder hears the judge's no beside a failed test (the dead branch is gone).
 - Merge with ACH-86: a ticket the owner pauses keeps its round, judged commit and try limit, so Resume calls no second judge.
 - Removed: the folder lookup of "what ran before", the judge's gate run, the advice to run the whole check.
-
 ## Proof
 - Every test file on the merged code, in three parts on a busy machine: 291 + 530 + 212 = 1,033 tests, 0 failed (344, 779, 330 s).
 - No test removed (no `test(` line gone against master). Two have more slack and check the same: `memory` (git sleeps 5 s, limit
