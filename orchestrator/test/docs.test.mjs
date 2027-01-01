@@ -107,12 +107,12 @@ test("the writer's model is Sonnet and its effort low when nothing sets them", a
 });
 
 test("a writer that touches code loses its work and is asked again", async () => {
-  const strayed = { write: { "src/extra.ts": "export const extra = 2;\n", "docs/AGENTS.md": "x\n", ".cursor/skills/verify-app/SKILL.md": "x\n", "src/SKILL.md": "x\n", "orchestrator/roles/judge.md": "x\n", [NOTE]: "# Documentation\n" }, commit: true, noNotes: true, session: "writer-1" };
+  const strayed = { write: { "src/extra.ts": "export const extra = 2;\n", "docs/AGENTS.md": "x\n", ".cursor/skills/verify-app/SKILL.md": "x\n", "src/SKILL.md": "x\n", "orchestrator/roles/judge.md": "x\n", "orchestrator/arena/rubric.md": "x\n", [NOTE]: "# Documentation\n" }, commit: true, noNotes: true, session: "writer-1" };
   const { repo, config, state, calls } = setup([BUILT, PASS, strayed, WRITTEN, RIGHT]);
   assert.equal(await runOnce(config, state), "review");
   const again = calls()[3];
   assert.match(promptOf(again), /may not touch, so all of your work was discarded: /);
-  for (const path of ["src/extra.ts", "docs/AGENTS.md", ".cursor/skills/verify-app/SKILL.md", "src/SKILL.md", "orchestrator/roles/judge.md"]) assert.ok(promptOf(again).includes(path), path);
+  for (const path of ["src/extra.ts", "docs/AGENTS.md", ".cursor/skills/verify-app/SKILL.md", "src/SKILL.md", "orchestrator/roles/judge.md", "orchestrator/arena/rubric.md"]) assert.ok(promptOf(again).includes(path), path);
   assert.equal(resumed(again), "writer-1");
   assert.equal(git(repo, "show", "agent/001-thing:src/extra.ts"), "export const extra = 1;");
 });
@@ -135,9 +135,9 @@ test("a command that works as written passes, also from a subfolder, and a broke
     writeFileSync(join(repo, path), `\`\`\`sh\n${block}\n\`\`\`\n`);
     return brokenCommands(repo, [path]);
   };
-  for (const block of ["cd web && npm run dev", "cd web && node server.mjs", "cd web\nnpm run dev", "(cd web && npm run dev)\nnpm run gates", "npm run dev --prefix web", "npm run -s gates", "npm run dev -w web", "cd web && npm run dev\ncd ..\nnpm run gates"]) assert.deepEqual(broken(block), [], block);
+  for (const block of ["cd web && npm run dev", "cd web && node server.mjs", "cd web\nnpm run dev", "(cd web && npm run dev)\nnpm run gates", "npm run dev --prefix web", "npm run -s gates", "npm run dev -w web", "cd web && npm run dev\ncd ..\nnpm run gates", "./web/server.mjs"]) assert.deepEqual(broken(block), [], block);
   assert.deepEqual(broken("npm run dev\nnode server.mjs", "web/README.md"), []);
-  for (const block of ["npm run dev", "cd web && npm run nowhere", "cd web\nnode gone.mjs", "node server.mjs"]) assert.equal(broken(block).length, 1, block);
+  for (const block of ["npm run dev", "cd web && npm run nowhere", "cd web\nnode gone.mjs", "node server.mjs", "./scripts/gone.sh", "cd web && ./gone.sh"]) assert.equal(broken(block).length, 1, block);
 });
 
 test("pages that fail their check twice are dropped with a note, and the builder is not started again", async () => {

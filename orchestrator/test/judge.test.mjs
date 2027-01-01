@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { checklistOf } from "../lib/judge.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { syncMerging } from "../lib/ship.mjs";
 import { openState } from "../lib/state.mjs";
@@ -15,6 +16,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const ID = "001-thing";
 const GOOD = { write: { "feature.txt": "x" }, commit: true };
 const PASSED = { result: passing("looked fine") };
+const NO = { result: passing("tried it").replace(/POINT 3:.*/, "POINT 3: FAIL - two quick taps gave two files").replace("VERDICT: PASS", "VERDICT: FAIL") };
 const LIST = "# Thing\n\n## Checklist\n1. feature.txt exists\n2. feature.txt holds x\n";
 const ANSWERED = passing("LINE 1: PASS - ls showed it\nLINE 2: PASS - cat printed x");
 const MADE = "1. feature.txt\n2. x in feature.txt\n\n## Beyond the checklist\nNothing";
@@ -122,7 +124,7 @@ test("line 3: an answer in bold, with the attacks listed below their heading, is
 });
 
 for (const [name, answer, said] of [
-  ["line 3: a FAIL on a line beyond the listed ones stops the merge", ANSWERED.replace("POINT 1:", "LINE 3: FAIL - an extra button crashes\nPOINT 1:"), /LINE 3: FAIL/],
+  ["line 3: a FAIL on a line beyond the listed ones stops the merge", ANSWERED.replace("POINT 1:", "LINE 3: FAIL - an extra button crashes\nPOINT 1:"), /in plain words:\n- .*an extra button crashes[\s\S]*LINE 3: FAIL/],
   ["line 3: one FAIL line beside VERDICT: PASS stops the merge", ANSWERED.replace("LINE 2: PASS - cat printed x", "LINE 2: FAIL - it is empty"), /LINE 2: FAIL - it is empty/],
   ["line 3: a missing checklist line stops the merge", ANSWERED.replace(/LINE 2:.*\n/, ""), /missing LINE 2/],
   ["line 3: a missing point stops the merge", ANSWERED.replace(/POINT 4:.*\n/, ""), /missing POINT 4/],
@@ -135,6 +137,16 @@ for (const [name, answer, said] of [
     assert.match(state.tickets[ID].reason, said);
   });
 }
+
+test("line 3: a ticket with Windows line endings has the same checklist, and every line is asked and answered", async () => {
+  const filed = "# Thing\r\n\r\n## Done-check\r\n1. feature.txt exists\r\n2. feature.txt holds x\r\n";
+  for (const text of [filed, filed.replace("exists\r\n", "exists\n"), filed.replaceAll("\r\n", "\r")]) assert.deepEqual(checklistOf(text), ["feature.txt exists", "feature.txt holds x"]);
+  const { config, state, calls } = setup([built("1. feature.txt\n\n## Beyond the checklist\nNothing"), built(), { result: ANSWERED }], { ticket: filed });
+  assert.equal(await runOnce(config, state), "review");
+  assert.match(promptOf(calls()[1]), /there is no answer for line 2/);
+  assert.match(promptOf(calls()[2]), /^1\. feature\.txt exists$/m);
+  assert.equal(saved(state).lines.length, 2);
+});
 
 test("line 4: a builder that changes the words of a checklist line is sent back, and the judge cannot edit", async () => {
   const easier = built(MADE, { [`tickets/ready/${ID}.md`]: LIST.replace("holds x", "holds something") });
@@ -200,14 +212,40 @@ test("line 6: a judge that cannot judge twice stops the ticket with both reasons
 });
 
 test("line 7: gates and judge share three tries, and the ticket stops with a plain brief that names the failed point", async () => {
-  const no = { result: passing("tried it").replace(/POINT 3:.*/, "POINT 3: FAIL - two quick taps gave two files").replace("VERDICT: PASS", "VERDICT: FAIL") };
-  const plan = [{ write: { bad: "" }, commit: true }, { remove: ["bad"], commit: true }, no, GOOD, no];
+  const plan = [{ write: { bad: "" }, commit: true }, { remove: ["bad"], commit: true }, NO, GOOD, NO];
   const { config, state, calls } = setup(plan);
   assert.equal(await runOnce(config, state), "blocked");
   assert.equal(state.tickets[ID].attempts, 3);
   assert.match(state.tickets[ID].reason, /Still failing after 3 attempts[\s\S]*in plain words:\n- It holds up: no\. two quick taps gave two files/);
   assert.ok(calls()[3].includes("--resume"));
   assert.match(promptOf(calls()[3]), /two quick taps gave two files/);
+});
+
+const change = (n, more) => ({ write: { "feature.txt": `x${n}` }, commit: true, ...more });
+
+for (const [name, plan, builds] of [
+  ["line 7: a no after a pass on the third try stops a waiting pull request's ticket at three tries", [change(1), NO, change(2), NO, change(3), PASSED, NO, change(4), PASSED], 3],
+  ["line 7: judging again is no try of its own, so a no after a first pass leaves two more", [change(1), PASSED, NO, change(2), NO, change(3), NO, change(4), PASSED], 3],
+]) {
+  test(name, async () => {
+    const { pulls, state, calls } = await waitingPull(undefined, plan);
+    await syncMerging(pulls, state);
+    assert.equal(await runOnce(pulls, state), "blocked");
+    assert.match(state.tickets[ID].reason, /^Still failing after 3 attempts/);
+    assert.equal(calls().filter((call) => !promptOf(call).startsWith("# Judge")).length, builds);
+  });
+}
+
+test("line 7: with auto-merge on this machine, a no after the base moved counts in the same three tries", async () => {
+  const until = { file: "state/orchestrator.log", has: "T-1: merged" };
+  const plan = {
+    "agent/T-1": [{ write: { "one.txt": "1" }, commit: true }, PASSED],
+    "agent/T-2": [change(1, { until }), NO, change(2), NO, change(3), PASSED, NO, change(4), PASSED],
+  };
+  const { config, state, calls } = setup(plan, { tickets: { "T-1": "# One\n", "T-2": "# Two\n" }, parallel: 2, autoMerge: true, portBase: 4720, portBlock: 10 });
+  assert.equal(await runOnce(config, state), "1 merged, 1 blocked");
+  assert.match(state.tickets["T-2"].reason, /^Still failing after 3 attempts/);
+  assert.equal(calls().filter((call) => call.branch === "agent/T-2").length, 7);
 });
 
 test("line 8: a security ticket is judged at extra high effort and every other one at medium", async () => {
@@ -246,10 +284,11 @@ test("line 10: code brought in from the base branch after the verdict is judged 
   };
   assert.equal(await judgedTimes({ "one.txt": "1" }), 2);
   assert.equal(await judgedTimes({ "docs/how.md": "# How\n" }), 1);
+  assert.equal(await judgedTimes({ "src/prompts/system.md": "Say hello.\n" }), 2);
 });
 
-async function waitingPull(ghBin) {
-  const { root, repo, config, state, calls } = setup([GOOD, PASSED, PASSED]);
+async function waitingPull(ghBin, plan = [GOOD, PASSED, PASSED]) {
+  const { root, repo, config, state, calls } = setup(plan);
   const origin = join(root, "origin.git");
   git(root, "clone", "-q", "--bare", repo, origin);
   git(repo, "remote", "add", "origin", origin);
