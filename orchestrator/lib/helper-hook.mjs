@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { minFreeGb, shortage } from "./disk.mjs";
 import { forks } from "./skills.mjs";
 import { freeHelper, helperLaunched, takeHelper } from "./workers.mjs";
 
@@ -10,6 +11,8 @@ function deny(reason) {
 
 function asked(input) {
   if (input.tool_name === "Skill" && !forks(String(input.tool_input?.skill ?? ""), [input.cwd, project, added])) return;
+  const full = shortage(root, { minFreeGb: minFreeGb() });
+  if (full !== undefined) return deny(`No helper starts while the disk is this full. ${full} Do this work yourself.`);
   const { granted, total, paused } = takeHelper(root, seat, input.tool_use_id);
   if (granted) return;
   const why = paused ? "the owner paused this project (its cap is 0)" : `the owner's total of ${total} is used up`;

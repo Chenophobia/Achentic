@@ -1,11 +1,12 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { kept } from "./kept.mjs";
+import { MAX_TOTAL, fit, nextTotal } from "./shares.mjs";
 import { alive, lockAt, runHolds } from "./state.mjs";
 
-export const MAX_CAP = 20;
-export const MAX_TOTAL = 100;
+export { MAX_TOTAL };
 const LOCK_WAIT_MS = 10_000;
+const HELPER_WAITS_MS = 2 * 60_000;
 
 const dirOf = (root) => join(root, "workers");
 const limitsFile = (root) => join(dirOf(root), "limits.json");
@@ -33,21 +34,76 @@ export function locked(root, work) {
 }
 
 export function readLimits(root) {
-  const { total, projects = {} } = readJson(limitsFile(root), {});
-  return { total, projects };
+  const { total, projects = {}, unit, notice } = readJson(limitsFile(root), {});
+  return { total, projects, ...(unit !== undefined && { unit }), ...(notice !== undefined && { notice }) };
 }
 
-export function setLimit(root, name, value) {
-  const highest = name === "total" ? MAX_TOTAL : MAX_CAP;
-  if (!Number.isInteger(value) || value < 0 || value > highest) {
-    const what = name === "total" ? "The total" : "A project's cap";
-    throw new Error(`${what} must be a whole number from 0 to ${highest}.`);
+const saveLimits = (root, limits) => writeJson(limitsFile(root), limits);
+
+const wishesOf = (limits, apps) => Object.fromEntries(apps.map(({ name, dir }) => [name, limits.projects[name] ?? defaultCap(dir)]));
+const lasting = (wishes, shares) => Object.fromEntries(Object.entries(shares).map(([name, share]) => [name, share || Math.min(wishes[name], 1)]));
+const sumOf = (shares) => Object.values(shares).reduce((sum, share) => sum + share, 0);
+
+function changed(limits, apps, name, value, from) {
+  if (limits.total === undefined && from === undefined) return { ...limits.projects, [name]: value };
+  const wishes = apps.length > 0 ? wishesOf(limits, apps) : { ...limits.projects };
+  wishes[name] ??= 0;
+  const shares = fit(wishes, limits.total);
+  const next = { ...shares };
+  if (from === undefined) next[name] = value;
+  else {
+    if (!(shares[from] > 0) || from === name) throw new Error("That project has no agent to give up.");
+    next[from] -= 1;
+    next[name] += 1;
+  }
+  const over = limits.total !== undefined && sumOf(next) > limits.total && next[name] > shares[name];
+  if (over) throw new Error(`Only ${limits.total} agents can be given out, and the projects would have ${sumOf(next)}. Say which project gives one up.`);
+  const waiting = new Set(Object.keys(wishes).filter((project) => project !== name && project !== from && wishes[project] > 0 && shares[project] === 0));
+  const saved = ([project, share]) => [project, waiting.has(project) ? 1 : share * (waiting.size > 0 ? 2 : 1)];
+  return Object.fromEntries(Object.entries(next).map(saved));
+}
+
+export function setLimit(root, name, value, { apps = [], from } = {}) {
+  if (from === undefined && (!Number.isInteger(value) || value < 0 || value > MAX_TOTAL)) {
+    throw new Error(`${name === "total" ? "The total" : "A project's cap"} must be a whole number from 0 to ${MAX_TOTAL}.`);
   }
   locked(root, () => {
     const limits = readLimits(root);
     if (name === "total") limits.total = value;
-    else limits.projects[name] = value;
-    writeJson(limitsFile(root), limits);
+    else limits.projects = changed(limits, apps, name, value, from);
+    saveLimits(root, limits);
+  });
+}
+
+export function noticeSeen(root) {
+  locked(root, () => saveLimits(root, { ...readLimits(root), notice: undefined }));
+}
+
+function inAgents(limits, apps) {
+  const wishes = wishesOf(limits, apps);
+  const total = limits.total ?? Math.max(1, Math.min(MAX_TOTAL, sumOf(wishes)));
+  if (total === 0) return limits;
+  const projects = lasting(wishes, fit(wishes, total));
+  const moved = apps.filter(({ name }) => limits.projects[name] !== undefined && projects[name] !== limits.projects[name]);
+  const words = moved.map(({ name, title }) => `${title ?? name} ${limits.projects[name]} → ${fit(wishes, total)[name]}`);
+  const notice = words.length > 0 ? `Project numbers now count agents and fit the total of ${total}: ${words.join(", ")}.` : limits.notice;
+  return { total, projects, unit: "agents", notice };
+}
+
+export function steer(root, apps, memo, { reading, minFreeGb, now = Date.now() }) {
+  if (apps.length === 0) return memo;
+  return locked(root, () => {
+    const before = readLimits(root);
+    const limits = before.unit === "agents" ? before : inAgents(before, apps);
+    let step = { memo, total: limits.total };
+    if (limits.total > 0) {
+      const ledger = readLedger(root);
+      const refused = now - ledger.refused < HELPER_WAITS_MS;
+      const waiting = refused || wanting(ledger, limits, "start").length + wanting(ledger, limits, "step").length > 0;
+      step = nextTotal(memo, { total: limits.total, waiting, reading, minFreeGb, now });
+    }
+    if (limits !== before || step.total !== limits.total) saveLimits(root, { ...limits, total: step.total });
+    return step.memo;
   });
 }
 
@@ -70,8 +126,8 @@ function joined(claim, group) {
 }
 
 function readLedger(root) {
-  const { claims = {}, served = {}, seq = 0 } = readJson(ledgerFile(root), {});
-  return { claims: Object.fromEntries(Object.entries(claims).filter(([, claim]) => living(claims, claim))), served, seq };
+  const { claims = {}, served = {}, seq = 0, refused } = readJson(ledgerFile(root), {});
+  return { claims: Object.fromEntries(Object.entries(claims).filter(([, claim]) => living(claims, claim))), served, seq, refused };
 }
 
 function change(root, work) {
@@ -118,16 +174,37 @@ function served(ledger, app) {
 const ticketKey = (app, ticket) => `ticket:${app}:${ticket}`;
 const startKey = (app, ticket) => `start:${app}:${ticket}`;
 
-export function admit(root, { app, ticket, pid, rank }) {
+const agentsOf = (ledger, app) => entries(ledger, "agent", "helper").filter(([, claim]) => claim.app === app);
+const unstaffed = (ledger, { app, ticket }) => !entries(ledger, "agent").some(([, claim]) => claim.app === app && claim.ticket === ticket);
+const inUse = (ledger, app) => agentsOf(ledger, app).length + entries(ledger, "ticket").filter(([, claim]) => claim.app === app && unstaffed(ledger, claim)).length;
+
+function hasOwn(ledger, limits, app) {
+  const share = fit(limits.projects, limits.total)[app];
+  return share === undefined || inUse(ledger, app) < Math.max(share, 1);
+}
+
+const ownerWaits = (ledger, limits, app) => wanting(ledger, limits, "start").some(([, claim]) => claim.app !== app && hasOwn(ledger, limits, claim.app));
+const mayBorrow = (ledger, limits, app) => hasOwn(ledger, limits, app) || !ownerWaits(ledger, limits, app);
+const readySteps = (ledger, limits) => wanting(ledger, limits, "step").filter(([, claim]) => unstaffed(ledger, claim) || mayBorrow(ledger, limits, claim.app));
+
+export function admit(root, { app, ticket, pid, rank, cap = 1 }) {
   return change(root, (ledger, limits) => {
     const { total } = limits;
+    if (total !== undefined && limits.projects[app] === undefined) {
+      limits.projects[app] = cap;
+      saveLimits(root, limits);
+    }
     const wanted = startKey(app, ticket);
     queued(ledger, wanted, { kind: "start", app, ticket, pid });
     ledger.claims[wanted].rank = rank;
     if (total !== undefined) {
-      const starting = wanting(ledger, limits, "ticket").filter(([, claim]) => !claim.began).length;
-      const free = total - atWork(ledger) - wanting(ledger, limits, "step").length - starting;
-      const turn = inTurn(ledger, limits, "start").indexOf(wanted);
+      const held = wanting(ledger, limits, "ticket").filter(([, claim]) => unstaffed(ledger, claim));
+      const holds = new Set(held.map(([id]) => id));
+      const extra = readySteps(ledger, limits).filter(([, claim]) => !holds.has(ticketKey(claim.app, claim.ticket)));
+      const free = total - atWork(ledger) - held.length - extra.length;
+      const order = inTurn(ledger, limits, "start");
+      const owners = order.filter((id) => hasOwn(ledger, limits, ledger.claims[id].app));
+      const turn = [...owners, ...order.filter((id) => !owners.includes(id))].indexOf(wanted);
       if (turn >= free) return false;
     }
     delete ledger.claims[wanted];
@@ -182,11 +259,15 @@ export function takeWorker(root, id, { app, ticket, pid, lens }) {
     const { total } = limits;
     const wanted = `step:${id}`;
     queued(ledger, wanted, { kind: "step", app, ticket, pid, lens });
-    if (paused(limits, app) || (total !== undefined && inTurn(ledger, limits, "step").indexOf(wanted) >= total - atWork(ledger))) return false;
+    if (paused(limits, app)) return false;
+    if (total !== undefined) {
+      const first = unstaffed(ledger, { app, ticket });
+      if (!first && !mayBorrow(ledger, limits, app)) return false;
+      const ready = new Set(readySteps(ledger, limits).map(([id]) => id));
+      if (inTurn(ledger, limits, "step").filter((id) => ready.has(id)).indexOf(wanted) >= total - atWork(ledger)) return false;
+    }
     delete ledger.claims[wanted];
     queued(ledger, id, { kind: "agent", app, ticket, pid, lens });
-    const under = ledger.claims[ticketKey(app, ticket)];
-    if (under !== undefined) under.began = true;
     served(ledger, app);
     return true;
   });
@@ -221,7 +302,10 @@ export function takeHelper(root, parent, call) {
     const owner = ledger.claims[parent];
     if (owner === undefined) return { granted: false, total };
     if (paused(limits, owner.app)) return { granted: false, total, paused: true };
-    if (total !== undefined && atWork(ledger) + wanting(ledger, limits, "step").length >= total) return { granted: false, total };
+    if (total !== undefined && (atWork(ledger) + readySteps(ledger, limits).length >= total || !mayBorrow(ledger, limits, owner.app))) {
+      ledger.refused = Date.now();
+      return { granted: false, total };
+    }
     queued(ledger, `helper:${parent}:${call}`, { kind: "helper", app: owner.app, parent, call });
     return { granted: true, total };
   });
@@ -254,9 +338,13 @@ export function defaultCap(dir, env = process.env) {
 
 export function workerBoard(root, apps) {
   const limits = readLimits(root);
-  const projects = apps.map(({ name, dir }) => ({ name, cap: capOf(limits, name, defaultCap(dir)), set: limits.projects[name] !== undefined, underWay: ticketsUnderWay(dir) }));
-  const total = limits.total ?? Math.min(MAX_TOTAL, projects.reduce((sum, project) => sum + project.cap, 0));
-  return { total: { value: total, set: limits.total !== undefined, busy: busyWorkers(root) }, projects, highest: { total: MAX_TOTAL, cap: MAX_CAP } };
+  const ledger = readLedger(root);
+  const wishes = wishesOf(limits, apps);
+  const shares = fit({ ...limits.projects, ...wishes }, limits.total);
+  const projects = apps.map(({ name }) => ({ name, cap: shares[name], set: limits.projects[name] !== undefined, paused: paused(limits, name), working: agentsOf(ledger, name).length }));
+  const given = projects.reduce((sum, project) => sum + project.cap, 0);
+  const total = { value: limits.total ?? Math.min(MAX_TOTAL, given), set: limits.total !== undefined, busy: atWork(ledger), given };
+  return { total, projects, notice: limits.notice };
 }
 
 export const FREE_TO_START = "Waiting for a free place";
