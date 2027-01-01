@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { git, readJson, readText } from "../../orchestrator/lib/proc.mjs";
+import { holdsKey } from "./keys.mjs";
 import { readLog, verdictPaths, workDir } from "./log.mjs";
 
 export { verdictPaths, workDir };
@@ -72,6 +73,13 @@ export function titleOf(text, fallback) {
 export function lineValue(text, label) {
   const line = String(text ?? "").split("\n").map((raw) => raw.trim()).find((one) => one.startsWith(`${label}:`));
   return line?.slice(label.length + 1).trim();
+}
+
+const NAME_LIMIT = 100;
+
+export function namedIn(ticket, label) {
+  const value = lineValue(ticket, label);
+  return value && !value.startsWith("<") && value.length <= NAME_LIMIT && !holdsKey(value) ? value : undefined;
 }
 
 export const unquoted = (text) => String(text ?? "").replace(/^[ \t]*(`{3,}|~{3,})[\s\S]*?^[ \t]*\1[ \t]*$/gm, (block) => block.replace(/[^\n]/g, " "));
