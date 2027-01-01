@@ -143,6 +143,14 @@ The owner decided that all tests run at GitHub, before anything merges. This rep
 - **Both:** always run `node --test orchestrator/test/private-names.test.mjs` as well. It reads every file, takes a few seconds and is not part of the quick checks.
 - **Judge:** where your instructions say `sh scripts/gates.sh`, run `sh scripts/gates.sh quick`, then only the test files that cover the change. Use the time for the running app and for trying to break the change. A full round that was not run on the machine is not a fault of the ticket.
 
+## Added 2027-01-01, 13:05: what stands in public
+This repository is public. So are the work files, the commit messages and a passing verdict, which becomes the text of the pull request.
+
+- **Say what the checks find.** README, notes, design note, report and commit messages name the rules, the forms they find and the forms they accept. About the rest they say one general sentence: a small set of rules can not find everything, so the judge still looks at every change for security.
+- **Leave out what they do not find.** No list of single forms, also not under "Not covered", "Not seen" or "Not proved". Take out the sentences of that kind that stand in the branch now, in `orchestrator/README.md`, `docs/05-unverified.md`, `docs/ADR.md` and the work files. Limits that are no single form may stay, such as "JavaScript and TypeScript only" and "npm only".
+- **Keep the list privately.** Builder and judge write such forms into `.verify-evidence/not-covered.md`, which git ignores. The agent watching this run moves it to the private records.
+- **Judge:** a verdict that sends the ticket back may name everything, because only the builder on this machine reads it. A passing verdict gives the number of such forms and nothing more.
+
 ## Notes from your review (2027-01-01 09:59)
 From the agent watching this run, not from the owner. The judge of try 3 ran out of its 60 minutes and gave no verdict. It had already shown two faults in its own runs. Fix these first, with a test each, before the next judge looks:
 
