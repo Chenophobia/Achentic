@@ -21,6 +21,7 @@ import { EFFORTS, notALevel } from "./models.mjs";
 import { notify } from "./notify.mjs";
 import { changedFiles, contains, dropCheckout, finding, freezeIfHalted, git, namesIn, pidsSnapshot, quietGit, reapByCwd, tail, readText } from "./proc.mjs";
 import { endAgentsOfDeadRuns, sweepScratch } from "./scratch.mjs";
+import { ALLOWED, securityCheck } from "./security.mjs";
 import { writeShared } from "./shareable.mjs";
 import { admit, capOf, dropStarts, endTicket, isSet, portFor, readLimits, turnWait } from "./workers.mjs";
 import { followed, hasBranch, logOnce, openDraft, pollDelay, syncMerging } from "./ship.mjs";
@@ -36,6 +37,7 @@ const PROTECTED = [
   "scripts/no-comments.sh",
   "scripts/check-docs.mjs",
   "scripts/docs-standard.json",
+  ALLOWED,
   "biome.json",
   "tsconfig.json",
   "knip.json",
@@ -114,28 +116,28 @@ function saveChecklist(config, state, job, answer, asked) {
 }
 
 function keep(state, job, name, line, outcome) {
-  state.saveOutput(`${job.id}-${name}.txt`, `$ ${line}\n${outcome.stdout}${outcome.stderr}\nexit ${outcome.code}\n`);
+  const text = `$ ${line}\n${outcome.stdout}${outcome.stderr}\nexit ${outcome.code}\n`;
+  state.saveOutput(`${job.id}-${name}.txt`, text);
+  return text;
 }
 
-async function command(config, state, job, label, line) {
+async function projectLine(config, state, job, { name, label, line, evidence }) {
   const outcome = await runLine(config, line);
-  keep(state, job, "gates", line, outcome);
+  const text = keep(state, job, name, line, outcome);
+  if (evidence !== undefined) writeEvidence(config.repo, evidence, text);
   if (outcome.code === 0 && !outcome.timedOut) return ok();
   const reason = outcome.timedOut ? "timed out" : `exited ${outcome.code}`;
   return failedRun(`${label} (${line}) ${reason}`, outcome.stdout + outcome.stderr);
 }
 
-async function check(config, state, job) {
+function ownChecks(config, state, job) {
   const line = checkLine(config);
-  if (line === undefined) return ok();
-  const outcome = await runLine(config, line);
-  const output = outcome.stdout + outcome.stderr;
-  keep(state, job, "check", line, outcome);
-  mkdirSync(join(config.repo, ".verify-evidence"), { recursive: true });
-  writeFileSync(join(config.repo, ".verify-evidence/orchestrator-check.txt"), `$ ${line}\n${output}\nexit ${outcome.code}\n`);
-  if (outcome.code === 0 && !outcome.timedOut) return ok();
-  const reason = outcome.timedOut ? "timed out" : `exited ${outcome.code}`;
-  return failedRun(`${CHECK_FAILURE_LABEL} (${line}) ${reason}`, output);
+  const [label, gates] = roundLine(config);
+  return [
+    [label.toLowerCase(), () => projectLine(config, state, job, { name: "gates", label, line: gates })],
+    ...(line === undefined ? [] : [["check", () => projectLine(config, state, job, { name: "check", label: CHECK_FAILURE_LABEL, line, evidence: "orchestrator-check.txt" })]]),
+    ["security checks", () => securityCheck(config, state, job)],
+  ];
 }
 
 const REQUEST_WORD = /^[A-Za-z0-9-]+$/;
@@ -146,12 +148,13 @@ function evidenceDir(repo) {
   return join(repo, ".verify-evidence");
 }
 
-function requestFile(repo) {
-  return join(evidenceDir(repo), "check-request");
+function writeEvidence(repo, name, text) {
+  mkdirSync(evidenceDir(repo), { recursive: true });
+  writeFileSync(join(evidenceDir(repo), name), text);
 }
 
-function resultFile(repo, n) {
-  return join(evidenceDir(repo), `check-result-${n}.txt`);
+function requestFile(repo) {
+  return join(evidenceDir(repo), "check-request");
 }
 
 function clearRequests(repo) {
@@ -185,21 +188,20 @@ function waitOrAbort(ms, signal) {
 const answeredRequests = (repo) => (existsSync(evidenceDir(repo)) ? readdirSync(evidenceDir(repo)).filter((name) => /^check-result-\d+\.txt$/.test(name)).length : 0);
 
 async function answerRequest(config, state, job, line, n, limit, raw, signal, who) {
-  mkdirSync(evidenceDir(config.repo), { recursive: true });
+  const answer = (text) => writeEvidence(config.repo, `check-result-${n}.txt`, text);
   if (n > limit) {
-    writeFileSync(resultFile(config.repo, n), "The limit of 6 check requests for this try is reached.\nexit 2\n");
+    answer("The limit of 6 check requests for this try is reached.\nexit 2\n");
     return "the limit of 6 is reached";
   }
   const asked = requestedLine(line, raw);
   if (asked === undefined) {
-    writeFileSync(resultFile(config.repo, n), "Refused: the request file must be empty, or hold one flow's name in letters, digits and dashes.\nexit 2\n");
+    answer("Refused: the request file must be empty, or hold one flow's name in letters, digits and dashes.\nexit 2\n");
     return "refused, the request did not fit";
   }
   const outcome = await runLine(config, asked, signal);
-  keep(state, job, `check-request-${n}`, asked, outcome);
+  const text = keep(state, job, `check-request-${n}`, asked, outcome);
   const note = signal.aborted ? `Ended because the ${who} finished before the check finished.` : outcome.timedOut ? "Timed out." : undefined;
-  const text = `${note ? `${note}\n` : ""}$ ${asked}\n${outcome.stdout + outcome.stderr}\nexit ${outcome.code}\n`;
-  writeFileSync(resultFile(config.repo, n), text);
+  answer(`${note ? `${note}\n` : ""}${text}`);
   return `exit ${outcome.code}`;
 }
 
@@ -371,6 +373,8 @@ async function settlePages(config, state, job, attempt, passed) {
     return byOthers({ ...pause(`The documentation writer stopped at the account's limit: ${written.error}`), finding, judged: { ...judged, head } });
   }
   await notify(config, state, `${tag} · ${written.dropped ? "documentation dropped, the guide pages stay as they were" : "documentation passed"}`, written.dropped ?? "");
+  const checked = git(config.repo, "rev-parse", "HEAD") !== head ? await runChecks(config, state, tag, [["security checks", () => securityCheck(config, state, job)]]) : ok();
+  if (checked.kind !== "ok") return byOthers(checked);
   if (pagesShape(config.repo)) tellForeman(state, job, written);
   const withPages = config.proof === "github" ? { passedAt: git(config.repo, "rev-parse", "HEAD") } : {};
   return byOthers({ ...passed, ...withPages, notes: pageNotes(written), unwritten: written.unwritten });
@@ -459,12 +463,9 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
       return { step: retry(noCommitMessage()), session };
     }
   }
-  const line = checkLine(config);
-  const [label, gates] = roundLine(config);
   const checks = [
     ["branch checks", () => inspect(config, job)],
-    [label.toLowerCase(), () => command(config, state, job, label, gates)],
-    ...(line !== undefined ? [["check", () => check(config, state, job)]] : []),
+    ...ownChecks(config, state, job),
     ["verifier", afterNotes(config, state, job, async () => byOthers(await judging(config, state, job, attempt)))],
   ];
   const step = await settlePages(config, state, job, attempt, await runChecks(config, state, tag, checks));
@@ -476,8 +477,7 @@ async function reverify(config, state, job, attempt, headAtPause) {
   const changed = git(config.repo, "rev-parse", "HEAD") !== headAtPause;
   const [label, gates] = roundLine(config);
   const checks = [
-    ...(changed ? [[label.toLowerCase(), () => command(config, state, job, label, gates)]] : []),
-    ...(changed && checkLine(config) !== undefined ? [["check", () => check(config, state, job)]] : []),
+    ...(changed ? ownChecks(config, state, job) : []),
     ["verifier", afterNotes(config, state, job, async () => byOthers(await judging(config, state, job, attempt)))],
   ];
   return settlePages(config, state, job, attempt, await runChecks(config, state, tag, checks));
@@ -892,9 +892,10 @@ async function catchUp(local, state, job, result) {
     return catchUp(local, state, job, result);
   }
   await notify(local, state, `${job.label}: brought up to date with ${local.base}, checking again`);
-  for (const verify of [() => command(local, state, job, ...roundLine(local)), () => check(local, state, job)]) {
+  for (const [, verify] of ownChecks(local, state, job)) {
     const step = await verify();
     if (step.kind === "ok") continue;
+    if (step.kind === "block") return { ...result, ...step };
     await notify(local, state, `${job.label}: no longer passes with ${local.base} merged in, sent back to the builder`);
     noteNo(state.dir, job.id, "checks after other tickets merged", step.output ?? step.message);
     return refused(`${moved} ${local.base} was merged into your branch without conflicts, but the result no longer passes:\n\n${step.message}`);

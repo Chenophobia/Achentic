@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parentPort, workerData } from "node:worker_threads";
 import { request } from "../../orchestrator/lib/decisions.mjs";
+import { featureBoard } from "../../orchestrator/lib/features.mjs";
 import { ALLOW_LOG, rejectsLog } from "../../orchestrator/lib/docs.mjs";
 import { keepReads, kept, newTurn } from "../../orchestrator/lib/kept.mjs";
 import { stopPreview } from "../../orchestrator/lib/previews.mjs";
@@ -100,6 +101,7 @@ function logRoute(config, app, id, query) {
 
 async function get(config, app, parts, query) {
   if (parts.length === 1 && parts[0] === "tickets") return reply(200, tickets(app, config.claudeHome));
+  if (parts.length === 1 && parts[0] === "features") return reply(200, await featureBoard(app.repo, app.dir));
   if (parts.length === 1 && parts[0] === "monitoring") return reply(200, await monitoring(app, { token: config.glitchtipToken, ttlMs: config.monitoringTtlMs }));
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "log") return logRoute(config, app, parts[1], query);
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "story") {

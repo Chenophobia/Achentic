@@ -2,6 +2,7 @@ import { ready, recover } from "./pipeline.mjs";
 import { carried, mergeKeepingLog } from "./closing.mjs";
 import { TICKETS_END, TICKETS_START, defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { git, gitRemote, quietGit as quiet, quietGitRemote, tail } from "./proc.mjs";
+import { guardPush } from "./security.mjs";
 import { judgedRef, logAt } from "../../sensors/lib/log.mjs";
 import { titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -60,6 +61,7 @@ async function doPublish(config, state) {
   let sha;
   if (diff) {
     try {
+      guardPush(config, config.base);
       await gitRemote(config.repo, "push", "origin", `${config.base}:${config.publish}`);
     } catch (error) {
       state.log(`publish: push to ${config.publish} was refused: ${tail(String(error.message ?? error), 3)}`);

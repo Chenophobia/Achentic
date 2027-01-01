@@ -25,6 +25,7 @@ node orchestrator/orchestrator.mjs cancel <ticket-id> --repo <app-repo>  # delet
 node orchestrator/orchestrator.mjs decide --repo <app-repo>
 node orchestrator/orchestrator.mjs review --repo <app-repo>
 node orchestrator/orchestrator.mjs tidy --dry-run --repo <app-repo>  # what would go; without --dry-run it goes
+node orchestrator/orchestrator.mjs security --repo <app-repo>        # the security checks over the whole project
 ```
 
 The app repo is a clone that belongs to the orchestrator. It must be on the base branch with a clean tree and have gates (`sh scripts/gates.sh` unless set otherwise). A project made from `template/` also has both plugins installed.
@@ -70,10 +71,10 @@ Before filing, read what is waiting (`orchestrator.mjs status`), apply the test 
 3. Creates `agent/<ticket-id>` from the base branch.
 4. Runs the builder: `claude -p "/pstack:poteto-mode …"` on the ticket.
 5. Checks the branch: there is a commit, the tree is clean, no protected file changed, and the builder's design note and build report exist.
-6. Runs the gates, then the project's check if the app declares one (`ACHENTIC_CHECK`, else `scripts/check.sh`, else `tools/verify/drive.mjs all`), in that order.
+6. Runs the gates, then the project's check if the app declares one (`ACHENTIC_CHECK`, else `scripts/check.sh`, else `tools/verify/drive.mjs all`), then its own security checks (see "Security checks"), in that order.
 7. Runs the judge in a new process (see "The judge"). The code and the logs also call it the verifier or the reviewer. It cannot edit; if the repository changed while it ran, the verdict is void. It runs neither the project's tests nor the whole of its check: it tries the running app. For a project whose round runs at GitHub, see "All tests once, at GitHub".
 8. On a pass, and after the documentation writer in a project with the documentation standard: saves the ticket, the gate output, the check output, the filled checklist and the verdict under `docs/work/<ID>/`, commits them on the branch, marks the ticket `review`. A second commit then writes the ticket's entry into the decision log, `docs/ADR.md`, and takes `docs/work/<ID>/` and the ticket file out of the branch (see "The decision log", also for the one case where it cannot). Once the branch is merged, the entry on the base branch is what keeps the ticket out of the queue. In these files, and in what is sent to a pull request, paths inside the checkout are cut to relative ones and the home folder is written as `~`; the files under `~/.achentic/` keep the full paths.
-9. On a failed check, gate or verdict: resumes the builder's session with the finding and tries again. Gates, check and judge share one count of three attempts. After the third no the ticket is blocked, and the reason says in plain words what stopped it. The count stays with the ticket after a pass: a no from a new judging, or from gates that fail with the base merged in, counts with the earlier ones, and judging again is not an attempt of its own. A merge conflict or a failing pull request check is no such no. Only your own send-back starts the count again.
+9. On a failed check, gate, security check or verdict: resumes the builder's session with the finding and tries again. Gates, check and judge share one count of three attempts. After the third no the ticket is blocked, and the reason says in plain words what stopped it. The count stays with the ticket after a pass: a no from a new judging, or from gates that fail with the base merged in, counts with the earlier ones, and judging again is not an attempt of its own. A merge conflict or a failing pull request check is no such no. Only your own send-back starts the count again.
 10. Returns to the base branch and logs what happened. What the builder of a paused or blocked ticket had not committed is kept as a commit on the ticket's branch; anything else left behind is stashed. Nothing here posts anywhere; see "Alerts to Discord" for what does.
 
 It never deploys, and never pushes to the default branch. It merges when `ACHENTIC_AUTO_MERGE=1` and the verdict is a plain PASS, when `ACHENTIC_AUTO_MERGE=notes` and the verdict is PASS or PASS+NOTES, or on a merge decision. Without one of those, a passing ticket waits as `review`. A ticket never reaches the base branch without the judge's verdict unless a person merges it. With `ACHENTIC_MERGE=pr` the merge is a pull request; see "Shipping each ticket through its own pull request".
@@ -352,9 +353,43 @@ Not measured with real Claude. Estimate for three lenses: three research runs an
 
 Every ticket, with or without an arena: the builder is told to look first for what the ticket lets it delete, merge or simplify, to do that before adding, and to list it under "Removed or simplified" in its design note and in its report. The verifier is told to say where the change duplicates what existed, leaves old code dead, or added beside code it could have replaced; unused files and exports and copy-pasted blocks are already caught by the gates (knip and the duplicate check), so it looks for what those cannot see. In the arena, proposals must say what they remove and the rubric counts net simplicity double.
 
+## Security checks
+
+Every ticket of every project gets three checks of Achentic's own after the gates and the project's check. They run again when a ticket with new commits is judged again or resumes, when the base branch is brought in during a build, and after the documentation writer. The reruns right at a merge run the gates and the project's check only; every push is still searched for keys. The project sets nothing up.
+
+| Check | Looks at | Stops the ticket when |
+|---|---|---|
+| Keys | every line, message and new file name of every commit the branch adds | it finds a key of a known form, or a long random value directly beside a word such as password or token: before or after it, with nothing between but spaces, quotes, brackets, bold or table marks, `=` or `:`, or one joining word such as `is` |
+| Unsafe code | changed JavaScript and TypeScript: six rules in [lib/unsafe.mjs](lib/unsafe.mjs), plus the security rules of the project's own Biome (1.8 or newer) where it has Biome | the ticket brings a finding the base did not have |
+| Packages | `npm audit` on the lockfile, only when the ticket changes the packages | the ticket brings a hole of level high or critical; one that was there before gives a note. Where the base had no lockfile, npm works one out for it, to tell old from new |
+
+Correct code that is reported all the same is written another way: the builder gets the accepted forms of the rule with the finding. They are these.
+
+| Rule | Accepted |
+|---|---|
+| command-from-text | a fixed program started with execFile or spawn without a shell, each value as its own argument |
+| query-from-text | ? parameters for values; for a column or table name a fixed table, Number() around a number, or a variable checked first (a list with has or includes, an anchored pattern with test or match, in, Object.hasOwn, some with ===, a comparison with fixed texts that returns, a check named like isSafeName, or a cleaner assigned back to the same name, or cut to listed characters with replace(/[^a-z0-9-]/g, "")) |
+| input-as-code | textContent, res.type("text/plain") before send for a page that is only text, a function with escape or quote in its name around the input, replace(/</g, "&lt;"), a value cut to listed characters with replace(/[^a-z0-9-]/g, ""), or JSON.parse instead of eval |
+| path-from-input | basename() around the name, startsWith or relative against the folder, or a variable checked first (a list with has or includes, an anchored pattern with test or match, in, Object.hasOwn, some with ===, a comparison with fixed texts that returns, a check named like isSafeName, or a cleaner assigned back to the same name, or cut to listed characters with replace(/[^a-z0-9-]/g, "")) |
+| redirect-to-input | a fixed path, new URL("/page", request.url), url.origin + "/page", startsWith("/") and not startsWith("//"), a check of url.origin, or a variable checked first (a list with has or includes, an anchored pattern with test or match, in, Object.hasOwn, some with ===, a comparison with fixed texts that returns, a check named like isSafeName, or a cleaner assigned back to the same name, or cut to listed characters with replace(/[^a-z0-9-]/g, "")) |
+| weak-random | randomUUID or randomBytes from node:crypto, or crypto.getRandomValues |
+
+A redirect also accepts the app's own address read through `nextUrl`, `window.location` or `c.req.url`, a path of the app on it, and a prefix held in a variable; it stays reported when input can change the host.
+
+A finding sends the ticket back to its builder with the file, the line and the rule, and counts as one of the tries. A check that cannot run (no internet for `npm audit`, Biome named but not installed or older than 1.8, packages without an npm lockfile) blocks the ticket. A folder below the root that names Biome and has nothing installed is read by Achentic's own rules only, and the saved output says so. The value of a key is never kept: logs, saved output and shared files show its kind and place, and nothing tries the key.
+
+Before every push the commits that are not yet on GitHub are searched for keys again, and a hit stops the push. A key has to leave the history; deleting it in a later commit is not enough. The notes folder refuses the same forms ([lib/keys.mjs](lib/keys.mjs)) and some looser ones of its own.
+
+A false alarm is allowed by a line in `scripts/security-allow.txt`: `<rule> <path>:<line> <reason>`. It is read from the base branch and protected like a gate, so only a pull request the owner asked for adds one.
+
+`security --repo <path>` runs all three over a whole project. What it finds goes to `~/.achentic/<app>/security/`, readable by you only; the screen shows numbers. It exits 2 when a check could not run to the end.
+
+A small set of rules can not find everything, so the judge still looks at every change for security. The unsafe-code rules cover JavaScript and TypeScript only, and the package check npm only.
+
 ## Blocked at once, no retry
 
-- A change to `scripts/gates.sh`, `scripts/no-comments.sh`, `scripts/check-docs.mjs`, `scripts/docs-standard.json`, `biome.json`, `tsconfig.json`, `knip.json`, `AGENTS.md`, `CLAUDE.md`, `.github/` or `.claude/`.
+- A security check that cannot run.
+- A change to `scripts/security-allow.txt`, `scripts/gates.sh`, `scripts/no-comments.sh`, `scripts/check-docs.mjs`, `scripts/docs-standard.json`, `biome.json`, `tsconfig.json`, `knip.json`, `AGENTS.md`, `CLAUDE.md`, `.github/` or `.claude/`.
 - A change to the `scripts` in `package.json`.
 - A builder run that errors, times out or goes over its spending cap (expired login, runaway run). The account's usage limit pauses the ticket instead.
 - A judge that could not judge, twice: it errored, answered `VERDICT: BLOCKED` or left a row out.

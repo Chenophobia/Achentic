@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyUninstalled } from "./uninstalled.mjs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -50,7 +51,7 @@ function project(source = template) {
   mkdirSync(notes, { recursive: true });
   mkdirSync(home, { recursive: true });
   put(notes, "app/decisions.md", "# Decision log\n");
-  cpSync(source, repo, { recursive: true, filter: (path) => !path.includes("node_modules") });
+  copyUninstalled(source, repo);
   process.env.ACHENTIC_NOTES = notes;
   const config = {
     repo,

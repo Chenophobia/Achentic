@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,7 @@ import { readTicketLog } from "../lib/ticketlog.mjs";
 import { tempDir } from "./temp.mjs";
 import { OLD_PAGES, oldShape } from "./old-project.mjs";
 import { passing } from "./passing.mjs";
+import { copyUninstalled } from "./uninstalled.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const template = join(here, "../../template");
@@ -30,7 +31,7 @@ function git(repo, ...args) {
 function setup(plan) {
   const root = tempDir("orchestrator-docs-");
   const repo = join(root, "app");
-  cpSync(template, repo, { recursive: true, filter: (path) => !path.includes("node_modules") });
+  copyUninstalled(template, repo);
   oldShape(repo);
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
   writeFileSync(join(repo, "tickets/ready/001-thing.md"), "# Thing\n");
@@ -79,6 +80,16 @@ const WRONG = { result: "CHANGELOG.md says the greeting is louder. It is not.\nP
 const page = (text) => ({ ...WRITTEN, write: { "CHANGELOG.md": changelog() + text, [NOTE]: "# Documentation\n" } });
 const onBranch = (repo) => git(repo, "show", "agent/001-thing:CHANGELOG.md");
 const verdictFile = (repo) => git(repo, "show", "agent/001-thing:docs/work/001-thing/4-test/verdict.md");
+
+test("a key the documentation writer puts on a page sends the ticket back to its builder", async () => {
+  const key = ["gh", "p_", "aB3dE5gH7jK9mN1pQ2sT4vW6xY8zAbCdEfGh"].join("");
+  const { config, state, calls } = setup([BUILT, PASS, page(`${LINE}\nThe token is ${key}.\n`), RIGHT, { result: "broken", error: true }]);
+  assert.equal(await runOnce(config, state), "blocked");
+  const sentBack = promptOf(calls()[4]);
+  assert.match(sentBack, /keys\/github in CHANGELOG\.md:\d+/);
+  assert.ok(!sentBack.includes(key));
+  assert.deepEqual(readTicketLog(state.dir, "001-thing").filter((line) => line.type === "no").map((line) => line.who).slice(0, 1), ["security checks"]);
+});
 
 test("the documentation writer starts after the judge passed the code, gets what the judge saw, and the same judge looks at the pages", async () => {
   const { repo, config, state, calls, runs } = setup([BUILT, { ...PASS, session: "judge-1" }, WRITTEN, RIGHT]);
