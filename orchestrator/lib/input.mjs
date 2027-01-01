@@ -1,4 +1,4 @@
-import { blockAround, bodyTaking, closing, expressionEnd, forgetBrackets, listAt, mask, opening, splitAt } from "./source.mjs";
+import { blockAround, bodyTaking, closing, expressionEnd, firstFrom, forgetBrackets, listAt, mask, once, opening, splitAt } from "./source.mjs";
 
 const INPUT = /(?<![\w$])(?:(?:(?:c|ctx|context)\s*\.\s*)?(?:req|request)\s*\??\.\s*(?:query|queries|params?|body|parseBody|headers?|cookies|signedCookies|url|originalUrl|formData|json|text|file\s*\??\.\s*originalname)|(?<![\w$])req\s*\.\s*get(?=\s*\()|event\s*\??\.\s*(?:queryStringParameters|pathParameters)|searchParams\s*\??\.\s*(?:get|getAll)|location\s*\??\.\s*(?:search|hash|href)|location(?=\s*\))(?<=\bnew\s+URL\s*\(\s*(?:(?:window|document|self|globalThis)\s*\.\s*)?location)|window\s*\??\.\s*name|document\s*\??\.\s*(?:cookie|referrer|URL))(?![\w$])/g;
 const NAME = /(?<![\w$])[A-Za-z_$][\w$]*/g;
@@ -45,6 +45,9 @@ const COLLECTED = /(?<![\w$])(?:req|request)\s*\.\s*on\s*\(\s*["'`]\s*["'`]\s*,\
 const PUSHED = /(?<![\w$.])([A-Za-z_$][\w$]*)\s*\.\s*(?:push|unshift)\s*\(/g;
 const STORED = /(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\.\s*[\w$]+|\[[^[\]]*\])\s*\+?=(?![=>])\s*/g;
 const EACH_ITEM = /\.\s*(?:forEach|map|flatMap|filter|find|findIndex|some|every|then)\s*\(\s*(?:async\s+)?(?:function\s*)?\(?\s*([A-Za-z_$][\w$]*)/g;
+const RECEIVER_REACH = 600;
+const CHECK_REACH = 600;
+const CHECK_LEAD = 200;
 const DECLARED = /(?<![\w$.])(?:const|let|var)\s+/g;
 const ASSIGNED = /(?=[A-Za-z_$])(?<![\w$.]|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)\s*(\+=|\?\?=|\|\|=|=(?![=>]))\s*(?!\{)/g;
 const GIVEN = /\s*(?::(?:[^=;]|=>)*)?=(?![=>])\s*/y;
@@ -115,16 +118,49 @@ export function declarationOf(file, name, at) {
 
 const asPattern = (dotted) => dotted.split(/\s*\??\.\s*/).map((one) => one.replaceAll("$", "\\$")).join("\\s*\\??\\.\\s*");
 
-function checksOf({ code, source }, word, from, to) {
-  const rest = code.slice(from, to);
-  const mention = new RegExp(`(?<![\\w$])${word}(?![\\w$])`, "g");
-  const checkable = mention.test(rest) && mention.test(rest);
-  const uses = (pattern) => (checkable ? [...rest.matchAll(new RegExp(pattern, "g"))] : []);
+function positionsOf(file, name) {
+  if (file.words === undefined) {
+    file.words = new Map();
+    for (const found of file.code.matchAll(NAME)) {
+      if (!file.words.has(found[0])) file.words.set(found[0], []);
+      file.words.get(found[0]).push(found.index);
+    }
+  }
+  return file.words.get(name) ?? [];
+}
+
+function nearby(file, name) {
+  return once(file, "near", name, () => {
+    const spans = [];
+    for (const at of positionsOf(file, name)) {
+      if (spans.length > 0 && at - CHECK_LEAD <= spans.at(-1)[1]) spans.at(-1)[1] = at + CHECK_REACH;
+      else spans.push([Math.max(0, at - CHECK_LEAD), at + CHECK_REACH]);
+    }
+    return spans;
+  });
+}
+
+function matchesNear(file, name, pattern) {
+  return once(file, "uses", `${name} ${pattern}`, () => {
+    const found = nearby(file, name).flatMap(([start, end]) => [...file.code.slice(start, end).matchAll(new RegExp(pattern, "g"))].map((one) => Object.assign(one, { index: start + one.index })));
+    return { found, starts: found.map((one) => one.index) };
+  });
+}
+
+function checksOf(file, base, word, from, to) {
+  const { code, source } = file;
+  const mentions = positionsOf(file, base);
+  const checkable = firstFrom(mentions, to) - firstFrom(mentions, from) > 1;
+  const uses = (pattern, about = base) => {
+    if (!checkable) return [];
+    const { found, starts } = matchesNear(file, about, pattern);
+    return found.slice(firstFrom(starts, from), firstFrom(starts, to)).filter((one) => one.index + one[0].length <= to);
+  };
   const passedTo = (method) => uses(`(?<![\\w$.])${word}\\s*\\??\\.\\s*${method}\\s*\\(`).map((found) => {
-    const open = from + found.index + found[0].length - 1;
+    const open = found.index + found[0].length - 1;
     return source.slice(open + 1, closing(code, open));
   });
-  const testedBy = (pattern) => uses(`\\.\\s*test\\s*\\(\\s*${word}\\s*\\)`).some((found) => pattern.test(source.slice(Math.max(from, from + found.index - 200), from + found.index)));
+  const testedBy = (pattern) => uses(`\\.\\s*test\\s*\\(\\s*${word}\\s*\\)`).some((found) => pattern.test(source.slice(Math.max(from, found.index - 200), found.index)));
   const found = (pattern) => uses(pattern).length > 0;
   const is = `${word}\\s*===?\\s*${FIXED_TEXT}`;
   const isNot = `${word}\\s*!==?\\s*${FIXED_TEXT}`;
@@ -146,20 +182,21 @@ function checksOf({ code, source }, word, from, to) {
 }
 
 function hasCheckedOrigin(uses, word) {
-  const compared = (name) => {
+  const compared = (name, about) => {
     const origin = `(?<![\\w$.])${name}\\s*\\??\\.\\s*(?:origin|host|hostname)(?![\\w$])`;
-    return uses(`${origin}\\s*[!=]==?|[!=]==?\\s*${origin}|\\.\\s*(?:has|includes)\\s*\\(\\s*${origin}|${origin}\\s*\\??\\.\\s*endsWith\\s*\\(`).length > 0;
+    return uses(`${origin}\\s*[!=]==?|[!=]==?\\s*${origin}|\\.\\s*(?:has|includes)\\s*\\(\\s*${origin}|${origin}\\s*\\??\\.\\s*endsWith\\s*\\(`, about).length > 0;
   };
-  return compared(word) || uses(`(?<![\\w$])([\\w$]+)\\s*=\\s*new\\s+URL\\s*\\(\\s*${word}\\s*[,)]`).some(([, url]) => compared(url));
+  return compared(word) || uses(`(?<![\\w$])([\\w$]+)\\s*=\\s*new\\s+URL\\s*\\(\\s*${word}\\s*[,)]`).some(([, url]) => compared(url, url));
 }
 
-export const isVetted = (file, name, { init, scope }) => checksOf(file, asPattern(name), init.end, scope.end).vetted;
+export const isVetted = (file, name, { init, scope }) => checksOf(file, name, asPattern(name), init.end, scope.end).vetted;
 
 function checksBefore(file, { start, text }, end) {
   const [base] = /^[\w$]+/.exec(text);
   const declaration = declarationOf(file, base, start);
   const from = declaration?.init.end ?? bodyTaking(file.code, start, base);
-  return checksOf(file, asPattern(text), from, Math.min(end, declaration?.scope.end ?? end));
+  const until = declaration?.scope.end ?? (file.code[from] === "{" ? closing(file.code, from) : file.code.length);
+  return checksOf(file, /[\w$]+$/.exec(text)[0], asPattern(text), from, Math.min(end, until));
 }
 
 export const startsAtRoot = (file, value, end) => DOTTED.test(value.text) && checksBefore(file, value, end).passedTo("startsWith").some((one) => ONE_SLASH.test(one));
@@ -167,7 +204,7 @@ export const isVettedHere = (file, value) => DOTTED.test(value.text) && checksBe
 
 export function isChecked(file, name, { init, scope }) {
   const word = asPattern(name);
-  const { uses, passedTo, vetted } = checksOf(file, word, init.end, scope.end);
+  const { uses, passedTo, vetted } = checksOf(file, name, word, init.end, scope.end);
   return (
     vetted ||
     passedTo("startsWith").some((one) => NOT_LITERAL.test(one) || UPWARDS.test(one)) ||
@@ -358,7 +395,7 @@ function putInto(file) {
 
 function receiverStart(code, end) {
   let at = end;
-  while (at > 0) {
+  while (at > 0 && end - at < RECEIVER_REACH) {
     const char = code[at - 1];
     if (char === ")" || char === "]") at = opening(code, at - 1);
     else if (/[\w$.?]/.test(char) || (/\s/.test(char) && /^\s*\??\./.test(code.slice(at, at + 200)))) at -= 1;

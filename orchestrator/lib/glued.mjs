@@ -1,5 +1,5 @@
 import { declarationOf, isVetted, keepsListedOnly } from "./input.mjs";
-import { closing, listAt, opening, splitAt, trimmed } from "./source.mjs";
+import { closing, listAt, once, opening, splitAt, trimmed } from "./source.mjs";
 
 export const DEEPEST = 8;
 const QUOTED = /^(["'])\s*\1$/;
@@ -67,11 +67,13 @@ function givenTo(file, name, at) {
   const declaration = declarationOf(file, name, at);
   if (declaration === undefined || !declaration.whole) return undefined;
   const { scope } = declaration;
-  const later = file.assigned.filter((one) => one.names[0].name === name && one.at > declaration.at && one.at < scope.end && one.scope.start === scope.start);
+  const later = once(file, "later", declaration, () => file.assigned.filter((one) => one.names[0].name === name && one.at > declaration.at && one.at < scope.end && one.scope.start === scope.start));
   return { declaration, later };
 }
 
-function pushedTo(file, name, { scope }) {
+const pushedTo = (file, name, declaration) => once(file, "pushed", declaration, () => itemsPushed(file, name, declaration));
+
+function itemsPushed(file, name, { scope }) {
   const pattern = new RegExp(`(?<![\\w$.])${name.replaceAll("$", "\\$")}\\s*\\.\\s*(?:push|unshift)\\s*\\(`, "g");
   const text = file.code.slice(scope.start, scope.end);
   return [...text.matchAll(pattern)].flatMap((found) => listAt(file.code, scope.start + found.index + found[0].length - 1));
@@ -140,6 +142,17 @@ function fixedTable(file, { start, end, text }, depth, seen) {
   return listAt(file.code, table.start).every((entry) => isConstant(file, splitAt(file.code, entry, colon).at(-1), depth, tried));
 }
 
+function constantName(file, at, declaration, depth, seen) {
+  const vetted = () => declaration !== undefined && isVetted(file, at.text, declaration);
+  const given = givenTo(file, at.text, at.start);
+  if (given === undefined) return vetted() || (declaration === undefined && listedParameter(file, at.text, at.start, depth, seen));
+  if (seen.has(given.declaration)) return true;
+  const tried = new Set(seen).add(given.declaration);
+  if (![given.declaration.init, ...given.later.map((one) => one.init)].every((one) => isConstant(file, one, depth, tried))) return vetted();
+  for (const one of tried) seen.add(one);
+  return true;
+}
+
 export function isConstant(file, range, depth = 0, seen = new Set()) {
   if (depth > DEEPEST) return false;
   const next = depth + 1;
@@ -151,14 +164,8 @@ export function isConstant(file, range, depth = 0, seen = new Set()) {
   if (IDENTIFIER.test(at.text)) {
     if (seen.has(at.text)) return true;
     const declaration = declarationOf(file, at.text, at.start);
-    const vetted = () => declaration !== undefined && isVetted(file, at.text, declaration);
-    const given = givenTo(file, at.text, at.start);
-    if (given === undefined) return vetted() || (declaration === undefined && listedParameter(file, at.text, at.start, next, seen));
-    if (seen.has(given.declaration)) return true;
-    const tried = new Set(seen).add(given.declaration);
-    if (![given.declaration.init, ...given.later.map((one) => one.init)].every((one) => isConstant(file, one, next, tried))) return vetted();
-    for (const one of tried) seen.add(one);
-    return true;
+    const answer = () => constantName(file, at, declaration, next, seen);
+    return seen.size === 0 && declaration?.whole ? once(file, "constant", declaration, answer) : answer();
   }
   const parts = holesOf(file.code, at) ?? choicesOf(file.code, at) ?? piecesOf(file.code, at);
   if (parts !== undefined) return all(parts);
@@ -171,6 +178,12 @@ function isText(file, range) {
   return QUOTED.test(at.text) || holesOf(file.code, at) !== undefined;
 }
 
+function gluedName(file, { declaration, later }, depth, seen) {
+  seen.add(declaration);
+  if ([declaration, ...later].some(({ init }) => isGlued(file, init, depth, seen))) return true;
+  return isText(file, declaration.init) && later.some((one) => one.adds && !isConstant(file, one.init));
+}
+
 export function isGlued(file, range, depth = 0, seen = new Set()) {
   if (depth > DEEPEST) return false;
   const next = depth + 1;
@@ -179,10 +192,8 @@ export function isGlued(file, range, depth = 0, seen = new Set()) {
   if (IDENTIFIER.test(at.text)) {
     const given = givenTo(file, at.text, at.start);
     if (given === undefined || given.declaration.each || seen.has(given.declaration)) return false;
-    const { declaration, later } = given;
-    seen.add(declaration);
-    if ([declaration, ...later].some(({ init }) => isGlued(file, init, next, seen))) return true;
-    return isText(file, declaration.init) && later.some((one) => one.adds && !isConstant(file, one.init));
+    const answer = () => gluedName(file, given, next, seen);
+    return seen.size === 0 ? once(file, "glued", given.declaration, answer) : answer();
   }
   const holes = holesOf(file.code, at);
   if (holes !== undefined) return anyLoose(holes);

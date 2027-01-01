@@ -5,7 +5,7 @@ import { calls, hasInput, importsOf, isChecked, isVettedHere, read, readsInput, 
 import { run } from "./proc.mjs";
 import { leadsAway } from "./redirect.mjs";
 import { inScratch } from "./scratch.mjs";
-import { CONTROL_BLOCK, expressionEnd, lineAt, listAt, opening } from "./source.mjs";
+import { CONTROL_BLOCK, expressionEnd, lineAt, listAt, once, opening } from "./source.mjs";
 
 export class CannotRun extends Error {}
 
@@ -25,7 +25,7 @@ const COUNT_WORDS = /\b(?:count|max|min|length|size|usage|total|index|color|limi
 const SETS_HEADER = /(?:\.\s*(?:setHeader|header|appendHeader)|(?:(?<![\w$])(?:res|response|reply)\s*\.(?:\s*\w+\s*\([^()]*\)\s*\.)*|[Hh]eaders\s*\.)\s*(?:set|append))\s*$/;
 
 const matches = (file, pattern) => [...file.code.matchAll(pattern)].map((found) => ({ at: found.index, end: found.index + found[0].length, found }));
-const definedHere = (file, name) => new RegExp(`\\bfunction\\s+${name}\\b|\\b(?:const|let|var)\\s+${name}\\b`).test(file.code);
+const definedHere = (file, name) => once(file, "defined", name, () => new RegExp(`\\bfunction\\s+${name}\\b|\\b(?:const|let|var)\\s+${name}\\b`).test(file.code));
 
 function callsFrom(file, module, { spaces, names, clear = names }) {
   const local = importsOf(file.source, module);

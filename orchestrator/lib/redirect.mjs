@@ -1,6 +1,6 @@
 import { DEEPEST, IDENTIFIER, everyChoice, leadingPieces, origin } from "./glued.mjs";
 import { AS_TEXT, declarationOf, hasInput, isAllowedAddress, startsAtRoot } from "./input.mjs";
-import { closing, expressionEnd, listAt } from "./source.mjs";
+import { closing, expressionEnd, listAt, once } from "./source.mjs";
 
 const SAFE_START = /^(?:\/(?![/\\])[^]|\?|#|https?:\/\/[^/]+\/)/;
 const ENDS_THE_HOST = /^[/?#]/;
@@ -28,7 +28,8 @@ function hostWritten(file, range, allowed) {
   if (!IDENTIFIER.test(text)) return false;
   const scope = declarationOf(file, text, start)?.scope ?? { start: 0, end: file.code.length };
   const pattern = new RegExp(`(?<![\\w$.])${text.replaceAll("$", "\\$")}\\s*\\.\\s*(?:host|hostname|href)\\s*=(?!=)`, "g");
-  return [...file.code.slice(scope.start, scope.end).matchAll(pattern)].some((found) => {
+  const written = once(file, "hosts", `${scope.start} ${pattern.source}`, () => [...file.code.slice(scope.start, scope.end).matchAll(pattern)]);
+  return written.some((found) => {
     const from = scope.start + found.index + found[0].length;
     const value = { start: from, end: expressionEnd(file.code, from) };
     return hasInput(file, value) && !allowed(followed(file, value, allowed));

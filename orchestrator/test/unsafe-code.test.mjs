@@ -206,6 +206,18 @@ test("a file with a very long text or comment is read quickly", async () => {
   }
 });
 
+test("a file in which very many lines pass values on is read quickly", async () => {
+  const many = (line) => Array.from({ length: 2500 }, (_, at) => line(at)).join("\n");
+  const passed = `export function move(req, res) {\n${many((at) => `  const v${at} = req.body.f${at}\n  let w${at}\n  w${at} = v${at}\n  res.redirect(w${at})`)}\n}`;
+  const looped = `export function send(req, res) {\n  const out = []\n${many((at) => `  out.push(req.body.a${at})\n  for (const one of out) res.redirect(one)`)}\n}`;
+  let started = Date.now();
+  assert.equal((await check(passed)).length, 2500);
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+  started = Date.now();
+  await check(looped);
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+});
+
 test("a variable built from itself is judged by what is added to it, and quickly", async () => {
   const built = (line, count) => `export function rows(db, flag, id) {\n  let sql = "SELECT * FROM cards WHERE 1 = 1";\n${`  ${line}\n`.repeat(count)}  return db.prepare(sql).all();\n}`;
   const started = Date.now();
@@ -213,6 +225,17 @@ test("a variable built from itself is judged by what is added to it, and quickly
     assert.deepEqual(await check(built(line, 60)), [], line);
   }
   assert.deepEqual((await check(built('sql = sql + " AND id = " + id;', 60))).map((one) => one.rule), ["unsafe/query-from-text"]);
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+});
+
+test("findings are still made among thousands of attributes and at the end of a long chain, and quickly", async () => {
+  const rows = Array.from({ length: 2000 }, (_, at) => `    <path d="M${at} 1" data-n='${at}' onClick={() => go(${at})} />`).join("\n");
+  const drawing = `const name = new URLSearchParams(location.search).get("n");\nexport const Drawing = () => (\n  <svg viewBox="0 0 1 1">\n${rows}\n    <g dangerouslySetInnerHTML={{ __html: name }} />\n  </svg>\n);\n`;
+  const chain = `export const go = (req, res) => res.end("<p>" + req.body.list${".map((item) => item)".repeat(2000)}.join() + "</p>");`;
+  const started = Date.now();
+  assert.deepEqual((await check(drawing)).map((one) => one.rule), ["unsafe/input-as-code"]);
+  assert.deepEqual((await check(chain)).map((one) => one.rule), ["unsafe/input-as-code"]);
+  assert.deepEqual(await check(`export const go = (names) => {\n${"  readFile(names[0], done);\n".repeat(4000)}};`), []);
   assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
 });
 

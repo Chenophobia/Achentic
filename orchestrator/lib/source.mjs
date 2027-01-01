@@ -4,6 +4,7 @@ const CLOSERS = new Set([")", "]", "}"]);
 const GOES_ON_BEFORE = /(?:[=(,:[&|?{+\-*/%~^<>!.]|=>|\b(?:return|typeof|await|new|in|of|instanceof|as|extends))\s*$/;
 const GOES_ON_AFTER = /^\s*(?:[.?:&|+*/%=,)\]}`]|-(?!-)|in\b|instanceof\b|as\b)/;
 const CONTENT = /\S/g;
+const CANNOT_FOLLOW = /\s*(?:\/?>(?![=>])|\{|(?!(?:in|instanceof|as|satisfies)(?![\w$]))[A-Za-z_$])/y;
 const BEFORE_A_BODY = /\)(?:\s*:[^{}=;()]*)?\s*(?:=>\s*)?$|(?<![\w$])([\w$]+)\s*=>\s*$/;
 export const CONTROL_BLOCK = /\b(?:if|for|while|switch|catch|with)\s*\([^{}]*\)\s*$|\b(?:else|do|try|finally)\s*$/;
 
@@ -91,7 +92,10 @@ function tableOf(code) {
   return table;
 }
 
-export const forgetBrackets = () => tables.clear();
+export const forgetBrackets = () => {
+  tables.clear();
+  lineStarts.clear();
+};
 export const closing = (code, open) => tableOf(code).close[open] ?? code.length;
 export const opening = (code, at) => tableOf(code).around[at];
 
@@ -128,9 +132,18 @@ function templateEnd(code, open) {
   return code.length;
 }
 
+function valueEnd(code, at) {
+  const end = code[at] === "{" ? closing(code, at) : code[at] === '"' || code[at] === "'" ? code.indexOf(code[at], at + 1) : -1;
+  if (end === -1) return undefined;
+  CANNOT_FOLLOW.lastIndex = end + 1;
+  return CANNOT_FOLLOW.test(code) ? end + 1 : undefined;
+}
+
 export function expressionEnd(code, start) {
   CONTENT.lastIndex = start;
   const content = CONTENT.exec(code)?.index ?? code.length;
+  const ended = valueEnd(code, content);
+  if (ended !== undefined) return ended;
   for (let at = start; at < code.length; at += 1) {
     const char = code[at];
     if (char in OPENERS) at = closing(code, at);
@@ -168,4 +181,26 @@ export function blockAround(code, at) {
   return code[open] === "{" ? { start: open, end: closing(code, open) } : blockAround(code, open);
 }
 
-export const lineAt = (text, at) => text.slice(0, at).split("\n").length;
+const lineStarts = new Map();
+
+export function firstFrom(sorted, value) {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (sorted[middle] < value) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+export function lineAt(text, at) {
+  if (!lineStarts.has(text)) lineStarts.set(text, [...text.matchAll(/\n/g)].map((found) => found.index));
+  return firstFrom(lineStarts.get(text), at) + 1;
+}
+
+export function once(owner, name, key, work) {
+  const known = (owner[name] ??= new Map());
+  if (!known.has(key)) known.set(key, work());
+  return known.get(key);
+}
