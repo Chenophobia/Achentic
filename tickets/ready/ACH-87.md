@@ -1,0 +1,136 @@
+# Every change is checked for security before it goes in
+
+## Goal
+No ticket can merge a key, code that is known to be unsafe, or a new package with a known hole.
+
+## Done-check (must be able to pass or fail)
+1. After the checks of the project, Achentic runs three checks of its own on every ticket of every project: keys, unsafe code and packages. Nothing in the project has to be set up for them.
+2. One planted mistake of each kind sends the ticket back to its builder with the file, the line and the rule. It counts as one of the three tries.
+3. The search for keys is our own code. It knows the forms of the keys these projects use and of the best known services, and finds a long random text beside a word such as password, secret or token. Each form has an example that must be found, and there is a list of harmless texts that must not be: a commit id, a checksum in a lock file, a name that only contains the word token.
+4. A key is stopped before anything is pushed. Its value stands in no log, report or alert, only its kind and place. The tool never tries whether a key works: a test shows that it makes no network call.
+5. Unsafe code is found by the linter's own security rules where a project has the linter, and by a small set of rules in this repository for the rest, each with one example that must be found and one that must not. At least: a command or a database question built from input, input shown as program code, a path built from input, a redirect to an address from input, a weak random number for something secret.
+6. The package check runs only when the ticket changes the packages. A hole of level high or critical that the ticket brings stops it. One that was there before gives a note and does not.
+7. A false alarm can be allowed only with the exact place and a reason, and that needs the yes of the owner like every change of a rule. An agent cannot allow one itself: a test tries.
+8. A check that cannot run, such as the package check without internet, stops the ticket with a clear message. It never counts as passed.
+9. All three together add at most one minute to a ticket of an example project. The measured times stand in the report.
+10. One command runs all three over a whole project. It is run on Achentic itself. What it finds goes into a private file on the machine, not into the repository, the pull request or the build report, which give only the number of findings.
+
+## Proof wanted
+- `sh scripts/gates.sh` output, green.
+- For every line above, the test that fails without the change, or a picture or output that shows it.
+- The output for the three planted mistakes, without the value of the key.
+- The measured times.
+
+## Known
+- No new program and no new package: plain Node code, the linter the projects already have, and `npm audit`.
+- Keep the rules few and certain. A rule that is often wrong gets ignored, so leave out what needs a guess. The judge and the reviewers look for the rest.
+- Until a yes of the owner can be given in mission control, an allowed false alarm is a line in a file that tickets may not change, so only a pull request the owner asked for can add one.
+- Examples of keys in the tests are made up and put together while the test runs, so that no text in the repository looks like a real key and GitHub does not refuse the push.
+- The checks can be replaced by other programs later. Keep each behind one function that takes the changed files and gives back findings.
+- Extra high effort, because it is about security.
+
+Short name: Security checks
+
+In one sentence: Every change is checked for keys, unsafe code and packages with known holes before it goes in.
+
+Change: new
+
+Effort: xhigh
+
+## Tests while you build
+While you build, run only the test files that cover the code you changed, and only the browser flows of the screens you changed. Run everything once, when the change is finished and before the last commit. If something fails then, fix it and run only what failed again. If a test fails only because its time ran out, run it alone first, before you look for a fault.
+
+## Constraints
+- What works today keeps working while this is built. A project that is not touched behaves as before after the next release.
+- An agent that is unsure takes the most likely meaning, says so in its report and goes on.
+- Nothing on the line ever writes a GitHub issue. Issues are only read.
+- No key, password or private detail in the code, a ticket, a log or a picture.
+- The one place that starts an agent stays the only one, so that another AI can be added there later. Build nothing for other AIs now.
+- Mission control gets a very simple new look. New pages come only with the tickets "You see and steer all work on simple pages", "Features and releases have a page for each project", "You read and change what every agent is told" and the hive. Any other ticket builds what is behind the screens and leaves the pages alone, unless its done-check names one. Example screens below then only show which data is needed.
+- Every screen works on a phone, a tablet and a computer, with a finger and with a mouse. Clear before pretty.
+- Do not edit gate or CI configuration, `CLAUDE.md`, `.claude/` or the scripts in `package.json`. If something there has to change, name it in the build report.
+- Commit locally on the branch the orchestrator checked out. Do not push.
+
+## What was decided
+
+The owner decided all of this. "You" below is the owner. It says what is wanted, not how to code it. Example screens and their numbers are made up. "Today" means version 2.9.0, so look at the code first: some of it may have changed since.
+
+### Words all tickets of the new Achentic share
+
+These lines are fixed, so that tickets built side by side fit together. Whoever is built first adds the reading of a line it needs; a line nobody reads yet does no harm.
+
+- A note is a file in a project's inbox. Its first lines are `Asked by:` with one of `owner`, `claude`, `agent <id>`, `issue <login>`, `grafana`, `glitchtip`, and `Seen:` with the time.
+- A ticket carries `Asked by:`, `Breaking: yes`, `Hardness: normal` or `hard`, `Security: yes`, `Risk: <what and how it is handled, or none and why>`, `Feature: <name>`, `Epic: <id>`, `Rule change: yes` and `Approved: <time>`, each only when it applies, beside the lines it has today. An `Effort:` line, when there is one, still wins over `Hardness:`.
+- A ticket has a section `## Brief` for the owner, a section `## Read first` with the notes and files that matter, and a section `## Checklist` with numbered lines for the builder and the judge.
+- An epic is a file `tickets/epics/<id>.md` with a brief for the whole request and the list of its tickets.
+- A ticket written the old way keeps working: it counts as asked by the owner, normal, not breaking and without an epic, and its done-check is its checklist.
+
+### The decisions for this ticket
+
+- **Security belongs to every ticket.** Rules for the builder, checks that stop a merge, simple attacks by the judge, and one full check of each project when it moves over.
+- **The security checks need no new program.** Our own search for keys, Biome and a short list for unsafe code, and npm audit for packages. Betterleaks and Opengrep are kept for later.
+- **Open holes stay out of public places.** The finding stays in the notes on that disk until the fix is live.
+
+### Security in every step
+
+Security belongs to every ticket, not only to the ones about logins or money. It starts with the foreman, who thinks about it in every decision.
+
+| Step | Who | What it does for security, on every ticket |
+|---|---|---|
+| 1. Request | Foreman | Asks what a stranger could do with this. It writes a line "Risk" in every ticket: what the risk is and how it is handled, or that there is none and why |
+| 1. Request | Architect | Weighs security for every option it compares |
+| 1. Request | Checker | Sends the ticket back when the line "Risk" is missing or wrong |
+| 4. Building | Builder | Follows the security rules below |
+| 5. Checks | Ordinary code | Three checks that stop the ticket: keys, unsafe code, and packages with known holes |
+| 6. Judge | Judge | Tries the simple attacks that fit the change |
+| After the merge | Dependabot | Reports a hole that is found later in a package we use, and prepares the fix |
+
+A ticket about logins, keys, private data or money still gets more: the architect decides, the judge works at extra high effort, and reviewers attack the change.
+
+#### What the line "Risk" looks like
+
+| Ticket | Risk |
+|---|---|
+| Export my cards | "A stranger could open the export address without signing in. The server checks the sign-in before it makes the file." |
+| Show a note on a card | "Somebody could save program code as a note. The page shows it as plain text." |
+| Change the colour of a button | "None. It only changes how a button looks." |
+
+Each risk that is not "none" also gets a line on the checklist, so the judge tries it.
+
+#### The rules the builder follows
+
+1. The server checks who may do something. Hiding a button is not enough.
+2. Everything from outside is unsafe until it is checked: what people type, files, links, and answers of other services.
+3. What people type never becomes part of a command or a database question, and is shown as plain text.
+4. No key or password in code, logs, notes, pictures or error messages.
+5. The safe setting is the normal one. Something is closed until it has to be open.
+6. Every part gets only the rights it needs.
+7. An error tells the person what to do, and tells a stranger nothing about the inside.
+8. A new package needs a reason. Less from outside means fewer holes.
+
+The rules stand in the rules pack of each language. They follow the list of the ten most common security problems by OWASP, where missing checks of who may do something are number one.
+
+#### The three automatic checks
+
+These checks stop a ticket. All three run on the machine, need no new program, and your code does not leave it.
+
+| Check | Tool | Why this one | What it looks at |
+|---|---|---|---|
+| Keys and passwords | Our own search | It looks for the known forms of keys, and for a long random text beside a word such as password or token. It never uses a key, and never shows one | Everything the ticket adds, before it leaves the machine |
+| Unsafe code | Biome, and a short list of our own | Biome is there already and knows the best known mistakes. Our list adds a few more, such as a command or a database question glued together from text | The changed code |
+| Packages with holes | npm audit | Already there, because it is part of npm. It sends only the names and versions of packages to npm | Only tickets that change the packages. It stops new holes, not old ones that this ticket did not bring |
+
+
+#### Simple attacks the judge tries
+
+Only the ones that fit the change: open it without signing in, open somebody else's data by changing the address, send program code instead of text, send far too much, send something twice at once, and read the error messages for inner details. It does this only on the throwaway copy, never on a live app.
+
+#### Your existing projects
+
+Each project gets one full security check when it moves to the new line. What it finds becomes notes at step 0. Anything that is really dangerous counts as breaking and is fixed first.
+
+**An open hole is never described in a public place.** Two of your projects are public on GitHub. So the finding stays in the notes on that disk, and the public ticket says only what gets better, until the fix is live.
+
+## Constraints
+- Do not edit gate or CI configuration.
+- Commit locally on the branch `agent/ACH-87`. Do not push.

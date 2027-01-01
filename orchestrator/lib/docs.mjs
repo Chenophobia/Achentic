@@ -1,16 +1,14 @@
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { WRITER_TOOLS, ask, measured } from "./agents.mjs";
+import { join } from "node:path";
+import { ask, measured } from "./agents.mjs";
 import { onlyRecords } from "./closing.mjs";
-import { readLens } from "./lenses.mjs";
 import { LIMIT } from "./limits.mjs";
-import { effortFor } from "./models.mjs";
+import { chosen } from "./models.mjs";
 import { changedFiles, git, portEnv, readJson, readText, run, tail } from "./proc.mjs";
+import { withOwn } from "./roles.mjs";
 import { LOG } from "../../sensors/lib/log.mjs";
 import { workDir } from "../../sensors/lib/tickets.mjs";
 
-const BUILT_IN = join(dirname(fileURLToPath(import.meta.url)), "../roles/docs-writer.md");
 const OWN = "tickets/roles/docs-writer.md";
 const STANDARD = "scripts/docs-standard.json";
 const CHECK = ["scripts/check-docs.mjs"];
@@ -33,11 +31,6 @@ export const ALLOW_LOG = `this project's ${STANDARD} rejects ${LOG}, so ticket f
 
 export const noteFor = (job) => `${workDir(job.id)}/4-test/documentation.md`;
 
-function roleFor(config) {
-  const own = join(config.repo, OWN);
-  return readLens(existsSync(own) ? own : BUILT_IN);
-}
-
 export function isGuidePage(path) {
   if (!path.endsWith(".md") || path.startsWith("docs/work/")) return false;
   return !OFF_LIMITS.some((entry) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry || path.endsWith(`/${entry}`)));
@@ -45,28 +38,21 @@ export function isGuidePage(path) {
 
 export const isCode = (path) => !onlyRecords([path]) && !isGuidePage(path);
 
-function firstPrompt(config, job, role, note, affected, seen) {
-  return [
-    "You are the documentation writer for this repository. You did not write the change on this branch, and you write no code.",
-    role.focus,
-    `The standard is ${STANDARD}: read it first. It names every page this repository may have, the sections of each kind of page in order, the front matter and the writing rules.`,
-    `node ${CHECK[0]} checks the documentation against it and must exit 0 when you finish.`,
-    `The change is branch ${job.branch} compared with ${config.base} (ticket: ${job.ticket}); the checkout is already on that branch. A judge has passed the code, so it no longer changes.`,
-    `Read the ticket, ${job.design}, ${job.report} and git diff ${config.base}...HEAD.`,
-    affected === "" ? "No page lists a file this change touched in its sources." : `These pages list files this change touched in their sources; reread each against the code:\n${affected}\n`,
-    "Write only when something changed that matters: you use the app in a different way than before; a feature is new, is gone, or is connected to another feature than before; or a page now says something that is not true. When none of these holds, change no page: a new colour or a small repair changes none.",
-    "When one holds: correct every page the change made untrue; add one line under Unreleased in CHANGELOG.md when the change alters what a user sees, ending with the ticket id;",
-    "add a how-to or reference page when the change creates a task or a setting, with the files it describes in sources, and list it in docs/README.md.",
-    `You may create, edit, move and delete Markdown files only, and never ${OFF_LIMITS.join(", ")} or another ticket's notes under docs/work/.`,
-    `Write ${note} (under 30 lines) with three sections: Changed (each page and why, or that nothing needed to change and why), Evidence (the file or command behind each statement you wrote), Not verified.`,
-    "If CLAUDE.md or AGENTS.md is out of date, or you see a fault in the code, do not edit it and do not fix it: say so in a fourth section headed For the owner, and write on. Leave that section out otherwise.",
-    "Commit on this branch. Do not switch branches and do not push. Leave the working tree clean. Stop every process you start.",
-    `\n\nWhat the judge saw in the running app:\n${seen.slice(0, SEEN_LIMIT)}`,
-  ].join(" ");
-}
-
-function fixPrompt(finding) {
-  return ["The orchestrator checked your documentation and rejected it. Fix what is below under the same rules, commit, and leave the working tree clean.", "", finding].join("\n");
+function firstPrompt(config, job, writer, note, affected, seen) {
+  return writer.say("", {
+    voice: writer.voice ?? writer.say("Voice"),
+    standard: STANDARD,
+    script: CHECK[0],
+    branch: job.branch,
+    base: config.base,
+    ticket: job.ticket,
+    design: job.design,
+    report: job.report,
+    affected: affected === "" ? writer.say("Unaffected") : `${writer.say("Affected")}\n${affected}\n`,
+    offlimits: OFF_LIMITS.join(", "),
+    note,
+    seen: `\n\n${writer.say("Seen")}\n${seen.slice(0, SEEN_LIMIT)}`,
+  });
 }
 
 async function affectedBy(config) {
@@ -102,13 +88,13 @@ function brokenCommands(repo, pages) {
 
 const pagesSince = (repo, since) => changedFiles(repo, since, "HEAD").filter(isGuidePage);
 
-async function inspect(config, state, job, { before, start, note }) {
+async function inspect(config, state, job, writer, { before, start, note }) {
   const outside = beyondPages(config.repo, before, note);
   if (outside.length > 0) {
     dropDraft(config.repo, before);
-    return `You changed files a documentation writer may not touch, so all of your work was discarded: ${outside.join(", ")}. Do the documentation again without them.`;
+    return writer.say("Strayed", { files: outside.join(", ") });
   }
-  if (!existsSync(join(config.repo, note))) return `Your note is missing; write and commit it: ${note}`;
+  if (!existsSync(join(config.repo, note))) return writer.say("No note", { note });
   const dirty = git(config.repo, "status", "--porcelain");
   if (dirty !== "") return `The working tree is not clean:\n${dirty}`;
   const outcome = await run("node", CHECK, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: portEnv(config) });
@@ -129,8 +115,8 @@ function forOwner(repo, note) {
 }
 
 export async function document(config, state, job, attempt, { seen, look }) {
-  const role = roleFor(config);
-  const model = role.model ?? config.docsModel ?? "sonnet";
+  const writer = withOwn("docs-writer", join(config.repo, OWN));
+  const how = chosen(config, job.id, "docs", writer, job.effort);
   const note = noteFor(job);
   const start = git(config.repo, "rev-parse", "HEAD");
   const affected = await affectedBy(config);
@@ -139,17 +125,16 @@ export async function document(config, state, job, attempt, { seen, look }) {
   for (let round = 1; round <= ROUNDS; round += 1) {
     const before = git(config.repo, "rev-parse", "HEAD");
     const result = await ask(config, {
-      engine: role.engine,
-      prompt: session === undefined ? firstPrompt(config, job, role, note, affected, seen) : fixPrompt(finding),
-      model,
-      effort: effortFor(config, "docs", job.effort),
+      engine: writer.engine,
+      prompt: session === undefined ? firstPrompt(config, job, writer, note, affected, seen) : `${writer.say("Rejected")}\n\n${finding}`,
+      ...how,
       mode: "acceptEdits",
-      tools: WRITER_TOOLS,
+      tools: writer.tools,
       resume: session,
       timeoutMs: config.docsTimeoutMs ?? config.verdictTimeoutMs,
       maxUsd: config.docsMaxUsd ?? config.verdictMaxUsd,
     });
-    record(config, state, job, attempt, round, model, result);
+    record(config, state, job, attempt, round, how.model, result);
     if (!result.ok && LIMIT.test(result.error)) return { kind: "failed", error: result.error };
     if (!result.ok) {
       dropDraft(config.repo, before);
@@ -158,7 +143,7 @@ export async function document(config, state, job, attempt, { seen, look }) {
       continue;
     }
     session = result.session;
-    finding = await inspect(config, state, job, { before, start, note });
+    finding = await inspect(config, state, job, writer, { before, start, note });
     if (finding !== undefined) continue;
     const pages = pagesSince(config.repo, start);
     const said = pages.length === 0 ? { ok: true } : await look(pages, start, round);

@@ -89,7 +89,7 @@ async function cycle(steps, arenaAuto = true) {
 function assertBilled(runs) {
   for (const run of runs) {
     assert.deepEqual(run.models, ["claude-sonnet-5-6", "claude-opus-5-6[1m]"], run.role);
-    assert.equal(run.model, run.role === "verifier" || run.round === "decision" ? "opus" : "sonnet", run.role);
+    assert.equal(run.model, ["verifier", "researcher"].includes(run.role) || run.round === "decision" ? "opus" : "sonnet", run.role);
   }
 }
 

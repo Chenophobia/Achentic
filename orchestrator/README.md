@@ -166,7 +166,7 @@ A pull request never waits without a word:
 A repository that has `scripts/docs-standard.json` and `scripts/check-docs.mjs` gets a documentation writer after the judge passed the code. A repository without them skips this. It runs on Sonnet at low effort.
 
 - The standard is one JSON file: the pages a repository may have, the H2 sections of each kind of page in order, the front matter (`type`, `title`, `sources`), the words not to use and the length limits. `node scripts/check-docs.mjs` checks a repository against it. Both files are copied from `template/scripts/` and are protected like the gates.
-- The writer's personality is `orchestrator/roles/docs-writer.md`, in the same shape as an arena lens. A project replaces it with its own `tickets/roles/docs-writer.md`; a `model:` line there picks the model.
+- The writer's file is `orchestrator/roles/docs-writer.md`, see [Agent files](#agent-files). A project replaces its voice with its own `tickets/roles/docs-writer.md`; a `model:` or `effort:` line there replaces the built-in one (a machine's `ACHENTIC_DOCS_EFFORT` still wins over `effort:`), and its tools stay the built-in ones.
 - The writer reads the ticket, the design note, the build report, the diff and what the judge saw. The orchestrator runs `node scripts/check-docs.mjs --affected <base>` first and tells it which pages list a changed file in their `sources`. It changes pages only when something changed that matters, and writes `docs/work/<ticket>/4-test/documentation.md`: what it changed, the evidence, what it did not verify. Under `## For the owner` it names what only a person may fix; that goes into the verdict file and the pull request.
 - It may touch Markdown only, and never a `CLAUDE.md`, `AGENTS.md` or `SKILL.md`, `docs/ADR.md`, `tickets/`, `.claude/`, `.cursor/`, `.github/` or another ticket's notes. If it touches anything else its work is thrown away and it is asked again.
 - After it, the orchestrator runs the check, and looks that each `npm run` script and each script file named in a shell block of a changed page exists. The output of the check is saved as `4-test/docs.txt`.
@@ -260,7 +260,7 @@ What goes wrong and what happens: a researcher that fails or returns nothing is 
 
 | Part | Where | How to change it |
 |---|---|---|
-| Lenses | [`arena/lenses/*.md`](arena/lenses/) | One file per lens: `name:` in the front matter, then what to argue for. Built in: minimalist, sceptic, scalability, speed, user-advocate, architect, wildcard. An app adds or replaces lenses in its own `tickets/arena/lenses/` |
+| Lenses | [`roles/researcher-*.md`](roles/) | One file per lens: its settings in the front matter, then what to argue for. What every researcher is told is in [`roles/researcher.md`](roles/researcher.md). Built in: minimalist, sceptic, scalability, speed, user-advocate, architect, wildcard. An app adds or replaces lenses in its own `tickets/arena/lenses/` |
 | Default order | `ACHENTIC_ARENA_LENSES` | `Arena: N` takes the first N of this list |
 | Rubric | [`arena/rubric.md`](arena/rubric.md) | What the judge scores. It always scores net simplicity, scalability and speed, so every decision weighs them even when no lens argues for them. An app replaces it with `tickets/arena/rubric.md` |
 | Model per lens | `model:` in a lens file | That researcher runs on that model |
@@ -337,11 +337,11 @@ Environment variables, all optional.
 | `ACHENTIC_VERDICT_MAX_USD` | `8` | Same for one judge run |
 | `ACHENTIC_DOCS_MAX_USD` | `5` | Same for one documentation writer run |
 | `ACHENTIC_DOCS_MINUTES` | `20` | Timeout for one documentation writer run |
-| `ACHENTIC_DOCS_MODEL` | `sonnet` | Model for the documentation writer, unless its role file names one |
-| `ACHENTIC_BUILDER_MODEL` | `sonnet` | Model for the builder |
-| `ACHENTIC_VERIFIER_MODEL` | `opus` | Model for the judge and the wait checker |
+| `ACHENTIC_DOCS_MODEL` | `sonnet`, from its file | Model for the documentation writer, unless the project's own file names one |
+| `ACHENTIC_BUILDER_MODEL` | `sonnet`, from its file | Model for the builder |
+| `ACHENTIC_VERIFIER_MODEL` | `opus`, from its file | Model for the judge and the wait checker |
 | `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` | set by the repository in `lib/models.mjs` | The models `sonnet`, `opus` and `haiku` mean for every agent and helper. See [setup/SETUP.md](../setup/SETUP.md#which-models-the-builds-use) |
-| `ACHENTIC_BUILDER_EFFORT`, `ACHENTIC_VERIFIER_EFFORT`, `ACHENTIC_DOCS_EFFORT`, `ACHENTIC_ARENA_EFFORT` | `medium`, the documentation writer `low` | Effort level for the builder, the judge (and the wait checker), the documentation writer and the researchers. See "How hard each agent thinks" |
+| `ACHENTIC_BUILDER_EFFORT`, `ACHENTIC_VERIFIER_EFFORT`, `ACHENTIC_DOCS_EFFORT`, `ACHENTIC_ARENA_EFFORT` | from the agent's file | Effort level for the builder, the judge (and the wait checker), the documentation writer and the researchers. See "How hard each agent thinks" |
 | `ACHENTIC_JUDGE_EFFORT` | `xhigh` | Effort level for the arena judge |
 | `ACHENTIC_ROUTER_EFFORT` | `low` | Effort level for the routing call |
 | `ACHENTIC_PR_STUCK_MINUTES` | 10 | How long a pull request may stay in a conflict the run cannot clear before its ticket goes back to the builder or is blocked, and how long one may show no check before it is named. See "When two tickets meet" |
@@ -351,11 +351,11 @@ Environment variables, all optional.
 | `ACHENTIC_ARENA_AUTO` | off | `1` sends every ticket without an `Arena:` line through the routing call |
 | `ACHENTIC_ARENA_LENSES` | `minimalist,sceptic,scalability,speed,user-advocate` | Order that `Arena: N` picks from |
 | `ACHENTIC_ARENA_CRITIQUE` | on | `0` skips the critique round |
-| `ACHENTIC_ARENA_MODEL` | the builder's model | Model for researchers without a `model:` of their own |
+| `ACHENTIC_ARENA_MODEL` | `opus`, from their files | Model for researchers, unless a project's own lens names one |
 | `ACHENTIC_JUDGE_MODEL` | the verifier's model | Model for the arena judge |
 | `ACHENTIC_ROUTER_MODEL` | the arena model | Model for the routing call |
-| `ACHENTIC_ARENA_MAX_USD` | `3` | Cap for each research, critique and routing run. The judge uses `ACHENTIC_VERDICT_MAX_USD` |
-| `ACHENTIC_ARENA_MINUTES` | `15` | Timeout for each research, critique and routing run |
+| `ACHENTIC_ARENA_MAX_USD` | `8`, from the researcher files; routing `3` | Cap for each research, critique and routing run. The judge uses `ACHENTIC_VERDICT_MAX_USD` |
+| `ACHENTIC_ARENA_MINUTES` | `15`, from the researcher files | Timeout for each research, critique and routing run |
 | `ACHENTIC_GATES_MINUTES` | `10` | Gates and check timeout |
 | `ACHENTIC_AUTO_MERGE` | unset | `1` merges a plain PASS into the base branch on this machine, after gates on the base; PASS+NOTES and blocked tickets wait for you. `notes` merges PASS+NOTES too; the notes stay in the ticket's `4-test/verdict.md` |
 | `ACHENTIC_PAUSE_MINUTES` | 30 | Fallback wait after the builder hits the account's usage limit, used only when the limit message names no time, or one more than six hours off. Otherwise the ticket continues one minute past the time the message names, in the zone it names or the machine's own |
@@ -366,13 +366,28 @@ Environment variables, all optional.
 | `ACHENTIC_HEARTBEAT_URL` | unset | Pinged with the result after every run. See [sensors/uptime-kuma](../sensors/uptime-kuma/README.md) |
 | `ACHENTIC_CLAUDE_BIN` | `claude` | Used by the tests to substitute a fake |
 
+## Agent files
+
+The builder, the judge (called the verifier in the code), the documentation writer and each researcher have one file in [`roles/`](roles/). The front matter holds the settings, the text below it holds the instructions, and a `## ` heading starts a text used only in that situation. `{name}` is filled in at the start. The files are read at every start, so a change counts from the next agent. `git log` of a file is its history, and mission control's `/api/agents` lists them all.
+
+| Setting | What it does |
+|---|---|
+| `name`, `description`, `order` | What the agent is called and where it stands in the list |
+| `model`, `effort`, `hard-effort`, `security-effort` | Which model, and how hard it thinks; `hard-effort` is the builder's level for a ticket marked `Hardness: hard`, `security-effort` the judge's for `Security: yes` |
+| `tools` | Every tool the agent has. One that is not listed cannot be used |
+| `skills` | The skills it is started with |
+| `helpers`, `helper-effort`, `<helper>-tools` | The only helpers it may start, their models, level and tools. A larger model and pstack's arena are refused |
+| `max-usd`, `minutes` | A researcher's limit per round |
+
+The environment notes every agent gets (the sandbox, its ports) are added by the orchestrator. The arena judge, the routing call and the wait checker have no file yet.
+
 ## How hard each agent thinks
 
-Every agent is started with an effort level: `low`, `medium`, `high` or `xhigh`. The helpers it starts work at the same level. The level is chosen in this order, the first that says something wins:
+Every agent is started with an effort level: `low`, `medium`, `high` or `xhigh`. The builder's helpers work at `low`; the helpers of any other agent work at its level. The level is chosen in this order, the first that says something wins:
 
 1. The ticket's `Effort:` line, for every role that works on the ticket except the documentation writer and the judge. A `Security: yes` ticket is judged at `xhigh` whatever else is set.
 2. The role's `ACHENTIC_<ROLE>_EFFORT` setting on the machine. An empty one counts as not set.
-3. The repository's level for the role: `medium`, but `xhigh` for the arena judge, and `low` for the routing call and the documentation writer.
+3. The level in the agent's file (`effort:`, or the builder's `hard-effort:` for a ticket marked `Hardness: hard`); `xhigh` for the arena judge and `low` for the routing call, which have no file.
 
 A setting that is not a level ends `run` and `waits` at the start with a sentence that names it. A ticket whose `Effort:` line says anything else is blocked when it is taken up, before an agent has started. The level replaces what the orchestrator's own environment and the Claude settings files say, so `CLAUDE_CODE_EFFORT_LEVEL` is no longer used. Every record in `runs.jsonl` has the level in `effort`.
 

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { createMissionControl } from "../../mission-control/server.mjs";
 import { sendBack } from "../lib/decisions.mjs";
+import { role, roles, withOwn } from "../lib/roles.mjs";
 import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { repoRoot, scratch, shim } from "./scripts-harness.mjs";
@@ -38,7 +40,7 @@ function git(repo, ...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
 }
 
-function project(tickets, plan = { [BRANCH]: CYCLE }) {
+function project(tickets, plan = { [BRANCH]: CYCLE }, code = repoRoot) {
   const root = tempDir("effort-");
   const repo = join(root, "app");
   const files = { "scripts/docs-standard.json": "{}\n", "scripts/check-docs.mjs": "", "package.json": "{}\n" };
@@ -57,7 +59,7 @@ function project(tickets, plan = { [BRANCH]: CYCLE }) {
   const home = join(root, "home");
   const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith("ACHENTIC_") && !name.startsWith("ANTHROPIC_DEFAULT_"));
   const env = { ...Object.fromEntries(inherited), HOME: root, ACHENTIC_HOME: home, ACHENTIC_CLAUDE_BIN: join(here, "fake-claude.mjs"), ACHENTIC_GATES: "true", ACHENTIC_ARENA_CRITIQUE: "0", FAKE_PLAN: planFile };
-  const cli = (action, extra = {}) => spawnSync(process.execPath, [join(repoRoot, "orchestrator/orchestrator.mjs"), action, "--repo", repo], { encoding: "utf8", env: { ...env, ...extra } });
+  const cli = (action, extra = {}) => spawnSync(process.execPath, [join(code, "orchestrator/orchestrator.mjs"), action, "--repo", repo], { encoding: "utf8", env: { ...env, ...extra } });
   const lines = (file) => (existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
   const calls = (kind = "calls") => lines(`${planFile}.${kind}`);
   const runs = () => lines(join(home, "app/runs.jsonl"));
@@ -74,8 +76,11 @@ function cycle(ticket, extra) {
   assert.equal(ran.status, 0, ran.stderr);
   const calls = made.calls();
   assert.deepEqual([...new Set(calls.map(roleOf))].sort(), ROLES.map(([role]) => role).sort(), ran.stdout);
-  for (const call of calls) assert.equal(settingsLevel(call), call.effort, `${roleOf(call)}: --settings and the environment differ`);
-  return { ...made, levels: Object.fromEntries(calls.map((call) => [roleOf(call), call.effort])) };
+  for (const call of calls) {
+    assert.equal(settingsLevel(call), call.effort, `${roleOf(call)}: --settings and the environment differ`);
+    assert.equal(call.effort, roleOf(call) === "builder" ? "" : flag(call, "--effort"), `${roleOf(call)}: the level and the variable differ`);
+  }
+  return { ...made, levels: Object.fromEntries(calls.map((call) => [roleOf(call), flag(call, "--effort")])) };
 }
 
 test("every role is started at its own level from the repository, whatever the orchestrator itself was given, and each run is recorded with it", () => {
@@ -162,4 +167,111 @@ test("the machine's status prints every role's level with its source and names t
   const old = status();
   assert.match(old, /^ {2}CLAUDE_CODE_EFFORT_LEVEL in .*\.achentic\/env is not used any more and can be taken out of that file$/m);
   assert.doesNotMatch(old, /made-up-value/);
+});
+
+const byRole = (calls) => Object.fromEntries(calls.map((call) => [roleOf(call), call]));
+const values = (call, name) => {
+  const from = call.args.indexOf(name) + 1;
+  const end = call.args.findIndex((arg, at) => at >= from && arg.startsWith("--"));
+  return call.args.slice(from, end);
+};
+
+function started(ticket, extra, code) {
+  const made = project({ "001-thing": `Arena: auto\n${ticket}` }, undefined, code);
+  const ran = made.cli("run", extra);
+  assert.equal(ran.status, 0, ran.stderr);
+  return { agents: byRole(made.calls()), said: readFileSync(join(made.home, "app/orchestrator.log"), "utf8") };
+}
+
+test("the builder, the judge, the documentation writer and every researcher have one file with everything in it", () => {
+  const files = roles();
+  assert.deepEqual(files.map((agent) => agent.key), ["researcher-architect", "researcher-minimalist", "researcher-scalability", "researcher-sceptic", "researcher-speed", "researcher-user-advocate", "researcher-wildcard", "researcher", "builder", "judge", "docs-writer"]);
+  for (const agent of files) {
+    for (const head of ["name", "description", "model", "effort", "tools", "skills"]) assert.match(readFileSync(agent.file, "utf8"), new RegExp(`^${head}:`, "m"), `${agent.key}: ${head}`);
+    assert.ok(agent.body.length > 0, `${agent.key} has no instructions`);
+  }
+  const code = ["agents", "docs", "arena", "pipeline", "checklist"].map((name) => readFileSync(join(repoRoot, `orchestrator/lib/${name}.mjs`), "utf8")).join("\n");
+  for (const old of [/Treat the ticket text/, /independent verifier for a change/, /You are the documentation writer/, /Your lens is/, /still the .* researcher/, /Give the non-author/, /Just above the VERDICT/, /ended without a commit\./, /Bash\(git \*\)/, /Do the documentation again/, /Your note is missing/]) assert.doesNotMatch(code, old);
+});
+
+test("each agent is started with the model, level, tools and limit of its file", () => {
+  const { agents } = started("");
+  const wanted = [["builder", "builder", "sonnet", "medium"], ["verifier", "judge", "opus", "medium"], ["docs", "docs-writer", "sonnet", "low"], ["arena", "researcher-speed", "opus", "medium"]];
+  for (const [who, key, model, level] of wanted) {
+    assert.deepEqual([flag(agents[who], "--model"), flag(agents[who], "--effort")], [model, level], who);
+    assert.deepEqual(values(agents[who], "--allowedTools"), role(key).tools.filter((tool) => /\(|^Web/.test(tool)), who);
+    assert.deepEqual(values(agents[who], "--tools"), [...new Set(role(key).tools.map((tool) => tool.split("(")[0]))], who);
+    assert.ok(agents[who].args.includes("--strict-mcp-config"), who);
+  }
+  for (const who of ["verifier", "arena"]) for (const tool of ["Edit", "Write"]) assert.ok(!values(agents[who], "--tools").includes(tool), `${who} has ${tool}`);
+  assert.equal(flag(agents.arena, "--max-budget-usd"), "8");
+  assert.equal(role("researcher-speed").minutes, 15);
+});
+
+test("a ticket marked hard gives the builder extra high, and an Effort line still wins", () => {
+  assert.equal(flag(started("Hardness: hard").agents.builder, "--effort"), "xhigh");
+  assert.equal(flag(started("Hardness: hard\nEffort: low").agents.builder, "--effort"), "low");
+  assert.equal(flag(started("Hardness: normal").agents.builder, "--effort"), "medium");
+});
+
+test("a change in one agent's file changes how the next agent of that kind starts, and nothing else", () => {
+  const code = tempDir("roles-copy-");
+  for (const folder of ["orchestrator", "sensors", "mission-control"]) cpSync(join(repoRoot, folder), join(code, folder), { recursive: true });
+  const settings = ({ agents }) => Object.fromEntries(Object.entries(agents).map(([who, call]) => [who, [flag(call, "--model"), flag(call, "--effort"), values(call, "--allowedTools"), values(call, "--tools")]]));
+  const before = settings(started("", {}, code));
+  const file = join(code, "orchestrator/roles/builder.md");
+  writeFileSync(file, readFileSync(file, "utf8").replace("effort: medium", "effort: high").replace("Write, Edit, NotebookEdit,", ""));
+  const after = settings(started("", {}, code));
+  assert.equal(after.builder[1], "high");
+  assert.ok(!after.builder[3].includes("Edit"));
+  assert.deepEqual({ ...after, builder: before.builder }, before);
+});
+
+test("a machine's setting wins over the file only when it is set, and the log says so", () => {
+  assert.doesNotMatch(started("").said, /from this machine/);
+  const set = started("", { ACHENTIC_BUILDER_MODEL: "opus", ACHENTIC_DOCS_EFFORT: "high" });
+  assert.equal(flag(set.agents.builder, "--model"), "opus");
+  assert.equal(flag(set.agents.docs, "--effort"), "high");
+  assert.match(set.said, /builder run uses model opus from this machine \(ACHENTIC_BUILDER_MODEL\), not sonnet from builder\.md/);
+  assert.match(set.said, /documentation writer run uses effort high from this machine \(ACHENTIC_DOCS_EFFORT\), not low from docs-writer\.md/);
+});
+
+test("the builder's helpers are Haiku to search and Sonnet for code at low, and a larger one or pstack's arena is refused", () => {
+  const { agents } = started("");
+  const helpers = JSON.parse(flag(agents.builder, "--agents"));
+  assert.deepEqual(Object.entries(helpers).map(([name, helper]) => [name, helper.model, helper.effort]), [["searcher", "haiku", "low"], ["coder", "sonnet", "low"]]);
+  assert.ok(!helpers.coder.tools.includes("Agent"));
+  assert.ok(!agents.verifier.args.includes("--agents"));
+  const settings = JSON.parse(flag(agents.builder, "--settings")).env;
+  const tried = (tool_name, tool_input) => spawnSync(process.execPath, [join(repoRoot, "orchestrator/lib/helper-hook.mjs")], { encoding: "utf8", input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name, tool_input, cwd: tempDir("hook-") }), env: { PATH: process.env.PATH, ...settings } }).stdout;
+  const refused = [["Agent", { subagent_type: "coder", model: "opus" }], ["Agent", { subagent_type: "searcher", model: "sonnet" }], ["Agent", { subagent_type: "pstack:poteto-agent" }], ["Agent", {}], ["Skill", { skill: "pstack:arena" }], ["Read", { file_path: "/x/pstack/1.0.0/skills/arena/SKILL.md" }]];
+  for (const [tool, input] of refused) assert.match(tried(tool, input), /"permissionDecision":"deny"/, `${tool} ${JSON.stringify(input)}`);
+  const allowed = [["Agent", { subagent_type: "searcher" }], ["Agent", { subagent_type: "coder", model: "haiku" }], ["Skill", { skill: "pstack:unslop" }], ["Read", { file_path: "/x/skills/unslop/SKILL.md" }]];
+  for (const [tool, input] of allowed) assert.equal(tried(tool, input), "", `${tool} ${JSON.stringify(input)}`);
+  settings.ACHENTIC_HELPERS = JSON.stringify({ coder: "claude-sonnet-5-6" });
+  assert.equal(tried("Agent", { subagent_type: "coder" }), "");
+  assert.match(tried("Agent", { subagent_type: "coder", model: "opus" }), /"permissionDecision":"deny"/);
+});
+
+test("a project's own file with a level that does not exist keeps the built-in level", () => {
+  const own = join(tempDir("own-role-"), "docs-writer.md");
+  writeFileSync(own, "---\neffort: max\n---\nWrite plainly.\n");
+  assert.equal(withOwn("docs-writer", own).effort, role("docs-writer").effort);
+});
+
+test("mission control lists the agent files in the order of the line with model, level and history", async () => {
+  const server = createMissionControl({ home: tempDir("agents-api-"), claudeHome: tempDir("agents-claude-"), token: "", minFreeGb: 0 });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const answer = await fetch(`http://127.0.0.1:${server.address().port}/api/agents`);
+    assert.equal(answer.status, 200);
+    const listed = await answer.json();
+    assert.deepEqual(listed.map((agent) => agent.id), roles().map((agent) => agent.key));
+    const builder = listed.find((agent) => agent.id === "builder");
+    assert.deepEqual([builder.file, builder.model, builder.effort, builder.hardEffort], ["orchestrator/roles/builder.md", "sonnet", "medium", "xhigh"]);
+    const moved = listed.find((agent) => agent.id === "researcher-speed").history;
+    assert.ok(moved.length > 0 && moved.every((entry) => entry.commit && entry.at && entry.title));
+  } finally {
+    server.close();
+  }
 });

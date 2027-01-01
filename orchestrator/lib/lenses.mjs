@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ROLES_DIR, fill, withOwn } from "./roles.mjs";
 
 const BUILT_IN = join(dirname(fileURLToPath(import.meta.url)), "../arena");
 const OWN = "tickets/arena";
@@ -11,27 +12,26 @@ export function slug(name) {
   return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-export function readLens(file) {
-  const text = readFileSync(file, "utf8");
-  const split = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-  const head = Object.fromEntries(
-    (split?.[1] ?? "").split("\n").flatMap((line) => {
-      const pair = line.match(/^(\w+):\s*(.+)$/);
-      return pair ? [[pair[1], pair[2].trim()]] : [];
-    }),
-  );
-  const key = basename(file, ".md");
-  const body = (split?.[2] ?? text).trim();
-  return { key, name: head.name ?? key, model: head.model, engine: head.engine, body, focus: body.replace(/\s+/g, " ") };
+const PREFIX = "researcher-";
+
+function lens(key, own) {
+  const builtIn = existsSync(join(ROLES_DIR, `${PREFIX}${key}.md`));
+  const found = withOwn(builtIn ? `${PREFIX}${key}` : "researcher", own);
+  const name = own === undefined ? found.name : (found.ownName ?? key);
+  return { ...found, key, name, focus: found.voice ?? fill(found.body) };
 }
 
-function folder(dir) {
+function keys(dir, prefix) {
   if (!existsSync(dir)) return [];
-  return readdirSync(dir).filter((name) => name.endsWith(".md")).sort().map((name) => readLens(join(dir, name)));
+  return readdirSync(dir).filter((name) => name.startsWith(prefix) && name.endsWith(".md")).map((name) => name.slice(prefix.length, -".md".length)).sort();
 }
 
 export function knownLenses(config) {
-  return new Map([...folder(join(BUILT_IN, "lenses")), ...folder(join(config.repo, OWN, "lenses"))].map((lens) => [lens.key, lens]));
+  const own = join(config.repo, OWN, "lenses");
+  return new Map([
+    ...keys(ROLES_DIR, PREFIX).map((key) => [key, lens(key)]),
+    ...keys(own, "").map((key) => [key, lens(key, join(own, `${key}.md`))]),
+  ]);
 }
 
 export function lensesFor(config, asked) {

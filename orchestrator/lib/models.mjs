@@ -1,4 +1,7 @@
 import { join } from "node:path";
+import { EFFORTS, role } from "./roles.mjs";
+
+export { EFFORTS };
 
 export const MODEL_DEFAULTS = {
   ANTHROPIC_DEFAULT_SONNET_MODEL: "claude-sonnet-5-6",
@@ -6,8 +9,8 @@ export const MODEL_DEFAULTS = {
   ANTHROPIC_DEFAULT_HAIKU_MODEL: "claude-haiku-5-5",
 };
 
-export const EFFORTS = ["low", "medium", "high", "xhigh"];
-const EFFORT_DEFAULTS = { builder: "medium", verifier: "medium", docs: "low", arena: "medium", judge: "xhigh", router: "low" };
+const EFFORT_DEFAULTS = { judge: "xhigh", router: "low" };
+const ROLE_FILES = { builder: "builder", verifier: "judge", docs: "docs-writer", arena: "researcher" };
 const ROLE_WORDS = { builder: "builder", verifier: "reviewer", docs: "documentation writer", arena: "researchers", judge: "arena judge", router: "routing call" };
 const effortSetting = (role) => `ACHENTIC_${role.toUpperCase()}_EFFORT`;
 
@@ -31,13 +34,25 @@ export function effortProblem(env) {
   return bad && notALevel(`${effortSetting(bad[0])} is`, bad[1], "take the setting out");
 }
 
-export function effortFor(config, role, ticketLevel) {
-  return (role !== "docs" && ticketLevel) || config.effort?.[role] || EFFORT_DEFAULTS[role];
+export function effortFor(config, who, ticketLevel, own = EFFORT_DEFAULTS[who]) {
+  return (who !== "docs" && ticketLevel) || config.effort?.[who] || own;
+}
+
+export function chosen(config, ticket, who, agent, ticketLevel) {
+  const model = agent.ownModel === undefined ? config[`${who}Model`] : undefined;
+  const level = (who === "docs" || !ticketLevel) && config.effort?.[who];
+  for (const [what, set, filed] of [["model", model, agent.model], ["effort", level, agent.effort]]) {
+    if (set) config.log?.(`${ticket}: ${ROLE_WORDS[who]} run uses ${what} ${set} from this machine (ACHENTIC_${who.toUpperCase()}_${what.toUpperCase()}), not ${filed} from ${agent.key}.md`);
+  }
+  return { model: model || agent.model, effort: effortFor(config, who, ticketLevel, agent.effort) };
 }
 
 export function effortLines(env) {
   const set = roleEfforts(env);
-  return Object.entries(EFFORT_DEFAULTS).map(([role, level]) => `${ROLE_WORDS[role]}: ${set[role] || level} (from ${set[role] ? `this machine, ${effortSetting(role)}` : "the repository"})`);
+  return Object.entries(ROLE_WORDS).map(([who, words]) => {
+    const level = ROLE_FILES[who] === undefined ? EFFORT_DEFAULTS[who] : role(ROLE_FILES[who]).effort;
+    return `${words}: ${set[who] || level} (from ${set[who] ? `this machine, ${effortSetting(who)}` : "the repository"})`;
+  });
 }
 
 const KNOWN_NAME = /^claude-(sonnet|opus|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/;

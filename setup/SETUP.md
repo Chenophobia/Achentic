@@ -78,11 +78,11 @@ To give one role another model, set its own variable in `~/.achentic/env` to a s
 | `ACHENTIC_BUILDER_MODEL` | Builder, also when it is continued | `sonnet` |
 | `ACHENTIC_VERIFIER_MODEL` | Reviewer | `opus` |
 | `ACHENTIC_DOCS_MODEL` | Documentation writer | `sonnet` |
-| `ACHENTIC_ARENA_MODEL` | Researchers | The builder's model |
+| `ACHENTIC_ARENA_MODEL` | Researchers | `opus` |
 | `ACHENTIC_JUDGE_MODEL` | Arena judge | The reviewer's model |
 | `ACHENTIC_ROUTER_MODEL` | The call that decides whether a ticket needs an arena | `ACHENTIC_ARENA_MODEL`, then the builder's model |
 
-A `model:` line in the documentation writer's role file or in a researcher's lens file wins over `ACHENTIC_DOCS_MODEL` and `ACHENTIC_ARENA_MODEL`.
+"Without it" is what the agent's own file says, see [Agent files](../orchestrator/README.md#agent-files). A setting on the machine wins over that file, and the run's log says so. A `model:` line in a project's own documentation writer file or lens file wins over the machine.
 
 ### How hard each agent thinks
 
@@ -97,7 +97,7 @@ Every agent, and every helper it starts, works at the effort level `low`, `mediu
 | `ACHENTIC_JUDGE_EFFORT` | Arena judge | `xhigh` |
 | `ACHENTIC_ROUTER_EFFORT` | The call that decides whether a ticket needs an arena | `low` |
 
-A ticket's `Effort:` line wins over the machine's setting, and the machine's setting over the repository's level. The documentation writer and the judge ignore the ticket's line. `CLAUDE_CODE_EFFORT_LEVEL` is no longer used, and `sh setup/status.sh` says so while it is still in `~/.achentic/env`. The same command prints every role's level and where it comes from.
+A ticket's `Effort:` line wins over the machine's setting, and the machine's setting over the level in the agent's file. Without either, the builder works at `xhigh` on a ticket marked `Hardness: hard`. The documentation writer and the judge ignore the ticket's line; the judge works at `xhigh` on a `Security: yes` ticket whatever else is set. `CLAUDE_CODE_EFFORT_LEVEL` is no longer used, and `sh setup/status.sh` says so while it is still in `~/.achentic/env`. The same command prints every role's level and where it comes from.
 
 ## Hosting
 

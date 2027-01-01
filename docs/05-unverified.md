@@ -1499,9 +1499,17 @@ against a local stand-in for the service: a forked project skill at a full total
 a forked skill built into Claude Code, which has no file and is not counted; whether one started by a helper shows in the
 header.
 
+## One file per agent (ACH-78), 2027-01-01
+
+Ran: `sh scripts/gates.sh` with the fake Claude, and one arena ticket with the code before and after, to compare what each
+agent is started with (`docs/work/ACH-78/3-build/arguments.md`). Not proved: anything with the real Claude. Its help and
+documentation are the only source for `--tools`, for `model`, `effort` and `tools` in `--agents`, for a helper following
+its own level while `CLAUDE_CODE_EFFORT_LEVEL` is empty, and for the hook's `subagent_type` and `file_path`. In the sandbox
+the `Bash(...)` patterns of a file do not limit which commands run, as before.
+
 ## Six points for the judge (ACH-79), 2027-01-01
 
-Ran: `sh scripts/gates.sh` and `drive.mjs all` (76 of 76), both with stand-in agents only. 34 of the 35 tests in
-`judge.test.mjs` and `docs.test.mjs` fail on the code before the change. Not proved: anything with a real judge or a real
-documentation writer, so no real ticket was judged on an app with screens or without; whether a real judge writes its rows
-in the form the code reads; whether its sandbox lets it start both copies; and that a planted hole is found.
+Ran: the test files that cover the change, all with stand-in agents, after merging master. 34 of the 35 tests that
+`judge.test.mjs` and `docs.test.mjs` then held failed on the code before the change. Not proved: anything with a real judge
+or a real documentation writer, so no real ticket was judged on an app with screens or without; whether a real judge writes
+its rows in the form the code reads; whether its sandbox lets it start both copies; and that a planted hole is found.

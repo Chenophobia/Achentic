@@ -143,8 +143,8 @@ test("line 4: a builder that changes the words of a checklist line is sent back,
   assert.match(promptOf(calls()[1]), /words of the checklist in tickets\/ready\/001-thing\.md changed/);
   assert.equal(saved(state).lines[1].asked, "feature.txt holds x");
   const judge = calls()[2];
-  const refused = judge.slice(judge.indexOf("--disallowedTools"), judge.indexOf("--plugin-dir"));
-  assert.ok(refused.includes("Edit") && refused.includes("Write"), refused.join(" "));
+  const tools = judge.slice(judge.indexOf("--tools") + 1, judge.indexOf("--allowedTools"));
+  assert.ok(tools.includes("Read") && !tools.includes("Edit") && !tools.includes("Write"), tools.join(" "));
 });
 
 test("line 5: the judge is given the version before the change beside the new one, and it is gone when the judge ends", async () => {
