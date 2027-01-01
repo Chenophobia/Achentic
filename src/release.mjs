@@ -171,13 +171,13 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
     self.change(change);
   }
 
-  function takeBack(book, taken) {
+  function takeBack(book, taken, from) {
     if (taken.status === "taken back") return;
     for (const id of taken.requests) {
       const one = hub.store.requests.get(id);
       if (one?.version === taken.version) {
         one.version = undefined;
-        hub.store.step(one, { who: "You", what: `Took version ${taken.version} back` });
+        hub.store.step(one, { who: "You", what: `Took version ${taken.version} back`, from });
       }
       if (!book.held.includes(id)) book.held.push(id);
     }
@@ -199,13 +199,16 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
       return;
     }
     if (result.back) {
-      takeBack(book, book.list.find((one) => one.version === result.back));
+      takeBack(book, book.list.find((one) => one.version === result.back), result.from);
     } else {
       const record = result.record;
       if (book.list.some((one) => one.version === record.version)) return;
       for (const id of record.requests) {
         const one = hub.store.requests.get(id);
-        if (one) hub.store.save(Object.assign(one, { version: record.version }));
+        if (one && one.version !== record.version) {
+          one.version = record.version;
+          hub.store.step(one, { who: "You", what: `Released in version ${record.version}`, from: result.from });
+        }
       }
       book.held = book.held.filter((id) => !record.requests.includes(id));
       book.list.push({ ...record, status: "live" });
@@ -213,8 +216,8 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
     releases.save();
   }
 
-  const release = (id, { level = "new", withHeld = false } = {}) => once(id, hub.project(id).name, async () => {
-    if (!(level in LEVELS)) throw new Refused("A release is new, fix or big");
+  const release = (id, { level = "new", withHeld = false, from } = {}) => once(id, hub.project(id).name, async () => {
+    if (!Object.hasOwn(LEVELS, level)) throw new Refused("A release is new, fix or big");
     const { project, clone, commit, fresh, held } = await plan(id);
     if (held.length > 0 && !withHeld) throw new Refused(`These were taken back and are still in the code: ${held.map((one) => `${one.id} ${one.title}`).join("; ")}. Say yes to them, or let them be repaired first.`);
     const requests = [...fresh, ...held];
@@ -232,7 +235,7 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
       await check(project, clone, commit, requests);
       await versionTree(home, clone, commit);
       const record = { ...target, at: Date.now(), notes: notesOf(requests, await others(project, clone, commit)), requests: requests.map((one) => one.id) };
-      switchTo({ target, record });
+      switchTo({ target, record, from });
       return record;
     }
     const version = nextVersion(tags[0]?.slice(1), level);
@@ -266,7 +269,10 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
       throw new Error(`Version ${version} did not start. ${back}\n${error.message}`);
     }
     record.status = "live";
-    for (const one of requests) hub.store.save(Object.assign(one, { version }));
+    for (const one of requests) {
+      one.version = version;
+      hub.store.step(one, { who: "You", what: `Released in version ${version}`, from });
+    }
     recordOf(id).held = recordOf(id).held.filter((name) => !record.requests.includes(name));
     releases.save();
     await look(project).catch((error) => log(error.message));
@@ -275,7 +281,7 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
     return record;
   });
 
-  const back = (id) => once(id, hub.project(id).name, async () => {
+  const back = (id, { from } = {}) => once(id, hub.project(id).name, async () => {
     const project = hub.project(id);
     const book = recordOf(id);
     const { list } = book;
@@ -289,13 +295,13 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
       busy.set(id, `Tests and starts version ${before.version} on this computer`);
       await rehearse(home, clone, target);
       await versionTree(home, clone, target.commit);
-      switchTo({ target, back: now.version });
+      switchTo({ target, back: now.version, from });
       return before;
     }
     mkdirSync(join(home, "running"), { recursive: true });
     busy.set(id, `Going back to version ${before.version}`);
     await put(project, before.version, before.commit);
-    takeBack(book, now);
+    takeBack(book, now, from);
     releases.save();
     await look(project).catch((error) => log(error.message));
     if (project.repo) await github.settle(project, `v${before.version}`, { make_latest: "true" }).catch((problem) => log(problem.message));

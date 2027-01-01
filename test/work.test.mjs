@@ -39,6 +39,25 @@ test("a stop and a start lose nothing and leave no agent running", async (t) => 
   assert.deepEqual([two.resumed, two.session], [true, one.session]);
 });
 
+test("a paused first build gets the added words when it resumes", async (t) => {
+  const shop = workshop(t);
+  const hub = shop.open();
+  shop.plan("AP-1", { builder: [{ write: { "work.txt": "half\n" }, waitFor: "never" }, { write: { "work.txt": "whole\n" } }] });
+  hub.add({ project: "app", text: "Write it" });
+  const worker = shop.worker(hub);
+  await worker.start();
+  await until(() => existsSync(join(shop.agents, "AP-1.waits")), "the first build is running");
+  hub.change("AP-1", "pause");
+  await until(() => hub.request("AP-1").status === "queued" && worker.jobs.size === 0, "the first build is paused");
+  assert.equal(hub.request("AP-1").head, undefined);
+  hub.change("AP-1", "note", { note: "Mention the opening hours" });
+  hub.change("AP-1", "resume");
+  await shop.reaches(hub, "AP-1", "merged");
+  const [, resumed] = shop.calls();
+  assert.equal(resumed.resumed, true);
+  assert.match(resumed.prompt, /Mention the opening hours/);
+});
+
 test("agents that outlive a crash are ended at the next start", async (t) => {
   const { root } = workshop(t);
   const agent = "require('fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000)";
