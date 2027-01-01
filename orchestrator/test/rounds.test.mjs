@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -28,7 +28,7 @@ const git = (repo, ...args) => execFileSync(gitProgram(), args, { cwd: repo, enc
 
 const check = (conclusion, more = {}) => ({ name: "tests", status: "COMPLETED", conclusion, detailsUrl: "https://github.test/me/app/actions/runs/7/job/1", completedAt: new Date().toISOString(), ...more });
 const GREEN = () => [check("SUCCESS")];
-const WAITING = () => [check("", { status: "IN_PROGRESS", completedAt: undefined })];
+const WAITING = () => [check("", { status: "IN_PROGRESS", completedAt: "0001-01-01T00:00:00Z" })];
 
 function setup(plan, extra = {}) {
   const root = tempDir("rounds-");
@@ -583,4 +583,143 @@ test("a second round whose check is still running is waited for, whatever date g
   app.config.prStuckMs = 0;
   await looks(app, 2);
   assert.equal(app.state.tickets[ID].status, "merging");
+});
+
+const LIMITED = { result: "You've hit your session limit · resets 1am (Europe/Lisbon)", error: true };
+const restarts = (app) => app.asked().filter((call) => /^(pr (close|reopen)|run rerun)/.test(call));
+const later = () => new Promise((resolve) => setTimeout(resolve, 1100));
+
+function pushed(app, branch, file) {
+  const other = join(tempDir("other-"), "clone");
+  git(app.root, "clone", "-q", "-b", branch, app.origin, other);
+  git(other, "config", "user.name", "test");
+  git(other, "config", "user.email", "test@localhost");
+  writeFileSync(join(other, file), "theirs\n");
+  git(other, "add", "-A");
+  git(other, "commit", "-q", "-m", "theirs");
+  git(other, "push", "-q", "origin", branch);
+}
+
+function recordsMoved(t, app, name = "state") {
+  git(app.repo, "config", "achentic.recordsMoved", "true");
+  const folder = join(app.root, "notes");
+  mkdirSync(join(folder, name), { recursive: true });
+  writeFileSync(join(folder, name, "decisions.md"), "# Decisions\n");
+  process.env.ACHENTIC_NOTES = folder;
+  t.after(() => delete process.env.ACHENTIC_NOTES);
+}
+
+test("a clash with main while the judge is slow is not taken for tests that never started, and goes back to the builder", async () => {
+  const app = setup([GOOD, HELD], { prStuckMs: 0 });
+  app.checks([]);
+  writeFileSync(join(app.gh, "dirty"), "");
+  const run = runOnce(app.config, app.state);
+  await waitFor(() => app.asked().filter((call) => call.startsWith("pr view")).length > 4, "several looks at a clashing draft");
+  pushed(app, "main", "feature.txt");
+  writeFileSync(join(app.root, "release"), "");
+  await run;
+  assert.equal(app.state.tickets[ID].status, "resume", app.state.tickets[ID].reason);
+  assert.match(app.state.tickets[ID].finding, /conflicts in feature\.txt/);
+  assert.deepEqual(restarts(app), []);
+});
+
+test("a clash that appears after the judge's pass goes back to the builder", async () => {
+  const app = await merging();
+  pushed(app, "main", "feature.txt");
+  writeFileSync(join(app.gh, "dirty"), "");
+  await looks(app, 1);
+  assert.equal(app.state.tickets[ID].status, "resume");
+  assert.match(app.state.tickets[ID].finding, /conflicts in feature\.txt/);
+  assert.deepEqual(merges(app), []);
+});
+
+test("a passed ticket that waits for the owner and clashes with main is left waiting, not restarted or blocked", async () => {
+  const app = setup([GOOD, PASS], { autoMerge: false });
+  app.checks(WAITING());
+  assert.equal(await runOnce(app.config, app.state), "review");
+  app.checks([]);
+  writeFileSync(join(app.gh, "dirty"), "");
+  app.config.prStuckMs = 0;
+  await looks(app, 3);
+  assert.equal(app.state.tickets[ID].status, "review");
+  assert.deepEqual(restarts(app), []);
+});
+
+test("a judge that pauses at the limit starts no second round when the records are outside the branch", async (t) => {
+  const app = setup([GOOD, LIMITED, PASS]);
+  recordsMoved(t, app);
+  app.checks(WAITING());
+  assert.equal(await runOnce(app.config, app.state), "paused");
+  const sent = git(app.origin, "rev-parse", BRANCH);
+  await later();
+  app.state.setTicket(ID, { ...app.state.tickets[ID], notBefore: undefined });
+  assert.equal(await runOnce(app.config, app.state), "merging");
+  assert.equal(git(app.origin, "rev-parse", BRANCH), sent);
+  app.checks(GREEN());
+  await looks(app, 1);
+  assert.equal(app.log().match(/round at GitHub/g).length, 1, app.log());
+});
+
+test("a run stopped while the judge works goes on with the round it had: the tests are not started again", async (t) => {
+  const app = setup([GOOD, HELD, PASS]);
+  recordsMoved(t, app, "app");
+  app.checks(WAITING());
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("ACHENTIC_") || key === "ACHENTIC_NOTES"));
+  const env = { ...clean, ACHENTIC_HOME: join(app.root, "cli"), ACHENTIC_BASE: "main", ACHENTIC_CLAUDE_BIN: app.config.claudeBin, ACHENTIC_GH_BIN: app.config.ghBin, ACHENTIC_MERGE: "pr", ACHENTIC_ROUND: "github", ACHENTIC_AUTO_MERGE: "1", ACHENTIC_MIN_FREE_GB: "0.001", ACHENTIC_TIDY_DOCKER: "off", CLAUDE_CODE_TMPDIR: tempDir("tries-") };
+  const start = () => {
+    const child = spawn(process.execPath, [join(here, "../orchestrator.mjs"), "run", "--repo", app.repo], { env, stdio: "ignore" });
+    t.after(() => child.exitCode === null && child.kill("SIGKILL"));
+    return { child, ended: new Promise((resolve) => child.once("exit", resolve)) };
+  };
+  const first = start();
+  await waitFor(() => app.prompts().length === 2, "the judge at work");
+  first.child.kill("SIGTERM");
+  await first.ended;
+  const sent = git(app.origin, "rev-parse", BRANCH);
+  await later();
+  await start().ended;
+  assert.equal(app.prompts().length, 3);
+  assert.equal(git(app.origin, "rev-parse", BRANCH), sent);
+  assert.doesNotMatch(readFileSync(join(app.root, "cli/app/orchestrator.log"), "utf8"), /replaced by a newer push/);
+});
+
+test("a draft that was closed and replaced while the judge was paused is not restarted a second time", async () => {
+  const app = setup([GOOD, { ...LIMITED, until: { file: "release" } }, PASS], { prStuckMs: 0 });
+  app.checks([]);
+  app.fail({ "pr reopen": BAD_GATEWAY });
+  const run = runOnce(app.config, app.state);
+  await waitFor(() => app.asked().some((call) => call.startsWith("pr reopen")), "a reopen that failed");
+  writeFileSync(join(app.root, "release"), "");
+  assert.equal(await run, "paused");
+  app.fail({});
+  app.config.prStuckMs = 600_000;
+  app.checks(WAITING());
+  app.state.setTicket(ID, { ...app.state.tickets[ID], notBefore: undefined });
+  assert.equal(await runOnce(app.config, app.state), "merging");
+  await looks(app, 2);
+  assert.deepEqual(restarts(app).filter((call) => call.endsWith(" 2")), []);
+});
+
+test("a commit somebody else pushed onto a passed branch blocks the ticket and merges nothing", async () => {
+  const app = await merging();
+  pushed(app, BRANCH, "stranger.txt");
+  app.checks(GREEN());
+  await looks(app, 2);
+  assert.deepEqual(merges(app), []);
+  assert.equal(app.state.tickets[ID].status, "blocked");
+  assert.match(app.state.tickets[ID].reason, /did not make/);
+});
+
+test("a GitHub that stops answering just as the judge passes the code leaves the ticket waiting", async () => {
+  const app = setup([GOOD, HELD]);
+  app.checks(WAITING());
+  const run = runOnce(app.config, app.state);
+  await waitFor(() => app.prompts().length === 2, "the judge at work");
+  writeFileSync(join(app.gh, "down"), "");
+  writeFileSync(join(app.root, "release"), "");
+  assert.equal(await run, "merging");
+  rmSync(join(app.gh, "down"));
+  app.checks(GREEN());
+  await looks(app, 1);
+  assert.equal(merges(app).length, 1);
 });
