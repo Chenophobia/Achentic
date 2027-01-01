@@ -1,25 +1,3 @@
-// The flows mission control's browser check drives. Each is an async function of
-// a ctx that drive.mjs builds per run:
-//   { cdp, width, appUrl, home, sizes, screenshot(label), mutateHome(fn, app, file),
-//     setRun({ waiting, appendLog, lock, appName }), appendLiveStep(text), renumberIdea(app, id),
-//     decide(), headCommit(), mergeTicket(id), setupPreview({ local }), listTargets(),
-//     closeTarget(id), setRemoteName(name), setBuild(value), setMemory(changes), evidence(file, text) }
-// A flow without `.sizes` runs once per entry in WIDTHS: the page has one
-// column and one breakpoint, so a phone and a computer cover both sides, and a
-// flow that does not depend on width runs once. A flow with `.sizes`
-// runs once, starting at its first size (with touch if `.touch`), and resizes
-// itself. `.needsTrackers` starts the demo home's fake Uptime Kuma and GlitchTip.
-// Flows drive the real page and read its DOM back. The page's own names they
-// read, and never set, are S, ticketsLoaded and watchLoaded; `looks` also calls
-// toast, showBox and showNeedsNotice to draw states no fixture can hold still.
-//
-// The page: #nav, #warn, routes #/ (Home: #htitle, #nyl needs-you, #now),
-// #/queue (#tabs, #waits, #qlist), #/tickets (#find, #found), #/projects
-// (#plist), #<app> (#phead, #pbody), #/settings (#wlist, #census, #machine,
-// #bmac + #mbody, #ovmachines, #activity), and dialog#detail (#dx, #dhead,
-// #dstep, #dverd, #dacts, #dfolds, #dlive, #djump). A ticket row anywhere is
-// [data-open="app/ID"].
-
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -102,14 +80,10 @@ async function tapAt(cdp, x, y) {
   for (const type of ["mousePressed", "mouseReleased"]) await cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
 }
 
-// Trusted keys: only a trusted Escape cancels a modal dialog, and only a trusted
-// Tab moves focus.
 async function pressKey(cdp, key, keyCode, down = "rawKeyDown") {
   for (const type of [down, "keyUp"]) await cdp.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode });
 }
 
-// Each failure also goes to the run's log at once, so a run that the time limit
-// ends still says what had failed.
 function softly(failures, log) {
   return async (label, fn) => {
     try {
@@ -711,7 +685,6 @@ async function guardRefuses(cdp, expression, mustName) {
   expectThat(`\`${expression}\` is refused, naming ${q(mustName)}`, Boolean(message?.includes(mustName)), message ?? "a value came back");
 }
 
-// ACH-42: the page helper refuses what would cross as {} and passes the rest.
 async function guard({ cdp }) {
   await waitLoaded(cdp);
   const brand = "document.getElementById('brand')";

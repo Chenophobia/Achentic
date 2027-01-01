@@ -81,8 +81,8 @@ const keyOf = (t) => `${t.app}/${t.id}`;
 const appOf = (key) => key.slice(0, key.indexOf('/'));
 const idOf = (key) => key.slice(key.indexOf('/') + 1);
 const label = (t) => t.forecastId ?? t.id;
-const visible = () => (S.app ? S.tickets.filter((t) => t.app === S.app) : S.tickets);
-const shownApps = () => (S.app ? S.apps.filter((app) => app.name === S.app) : S.apps);
+const visible = (chosen = S.app) => (chosen ? S.tickets.filter((t) => t.app === chosen) : S.tickets);
+const shownApps = (chosen = S.app) => (chosen ? S.apps.filter((app) => app.name === chosen) : S.apps);
 const titleFor = (appName) => S.apps.find((app) => app.name === appName)?.title ?? appName;
 const find = (key) => S.tickets.find((t) => keyOf(t) === key);
 const many = () => !S.app && S.apps.length > 1;
@@ -131,14 +131,14 @@ const VIEW_ONLY = document.body.classList.contains('viewonly');
 const previewHref = (app, id) => `/?preview=${encodeURIComponent(app)}/${encodeURIComponent(id)}`;
 const previewLink = (app, id, kind, text) => (VIEW_ONLY ? '' : `<a class="${C.btn} ${kind}" data-preview target="_blank" rel="noopener noreferrer" href="${esc(previewHref(app, id))}">${esc(text)}</a>`);
 
-function newErrors() {
-  return shownApps().flatMap((app) => (S.watch[app.name]?.bugs ?? []).filter((bug) => bug.source === 'errors' && bug.status === 'unresolved' && bug.tickets.length === 0).map((bug) => ({ app: app.name, bug })));
+function newErrors(chosen) {
+  return shownApps(chosen).flatMap((app) => (S.watch[app.name]?.bugs ?? []).filter((bug) => bug.source === 'errors' && bug.status === 'unresolved' && bug.tickets.length === 0).map((bug) => ({ app: app.name, bug })));
 }
-function needs() {
-  const found = visible().filter((t) => t.status === 'review' || t.status === 'blocked').map((t) => ({ k: t.status === 'review' ? 'ready' : 'blk', t, at: t.updatedAt ?? '' }));
-  for (const t of visible().filter((one) => one.twice)) found.push({ k: 'twice', t, at: '' });
-  for (const { app, bug } of newErrors()) found.push({ k: 'err', app, bug, at: bug.firstSeen ?? bug.lastSeen ?? '' });
-  for (const app of shownApps().filter((one) => one.run?.state === 'stopped')) found.push({ k: 'stopped', app: app.name, run: app.run, at: app.run.endedAt ?? '' });
+function needs(chosen = S.app) {
+  const found = visible(chosen).filter((t) => t.status === 'review' || t.status === 'blocked').map((t) => ({ k: t.status === 'review' ? 'ready' : 'blk', t, at: t.updatedAt ?? '' }));
+  for (const t of visible(chosen).filter((one) => one.twice)) found.push({ k: 'twice', t, at: '' });
+  for (const { app, bug } of newErrors(chosen)) found.push({ k: 'err', app, bug, at: bug.firstSeen ?? bug.lastSeen ?? '' });
+  for (const app of shownApps(chosen).filter((one) => one.run?.state === 'stopped')) found.push({ k: 'stopped', app: app.name, run: app.run, at: app.run.endedAt ?? '' });
   return found.sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
 const needKey = (x) => (x.k === 'err' ? `err:${x.app}:${x.bug.id}` : x.k === 'stopped' ? `stopped:${x.app}` : keyOf(x.t));
@@ -480,7 +480,7 @@ const PAGES = {
     frame: () => `${h1('Settings')}${section('Agent limits', '<div id="wlist"></div>')}${section('Agents at work', '<div id="census"></div>')}${section('Claude plan', '<div id="plan"></div>')}${section('This machine', `<div id="machine"></div><details class="${C.fold}" data-d="settings|mac"${S.det['settings|mac'] ? ' open' : ''}><summary id="bmac" class="${C.summary}"></summary><div id="mbody" class="pb-4"></div></details>`)}${section('Other machines', '<div id="ovmachines"></div>')}${section('More', '<div id="activity"></div>')}`,
     fill: () => {
       const limited = S.apps.find((app) => app.run?.state === 'waiting' && app.run.reason === 'account limit');
-      put('#plan', `<p class="py-3">${limited ? `No room for more work. It starts again ${esc(when(limited.run.until))}.` : "No run is held by the plan's limit."}</p>`);
+      put('#plan', `<p class="py-3">${!S.loaded ? 'Loading…' : limited ?`No room for more work. It starts again ${esc(when(limited.run.until))}.` : "No run is held by the plan's limit."}</p>`);
       renderWorkers();
       put('#census', censusHtml());
       put('#machine', S.loaded ? facts([['Disk', S.wf?.free === undefined ? 'not known' : `${esc(S.wf.free)} GB free`], ...moneyRows(S.apps)]) : '<p>Loading…</p>');
@@ -850,7 +850,7 @@ async function refresh() {
     showBox($('#login'), false);
     applyBuild(wf.build);
     renderAll();
-    checkNeedsNotice(needs(), false);
+    checkNeedsNotice(needs(''), false);
     tellAnswers();
     if (S.view === 'settings') loadLimits();
     if (S.sel) {
@@ -863,7 +863,7 @@ async function refresh() {
     Promise.all(apps.map(async (app) => { try { return [app.name, await call(api(app.name, 'monitoring'))]; } catch { return [app.name, S.watch[app.name]]; } })).then((found) => {
       S.watch = Object.fromEntries(found.filter(([, report]) => report));
       renderAll();
-      checkNeedsNotice(needs(), true);
+      checkNeedsNotice(needs(''), true);
     });
   } catch (error) {
     S.error = error.message === 'Sign in first.' ? '' : `Mission control is not answering: ${error.message}. Trying again every five seconds.`;

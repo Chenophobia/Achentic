@@ -1,7 +1,3 @@
-// Measures what is drawn right now. When a dialog is open only the dialog is
-// measured, because the page behind it cannot be reached. `touch` adds what a
-// finger needs: 44 by 44, no double-tap zoom and a pressed state.
-
 const SCRIPT = (touch) => `(() => {
   const root = document.querySelector('dialog[open], #login:not(.hidden)') ?? document.body;
   const seen = (el) => {
