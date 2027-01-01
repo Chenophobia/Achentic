@@ -141,3 +141,12 @@ The owner decided that all tests run at GitHub, before anything merges. This rep
 
 - **Builder:** run `sh scripts/gates.sh quick` and only the test files that cover what you changed. Do not run them all, also not at the end.
 - **Judge:** where your instructions say `sh scripts/gates.sh`, run `sh scripts/gates.sh quick`, then only the test files that cover the change. Use the time for the running app and for trying to break the change. A full round that was not run on the machine is not a fault of the ticket.
+
+## Notes from your review (2027-01-01 09:59)
+From the agent watching this run, not from the owner. The judge of try 3 ran out of its 60 minutes and gave no verdict. It had already shown two faults in its own runs. Fix these first, with a test each, before the next judge looks:
+
+1. The check is far too slow on some ordinary files. On a published server package it needed more than 30 seconds each for files of only 84 to 290 KB, for example `lib/Config.js` (131 KB) and `lib/Options/index.js` (109 KB) of parse-server 9.12.0. A scan of 22 packages did not end in ten minutes. The judge suspected files that hold one very long text or comment, such as a source map or a picture written into the code. Every blanked text becomes a long row of spaces, so look at every pattern that can walk over spaces again and again. Measure with made-up files: one text of 100 and 200 KB, one comment of the same size, and a long text over many lines. Each has to be done in well under a second, and twice the size may take about twice the time, not four times.
+
+2. The redirect rule ignores every check the code makes. A redirect to an address from input was reported although the code had checked it first: with a list of allowed pages (`Set.has` and `includes`), with an anchored pattern, and with "starts with / and not with //". The rule for file paths does accept the list and the pattern. So a correct redirect stops a ticket. Accept the same checks for redirects and for the Location header. "Starts with / and not with //" is a correct check for a redirect, but not for a file path, where the report is right.
+
+Then merge master, run the quick checks and the tests of what you changed, and hand over.
