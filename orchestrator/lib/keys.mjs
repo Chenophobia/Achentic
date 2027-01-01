@@ -40,9 +40,9 @@ const KNOWN = [
 const SECRET_NAME = "(?:passw(?:or)?d|passphrase|secret|token|api[ _-]?key|private[ _-]?key|access[ _-]?key|bearer)";
 const NAME_REST = "(?<rest>[\\w.-]{0,60})\\\\?[\"'`]?\\]?[ \\t]{0,20}";
 const QUOTED = new RegExp(`${SECRET_NAME}${NAME_REST}(?:\\??:[ \\t]{0,20}string[ \\t]{0,20})?(?:={1,3}|:|=>|\\?\\?=?|\\|\\|=?)[ \\t]{0,20}\\\\?(?<quote>["'\`])(?<value>[^\\s"'\`\\\\]{16,512})\\\\?\\k<quote>`, "dgi");
-const BARE = new RegExp(`${SECRET_NAME}${NAME_REST}[=:][ \\t]{0,20}(?<value>[^\\s"'\`\\\\,;]{16,512})`, "dgi");
+const BARE = new RegExp(`${SECRET_NAME}${NAME_REST}(?:[=:][ \\t]{0,20}|(?<=[ \\t])is[ \\t]{1,20}["'\`]?)(?<value>[^\\s"'\`\\\\,;]{16,512})`, "dgi");
 const BEARER = /\bBearer[ \t]+(?<value>[^\s"'`\\,;]{16,512})/dg;
-const CALLED = new RegExp(`${SECRET_NAME}(?<rest>[\\w-]{0,60})\\\\?["'\`][ \\t]{0,20},[ \\t]{0,20}\\\\?(?<quote>["'\`])(?<value>[^\\s"'\`\\\\]{16,512})\\\\?\\k<quote>`, "dgi");
+const CALLED = new RegExp(`${SECRET_NAME}(?<rest>[\\w-]{0,60})(?:\\\\?["'\`][ \\t]{0,20},|\\()[ \\t]{0,20}\\\\?(?<quote>["'\`])(?<value>[^\\s"'\`\\\\]{16,512})\\\\?\\k<quote>`, "dgi");
 const FLAG = new RegExp(`--[\\w-]{0,40}${SECRET_NAME}(?<rest>[\\w-]{0,40})[ \\t]{1,20}["'\`]?(?<value>[^\\s"'\`\\\\,;]{16,512})`, "dgi");
 const DIGEST_NAME = /(?:hash|digest|sum|fingerprint|sha-?\d+|etag|integrity)$/i;
 const LONG_ENOUGH_FOR_A_KEY = /\S{12}/;

@@ -5,7 +5,7 @@ import { calls, hasInput, importsOf, isChecked, isVettedHere, read, readsInput, 
 import { run } from "./proc.mjs";
 import { leadsAway } from "./redirect.mjs";
 import { inScratch } from "./scratch.mjs";
-import { CONTROL_BLOCK, expressionEnd, lineAt, listAt, once, opening } from "./source.mjs";
+import { CONTROL_BLOCK, blockAround, closing, expressionEnd, firstFrom, lineAt, listAt, once, opening } from "./source.mjs";
 
 export class CannotRun extends Error {}
 
@@ -70,6 +70,18 @@ function takenWhole(file, method, at, text) {
   return !"{[".includes(file.code[origin(file, text).start]) && hasInput(file, text);
 }
 
+const SQL_PROPERTY = /^\s*(?:text|sql)\s*(?::|(?=$))/;
+
+function statementIn(file, first) {
+  const { start } = origin(file, first);
+  if (file.code[start] !== "{") return first;
+  for (const entry of listAt(file.code, start)) {
+    const found = SQL_PROPERTY.exec(file.code.slice(entry.start, entry.end));
+    if (found !== null) return { start: found[0].endsWith(":") ? entry.start + found[0].length : entry.start, end: entry.end };
+  }
+  return first;
+}
+
 const GLUED_QUESTION = "a database question put together from text; give the values as parameters instead";
 
 function queryFromText(file) {
@@ -80,8 +92,9 @@ function queryFromText(file) {
   const filters = matches(file, /(?<![\w$])\$where\s*["'`]?\s*:\s*/g).map(({ at, end }) => ({ at, text: { start: end, end: expressionEnd(file.code, end) } }));
   const pieces = [...parts, ...filters].filter(({ text, bound }) => text !== undefined && (bound ? hasInput(file, text) : loose(file, text))).map(({ at }) => ({ at, what: GLUED_QUESTION }));
   return [...pieces, ...matches(file, /\.\s*(query|prepare|exec|execute|raw|unsafe|all|get|run|each|\$queryRawUnsafe|\$executeRawUnsafe)\s*(?:<[^()]{0,600}>)?\s*\(/g).flatMap(({ at, end, found }) => {
-    const [text] = listAt(file.code, end - 1);
-    if (text === undefined) return [];
+    const [first] = listAt(file.code, end - 1);
+    if (first === undefined) return [];
+    const text = statementIn(file, first);
     if (takenWhole(file, found[1], at, text)) return [{ at, what: "a database question taken from input; write the question in the code and give the values as parameters" }];
     if (!isGlued(file, text)) return [];
     const start = startOf(file, text);
@@ -109,6 +122,15 @@ function hasMarkup(file, { start, end }) {
   return once(file, "markup", `${start} ${end}`, () => [...file.source.slice(start, end).matchAll(/<[a-zA-Z!/]/g)].some((found) => file.code[start + found.index] === " "));
 }
 
+const TEXT_FIELD = /^(?:req|request)\s*\.\s*(?:query|params)\s*\??\.\s*[\w$]+$/;
+const OTHER_TYPE = /(?:\.\s*(?:type|contentType)\s*\(|content-type["'`]\s*[,:])\s*["'`](?![^"'`]{0,200}html)/gi;
+
+function sentAsText(file, at, value) {
+  const typed = once(file, "typed", "", () => [...file.source.matchAll(OTHER_TYPE)].map((found) => found.index));
+  if (typed[firstFrom(typed, blockAround(file.code, at).start)] < value.start) return false;
+  return isGlued(file, value) || TEXT_FIELD.test(origin(file, value).text);
+}
+
 function shownAsCode(file) {
   const what = "input that reaches the page as program code; show it as plain text or escape it";
   const from = (pattern) => matches(file, pattern).map(({ at, end }) => ({ at, value: { start: end, end: expressionEnd(file.code, end) } }));
@@ -127,7 +149,9 @@ function shownAsCode(file) {
     ...argument(/\bnew\s+(?:Next)?Response\s*\(/g, 0),
     ...argument(/(?<![\w$.])(?:c|ctx)\s*\.\s*html\s*\(/g, 0),
   ].filter(({ value }) => value !== undefined && hasMarkup(file, origin(file, value)));
-  return [...shown, ...sent].filter(({ value }) => value !== undefined && hasInput(file, value)).map(({ at }) => ({ at, what }));
+  const texts = argument(/(?<![\w$.])(?:res|response)\s*\.(?:\s*\w+\s*\([^()]*\)\s*\.)*\s*send\s*\(/g, 0)
+    .filter(({ at, value }) => value !== undefined && sentAsText(file, at, value));
+  return [...shown, ...sent, ...texts].filter(({ value }) => value !== undefined && hasInput(file, value)).map(({ at }) => ({ at, what }));
 }
 
 function unchecked(file, range) {
@@ -191,9 +215,21 @@ function functionAround(code, at) {
     const before = code.slice(Math.max(0, open - 400), open);
     if (CONTROL_BLOCK.test(before)) continue;
     const named = /(?:\bfunction\s*\*?\s*([\w$]+)|([\w$]+)\s*(?::[^=;{}]*)?=\s*(?:async\s*)?(?:function\b[^(]*)?|(?<![\w$.])([\w$]+))\s*(?:<[^()]{0,600}>)?\([^{}]*\)\s*(?::\s*[^{}=;]+)?\s*(?:=>)?\s*$/.exec(before);
-    return named?.[1] ?? named?.[2] ?? named?.[3] ?? "";
+    return { name: named?.[1] ?? named?.[2] ?? named?.[3] ?? "", open };
   }
-  return "";
+  return { name: "", open: -1 };
+}
+
+const COLLECTED_INTO = /([\w$]+)\s*(?:\+?=(?![=>])|\.\s*(?:push|unshift)\s*\()(?:(?!\.\s*(?:push|unshift)(?![\w$]))[^;={}])*$/;
+
+function buildsSecret(file, at) {
+  const into = COLLECTED_INTO.exec(file.code.slice(Math.max(0, at - 200), at))?.[1];
+  if (into === undefined) return false;
+  const { name, open } = functionAround(file.code, at);
+  return namesSecret(name) && once(file, "returned", `${open} ${into}`, () => {
+    const returned = new RegExp(`(?<![\\w$.])return(?![\\w$])[^;{}]*(?<![\\w$.])${into.replaceAll("$", "\\$")}(?![\\w$])`);
+    return returned.test(file.code.slice(open, closing(file.code, open)));
+  });
 }
 
 function purposeOf(code, at) {
@@ -207,7 +243,7 @@ function purposeOf(code, at) {
     else if (char === "{" && !before.endsWith("$") && /(?:\)|=>|\b(?:else|do|try|finally))\s*$/.test(before)) return "";
     else if (char === "=" && code[back + 1] !== "=" && code[back + 1] !== ">" && !/[=!<>]$/.test(before)) return /([\w$]+)\s*(?:\??:[^=;,(){}]*)?[+?|&]*\s*$/.exec(before)?.[1] ?? "";
     else if (char === ":" && /[{,]\s*(?:["']\s*["']|[\w$]+)\s*$/.test(before)) return /([\w$]+)\s*$/.exec(before)?.[1] ?? "";
-    else if (/\breturn$/.test(code.slice(Math.max(0, back - 6), back + 1)) && !/[\w$]/.test(code[back + 1] ?? "")) return functionAround(code, back);
+    else if (/\breturn$/.test(code.slice(Math.max(0, back - 6), back + 1)) && !/[\w$]/.test(code[back + 1] ?? "")) return functionAround(code, back).name;
   }
   return "";
 }
@@ -223,7 +259,7 @@ function storedAsSecret(file) {
 }
 
 function weakRandom(file) {
-  const named = matches(file, /(?<![\w$.])Math\s*\.\s*random\s*\(\s*\)/g).filter(({ at }) => namesSecret(purposeOf(file.code, at)));
+  const named = matches(file, /(?<![\w$.])Math\s*\.\s*random\s*\(\s*\)/g).filter(({ at }) => namesSecret(purposeOf(file.code, at)) || buildsSecret(file, at));
   return [...named, ...storedAsSecret(file)].map(({ at }) => ({ at, what: "a guessable random number for something secret; use node:crypto (randomBytes, randomUUID) or crypto.getRandomValues" }));
 }
 
@@ -232,7 +268,7 @@ const CHECKED_FIRST = 'checked first (a list with has or includes, an anchored p
 export const ACCEPTED = {
   "command-from-text": "a fixed program started with execFile or spawn without a shell, each value as its own argument",
   "query-from-text": `? parameters for values; for a column or table name a fixed table, Number() around a number, or a variable ${CHECKED_FIRST}`,
-  "input-as-code": "textContent, a function with escape or quote in its name around the input, replace(/</g, \"&lt;\"), a value cut to listed characters with replace(/[^a-z0-9-]/g, \"\"), or JSON.parse instead of eval",
+  "input-as-code": "textContent, res.type(\"text/plain\") before send for a page that is only text, a function with escape or quote in its name around the input, replace(/</g, \"&lt;\"), a value cut to listed characters with replace(/[^a-z0-9-]/g, \"\"), or JSON.parse instead of eval",
   "path-from-input": `basename() around the name, startsWith or relative against the folder, or a variable ${CHECKED_FIRST}`,
   "redirect-to-input": `a fixed path, new URL("/page", request.url), url.origin + "/page", startsWith("/") and not startsWith("//"), a check of url.origin, or a variable ${CHECKED_FIRST}`,
   "weak-random": "randomUUID or randomBytes from node:crypto, or crypto.getRandomValues",

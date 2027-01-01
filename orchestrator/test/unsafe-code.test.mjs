@@ -232,6 +232,49 @@ test("one large value used in very many places, and very many findings in one ex
   }
 });
 
+const expressArrow = (body) => `export const a = (req, res, pool, db) => ${body};`;
+const generator = (take, give) => `export function generateToken() {\n  ${take}\n  return ${give};\n}`;
+const ONE = "LETTERS[Math.floor(Math.random() * 26)]";
+
+test("page text without a tag, a question in a query object and a token collected in a loop are found", async () => {
+  const cases = [
+    ["input-as-code", expressArrow('res.send("Hello " + req.query.name)')],
+    ["input-as-code", expressArrow("res.send(`Hello ${req.query.name}`)")],
+    ["input-as-code", expressArrow("res.send(req.query.name)")],
+    ["input-as-code", expressArrow('res.status(404).send("No " + req.params.id)')],
+    ["query-from-text", expressArrow('pool.query({ text: "SELECT * FROM cards WHERE id = " + req.query.id })')],
+    ["query-from-text", expressArrow("db.query({ sql: `SELECT * FROM cards WHERE id = ${req.query.id}`, timeout: 5 })")],
+    ["query-from-text", 'export function a(req, pool) {\n  const text = "SELECT * FROM cards WHERE id = " + req.query.id;\n  return pool.query({ text });\n}'],
+    ["weak-random", generator(`let out = "";\n  for (let i = 0; i < 20; i += 1) out += ${ONE};`, "out")],
+    ["weak-random", generator(`let out = "";\n  for (let i = 0; i < 20; i++) {\n    out = out + ${ONE};\n  }`, "out")],
+    ["weak-random", generator(`const out = [];\n  for (let i = 0; i < 20; i += 1) out.push(${ONE});`, 'out.join("")')],
+  ];
+  for (const [rule, source] of cases) assert.deepEqual((await check(source)).map((one) => one.rule), [`unsafe/${rule}`], source);
+});
+
+test("plain text, data sent back, given values and a number that is not returned are left alone", async () => {
+  const cases = [
+    expressArrow('res.type("text/plain").send("Hello " + req.query.name)'),
+    'export function a(req, res) {\n  res.setHeader("Content-Type", "text/plain");\n  res.send("Hello " + req.query.name);\n}',
+    expressArrow('res.send("Total " + Number(req.query.n))'),
+    expressArrow("res.send(req.body)"),
+    expressArrow("res.send({ name: req.query.name })"),
+    'export const a = (req, reply) => reply.send("Hello " + req.query.name);',
+    expressArrow('pool.query({ text: "SELECT * FROM cards WHERE id = $1", values: [req.query.id] })'),
+    "export async function refreshToken(api) {\n  let wait = 0;\n  wait = Math.random() * 100;\n  await sleep(wait);\n  return api.token();\n}",
+    'export function makeNoise() {\n  let out = "";\n  out += Math.random();\n  return out;\n}',
+  ];
+  for (const source of cases) assert.deepEqual(await check(source), [], source);
+});
+
+test("very many pages sent and numbers collected in one function are read quickly", async () => {
+  const many = (line) => Array.from({ length: 6000 }, () => line).join("\n");
+  const started = Date.now();
+  await check(`export function a(req, res) {\n${many('  res.send("Hello " + req.query.name);')}\n}`);
+  await check(`export function generateToken() {\n  let out = "";\n${many("  out += Math.random();")}\n  return out;\n}`);
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+});
+
 test("input is still followed along a chain that has a long function in it", async () => {
   const filler = Array.from({ length: 60 }, (_, at) => `    const part${at} = ${at};`).join("\n");
   const found = await check(`export function go(req, res) {\n  req.body.items.filter((x) => {\n${filler}\n    return true;\n  }).forEach((name) => res.redirect(name));\n}`);

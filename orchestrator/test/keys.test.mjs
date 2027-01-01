@@ -35,6 +35,9 @@ const BESIDE = [
   ["deploy.sh", "login --password=", ""],
   ["deploy.sh", "deploy --token ", " --yes"],
   ["deploy.sh", 'curl -H "x-api-key: ', '" https://api.acme.io'],
+  ["src/app.js", "setToken('", "');"],
+  ["README.md", "The token is ", " and it works."],
+  ["README.md", 'The password is "', '".'],
 ];
 
 test("a value beside its word is found in prose, in calls and behind command flags", () => {
@@ -60,6 +63,9 @@ const HARMLESS = [
   ["const password = process.env.APP_PASSWORD;"],
   ['password: "your-password-here-123",'],
   ["API_TOKEN=", ".env.example"],
+  ['getToken("session_token_cookie_name");'],
+  ['getSecret("my-app-production-secret-2");'],
+  ["The token is stored in localStorage2 for the next visit.", "README.md"],
   ["API_TOKEN=<your token from the settings page>", ".env.example"],
   ["const url = `postgres://${user}:${password}@db.internal/app`;"],
   ["postgres://postgres:postgres@localhost:5432/app"],

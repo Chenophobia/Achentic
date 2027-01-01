@@ -39,6 +39,7 @@ const EXAMPLES = {
     "element.textContent = location.hash;",
     "element.innerHTML = `<b>${escapeHtml(location.hash)}</b>`;",
     "export const read = (req) => JSON.parse(req.body.text);",
+    'export const greet = (req, res) => res.type("text/plain").send("Hello " + req.query.name);',
   ],
   "path-from-input": [
     `${FILES}export const file = (req) => readFileSync(join("files", req.params.name.replace(/[^a-z0-9-]/g, "")));`,
