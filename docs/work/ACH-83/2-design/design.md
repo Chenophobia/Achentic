@@ -1,16 +1,28 @@
 # ACH-83 design
 
 ## Part 1: the slowest tests (watcher's note, built first)
-Found: `processesOnDarwin` reads every program's folder with `lsof` for each look, and `endProcesses` looks every 50 ms.
-Measured here: `lsof` is about 11 ms + 0.3 ms per folder (148-165 ms for 420-450). `ps` is blocked in the builder's sandbox (setuid).
-`parallel.test.mjs` before: 54.6 s user + 165.2 s system, 5,182 git starts, of which about 195 build example repositories.
-Shapes: (a) cache folders per pid: a program that changes folder would be missed; (b) `ps` for the list, folders only for programs that pass the cheap tests first; (c) only look less often.
-Chosen (b) plus (c): `ps` for the list, `lsof` as the list when `ps` is refused; folders asked only for programs that can matter
-(started after the folder was made, not running when the ticket started, orphan, command, group), once per list; waiting loop
-checks the signalled pids with `kill 0` and lists again only when all are gone or every 250 ms; concurrent waits share a list.
-Git: on a Mac call the real program that `xcrun` names, unless another `git` is first on PATH. Example repositories: build once, copy.
-Risks: a program older than the ticket or folder that only later moves into it is no longer ended (nothing an agent starts can be older).
-The `ps` path cannot run in the sandbox: tested with a stand-in for both tools; without its own pid in the answer it falls back.
+`processesOnDarwin` read every program's folder with `lsof` on each look, and the wait loop looked every 50 ms.
+`lsof` is about 11 ms + 0.3 ms per folder. Chosen: `ps` for the list (`lsof` where `ps` is refused), folders only for programs that
+can matter, fewer looks, shared between waits. The real `git` on a Mac. Example repositories built once and copied.
+Risk: a program older than the ticket that only later moves into its folder is no longer ended.
+
+## Part 2: one round, at GitHub
+Found: builder, `command`, judge, `catchUp` and `checkTree` each run `scripts/gates.sh`; the pull request opens after the verdict
+and `--auto` leaves the proof to GitHub's branch protection; `reconcile` only knows the result FAILURE.
+Shapes: (a) a waiting step in the build loop until GitHub is green, then merge: holds a worker 15 minutes, second merge path;
+(b) keep `--auto` and require protection: proof depends on a setting Achentic cannot see;
+(c) round beside the judge, then the existing merge watch finishes it. Chosen (c): Achentic merges itself with
+`--match-head-commit`, only when the checks of that exact commit are green and the judged commit covers it.
+- Mode per ticket, fixed at its start: `github` needs a pull request flow, a quick gate line, and the project saying so
+  (`achentic.json` on the base branch, `{"round":"github"}`, or `ACHENTIC_ROUND`). Anything else is `machine`.
+  Saying so is the "private repository was checked" switch: nothing moves over unasked.
+- `rounds.mjs`: reads the checks of a commit, logs each round, starts a cancelled, timed-out or silent one again once.
+- "Judged code covers the head": every commit since the judged one joins the base or changes only records.
+- The project's own check (browser drive) stays on the machine: it is the running app, not the test round. Judge does not repeat it.
+Files: `rounds.mjs` (new), `pipeline.mjs`, `ship.mjs`, `agents.mjs`, `orchestrator.mjs`, role files, templates, fake `gh`, tests.
+Risks: records are still committed after the tests started (done-check 8 waits for ACH-81, which is not in master);
+a wrong reading of GitHub's answer could stop merges (never merges on doubt).
 
 ## Removed or simplified
-- `pidsSnapshot(dir)` loses its folder lookup: "running before" is the list of pids, no `lsof`.
+- `pidsSnapshot(dir)` loses its folder lookup. `failureDetail` moves to `rounds.mjs`, one reader of GitHub's checks.
+- The judge's own gate run and the builder's advice to run the whole check go.

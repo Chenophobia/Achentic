@@ -246,7 +246,7 @@ function builderPrompt(config, builder, { ticket, branch, design, report, arena,
 
 function runBuilder(config, job) {
   const builder = role("builder");
-  const prompt = builderPrompt(config, builder, job);
+  const prompt = `${builderPrompt(config, builder, job)}\n\n${builder.say("Tests")}`;
   const own = job.hard ? { ...builder, effort: builder.hardEffort } : builder;
   return claude(config, {
     prompt: job.kept === undefined ? prompt : `${prompt}\n\n${builder.say("Kept work", { kept: job.kept })}`,
@@ -270,7 +270,7 @@ export async function build(config, job) {
   return runBuilder(config, { ...job, session: undefined, continuing: false });
 }
 
-export async function judge(config, { id, ticket, branch, effort }) {
+export async function judge(config, { id, ticket, branch, effort }, signal) {
   const agent = role("judge");
   const result = await claude(config, {
     prompt: verdictPrompt(ticket, branch, config.base, checkLine(config)),
@@ -279,6 +279,7 @@ export async function judge(config, { id, ticket, branch, effort }) {
     tools: agent.tools,
     timeoutMs: config.verdictTimeoutMs,
     maxUsd: config.verdictMaxUsd,
+    signal,
   });
   const verdict = [...result.text.matchAll(VERDICT_LINE)].at(-1)?.[1];
   return { ...result, verdict };

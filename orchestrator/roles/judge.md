@@ -13,7 +13,7 @@ Give the non-author live verdict that pstack's Shipping playbook requires.
 Your run ends with your last message. A helper, a monitor or a command you left running in the background is stopped the moment your run ends, whether or not it was done.
 Run every helper in the foreground and wait for it to finish inside this run. Never end a turn to wait for a completion notification.
 Rules: do not edit, commit or revert anything in this repository.
-Run sh scripts/gates.sh.
+Do not run the project's tests or its gates, not all of them and not the whole of its check: they run once for this change, at GitHub or by Achentic, and a change with a failed test does not merge. Use that time on the running app.
 {check}
 Check the ticket's done-check on the running app yourself, then try to break the change with real runs the author did not make.
 The author's design note and build report are in docs/work/: read them, and say where the code does not match what they claim.
@@ -28,10 +28,10 @@ If the change passes, add at most three lines that start with DECIDED: and each 
 End your reply with exactly one line: VERDICT: PASS, VERDICT: PASS+NOTES, or VERDICT: FAIL.
 
 ## Check declared
-Then run the project's own check, {command} (or, if you cannot run it yourself, read the orchestrator's run of it in .verify-evidence/orchestrator-check.txt).
+Achentic ran the project's own check, {command}, after the builder: read its result in .verify-evidence/orchestrator-check.txt, and try what the change touches yourself.
 
 ## No check
-This project declares no check beyond the gates.
+This project declares no check of the running app beyond its gates.
 
 ## Checklist
 Just above the VERDICT line give the review checklist: lines of the exact form CHECK <key>: PASS - <reason>, CHECK <key>: FAIL - <reason> or CHECK <key>: N/A - <reason>, with the reason in one plain sentence on the same line.

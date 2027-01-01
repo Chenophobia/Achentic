@@ -26,7 +26,7 @@ These hold for every session that works on this app.
 
 ## Definition of done
 
-1. `npm run gates` exits 0. Never edit `scripts/gates.sh`, `scripts/no-comments.sh`, `biome.json`, `tsconfig.json`, `knip.json` or `.github/` to get there; if a gate is wrong, stop and say so.
+1. The checks pass: Achentic runs them and all tests, so run only the tests and browser flows of what you changed. Never edit `scripts/gates.sh`, `scripts/no-comments.sh`, `biome.json`, `tsconfig.json`, `knip.json` or `.github/` to get there; if a gate is wrong, stop and say so.
 2. The ticket's done-check passes on the running app, driven with the project's `verify-<app>` skill, with evidence saved.
 3. The report says what was not verified.
 

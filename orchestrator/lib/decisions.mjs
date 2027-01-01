@@ -211,7 +211,7 @@ function restart(config, state, id, decision) {
 async function reject(config, state, id, decision) {
   const { repo } = config;
   const entry = state.tickets[id] ?? {};
-  if (entry.status === "merging") await closeMerging(config, state, id, decision);
+  if (entry.status === "merging" || entry.proof === "github") await closeMerging(config, state, id, decision);
   const from = `tickets/ready/${id}.md`;
   const to = `tickets/rejected/${id}.md`;
   if (existsSync(join(repo, from))) {

@@ -1,3 +1,4 @@
+import { lookAtRound, newRound, proofOf, roundLine, viewPull } from "./rounds.mjs";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -18,7 +19,7 @@ import { changedFiles, contains, dropCheckout, finding, freezeIfHalted, git, pid
 import { endAgentsOfDeadRuns, sweepScratch } from "./scratch.mjs";
 import { writeShared } from "./shareable.mjs";
 import { admit, capOf, dropStarts, endTicket, isSet, portFor, readLimits, turnWait } from "./workers.mjs";
-import { hasBranch, merging, pollDelay, syncMerging } from "./ship.mjs";
+import { hasBranch, logOnce, merging, openDraft, pollDelay, syncMerging } from "./ship.mjs";
 import { openWaits, waitChecker } from "./waits.mjs";
 import { addTo, arenaOf, commitTicket, effortOf, forecastIds, inboxEntries, isHard, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 import { askFiled } from "./filed.mjs";
@@ -195,10 +196,10 @@ function record(state, id, role, attempt, model, result) {
   });
 }
 
-async function verdict(config, state, job, attempt) {
+async function verdict(config, state, job, attempt, signal) {
   const head = git(config.repo, "rev-parse", "HEAD");
   state.note(job.id, { verifying: head });
-  const result = await judge(config, job);
+  const result = await judge(config, job, signal);
   record(state, job.id, "verifier", attempt, result.model, { ...result, cwd: config.tree });
   if (!result.ok && LIMIT.test(result.error)) return { ...pause(`The verifier stopped at the account's limit: ${result.error}`), verifying: head };
   if (!result.ok) return block(`Verifier run failed: ${result.error}`);
@@ -209,6 +210,49 @@ async function verdict(config, state, job, attempt) {
   if (result.verdict === undefined) return block("Verifier gave no VERDICT line");
   if (result.verdict === "FAIL") return retry(`A non-author verifier failed the change:\n\n${result.text}`);
   return { kind: "pass", verdict: result.verdict, text: result.text };
+}
+
+async function lookBeside(config, state, id, number, round) {
+  try {
+    return await lookAtRound(config, state, id, round, await viewPull(config, number));
+  } catch (error) {
+    logOnce(state, `${id}: could not look at the tests at GitHub: ${tail(String(error.message ?? error), 3)}`);
+    return { round, outcome: { kind: "pending" } };
+  }
+}
+
+async function besideRound(config, state, job, attempt) {
+  const head = git(config.repo, "rev-parse", "HEAD");
+  let pr;
+  try {
+    pr = await openDraft(config, job.id, job.branch);
+  } catch (error) {
+    return { ...pause(`GitHub could not be reached, so the tests could not start: ${tail(String(error.message ?? error), 3)}`), verifying: head };
+  }
+  let round = newRound(state, job.id, state.working[job.id]?.round, head, attempt === 1 ? "the builder's change" : "the builder's fix");
+  state.note(job.id, { pr, round });
+  const stop = new AbortController();
+  const done = new AbortController();
+  const judging = verdict(config, state, job, attempt, stop.signal).finally(() => done.abort());
+  judging.catch(() => {});
+  let failed;
+  while (!done.signal.aborted && failed === undefined) {
+    const seen = await lookBeside(config, state, job.id, pr.number, round);
+    round = seen.round;
+    state.note(job.id, { round });
+    if (seen.outcome.kind === "failed" || seen.outcome.kind === "stuck") failed = seen.outcome;
+    else await waitOrAbort(pollDelay(config, state), done.signal);
+    await freezeIfHalted();
+  }
+  if (failed !== undefined) stop.abort();
+  const judged = await judging;
+  if (failed?.kind === "stuck") return { ...block(failed.reason), pr };
+  if (failed !== undefined) return { ...retry(judged.kind === "retry" && !stop.signal.aborted ? `${failed.finding}\n\n${judged.message}` : failed.finding), pr };
+  return judged.kind === "pass" ? { ...judged, judged: head, round, pr } : { ...judged, pr };
+}
+
+function judging(config, state, job, attempt) {
+  return config.proof === "github" ? besideRound(config, state, job, attempt) : verdict(config, state, job, attempt);
 }
 
 async function writeDocs(config, state, job, attempt) {
@@ -273,12 +317,13 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
     }
   }
   const line = checkLine(config);
+  const [label, gates] = roundLine(config);
   const checks = [
     ["branch checks", () => inspect(config, job)],
-    ["gates", () => command(config, state, job, "Gates", config.gates)],
+    [label.toLowerCase(), () => command(config, state, job, label, gates)],
     ...(line !== undefined ? [["check", () => check(config, state, job)]] : []),
     ...(documented(config) ? [["documentation", async () => byOthers(await writeDocs(config, state, job, attempt))]] : []),
-    ["verifier", async () => byOthers(await verdict(config, state, job, attempt))],
+    ["verifier", async () => byOthers(await judging(config, state, job, attempt))],
   ];
   const step = await runChecks(config, state, tag, checks);
   return { step, session };
@@ -287,10 +332,11 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
 async function reverify(config, state, job, attempt, headAtPause) {
   const tag = `${job.label}: attempt ${attempt}`;
   const changed = git(config.repo, "rev-parse", "HEAD") !== headAtPause;
+  const [label, gates] = roundLine(config);
   const checks = [
-    ...(changed ? [["gates", () => command(config, state, job, "Gates", config.gates)]] : []),
+    ...(changed ? [[label.toLowerCase(), () => command(config, state, job, label, gates)]] : []),
     ...(changed && checkLine(config) !== undefined ? [["check", () => check(config, state, job)]] : []),
-    ["verifier", async () => byOthers(await verdict(config, state, job, attempt))],
+    ["verifier", async () => byOthers(await judging(config, state, job, attempt))],
   ];
   return await runChecks(config, state, tag, checks);
 }
@@ -300,10 +346,11 @@ async function work(config, state, job, earlier = {}) {
   let session = earlier.session;
   let from = earlier.attempts ?? 0;
   let plan = earlier.plan;
+  state.note(job.id, { proof: config.proof });
   if (earlier.verifying !== undefined) {
     const attempt = from + 1;
     const step = await reverify(config, state, job, attempt, earlier.verifying);
-    if (step.kind === "pass") return { ...step, attempts: attempt, session };
+    if (step.kind === "pass") return { ...step, attempts: attempt, session, last: earlier.last ?? earlier.attempts + config.maxAttempts };
     if (step.kind === "block") return { ...step, attempts: attempt, session };
     if (step.kind === "pause") return { ...step, attempts: attempt - 1, session, finding: step.finding ?? feedback };
     feedback = step.message;
@@ -325,7 +372,7 @@ async function work(config, state, job, earlier = {}) {
     state.note(job.id, { attempts: attempt - 1, finding: feedback, session, verifying: undefined });
     const outcome = await attemptOnce(config, state, { ...job, arena: plan, kept }, attempt, feedback, session);
     session = outcome.session;
-    if (outcome.step.kind === "pass") return { ...outcome.step, attempts: attempt, session };
+    if (outcome.step.kind === "pass") return { ...outcome.step, attempts: attempt, session, last };
     if (outcome.step.kind === "block") return { ...outcome.step, attempts: attempt, session };
     if (outcome.step.kind === "pause") return { ...outcome.step, attempts: attempt - 1, session, finding: outcome.step.finding ?? feedback };
     feedback = outcome.step.message;
@@ -412,7 +459,7 @@ function resumes(state, id) {
 function earlier(state, id) {
   const entry = state.tickets[id];
   if (entry?.status !== "resume") return undefined;
-  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, verifying: entry.verifying, kept: entry.kept, plan: entry.plan, planning: entry.planning };
+  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, verifying: entry.verifying, kept: entry.kept, plan: entry.plan, planning: entry.planning, proof: entry.proof, last: entry.last, round: entry.pr?.round ?? entry.round };
 }
 
 function markStarted(state, job, extra) {
@@ -479,23 +526,30 @@ function resumeTime(config, state, message) {
   return new Date(nextLimitReset(message, nowMs) ?? nowMs + (config.pauseMs ?? 0)).toISOString();
 }
 
+function proofFields(state, id, { judged, round, last, pr }) {
+  const proof = state.working[id]?.proof;
+  if (proof !== "github") return { proof };
+  return { proof, judged, round, limit: last, pr: pr ?? state.working[id].pr };
+}
+
 async function settle(config, state, job, result) {
   if (result.kind === "pass") {
     close(config, state, job, result);
     const decision = { id: job.id, action: "merge", by: `the orchestrator (verdict ${result.verdict}, auto-merge on)` };
     const finding = `A non-author verifier passed the change (${result.verdict}):\n\n${result.text}`;
-    state.setTicket(job.id, { status: "review", branch: job.branch, verdict: result.verdict, attempts: result.attempts, session: result.session, finding },autoMerges(config, result) ? { decision } : undefined);
+    const proof = proofFields(state, job.id, result);
+    state.setTicket(job.id, { status: "review", branch: job.branch, verdict: result.verdict, attempts: result.attempts, session: result.session, finding, ...proof },autoMerges(config, result) ? { decision } : undefined);
     await notify(config, state, `${job.label}: ready to merge (${result.verdict})`, `Branch ${job.branch}, ${result.attempts} attempt(s). ${rejectsLog(config.repo) ? `Its files stay in ${workDir(job.id)}/: ${ALLOW_LOG}.` : "Its entry is in docs/ADR.md on that branch."}`);
     return "review";
   }
   const kept = result.others ? undefined : keepWork(config, state, job);
   if (result.kind === "pause") {
     const notBefore = resumeTime(config, state, result.message);
-    state.setTicket(job.id, { status: "resume", branch: job.branch, reason: result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying, kept });
+    state.setTicket(job.id, { status: "resume", branch: job.branch, reason: result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying, kept, ...proofFields(state, job.id, result) });
     await notify(config, state, `${job.label}: paused, it continues by itself`, `Continues at ${notBefore}.\n${result.message}`);
     return "paused";
   }
-  state.setTicket(job.id, { status: "blocked", branch: job.branch, reason: result.message, attempts: result.attempts, session: result.session, kept });
+  state.setTicket(job.id, { status: "blocked", branch: job.branch, reason: result.message, attempts: result.attempts, session: result.session, kept, ...proofFields(state, job.id, result) });
   await notify(config, state, `${job.label}: blocked`, result.message);
   return "blocked";
 }
@@ -551,7 +605,8 @@ function attemptConfig(config, state, job) {
   rmSync(dir, { recursive: true, force: true });
   const attemptHome = join(dir, "home");
   mkdirSync(attemptHome, { recursive: true });
-  return { ...config, ticket: job.id, port, attemptHome };
+  const proof = state.working[job.id]?.proof ?? state.tickets[job.id]?.proof ?? proofOf(config);
+  return { ...config, ticket: job.id, port, attemptHome, proof };
 }
 
 async function endAttempt(state, local, id, reapOptions) {
@@ -631,7 +686,7 @@ async function catchUp(local, state, job, result) {
     return catchUp(local, state, job, result);
   }
   await notify(local, state, `${job.label}: brought up to date with ${local.base}, checking again`);
-  for (const verify of [() => command(local, state, job, "Gates", local.gates), () => check(local, state, job)]) {
+  for (const verify of [() => command(local, state, job, ...roundLine(local)), () => check(local, state, job)]) {
     const step = await verify();
     if (step.kind === "ok") continue;
     await notify(local, state, `${job.label}: no longer passes with ${local.base} merged in, sent back to the builder`);

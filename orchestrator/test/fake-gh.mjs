@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const dir = process.env.FAKE_GH;
@@ -19,6 +19,23 @@ function headSha(branch) {
 function resolvedHeadRefOid(pull) {
   if (pull.state === "MERGED" || pull.state === "CLOSED") return pull.headRefOid;
   return headSha(pull.headRefName) ?? pull.headRefOid;
+}
+
+function checksFor(pull) {
+  const file = join(dir, "checks.json");
+  if (!existsSync(file)) return pull.statusCheckRollup ?? [];
+  const { checks, fixedBy, fixed } = JSON.parse(readFileSync(file, "utf8"));
+  try {
+    execFileSync("git", ["cat-file", "-e", `${resolvedHeadRefOid(pull)}:${fixedBy}`], { cwd: repo, stdio: "ignore" });
+    return fixed;
+  } catch {
+    return checks;
+  }
+}
+
+function startAgain() {
+  const next = join(dir, "checks-next.json");
+  if (existsSync(next)) renameSync(next, join(dir, "checks.json"));
 }
 
 function log(entry) {
@@ -132,7 +149,7 @@ if (args[0] === "api") {
     savePrs(loadPrs().map((pull) => (pull.number === number ? { ...pull, title: option("--title") ?? pull.title, body: option("--body") ?? pull.body } : pull)));
   } else if (args[0] === "pr" && args[1] === "ready") {
     const number = Number(args[2]);
-    savePrs(loadPrs().map((pull) => (pull.number === number ? { ...pull, isDraft: false } : pull)));
+    savePrs(loadPrs().map((pull) => (pull.number === number ? { ...pull, isDraft: args.includes("--undo") } : pull)));
   } else if (args[0] === "pr" && args[1] === "view") {
     const number = Number(args[2]);
     const pull = loadPrs().find((entry) => entry.number === number);
@@ -149,13 +166,27 @@ if (args[0] === "api") {
       baseRefName: pull.baseRefName,
       mergeable: pull.mergeable ?? "MERGEABLE",
       mergeStateStatus: pull.mergeStateStatus ?? "CLEAN",
-      statusCheckRollup: pull.statusCheckRollup ?? [],
+      statusCheckRollup: checksFor(pull),
+      isDraft: pull.isDraft,
       mergedBy: pull.mergedBy,
       mergedAt: pull.mergedAt,
     }));
   } else if (args[0] === "pr" && args[1] === "merge") {
     const number = Number(args[2]);
-    savePrs(loadPrs().map((pull) => (pull.number === number ? { ...pull, autoMergeRequested: args.includes("--auto") } : pull)));
+    const asked = option("--match-head-commit");
+    const pull = loadPrs().find((entry) => entry.number === number);
+    if (asked !== undefined && (pull.isDraft || asked !== resolvedHeadRefOid(pull))) {
+      console.error("GraphQL: Head branch was modified, or the pull request is a draft");
+      process.exit(1);
+    }
+    const merged = asked === undefined ? {} : { state: "MERGED", headRefOid: asked, mergedWith: asked, mergedAt: new Date().toISOString() };
+    savePrs(loadPrs().map((entry) => (entry.number === number ? { ...entry, autoMergeRequested: args.includes("--auto"), ...merged } : entry)));
+  } else if (args[0] === "pr" && args[1] === "reopen") {
+    const number = Number(args[2]);
+    savePrs(loadPrs().map((pull) => (pull.number === number ? { ...pull, state: "OPEN" } : pull)));
+    startAgain();
+  } else if (args[0] === "run" && args[1] === "rerun") {
+    startAgain();
   } else if (args[0] === "pr" && args[1] === "close") {
     const number = Number(args[2]);
     savePrs(loadPrs().map((pull) => (pull.number === number ? { ...pull, state: "CLOSED" } : pull)));

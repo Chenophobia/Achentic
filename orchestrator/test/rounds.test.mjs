@@ -1,0 +1,265 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { runOnce } from "../lib/pipeline.mjs";
+import { gitProgram } from "../lib/proc.mjs";
+import { covers, proofOf } from "../lib/rounds.mjs";
+import { syncMerging } from "../lib/ship.mjs";
+import { openState } from "../lib/state.mjs";
+import { tempDir } from "./temp.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const ID = "001-thing";
+const BRANCH = `agent/${ID}`;
+const GOOD = { write: { "feature.txt": "x" }, commit: true };
+const FIX = { write: { "fix.txt": "y" }, commit: true };
+const PASS = { result: "looked fine\n\nVERDICT: PASS" };
+const HELD = { ...PASS, until: { file: "release" } };
+const ONLY_OWN = /run only the tests and browser flows of what you changed, never all of them/i;
+
+const git = (repo, ...args) => execFileSync(gitProgram(), args, { cwd: repo, encoding: "utf8" }).trim();
+
+const check = (conclusion, more = {}) => ({ name: "tests", status: "COMPLETED", conclusion, detailsUrl: "https://github.test/me/app/actions/runs/7/job/1", completedAt: new Date().toISOString(), ...more });
+const GREEN = () => [check("SUCCESS")];
+const WAITING = () => [check("", { status: "IN_PROGRESS", completedAt: undefined })];
+
+function setup(plan, extra = {}) {
+  const root = tempDir("rounds-");
+  const origin = join(root, "origin.git");
+  const repo = join(root, "app");
+  git(root, "init", "-q", "--bare", "-b", "main", origin);
+  git(root, "init", "-q", "-b", "main", repo);
+  git(repo, "config", "user.name", "test");
+  git(repo, "config", "user.email", "test@localhost");
+  git(repo, "remote", "add", "origin", origin);
+  mkdirSync(join(repo, "scripts"), { recursive: true });
+  mkdirSync(join(repo, "tickets/ready"), { recursive: true });
+  const ran = join(root, "ran");
+  writeFileSync(join(repo, "scripts/gates.sh"), `echo "\${1:-full}" >> ${ran}\ncase "\${1:-}" in quick) ;; esac\ntest ! -e bad\n`);
+  writeFileSync(join(repo, `tickets/ready/${ID}.md`), "# Thing\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "init");
+  git(repo, "push", "-q", "origin", "main");
+  const planFile = join(root, "plan.json");
+  writeFileSync(planFile, JSON.stringify(plan));
+  process.env.FAKE_PLAN = planFile;
+  const gh = join(root, "gh");
+  mkdirSync(join(gh, "runs"), { recursive: true });
+  process.env.FAKE_GH = gh;
+  const config = {
+    repo, base: "main", gates: "sh scripts/gates.sh", round: "github", merge: "pr", autoMerge: true,
+    claudeBin: join(here, "fake-claude.mjs"), ghBin: join(here, "fake-gh.mjs"), builderModel: "sonnet", verifierModel: "opus",
+    dailyCap: 8, buildMaxUsd: 6, verdictMaxUsd: 4, maxAttempts: 2, pauseMs: 0, prPollMs: 50,
+    buildTimeoutMs: 20_000, verdictTimeoutMs: 40_000, gatesTimeoutMs: 20_000, ...extra,
+  };
+  const state = openState(join(root, "state"));
+  const checks = (list, more = {}, file = "checks.json") => writeFileSync(join(gh, file), JSON.stringify({ checks: list, fixedBy: "none", fixed: list, ...more }));
+  const read = (file) => (existsSync(file) ? readFileSync(file, "utf8") : "");
+  const lines = (file) => read(file).split("\n").filter(Boolean);
+  return {
+    repo, origin, root, config, state, gh, checks,
+    ran: () => lines(ran),
+    asked: () => lines(join(gh, "calls")).map((line) => JSON.parse(line).path),
+    prompts: () => lines(`${planFile}.calls`).map((line) => JSON.parse(line)).map((args) => args[args.indexOf("-p") + 1]),
+    pr: () => JSON.parse(read(join(gh, "prs.json")))[0],
+    log: () => read(join(state.dir, "orchestrator.log")),
+  };
+}
+
+const merges = (app) => app.asked().filter((call) => call.startsWith("pr merge"));
+const head = (app) => git(app.repo, "rev-parse", BRANCH);
+
+async function merging(extra) {
+  const app = setup([GOOD, PASS], extra);
+  app.checks(WAITING());
+  assert.equal(await runOnce(app.config, app.state), "merging");
+  return app;
+}
+
+test("a smooth ticket runs all tests once, at GitHub: the machine runs only the quick checks and the judge is told not to run them", async () => {
+  const app = setup([GOOD, PASS]);
+  app.checks(GREEN());
+  assert.equal(await runOnce(app.config, app.state), "merging");
+  const passed = head(app);
+  await syncMerging(app.config, app.state);
+  assert.deepEqual(app.ran(), ["quick"]);
+  assert.match(app.asked().find((call) => call.startsWith("pr create")), /--draft/);
+  assert.deepEqual(merges(app), [`pr merge 1 --squash --match-head-commit ${passed}`]);
+  assert.equal(app.pr().isDraft, false);
+  const judge = app.prompts().at(-1);
+  assert.match(judge, /Do not run the project's tests or its gates/);
+  assert.doesNotMatch(judge, /Run sh scripts\/gates\.sh/);
+  assert.match(app.log(), /001-thing: round at GitHub on \w{7}, started by the builder's change, passed after \d+ s/);
+  await syncMerging(app.config, app.state);
+  assert.equal(app.state.tickets[ID].status, "merged");
+});
+
+test("a failed test at GitHub stops the judge and goes back to the same builder with its name, as one of the tries", async () => {
+  const app = setup([GOOD, HELD, FIX, PASS]);
+  app.checks([check("FAILURE")], { fixedBy: "fix.txt", fixed: GREEN() });
+  writeFileSync(join(app.gh, "runs", "7.log"), "not ok 1 - adds two numbers\n  expected 3, got 4\n");
+  assert.equal(await runOnce(app.config, app.state), "merging");
+  assert.equal(app.state.tickets[ID].attempts, 2);
+  assert.ok(!existsSync(join(app.root, "release")));
+  const [first, , again] = app.prompts();
+  assert.match(first, ONLY_OWN);
+  assert.match(again, ONLY_OWN);
+  assert.match(again, /GitHub ran all tests on \w{7} and they failed[\s\S]*not ok 1 - adds two numbers/);
+  assert.match(app.log(), /started by the builder's change, failed \(tests\) after/);
+  assert.match(app.log(), /started by the builder's fix, passed after/);
+});
+
+test("after a stop the builder is still told to run only what it changed", async () => {
+  const app = setup([{ result: "You've hit your session limit · resets 1am (Europe/Lisbon)", error: true }, GOOD, PASS]);
+  app.checks(GREEN());
+  assert.equal(await runOnce(app.config, app.state), "paused");
+  app.state.setTicket(ID, { ...app.state.tickets[ID], notBefore: undefined, finding: undefined, session: "s1" });
+  await runOnce(app.config, app.state);
+  const stopped = app.prompts()[1];
+  assert.match(stopped, /You were stopped before you finished/);
+  assert.match(stopped, ONLY_OWN);
+});
+
+test("the judge's pass alone does not merge: the pull request waits until the tests of that commit are green", async () => {
+  const app = await merging();
+  await syncMerging(app.config, app.state);
+  assert.equal(app.pr().isDraft, false);
+  assert.deepEqual(merges(app), []);
+  assert.equal(app.state.tickets[ID].status, "merging");
+});
+
+test("green tests alone do not merge: code the judge has not seen goes back to the judge", async () => {
+  const app = await merging();
+  git(app.repo, "switch", "-q", BRANCH);
+  writeFileSync(join(app.repo, "late.txt"), "not judged\n");
+  git(app.repo, "add", "-A");
+  git(app.repo, "commit", "-q", "-m", "late");
+  git(app.repo, "switch", "-q", "main");
+  app.checks(GREEN());
+  await syncMerging(app.config, app.state);
+  assert.deepEqual(merges(app), []);
+  assert.equal(app.state.tickets[ID].status, "resume");
+  assert.equal(app.state.tickets[ID].reason, "The judge looks at the change again");
+});
+
+test("a round that was cancelled is started once more without costing a try, and cancelled twice the ticket is stuck", async () => {
+  for (const [second, status] of [[GREEN, "merging"], [() => [check("CANCELLED", { completedAt: new Date(Date.now() + 60_000).toISOString() })], "blocked"]]) {
+    const app = await merging();
+    app.checks([check("CANCELLED")]);
+    app.checks(second(), {}, "checks-next.json");
+    await syncMerging(app.config, app.state);
+    assert.equal(app.state.tickets[ID].status, "merging");
+    assert.deepEqual(app.asked().filter((call) => call.startsWith("run rerun")), ["run rerun 7"]);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    if (status === "merging") app.checks([check("SUCCESS", { completedAt: new Date().toISOString() })]);
+    await syncMerging(app.config, app.state);
+    assert.equal(app.state.tickets[ID].status, status);
+    assert.equal(app.state.tickets[ID].attempts, 1);
+    assert.equal(merges(app).length, status === "merging" ? 1 : 0);
+    assert.match(app.log(), /was cancelled after/);
+    if (status === "blocked") assert.match(app.state.tickets[ID].reason, /was cancelled twice/);
+  }
+});
+
+test("a round that runs out of time twice goes back to the builder with the slowest tests", async () => {
+  const app = await merging();
+  writeFileSync(join(app.gh, "runs", "7.log"), "The job has exceeded the maximum execution time of 15m0s.\n✔ quick one (12ms)\n✔ slow one (36000.5ms)\n");
+  app.checks([check("CANCELLED")]);
+  app.checks([check("TIMED_OUT", { completedAt: new Date(Date.now() + 60_000).toISOString() })], {}, "checks-next.json");
+  await syncMerging(app.config, app.state);
+  await syncMerging(app.config, app.state);
+  assert.equal(app.state.tickets[ID].status, "resume");
+  assert.match(app.state.tickets[ID].finding, /ran out of time twice[\s\S]*- 36 s: slow one\n- 0 s: quick one/);
+  assert.match(app.log(), /ran out of time after/);
+});
+
+test("tests that never start are started once more, and then the ticket is stuck", async () => {
+  const app = await merging();
+  app.checks([]);
+  app.config.prStuckMs = 0;
+  await syncMerging(app.config, app.state);
+  assert.deepEqual(app.asked().filter((call) => /^pr (close|reopen)/.test(call)), ["pr close 1", "pr reopen 1"]);
+  await syncMerging(app.config, app.state);
+  assert.equal(app.state.tickets[ID].status, "blocked");
+  assert.match(app.state.tickets[ID].reason, /never started twice/);
+});
+
+test("while GitHub cannot be reached the ticket waits, and goes on by itself", async () => {
+  const app = await merging();
+  writeFileSync(join(app.gh, "down"), "");
+  app.checks(GREEN());
+  await syncMerging(app.config, app.state);
+  assert.equal(app.state.tickets[ID].status, "merging");
+  execFileSync("rm", [join(app.gh, "down")]);
+  await syncMerging(app.config, app.state);
+  assert.equal(merges(app).length, 1);
+});
+
+test("when another change reached main meanwhile, the two are joined and the tests run on the result before the merge", async () => {
+  const app = await merging();
+  const other = join(app.root, "other");
+  git(app.root, "clone", "-q", app.origin, other);
+  git(other, "config", "user.name", "test");
+  git(other, "config", "user.email", "test@localhost");
+  writeFileSync(join(other, "theirs.txt"), "theirs\n");
+  git(other, "add", "-A");
+  git(other, "commit", "-q", "-m", "theirs");
+  git(other, "push", "-q", "origin", "main");
+  const before = head(app);
+  app.checks(GREEN());
+  await syncMerging(app.config, app.state);
+  const joined = head(app);
+  assert.notEqual(joined, before);
+  assert.deepEqual(merges(app), []);
+  assert.deepEqual(app.ran(), ["quick", "quick"]);
+  await syncMerging(app.config, app.state);
+  assert.deepEqual(merges(app), [`pr merge 1 --squash --match-head-commit ${joined}`]);
+  assert.match(app.log(), /started by the join with main, passed/);
+});
+
+test("a project that has not said github keeps its round on the machine, run once, and the judge does not repeat it", async () => {
+  const app = setup([GOOD, PASS], { round: undefined });
+  assert.equal(await runOnce(app.config, app.state), "merging");
+  assert.deepEqual(app.ran(), ["full"]);
+  assert.match(app.asked().find((call) => call.startsWith("pr merge")), /--auto --squash/);
+  assert.match(app.prompts().at(-1), /Do not run the project's tests or its gates/);
+  assert.equal(app.state.tickets[ID].proof, "machine");
+});
+
+test("the round goes to GitHub only with pull requests, a quick line and the project's word for it", () => {
+  const app = setup([]);
+  assert.equal(proofOf(app.config), "github");
+  assert.equal(proofOf({ ...app.config, merge: "local" }), "machine");
+  assert.equal(proofOf({ ...app.config, round: undefined }), "machine");
+  assert.equal(proofOf({ ...app.config, gates: "npm run gates" }), "machine");
+  assert.equal(proofOf({ ...app.config, gates: "npm run gates", quick: "npm run quick" }), "github");
+  writeFileSync(join(app.repo, "achentic.json"), '{ "round": "github" }\n');
+  git(app.repo, "add", "-A");
+  git(app.repo, "commit", "-q", "-m", "say github");
+  assert.equal(proofOf({ ...app.config, round: undefined }), "github");
+  assert.equal(proofOf({ ...app.config, round: "machine" }), "machine");
+});
+
+test("the judged commit covers later joins of main and records, not later code", () => {
+  const app = setup([]);
+  const commit = (path, text) => {
+    mkdirSync(dirname(join(app.repo, path)), { recursive: true });
+    writeFileSync(join(app.repo, path), text);
+    git(app.repo, "add", "-A");
+    git(app.repo, "commit", "-q", "-m", path);
+    return git(app.repo, "rev-parse", "HEAD");
+  };
+  git(app.repo, "switch", "-q", "-c", BRANCH);
+  const judged = commit("feature.txt", "x");
+  git(app.repo, "switch", "-q", "main");
+  commit("theirs.txt", "y");
+  git(app.repo, "switch", "-q", BRANCH);
+  git(app.repo, "merge", "-q", "--no-edit", "main");
+  const records = commit("docs/ADR.md", "# Decisions\n");
+  assert.ok(covers(app.repo, ["main"], judged, records));
+  assert.ok(!covers(app.repo, ["main"], judged, commit("late.txt", "z")));
+  assert.ok(!covers(app.repo, ["main"], undefined, records));
+});
