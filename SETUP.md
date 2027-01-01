@@ -17,6 +17,9 @@ This is the computer that is always on. It also needs the GitHub program `gh`, s
    | `ACHENTIC_MC_ACCESS_TEAM`, `ACHENTIC_MC_ACCESS_AUD` | the public address of mission control, behind Cloudflare Access |
    | `ACHENTIC_PAGE` | that address, for the links in messages |
    | `ACHENTIC_GLITCHTIP_URL`, `ACHENTIC_GLITCHTIP_TOKEN` | errors of the live apps |
+   | `ACHENTIC_GRAFANA_SEND_URL` | Grafana's OTLP base URL ending in `/otlp` |
+   | `ACHENTIC_GRAFANA_SEND_USER` | Grafana's OTLP instance ID |
+   | `ACHENTIC_GRAFANA_SEND_TOKEN` | Grafana's access token with `metrics:write` |
    | `ACHENTIC_PORT` | the port, 4410 if left out |
 
 3. Name a project: `node achentic.mjs project budget --repo you/budget --key BU --name "Budget"`
@@ -56,9 +59,12 @@ Achentic runs `npm ci` and `npm run gates` when the project has them. Anything e
 | `ais` | who may build: `claude`, `codex`, `grok` |
 | `copy` | the test copy: `command`, `port`, `data`, `production`, `url` |
 | `live` | the live app: `url`, `deploy`, `commit`, `backup`. `deploy` and `backup` get the version and the commit added, `commit` prints what is running |
+| `live.numbers` | the app's local metrics address, such as `http://127.0.0.1:4800/metrics`. The hub reads it once a minute when all three Grafana settings are present |
 | `glitchtip` | `organisation/project` |
 
 The project's repository needs tests that run on pull requests and that GitHub requires before a merge.
+
+Set `METRICS_PORT` on the live app to the port in `live.numbers`. See [the numbers guideline](agents/numbers.md) for what the app reports.
 
 ## Ways to ask
 

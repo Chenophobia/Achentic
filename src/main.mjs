@@ -81,6 +81,7 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
       every(20 * SECOND, hub.look, log),
       every(MINUTE, askedByBranch, log),
       every(MINUTE, watch.live, log),
+      every(MINUTE, watch.numbers, log),
       every(5 * MINUTE, watch.errors, log),
       every(MINUTE, () => Promise.all(projects().map((project) => copies.follow(project))), log),
       every(5 * MINUTE, () => Promise.all(projects().map((project) => releases.look(project))), log),
