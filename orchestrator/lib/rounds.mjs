@@ -84,7 +84,8 @@ export function startRound(config, state, id, sha, pull, code = "a change on the
   const last = state.rounds[id];
   if (last?.sha === sha && last.pull === pull && !last.left) return;
   state.endRound(id, "was replaced by a newer push");
-  state.setRound(id, { sha, before: last?.sha, pull, why: causeOf(config.repo, config.base, last?.sha, sha, code), since: state.now().toISOString() });
+  const why = last?.sha === sha && last.pull === pull ? last.why : causeOf(config.repo, config.base, last?.sha, sha, code);
+  state.setRound(id, { sha, before: last?.sha, pull, why, since: state.now().toISOString() });
 }
 
 const runOf = (check) => check.detailsUrl?.match(/\/runs\/(\d+)/)?.[1];
