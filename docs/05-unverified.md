@@ -1551,6 +1551,11 @@ project whose records are in the notes folder; no test of its own puts the two t
 After the second verdict: `cleanup` (18), `log` (24), three release tests, and `tidy` through the command line with its
 output appended to the run log it was cleaning. Not proved: the same while a real keeper writes `keeper.log`. Kept on
 purpose: `waits.json` (the wait checker's one sentence per pair of tickets) and `development.log` (the copy's own output).
+After the third verdict: `cleanup` (23), `release` (68, one failed and passed after its fix), `orchestrator` (33),
+`parallel` (39), `ship` (52), and a real `run --all` with stand-in agents in which `cancel` stopped the builder and a clone
+could not delete a branch. After merging ACH-82: `cleanup`, `data`, `workforce`, `mission-control`, `origin`, `door`,
+`queue` and `drive.mjs merged` passed. Not proved: a cancel while a real Claude or a real `gh` is at work.
+
 ## Mission control opens only for somebody who is signed in (ACH-82), 2027-01-01
 
 Ran: eleven tests in `door.test.mjs` (with the check taken out of the server, the refusal tests fail), the mission control
