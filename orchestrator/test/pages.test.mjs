@@ -152,6 +152,15 @@ test("the notes check refuses a missing part, a dead link, a gone file and a lon
   assert.match(said, /names the file src\/gone\.ts, which is gone/);
   assert.match(said, /features\/long\.md:60: has \d+ lines/);
   assert.match(said, /architecture\.md:100: has \d+ lines/);
+  const sized = (lines) => {
+    const full = feature("Long");
+    put(folder, "features/export.md", full + "- x\n".repeat(lines - full.split("\n").length + 1));
+    return check().stderr;
+  };
+  put(folder, "architecture.md", "# Map\n\n- [Export](features/export.md)\n");
+  rmSync(join(folder, "features/long.md"));
+  assert.doesNotMatch(sized(60), /export\.md:\d+: has/);
+  assert.match(sized(61), /export\.md:60: has 61 lines/);
   put(folder, "Export.md", "# Export\n");
   assert.match(check().stderr, /Export\.md:1: is not a note page/);
 });
@@ -369,6 +378,23 @@ test("a sentence another ticket changed before the save is written again from th
   assert.equal(git(at.repo, "worktree", "list").split("\n").length, 1);
 });
 
+const AGAIN_THEIRS = feature("Export cards", "It exports cards, decks and sets.");
+const ALL = feature("Export cards", "It exports cards, decks and sets to a file.");
+const meanwhile = (w) => ({ write: { ...later(w, BOTH).write, [join(w.notes, "app", PAGE)]: AGAIN_THEIRS } });
+const finished = (at) => {
+  assert.match(at.note("decisions.md"), /^## 001-thing: /m);
+  assert.match(at.note("tickets/001-thing.md"), /# /);
+};
+
+test("a note that changes again during the rewrite keeps the record until it is saved", async () => {
+  const at = world((w) => [BUILT, PASS, clashing(w), LOOK_OK, meanwhile(w), later(w, ALL)]);
+  seeded(at);
+  await merged(at);
+  finished(at);
+  assert.equal(at.note(PAGE), ALL);
+  assert.equal(at.note("features/Other.md"), feature("Other"));
+});
+
 test("a rewrite that fails twice keeps both texts and says so", async () => {
   const at = world((w) => [BUILT, PASS, clashing(w), LOOK_OK, { result: "boom", error: true }, { result: "boom", error: true }]);
   seeded(at);
@@ -430,6 +456,30 @@ test("a notes folder that leaves during the writing pauses the ticket, and nothi
   assert.equal(held(at).status, "merged");
   assert.equal(builtBy(at).length, 1);
   untouched(at);
+});
+
+test("notes written after the folder came back survive a note that changed while they were written", async () => {
+  const at = world((w) => [
+    { ...BUILT, rename: [w.notes, `${w.notes}.away`] },
+    PASS,
+    { write: REPORT, commit: true, noNotes: true },
+    { write: { ...under(w, `${ID}.next`, { [PAGE]: MINE, "architecture.md": map("Export-cards") }), [join(w.notes, "app", PAGE)]: THEIRS } },
+    later(w, BOTH),
+  ], "# Fix export\n\nBreaking: yes\nFeature: Export cards\n");
+  assert.equal(await runOnce(at.config, at.state), "merged");
+  renameSync(`${at.notes}.away`, at.notes);
+  await tidyUp(at.config, at.state);
+  assert.equal(at.note(PAGE), BOTH);
+  assert.equal(at.note("architecture.md"), map("Export-cards"));
+});
+
+test("the reading list takes a path from any kind of list line", async () => {
+  const list = "1. features/one.md\n2. [Two](features/two.md)\n- The note features/three.md\n- features/four.md, because of the colours\n* `src/main.ts`.\n- no file here\n";
+  const at = world(() => [{ result: "stop", error: true }], `# Colour\n\n## Read first\n${list}`);
+  await runOnce(at.config, at.state);
+  const folder = join(at.notes, "app");
+  const wanted = ["architecture", "features/one", "features/two", "features/three", "features/four"].map((name) => `${folder}/${name}.md`);
+  assert.match(after_(at.calls()[0], "-p"), new RegExp(`where they exist: ${[...wanted, "src/main.ts"].join(", ")}\\. `));
 });
 
 test("a ticket that touches AGENTS.md is stopped, and the draft of a dropped ticket goes", async () => {
