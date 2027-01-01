@@ -1,8 +1,8 @@
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { LOG, VERDICT_FILE, closedAt, composeEntry, hasMoved, judgedRef, logAt, readLog, show, ticketPaths, unionLog, verdictPaths, withEntries, withoutEntry, workDir } from "../../sensors/lib/log.mjs";
-import { dropRecord, queueRecord, queuedRecord } from "../../sensors/lib/notes.mjs";
-import { lineValue, previewPath, ticketNumber, today } from "../../sensors/lib/tickets.mjs";
+import { dropRecord, namedIn, queueRecord, queuedRecord } from "../../sensors/lib/notes.mjs";
+import { previewPath, ticketNumber, today } from "../../sensors/lib/tickets.mjs";
 import { rejectsLog } from "./docs.mjs";
 import { changedFiles, git, quietGit, readText } from "./proc.mjs";
 import { writeShared } from "./shareable.mjs";
@@ -137,7 +137,7 @@ function writeLog(config, entries) {
 }
 
 function queueTicket(config, { id, ticket, verdict, date, pr }) {
-  const epic = lineValue(ticket, "Epic");
+  const epic = namedIn(ticket, "Epic");
   queueRecord(config.home, id, {
     entry: composeEntry({ id, ticket, verdict, date, pr }),
     ticket,

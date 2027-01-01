@@ -607,7 +607,7 @@ test("the shapes of the keys in use are refused, and what only looks alike is sa
     "error tracker address": `https://${hex(32)}@errors.example.test/4`,
     "password with signs": ["password", "Hunter-two!longone9"].join(": "),
   };
-  const harmless = [`image sha256:${hex(64)}`, `commit ${hex(40)}`, "password: ask the owner for it", "https://errors.example.test/4"];
+  const harmless = [`image sha256:${hex(64)}`, `sha256=${hex(64)}`, `file-sha256-${hex(64)}`, `SHA-256 is ${hex(64)}`, `commit ${hex(40)}`, "password: ask the owner for it", "https://errors.example.test/4"];
 
   for (const [name, value] of Object.entries(keys)) assert.deepEqual(await save(value), { refused: "app/releases/one.md" }, name);
   for (const value of harmless) assert.deepEqual(await save(value), { saved: true }, value);
@@ -641,14 +641,32 @@ test("running the move again keeps a correction made in the folder, and says so"
   assert.equal(existsSync(join(at.repo, "docs/ADR.md")), false);
 });
 
-test("a log line that would be lost keeps the old log, also when the move is tried again", async () => {
+test("a log line that would be lost stops the move before anything is written, and arrives once the line is mended", async () => {
   const log = "# Decision log\n\n## 000-old: An old one\n\nMerged: 2026-01-02\nA line in an odd place\nIt was done.\n";
   const at = world({ files: { "docs/ADR.md": log } });
 
-  await assert.rejects(move(at), /did not arrive/);
-  await assert.rejects(move(at), /did not arrive/);
-
+  await assert.rejects(move(at, false), /would not come through/);
+  await assert.rejects(move(at), /would not come through/);
   assert.equal(existsSync(join(at.repo, "docs/ADR.md")), true);
+  assert.deepEqual(readdirSync(at.notes), []);
+
+  put(at.repo, "docs/ADR.md", "# Decision log\n\n## 000-old: An old one\n\nMerged: 2026-01-02\n\nIt was done.\n\n- A line in an odd place\n");
+  git(at.repo, "commit", "-q", "-am", "mend the log");
+  await move(at);
+
+  assert.match(note(at, "decisions.md"), /A line in an odd place/);
+});
+
+test("a very long key on the Epic line stops nothing and is printed nowhere", async () => {
+  const long = ["eyJ", "a".repeat(300), ".eyJ", "b".repeat(300), ".", "c".repeat(40)].join("");
+  const said = [];
+  const at = world({ ticket: TICKET.replace("Epic: E-1", `Epic: ${long}`), files: { "tickets/epics/E-1.md": "# Watching\n" }, extra: { log: (line) => said.push(line) } });
+  await move(at);
+
+  assert.equal(await runOnce(at.config, at.state), "merged");
+
+  assert.equal([...said, at.alert("app-notes-unsaved"), JSON.stringify(at.state.tickets)].join("\n").includes(long), false);
+  assert.match(at.alert("app-notes-unsaved"), /tickets\/001-thing\.md/);
 });
 
 function gitsStarted(at, work) {

@@ -5,8 +5,7 @@ import { openBringOver } from "./decisions.mjs";
 import { git, readText } from "./proc.mjs";
 import { releaseList } from "./release.mjs";
 import { LOG, closedAt, closedEntries, composeEntry, hasMoved, logBlocks, markMoved, parseLog, withEntries } from "../../sensors/lib/log.mjs";
-import { ask, notesRoot, ticketNote } from "../../sensors/lib/notes.mjs";
-import { lineValue } from "../../sensors/lib/tickets.mjs";
+import { ask, namedIn, notesRoot, ticketNote } from "../../sensors/lib/notes.mjs";
 
 const BRANCH = "agent/records-moved";
 const TITLE = "Records move to the notes folder";
@@ -31,6 +30,7 @@ function releaseFiles(home) {
 }
 
 const asWritten = (entry) => withEntries(undefined, [entry]);
+const linesNotIn = (text, lines) => lines.join("\n").split("\n").filter((line) => line.trim() !== "" && !text.includes(line)).length;
 
 async function planned(config) {
   const { repo, home } = config;
@@ -47,15 +47,19 @@ async function planned(config) {
   const request = { op: "save", first: true, preamble, entries: [], files: {}, create: { "../mistakes.md": "# Mistakes\n" }, message: `${basename(home)}: records move here` };
   const bare = [];
   const corrected = [];
+  const composed = [];
   for (const id of new Set([...logged.keys(), ...history.keys()])) {
     const ticket = history.get(id)?.text;
     if (ticket === undefined) bare.push(id);
-    const epic = lineValue(ticket, "Epic");
+    const epic = namedIn(ticket, "Epic");
     const { entry, note, stubs } = ticketNote({ entry: logged.get(id) ?? composeEntry({ id, ticket }), ticket, epic: epic && readText(join(repo, "tickets/epics", `${basename(epic)}.md`)) });
+    if (logged.has(id)) composed.push(entry);
     if (logged.has(id) && !there.has(id)) request.entries.push(entry);
     else if (logged.has(id) && asWritten(there.get(id)) !== asWritten(entry)) corrected.push(id);
     Object.assign(request.create, note, stubs);
   }
+  const dropped = linesNotIn(withEntries(preamble, composed), logBlocks(log));
+  if (dropped > 0) throw new Error(`${dropped} line(s) of ${LOG} would not come through; put each where an entry keeps it. Nothing was changed.`);
   const releases = releaseFiles(home);
   for (const { path, text } of releases) request.files[path] = text;
   const list = releaseList(home);
@@ -86,9 +90,8 @@ async function incomplete(config, { log, request, corrected, existing }) {
   const back = await ask(config.home, { op: "read" });
   if (back.away) return `the folder is ${back.away}`;
   const [preamble, ...blocks] = logBlocks(log);
-  const carried = [existing ? "" : preamble, ...blocks.filter((block) => !corrected.includes(block.split(": ", 1)[0]))];
-  const lost = carried.join("\n").split("\n").filter((line) => line.trim() !== "" && !back.log.includes(line));
-  if (lost.length > 0) return `${lost.length} line(s) of ${LOG} did not arrive`;
+  const lost = linesNotIn(back.log, [existing ? "" : preamble, ...blocks.filter((block) => !corrected.includes(block.split(": ", 1)[0]))]);
+  if (lost > 0) return `${lost} line(s) of ${LOG} did not arrive`;
   const written = (path) => back[dirname(path)][basename(path, ".md")];
   const wrong = Object.keys(request.files).filter((path) => written(path) !== request.files[path]);
   const missing = Object.keys(request.create).filter((path) => path.startsWith("tickets/") && written(path) === undefined);

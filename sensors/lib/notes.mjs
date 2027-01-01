@@ -15,8 +15,9 @@ const AWAY = {
   unreadable: ["The notes folder cannot be read", `Connect its disk. If macOS refused access, ${PERMISSION}. New tickets and releases wait until it is back. After a change of ACHENTIC_NOTES, restart the services.`],
   unset: ["The notes folder is not set", "A project's records have moved, but ACHENTIC_NOTES is empty. Set it in ~/.achentic/env on this computer."],
 };
-const MISSING = ["The notes of a project are missing", "Its decisions.md is not in the notes folder. Restore it from the folder's history, or run move-records --yes again. Its new tickets and releases wait."];
+const MISSING = ["The notes of a project are missing", "Its decisions.md is not in the notes folder. Restore it from the folder's history, which is in the .git folder beside it. Its new tickets and releases wait."];
 const SAVE_LIMITS = 6;
+const NAME_LIMIT = 100;
 const READ_EVERY_MS = 15_000;
 const FIRST_LOOK_MS = 2_000;
 
@@ -108,10 +109,15 @@ export function dropRecord(home, name) {
 
 const fileName = (text) => text.replace(/[^\p{L}\p{N}_-]+/gu, "-");
 
+export function namedIn(ticket, label) {
+  const value = lineValue(ticket, label);
+  return value && value.length <= NAME_LIMIT && !holdsKey(value) ? value : undefined;
+}
+
 export function ticketNote({ entry, ticket, epic }) {
   const { id, title } = entry;
-  const named = (label, dir, value) => value && !holdsKey(value) && { label, name: value, path: `${dir}/${fileName(value)}.md` };
-  const related = [named("Epic", "epics", lineValue(ticket, "Epic")), named("Feature", "features", lineValue(ticket, "Feature"))].filter(Boolean);
+  const named = (label, dir, value = namedIn(ticket, label)) => value && { label, name: value, path: `${dir}/${fileName(value)}.md` };
+  const related = [named("Epic", "epics"), named("Feature", "features")].filter(Boolean);
   const links = (from) => related.map((one) => `${one.label}: [${one.name}](${from}${one.path})`);
   const decision = `Decision: [${title}](../decisions.md#${encodeURIComponent(`${id}: ${title}`)})`;
   const own = ticket ? [`Ticket: [${id}](tickets/${id}.md)`] : [];
