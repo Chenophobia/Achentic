@@ -7,7 +7,7 @@ export const MODEL_DEFAULTS = {
 };
 
 export const EFFORTS = ["low", "medium", "high", "xhigh"];
-const EFFORT_DEFAULTS = { builder: "medium", verifier: "medium", docs: "medium", arena: "medium", judge: "xhigh", router: "low" };
+const EFFORT_DEFAULTS = { builder: "medium", verifier: "medium", docs: "low", arena: "medium", judge: "xhigh", router: "low" };
 const ROLE_WORDS = { builder: "builder", verifier: "reviewer", docs: "documentation writer", arena: "researchers", judge: "arena judge", router: "routing call" };
 const effortSetting = (role) => `ACHENTIC_${role.toUpperCase()}_EFFORT`;
 

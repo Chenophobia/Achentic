@@ -1,24 +1,15 @@
+import { POINTS, givenRows } from "./judge.mjs";
 import { kept } from "./kept.mjs";
 
 const FILE = new URL("../review/checklist.json", import.meta.url);
-const CHECK_LINE = /^CHECK ([a-z][a-z0-9-]*)(?: ([^:\n]+))?: (PASS|FAIL|N\/A)\b[ \t]*(?:[-–—:][ \t]*)?(.*)$/gm;
 const GATE_LINE = /^gate: (.+?)\s*$/gm;
 const FLOW_LINE = /^\[([\w.-]+)\] (PASS|FAIL)\b:?[ \t]*(.*)$/gm;
-const STATES = { PASS: "pass", FAIL: "fail", "N/A": "na" };
+const STATES = { PASS: "pass", FAIL: "fail", "DOES NOT APPLY": "na" };
 const MARKS = { pass: "✅ pass", fail: "❌ fail", na: "➖ n.a.", missing: "❔ not reported" };
 const REPORT_LIMIT = 20_000;
 
 export function checklistItems() {
   return kept(FILE, JSON.parse);
-}
-
-export function verifierAsk(items) {
-  const asked = items.filter((item) => item.from === "verifier");
-  return [
-    "Just above the VERDICT line give the review checklist: lines of the exact form CHECK <key>: PASS - <reason>, CHECK <key>: FAIL - <reason> or CHECK <key>: N/A - <reason>, with the reason in one plain sentence on the same line.",
-    "PASS means a run or the diff proved it, N/A means it does not apply or you could not check it and the reason says which, and any FAIL means the verdict is FAIL.",
-    `Give every one of these, in this order, and no others: ${asked.map((item) => `${item.key}${item.each ? " <number>" : ""} (${item.ask})`).join("; ")}.`,
-  ].join(" ");
 }
 
 function exitOf(text) {
@@ -54,9 +45,10 @@ function flowRows(item, text) {
 }
 
 function verifierRows(item, verdict) {
-  const found = [...verdict.matchAll(CHECK_LINE)].filter((match) => match[1] === item.key);
-  if (found.length === 0) return [{ key: item.key, label: item.label, state: "missing", reason: "the verifier gave no line for this" }];
-  return found.map(([, , name, result, reason]) => ({ key: item.key, label: name ? `${item.label} ${name.trim()}` : item.label, state: STATES[result], reason: reason.trim() }));
+  const unsaid = "the judge gave no line for this";
+  const found = givenRows(verdict, item.kind);
+  if (found.length === 0) return [{ key: item.key, label: item.label, state: "missing", reason: unsaid }];
+  return found.map(({ n, seen, proof }) => ({ key: item.key, label: item.kind === "POINT" ? POINTS[n - 1] : `${item.label} ${n}`, state: STATES[seen] ?? "missing", reason: proof ?? unsaid }));
 }
 
 function arenaRows(item, { adr, adrPath, runs }) {

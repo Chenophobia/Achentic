@@ -1498,3 +1498,10 @@ against a local stand-in for the service: a forked project skill at a full total
 `cd` into a subfolder, and from a scratch folder with the repository added. Not proved: anything against the real service;
 a forked skill built into Claude Code, which has no file and is not counted; whether one started by a helper shows in the
 header.
+
+## Six points for the judge (ACH-79), 2027-01-01
+
+Ran: `sh scripts/gates.sh` and `drive.mjs all` (76 of 76), both with stand-in agents only. 34 of the 35 tests in
+`judge.test.mjs` and `docs.test.mjs` fail on the code before the change. Not proved: anything with a real judge or a real
+documentation writer, so no real ticket was judged on an app with screens or without; whether a real judge writes its rows
+in the form the code reads; whether its sandbox lets it start both copies; and that a planted hole is found.

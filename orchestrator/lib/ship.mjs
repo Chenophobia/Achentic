@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { checkLine, runLine, setupLine } from "./check.mjs";
 import { changesResult, closeOut, kept, mergeKeepingLog, onlyRecords } from "./closing.mjs";
+import { isCode } from "./docs.mjs";
 import { inScratch } from "./scratch.mjs";
 import { prepare } from "./decisions.mjs";
 import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
@@ -69,7 +70,7 @@ async function mergeAside(config, state, tree, { id, branch, lacking, recheck, o
     if (recheck) onRecheck?.();
     const failure = recheck ? await checkTree({ ...config, repo: tree }) : undefined;
     git(config.repo, "update-ref", `refs/heads/${branch}`, git(tree, "rev-parse", "HEAD"), before);
-    return { merged: true, recheck, failure };
+    return { merged: true, recheck, failure, before };
   } finally {
     await reapByCwd(tree, (line) => state.log(line));
     dropCheckout(config.repo, tree);
@@ -81,12 +82,30 @@ async function bringUpToDate(config, state, id, branch, target, onRecheck) {
   if (lacking.length === 0) return { merged: false };
   if (checkedOut(config.repo, branch)) throw new Error(`${branch} is checked out elsewhere`);
   const recheck = lacking.some((ref) => changesResult(config.repo, branch, ref));
+  const rejudge = lacking.some((ref) => changedFiles(config.repo, `${branch}...${ref}`).some(isCode));
   updating.add(id);
   try {
-    return await inScratch(config, (dir) => mergeAside(config, state, join(dir, "tree"), { id, branch, lacking, recheck, onRecheck }));
+    const update = await inScratch(config, (dir) => mergeAside(config, state, join(dir, "tree"), { id, branch, lacking, recheck, onRecheck }));
+    return { ...update, rejudge };
   } finally {
     updating.delete(id);
   }
+}
+
+async function judgedAgain(config, state, id, update) {
+  const { stuck, ...entry } = state.tickets[id];
+  if (!update.merged || !update.rejudge || update.failure || !String(entry.verdict).startsWith("PASS")) return false;
+  if (entry.pr !== undefined) {
+    try {
+      await gh(config, ["pr", "merge", String(entry.pr.number), "--disable-auto"]);
+    } catch (error) {
+      git(config.repo, "update-ref", `refs/heads/${entry.branch}`, update.before);
+      throw error;
+    }
+  }
+  state.setTicket(id, { ...entry, status: "resume", verifying: update.before, reason: `${config.base} brought new code after the verdict, so it is judged again` });
+  state.log(`ship: ${id}: ${config.base} brought new code after the verdict, judging it again`);
+  return true;
 }
 
 function checksNote(config, recheck) {
@@ -197,6 +216,11 @@ export async function shipTicket(config, state, id, decision = {}) {
     return { ok: true, text: "sent back to the builder, the base moved while its pull request waited" };
   }
   if (update.merged) state.log(`ship: ${id}: brought up to date with ${config.base} before its pull request; ${checksNote(config, update.recheck)}`);
+  try {
+    if (await judgedAgain(config, state, id, update)) return { ok: true, text: "the base brought new code after the verdict, so it is judged again" };
+  } catch (error) {
+    return blocked(state, id, entry, `Could not hold back the pull request of ${entry.branch} to judge the new code: ${tail(String(error.message ?? error), 3)}`);
+  }
   return openPr(config, state, id, state.tickets[id]);
 }
 
@@ -316,7 +340,7 @@ async function clearConflict(config, state, id, target, conflicting) {
   let trouble;
   try {
     update = await bringUpToDate(config, state, id, branch, target, working);
-    if (!isMerging(state, id)) return undefined;
+    if (!isMerging(state, id) || (await judgedAgain(config, state, id, update))) return undefined;
     if (!update.conflicts && !update.failure) pushed = await pushNewer(config.repo, branch);
   } catch (error) {
     trouble = tail(String(error.message ?? error), 3);

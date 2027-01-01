@@ -1,19 +1,22 @@
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
-import { checklistItems, verifierAsk } from "./checklist.mjs";
+import { answerForm } from "./judge.mjs";
+import { readLens } from "./lenses.mjs";
 import { effortFor, modelEnv, modelsOf } from "./models.mjs";
 import { freezeIfHalted, portEnv, run } from "./proc.mjs";
 import { inScratch } from "./scratch.mjs";
 import { dropStep, freeWorker, takeWorker, workerStarted } from "./workers.mjs";
+import { lineValue } from "../../sensors/lib/tickets.mjs";
 
 const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstack");
 
 const WORKER_PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "../worker-plugin");
+const JUDGE_FILE = join(dirname(fileURLToPath(import.meta.url)), "../roles/judge.md");
 const SEAT_POLL_MS = 1000;
 
 const SHARED_TOOLS = [
@@ -44,6 +47,9 @@ const VERIFIER_TOOLS = [
   "Bash(git show *)",
   "Bash(git status *)",
 ];
+
+const JUDGE_TOOLS = [...VERIFIER_TOOLS, "Read", "Grep", "Glob", "Skill", "Agent"];
+const NO_EDITS = ["Edit", "Write", "NotebookEdit"];
 
 export const WRITER_TOOLS = [
   ...SHARED_TOOLS,
@@ -144,7 +150,8 @@ function settingsArgs(config, dir, env) {
   return ["--settings", JSON.stringify({ ...sandbox, env })];
 }
 
-const VERDICT_LINE = /^VERDICT: (PASS\+NOTES|PASS|FAIL)\s*$/gm;
+const WAIT_LINE =
+  "The shell line for waiting is: mkdir -p .verify-evidence; N=$(( $(ls .verify-evidence/check-result-*.txt 2>/dev/null | wc -l) + 1 )); : > .verify-evidence/check-request; while [ ! -f \".verify-evidence/check-result-$N.txt\" ]; do sleep 2; done; cat \".verify-evidence/check-result-$N.txt\"";
 
 function arenaNote(arena, design) {
   if (arena === undefined) return [];
@@ -165,7 +172,7 @@ function checkRequestNote(check) {
   return [
     `The orchestrator runs ${check} after you, outside the sandbox, and saves it to .verify-evidence/orchestrator-check.txt, but you do not have to wait until then to see it.`,
     "While you build, you can ask for that same check to run, as often as you need, up to six times this try: write an empty file at .verify-evidence/check-request (make the folder first if it is not there), or put one flow's name in it, letters, digits and dashes only, to run just that flow, then wait for the matching result.",
-    `The shell line for waiting is: mkdir -p .verify-evidence; N=$(( $(ls .verify-evidence/check-result-*.txt 2>/dev/null | wc -l) + 1 )); : > .verify-evidence/check-request; while [ ! -f ".verify-evidence/check-result-$N.txt" ]; do sleep 2; done; cat ".verify-evidence/check-result-$N.txt"`,
+    WAIT_LINE,
     "Read that result and any screenshots in .verify-evidence/ before you decide you are done. On a ticket that changes a screen, ask for this check and read its result before you say you are done.",
   ];
 }
@@ -190,7 +197,8 @@ export function buildPrompt({ ticket, branch, design, report, arena, check }) {
     `Give ${design} a section headed Removed or simplified that lists it, or says in one line why nothing could go.`,
     ...arenaNote(arena, design),
     ...checkRequestNote(check),
-    `When the work is done write ${report} (under 40 lines): what changed and why, what you removed or simplified, how you proved it, every gate failure and how you resolved it, what you could not verify.`,
+    "If the ticket has a ## Checklist, or else a ## Done-check, the report has a section headed ## Checklist that answers each of its lines as <number>. <what you made and where>, counted from 1 through any ## Added sections (a done-check written as one paragraph is line 1), and a section headed ## Beyond the checklist that names what you made that no line asks for, or says Nothing. Never change the words of a checklist line.",
+    `When the work is done write ${report} (under 40 lines besides those two sections): what changed and why, what you removed or simplified, how you proved it, every gate failure and how you resolved it, what you could not verify.`,
     "Commit both notes with the change. Leave the working tree clean. Stop every process you start.",
     "End with one short paragraph naming the playbook you followed.",
   ].join(" ");
@@ -212,28 +220,79 @@ function nudgePrompt(message, check) {
   return [message, ...(check !== undefined ? [checkRequestNote(check).join(" ")] : [])].join("\n\n");
 }
 
-export function verdictPrompt(ticket, branch, base, check) {
+function pstackSkill(name) {
+  const versions = existsSync(PSTACK_CACHE) ? readdirSync(PSTACK_CACHE).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : [];
+  return versions.map((version) => join(PSTACK_CACHE, version, "skills", name, "SKILL.md")).findLast((file) => existsSync(file)) ?? `the pstack skill ${name}`;
+}
+
+function tryOutSkills(repo) {
+  return [".claude/skills", ".cursor/skills"].flatMap((root) => (existsSync(join(repo, root)) ? readdirSync(join(repo, root)) : [])
+    .filter((name) => name.startsWith("verify"))
+    .map((name) => join(root, name, "SKILL.md"))
+    .filter((path) => existsSync(join(repo, path))));
+}
+
+function portsNote(config) {
+  if (config.port === undefined) return [];
+  const size = config.portBlock ?? 10;
+  const half = Math.floor(size / 2);
+  return [`Serve the new copy on ports ${config.port} to ${config.port + half - 1} and the old one on ${config.port + half} to ${config.port + size - 1}.`];
+}
+
+function judgeCheckNote(check) {
+  if (check === undefined) return [];
   return [
-    "/pstack:poteto-mode You are the independent verifier for a change you did not write.",
-    `The change is branch ${branch} compared with ${base} (ticket: ${ticket}); the checkout is already on that branch.`,
-    "Give the non-author live verdict that pstack's Shipping playbook requires.",
+    `Then run the project's own check, ${check}, or read the orchestrator's run of it in .verify-evidence/orchestrator-check.txt.`,
+    "To have that check run for you outside the sandbox, for instance to drive screens in a hidden browser, write an empty file at .verify-evidence/check-request, or put one flow's name in it, letters, digits and dashes only, up to six times, and wait for the matching result.",
+    WAIT_LINE,
+    "A sandbox that cannot open a browser is not a reason to answer BLOCKED while this works.",
+  ];
+}
+
+export function judgePrompt(config, job, { instructions, before, copy, asked, hard, proof, documented }) {
+  const tryOut = tryOutSkills(config.repo);
+  return [
+    instructions,
+    "",
+    "## This ticket",
+    "",
+    `You are the independent verifier of ticket ${job.id}, a change you did not write.`,
+    `The change is branch ${job.branch} compared with ${config.base} (ticket: ${job.ticket}); this folder holds the new version, already on that branch.`,
+    `The builder's notes are ${job.design} and ${job.report}.`,
+    copy.problem === undefined
+      ? `The old version, at ${before}, is checked out and set up in ${copy.tree}.`
+      : `The old version, at ${before}, is checked out in ${copy.tree}, but setting it up failed. ${copy.problem}`,
+    `Give the new copy the empty data folder ${copy.data.new} and the old one ${copy.data.old}. Both copies and whatever you start from them end with you.`,
+    ...portsNote(config),
+    `Read ${pstackSkill("blast-radius")} and follow it.`,
+    tryOut.length > 0
+      ? `The try-out skill of this project says how to start and use it: read ${tryOut.join(" and ")}.`
+      : "This project has no try-out skill: work out how to start and use it from README.md and its scripts, and say that you did.",
+    ...(hard ? [`This ticket is marked hard or security: read ${pstackSkill("interrogate")} and follow it.`] : []),
+    `Run the checks yourself: ${config.gates}.`,
+    ...judgeCheckNote(checkLine(config)),
+    ...(documented ? ["A documentation writer corrects the guide pages after your PASS, so do not judge them now."] : []),
+    `Save pictures and long output in ${proof} and name the file in the proof.`,
+    "",
+    "## The checklist",
+    "",
+    ...(asked.length > 0
+      ? asked.map((line, index) => `${index + 1}. ${line}`)
+      : ["This ticket has no checklist and no done-check lines: judge point 1 against its goal."]),
+    "",
+    answerForm(asked),
+    "",
     RUN_ENDS_NOTE,
-    "Rules: do not edit, commit or revert anything in this repository.",
-    "Run sh scripts/gates.sh.",
-    check !== undefined
-      ? `Then run the project's own check, ${check} (or, if you cannot run it yourself, read the orchestrator's run of it in .verify-evidence/orchestrator-check.txt).`
-      : "This project declares no check beyond the gates.",
-    "Check the ticket's done-check on the running app yourself, then try to break the change with real runs the author did not make.",
-    `The author's design note and build report are in docs/work/: read them, and say where the code does not match what they claim.`,
-    "If scripts/docs-standard.json exists, a documentation writer who is not the author updated the documentation after the build and left a note in docs/work/: read what it changed in README.md, CHANGELOG.md and docs/, and say where a page no longer matches the code or leaves out what this change made a reader need.",
-    "Check that the change subtracts before it adds: say where it adds code that duplicates something the repository already had, where it leaves existing code dead or unneeded, and where it added beside old code it could have replaced.",
-    "The gates already catch unused files and exports and copy-pasted blocks, so trust their output for those and look for what they cannot see: near-duplicates, and code that still runs but no longer needs to.",
-    "Judge the code against CLAUDE.md's standards; for any type assertion or other escape hatch the change adds, say whether it is sound.",
-    "Keep only findings a rerun proves. Stop every process you start and confirm none is left.",
-    "Reply with the verdict as markdown: what you ran, what you found, what you could not check.",
-    verifierAsk(checklistItems()),
-    "If the change passes, add at most three lines that start with DECIDED: and each hold one plain sentence on what was decided, written for the owner and not for a programmer. They go into the project's decision log.",
-    "End your reply with exactly one line: VERDICT: PASS, VERDICT: PASS+NOTES, or VERDICT: FAIL.",
+  ].join("\n");
+}
+
+function lookPrompt(changed, since) {
+  return [
+    "The documentation writer has corrected the guide pages. This is your second look, as your instructions describe it.",
+    `The changed pages are ${changed.join(", ")}. git diff ${since} HEAD shows what changed.`,
+    "Name each wrong sentence, its page and what is really true. Do not judge the code again.",
+    "End with exactly one line: PAGES: PASS or PAGES: FAIL",
+    RUN_ENDS_NOTE,
   ].join(" ");
 }
 
@@ -279,14 +338,14 @@ async function seated(config, signal, lens, work) {
   }
 }
 
-async function claude(config, { prompt, model, effort, mode, tools, resume, timeoutMs, maxUsd, signal, lens, apart = false }) {
+async function claude(config, { prompt, model, effort, mode, tools, resume, timeoutMs, maxUsd, signal, lens, apart = false, refused = [], also = [] }) {
   const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--permission-mode", mode];
   if (resume !== undefined) args.push("--resume", resume);
   args.push("--allowedTools", ...tools);
   args.push("--max-budget-usd", String(maxUsd));
-  args.push("--disallowedTools", "Workflow", "SendMessage", "--plugin-dir", WORKER_PLUGIN);
-  args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), "--output-format", "json");
+  args.push("--disallowedTools", "Workflow", "SendMessage", ...refused, "--plugin-dir", WORKER_PLUGIN);
+  args.push("--add-dir", PSTACK_CACHE, ...(apart ? [config.repo] : []), ...also, "--output-format", "json");
   const env = portEnv(config);
   const level = { CLAUDE_CODE_EFFORT_LEVEL: effort };
   const settingsEnv = apart ? { ...level, ACHENTIC_ADDED_DIR: config.repo } : level;
@@ -297,7 +356,7 @@ async function claude(config, { prompt, model, effort, mode, tools, resume, time
         onSpawn(pid);
         taken(pid);
       };
-      const ran = await run(config.claudeBin, [...args, ...settingsArgs(config, dir, settingsEnv)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      const ran = await run(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
       await endLeft();
       return ran;
     });
@@ -360,16 +419,35 @@ export async function build(config, job) {
   return runBuilder(config, { ...job, session: undefined, continuing: false });
 }
 
-export async function judge(config, { ticket, branch, effort }) {
+export async function judge(config, job, around) {
+  const role = readLens(JUDGE_FILE);
+  const security = /^yes\b/i.test(lineValue(around.filed, "Security") ?? "");
+  const hard = security || /^hard\b/i.test(lineValue(around.filed, "Hardness") ?? "");
+  const model = config.verifierModel ?? role.model;
   const result = await claude(config, {
-    prompt: verdictPrompt(ticket, branch, config.base, checkLine(config)),
-    model: config.verifierModel,
-    effort: effortFor(config, "verifier", effort),
+    prompt: judgePrompt(config, job, { ...around, instructions: role.body, hard }),
+    model,
+    effort: security ? "xhigh" : effortFor(config, "verifier"),
     mode: "default",
-    tools: VERIFIER_TOOLS,
+    tools: JUDGE_TOOLS,
+    refused: NO_EDITS,
+    also: [around.copy.dir],
     timeoutMs: config.verdictTimeoutMs,
     maxUsd: config.verdictMaxUsd,
   });
-  const verdict = [...result.text.matchAll(VERDICT_LINE)].at(-1)?.[1];
-  return { ...result, verdict };
+  return { ...result, model };
+}
+
+export function lookAgain(config, { session, model, effort, changed, since }) {
+  return claude(config, {
+    prompt: lookPrompt(changed, since),
+    model,
+    effort,
+    mode: "default",
+    tools: JUDGE_TOOLS,
+    refused: NO_EDITS,
+    resume: session,
+    timeoutMs: config.verdictTimeoutMs,
+    maxUsd: config.verdictMaxUsd,
+  });
 }

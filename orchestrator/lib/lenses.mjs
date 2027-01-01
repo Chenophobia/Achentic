@@ -21,7 +21,8 @@ export function readLens(file) {
     }),
   );
   const key = basename(file, ".md");
-  return { key, name: head.name ?? key, model: head.model, engine: head.engine, focus: (split?.[2] ?? text).trim().replace(/\s+/g, " ") };
+  const body = (split?.[2] ?? text).trim();
+  return { key, name: head.name ?? key, model: head.model, engine: head.engine, body, focus: body.replace(/\s+/g, " ") };
 }
 
 function folder(dir) {

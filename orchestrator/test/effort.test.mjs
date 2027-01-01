@@ -9,6 +9,7 @@ import { runOnce } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { repoRoot, scratch, shim } from "./scripts-harness.mjs";
 import { tempDir } from "./temp.mjs";
+import { passing } from "./passing.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BRANCH = "agent/001-thing";
@@ -21,7 +22,7 @@ const CYCLE = [
   { when: "You are the judge", result: "Build it.\n\nWINNER: Sceptic" },
   { when: "Implement the ticket", write: { "feature.txt": "x" }, commit: true },
   { when: "You are the documentation writer", write: { [NOTE]: "# Documentation\n" }, commit: true, noNotes: true },
-  { when: "independent verifier", result: "looked fine\n\nVERDICT: PASS" },
+  { when: "independent verifier", result: passing("looked fine") },
 ];
 const ROLES = [
   ["router", /You decide how the ticket/],
@@ -79,7 +80,7 @@ function cycle(ticket, extra) {
 
 test("every role is started at its own level from the repository, whatever the orchestrator itself was given, and each run is recorded with it", () => {
   const { levels, calls, runs } = cycle(TEMPLATE_LINE, { CLAUDE_CODE_EFFORT_LEVEL: "max" });
-  assert.deepEqual(levels, { router: "low", arena: "medium", judge: "xhigh", builder: "medium", docs: "medium", verifier: "medium" });
+  assert.deepEqual(levels, { router: "low", arena: "medium", judge: "xhigh", builder: "medium", docs: "low", verifier: "medium" });
   for (const call of calls()) assert.equal(call.haiku, "claude-haiku-5-5");
   const recorded = runs();
   assert.equal(recorded.length, calls().length);
@@ -91,9 +92,9 @@ test("a machine gives one role another level with its own setting, and an empty 
   assert.deepEqual(cycle("", set).levels, { builder: "low", verifier: "high", docs: "low", arena: "high", judge: "xhigh", router: "medium" });
 });
 
-test("a ticket's Effort line reaches every role but the documentation writer and wins over the machine", () => {
+test("a ticket's Effort line reaches every role but the documentation writer and the reviewer, and wins over the machine", () => {
   const { levels } = cycle("effort: High.", { ACHENTIC_BUILDER_EFFORT: "low", ACHENTIC_JUDGE_EFFORT: "medium", ACHENTIC_DOCS_EFFORT: "low" });
-  assert.deepEqual(levels, { router: "high", arena: "high", judge: "high", builder: "high", docs: "low", verifier: "high" });
+  assert.deepEqual(levels, { router: "high", arena: "high", judge: "high", builder: "high", docs: "low", verifier: "medium" });
 });
 
 test("the wait checker works at the reviewer's level", () => {
@@ -156,7 +157,7 @@ test("the machine's status prints every role's level with its source and names t
   writeFileSync(join(home, ".achentic/env"), "# CLAUDE_CODE_EFFORT_LEVEL=high\nACHENTIC_BUILDER_EFFORT=low\n");
   const plain = status();
   assert.doesNotMatch(plain, /is not used any more/);
-  assert.match(plain, /^ {2}builder: low \(from this machine, ACHENTIC_BUILDER_EFFORT\)\n {2}reviewer: medium \(from the repository\)\n {2}documentation writer: medium \(from the repository\)\n {2}researchers: medium \(from the repository\)\n {2}arena judge: xhigh \(from the repository\)\n {2}routing call: low \(from the repository\)$/m);
+  assert.match(plain, /^ {2}builder: low \(from this machine, ACHENTIC_BUILDER_EFFORT\)\n {2}reviewer: medium \(from the repository\)\n {2}documentation writer: low \(from the repository\)\n {2}researchers: medium \(from the repository\)\n {2}arena judge: xhigh \(from the repository\)\n {2}routing call: low \(from the repository\)$/m);
   writeFileSync(join(home, ".achentic/env"), "export CLAUDE_CODE_EFFORT_LEVEL=made-up-value\n");
   const old = status();
   assert.match(old, /^ {2}CLAUDE_CODE_EFFORT_LEVEL in .*\.achentic\/env is not used any more and can be taken out of that file$/m);

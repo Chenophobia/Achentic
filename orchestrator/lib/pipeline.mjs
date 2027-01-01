@@ -1,15 +1,16 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { NO_COMMIT_MESSAGE, build, judge, measured } from "./agents.mjs";
+import { NO_COMMIT_MESSAGE, build, judge, lookAgain, measured } from "./agents.mjs";
 import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { arena } from "./arena.mjs";
 import { CHECK_FAILURE_LABEL, checkLine, runLine, setupLine } from "./check.mjs";
-import { changesResult, closeOut, commitStaged, mergeKeepingLog, reopen } from "./closing.mjs";
+import { closeOut, commitStaged, mergeKeepingLog, onlyRecords, reopen } from "./closing.mjs";
 import { applyDecisions, autoMerges, bringOverFirst, fileAgain, pending as pendingDecisions, settleBringOver, shipOrMerge } from "./decisions.mjs";
 import { shortage } from "./disk.mjs";
 import { tidy } from "./tidy.mjs";
-import { ALLOW_LOG, document, documented, rejectsLog } from "./docs.mjs";
+import { ALLOW_LOG, beyondPages, document, documented, dropDraft, isCode, noteFor, rejectsLog } from "./docs.mjs";
+import { briefOf, checklistOf, checklistRecord, madeIn, plainVerdict, readAnswer, unanswered, withOldCopy } from "./judge.mjs";
 import { lensesFor } from "./lenses.mjs";
 import { LIMIT, nextLimitReset } from "./limits.mjs";
 import { EFFORTS, notALevel } from "./models.mjs";
@@ -76,7 +77,24 @@ function inspect(config, job) {
   if (missing.length > 0) return retry(`These notes are missing; write and commit them: ${missing.join(", ")}`);
   const dirty = git(repo, "status", "--porcelain");
   if (dirty !== "") return retry(`The working tree is not clean:\n${dirty}`);
-  return ok();
+  const asked = checklistOf(filedTicket(config, job));
+  if (JSON.stringify(checklistOf(readText(join(repo, job.ticket)))) !== JSON.stringify(asked)) {
+    return retry(`The words of the checklist in ${job.ticket} changed. Only the foreman writes them. Put them back as they were on ${base}, and commit.`);
+  }
+  const gap = unanswered(readText(join(repo, job.report)), asked);
+  return gap === undefined ? ok() : retry(gap);
+}
+
+function filedTicket({ repo, base }, job) {
+  return quietGit(repo, "show", `${git(repo, "merge-base", base, "HEAD")}:${job.ticket}`) ?? readText(join(repo, job.ticket)) ?? "";
+}
+
+const listFile = (state, id) => join(state.dir, "checklists", `${id}.json`);
+
+function saveChecklist(config, state, job, answer, asked) {
+  mkdirSync(dirname(listFile(state, job.id)), { recursive: true });
+  const record = checklistRecord(answer, asked, madeIn(readText(join(config.repo, job.report))));
+  writeFileSync(listFile(state, job.id), `${JSON.stringify(record, null, 2)}\n`);
 }
 
 function keep(state, job, name, line, outcome) {
@@ -148,9 +166,11 @@ function waitOrAbort(ms, signal) {
   });
 }
 
-async function answerRequest(config, state, job, line, n, raw, signal) {
+const answeredRequests = (repo) => (existsSync(evidenceDir(repo)) ? readdirSync(evidenceDir(repo)).filter((name) => /^check-result-\d+\.txt$/.test(name)).length : 0);
+
+async function answerRequest(config, state, job, line, n, limit, raw, signal, who) {
   mkdirSync(evidenceDir(config.repo), { recursive: true });
-  if (n > REQUEST_LIMIT) {
+  if (n > limit) {
     writeFileSync(resultFile(config.repo, n), "The limit of 6 check requests for this try is reached.\nexit 2\n");
     return "the limit of 6 is reached";
   }
@@ -161,20 +181,21 @@ async function answerRequest(config, state, job, line, n, raw, signal) {
   }
   const outcome = await runLine(config, asked, signal);
   keep(state, job, `check-request-${n}`, asked, outcome);
-  const note = signal.aborted ? "Ended because the builder finished before the check finished." : outcome.timedOut ? "Timed out." : undefined;
+  const note = signal.aborted ? `Ended because the ${who} finished before the check finished.` : outcome.timedOut ? "Timed out." : undefined;
   const text = `${note ? `${note}\n` : ""}$ ${asked}\n${outcome.stdout + outcome.stderr}\nexit ${outcome.code}\n`;
   writeFileSync(resultFile(config.repo, n), text);
   return `exit ${outcome.code}`;
 }
 
-async function watchRequests(config, state, job, tag, line, signal) {
-  for (let n = 0; !signal.aborted; ) {
+async function watchRequests(config, state, job, tag, line, signal, who) {
+  const earlierAnswers = answeredRequests(config.repo);
+  for (let n = earlierAnswers; !signal.aborted; ) {
     if (existsSync(requestFile(config.repo))) {
       n += 1;
       const raw = readFileSync(requestFile(config.repo), "utf8");
       rmSync(requestFile(config.repo), { force: true });
       await notify(config, state, `${tag} · requested check ${n} started`);
-      const said = await answerRequest(config, state, job, line, n, raw, signal);
+      const said = await answerRequest(config, state, job, line, n, earlierAnswers + REQUEST_LIMIT, raw, signal, who);
       await notify(config, state, `${tag} · requested check ${n} ended (${said})`);
     }
     await waitOrAbort(REQUEST_POLL_MS, signal);
@@ -182,41 +203,107 @@ async function watchRequests(config, state, job, tag, line, signal) {
   }
 }
 
-function record(state, id, role, attempt, model, result) {
-  state.saveOutput(`${id}-${role}-${attempt}.json`, result.raw);
+function record(state, id, role, attempt, model, result, log) {
+  state.saveOutput(log ?? `${id}-${role}-${attempt}.json`, result.raw ?? "");
   state.recordRun({
     ticket: id,
     role,
     attempt,
     model,
+    log,
     cwd: result.cwd,
     ...measured(result),
     verdict: result.verdict,
   });
 }
 
-async function verdict(config, state, job, attempt) {
-  const head = git(config.repo, "rev-parse", "HEAD");
-  state.note(job.id, { verifying: head });
-  const result = await judge(config, job);
-  record(state, job.id, "verifier", attempt, config.verifierModel, { ...result, cwd: config.tree });
-  if (!result.ok && LIMIT.test(result.error)) return { ...pause(`The verifier stopped at the account's limit: ${result.error}`), verifying: head };
-  if (!result.ok) return block(`Verifier run failed: ${result.error}`);
-  const moved = git(config.repo, "rev-parse", "HEAD") !== head;
-  if (moved || git(config.repo, "status", "--porcelain") !== "") {
-    return block("Verifier changed the repository; its verdict is void");
+async function watched(config, state, job, tag, who, task) {
+  const line = checkLine(config);
+  if (line === undefined) return task();
+  const controller = new AbortController();
+  if (who === "builder") clearRequests(config.repo);
+  else rmSync(requestFile(config.repo), { force: true });
+  const watching = watchRequests(config, state, job, tag, line, controller.signal, who);
+  try {
+    return await task();
+  } finally {
+    controller.abort();
+    await watching;
   }
-  if (result.verdict === undefined) return block("Verifier gave no VERDICT line");
-  if (result.verdict === "FAIL") return retry(`A non-author verifier failed the change:\n\n${result.text}`);
-  return { kind: "pass", verdict: result.verdict, text: result.text };
 }
 
-async function writeDocs(config, state, job, attempt) {
-  await notify(config, state, `${job.label}: attempt ${attempt} · documenting`);
-  const step = await document(config, state, job, attempt);
-  if (step.kind !== "failed") return step;
-  if (!LIMIT.test(step.error)) return block(`Documentation writer run failed: ${step.error}`);
-  return { ...pause(`The documentation writer stopped at the account's limit: ${step.error}`), finding: "The documentation writer stopped at the account's limit before it finished. Check that your change is committed and the working tree is clean, and change nothing else." };
+function proofIn({ repo }, copy) {
+  if (quietGit(repo, "check-ignore", "-q", ".verify-evidence") === undefined) return copy.data.new;
+  const dir = join(evidenceDir(repo), "judge");
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+async function verdict(config, state, job, attempt) {
+  const head = git(config.repo, "rev-parse", "HEAD");
+  state.note(job.id, { verifying: head, judged: undefined });
+  const filed = filedTicket(config, job);
+  const asked = checklistOf(filed);
+  const before = git(config.repo, "merge-base", config.base, "HEAD");
+  const tag = `${job.label}: attempt ${attempt}`;
+  return withOldCopy(config, before, async (copy) => {
+    const why = [];
+    for (let go = 1; go <= 2; go += 1) {
+      const around = { filed, before, copy, asked, proof: proofIn(config, copy), documented: documented(config) };
+      const result = await watched(config, state, job, tag, "judge", () => judge(config, job, around));
+      const answer = result.ok ? readAnswer(result.text, asked) : { outcome: "blocked", why: `Verifier run failed: ${result.error}` };
+      record(state, job.id, "verifier", attempt, result.model, { ...result, verdict: answer.word, cwd: config.tree });
+      if (!result.ok && LIMIT.test(result.error)) return { ...pause(`The verifier stopped at the account's limit: ${result.error}`), verifying: head };
+      if (git(config.repo, "rev-parse", "HEAD") !== head || git(config.repo, "status", "--porcelain") !== "") {
+        return block("Verifier changed the repository; its verdict is void");
+      }
+      if (answer.outcome !== "blocked") {
+        saveChecklist(config, state, job, answer, asked);
+        if (answer.outcome === "fail") return { ...retry(`A non-author verifier failed the change:\n\n${result.text}`), brief: briefOf(answer, asked) };
+        return { kind: "pass", verdict: answer.word, text: plainVerdict(result.text), judgeSession: result.session, model: result.model, effort: result.effort };
+      }
+      why.push(answer.why);
+      if (go === 1) await notify(config, state, `${tag} · the judge could not judge it, judging once more`, answer.why);
+    }
+    return block(`The judge could not judge this ticket, tried twice, so the change was not judged.\nFirst: ${why[0]}\nSecond: ${why[1]}`);
+  });
+}
+
+function secondLook(config, state, job, attempt, passed) {
+  return async (changed, since, round) => {
+    const head = git(config.repo, "rev-parse", "HEAD");
+    for (let go = 1; go <= 2; go += 1) {
+      const result = await lookAgain(config, { session: passed.judgeSession, model: passed.model, effort: passed.effort, changed, since });
+      record(state, job.id, "verifier", attempt, passed.model, { ...result, cwd: config.tree }, `${job.id}-verifier-pages-${attempt}-${round}-${go}.json`);
+      if (!result.ok && LIMIT.test(result.error)) return { kind: "failed", error: `the judge, at its second look: ${result.error}` };
+      if (git(config.repo, "rev-parse", "HEAD") !== head || git(config.repo, "status", "--porcelain") !== "") break;
+      const word = result.ok ? [...result.text.matchAll(/^PAGES: (PASS|FAIL)\s*$/gm)].at(-1)?.[1] : undefined;
+      if (word !== undefined) return { ok: word === "PASS", finding: `The judge who tried the app read your pages and found them wrong:\n\n${result.text}` };
+    }
+    return { ok: false, unseen: true, finding: "The judge could not look at the pages." };
+  };
+}
+
+function pageNotes({ dropped, forOwner }) {
+  return [
+    ...(dropped ? [`## A note on the guide pages\n\nThe guide pages are merged as they were, because the new text did not pass.\n\n${dropped}`] : []),
+    ...(forOwner ? [`## From the documentation writer\n\n${forOwner}`] : []),
+  ].join("\n\n");
+}
+
+async function settlePages(config, state, job, attempt, passed) {
+  if (passed.kind !== "pass" || !documented(config)) return passed;
+  const tag = `${job.label}: attempt ${attempt}`;
+  const { kind, head = git(config.repo, "rev-parse", "HEAD"), ...judged } = passed;
+  state.note(job.id, { judged: { ...judged, head }, verifying: undefined });
+  await notify(config, state, `${tag} · documenting`);
+  const written = await document(config, state, job, attempt, { seen: passed.text, look: secondLook(config, state, job, attempt, passed) });
+  if (written.kind === "failed") {
+    const finding = "The documentation writer stopped at the account's limit before it finished. Check that your change is committed and the working tree is clean, and change nothing else.";
+    return byOthers({ ...pause(`The documentation writer stopped at the account's limit: ${written.error}`), finding, judged: { ...judged, head } });
+  }
+  await notify(config, state, `${tag} · ${written.dropped ? "documentation dropped, the guide pages stay as they were" : "documentation passed"}`, written.dropped ?? "");
+  return byOthers({ ...passed, notes: pageNotes(written) });
 }
 
 function progress(label, step) {
@@ -238,18 +325,11 @@ async function runChecks(config, state, tag, checks) {
 }
 
 async function runBuild(config, state, job, tag, request) {
-  const line = checkLine(config);
-  const controller = new AbortController();
-  if (line !== undefined) clearRequests(config.repo);
-  const watching = line !== undefined ? watchRequests(config, state, job, tag, line, controller.signal) : undefined;
-  try {
+  return watched(config, state, job, tag, "builder", async () => {
     const result = await build(config, { ...job, ...request });
     if (result.session !== undefined) state.note(job.id, { session: result.session });
     return result;
-  } finally {
-    controller.abort();
-    if (watching !== undefined) await watching;
-  }
+  });
 }
 
 async function attemptOnce(config, state, job, attempt, feedback, session) {
@@ -277,10 +357,9 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
     ["branch checks", () => inspect(config, job)],
     ["gates", () => command(config, state, job, "Gates", config.gates)],
     ...(line !== undefined ? [["check", () => check(config, state, job)]] : []),
-    ...(documented(config) ? [["documentation", async () => byOthers(await writeDocs(config, state, job, attempt))]] : []),
     ["verifier", async () => byOthers(await verdict(config, state, job, attempt))],
   ];
-  const step = await runChecks(config, state, tag, checks);
+  const step = await settlePages(config, state, job, attempt, await runChecks(config, state, tag, checks));
   return { step, session };
 }
 
@@ -292,7 +371,15 @@ async function reverify(config, state, job, attempt, headAtPause) {
     ...(changed && checkLine(config) !== undefined ? [["check", () => check(config, state, job)]] : []),
     ["verifier", async () => byOthers(await verdict(config, state, job, attempt))],
   ];
-  return await runChecks(config, state, tag, checks);
+  return settlePages(config, state, job, attempt, await runChecks(config, state, tag, checks));
+}
+
+async function resumeJudging(config, state, job, attempt, { judged, verifying }) {
+  if (judged === undefined || beyondPages(config.repo, judged.head, noteFor(job)).length > 0) {
+    return reverify(config, state, job, attempt, verifying ?? judged.head);
+  }
+  dropDraft(config.repo, judged.head);
+  return settlePages(config, state, job, attempt, { kind: "pass", ...judged });
 }
 
 async function work(config, state, job, earlier = {}) {
@@ -300,13 +387,17 @@ async function work(config, state, job, earlier = {}) {
   let session = earlier.session;
   let from = earlier.attempts ?? 0;
   let plan = earlier.plan;
-  if (earlier.verifying !== undefined) {
+  let brief;
+  const last = earlier.last ?? from + config.maxAttempts;
+  if (earlier.verifying !== undefined || earlier.judged !== undefined) {
     const attempt = from + 1;
-    const step = await reverify(config, state, job, attempt, earlier.verifying);
+    state.note(job.id, { last });
+    const step = await resumeJudging(config, state, job, attempt, earlier);
     if (step.kind === "pass") return { ...step, attempts: attempt, session };
     if (step.kind === "block") return { ...step, attempts: attempt, session };
-    if (step.kind === "pause") return { ...step, attempts: attempt - 1, session, finding: step.finding ?? feedback };
+    if (step.kind === "pause") return { ...step, attempts: attempt - 1, session, last, finding: step.finding ?? feedback };
     feedback = step.message;
+    brief = step.brief;
     from = attempt;
   }
   const fresh = earlier.planning ?? (from === 0 && session === undefined && earlier.kept === undefined && !hasCommit(config));
@@ -319,18 +410,19 @@ async function work(config, state, job, earlier = {}) {
     plan = held.plan;
     state.note(job.id, { planning: false, plan });
   }
-  const last = earlier.last ?? from + config.maxAttempts;
   for (let attempt = from + 1; attempt <= last; attempt += 1) {
     const kept = !fresh && attempt === (earlier.attempts ?? 0) + 1 ? earlier.kept : undefined;
-    state.note(job.id, { attempts: attempt - 1, finding: feedback, session, verifying: undefined });
+    state.note(job.id, { attempts: attempt - 1, finding: feedback, session, last, verifying: undefined, judged: undefined });
     const outcome = await attemptOnce(config, state, { ...job, arena: plan, kept }, attempt, feedback, session);
     session = outcome.session;
     if (outcome.step.kind === "pass") return { ...outcome.step, attempts: attempt, session };
     if (outcome.step.kind === "block") return { ...outcome.step, attempts: attempt, session };
-    if (outcome.step.kind === "pause") return { ...outcome.step, attempts: attempt - 1, session, finding: outcome.step.finding ?? feedback };
+    if (outcome.step.kind === "pause") return { ...outcome.step, attempts: attempt - 1, session, last, finding: outcome.step.finding ?? feedback };
     feedback = outcome.step.message;
+    brief = outcome.step.brief;
   }
-  return { kind: "block", attempts: last, session, message: `Still failing after ${last} attempts. Last finding:\n${feedback}` };
+  const plainly = brief || String(feedback).split("\n")[0];
+  return { kind: "block", attempts: last, session, message: `Still failing after ${last} attempts. Nothing was merged.\nWhat stopped it, in plain words:\n${plainly}\n\nLast finding:\n${feedback}` };
 }
 
 function close(config, state, job, result) {
@@ -341,7 +433,9 @@ function close(config, state, job, result) {
     const saved = join(state.dir, "logs", `${job.id}-${name}.txt`);
     if (existsSync(saved)) writeShared(config, `${dir}/4-test/${name}.txt`, readFileSync(saved, "utf8"));
   }
-  writeShared(config, `${dir}/4-test/verdict.md`, result.text);
+  writeShared(config, `${dir}/4-test/verdict.md`, [result.text, result.notes].filter(Boolean).join("\n\n"));
+  const list = readText(listFile(state, job.id));
+  if (list !== undefined) writeShared(config, `${dir}/4-test/checklist.json`, list);
   git(repo, "add", dir);
   commitStaged(repo, `${job.id}: record plan, test output and verdict ${result.verdict}`);
   closeOut(config, job.id);
@@ -412,7 +506,7 @@ function resumes(state, id) {
 function earlier(state, id) {
   const entry = state.tickets[id];
   if (entry?.status !== "resume") return undefined;
-  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, verifying: entry.verifying, kept: entry.kept, plan: entry.plan, planning: entry.planning };
+  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, last: entry.last, verifying: entry.verifying, judged: entry.judged, kept: entry.kept, plan: entry.plan, planning: entry.planning };
 }
 
 function markStarted(state, job, extra) {
@@ -491,7 +585,7 @@ async function settle(config, state, job, result) {
   const kept = result.others ? undefined : keepWork(config, state, job);
   if (result.kind === "pause") {
     const notBefore = resumeTime(config, state, result.message);
-    state.setTicket(job.id, { status: "resume", branch: job.branch, reason: result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying, kept });
+    state.setTicket(job.id, { status: "resume", branch: job.branch, reason: result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying, judged: result.judged, last: result.last, kept });
     await notify(config, state, `${job.label}: paused, it continues by itself`, `Continues at ${notBefore}.\n${result.message}`);
     return "paused";
   }
@@ -617,7 +711,9 @@ async function buildInTree(local, state, job, again) {
 async function catchUp(local, state, job, result) {
   if (contains(local.tree, local.base, "HEAD")) return result;
   const moved = `While you worked, other tickets were merged into ${local.base}.`;
-  const recheck = changesResult(local.tree, "HEAD", local.base);
+  const brought = changedFiles(local.tree, `HEAD...${local.base}`);
+  const recheck = !onlyRecords(brought);
+  const rejudge = brought.some(isCode);
   try {
     mergeKeepingLog(local.tree, ["-q", "--no-edit", local.base], "ours");
   } catch {
@@ -637,7 +733,12 @@ async function catchUp(local, state, job, result) {
     await notify(local, state, `${job.label}: no longer passes with ${local.base} merged in, sent back to the builder`);
     return retry(`${moved} ${local.base} was merged into your branch without conflicts, but the result no longer passes:\n\n${step.message}`);
   }
-  return catchUp(local, state, job, result);
+  if (!rejudge) return catchUp(local, state, job, result);
+  await notify(local, state, `${job.label}: the code changed after the verdict, judging it again`);
+  const again = await verdict(local, state, job, result.attempts);
+  if (again.kind === "retry") return retry(`${moved} ${local.base} was merged into your branch without conflicts, and the result was judged again.\n\n${again.message}`);
+  if (again.kind !== "pass") return byOthers({ ...again, attempts: result.attempts, session: result.session });
+  return catchUp(local, state, job, { ...result, verdict: again.verdict, text: again.text });
 }
 
 async function landFromTree(config, state, { job, local, result }) {
