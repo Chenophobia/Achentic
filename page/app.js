@@ -27,9 +27,10 @@ function make(tag, props = {}, ...children) {
 }
 
 const dot = (colour) => make("span", { class: `dot ${colour}` });
-const label = (text, colour) => make("span", { class: "state" }, dot(colour), text);
+const label = (text, colour) => make("span", { class: `state ${colour}` }, dot(colour), text);
 const dots = (...parts) => parts.filter(Boolean).join(" · ");
 const minutes = (ms) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${Math.floor(ms / 3_600_000)} h ${Math.round((ms % 3_600_000) / 60_000)} min`);
+const hour = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const day = (at) => new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const money = (cost) => (cost ? `$${cost.toFixed(2)}` : "");
 const projectOf = (id) => state.projects.find((one) => one.id === id) ?? { id, name: id };
@@ -92,7 +93,7 @@ function row(one, side, extra) {
   return make("div", { class: "row" }, make("button", { class: "open", onclick: () => (location.hash = `#/request/${one.id}`) }, make("span", { class: "name" }, one.title), make("span", { class: "soft" }, dots(one.job ? "Before a release" : one.id, projectOf(one.project).name, time, extra))), side);
 }
 
-const column = (title, rows, empty) => make("section", {}, make("h2", {}, title, make("small", {}, rows.length || "")), rows.length > 0 ? rows : make("p", { class: "soft" }, empty));
+const column = (title, colour, rows, empty) => make("section", {}, make("h2", {}, colour !== undefined && dot(colour), title, rows.length > 0 && make("small", {}, rows.length)), rows.length > 0 ? rows : make("p", { class: "soft empty" }, empty));
 
 const LOOK_ONLY = "You can only look here. Decide in mission control on your PC or your phone.";
 
@@ -105,14 +106,23 @@ function home() {
   const queue = state.queue.map((id) => list.find((one) => one.id === id)).map((one, place) => row(one, one.paused ? label("Paused", "amber") : place > 0 && press("Move up", { act: "change", id: one.id, what: "up" }, "plain"), one.after?.length > 0 && `After ${one.after.join(", ")}`));
   const paused = state.settings.paused && make("p", { class: "buttons" }, label("Everything is paused", "amber"), press("Go on", { act: "set", paused: false }, "main"));
   const where = !state.owner && needs.length > 0 && make("p", { class: "soft" }, LOOK_ONLY);
-  return [paused, where, make("div", { class: "columns" }, column("Needs you", needs, "Nothing. Everything runs by itself."), column("Building now", now, "Nothing is being built."), column("Queue", queue, "Nothing waits."))];
+  return [paused, where, make("div", { class: "columns board" }, column("Needs you", "amber", needs, "Nothing. Everything runs by itself."), column("Building now", "blue", now, "Nothing is being built."), column("Queue", "", queue, "Nothing waits."))];
+}
+
+function dayName(at) {
+  const date = new Date(at);
+  const days = Math.round((new Date(state.now).setHours(0, 0, 0, 0) - date.setHours(0, 0, 0, 0)) / 86_400_000);
+  return ["Today", "Yesterday"][days] ?? date.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
 }
 
 function tickets() {
-  const list = state.requests.filter((one) => ["merged", "dropped"].includes(one.status) && !one.job && (!onlyProject || one.project === onlyProject) && `${one.id} ${one.title}`.toLowerCase().includes(search.toLowerCase())).sort((a, b) => (b.mergedAt ?? b.created) - (a.mergedAt ?? a.created));
+  const ended = (one) => one.mergedAt ?? one.created;
+  const list = state.requests.filter((one) => ["merged", "dropped"].includes(one.status) && !one.job && (!onlyProject || one.project === onlyProject) && `${one.id} ${one.title}`.toLowerCase().includes(search.toLowerCase())).sort((a, b) => ended(b) - ended(a));
+  const latest = list.slice(0, 200);
+  const days = [...new Set(latest.map((one) => dayName(ended(one))))];
   const choose = make("select", { "aria-label": "Project", onchange: (event) => { onlyProject = event.target.value; draw(true); } }, make("option", { value: "" }, "All projects"), state.projects.map((one) => make("option", { value: one.id, selected: one.id === onlyProject }, one.name)));
   const find = make("input", { type: "search", id: "search", placeholder: "Search", "aria-label": "Search", value: search, oninput: (event) => { search = event.target.value; draw(true); } });
-  return [make("h1", {}, "Tickets"), make("div", { class: "filter" }, choose, find), list.length > 0 ? list.slice(0, 200).map((one) => row(one, label(...look(one)), one.mergedAt && day(one.mergedAt))) : make("p", { class: "soft" }, "No finished ticket.")];
+  return [make("h1", {}, "Tickets"), make("div", { class: "filter" }, choose, find), make("div", { class: "days" }, days.length > 0 ? days.map((name) => column(name, undefined, latest.filter((one) => dayName(ended(one)) === name).map((one) => row(one, label(...look(one)), one.mergedAt && hour(one.mergedAt))))) : column("Nothing found", undefined, [], "No finished ticket."))];
 }
 
 function releases() {
