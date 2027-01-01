@@ -7,20 +7,24 @@ import { until, workshop } from "./support.mjs";
 async function discord(t) {
   const shop = workshop(t);
   const sent = [], sockets = [];
-  let denyPost = false, loseAnswer = false, accepted;
+  let denyPost = false, loseAnswer = false, accepted, offline = false;
   const response = (data, status = 200) => ({ ok: status < 400, status, json: async () => data });
-  const fetcher = async (url, { method, body }) => {
+  const fetcher = async (url, { method, body }, generation) => {
     const data = body && JSON.parse(body);
-    sent.push({ url, method, data });
+    sent.push({ url, method, data, generation });
     if (url.endsWith("/gateway/bot")) return response({ url: "wss://gateway.discord.gg", session_start_limit: { remaining: 100 } });
-    if (url === "local webhook") return response({ channel_id: "22" });
+    if (url === "local webhook") return response({ channel_id: "22", id: "55" });
     if (url.endsWith("/channels/22/messages") && method === "POST") {
+      if (offline) throw new DOMException("Timed out", "TimeoutError");
       if (denyPost) return response({}, 403);
       if (!loseAnswer) return response({ id: String(100 + sent.length) });
       accepted ??= { ...data, id: "88", author: { id: "33" } };
       throw new Error("response lost");
     }
-    if (url.includes("/channels/22/messages?after=")) return response(accepted ? [accepted] : []);
+    if (url.includes("/channels/22/messages?after=")) {
+      if (offline) throw new DOMException("Timed out", "TimeoutError");
+      return response(accepted ? [accepted] : []);
+    }
     if (url.endsWith("?wait=true")) return response({ id: "77" });
     return response({});
   };
@@ -42,11 +46,13 @@ async function discord(t) {
     }
   }
   let hub, bot;
-  const alerts = createAlerts({ env: { ACHENTIC_DISCORD_WEBHOOK_URL_APP: "local webhook" }, fetcher, viaBot: (...args) => bot.send(...args) });
+  const env = { ACHENTIC_DISCORD_WEBHOOK_URL_APP: "local webhook", ACHENTIC_DISCORD_BOT_TOKEN: ["stand", "in"].join("-"), ACHENTIC_DISCORD_OWNER_ID: "11" };
+  const alerts = createAlerts({ env, fetcher, viaBot: (...args) => bot.send(...args) });
   function start() {
+    const generation = sockets.length;
     hub = shop.open({ alerts, onChange: () => bot.update() });
     bot = createDiscordBot({
-      env: { ACHENTIC_DISCORD_BOT_TOKEN: ["stand", "in"].join("-"), ACHENTIC_DISCORD_OWNER_ID: "11" }, hub, fetcher, Socket,
+      env, hub, fetcher: (url, options) => fetcher(url, options, generation), Socket,
     });
   }
   t.after(() => bot.stop());
@@ -72,6 +78,7 @@ async function discord(t) {
     restart() { bot.stop(); start(); },
     refused() { denyPost = true; },
     lostAnswer() { loseAnswer = true; },
+    offline(value) { offline = value; },
   };
 }
 
@@ -151,4 +158,25 @@ test("a bot message whose answer was lost is kept without sending a webhook copy
   assert.equal(posts[0].data.nonce, posts[1].data.nonce);
   assert.ok(posts.every(({ data }) => data.enforce_nonce));
   assert.equal(fake.sent.filter(({ url, method }) => url === "local webhook" && method === "POST").length, 0);
+});
+
+test("an alert falls back exactly once after a restart during a Discord timeout", async (t) => {
+  const fake = await discord(t);
+  const checkedHistory = (instance) => fake.sent.some(({ url, generation }) => generation === instance && url.includes("/channels/22/messages?after="));
+  const webhookPosts = () => fake.sent.filter(({ url, method }) => url === "local webhook" && method === "POST");
+  fake.offline(true);
+  const idea = fake.hub.add({ project: "app", text: "an idea", idea: true });
+  await until(() => checkedHistory(0));
+  assert.equal(webhookPosts().length, 0);
+  fake.restart();
+  const socket = await until(() => fake.sockets[1]);
+  fake.hello(socket);
+  fake.ready(socket);
+  await until(() => checkedHistory(1));
+  assert.equal(webhookPosts().length, 0);
+  fake.offline(false);
+  await until(() => webhookPosts().length === 1, "the recovered alert", 8000);
+  assert.equal(webhookPosts()[0].data.embeds[0].title, "Waits for your yes: an idea");
+  assert.equal(fake.hub.request(idea.id).status, "idea");
+  assert.equal(fake.hub.request(idea.id).discord, undefined);
 });

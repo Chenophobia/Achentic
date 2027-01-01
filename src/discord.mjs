@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
+import { sendWebhook } from "./alerts.mjs";
 
 const API = "https://discord.com/api/v10";
 const MINUTE = 60_000;
@@ -119,9 +120,11 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
   if (!token || !snowflake(owner)) return;
 
   const lifetime = new AbortController();
+  const { discord: outbox } = hub.store;
   const inFlight = new Set();
   const confirmations = new Map();
-  let user, updating, updateTimer, lastStamp = 0;
+  let user, updating, updateTimer;
+  let lastStamp = Math.max(0, ...Object.values(outbox.value).map(({ stamp }) => Date.parse(stamp)));
   const logFailure = () => log("Discord could not finish that operation");
   const stopped = () => lifetime.signal.aborted;
   const save = (one) => hub.store.save(one);
@@ -140,19 +143,19 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
   }
   const api = (path, options) => call(API + path, { ...options, auth: true });
 
-  async function findMessage(channel, author, stamp) {
+  async function findMessage(channel, author, stamp, webhookId) {
     const after = BigInt(Date.parse(stamp) - 1420070400000 - 1000) << 22n;
     const response = await api(`${messagePath(channel)}?after=${after}&limit=100`);
     if (!response?.ok) return;
     const messages = await response.json().catch(() => undefined);
     if (!Array.isArray(messages)) return;
-    const found = messages.find((message) => message.author?.id === author && !message.webhook_id &&
+    const found = messages.find((message) => (message.webhook_id ? message.webhook_id === webhookId : message.author?.id === author) &&
       message.embeds?.some((embed) => Date.parse(embed.timestamp) === Date.parse(stamp)));
-    if (snowflake(found?.id)) return found.id;
+    if (snowflake(found?.id)) return found.webhook_id ? false : found.id;
     if (messages.length < 100) return null;
   }
 
-  async function deliver(channel, author, data, stamp) {
+  async function post(channel, data) {
     const path = messagePath(channel);
     let uncertain = false;
     for (let attempt = 0; attempt < 2 && !stopped(); attempt += 1) {
@@ -164,15 +167,37 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
       uncertain = true;
       if (attempt === 0) await wait(1000, undefined, { signal: lifetime.signal });
     }
-    for (let delay = 1000; !stopped(); delay = Math.min(MINUTE, delay * 2)) {
-      const id = await findMessage(channel, author, stamp);
-      if (id !== undefined) return id;
-      await wait(delay, undefined, { signal: lifetime.signal });
-    }
-    throw new Error("Discord delivery was interrupted");
   }
 
-  async function send(webhook, payload, id, status) {
+  async function settle(delivery, message) {
+    if (stopped() || message === undefined) return false;
+    const { stamp, request, setting, payload } = delivery;
+    const one = hub.store.requests.get(request);
+    const card = one?.discord?.find((item) => item.stamp === stamp);
+    if (message === null || message === false) {
+      if (message === null) {
+        const webhook = env[setting];
+        if (!webhook) return false;
+        await sendWebhook(webhook, payload, fetcher, lifetime.signal);
+        if (stopped()) return false;
+      }
+      if (card) forget(one, card);
+    } else if (card && !card.message) {
+      card.message = message;
+      save(one);
+    }
+    delete outbox.value[stamp];
+    outbox.save();
+    return true;
+  }
+
+  async function recover(delivery) {
+    const { request, stamp, channel, author, webhookId } = delivery;
+    const card = hub.store.requests.get(request)?.discord?.find((item) => item.stamp === stamp);
+    return settle(delivery, card?.message ?? await findMessage(channel, author, stamp, webhookId));
+  }
+
+  async function send(setting, payload, id, status) {
     const author = user;
     if (!author) return false;
     const one = status && hub.request(id);
@@ -181,35 +206,44 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
       status, author, stamp,
       buttons: status === "idea" ? [button("yes", "Yes", 3), button("drop", "No", 4)] : [button("again", "Try again", 3), button("drop", "Drop it", 4)],
     };
-    if (card) {
-      inFlight.add(card);
-      (one.discord ??= []).push(card);
+    inFlight.add(stamp);
+    if (card) (one.discord ??= []).push(card);
+    const route = await call(env[setting]);
+    const webhook = route?.ok && await route.json().catch(() => undefined);
+    const channel = webhook?.channel_id;
+    if (!snowflake(channel) || user !== author || stopped()) {
+      inFlight.delete(stamp);
+      if (card && !stopped()) forget(one, card);
+      return stopped();
     }
+    if (card) {
+      card.channel = channel;
+      save(one);
+    }
+    const delivery = {
+      stamp, channel, author, request: one ? id : undefined, setting,
+      webhookId: snowflake(webhook.id) ? webhook.id : undefined,
+      payload: { ...payload, embeds: [{ ...payload.embeds[0], timestamp: stamp }] },
+    };
+    outbox.value[stamp] = delivery;
+    outbox.save();
     try {
-      const route = await call(webhook);
-      const channel = route?.ok && (await route.json().catch(() => undefined))?.channel_id;
-      if (!snowflake(channel) || user !== author) return false;
-      if (card) {
-        card.channel = channel;
-        save(one);
-      }
-      const message = await deliver(channel, author, {
-        ...payload, embeds: [{ ...payload.embeds[0], timestamp: stamp }],
+      const message = await post(channel, {
+        ...delivery.payload,
         ...(card && (card.answer ? { content: decided(card.answer) } : { components: row(card.buttons) })),
         nonce: randomUUID().slice(0, 25), enforce_nonce: true,
-      }, stamp);
-      if (card && message) {
-        card.message = message;
-        save(one);
+      });
+      if (!stopped()) {
+        if (message === undefined) await recover(delivery);
+        else await settle(delivery, message);
       }
-      return Boolean(message);
+    } catch {
+      if (!stopped()) logFailure();
     } finally {
-      if (card) {
-        inFlight.delete(card);
-        if (!card.message && !stopped()) forget(one, card);
-        else schedule();
-      }
+      inFlight.delete(stamp);
+      schedule();
     }
+    return true;
   }
 
   function schedule(delay = 0) {
@@ -218,16 +252,21 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
     updateTimer = setTimeout(() => {
       updating = sync().catch(() => { logFailure(); return true; }).then((retry) => {
         updating = undefined;
-        if (retry || hub.store.all().some((one) => one.discord?.some((card) => card.author === user && card.answer && !inFlight.has(card)))) schedule(5000);
+        if (retry || Object.values(outbox.value).some(({ stamp, author }) => author === user && !inFlight.has(stamp)) ||
+            hub.store.all().some((one) => one.discord?.some((card) => card.author === user && card.answer && !inFlight.has(card.stamp)))) schedule(5000);
       });
     }, delay).unref();
   }
 
   async function sync() {
     let retry = false;
+    for (const delivery of Object.values(outbox.value)) {
+      if (delivery.author !== user || inFlight.has(delivery.stamp) || stopped()) continue;
+      if (!await recover(delivery).catch(() => { logFailure(); return false; })) retry = true;
+    }
     for (const one of hub.store.all()) {
       for (const card of one.discord ?? []) {
-        if (card.author !== user || inFlight.has(card) || stopped()) continue;
+        if (card.author !== user || inFlight.has(card.stamp) || outbox.value[card.stamp] || stopped()) continue;
         if (!card.channel) {
           forget(one, card);
           continue;

@@ -17,6 +17,7 @@ export function openStore(home) {
   const machines = side("private/machines", {});
   const settings = side("settings", { paused: false, pausedProjects: [], most: 6 });
   const releases = side("releases", {});
+  const discord = side("private/discord-deliveries", {});
 
   function save(request) {
     requests.set(request.id, request);
@@ -34,5 +35,5 @@ export function openStore(home) {
     return `${project.key}-${Math.max(project.from ?? 0, ...used) + 1}`;
   }
 
-  return { requests, projects, machines, settings, releases, save, step, nextId, all: () => [...requests.values()] };
+  return { requests, projects, machines, settings, releases, discord, save, step, nextId, all: () => [...requests.values()] };
 }
