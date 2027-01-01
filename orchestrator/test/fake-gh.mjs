@@ -176,6 +176,10 @@ if (args[0] === "api") {
   } else if (args[0] === "pr" && args[1] === "merge") {
     const number = Number(args[2]);
     const asked = option("--match-head-commit");
+    if (asked !== undefined && existsSync(join(dir, "refuse-merge"))) {
+      console.error("GraphQL: At least 1 approving review is required");
+      process.exit(1);
+    }
     const pull = loadPrs().find((entry) => entry.number === number);
     if (asked !== undefined && (pull.isDraft || asked !== resolvedHeadRefOid(pull))) {
       console.error("GraphQL: Head branch was modified, or the pull request is a draft");
@@ -187,6 +191,9 @@ if (args[0] === "api") {
     const number = Number(args[2]);
     savePrs(loadPrs().map((pull) => (pull.number === number ? { ...pull, state: "OPEN" } : pull)));
     startAgain();
+  } else if (args[0] === "run" && args[1] === "list") {
+    const file = join(dir, "run-list.json");
+    console.log(existsSync(file) ? readFileSync(file, "utf8") : "[]");
   } else if (args[0] === "run" && args[1] === "rerun") {
     startAgain();
   } else if (args[0] === "pr" && args[1] === "close") {

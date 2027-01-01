@@ -129,6 +129,8 @@ test("the judge's pass alone does not merge: the pull request waits until the te
   const app = await merging();
   await syncMerging(app.config, app.state);
   assert.equal(app.pr().isDraft, false);
+  app.checks([check("SKIPPED")]);
+  await syncMerging(app.config, app.state);
   assert.deepEqual(merges(app), []);
   assert.equal(app.state.tickets[ID].status, "merging");
 });
@@ -286,5 +288,37 @@ test("with the records kept outside the branch, nothing is pushed after the test
     assert.equal(app.log().match(/round at GitHub/g).length, 1);
   } finally {
     delete process.env.ACHENTIC_NOTES;
+  }
+});
+
+test("a check list that looks green does not merge while a run on that commit has not finished", async () => {
+  const app = await merging();
+  app.checks(GREEN());
+  writeFileSync(join(app.gh, "run-list.json"), '[{"status":"completed"},{"status":"queued"}]');
+  await syncMerging(app.config, app.state);
+  assert.deepEqual(merges(app), []);
+  writeFileSync(join(app.gh, "run-list.json"), '[{"status":"completed"}]');
+  await syncMerging(app.config, app.state);
+  assert.equal(merges(app).length, 1);
+});
+
+test("a merge GitHub keeps refusing blocks the ticket with the reason instead of waiting forever", async () => {
+  const app = await merging();
+  app.checks(GREEN());
+  writeFileSync(join(app.gh, "refuse-merge"), "");
+  await syncMerging(app.config, app.state);
+  assert.equal(app.state.tickets[ID].status, "merging");
+  app.config.prStuckMs = 0;
+  await syncMerging(app.config, app.state);
+  assert.equal(app.state.tickets[ID].status, "blocked");
+  assert.match(app.state.tickets[ID].reason, /approving review is required/);
+});
+
+test("a refused push blocks the ticket, and an unreachable GitHub only pauses it", async () => {
+  for (const [hook, outcome, reason] of [["echo push declined >&2", "blocked", /GitHub refused the branch/], ["echo Could not resolve host: github.com >&2", "paused", /could not be reached/]]) {
+    const app = setup([GOOD, PASS]);
+    writeFileSync(join(app.origin, "hooks", "pre-receive"), `#!/bin/sh\n${hook}\nexit 1\n`, { mode: 0o755 });
+    assert.equal(await runOnce(app.config, app.state), outcome);
+    assert.match(app.state.tickets[ID].reason, reason);
   }
 });

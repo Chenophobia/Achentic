@@ -392,7 +392,7 @@ async function proveAndMerge(config, state, id, pull, target, conflicting) {
   const behind = target !== undefined && !contains(config.repo, target, branch) && changesResult(config.repo, branch, target);
   if (conflicting || behind) return clearConflict(config, state, id, target, conflicting);
   const seen = await lookAtRound(config, state, id, newRound(state, id, pr.round, head, whyOf(config, head)), pull);
-  state.setTicket(id, { ...state.tickets[id], pr: { ...pr, round: seen.round } });
+  if (seen.round !== pr.round) state.setTicket(id, { ...state.tickets[id], pr: { ...pr, round: seen.round } });
   const { kind, names, reason } = seen.outcome;
   if (kind === "failed") return tryAgain(config, state, id, {}, seen.outcome.finding, `Pull request #${number}'s checks failed: ${names}`);
   if (kind === "stuck") {
@@ -403,8 +403,18 @@ async function proveAndMerge(config, state, id, pull, target, conflicting) {
     return tryAgain(config, state, id, { verifying: pr.judged ?? "" }, "The code on the branch changed after the judge looked at it.", "The judge looks at the change again");
   }
   if (pull.isDraft) await gh(config, ["pr", "ready", number]);
-  if (kind !== "green" || pull.mergeable === "UNKNOWN") return undefined;
-  return gh(config, ["pr", "merge", number, "--squash", "--match-head-commit", head]);
+  if (kind !== "green" || pull.mergeable === "UNKNOWN" || target === undefined) return undefined;
+  await gh(config, ["pr", "merge", number, "--squash", "--match-head-commit", head]);
+  return "merged";
+}
+
+async function refused(config, state, id, reason) {
+  const { stuck } = state.tickets[id];
+  const since = stuck?.what === "refused" ? stuck.since : state.now().toISOString();
+  logOnce(state, `ship: ${id}: ${reason}`);
+  if (state.now().getTime() - Date.parse(since) < stuckLimit(config)) return mark(state, id, { what: "refused", since, text: reason });
+  blocked(state, id, state.tickets[id], reason);
+  return notify(config, state, `${id}: blocked`, reason);
 }
 
 async function reconcile(config, state, id, target) {
@@ -431,9 +441,12 @@ async function reconcile(config, state, id, target) {
     const after = async () => {
       if (!isMerging(state, id)) return;
       try {
-        await proveAndMerge(config, state, id, pull, target, conflicting);
+        const done = await proveAndMerge(config, state, id, pull, target, conflicting);
+        if (isMerging(state, id) && state.tickets[id].stuck?.what === "refused") mark(state, id, undefined);
+        return done === "merged";
       } catch (error) {
-        logOnce(state, `ship: ${id}: pull request #${number} waits: ${tail(String(error.message ?? error), 3)}`);
+        await refused(config, state, id, `pull request #${number} cannot go on: ${tail(String(error.message ?? error), 3)}`);
+        return false;
       }
     };
     return { down: false, stop: false, after };
@@ -479,7 +492,7 @@ export async function syncMerging(config, state) {
     stop = stop || result.stop;
     if (result.after) waiting.push(result.after);
   }
-  for (const after of waiting) await after();
+  for (const after of waiting) if ((await after()) === true) break;
   state.ghDown = down;
   return { down, stop };
 }

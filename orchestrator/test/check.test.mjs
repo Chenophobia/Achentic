@@ -165,7 +165,7 @@ test("a check that runs out of time sends the builder back saying it timed out",
   const a = { write: { "a.txt": "1" }, commit: true };
   const b = { write: { "b.txt": "2" }, commit: true };
   const c = { write: { "c.txt": "3" }, commit: true };
-  const { config, state, calls } = setup([a, b, c], { checkScript: "sleep 60\n", gatesTimeoutMs: 3000 });
+  const { config, state, calls } = setup([a, b, c], { checkScript: "sleep 60\n", gatesTimeoutMs: 1500 });
   assert.equal(await runOnce(config, state), "blocked");
   assert.match(calls()[1][1], /Check \(sh scripts\/check\.sh\) timed out/);
   assert.match(state.tickets[ID].reason, /after 3 attempts[\s\S]*timed out/);

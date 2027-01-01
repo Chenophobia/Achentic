@@ -4,7 +4,7 @@ import { gh } from "./gh.mjs";
 import { changedFiles, contains, finding, git, quietGit, readText } from "./proc.mjs";
 
 const VIEW = "number,state,url,mergeable,mergeStateStatus,statusCheckRollup,mergedBy,mergedAt,headRefOid,isDraft";
-const PASSED = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
+const PASSED = new Set(["SUCCESS", "NEUTRAL"]);
 const FAILED = new Set(["FAILURE", "ERROR"]);
 const RUNNING = new Set(["PENDING", "EXPECTED"]);
 const OUT_OF_TIME = /exceeded the maximum execution time/i;
@@ -126,13 +126,17 @@ export function newRound(state, id, before, sha, why) {
   return { sha, why, since: state.now().toISOString() };
 }
 
+async function stillRunning(config, sha) {
+  return JSON.parse(await gh(config, ["run", "list", "--commit", sha, "--json", "status"])).some((run) => run.status !== "completed");
+}
+
 const pending = (round) => ({ round, outcome: { kind: "pending" } });
 
 export async function lookAtRound(config, state, id, round, pull) {
   if (pull.headRefOid !== round.sha) return pending(round);
-  const all = pull.statusCheckRollup ?? [];
+  const all = (pull.statusCheckRollup ?? []).filter((check) => check.conclusion !== "SKIPPED");
   const checks = round.again === undefined ? all : all.filter((check) => !(Date.parse(check.completedAt) <= Date.parse(round.again)));
-  const silent = all.length === 0 && state.now().getTime() - Date.parse(round.since) >= (config.prStuckMs ?? 10 * 60_000);
+  const silent = checks.length === 0 && state.now().getTime() - Date.parse(round.since) >= (config.prStuckMs ?? 10 * 60_000);
   if (checks.length === 0 && !silent) return pending(round);
   const failed = checks.filter((check) => FAILED.has(resultOf(check)));
   const head = round.sha.slice(0, 7);
@@ -142,7 +146,10 @@ export async function lookAtRound(config, state, id, round, pull) {
   }
   if (checks.some((check) => resultOf(check) === undefined)) return pending(round);
   const broken = checks.filter((check) => !PASSED.has(resultOf(check)));
-  if (broken.length === 0 && !silent) return { round: roundEnded(state, id, round, "passed"), outcome: { kind: "green" } };
+  if (broken.length === 0 && !silent) {
+    if (await stillRunning(config, round.sha)) return pending(round);
+    return { round: roundEnded(state, id, round, "passed"), outcome: { kind: "green" } };
+  }
   const how = silent ? "never started" : await howBroken(config, broken);
   if (round.again === undefined) {
     await startAgain(config, pull.number, broken);

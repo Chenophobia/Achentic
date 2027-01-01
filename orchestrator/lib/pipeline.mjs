@@ -39,6 +39,7 @@ const PROTECTED = [
   ".claude/",
 ];
 
+const UNREACHABLE = /timed out|could not resolve|couldn't connect|failed to connect|error connecting|connection (refused|reset|closed)|network is unreachable|HTTP 5\d\d|error: 5\d\d/i;
 const STOP_GRACE_MS = 1000;
 const QUEUE_POLL_MS = 10_000;
 
@@ -230,7 +231,9 @@ async function besideRound(config, state, job, attempt) {
   try {
     pr = await openDraft(config, job.id, job.branch, sent);
   } catch (error) {
-    return { ...pause(`GitHub could not be reached, so the tests could not start: ${tail(String(error.message ?? error), 3)}`), verifying: head };
+    const why = tail(String(error.message ?? error), 3);
+    if (!UNREACHABLE.test(String(error.message ?? error))) return block(`GitHub refused the branch, so the tests could not start: ${why}`);
+    return { ...pause(`GitHub could not be reached, so the tests could not start: ${why}`), verifying: head };
   }
   let round = newRound(state, job.id, state.working[job.id]?.round, sent, attempt === 1 ? "the builder's change" : "the builder's fix");
   state.note(job.id, { pr, round });
@@ -401,6 +404,7 @@ async function work(config, state, job, earlier = {}) {
     state.note(job.id, { planning: false, plan });
   }
   const last = earlier.last ?? from + config.maxAttempts;
+  if (config.proof === "github") state.note(job.id, { last });
   for (let attempt = from + 1; attempt <= last; attempt += 1) {
     const kept = !fresh && attempt === (earlier.attempts ?? 0) + 1 ? earlier.kept : undefined;
     state.note(job.id, { attempts: attempt - 1, finding: feedback, session, verifying: undefined });
@@ -560,10 +564,11 @@ function resumeTime(config, state, message) {
   return new Date(nextLimitReset(message, nowMs) ?? nowMs + (config.pauseMs ?? 0)).toISOString();
 }
 
-function proofFields(state, id, { judged, round, last, pr }) {
-  const proof = state.working[id]?.proof;
-  if (proof !== "github") return { proof };
-  return { proof, judged, round, limit: last, pr: pr ?? state.working[id].pr };
+function proofFields(state, id, { kind, judged, round, last, pr }) {
+  const mark = state.working[id];
+  if (mark?.proof !== "github") return { proof: mark?.proof };
+  const limit = last ?? mark.last;
+  return { proof: mark.proof, judged, round, limit, pr: pr ?? mark.pr, ...(kind === "pause" ? { last: limit } : {}) };
 }
 
 async function settle(config, state, job, result) {
