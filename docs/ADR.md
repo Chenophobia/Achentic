@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-93: Nothing you did not ask for starts without your yes
+
+Merged: 2027-01-01 · Short name: Your yes · Change: new
+
+Nothing you did not ask for is built before you said yes.
+
+- Work you did not ask for now waits for your yes, once you switch the waiting on.
+- Your own ordinary requests and breaking bugs still start by themselves, and you are told at once about a breaking one.
+- The waiting stays off until the buttons exist, so nothing changes for you today.
+
 ## ACH-87: Every change is checked for security before it goes in
 
 Merged: 2027-01-01 · Short name: Security checks · Change: new · Pull request: #126
