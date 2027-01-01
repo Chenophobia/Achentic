@@ -6,6 +6,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { POINTS, filedWords } from "./judge.mjs";
+import { asAgent, guardMemory } from "./memory.mjs";
 import { chosen, modelEnv, modelsOf } from "./models.mjs";
 import { projectFiles, sessionFiles, shareRead } from "./reading.mjs";
 import { LOG_AGAIN, LOG_ASK, MISSING, complete, noteStart, note, wordsIn } from "./ticketlog.mjs";
@@ -255,7 +256,7 @@ function levelEnv(effort, helpers) {
   return { CLAUDE_CODE_EFFORT_LEVEL: "", CLAUDE_CODE_SUBAGENT_MODEL: "", ACHENTIC_HELPERS: JSON.stringify(allowed) };
 }
 
-async function send(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, also = [], id, onStart, draft }) {
+async function send(config, { agent, prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, also = [], id, onStart, draft }) {
   const shaped = existsSync(join(config.repo, "AGENTS.md"));
   const notes = draft ?? (shaped ? projectNotes(config) : undefined);
   const closed = [...yesFolders(config), ...(draft === undefined && notes !== undefined ? [notesRoot(), `${notesRoot()}.git`] : [])];
@@ -282,11 +283,15 @@ async function send(config, { prompt, model, effort, mode, tools, helpers = [], 
     const started = Date.now();
     noted(session);
     const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
+      const memory = guardMemory(config, dir, agent ?? "agent");
       const spawned = (pid) => {
         onSpawn(pid);
         taken(pid);
+        memory.watch(pid);
       };
-      const ran = await run(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv, draft, closed)], { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_MC_TOKEN: undefined, ACHENTIC_ASK: undefined, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      const own = { ...env, ...modelEnv(env), ...level, ...seat, ...memory.env, ACHENTIC_MC_TOKEN: undefined, ACHENTIC_ASK: undefined, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir };
+      const ran = await run(...asAgent(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv, draft, closed)], own), { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: own, onSpawn: spawned });
+      await memory.stop();
       await endLeft();
       return ran;
     });

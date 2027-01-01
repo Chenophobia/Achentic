@@ -1657,6 +1657,25 @@ After the verifier's FAIL: `queue` (16, the new ones failed first), mission-cont
 commands and server on port 7321 with the fake agent showed the inbox alert, the kept research, no merge while paused
 and a start at the next look after Resume. Not proved: that the real Claude can continue a researcher's session after a
 pause.
+
+## A command of an agent can not use up the memory (ACH-88), 2027-01-01
+
+Ran: `memory.test.mjs` (a real run of the orchestrator with a stand-in agent, beside a second project's run and a program
+started by somebody else), the covering tests, and the browser check (41 of 41). One real run inside the sandbox with a
+program growing about 300 MB a second and the limit at 1 GB: above 1 GB at 13:34:40.6, ended at 13:34:40.9. Watching six
+agents took 0.38% of one processor over 120 s (348 programs on the machine), and 0.6% over 60 s on the final code. Largest normal commands measured: twelve test
+files of this repository 2.5 GB, the browser check under 1 GB, the gates and `npm ci` of the examples and the template
+310 MB or less. Not proved: that a real Claude reads the hook's text after a killed command, a run at the 4 GB default,
+the full test round's peak, and the Linux reader with memory really in swap.
+After the verifier's FAIL (a background script was never watched; some keys were shown): real run with `sh round.sh &`
+at 0.3 GB, ended at 510 MB (before: 1500 MB, never ended). Watching took 0.53% over 90 s.
+After a second FAIL (a background `head | grep` and a program under `env -i` were never watched): agents now start through a
+launcher that makes macOS hold them responsible. The judge's two runs end within 1 s of passing 0.3 GB, before never.
+`claude --version` starts through it. Not proved: a real agent run through it (sign-in, privacy permissions, hook text).
+After a third FAIL (programs one command left in several groups were counted apart): linked now by session, group and starter.
+Real runs at 0.4 GB ended four left-behind workers and two `set -m` jobs and left two separate commands alone. 0.42% over 90 s.
+GitHub's run of all tests then failed once, in `review.test.mjs`: it removed its folder while the orchestrator it had started was
+still writing there. Reproduced by slowing that tidy-up, gone with a wait for the lock (8 runs of 8 pass). Not proved: GitHub itself.
 ## Tailscale confirms the private network (ACH-89), 2027-01-01
 
 Ran: `door`, `origin`, `mission-control`, `loopback-guard`, `proc`, `effort` and `docs` tests (80 of 80), `private-names` (2 of 2),

@@ -85,6 +85,7 @@ if (step.leftover) {
 }
 for (const place of step.stray ?? []) await leaveStray(place === "temp" ? process.env.TMPDIR : process.cwd());
 if (step.dropTemp) rmSync(process.env.TMPDIR, { recursive: true });
+if (step.hungry) await (await import("./hungry.mjs")).hungry(step.hungry);
 if (step.hang) await import("./hang.mjs");
 if (step.nest) execFileSync(GIT, ["init", "-q", step.nest]);
 if (step.snapshot) {
