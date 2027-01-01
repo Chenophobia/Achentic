@@ -262,9 +262,9 @@ async function verdict(config, state, job, attempt, signal) {
       const around = { filed, before, copy, asked, proof: proofIn(config, copy), documented: documented(config) };
       const result = await watched(config, state, job, tag, "judge", () => judge(config, job, around, signal));
       if (result.held) return { kind: "held", verifying: head };
-      if (signal?.aborted) return { kind: "stopped" };
       const answer = result.ok ? readAnswer(result.text, asked) : { outcome: "blocked", why: `Verifier run failed: ${result.error}` };
       record(state, job.id, "verifier", attempt, result.model, { ...result, verdict: answer.word, cwd: config.tree });
+      if (signal?.aborted) return { kind: "stopped" };
       if (!result.ok && LIMIT.test(result.error)) return { ...pause(`The verifier stopped at the account's limit: ${result.error}`), verifying: head };
       if (git(config.repo, "rev-parse", "HEAD") !== head || git(config.repo, "status", "--porcelain") !== "") {
         return block("Verifier changed the repository; its verdict is void");

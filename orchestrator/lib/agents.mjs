@@ -351,6 +351,5 @@ export function lookAgain(config, { session, model, effort, changed, since }) {
     resume: session,
     timeoutMs: config.verdictTimeoutMs,
     maxUsd: config.verdictMaxUsd,
-    signal,
   });
 }
