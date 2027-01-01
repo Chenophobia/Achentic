@@ -11,6 +11,8 @@ import { readText } from "../../orchestrator/lib/proc.mjs";
 import { runHolds, writeLog } from "../../orchestrator/lib/state.mjs";
 import { setLimit, workerBoard } from "../../orchestrator/lib/workers.mjs";
 import { filedRecord } from "../../sensors/lib/tickets.mjs";
+import { refreshNotes } from "../../sensors/lib/notes.mjs";
+import { hasMoved } from "../../sensors/lib/log.mjs";
 import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./data.mjs";
 import { createMachines } from "./machines.mjs";
 import { monitoring, settings } from "./monitoring.mjs";
@@ -103,7 +105,7 @@ const UNREACHABLE = "GitHub cannot be reached, so tickets filed by pull request 
 function asks(home) {
   const said = listApps(home).flatMap((app) => {
     const { unreachable, stuck } = filedRecord(app.repo);
-    return [rejectsLog(app.repo) && ALLOW_LOG, unreachable && UNREACHABLE, stuck && `a merged ticket cannot be brought into the ticket copy, because ${stuck}`].filter(Boolean).map((words) => `${app.name}: ${words}`);
+    return [!hasMoved(app.repo) && rejectsLog(app.repo) && ALLOW_LOG, unreachable && UNREACHABLE, stuck && `a merged ticket cannot be brought into the ticket copy, because ${stuck}`].filter(Boolean).map((words) => `${app.name}: ${words}`);
   });
   return said.length > 0 ? said.join(" · ") : undefined;
 }
@@ -153,6 +155,7 @@ parentPort.on("message", async (message) => {
   newTurn();
   let answer;
   try {
+    await Promise.all(listApps(workerData.home).map((app) => refreshNotes(app)));
     answer = await api(workerData, machines, history, message);
   } catch (error) {
     answer = reply(400, { error: error.message });

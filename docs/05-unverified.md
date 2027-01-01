@@ -1471,6 +1471,14 @@ overflowed at 1180 to 1440 wide with the Workers button. Both fixed; `sh scripts
 
 Ran: all test folders (810 pass), `sh scripts/gates.sh` (ok), the `ticket` and `ticket-popup` browser flows, and Claude Code 2.1.212 against a local stand-in for the service: agents and an Opus helper worked at the level Achentic gave, over `max` in the environment, `high` in the personal settings and `xhigh` in the project's. Not proved: anything against the real service, including whether it runs `claude-haiku-5-5` for this account.
 
+## Records in one folder (ACH-81), 2027-01-01
+
+Ran: `orchestrator/test/notes.test.mjs` (22 of 22, with stand-in folders and agents), `sh scripts/gates.sh`,
+`drive.mjs all`, and `move-records` on a throwaway clone of this repository into a temporary folder: 74 log entries,
+no line lost, no false key alarm, all 74 ids still found in history. Two of them (ACH-57, ACH-75) have no description
+in history. Not proved: a real external disk, the macOS permission question (a pipe that never answers stands in for
+it), a launchd service, a real GitHub squash merge or publish, and the key check against every kind of key.
+
 ## Try again carries on (ACH-72) — 2026-12-31
 
 Ran: all test folders (876 pass), `drive.mjs all` (73 of 73, with the new `try-again` flow at 1440, 1100 and 390), `sh scripts/gates.sh`.

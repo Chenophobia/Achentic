@@ -1,0 +1,171 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { clearAlert, writeAlert } from "../../orchestrator/lib/alertfiles.mjs";
+import { LOG, hasMoved, parseLog } from "./log.mjs";
+import { lineValue } from "./tickets.mjs";
+
+const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "notes-io.mjs");
+const PERMISSION = "open System Settings > Privacy & Security > Files & Folders and allow node to use removable volumes";
+const AWAY = {
+  silent: ["The notes folder does not answer", `macOS may be asking whether Achentic may use that disk. On this computer, answer the question on the screen, or ${PERMISSION}.`],
+  unreadable: ["The notes folder cannot be read", `Connect its disk. If macOS refused access, ${PERMISSION}. New tickets and releases wait until it is back.`],
+  unset: ["The notes folder is not set", "A project's records have moved, but ACHENTIC_NOTES is empty. Set it in ~/.achentic/env on this computer."],
+};
+const READ_EVERY_MS = 15_000;
+const FIRST_LOOK_MS = 2_000;
+
+export const notesRoot = () => process.env.ACHENTIC_NOTES?.trim() || undefined;
+function parsed(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { away: "unreadable" };
+  }
+}
+
+export function ask(home, request) {
+  const root = notesRoot();
+  if (root === undefined) return Promise.resolve({ away: "unset" });
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [SCRIPT], { stdio: ["pipe", "pipe", "ignore"], detached: true });
+    let out = "";
+    const timer = setTimeout(() => {
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {}
+      child.stdin.destroy();
+      child.stdout.destroy();
+      child.unref();
+      resolve({ away: "silent" });
+    }, Number(process.env.ACHENTIC_NOTES_LIMIT_MS) || 10_000);
+    const settle = (answer) => {
+      clearTimeout(timer);
+      resolve(answer);
+    };
+    child.stdout.on("data", (chunk) => {
+      out += chunk;
+    });
+    child.stdin.on("error", () => {});
+    child.on("error", () => settle({ away: "unreadable" }));
+    child.on("close", () => settle(parsed(out)));
+    child.stdin.end(JSON.stringify({ ...request, root, project: basename(home) }));
+  });
+}
+
+function told(state, away) {
+  if (away) writeAlert(state, "notes-folder", ...AWAY[away]);
+  else clearAlert(state, "notes-folder");
+  return away;
+}
+
+export async function lookAtNotes(home, state) {
+  return told(state, (await ask(home, { op: "look" })).away);
+}
+
+export async function notesAway(config, state) {
+  if (!hasMoved(config.repo)) return undefined;
+  const away = await lookAtNotes(config.home, state);
+  if (away) return away;
+  return existsSync(join(config.repo, LOG)) ? `${LOG} has not left ${config.base} yet` : undefined;
+}
+
+const outbox = (home) => join(home, "notes-outbox");
+const itemFile = (home, name) => join(outbox(home), `${name}.json`);
+
+export function queueRecord(home, name, item) {
+  mkdirSync(outbox(home), { recursive: true });
+  const file = itemFile(home, name);
+  writeFileSync(`${file}.tmp`, JSON.stringify(item));
+  renameSync(`${file}.tmp`, file);
+}
+
+export function queuedRecord(home, name) {
+  const file = itemFile(home, name);
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
+}
+
+export function queuedNames(home) {
+  if (home === undefined || !existsSync(outbox(home))) return [];
+  return readdirSync(outbox(home)).filter((name) => name.endsWith(".json")).sort().map((name) => name.slice(0, -5));
+}
+
+export function waitingRecords(home) {
+  const tickets = existsSync(join(home, "state.json")) ? parsed(readFileSync(join(home, "state.json"), "utf8")).tickets : undefined;
+  return queuedNames(home).filter((name) => queuedRecord(home, name)?.entry === undefined || tickets?.[name]?.status === "merged");
+}
+
+export function dropRecord(home, name) {
+  if (home !== undefined) rmSync(itemFile(home, name), { force: true });
+}
+
+const fileName = (text) => text.replace(/[^\p{L}\p{N}_-]+/gu, "-");
+
+export function ticketNote({ entry, ticket, epic }) {
+  const { id, title } = entry;
+  const named = (label, dir, value) => value && { label, name: value, path: `${dir}/${fileName(value)}.md` };
+  const related = [named("Epic", "epics", lineValue(ticket, "Epic")), named("Feature", "features", lineValue(ticket, "Feature"))].filter(Boolean);
+  const links = (from) => related.map((one) => `${one.label}: [${one.name}](${from}${one.path})`);
+  const decision = `Decision: [${title}](../decisions.md#${encodeURIComponent(`${id}: ${title}`)})`;
+  const own = ticket ? [`Ticket: [${id}](tickets/${id}.md)`] : [];
+  return {
+    entry: { ...entry, more: [entry.more?.split(/(?:^|\n\n)Ticket: \[/)[0], [...own, ...links("")].join(" · ")].filter(Boolean).join("\n\n") },
+    note: ticket && { [`tickets/${id}.md`]: `${ticket.trimEnd()}\n\n## Links\n\n${[decision, ...links("../")].map((line) => `- ${line}`).join("\n")}\n` },
+    stubs: Object.fromEntries(related.map((one) => [one.path, one.label === "Epic" && epic ? epic : `# ${one.name}\n`])),
+  };
+}
+
+function saving(home, item) {
+  if (item.entry === undefined) return item;
+  const { entry, note, stubs } = ticketNote(item);
+  return { entries: [entry], files: note, create: stubs, message: `${basename(home)} ${entry.id}: finished` };
+}
+
+let delivering = Promise.resolve();
+
+async function deliverNow(home, state, ready) {
+  const refused = [];
+  for (const name of queuedNames(home)) {
+    const item = queuedRecord(home, name);
+    if (item === undefined || !ready(name, item)) continue;
+    const answer = await ask(home, { op: "save", ...saving(home, item) });
+    if (answer.away) return told(state, answer.away);
+    if (answer.refused) refused.push(answer.refused);
+    else if (JSON.stringify(queuedRecord(home, name)) === JSON.stringify(item)) dropRecord(home, name);
+  }
+  const key = `${basename(home)}-notes-refused`;
+  if (refused.length > 0) writeAlert(state, key, "A note was not saved, because it looks like it holds a key", `Note: ${refused.join(", ")}`);
+  else if (queuedNames(home).length === 0) clearAlert(state, key);
+  return undefined;
+}
+
+export function deliver(home, state, ready) {
+  if (home === undefined) return Promise.resolve(undefined);
+  delivering = delivering.then(() => deliverNow(home, state, ready), () => deliverNow(home, state, ready));
+  return delivering;
+}
+
+export async function notedEntries(home) {
+  const answer = await ask(home, { op: "read" });
+  return new Map(parseLog(answer.log).entries.map((entry) => [entry.id, entry]));
+}
+
+const snapshots = new Map();
+
+export const snapshot = (home) => snapshots.get(home)?.value;
+
+export async function refreshNotes({ repo, dir: home }, everyMs = READ_EVERY_MS) {
+  if (!hasMoved(repo)) return;
+  const held = snapshots.get(home) ?? {};
+  snapshots.set(home, held);
+  if (held.pending === undefined && (held.at === undefined || Date.now() - held.at >= everyMs)) {
+    held.pending = ask(home, { op: "read" }).then((answer) => {
+      held.at = Date.now();
+      held.pending = undefined;
+      told({ dir: home, log: () => {} }, answer.away);
+      if (!answer.away) held.value = { entries: parseLog(answer.log).entries, tickets: answer.tickets };
+    });
+  }
+  if (held.at === undefined) await Promise.race([held.pending, new Promise((resolve) => setTimeout(resolve, FIRST_LOOK_MS).unref())]);
+}

@@ -1,11 +1,20 @@
-import { join } from "node:path";
-import { kept } from "../../orchestrator/lib/kept.mjs";
-import { quietGit } from "../../orchestrator/lib/proc.mjs";
+import { basename, join } from "node:path";
+import { gitKept, kept } from "../../orchestrator/lib/kept.mjs";
+import { git, quietGit } from "../../orchestrator/lib/proc.mjs";
+import { lineValue, oneSentence, ticketChange, titleOf } from "./tickets.mjs";
 
 export const LOG = "docs/ADR.md";
 const PREAMBLE = "# Decision log\n\nWhat each merged ticket did, newest first.";
 const HEADING = /^## (?=[^\s:]+: .+\n\nMerged: \d{4}-\d{2}-\d{2})/m;
 const META = /^Merged: (\d{4}-\d{2}-\d{2})(?: · Short name: (.+?))?(?: · (Change|Version): (new|improved|fixed|major|minor|fix))?(?: · Pull request: #(\d+))?$/;
+
+const MOVED = "achentic.recordsMoved";
+
+export const hasMoved = (repo) => gitKept(repo, "records moved", () => quietGit(repo, "config", "--local", "--get", MOVED) === "true");
+
+export function markMoved(repo) {
+  git(repo, "config", "--local", MOVED, "true");
+}
 
 export const VERDICT_FILE = /^docs\/work\/([^/]+)\/4-test\/verdict\.md$/;
 
@@ -82,8 +91,86 @@ export function unionLog(newer, older) {
 
 const entriesIn = (text) => parseLog(text).entries;
 
+const REVIEWED = {
+  PASS: "It passed its review.",
+  "PASS+NOTES": "It passed its review, with minor notes.",
+  OVERRIDE: "It was merged by hand, without a passing review.",
+};
+
+export function composeEntry({ id, ticket = "", verdict = "", date, pr }) {
+  const title = titleOf(ticket, id);
+  const sentence = oneSentence(ticket) || title;
+  const shortName = lineValue(ticket, "Short name") || undefined;
+  const decided = [...verdict.matchAll(/^DECIDED:[ \t]*(.+?)\s*$/gm)].map((match) => match[1]).slice(-3);
+  const word = [...verdict.matchAll(/^VERDICT: (\S+)\s*$/gm)].at(-1)?.[1];
+  if (decided.length === 0 && REVIEWED[word]) decided.push(REVIEWED[word]);
+  return { id, title, date, ...(shortName ? { shortName } : {}), change: ticketChange(ticket), pr, sentence, decided };
+}
+
+const histories = new Map();
+const closedTexts = new Map();
+
+const ID = "([A-Z][A-Z0-9]*-\\d+|\\d+-[\\w-]+)";
+const SQUASHED = new RegExp(`^${ID}: (.+) \\(#(\\d+)\\)$`);
+const MERGED_HERE = new RegExp(`^(?:Merge agent/${ID}\\b|${ID}: the work files leave the branch$)`);
+
+function closedBefore(repo, sha) {
+  const still = new Set((quietGit(repo, "ls-tree", "--name-only", sha, "--", "tickets/ready/", "tickets/rejected/") ?? "").split("\n").map((path) => basename(path, ".md")));
+  const out = quietGit(repo, "log", "--no-renames", "--name-status", "--format=%x00%H%x09%cI%x09%s", sha, "--", "tickets/ready", LOG) ?? "";
+  const found = new Map();
+  for (const block of out.split("\0").slice(1)) {
+    const [head, ...changes] = block.split("\n");
+    const [commit, at, ...rest] = head.split("\t");
+    const subject = rest.join("\t");
+    const logged = changes.some((change) => change.endsWith(`\t${LOG}`));
+    for (const change of changes) {
+      const id = change.match(/^D\ttickets\/ready\/([^/]+)\.md$/)?.[1];
+      if (id && !found.has(id) && !still.has(id) && (logged || new RegExp(`^(?:${id}:|Merge agent/${id}\\b|Decision log:|\\S+ to \\S+: \\d+ tickets)`).test(subject))) found.set(id, { id, commit, at, subject });
+    }
+  }
+  const named = quietGit(repo, "log", "-E", "--grep=\\(#[0-9]+\\)$", "--grep=^Merge agent/", "--grep=: the work files leave the branch$", "--format=%H%x09%cI%x09%s", sha) ?? "";
+  for (const line of named.split("\n")) {
+    const [commit, at, subject = ""] = line.split("\t");
+    const id = (subject.match(SQUASHED) ?? subject.match(MERGED_HERE))?.slice(1).find(Boolean);
+    if (id && !found.has(id) && !still.has(id)) found.set(id, { id, commit, at, subject });
+  }
+  return new Map([...found].sort(([, a], [, b]) => Date.parse(b.at) - Date.parse(a.at)));
+}
+
+export function closedAt(repo, ref) {
+  return gitKept(repo, `closed ${ref}`, () => {
+    const sha = quietGit(repo, "rev-parse", "--verify", "-q", `${ref}^{commit}`);
+    if (sha === undefined) return new Map();
+    const key = `${repo}\n${sha}`;
+    if (!histories.has(key)) histories.set(key, closedBefore(repo, sha));
+    return histories.get(key);
+  });
+}
+
+export function closedText(repo, ref, id) {
+  const closed = closedAt(repo, ref).get(id);
+  if (closed === undefined) return undefined;
+  const key = `${repo}\n${closed.commit}\n${id}`;
+  if (!closedTexts.has(key)) closedTexts.set(key, show(repo, `${closed.commit}^`, `tickets/ready/${id}.md`));
+  return closedTexts.get(key);
+}
+
+export function closedEntries(repo, ref) {
+  return [...closedAt(repo, ref).values()].map(({ id, at, subject }) => {
+    const [, , title, pr] = subject.match(SQUASHED) ?? [];
+    const ticket = closedText(repo, ref, id) ?? (title && `# ${title}\n`);
+    return composeEntry({ id, ticket, date: at.slice(0, 10), pr: Number(pr ?? subject.match(/\(#(\d+)\)$/)?.[1]) || undefined });
+  });
+}
+
+function withClosed(repo, ref, logged = []) {
+  if (!hasMoved(repo)) return logged;
+  const ids = new Set(logged.map((entry) => entry.id));
+  return [...closedEntries(repo, ref).filter((entry) => !ids.has(entry.id)), ...logged];
+}
+
 export function readLog(repo) {
-  return kept(join(repo, LOG), entriesIn) ?? [];
+  return withClosed(repo, "HEAD", kept(join(repo, LOG), entriesIn));
 }
 
 export function show(repo, ref, path) {
@@ -91,7 +178,7 @@ export function show(repo, ref, path) {
 }
 
 export function logAt(repo, ref) {
-  return parseLog(show(repo, ref, LOG)).entries;
+  return withClosed(repo, ref, entriesIn(show(repo, ref, LOG)));
 }
 
 export function judgedRef(repo, ref, id) {
@@ -105,5 +192,5 @@ export function judgedRef(repo, ref, id) {
 
 export function ticketTextAt(repo, ref, id) {
   const judged = judgedRef(repo, ref, id);
-  return ticketPaths(id).map((path) => show(repo, judged, path)).find((text) => text !== undefined);
+  return ticketPaths(id).map((path) => show(repo, judged, path)).find((text) => text !== undefined) ?? (hasMoved(repo) ? closedText(repo, ref, id) : undefined);
 }
