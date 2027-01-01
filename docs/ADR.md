@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-84: Every project explains itself in the same way
 
-Merged: 2027-01-01 · Short name: The same pages everywhere · Change: improved
+Merged: 2027-01-01 · Short name: The same pages everywhere · Change: improved · Pull request: #120
 
 Every project has a README for you and short notes for the agents.
 
