@@ -12,7 +12,7 @@ jobs:
   tests:
     name: Tests on ${{ matrix.system }}
     runs-on: ${{ matrix.system }}
-    timeout-minutes: 10
+    timeout-minutes: 6
     strategy:
       fail-fast: false
       matrix:
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: node --test "test/*.test.mjs"
+      - run: node --test --test-timeout=120000 "test/*.test.mjs"
   passed:
     name: All checks passed
     if: always()
