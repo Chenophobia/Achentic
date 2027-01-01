@@ -21,6 +21,7 @@ import { applySoon } from "./decide.mjs";
 import { monitoring, settings } from "./monitoring.mjs";
 import { startPreview } from "./preview.mjs";
 import { queueBoard } from "./queue.mjs";
+import { ANSWERS, press } from "./yes.mjs";
 import { finished } from "./recent.mjs";
 import { createHistory, headcount, sensorKinds } from "./workforce.mjs";
 
@@ -87,7 +88,10 @@ const STEERING = {
   up: (home, input) => moveUp(home, input?.project, input?.ticket, { both: input?.both === true }),
 };
 
-function steerQueue(config, action, input) {
+const UNSURE = "A yes from this machine needs the access word, so that nothing running here can press it for you. Set ACHENTIC_MC_TOKEN in ~/.achentic/env, or use the public address with its sign-in.";
+
+function steerQueue(config, action, input, { from, sure }) {
+  if (ANSWERS.includes(action)) return sure ? reply(...press(config, action, input, from)) : reply(403, { error: UNSURE });
   if (!Object.hasOwn(STEERING, action)) return reply(404, { error: "No such action." });
   STEERING[action](config.home, input);
   return reply(200, queueBoard(config.home, config.claudeHome));
@@ -154,7 +158,7 @@ function buildInfo({ buildFile, startedAt }) {
   return { hash: said === undefined ? page() : said.trim(), startedAt };
 }
 
-async function api(config, history, { method, path, search, input, from, disk, machine }) {
+async function api(config, history, { method, path, search, input, from, sure, disk, machine }) {
   const read = method === "GET";
   if (path === "/api/overview") return reply(200, withRunCommand(config, await overviewNow(config.home, config.claudeHome)));
   if (path === "/api/recent" && read) return reply(200, finished(config.home));
@@ -162,7 +166,7 @@ async function api(config, history, { method, path, search, input, from, disk, m
   if (path === "/api/agents" && read) return reply(200, agentFiles());
   if (path === "/api/limits") return limits(config, method, input, machine);
   if (path === "/api/queue" && read) return reply(200, queueBoard(config.home, config.claudeHome));
-  if (path.startsWith("/api/queue/") && method === "POST") return steerQueue(config, path.slice("/api/queue/".length), input);
+  if (path.startsWith("/api/queue/") && method === "POST") return steerQueue(config, path.slice("/api/queue/".length), input, { from, sure });
   const [, , kind, name, ...parts] = path.split("/").map(decodeURIComponent);
   const app = kind === "apps" ? listApps(config.home).find((item) => item.name === name) : undefined;
   if (app === undefined) return reply(404, { error: "No such project." });

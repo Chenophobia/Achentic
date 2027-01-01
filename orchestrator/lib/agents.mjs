@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -17,7 +17,7 @@ import { answerOf, recordPlan } from "./plan.mjs";
 import { RULES, projectNotes, reading } from "./pages.mjs";
 import { notesRoot } from "../../sensors/lib/notes.mjs";
 import { dropStep, freeWorker, takeWorker, workerStarted } from "./workers.mjs";
-import { isHard, lineValue } from "../../sensors/lib/tickets.mjs";
+import { isHard, lineValue, yesRoot } from "../../sensors/lib/tickets.mjs";
 
 const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstack");
 
@@ -87,6 +87,13 @@ function sandboxSettings(writable, closed) {
       ],
     },
   };
+}
+
+function yesFolders(config) {
+  if (config.home === undefined) return [];
+  const dir = yesRoot(config.home);
+  mkdirSync(dir, { recursive: true });
+  return [...new Set([dir, realpathSync(dir)])];
 }
 
 function settingsArgs(config, dir, env, draft, closed) {
@@ -252,7 +259,7 @@ function levelEnv(effort, helpers) {
 async function send(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, also = [], id, onStart, draft }) {
   const shaped = existsSync(join(config.repo, "AGENTS.md"));
   const notes = draft ?? (shaped ? projectNotes(config) : undefined);
-  const closed = draft === undefined && notes !== undefined ? [notesRoot(), `${notesRoot()}.git`] : [];
+  const closed = [...yesFolders(config), ...(draft === undefined && notes !== undefined ? [notesRoot(), `${notesRoot()}.git`] : [])];
   const asked = notes === undefined ? prompt : `${prompt}\n\n${reading(config, notes)}`;
   const text = `${config.sandbox ? `${asked}\n\n${SANDBOX_NOTE}` : asked}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--effort", effort, "--permission-mode", mode];
@@ -280,7 +287,7 @@ async function send(config, { prompt, model, effort, mode, tools, helpers = [], 
         onSpawn(pid);
         taken(pid);
       };
-      const ran = await run(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv, draft, closed)], { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      const ran = await run(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv, draft, closed)], { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_MC_TOKEN: undefined, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
       await endLeft();
       return ran;
     });

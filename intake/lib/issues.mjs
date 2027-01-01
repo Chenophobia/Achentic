@@ -1,7 +1,8 @@
 import { basename } from "node:path";
 import { notify } from "../../orchestrator/lib/notify.mjs";
 import { git } from "../../orchestrator/lib/proc.mjs";
-import { commitTicket, nextId, openMemory } from "../../sensors/lib/tickets.mjs";
+import { asking, ownersOf } from "../../orchestrator/lib/yes.mjs";
+import { commitTicket, constraints, nextId, openMemory } from "../../sensors/lib/tickets.mjs";
 
 const PER_RUN = 5;
 
@@ -14,29 +15,38 @@ async function openIssues(config) {
   return response.json();
 }
 
-function ticketText(id, issue) {
-  const body = String(issue.body ?? "").trim() || "No description was given. Ask for one in the report instead of guessing.";
+function ticketText(config, id, issue) {
+  const login = issue.user.login;
+  const written = String(issue.body ?? "").trim() || "No description was given. Ask for one in the report instead of guessing.";
+  const body = asking() && !ownersOf(config.repo).includes(login.toLowerCase()) ? written.replace(/^/gm, "> ") : written;
   return `# ${issue.title}
+
+Asked by: issue ${login}
+
+## Brief
+What's happening: ${login} opened a GitHub issue called "${issue.title}".
+What's causing it: not worked out yet.
+Suggested fix: not worked out yet.
+Would you notice? Read the issue to judge.
+If we do nothing: the issue stays open.
+Advice: read it before you say yes.
 
 ${body}
 
 ## Source
 GitHub issue #${issue.number} by ${issue.user.login}: ${issue.html_url}
 
-## Constraints
-- Do not edit gate or CI configuration.
-- Commit locally on the branch \`agent/${id}\`. Do not push.
-`;
+${constraints(id)}`;
 }
 
 function accepted(config, memory, issue) {
   if (issue.pull_request !== undefined) return false;
   if (memory.data.seen[issue.number] !== undefined) return false;
-  return config.authors.includes(issue.user.login.toLowerCase());
+  return asking() || config.authors.includes(issue.user.login.toLowerCase());
 }
 
 function refused(config, memory, issue) {
-  if (issue.pull_request !== undefined || memory.data.refused[issue.number]) return false;
+  if (asking() || issue.pull_request !== undefined || memory.data.refused[issue.number]) return false;
   return !config.authors.includes(issue.user.login.toLowerCase());
 }
 
@@ -55,7 +65,7 @@ export async function intake(config, state) {
     if (git(config.repo, "branch", "--show-current") !== config.base) return "deferred";
     for (const issue of fresh) {
       const id = nextId(config.repo);
-      commitTicket(config.repo, id, ticketText(id, issue), `${id}: ${issue.title} (from issue #${issue.number})`);
+      commitTicket(config.repo, id, ticketText(config, id, issue), `${id}: ${issue.title} (from issue #${issue.number})`);
       memory.data.seen[issue.number] = id;
       await notify(config, state, `${id} ${issue.title}: queued`, `Project ${name}, from issue #${issue.number}`);
     }

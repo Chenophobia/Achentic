@@ -19,6 +19,8 @@ const onPrivateNetwork = (address) => isIP(address) !== 0 && PRIVATE_NETWORK.che
 const decoded = (part) => JSON.parse(Buffer.from(part ?? "", "base64url"));
 const fetchKeys = async (url) => (await (await fetch(url, { signal: AbortSignal.timeout(5000) })).json()).keys;
 
+export const cameFromElsewhere = (req) => req.headers["cf-access-jwt-assertion"] !== undefined || !LOOPBACK.test(plain(req.socket.remoteAddress));
+
 function hostOf(req) {
   try {
     return new URL(`http://${req.headers.host ?? ""}`).hostname;

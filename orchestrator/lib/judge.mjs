@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { runLine, setupLine } from "./check.mjs";
 import { dropCheckout, git, reapByCwd, tail } from "./proc.mjs";
 import { inScratch } from "./scratch.mjs";
+import { section, unquoted } from "../../sensors/lib/tickets.mjs";
 
 export const POINTS = [
   "It does what it promised",
@@ -22,18 +23,6 @@ const ATTACKS =/^[ \t>#*_-]*ATTACKS[ \t*_]*:[\s*_-]*(?![*_]*(?:VERDICT|DECIDED|L
 
 export const plainVerdict = (text) => text.replace(VERDICT, "VERDICT: $1");
 export const pagesWord = (text) => [...text.matchAll(PAGES)].at(-1)?.[1];
-
-const unquoted = (text) => String(text ?? "").replace(/^[ \t]*(`{3,}|~{3,})[\s\S]*?^[ \t]*\1[ \t]*$/gm, (block) => block.replace(/[^\n]/g, " "));
-
-function section(text, heading) {
-  const whole = String(text ?? "").replace(/\r\n?/g, "\n");
-  const bare = unquoted(whole).split("\n");
-  const start = bare.findIndex((line) => heading.test(line));
-  if (start === -1) return undefined;
-  const below = new RegExp(`^#{1,${bare[start].indexOf(" ")}} `);
-  const end = bare.findIndex((line, at) => at > start && below.test(line));
-  return whole.split("\n").slice(start + 1, end === -1 ? undefined : end).join("\n").trim();
-}
 
 function itemsIn(body) {
   const bare = unquoted(body).split("\n");

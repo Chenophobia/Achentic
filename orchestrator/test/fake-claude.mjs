@@ -43,6 +43,7 @@ appendFileSync(
           port: process.env.PORT,
           claudeConfigDir: process.env.CLAUDE_CONFIG_DIR,
           achenticHome: process.env.ACHENTIC_HOME,
+          mcToken: process.env.ACHENTIC_MC_TOKEN,
           mcPort: process.env.ACHENTIC_MC_PORT,
           mcHost: process.env.ACHENTIC_MC_HOST,
           sonnet: process.env.ANTHROPIC_DEFAULT_SONNET_MODEL,
