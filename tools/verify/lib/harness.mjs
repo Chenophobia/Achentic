@@ -43,6 +43,7 @@ export async function findFreePort() {
 export async function startServer({ port, home, claudeHome, repoRoot, buildFile, glitchtipToken, minFreeGb, viewOnly, memoryFile, github }) {
   const env = { ...process.env, ACHENTIC_HOME: home, CLAUDE_CONFIG_DIR: claudeHome, ACHENTIC_MC_PORT: String(port), ACHENTIC_MC_HOST: "127.0.0.1", ACHENTIC_MIN_FREE_GB: String(minFreeGb) };
   env.ACHENTIC_MC_TOKEN = "";
+  env.ACHENTIC_MC_HOLD_TOTAL = "1";
   env.ACHENTIC_GH_BIN = join(repoRoot, "orchestrator/test/fake-gh.mjs");
   env.FAKE_GH = github;
   env.ACHENTIC_MC_VIEW_ONLY = viewOnly ? "1" : "";

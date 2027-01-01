@@ -40,19 +40,31 @@ async function served(config, use) {
 test("the page reads the numbers, and a press saves one that outlives the server", async () => {
   const { root } = home();
   await served({ home: root }, async (ask) => {
-    assert.deepEqual((await ask()).body.total, { value: 1, set: false, busy: 0 });
+    assert.deepEqual((await ask()).body.total, { value: 1, set: false, busy: 0, given: 1 });
     const saved = await ask({ name: "app", value: 3 });
     assert.equal(saved.status, 200);
-    assert.deepEqual(saved.body.projects.map(({ name, cap, set, underWay }) => ({ name, cap, set, underWay })), [{ name: "app", cap: 3, set: true, underWay: 0 }]);
+    assert.deepEqual(saved.body.projects.map(({ name, cap, set, working }) => ({ name, cap, set, working })), [{ name: "app", cap: 3, set: true, working: 0 }]);
     assert.equal((await ask({ name: "total", value: 6 })).status, 200);
   });
   await served({ home: root }, async (ask) => assert.equal((await ask()).body.total.value, 6));
 });
 
+test("the server gives the total, the parts, the machine and the plan, and refuses more than the total", async () => {
+  const { root } = home();
+  setLimit(root, "total", 2);
+  await served({ home: root }, async (ask) => {
+    const { body } = await ask();
+    assert.deepEqual([body.total.value, body.total.given, body.machine, body.plan.week.known], [2, 1, null, "not known"]);
+    const refused = await ask({ name: "app", value: 3 });
+    assert.equal(refused.status, 400);
+    assert.match(refused.body.error, /Only 2 agents can be given out/);
+  });
+});
+
 test("a number that makes no sense is refused in a sentence and nothing changes", async () => {
   const { root } = home();
   await served({ home: root }, async (ask) => {
-    assert.deepEqual(await ask({ name: "app", value: 21 }), { status: 400, body: { error: "A project's cap must be a whole number from 0 to 20." } });
+    assert.deepEqual(await ask({ name: "app", value: 101 }), { status: 400, body: { error: "A project's cap must be a whole number from 0 to 100." } });
     assert.equal((await ask({ name: "total", value: -1 })).status, 400);
     assert.equal((await ask({ name: "other", value: 1 })).status, 404);
   });

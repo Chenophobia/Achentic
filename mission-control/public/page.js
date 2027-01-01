@@ -38,7 +38,7 @@ const C = {
   good: 'bg-ink text-page',
 };
 const DOT = { waiting: C.grey, queued: C.grey, paused: C.grey, proposed: C.grey, rejected: C.grey, building: C.blue, checking: C.violet, merging: C.violet, review: C.amber, blocked: C.red, merged: C.green, done: C.green };
-const S = { mac: null, loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', view: '', sel: null, selNumber: null, detail: null, asking: null, asked: {}, det: {}, find: '', ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, limits: null, limitsSeq: 0 };
+const S = { giveTo: null, mac: null,loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', view: '', sel: null, selNumber: null, detail: null, asking: null, asked: {}, det: {}, find: '', ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, limits: null, limitsSeq: 0 };
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const usd = (value) => '$' + (Number(value) || 0).toFixed(2);
@@ -338,17 +338,31 @@ function projectBody(app) {
   return `${section('App', health)}${errors}${section('Version', releaseBlock(app.release))}${app.development ? section('Development copy', developmentBlock(app.development)) : ''}${section('Cost', `${facts(moneyRows([app]))}${fold('days', 'Day by day', facts(days))}<p class="${C.soft}">${TOTAL_TIP}</p>`)}${section('Tickets', tickets)}`;
 }
 
-const counted = (used, most, word, set) => `${used} of ${plural(most, word)}${set ? '' : ', not set'}`;
-function limitRow(name, title, text, paused, value, highest) {
-  const press = (step, sign, word, off) => `<button type="button" class="size-11 rounded-lg text-xl hover:bg-hover disabled:opacity-30" data-limit="${esc(name)}" data-step="${step}" aria-label="${word}: ${esc(title)}"${off ? ' disabled' : ''}>${sign}</button>`;
-  return `<li class="flex items-center justify-between gap-4 py-2.5" data-row="${esc(name)}"><div class="min-w-0"><b class="font-medium">${esc(title)}</b><span class="${C.sub}">${esc(text)}</span>${paused ? `<span class="${C.sub}">Paused: ${paused} is 0</span>` : ''}</div>${VIEW_ONLY ? '' : `<div class="flex flex-none">${press(-1, '−', 'Fewer', value <= 0)}${press(1, '+', 'More', value >= highest)}</div>`}</li>`;
+function limitRow(name, title, text, note, presses = '') {
+  return `<li class="flex flex-wrap items-center justify-between gap-2 py-2.5" data-row="${esc(name)}"><div class="min-w-0"><b class="font-medium">${esc(title)}</b><span class="${C.sub}">${esc(text)}</span>${note ? `<span class="${C.sub}">${esc(note)}</span>` : ''}</div>${VIEW_ONLY ? '' : presses}</li>`;
+}
+function projectPresses(one) {
+  const press = (step, sign, word, off) => `<button type="button" class="size-11 rounded-lg text-xl hover:bg-hover disabled:opacity-30" data-limit="${esc(one.name)}" data-step="${step}" aria-label="${word}: ${esc(one.title)}"${off ? ' disabled' : ''}>${sign}</button>`;
+  return `<div class="flex flex-none">${press(-1, '−', 'Fewer', one.cap <= 0)}${press(1, '+', 'More', S.limits.total.set && S.limits.total.value === 0)}</div>`;
+}
+function pickRow(one) {
+  const others = S.limits.projects.filter((other) => other.name !== one.name && other.cap > 0);
+  const press = (from, text) => button(C.plain, `data-to="${esc(one.name)}" data-from="${esc(from)}"`, esc(text));
+  const ask = others.length ? `All agents are given out. Which project gives one to ${one.title}?` : 'No other project has an agent to give.';
+  return `<li class="flex flex-wrap items-center gap-2 py-2.5" data-row="pick"><b class="w-full font-medium">${esc(ask)}</b>${others.map((other) => press(other.name, `${other.title} (${other.cap})`)).join('')}${press('', 'Cancel')}</li>`;
 }
 function renderWorkers() {
   if (!S.limits || S.view !== 'settings') return;
-  const { total, projects, highest } = S.limits;
-  const none = total.set && total.value === 0 ? 'the total' : '';
-  const all = total.set ? counted(total.busy, total.value, 'worker', true) : `${plural(total.busy, 'worker')}, not set`;
-  const rows = [limitRow('total', 'All projects', all, none, total.value, highest.total), ...projects.map((one) => limitRow(one.name, one.title, counted(one.underWay, one.cap, 'ticket', one.set), one.cap === 0 ? "this project's cap" : none, one.cap, highest.cap))];
+  const { total, projects, notice } = S.limits;
+  const paused = total.set && total.value === 0;
+  const all = total.set ? `${total.given} of ${total.value} given out · ${total.busy} working` : `${plural(total.busy, 'agent')} working, no total yet`;
+  const rows = [limitRow('total', total.set ? 'All projects · total set by Achentic' : 'All projects', all, paused ? 'Paused: the total is 0' : '')];
+  if (notice) rows.unshift(limitRow('notice', 'Your numbers were changed', notice, '', button(C.plain, 'data-seen', 'OK')));
+  for (const one of projects) {
+    const note = one.paused ? "Paused: this project's cap is 0" : paused ? 'Paused: the total is 0' : '';
+    rows.push(limitRow(one.name, one.title, `${plural(one.cap, 'agent')} · ${one.working} working`, note, projectPresses(one)));
+    if (S.giveTo === one.name && !VIEW_ONLY) rows.push(pickRow(one));
+  }
   const focused = document.activeElement?.dataset;
   const again = focused?.limit ? `#wlist [data-limit="${CSS.escape(focused.limit)}"][data-step="${focused.step}"]` : '';
   if (put('#wlist', list(rows)) && again) $(again)?.focus();
@@ -784,20 +798,30 @@ async function loadLimits() {
     toast(error.message, true);
   }
 }
-async function pressLimit(name, step) {
-  const line = name === 'total' ? S.limits.total : S.limits.projects.find((one) => one.name === name);
-  const key = name === 'total' ? 'value' : 'cap';
-  line[key] += step;
-  line.set = true;
+async function sendLimits(change) {
   S.limitsSeq++;
   renderWorkers();
   try {
-    await call('/api/limits', { name, value: line[key] });
+    await call('/api/limits', change);
   } catch (error) {
     toast(error.message, true);
   }
   await loadLimits();
   refresh();
+}
+function pressLimit(name, step) {
+  const { total, projects } = S.limits;
+  const line = projects.find((one) => one.name === name);
+  S.giveTo = step > 0 && total.set && total.given >= total.value ? name : null;
+  if (S.giveTo) return renderWorkers();
+  line.cap += step;
+  line.paused = line.cap === 0;
+  total.given += step;
+  return sendLimits({ name, value: line.cap });
+}
+function giveAgent(name, from) {
+  S.giveTo = null;
+  return from ? sendLimits({ name, from }) : renderWorkers();
 }
 
 let seenNeeds = null, ticketsLoaded = false, watchLoaded = false, noticeTimer = null;
@@ -910,10 +934,12 @@ function applyRoute() {
 function onClick(event) {
   const hit = (name) => event.target.closest(`[data-${name}]`);
   if (event.target.closest('a')) return;
-  const open = hit('open'), pressed = hit('act'), limit = hit('limit'), log = hit('showlog'), long = hit('long'), errors = hit('ov-err');
+  const open = hit('open'), pressed = hit('act'), limit = hit('limit'), log = hit('showlog'), long = hit('long'), errors = hit('ov-err'), to = hit('to'), told = hit('seen');
   if (pressed) return act(pressed.dataset.act, pressed.dataset.key ?? S.sel);
   if (open) { S.scrollLive = 'live' in open.dataset; return openDetail(open.dataset.open); }
   if (limit) return pressLimit(limit.dataset.limit, Number(limit.dataset.step));
+  if (to) return giveAgent(to.dataset.to, to.dataset.from);
+  if (told) return sendLimits({ seen: true });
   if (log) return showRunLog(log.dataset.showlog);
   if (long) { S.det[long.dataset.long] = !S.det[long.dataset.long]; return renderDetail(); }
   if (errors) { const name = errors.dataset.ovErr; if (S.ovErr.has(name)) S.ovErr.delete(name); else S.ovErr.add(name); return renderAll(); }

@@ -162,7 +162,7 @@ function holdsOf(app, state, seats) {
   const queued = holding({
     ...base,
     cap,
-    underWay: ticketsUnderWay(app.dir),
+    underWay: limits.total === undefined ? ticketsUnderWay(app.dir) : 0,
     disk: shortage(app.dir, { minFreeGb: minFreeGb() }),
     usageLimit,
     dailyLimit: state.days?.[new Date().toLocaleDateString("sv-SE")] >= dailyCap ? dailyCap : undefined,
