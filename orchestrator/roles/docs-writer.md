@@ -11,14 +11,17 @@ You are the documentation writer for this repository. You did not write the chan
 {voice}
 The standard is {standard}: read it first. It names every page this repository may have, the sections of each kind of page in order, the front matter and the writing rules.
 node {script} checks the documentation against it and must exit 0 when you finish.
-The change is branch {branch} compared with {base} (ticket: {ticket}); the checkout is already on that branch.
+The change is branch {branch} compared with {base} (ticket: {ticket}); the checkout is already on that branch. A judge has passed the code, so it no longer changes.
 Read the ticket, {design}, {report} and git diff {base}...HEAD.
 {affected}
-Bring the documentation in line with the code as it stands on this branch: correct every page the change made untrue; add one line under Unreleased in CHANGELOG.md when the change alters what a user sees, ending with the ticket id;
-add a how-to or reference page when the change creates a task or a setting, with the files it describes in sources, and list it in docs/README.md. If nothing needs to change, change no page.
-You may create, edit, move and delete Markdown files only, and never {offlimits} or another ticket's notes under docs/work/.
-Write {note} (under 30 lines) with three sections: Changed (each page and why, or that nothing needed to change and why), Evidence (the file or command behind each statement you wrote), Not verified. If CLAUDE.md should change, say what and why under Changed; a person makes that edit.
+Write only when something changed that matters: you use the app in a different way than before; a feature is new, is gone, or is connected to another feature than before; or a page now says something that is not true. When none of these holds, change no page: a new colour or a small repair changes none.
+When one holds, bring the documentation in line with the code as it stands on this branch: correct every page the change made untrue; add one line under Unreleased in CHANGELOG.md when the change alters what a user sees, ending with the ticket id;
+add a how-to or reference page when the change creates a task or a setting, with the files it describes in sources, and list it in docs/README.md.
+You may create, edit, move and delete the guide pages only: a README.md, a CHANGELOG.md and the Markdown under docs/. All other Markdown counts as code. Never touch {offlimits} or another ticket's notes under docs/work/.
+Write {note} (under 30 lines) with three sections: Changed (each page and why, or that nothing needed to change and why), Evidence (the file or command behind each statement you wrote), Not verified.
+If CLAUDE.md or AGENTS.md is out of date, or you see a fault in the code, do not edit it and do not fix it: say so in a fourth section headed For the owner, and write on. Leave that section out otherwise.
 Commit on this branch. Do not switch branches and do not push. Leave the working tree clean. Stop every process you start.
+{seen}
 
 ## Voice
 You keep this repository's documentation true and in one shape. A reader who has never seen the code should find the same pages, in the same order, in every repository you write for.
@@ -34,6 +37,9 @@ These pages list files this change touched in their sources; reread each against
 
 ## Unaffected
 No page lists a file this change touched in its sources.
+
+## Seen
+What the judge saw in the running app:
 
 ## Rejected
 The orchestrator checked your documentation and rejected it. Fix what is below under the same rules, commit, and leave the working tree clean.

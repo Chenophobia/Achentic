@@ -75,7 +75,8 @@ test("the documentation writer works between the check and the verifier", () => 
   assert.equal(stageOf(log), "docs");
   const writing = crewOf({ running: true, runs, live: { session: "s2", activity: { files: [], subagents: [] } }, said: log, now: NOW });
   assert.deepEqual(writing.map((member) => [member.name, member.role, member.state]), [["Documentation writer", "docs", "working"], ["Builder", "dev", "left"], ["Gates", "qa", "left"], ["Check", "qa", "left"]]);
-  assert.equal(stageOf([...log, ...said("A-1 T: attempt 1 · documentation passed")]), "verifier");
+  assert.equal(stageOf([...log, ...said("A-1 T: attempt 1 · documentation passed")]), "landing");
+  assert.equal(stageOf(said("A-1 T: attempt 1 · the judge could not judge it, judging once more")), "verifier");
 });
 
 test("the verifier arrives as a new session after the check", () => {

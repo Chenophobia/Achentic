@@ -19,6 +19,7 @@ import { bootTime, endIdlePreview, endPreview, runningPreview } from "../lib/pre
 import { watchCheckout } from "../lib/proc.mjs";
 import { openState } from "../lib/state.mjs";
 import { tidy, tidyReport } from "../lib/tidy.mjs";
+import { passing } from "./passing.mjs";
 import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -86,11 +87,11 @@ const recorded = (claudeHome, session) => [`projects/slug/${session}.jsonl`, `pr
 
 test("right after a merge its checkout and branch are gone while the run goes on, and every session of a ticket is noted", async () => {
   const { repo, home, root, state, config } = project({ "tickets/ready/T-1.md": "# One\n", "tickets/ready/T-2.md": "# Two\n", "package.json": '{"scripts":{"gates":"sh scripts/gates.sh"}}\n' });
-  const pass = { result: "VERDICT: PASS" };
+  const pass = { result: passing("It works.") };
   const planFile = join(root, "plan.json");
   writeFileSync(planFile, JSON.stringify({
     "agent/T-1": [{ write: { "one.txt": "1" }, commit: true }, pass],
-    "agent/T-2": [{ until: { file: "home/app/orchestrator.log", has: "tidy: removed" }, write: { "two.txt": "2" }, commit: true }, pass],
+    "agent/T-2": [{ until: { file: "home/app/orchestrator.log", has: "tidy: removed" }, write: { "two.txt": "2" }, commit: true }, pass, pass],
   }));
   process.env.FAKE_PLAN = planFile;
   await runOnce({ ...config, claudeBin: join(here, "fake-claude.mjs"), builderModel: "sonnet", verifierModel: "opus", autoMerge: true, parallel: 2, portBase: 7350, portBlock: 1, dailyCap: 5, buildMaxUsd: 6, verdictMaxUsd: 4, maxAttempts: 1, buildTimeoutMs: 60_000, verdictTimeoutMs: 20_000 }, state);
@@ -498,7 +499,7 @@ function assertCancelled(repo, state) {
 for (const parallel of [1, 2]) {
   test(`a ticket cancelled while it is being built stops its agent and is never merged, ${parallel} at a time`, async () => {
     const { root, repo, home, state, config } = project({ "tickets/ready/T-1.md": "# One\n", "tickets/ready/T-2.md": "# Two\n" });
-    const pass = { result: "VERDICT: PASS" };
+    const pass = { result: passing("It works.") };
     const calls = planned(root, {
       "agent/T-1": [{ until: { file: "never" }, write: { "one.txt": "1" }, commit: true }, pass],
       "agent/T-2": [{ write: { "two.txt": "2" }, commit: true }, pass],
@@ -526,7 +527,7 @@ for (const moment of ["as the verdict passes", "while the merge is being checked
     const { root, repo, home, state, config } = project({ "tickets/ready/T-1.md": "# One\n" });
     const decision = join(home, "decisions", "T-1.json");
     const filed = JSON.stringify({ action: "reject", at: "2026-06-01T00:00:00.000Z" });
-    const verdict = { result: "VERDICT: PASS" };
+    const verdict = { result: passing("It works.") };
     if (moment === "as the verdict passes") verdict.write = { [decision]: filed };
     else commit(repo, { "scripts/gates.sh": `[ "$(git branch --show-current)" != main ] || { mkdir -p "${dirname(decision)}"; echo '${filed}' > "${decision}"; }\n` }, "gates that cancel");
     planned(root, { "agent/T-1": [{ write: { "one.txt": "1" }, commit: true }, verdict] });
@@ -539,7 +540,7 @@ test("a cancel made while a run sleeps at the account's limit stays when the run
   const { root, repo, home, state, config } = project({ "tickets/ready/T-1.md": "# One\n", "tickets/ready/T-2.md": "# Two\n" });
   planned(root, {
     "agent/T-1": [{ result: "You've hit your session limit · resets 1am (Europe/Lisbon)", error: true }],
-    "agent/T-2": [{ write: { "two.txt": "2" }, commit: true }, { result: "VERDICT: PASS" }],
+    "agent/T-2": [{ write: { "two.txt": "2" }, commit: true }, { result: passing("It works.") }],
   });
   const env = { ...process.env, ACHENTIC_HOME: join(root, "home"), ACHENTIC_TIDY_DOCKER: "off", CLAUDE_CONFIG_DIR: config.claudeHome };
   let said;
