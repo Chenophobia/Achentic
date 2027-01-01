@@ -27,7 +27,10 @@ In one sentence: Small changes are checked quickly, and big or risky ones as tho
 
 Change: improved
 
-Depends on: ACH-88, ACH-90, ACH-93, ACH-96
+Not waiting for ACH-96: Which Discord channel a message goes to plays no part in deciding how a change is checked, and no line of the checklist mentions messages.
+Not waiting for ACH-93: How thoroughly a finished change is checked does not depend on who said yes to starting it, and any new mission control files can be added to the list when the two pieces of work are joined.
+Not waiting for ACH-90: The size is worked out by ordinary code from the change, the ticket's own lines and two new lists, so no decision of the architect is used, even though both tickets edit some of the same files.
+Not waiting for ACH-88: Measuring how big a change is and choosing a short or full check has nothing to do with limiting the memory of an agent's commands, and no line of the checklist relies on that limit.
 
 Effort: medium
 
