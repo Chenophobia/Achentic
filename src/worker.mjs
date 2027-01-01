@@ -11,7 +11,7 @@ import { filesOf, pickLane } from "./lane.mjs";
 import { startLook } from "./look.mjs";
 import * as say from "./prompts.mjs";
 import { cleanEnv, endLeftovers, shell, sleep, tail } from "./run.mjs";
-import { keysLeaving } from "./security/security.mjs";
+import { cannotCheck, keysLeaving } from "./security/security.mjs";
 
 const PING_MS = 5_000;
 const SAVE_MS = 60_000;
@@ -42,6 +42,8 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
   const running = join(home, "running");
   const jobs = new Map();
   const failing = new Map();
+  const rehearsed = new Set();
+  let fresh = true;
   let ending = false;
   let started;
 
@@ -105,6 +107,18 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         }
       }
       return failing.get(key);
+    }
+
+    async function rehearse() {
+      if (rehearsed.has(project.id)) return;
+      job.note = "Tries every later step once";
+      const sent = await git(tree, "push", "-q", "--dry-run", "origin", `HEAD:refs/heads/agent/rehearsal`).then(() => undefined, (error) => `it cannot send work to GitHub (${error.message})`);
+      const checked = await cannotCheck({ repo: tree });
+      const problem = [sent, checked && `its search for unsafe code does not start (${checked})`].filter(Boolean).join(", and ");
+      if (!problem) return void rehearsed.add(project.id);
+      const reason = `This computer cannot finish a request for ${project.name}: ${problem}. Nothing was built, and the request waits.`;
+      await report("hold", { until: Date.now() + 60 * 60_000, reason, broken: true });
+      throw new Leave("broken");
     }
 
     async function prepare() {
@@ -182,12 +196,16 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       if ((await quiet(tree, "merge", "-q", "--no-edit", base)) !== undefined) return false;
       const files = (await git(tree, "diff", "--name-only", "--diff-filter=U")).split("\n").filter(Boolean);
       if (files.length === 0) throw new Error("The newest main branch could not be merged into it");
+      const marks = ["grep", "-l", "-E", "^(<<<<<<<|>>>>>>>) ", "--"];
+      const readable = ((await quiet(tree, ...marks, ...files)) ?? "").split("\n");
       const clash = say.builderClash(files);
       const fresh = `${say.builderFirst(one, job)}\n\n${clash}`;
       const known = one.session && one.sessionAt === hub.name;
       await ask("builder", known ? clash : fresh, known ? one.session : undefined, fresh);
-      const left = (await git(tree, "diff", "--name-only", "--diff-filter=U")).split("\n").filter(Boolean);
-      const marked = await quiet(tree, "grep", "-l", "-E", "^(<<<<<<<|>>>>>>>) ", "--", ...files);
+      const marked = await quiet(tree, ...marks, ...files);
+      const unsettled = async () => (await git(tree, "diff", "--name-only", "--diff-filter=U")).split("\n").filter(Boolean);
+      if (!marked) for (const file of await unsettled()) if (readable.includes(file)) await git(tree, "add", "--", file);
+      const left = await unsettled();
       if (left.length > 0 || marked) {
         await quiet(tree, "merge", "--abort");
         throw new Error(`The builder left a clash in ${left.join(", ") || marked}`);
@@ -277,7 +295,10 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         const result = await check((place) => say.checkerRelease(one, place));
         await report("checked", { outcome: { ok: result.verdict === "PASS", problem: result.problem, checked: result.checked }, step: { who: "Checker", what: result.verdict === "PASS" ? "The small changes work together" : "Found a problem", ms: result.answer.ms, tokens: result.answer.tokens } });
         await dropTree(clone, tree);
-      } else await rounds();
+      } else {
+        await rehearse();
+        await rounds();
+      }
     } catch (error) {
       await saveWork().catch(() => {});
       if (!(error instanceof Leave)) {
@@ -330,7 +351,8 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       job.saved = Date.now();
       job.saving = job.save().catch((error) => log(`${job.one.id}: ${error.message}`)).finally(() => (job.saving = undefined));
     }
-    const next = await hub.claim({ ...facts, slots, ai: ai.kind, active: [...jobs.keys()], free: roomFor(facts) });
+    const next = await hub.claim({ ...facts, slots, ai: ai.kind, active: [...jobs.keys()], free: roomFor(facts), fresh });
+    fresh = false;
     if (next) begin(next);
     return Boolean(next);
   }

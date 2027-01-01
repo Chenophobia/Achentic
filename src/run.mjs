@@ -29,7 +29,7 @@ function found(name) {
 }
 
 export function shimTarget(file, text) {
-  const script = /"%(?:~dp0|dp0%)\\?([^"%]+\.(?:c|m)?js)"/i.exec(text)?.[1];
+  const script = (/"%(?:~dp0|dp0%)\\?([^"%]+\.(?:c|m)?js)"/i.exec(text) ?? /"%_prog%"\s+"%(?:~dp0|dp0%)\\?([^"%]+)"/i.exec(text))?.[1];
   return script && join(dirname(file), ...script.split("\\"));
 }
 

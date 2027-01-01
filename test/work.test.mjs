@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { test } from "node:test";
-import { endLeftovers } from "../src/run.mjs";
+import { endLeftovers, shimTarget } from "../src/run.mjs";
 import { until, workshop } from "./support.mjs";
 
 const isRunning = (pid) => {
@@ -124,4 +124,21 @@ test("three failed tries stop a request and tell the owner", async (t) => {
   assert.equal(shop.calls().filter((call) => call.role === "checker").length, 3);
   assert.equal(shop.github.pulls[0].merged, false);
   assert.deepEqual(shop.sent.map(({ title }) => title), ["AP-1: is stuck"]);
+});
+
+test("a computer that cannot finish a request finds out before an agent starts", async (t) => {
+  const shop = workshop(t, { files: { "package.json": '{"devDependencies":{"@biomejs/biome":"2"}}' } });
+  const hub = shop.open();
+  hub.add({ project: "app", text: "Write it" });
+  await shop.worker(hub).start();
+  await until(() => hub.computers()[0]?.hold, "the computer steps back");
+  const one = hub.request("AP-1");
+  assert.deepEqual([one.status, one.machine, one.tries, shop.calls().length, shop.sent.length], ["queued", undefined, 0, 0, 1]);
+});
+
+test("every kind of start file that npm writes on Windows is understood", () => {
+  const from = (path) => `SET "_prog=%dp0%\\node.exe"\r\n"%_prog%"  "%dp0%\\${path}" %*`;
+  assert.match(shimTarget("bin/biome.cmd", from("..\\@biomejs\\biome\\bin\\biome")), /@biomejs.biome.bin.biome$/);
+  assert.match(shimTarget("bin/codex.cmd", from("node_modules\\codex\\codex.js")), /codex\.js$/);
+  assert.equal(shimTarget("bin/tool.cmd", '"%dp0%\\tool.exe" %*'), undefined);
 });

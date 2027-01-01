@@ -76,7 +76,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   const mayBuild = (one, ai) => project(one.project).ais.includes(ai);
   const isFree = (one) => (one.after ?? []).every((id) => ["merged", "dropped"].includes(store.requests.get(id)?.status ?? "merged"));
 
-  function claim(id, { active = [], ai, free = true, ...facts }) {
+  function claim(id, { active = [], ai, free = true, fresh, ...facts }) {
     const own = machine(id);
     live.set(id, { ...facts, ai, active, seen: Date.now() });
     for (const one of store.all()) {
@@ -84,6 +84,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       Object.assign(one, { status: "queued", claim: undefined, note: undefined });
       store.step(one, { who: "Achentic", what: "Goes on after a restart" });
     }
+    if (fresh && own.hold?.broken) own.hold = undefined;
     const working = store.all().filter((one) => one.status === "working").length;
     if (!free || own.hold?.until > Date.now() || working >= store.settings.value.most) return undefined;
     own.hold = undefined;
@@ -132,11 +133,11 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       else store.save(one);
     }
     if (kind === "hold") {
-      machine(id).hold = { until: job.until, why: job.reason };
+      machine(id).hold = { until: job.until, why: job.reason, broken: job.broken };
       store.machines.save();
-      Object.assign(one, { status: "queued", claim: undefined, note: undefined });
+      Object.assign(one, { status: "queued", claim: undefined, note: undefined, ...(job.broken && !one.summary && { machine: undefined }) });
       store.step(one, { who: "Achentic", what: job.reason });
-      if (job.signIn) await alerts.send(project(one.project), { title: `${machine(id).name}: sign in again`, text: job.reason, colour: "red" }).catch(() => {});
+      if (job.signIn || job.broken) await alerts.send(project(one.project), { title: `${machine(id).name}: ${job.broken ? "cannot build" : "sign in again"}`, text: job.reason, colour: "red" }).catch(() => {});
     }
     if (kind === "paused") {
       Object.assign(one, { status: "queued", claim: undefined, note: undefined });

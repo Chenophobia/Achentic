@@ -167,6 +167,12 @@ export async function securityCheck(config) {
   return { count: findings.length, text, problems };
 }
 
+export async function cannotCheck(config) {
+  const { projects } = linterProjects(config.repo, ticketFiles(config.repo, "HEAD").packages);
+  const files = [{ dir: "" }, ...projects].map(({ dir }) => ({ path: join(dir, "rehearsal.js").replaceAll("\\", "/"), head: "export const rehearsal = 1;\n" }));
+  return (await outcomeOf("unsafe code", () => codeCheck(files, { projects, config }))).problem;
+}
+
 export function keysLeaving(repo, base) {
   const allowed = allowedAt(repo, base);
   return keysAdded(repo, "HEAD", "--not", "--remotes=origin").filter((one) => !allowed(one)).slice(0, SHOWN_PLACES).map((one) => `${one.rule} in ${placeOf(one)}`);
