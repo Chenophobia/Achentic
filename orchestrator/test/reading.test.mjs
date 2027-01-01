@@ -100,6 +100,32 @@ test("what a search or a command printed counts, and a whole file where the reco
   assert.deepEqual(counted(bash("while read x; do /usr/bin/head -3 src/a.js; done", "line 1")), { "src/a.js": 3 });
 });
 
+test("output that was saved to a file counts when the agent opens it, as the output of its command", () => {
+  const { repo, files } = project(FILES);
+  const path = "/home/x/.claude/projects/p/s-1/tool-results/out.txt";
+  const preview = `<persisted-output>\nOutput too large (40KB). Full output saved to: ${path}\n\nPreview (first 2KB):\n...\n</persisted-output>`;
+  const opened = (from, ...lines) => ["Read", { file_path: path }, lines.map((line, at) => `${from + at}\t${line}`).join("\n")];
+  const counted = (...calls) => Object.fromEntries([...linesRead([record(repo, calls)], files)].map(([file, lines]) => [file, lines.size]));
+  const diff = bash("git diff HEAD", preview);
+  assert.deepEqual(counted(diff), {});
+  assert.deepEqual(counted(diff, opened(1, "diff --git a/src/a.js b/src/a.js", "+++ b/src/a.js", "@@ -1 +1,4 @@"), opened(4, " line 1", "@@ -20 +20,3 @@")), { "src/a.js": 7 });
+  assert.deepEqual(counted(diff, opened(1, "diff --git a/src/a.js b/src/a.js", "+++ b/src/a.js"), opened(90, "@@ -1 +1,4 @@")), {});
+  const search = bash("grep -rn line src", preview);
+  assert.deepEqual(counted(search, opened(1, "src/a.js:2:line 2", "src/b.js:3:line 3")), { "src/a.js": 1, "src/b.js": 1 });
+  assert.deepEqual(counted(search, bash(`grep -n 'b.js' ${path}`, "2:src/b.js:3:line 3")), { "src/b.js": 1 });
+  assert.deepEqual(counted(search, bash(`F=${path}; sed -n 2,3p $F`, "src/b.js:3:line 3\nsrc/c.js:4:line 4")), { "src/b.js": 1, "src/c.js": 1 });
+  const earlier = record(repo, [[...search, { at: "2027-01-01T09:00:00.000Z" }], opened(1, "src/c.js:4:line 4")]);
+  assert.equal(shareRead([earlier], files, Date.parse("2027-01-01T09:30:00.000Z")).code, 1);
+});
+
+test("a search through a file from history counts the lines it names", () => {
+  const { repo, files } = project(FILES);
+  const counted = (...calls) => Object.fromEntries([...linesRead([record(repo, calls)], files)].map(([file, lines]) => [file, lines.size]));
+  assert.deepEqual(counted(bash("git show HEAD:src/a.js | grep -n 'line 7'", "7:line 7\n17:line 17")), { "src/a.js": 2 });
+  assert.deepEqual(counted(bash("cat src/a.js | grep -n 'line 7'", "7:line 7")), { "src/a.js": 1 });
+  assert.deepEqual(counted(bash("git show HEAD:src/a.js | grep 'line 7'", "line 7")), { "src/a.js": 40 });
+});
+
 test("the share of an earlier run is measured although its checkout is gone", () => {
   const { repo } = project(FILES);
   const home = tempDir("claude-");
