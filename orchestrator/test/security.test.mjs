@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { runOnce } from "../lib/pipeline.mjs";
 import { checkProject, guardPush, securityCheck } from "../lib/security.mjs";
 import { openState } from "../lib/state.mjs";
+import { ACCEPTED } from "../lib/unsafe.mjs";
 import { note, noteNo, readTicketLog } from "../lib/ticketlog.mjs";
 import { EXAMPLES } from "./made-up-keys.mjs";
 import { passing } from "./passing.mjs";
@@ -155,6 +156,8 @@ test("one planted mistake of each kind sends the ticket back with file, line and
   const prompt = calls()[1].join("\n");
   assert.match(prompt, /keys\/github in src\/key\.js:2 \(commit [0-9a-f]{10}\)/);
   assert.match(prompt, /unsafe\/input-as-code in src\/sum\.js:2/);
+  assert.ok(prompt.includes(`Accepted for unsafe/input-as-code: ${ACCEPTED["input-as-code"]}.`), "the builder is told what is accepted");
+  assert.ok(!prompt.includes("Accepted for unsafe/weak-random"), "only for what was found");
   assert.match(prompt, /packages\/GHSA-new in package-lock\.json:\d+/);
   const said = [...everyFile(join(root, "state")), ...everyFile(config.home), join(root, "plan.json.calls")];
   assert.ok(said.some((path) => readFileSync(path, "utf8").includes("[key: github]")), "the gates printed the file");

@@ -485,6 +485,45 @@ test("what only looks like a fixed value still leaves the finding", async () => 
   }
 });
 
+const RUN = 'import { execSync } from "node:child_process";\n';
+const FILE = 'import { readFileSync } from "node:fs";\nimport { join } from "node:path";\n';
+
+test("other ordinary spellings of the same mistakes are found", async () => {
+  for (const [rule, source] of [
+    ["redirect-to-input", "export function back({ query }, res) {\n  res.redirect(query.next);\n}"],
+    ["redirect-to-input", "export const back = ({ query: sent }: Request, res: Response) => res.redirect(sent.next);"],
+    ["command-from-text", `${RUN}export const run = ({ body }, res) => execSync(body.command);`],
+    ["path-from-input", `${FILE}export const file = ({ params }, res) => res.end(readFileSync(join("files", params.name)));`],
+    ["redirect-to-input", 'export async function GET(request) {\n  redirect(request.nextUrl.searchParams.get("next"));\n}'],
+    ["redirect-to-input", 'export const action = async ({ request }) => {\n  const form = await request.formData();\n  throw redirect(303, form.get("next"));\n};'],
+    ["command-from-text", 'export const run = (req) => require("child_process").exec(req.query.cmd);'],
+    ["path-from-input", 'export const file = (req) => require("node:fs").readFileSync(req.query.file);'],
+    ["query-from-text", "export const rows = (req, dataSource) => dataSource.query(req.body.sql);"],
+    ["query-from-text", "export const rows = (req, queryRunner) => queryRunner.query(req.body.sql);"],
+    ["input-as-code", "export const go = (req) => setTimeout(req.query.code, 10);"],
+    ["input-as-code", "frame.srcdoc = location.hash;"],
+  ]) {
+    assert.deepEqual((await check(source)).map((one) => one.rule), [`unsafe/${rule}`], source);
+  }
+});
+
+test("their look-alikes are left alone", async () => {
+  for (const source of [
+    'export const back = ({ query }, res) => res.redirect("/cards");',
+    "export const draw = ({ body }, card) => card.show(eval);",
+    "export const name = ({ body }, res) => res.json(body.name);",
+    'export function GET() {\n  redirect("/login");\n}',
+    "export const GET = (request, { params }) => redirect(`/cards/${params.id}`);",
+    'export const load = () => {\n  throw redirect({ to: "/login", search: { next: location.href } });\n};',
+    "export function redirect(url) {\n  return url;\n}",
+    "export const later = (req) => setTimeout(() => log(req.query.name), 10);",
+    "export const later = (tick) => setInterval(tick, 10);",
+    'export const run = () => require("child_process").execSync("ls");',
+  ]) {
+    assert.deepEqual(await check(source), [], source);
+  }
+});
+
 test("thousands of random numbers on one line are read quickly", async () => {
   const started = Date.now();
   await check(`const list = [${"Math.random(),".repeat(15_000)}];`);
