@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -67,6 +67,7 @@ function project(source = template) {
     verdictTimeoutMs: 20_000,
     gatesTimeoutMs: 20_000,
     notesPollMs: 50,
+    treeSetup: "",
     log: () => {},
   };
   const commit = () => {
@@ -91,6 +92,7 @@ function world(plan, ticket = "# Export\n\nIn one sentence: Cards can be exporte
   return { ...at, calls, state: openState(at.home) };
 }
 
+const inbox = (at) => readdirSync(join(at.home, "inbox")).map((name) => text(join(at.home, "inbox", name))).join("\n");
 const drafted = (at, files) => Object.fromEntries(Object.entries(files).map(([path, content]) => [join(at.notes, "app/drafts", ID, "new", path), content]));
 const after_ = (args, flag) => args[args.indexOf(flag) + 1];
 const added = (args) => args.slice(args.indexOf("--add-dir") + 1, args.indexOf("--output-format"));
@@ -142,6 +144,8 @@ test("the notes check refuses a missing part, a dead link, a gone file and a lon
   assert.match(said, /names the file src\/gone\.ts, which is gone/);
   assert.match(said, /features\/long\.md:60: has \d+ lines/);
   assert.match(said, /architecture\.md:100: has \d+ lines/);
+  put(folder, "Export.md", "# Export\n");
+  assert.match(check().stderr, /Export\.md:1: is not a note page/);
 });
 
 test("a note may name a file that another ticket merged after this branch began", () => {
@@ -195,7 +199,7 @@ test("a new feature gets a note and a how-to after the judge's yes, and the note
   assert.equal(after_(look, "--resume"), "judge-1");
   assert.match(after_(judge, "-p"), /pages are not written yet[\s\S]*CHECK docs: N\/A/);
   assert.doesNotMatch(after_(judge, "-p"), /updated the documentation after the build/);
-  assert.match(text(join(at.home, "inbox", `${ID}-pages.md`)), /Asked by: agent 001-thing[\s\S]*names a folder that is gone/);
+  assert.match(text(join(at.home, "inbox", `${ID}-pages-1.md`)), /Asked by: agent 001-thing[\s\S]*names a folder that is gone/);
 });
 
 test("a ticket that changes nothing that matters changes no page, and reads what its list names", async () => {
@@ -212,7 +216,7 @@ test("pages that are wrong twice are left out, the code still merges, and a note
   const at = world(() => [BUILT, PASS, wrong, LOOK_NO, { result: "again" }, LOOK_NO]);
   assert.equal(await runOnce(at.config, at.state), "merged");
   assert.equal(git(at.repo, "show", "main:README.md"), readme().trim());
-  assert.match(text(join(at.home, "inbox", `${ID}-pages.md`)), /^Asked by: agent 001-thing\nSeen: .*[\s\S]*The how-to is wrong/);
+  assert.match(text(join(at.home, "inbox", `${ID}-pages-1.md`)), /^Asked by: agent 001-thing\nSeen: .*[\s\S]*The how-to is wrong/);
   assert.deepEqual(inboxEntries(at.home), []);
 });
 
@@ -255,6 +259,40 @@ test("in the sandbox a builder cannot write in the notes folder, and the writer 
   const tried = text(join(at.root, "plan.json.tries")).trim().split("\n").map((line) => JSON.parse(line)[1]);
   assert.deepEqual(tried, ["refused", "refused", "written"]);
   assert.equal(at.note("features/mine.md"), undefined);
+});
+
+test("a judge that changes the repository while it looks at the pages voids its verdict", async () => {
+  const evil = { write: { "src/evil.ts": "export const evil = 1;\n" }, commit: true, noNotes: true, result: "VERDICT: PASS" };
+  const at = world(() => [BUILT, PASS, { write: REPORT, commit: true, noNotes: true }, evil]);
+  assert.equal(await runOnce(at.config, at.state), "blocked");
+  assert.match(at.state.tickets[ID].reason, /Verifier changed the repository/);
+  assert.equal(git(at.repo, "ls-tree", "-r", "--name-only", "main", "src/evil.ts"), "");
+});
+
+test("a failed rewrite keeps the earlier note for the foreman and says what was merged", async () => {
+  const path = "features/Export-cards.md";
+  const at = world((w) => [
+    BUILT,
+    PASS,
+    { write: { ...TOLD, ...drafted(w, { [path]: feature("Export cards", "It exports to a file."), "architecture.md": map("Export-cards") }), [join(w.notes, "app", path)]: feature("Export cards", "It exports cards and decks.") }, commit: true, noNotes: true },
+    LOOK_OK,
+    { write: { [NOTE]: "# Documentation\n\nAgain.\n" }, commit: true, noNotes: true },
+    LOOK_NO,
+    { result: "again" },
+    LOOK_NO,
+  ]);
+  put(at.notes, `app/${path}`, feature("Export cards"));
+  assert.equal(await runOnce(at.config, at.state), "merged");
+  const notes = inbox(at);
+  assert.match(notes, /names a folder that is gone/);
+  assert.match(notes, /both texts[\s\S]*features\/Export-cards\.md/i);
+  assert.doesNotMatch(notes, /Merged without new pages/);
+});
+
+test("a documentation writer whose run fails does not hold back code the judge passed", async () => {
+  const at = world(() => [BUILT, PASS, { result: "boom", error: true }]);
+  assert.equal(await runOnce(at.config, at.state), "merged");
+  assert.match(inbox(at), /Merged without new pages[\s\S]*boom/);
 });
 
 test("a ticket that touches AGENTS.md is stopped, and the draft of a dropped ticket goes", async () => {
