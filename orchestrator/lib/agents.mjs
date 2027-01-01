@@ -150,7 +150,12 @@ async function seated(config, signal, lens, work) {
   const root = dirname(config.home);
   const seat = randomUUID();
   const who = { app: basename(config.home), ticket: config.ticket, pid: process.pid, lens };
-  for (let said = false; !takeWorker(root, seat, who); said = true) {
+  for (let said = false; ; said = true) {
+    if (config.paused?.()) {
+      dropStep(root, seat);
+      return { ok: false, held: true, error: "paused", text: "", raw: "", wallMs: 0 };
+    }
+    if (takeWorker(root, seat, who)) break;
     if (signal?.aborted) {
       dropStep(root, seat);
       return { ok: false, error: "not asked, no worker was free", text: "", raw: "", wallMs: 0 };
@@ -158,10 +163,6 @@ async function seated(config, signal, lens, work) {
     if (!said) config.log?.(`${config.ticket ?? who.app}: waiting for a free worker`);
     await new Promise((resolve) => setTimeout(resolve, SEAT_POLL_MS));
     await freezeIfHalted();
-    if (config.paused?.()) {
-      dropStep(root, seat);
-      return { ok: false, held: true, error: "paused", text: "", raw: "", wallMs: 0 };
-    }
   }
   try {
     return await work({ ACHENTIC_SEAT: seat, ACHENTIC_SEAT_ROOT: root }, (pid) => workerStarted(root, seat, pid));

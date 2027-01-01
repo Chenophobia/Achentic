@@ -20,7 +20,7 @@ import { writeShared } from "./shareable.mjs";
 import { admit, capOf, dropStarts, endTicket, isSet, portFor, readLimits, turnWait } from "./workers.mjs";
 import { hasBranch, merging, pollDelay, syncMerging } from "./ship.mjs";
 import { waitChecker } from "./waits.mjs";
-import { candidates, epicOf, inOrder, pausedBy, rankOf, readOrder, releaseGoing } from "./order.mjs";
+import { candidates, epicOf, heldReason, inOrder, pausedBy, rankOf, readOrder } from "./order.mjs";
 import { addTo, arenaOf, commitTicket, effortOf, forecastIds, inboxEntries, isHard, joinReason, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 import { askFiled } from "./filed.mjs";
 
@@ -50,9 +50,9 @@ const pause = (message) => ({ kind: "pause", message });
 const byOthers = (step) => ({ ...step, others: true });
 const stops = (step) => step.kind === "pause" || step.kind === "held";
 const isPaused = (state, job) => pausedBy(rootOf(state), appOf(state), job.id, job.epic) !== undefined;
+const heldFor = (state, { id, epic }) => heldReason(state.dir, id, epic);
 
 const HELD_REASON = "Paused after its last step; its work is saved";
-const DOCS_UNFINISHED = "The documentation writer stopped at the account's limit before it finished. Check that your change is committed and the working tree is clean, and change nothing else.";
 
 function isProtected(path) {
   return PROTECTED.some((entry) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry));
@@ -203,11 +203,9 @@ function record(state, id, role, attempt, model, result) {
 
 async function verdict(config, state, job, attempt) {
   const head = git(config.repo, "rev-parse", "HEAD");
-  const held = { kind: "held", verifying: head };
-  if (isPaused(state, job)) return held;
   state.note(job.id, { verifying: head });
   const result = await judge(config, job);
-  if (result.held) return held;
+  if (result.held) return { kind: "held", verifying: head };
   record(state, job.id, "verifier", attempt, result.model, { ...result, cwd: config.tree });
   if (!result.ok && LIMIT.test(result.error)) return { ...pause(`The verifier stopped at the account's limit: ${result.error}`), verifying: head };
   if (!result.ok) return block(`Verifier run failed: ${result.error}`);
@@ -221,14 +219,12 @@ async function verdict(config, state, job, attempt) {
 }
 
 async function writeDocs(config, state, job, attempt) {
-  const held = { kind: "held", finding: DOCS_UNFINISHED };
-  if (isPaused(state, job)) return held;
   await notify(config, state, `${job.label}: attempt ${attempt} · documenting`);
   const step = await document(config, state, job, attempt);
-  if (step.kind === "held") return held;
+  if (step.kind === "held") return { kind: "held", verifying: git(config.repo, "rev-parse", "HEAD"), undocumented: true };
   if (step.kind !== "failed") return step;
   if (!LIMIT.test(step.error)) return block(`Documentation writer run failed: ${step.error}`);
-  return { ...pause(`The documentation writer stopped at the account's limit: ${step.error}`), finding: DOCS_UNFINISHED };
+  return { ...pause(`The documentation writer stopped at the account's limit: ${step.error}`), finding: "The documentation writer stopped at the account's limit before it finished. Check that your change is committed and the working tree is clean, and change nothing else." };
 }
 
 function progress(label, step) {
@@ -299,12 +295,13 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
   return { step, session };
 }
 
-async function reverify(config, state, job, attempt, headAtPause) {
+async function reverify(config, state, job, attempt, headAtPause, undocumented) {
   const tag = `${job.label}: attempt ${attempt}`;
   const changed = git(config.repo, "rev-parse", "HEAD") !== headAtPause;
   const checks = [
     ...(changed ? [["gates", () => command(config, state, job, "Gates", config.gates)]] : []),
     ...(changed && checkLine(config) !== undefined ? [["check", () => check(config, state, job)]] : []),
+    ...(undocumented ? [["documentation", async () => byOthers(await writeDocs(config, state, job, attempt))]] : []),
     ["verifier", async () => byOthers(await verdict(config, state, job, attempt))],
   ];
   return await runChecks(config, state, tag, checks);
@@ -318,7 +315,7 @@ async function work(config, state, job, earlier = {}) {
   let planning = earlier.planning;
   if (earlier.verifying !== undefined) {
     const attempt = from + 1;
-    const step = await reverify(config, state, job, attempt, earlier.verifying);
+    const step = await reverify(config, state, job, attempt, earlier.verifying, earlier.undocumented);
     if (step.kind === "pass") return { ...step, attempts: attempt, session };
     if (step.kind === "block") return { ...step, attempts: attempt, session };
     if (stops(step)) return { ...step, attempts: attempt - 1, session, finding: step.finding ?? feedback, plan, planning };
@@ -328,7 +325,6 @@ async function work(config, state, job, earlier = {}) {
   const fresh = earlier.planning ?? (from === 0 && session === undefined && earlier.kept === undefined && !hasCommit(config));
   if (fresh && job.unknownLenses.length > 0) await notify(config, state, `${job.label}: arena · unknown lenses ignored`, job.unknownLenses.join(", "));
   if (fresh && (job.lenses !== undefined || job.routed)) {
-    if (isPaused(state, job)) return { kind: "held", attempts: 0, session, finding: feedback, planning: true };
     state.note(job.id, { planning: true });
     const decided = await arena(config, state, job);
     if (decided.kind === "block") return byOthers({ ...decided, attempts: 0 });
@@ -341,7 +337,7 @@ async function work(config, state, job, earlier = {}) {
   const last = earlier.last ?? from + config.maxAttempts;
   for (let attempt = from + 1; attempt <= last; attempt += 1) {
     const kept = !fresh && attempt === (earlier.attempts ?? 0) + 1 ? earlier.kept : undefined;
-    state.note(job.id, { attempts: attempt - 1, finding: feedback, session, verifying: undefined });
+    state.note(job.id, { attempts: attempt - 1, finding: feedback, session, verifying: undefined, undocumented: undefined });
     if (isPaused(state, job)) return { kind: "held", attempts: attempt - 1, session, finding: feedback, plan, planning, kept };
     const outcome = await attemptOnce(config, state, { ...job, arena: plan, kept }, attempt, feedback, session);
     session = outcome.session;
@@ -425,7 +421,7 @@ function resumes(state, id) {
 function earlier(state, id) {
   const entry = state.tickets[id];
   if (entry?.status !== "resume") return undefined;
-  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, verifying: entry.verifying, kept: entry.kept, plan: entry.plan, planning: entry.planning };
+  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, verifying: entry.verifying, undocumented: entry.undocumented, kept: entry.kept, plan: entry.plan, planning: entry.planning };
 }
 
 function markStarted(state, job, extra) {
@@ -438,7 +434,11 @@ function unblocked(config, state) {
 }
 
 function startable(config, state) {
-  return releaseGoing(state.dir) ? [] : unblocked(config, state).filter((one) => !isPaused(state, one));
+  return unblocked(config, state).filter((one) => heldFor(state, one) === undefined);
+}
+
+export function parked(config, state) {
+  return unblocked(config, state).map((one) => ({ id: one.id, why: heldFor(state, one) })).filter(({ why }) => why !== undefined);
 }
 
 export function ready(config, state) {
@@ -513,7 +513,7 @@ async function settle(config, state, job, result) {
   if (stops(result)) {
     const byOwner = result.kind === "held";
     const notBefore = byOwner ? undefined : resumeTime(config, state, result.message);
-    state.setTicket(job.id, { status: "resume", branch: job.branch, reason: byOwner ? HELD_REASON : result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying, kept: kept ?? (byOwner ? result.kept : undefined), plan: result.plan, planning: result.planning });
+    state.setTicket(job.id, { status: "resume", branch: job.branch, reason: byOwner ? HELD_REASON : result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying, undocumented: result.undocumented, kept: kept ?? (byOwner ? result.kept : undefined), plan: result.plan, planning: result.planning });
     await notify(config, state, `${job.label}: ${byOwner ? "waits for Resume" : "paused, it continues by itself"}`, byOwner ? HELD_REASON : `Continues at ${notBefore}.\n${result.message}`);
     return byOwner ? "held" : "paused";
   }
