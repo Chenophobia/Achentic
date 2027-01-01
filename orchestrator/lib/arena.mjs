@@ -3,9 +3,10 @@ import { join } from "node:path";
 import { READ_ONLY_TOOLS, ask, measured } from "./agents.mjs";
 import { knownLenses, learn, lessonsFor, rubricFor, slug } from "./lenses.mjs";
 import { LIMIT } from "./limits.mjs";
-import { effortFor } from "./models.mjs";
+import { chosen, effortFor } from "./models.mjs";
 import { notify } from "./notify.mjs";
 import { git } from "./proc.mjs";
+import { role } from "./roles.mjs";
 import { writeShared } from "./shareable.mjs";
 import { ticketNumber, titleOf, workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -16,28 +17,17 @@ const ADR_PART = /^## ADR\s*\n([\s\S]*?)(?=^WINNER: |^LESSON: )/m;
 const ADRS = "docs/adr";
 const ADRS_SHOWN = 60;
 const MAX_ROUTED = 4;
+const MINUTE = 60_000;
+const ROUTING_LIMITS = { timeoutMs: 15 * MINUTE, maxUsd: 3 };
 const RULES = "Do not edit, create or delete any file, do not commit, and do not start a server. Your reply is your whole output.";
 
 function researchPrompt(job, lens, others) {
-  return [
-    `You are one of ${others.length + 1} researchers in a design arena for the ticket in ${job.ticket}.`,
-    `Your lens is ${lens.name}: ${lens.focus}`,
-    `The others argue from these lenses: ${others.map((other) => other.name).join(", ")}. Leave their ground to them and argue yours as strongly as it honestly deserves.`,
-    "Read CLAUDE.md and the ticket, then trace the code this ticket touches yourself.",
-    "Search the web when a fact from outside this repository would change the design, such as a library's limits or a known pitfall, and name the source.",
-    RULES,
-    "Reply with a proposal in markdown, under 60 lines: what you found in the code, with file paths; the design you propose; the files it would touch;",
-    "what existing code it removes, merges or simplifies, since a design that leaves the codebase leaner beats one that only adds; how it meets the done-check; what it costs in complexity, run time and risk; and the strongest argument against it.",
-  ].join(" ");
+  const named = others.map((other) => other.name).join(", ");
+  return role("researcher").say("", { count: others.length + 1, ticket: job.ticket, name: lens.name, focus: lens.focus, others: named });
 }
 
 function critiquePrompt(dir, lens, others) {
-  return [
-    `You are still the ${lens.name} researcher. The other researchers' proposals are now in ${dir}: ${others.map((other) => `${other.key}.md`).join(", ")}. Read them.`,
-    "Reply in markdown, under 60 lines. First, for each other proposal: your strongest objection, backed by something in the code, and the one thing in it worth stealing.",
-    "Then your own proposal revised in light of theirs: say what you changed and what you conceded. Do not defend a point you no longer believe.",
-    RULES,
-  ].join(" ");
+  return role("researcher").say("Critique", { name: lens.name, dir, files: others.map((other) => `${other.key}.md`).join(", ") });
 }
 
 function index(config) {
@@ -111,20 +101,19 @@ function untouched(config, head, dir) {
 function round(config, state, job, name, entries, promptFor) {
   return Promise.all(
     entries.map(async (entry) => {
-      const model = entry.lens.model ?? config.arenaModel ?? config.builderModel;
+      const start = chosen(config, job.id, "arena", entry.lens, job.effort);
       const result = await ask(config, {
         engine: entry.lens.engine,
         lens: entry.lens.name,
         prompt: promptFor(entry.lens, entries.filter((other) => other !== entry).map((other) => other.lens)),
-        model,
-        effort: effortFor(config, "arena", job.effort),
+        ...start,
         mode: "default",
-        tools: READ_ONLY_TOOLS,
+        tools: entry.lens.tools,
         resume: entry.session,
-        timeoutMs: config.arenaTimeoutMs ?? config.verdictTimeoutMs,
-        maxUsd: config.arenaMaxUsd ?? config.verdictMaxUsd,
+        timeoutMs: config.arenaTimeoutMs ?? entry.lens.minutes * MINUTE,
+        maxUsd: config.arenaMaxUsd ?? entry.lens.maxUsd,
       });
-      record(state, job, "researcher", entry.lens.key, name, model, result);
+      record(state, job, "researcher", entry.lens.key, name, start.model, result);
       return { ...entry, result };
     }),
   );
@@ -137,7 +126,7 @@ const limited = (result) => !result.ok && LIMIT.test(result.error);
 const pauseFor = (who, result) => ({ kind: "pause", message: `The ${who} stopped at the account's limit: ${result.error}` });
 
 async function judged(config, state, job, dir, entries) {
-  const model = config.judgeModel ?? config.verifierModel;
+  const model = config.judgeModel ?? config.verifierModel ?? role("judge").model;
   const result = await ask(config, { prompt: judgePrompt(config, job, dir, entries), model, effort: effortFor(config, "judge", job.effort), mode: "default", tools: READ_ONLY_TOOLS, timeoutMs: config.verdictTimeoutMs, maxUsd: config.verdictMaxUsd });
   record(state, job, "judge", "judge", "decision", model, result);
   if (limited(result)) return { paused: result };
@@ -148,8 +137,8 @@ async function judged(config, state, job, dir, entries) {
 
 async function routed(config, state, job, say) {
   const known = knownLenses(config);
-  const model = config.routerModel ?? config.arenaModel ?? config.builderModel;
-  const result = await ask(config, { prompt: routePrompt(config, job, [...known.values()]), model, effort: effortFor(config, "router", job.effort), mode: "default", tools: READ_ONLY_TOOLS, timeoutMs: config.arenaTimeoutMs ?? config.verdictTimeoutMs, maxUsd: config.arenaMaxUsd ?? config.verdictMaxUsd });
+  const model = config.routerModel ?? config.arenaModel ?? config.builderModel ?? role("builder").model;
+  const result = await ask(config, { prompt: routePrompt(config, job, [...known.values()]), model, effort: effortFor(config, "router", job.effort), mode: "default", tools: READ_ONLY_TOOLS, timeoutMs: config.arenaTimeoutMs ?? ROUTING_LIMITS.timeoutMs, maxUsd: config.arenaMaxUsd ?? ROUTING_LIMITS.maxUsd });
   record(state, job, "judge", "judge", "routing", model, result);
   if (limited(result)) return { paused: result };
   const [, route, rest = ""] = [...result.text.matchAll(ROUTE_LINE)].at(-1) ?? [];

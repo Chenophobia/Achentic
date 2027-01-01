@@ -132,6 +132,10 @@ export function effortOf(text) {
   return word === undefined || word.startsWith("<") ? undefined : word.toLowerCase();
 }
 
+export function isHard(text) {
+  return /^Hardness:[ \t]*hard[ \t]*\.?[ \t]*$/im.test(text);
+}
+
 export function arenaOf(text) {
   const line = text.match(/^(?:Arena|Crew):[ \t]*(.+)$/im)?.[1]?.trim();
   if (line === undefined || line.startsWith("<")) return undefined;
