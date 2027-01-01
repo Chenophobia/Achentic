@@ -23,10 +23,10 @@ test("the first build answer becomes the page's own baseline, with no reload", (
 test("a later answer with the same hash changes nothing and turns the bar off", () => {
   const { sandbox, S, reloads, bar } = loadPage();
   sandbox.applyBuild(build("aaa"));
-  bar().classList.add("on");
+  bar().classList.remove("hidden");
   sandbox.applyBuild(build("aaa"));
   assert.equal(S.staleBuild, null);
-  assert.equal(bar().classList.contains("on"), false);
+  assert.equal(bar().classList.contains("hidden"), true);
   assert.equal(reloads.length, 0);
 });
 
@@ -44,7 +44,7 @@ test("a note field holding unsent text shows the bar and blocks the reload until
   dagainnote().value = "not sent yet";
   sandbox.applyBuild(build("bbb"));
   assert.equal(reloads.length, 0, "the note field holds unsent text, so no reload yet");
-  assert.equal(bar().classList.contains("on"), true);
+  assert.equal(bar().classList.contains("hidden"), false);
 
   dagainnote().value = "";
   sandbox.applyBuild(S.staleBuild);
