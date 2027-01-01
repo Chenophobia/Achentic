@@ -47,6 +47,7 @@ const appOf = (state) => basename(state.dir);
 
 const ok = () => ({ kind: "ok" });
 const retry = (message) => ({ kind: "retry", message });
+const refused = (message, brief) => ({ ...retry(message), no: true, brief });
 const block = (message) => ({ kind: "block", message });
 const pause = (message) => ({ kind: "pause", message });
 const byOthers = (step) => ({ ...step, others: true });
@@ -420,18 +421,20 @@ async function work(config, state, job, earlier = {}) {
   let session = earlier.session;
   let from = earlier.attempts ?? 0;
   let plan = earlier.plan;
-  let brief;
+  let brief = earlier.brief;
+  let noes = earlier.noes ?? 0;
   const last = earlier.last ?? from + config.maxAttempts;
   if (earlier.verifying !== undefined || earlier.judged !== undefined) {
     const attempt = from + 1;
     state.note(job.id, { last });
     const step = await resumeJudging(config, state, job, attempt, earlier);
-    if (step.kind === "pass") return { ...step, attempts: attempt, session };
+    if (step.kind === "pass") return { ...step, attempts: attempt, session, noes };
     if (step.kind === "block") return { ...step, attempts: attempt, session };
-    if (step.kind === "pause") return { ...step, attempts: attempt - 1, session, last, finding: step.finding ?? feedback };
+    if (step.kind === "pause") return { ...step, attempts: attempt - 1, session, last, noes, finding: step.finding ?? feedback };
     feedback = step.message;
     brief = step.brief;
     from = attempt;
+    noes += 1;
   }
   const fresh = earlier.planning ?? (from === 0 && session === undefined && earlier.kept === undefined && !hasCommit(config));
   if (fresh && job.unknownLenses.length > 0) await notify(config, state, `${job.label}: arena · unknown lenses ignored`, job.unknownLenses.join(", "));
@@ -443,19 +446,21 @@ async function work(config, state, job, earlier = {}) {
     plan = held.plan;
     state.note(job.id, { planning: false, plan });
   }
-  for (let attempt = from + 1; attempt <= last; attempt += 1) {
+  for (let attempt = from + 1; attempt <= last && noes < config.maxAttempts; attempt += 1) {
     const kept = !fresh && attempt === (earlier.attempts ?? 0) + 1 ? earlier.kept : undefined;
-    state.note(job.id, { attempts: attempt - 1, finding: feedback, session, last, verifying: undefined, judged: undefined });
+    state.note(job.id, { attempts: attempt - 1, finding: feedback, session, last, noes, verifying: undefined, judged: undefined });
     const outcome = await attemptOnce(config, state, { ...job, arena: plan, kept }, attempt, feedback, session);
     session = outcome.session;
-    if (outcome.step.kind === "pass") return { ...outcome.step, attempts: attempt, session };
+    if (outcome.step.kind === "pass") return { ...outcome.step, attempts: attempt, session, noes };
     if (outcome.step.kind === "block") return { ...outcome.step, attempts: attempt, session };
-    if (outcome.step.kind === "pause") return { ...outcome.step, attempts: attempt - 1, session, last, finding: outcome.step.finding ?? feedback };
+    if (outcome.step.kind === "pause") return { ...outcome.step, attempts: attempt - 1, session, last, noes, finding: outcome.step.finding ?? feedback };
     feedback = outcome.step.message;
     brief = outcome.step.brief;
+    from = attempt;
+    noes += 1;
   }
   const plainly = brief || String(feedback).split("\n")[0];
-  return { kind: "block", attempts: last, session, message: `Still failing after ${last} attempts. Nothing was merged.\nWhat stopped it, in plain words:\n${plainly}\n\nLast finding:\n${feedback}` };
+  return { kind: "block", attempts: from, session, message: `Still failing after ${from} attempts. Nothing was merged.\nWhat stopped it, in plain words:\n${plainly}\n\nLast finding:\n${feedback}` };
 }
 
 function close(config, state, job, result) {
@@ -539,7 +544,7 @@ function resumes(state, id) {
 function earlier(state, id) {
   const entry = state.tickets[id];
   if (entry?.status !== "resume") return undefined;
-  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, last: entry.last, verifying: entry.verifying, judged: entry.judged, kept: entry.kept, plan: entry.plan, planning: entry.planning };
+  return { feedback: entry.finding, session: entry.session, attempts: entry.attempts ?? 0, last: entry.last, noes: entry.noes, verifying: entry.verifying, judged: entry.judged, kept: entry.kept, plan: entry.plan, planning: entry.planning };
 }
 
 function markStarted(state, job, extra) {
@@ -611,7 +616,7 @@ async function settle(config, state, job, result) {
     close(config, state, job, result);
     const decision = { id: job.id, action: "merge", by: `the orchestrator (verdict ${result.verdict}, auto-merge on)` };
     const finding = `A non-author verifier passed the change (${result.verdict}):\n\n${result.text}`;
-    state.setTicket(job.id, { status: "review", branch: job.branch, verdict: result.verdict, attempts: result.attempts, session: result.session, finding },autoMerges(config, result) ? { decision } : undefined);
+    state.setTicket(job.id, { status: "review", branch: job.branch, verdict: result.verdict, attempts: result.attempts, noes: result.noes, session: result.session, finding },autoMerges(config, result) ? { decision } : undefined);
     const logged = hasMoved(config.repo) ? "Its entry goes into the notes folder when it merges." : rejectsLog(config.repo) ? `Its files stay in ${workDir(job.id)}/: ${ALLOW_LOG}.` : "Its entry is in docs/ADR.md on that branch.";
     await notify(config, state, `${job.label}: ready to merge (${result.verdict})`, `Branch ${job.branch}, ${result.attempts} attempt(s). ${logged}`);
     return "review";
@@ -619,7 +624,7 @@ async function settle(config, state, job, result) {
   const kept = result.others ? undefined : keepWork(config, state, job);
   if (result.kind === "pause") {
     const notBefore = resumeTime(config, state, result.message);
-    state.setTicket(job.id, { status: "resume", branch: job.branch, reason: result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying, judged: result.judged, last: result.last, kept });
+    state.setTicket(job.id, { status: "resume", branch: job.branch, reason: result.message, finding: result.finding, attempts: result.attempts, session: result.session, notBefore, verifying: result.verifying, judged: result.judged, last: result.last, noes: result.noes, kept });
     await notify(config, state, `${job.label}: paused, it continues by itself`, `Continues at ${notBefore}.\n${result.message}`);
     return "paused";
   }
@@ -765,13 +770,13 @@ async function catchUp(local, state, job, result) {
     const step = await verify();
     if (step.kind === "ok") continue;
     await notify(local, state, `${job.label}: no longer passes with ${local.base} merged in, sent back to the builder`);
-    return retry(`${moved} ${local.base} was merged into your branch without conflicts, but the result no longer passes:\n\n${step.message}`);
+    return refused(`${moved} ${local.base} was merged into your branch without conflicts, but the result no longer passes:\n\n${step.message}`);
   }
   if (!rejudge) return catchUp(local, state, job, result);
   await notify(local, state, `${job.label}: the code changed after the verdict, judging it again`);
   const again = await verdict(local, state, job, result.attempts);
-  if (again.kind === "retry") return retry(`${moved} ${local.base} was merged into your branch without conflicts, and the result was judged again.\n\n${again.message}`);
-  if (again.kind !== "pass") return byOthers({ ...again, attempts: result.attempts, session: result.session });
+  if (again.kind === "retry") return refused(`${moved} ${local.base} was merged into your branch without conflicts, and the result was judged again.\n\n${again.message}`, again.brief);
+  if (again.kind !== "pass") return byOthers({ ...again, attempts: again.kind === "pause" ? result.attempts - 1 : result.attempts, session: result.session, noes: result.noes });
   return catchUp(local, state, job, { ...result, verdict: again.verdict, text: again.text });
 }
 
@@ -898,7 +903,7 @@ async function fleetBuild(config, state, checker) {
       const outcome = await (result.kind === "pass" && autoMerges(config, result) ? turn(job, landing) : landing());
       if (outcome.kind !== "retry") return { id: job.id, outcome };
       last ??= result.attempts + config.maxAttempts;
-      result = await buildInTree(local, state, job, { feedback: outcome.message, session: result.session, attempts: result.attempts, last });
+      result = await buildInTree(local, state, job, { feedback: outcome.message, session: result.session, attempts: result.attempts, last, noes: result.noes + (outcome.no ? 1 : 0), brief: outcome.brief });
     }
   };
 

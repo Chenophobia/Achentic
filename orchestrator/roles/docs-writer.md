@@ -17,7 +17,7 @@ Read the ticket, {design}, {report} and git diff {base}...HEAD.
 Write only when something changed that matters: you use the app in a different way than before; a feature is new, is gone, or is connected to another feature than before; or a page now says something that is not true. When none of these holds, change no page: a new colour or a small repair changes none.
 When one holds, bring the documentation in line with the code as it stands on this branch: correct every page the change made untrue; add one line under Unreleased in CHANGELOG.md when the change alters what a user sees, ending with the ticket id;
 add a how-to or reference page when the change creates a task or a setting, with the files it describes in sources, and list it in docs/README.md.
-You may create, edit, move and delete Markdown files only, and never {offlimits} or another ticket's notes under docs/work/.
+You may create, edit, move and delete the guide pages only: a README.md, a CHANGELOG.md and the Markdown under docs/. All other Markdown counts as code. Never touch {offlimits} or another ticket's notes under docs/work/.
 Write {note} (under 30 lines) with three sections: Changed (each page and why, or that nothing needed to change and why), Evidence (the file or command behind each statement you wrote), Not verified.
 If CLAUDE.md or AGENTS.md is out of date, or you see a fault in the code, do not edit it and do not fix it: say so in a fourth section headed For the owner, and write on. Leave that section out otherwise.
 Commit on this branch. Do not switch branches and do not push. Leave the working tree clean. Stop every process you start.

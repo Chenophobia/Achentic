@@ -12,6 +12,7 @@ import { workDir } from "../../sensors/lib/tickets.mjs";
 const OWN = "tickets/roles/docs-writer.md";
 const STANDARD = "scripts/docs-standard.json";
 const CHECK = ["scripts/check-docs.mjs"];
+const GUIDE_PAGE = /^(?:docs\/.*|(?:.*\/)?(?:README|CHANGELOG))\.md$/;
 const OFF_LIMITS = ["CLAUDE.md", "AGENTS.md", "SKILL.md", "docs/ADR.md", "tickets/", "orchestrator/roles/", ".claude/", ".cursor/", ".github/"];
 const ROUNDS = 2;
 const SEEN_LIMIT = 8000;
@@ -32,7 +33,7 @@ export const ALLOW_LOG = `this project's ${STANDARD} rejects ${LOG}, so ticket f
 export const noteFor = (job) => `${workDir(job.id)}/4-test/documentation.md`;
 
 export function isGuidePage(path) {
-  if (!path.endsWith(".md") || path.startsWith("docs/work/")) return false;
+  if (!GUIDE_PAGE.test(path) || path.startsWith("docs/work/")) return false;
   return !OFF_LIMITS.some((entry) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry || path.endsWith(`/${entry}`)));
 }
 
@@ -89,7 +90,7 @@ export function brokenCommands(repo, pages) {
     const known = (script) => folders.some((folder) => Object.hasOwn(readJson(join(folder, "package.json"))?.scripts ?? {}, script));
     return lines.flatMap((line) => {
       const script = /\s(?:-w|--workspaces?)\b/.test(line) ? undefined : line.match(/\bnpm run (?:-[\w-]+ )*([\w:.][\w:.-]*)/)?.[1];
-      const file = line.match(/(?:^|&&|;)\s*(?:node|sh|bash)\s+(?:--[\w-]+\s+)*([\w./-]+\.(?:mjs|cjs|js|ts|sh))\b/)?.[1];
+      const file = line.match(/(?:^|&&|;)\s*(?:(?:node|sh|bash)\s+(?:--[\w-]+\s+)*|(?=\.\/))([\w./-]+\.(?:mjs|cjs|js|ts|sh))\b/)?.[1];
       return [
         ...(script !== undefined && !known(script) ? [`${page}: "npm run ${script}" is not a script in package.json`] : []),
         ...(file !== undefined && !folders.some((folder) => existsSync(resolve(folder, file))) ? [`${page}: the command names ${file}, which does not exist`] : []),

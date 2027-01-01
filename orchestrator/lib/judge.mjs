@@ -24,12 +24,13 @@ export const plainVerdict = (text) => text.replace(VERDICT, "VERDICT: $1");
 const unquoted = (text) => String(text ?? "").replace(/^[ \t]*(`{3,}|~{3,})[\s\S]*?^[ \t]*\1[ \t]*$/gm, (block) => block.replace(/[^\n]/g, " "));
 
 function section(text, heading) {
-  const bare = unquoted(text).split("\n");
+  const whole = String(text ?? "").replace(/\r\n?/g, "\n");
+  const bare = unquoted(whole).split("\n");
   const start = bare.findIndex((line) => heading.test(line));
   if (start === -1) return undefined;
   const below = new RegExp(`^#{1,${bare[start].indexOf(" ")}} `);
   const end = bare.findIndex((line, at) => at > start && below.test(line));
-  return String(text).split("\n").slice(start + 1, end === -1 ? undefined : end).join("\n").trim();
+  return whole.split("\n").slice(start + 1, end === -1 ? undefined : end).join("\n").trim();
 }
 
 function itemsIn(body) {
@@ -108,7 +109,7 @@ export function readAnswer(text, asked) {
   const lines = rowsOf(text, "LINE", asked.length);
   const points = rowsOf(text, "POINT", POINTS.length);
   const attacks = text.match(ATTACKS)?.[1];
-  const answer = { word, lines, points, attacks };
+  const answer = { word, lines, points, attacks, unlisted: givenRows(text, "LINE").slice(asked.length) };
   if (word === "BLOCKED") return { ...answer, outcome: "blocked", why: `The judge answered BLOCKED:\n${tail(text, 12)}` };
   if (word === "FAIL" || [...text.matchAll(ROW)].some((row) => row[3] === "FAIL")) return { ...answer, outcome: "fail" };
   if (word === undefined) return { ...answer, outcome: "blocked", why: "The judge gave no VERDICT line." };
@@ -126,6 +127,7 @@ export function briefOf(answer, asked) {
   return [
     ...answer.points.filter(failed).map((row) => `- ${POINTS[row.n - 1]}: no. ${row.proof}`),
     ...answer.lines.filter(failed).map((row) => `- "${asked[row.n - 1]}" is not true. ${row.proof}`),
+    ...answer.unlisted.filter(failed).map((row) => `- Something on no line is not right. ${row.proof}`),
   ].join("\n");
 }
 

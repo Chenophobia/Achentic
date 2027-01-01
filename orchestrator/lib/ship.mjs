@@ -23,6 +23,8 @@ function blocked(state, id, { stuck, ...entry }, reason) {
   return { ok: false, text: reason };
 }
 
+const refused = (entry) => ({ ...entry, noes: (entry.noes ?? 0) + 1 });
+
 function sentBack(state, id, { stuck, ...entry }, finding, reason = "Sent back to the builder on the same branch") {
   state.setTicket(id, { ...entry, status: "resume", finding, reason });
 }
@@ -103,7 +105,7 @@ async function judgedAgain(config, state, id, update) {
       throw error;
     }
   }
-  state.setTicket(id, { ...entry, status: "resume", verifying: update.before, reason: `${config.base} brought new code after the verdict, so it is judged again` });
+  state.setTicket(id, { ...entry, status: "resume", attempts: (entry.attempts || 1) - 1, verifying: update.before, reason: `${config.base} brought new code after the verdict, so it is judged again` });
   state.log(`ship: ${id}: ${config.base} brought new code after the verdict, judging it again`);
   return true;
 }
@@ -212,7 +214,7 @@ export async function shipTicket(config, state, id, decision = {}) {
   }
   if (update.conflicts && onlyRecords(update.conflicts)) return blocked(state, id, entry, recordsReason(config, entry.branch, update.conflicts));
   if (update.conflicts || update.failure) {
-    sentBack(state, id, entry, update.failure ? failedAfterMerge(config, update.failure) : conflictFinding(config, update.conflicts));
+    sentBack(state, id, update.failure ? refused(entry) : entry, update.failure ? failedAfterMerge(config, update.failure) : conflictFinding(config, update.conflicts));
     return { ok: true, text: "sent back to the builder, the base moved while its pull request waited" };
   }
   if (update.merged) state.log(`ship: ${id}: brought up to date with ${config.base} before its pull request; ${checksNote(config, update.recheck)}`);
@@ -347,7 +349,7 @@ async function clearConflict(config, state, id, target, conflicting) {
   }
   const entry = state.tickets[id];
   if (entry?.status !== "merging") return undefined;
-  if (update.failure) return sentBack(state, id, entry, failedAfterMerge(config, update.failure));
+  if (update.failure) return sentBack(state, id, refused(entry), failedAfterMerge(config, update.failure));
   if (update.conflicts && !onlyRecords(update.conflicts)) return sentBack(state, id, entry, conflictFinding(config, update.conflicts), `Pull request #${pr.number} conflicts with ${config.base} in ${update.conflicts.join(", ")}`);
   if (pushed) {
     state.log(`ship: ${id}: pull request #${pr.number} brought up to date with ${config.base} and pushed; ${checksNote(config, update.recheck)}`);
