@@ -1,5 +1,5 @@
 # ACH-83 build report
-Built from the ticket; the first attempt had committed nothing. Master is merged in, up to ACH-84.
+Built from the ticket; the first attempt had committed nothing. Master is merged in, up to ACH-89.
 ## Changed
 - A project with `achentic.json` `{"round":"github"}` and pull requests runs only the quick line, opens a draft, starts the
   judge beside GitHub's tests, and merges itself only the exact green commit the judge's pass covers (`rounds.mjs`, `ship.mjs`).
@@ -20,7 +20,7 @@ Built from the ticket; the first attempt had committed nothing. Master is merged
   judge runs no tests; a red GitHub test is one of the three noes; new code from main is judged again.
 ## Proof
 - Before ACH-79 was merged, every test file: 1,033 tests, 0 failed. After ACH-84, the files covering the change, with
-  `private-names`: 596 tests, 0 failed.
+  `private-names`: 596 tests, 0 failed, and `drive.mjs all`: 41 passed. ACH-89 then: its 22 tests pass.
 - No test removed. Times the judge measured, full round in the sandbox: master 485 s (991 tests); this branch 655 s and 541 s.
 - `parallel.test.mjs` processor time: 54.6 + 165.2 s system before, 35.8 + 88.3 after; git starts 5,182 to 4,898.
 - `rounds.test.mjs` (fake Claude and `gh`): done-checks 1-9, 11-13 (clashes since verdict 4), findings committed failing first. The slow-test list is
