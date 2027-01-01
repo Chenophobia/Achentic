@@ -34,7 +34,7 @@ Because GitHub is unreachable, a `git push` from the agent fails even if it trie
 Chrome cannot start inside it. The only setting that lets it also opens every local socket, including Docker's, which would hand the agent the machine. So:
 
 - The builder and the verifier are told not to run browser flows. Tests, gates and plain-HTTP flows still run.
-- The orchestrator runs the project's check after the builder and saves the output to `.verify-evidence/orchestrator-check.txt`. A failure goes back to the builder like any other. The builder can also [ask for the check while it works](../../docs/09-declaring-a-check.md).
+- The orchestrator runs the project's check after the builder and saves the output to `.verify-evidence/orchestrator-check.txt`. A failure goes back to the builder like any other. The builder can also [ask for the check while it works](../SETUP.md#the-projects-check).
 - The verifier reads that file instead of driving a browser itself. It loses the ability to try new things in the page; it keeps everything it can do over HTTP.
 
 ### Also in the settings file

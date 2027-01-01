@@ -36,7 +36,7 @@ To queue work, commit a ticket to `tickets/ready/` on the base branch. It starts
 
 ## Ticket names and files
 
-A ticket is `tickets/ready/<ID>.md`, where the id is the project's initials (the first three letters of a one-word name) and a number (`TN-6`). The orchestrator numbers tickets that come from the inbox; name one you write by hand the same way, with the next free number. Its title is the first heading in the file. Everything the ticket produces is saved by phase under `docs/work/<ID>/` on its branch. See [docs/08-phases.md](../docs/08-phases.md).
+A ticket is `tickets/ready/<ID>.md`, where the id is the project's initials (the first three letters of a one-word name) and a number (`TN-6`). The orchestrator numbers tickets that come from the inbox; name one you write by hand the same way, with the next free number. Its title is the first heading in the file. Everything the ticket produces is saved by phase under `docs/work/<ID>/` on its branch.
 
 A ticket says which heading of the release notes it stands under with a line `Change:`, one of three words:
 
@@ -706,6 +706,8 @@ A ticket that continues, after a pause or through `retry --keep`, has its builde
 ## Pages and notes
 
 A project whose `scripts/docs-standard.json` has a `notes` section uses the one shape of pages. Other projects work as before.
+
+`move-pages` refuses while the project's `CLAUDE.md` holds more than the line that points to `AGENTS.md` (`@AGENTS.md`). Put its rules into `AGENTS.md` first.
 
 - The documentation writer changes `README.md` and a draft of the notes. The judge's second look reads both.
 - A draft is `~/.achentic/<project>/notes-drafts/<ticket>/`. It is saved with the decision log entry at the merge, and dropped when the ticket file is gone.

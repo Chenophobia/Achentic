@@ -515,7 +515,6 @@ function olderApp(repo) {
   put(repo, "package.json", '{ "name": "tiny-notes", "type": "module", "scripts": { "start": "node server.js" } }\n');
   put(repo, "scripts/gates.sh", "#!/bin/sh\n");
   put(repo, "server.js", "export const notes = [];\n");
-  put(repo, "CLAUDE.md", "## Agent skills\n\nIssues are files.\n");
   put(repo, "tickets/003-routing-refactor.md", "# Make the request routing readable\n\n## Goal\n\nEvery route is seen at a glance.\n");
   put(repo, "docs/verdicts/verdict-003.md", "# Independent verification\n\n**Date:** 2026-11-21.\n\n## Verdict: PASS + NOTES\n\nBehaviour is unchanged.\n");
 }
@@ -550,4 +549,27 @@ test("an older app moves to the new pages: every change is shown first, and yes 
   assert.match(at.note("features/notes.md"), /server\.js/);
   assert.equal(git(at.repo, "ls-files", "docs"), "");
   assert.equal(text(join(at.repo, "CLAUDE.md")), "@AGENTS.md\n");
+});
+
+test("an app whose CLAUDE.md holds rules is not moved to the new pages, and nothing changes", async () => {
+  const at = project(olderApp);
+  const rules = "## Agent skills\n\nIssues are files.\n";
+  put(at.repo, "CLAUDE.md", rules);
+  at.commit();
+  const planFile = join(at.root, "plan.json");
+  writeFileSync(planFile, "[]");
+  process.env.FAKE_PLAN = planFile;
+  const state = openState(at.home);
+  const head = git(at.repo, "rev-parse", "HEAD");
+
+  for (const yes of [false, true]) await assert.rejects(movePages(at.config, state, { yes }), /CLAUDE\.md.*AGENTS\.md/);
+  assert.equal(git(at.repo, "rev-parse", "HEAD"), head);
+  assert.equal(git(at.repo, "status", "--porcelain"), "");
+  assert.equal(text(join(at.repo, "CLAUDE.md")), rules);
+  assert.equal(git(at.repo, "branch", "--list", "agent/pages"), "");
+  assert.equal(text(`${planFile}.calls`), undefined);
+
+  put(at.repo, "CLAUDE.md", "@AGENTS.md\n");
+  git(at.repo, "commit", "-q", "-am", "pointer");
+  await assert.rejects(movePages(at.config, state, { yes: true }), /run it without --yes first/);
 });
