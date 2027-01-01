@@ -173,11 +173,11 @@ With `github`:
 1. After the builder, the quick line runs on the machine in place of the gates. The project's check and the documentation writer run as before.
 2. The branch is pushed and opened as a draft pull request, and the verifier starts at the same moment. GitHub's workflow runs all tests on the draft.
 3. A failed test stops the verifier and goes back to the same builder with the failed check's lines. It is one of the ticket's tries.
-4. A round that was cancelled, ran out of time or never started is started once more without costing a try. When it happens again, running out of time goes to the builder with the slowest tests, and anything else blocks the ticket with the reason. While GitHub cannot be reached the ticket waits. When GitHub refuses (the push, or the merge for `ACHENTIC_PR_STUCK_MINUTES`, ten by default), the ticket is blocked with what GitHub said.
+4. A round that was cancelled, ran out of time or never started is started once more without costing a try. When it happens again, running out of time goes to the builder with the slowest tests, and anything else blocks the ticket with the reason. While GitHub cannot be reached, answers with a server error or limits the rate, the ticket waits and goes on by itself. Only an answer that is clearly a refusal (a rejected push, a 4xx, a GraphQL error) blocks it with what GitHub said: a refused push at once, a refused merge after `ACHENTIC_PR_STUCK_MINUTES`, ten by default.
 5. The pull request becomes ready once the verifier has passed the code. Achentic merges it itself (`gh pr merge --squash --match-head-commit <commit>`), only when every check of exactly that commit is green, no workflow run on it is still going, and the verifier's pass covers it: later commits may only join the base or change records. Without one of the two nothing merges. Branch protection with required checks is still worth having.
 6. When the base gets other code meanwhile, it is joined into the branch, the quick line and the check run, and GitHub runs all tests on the result before the merge.
 
-The log has one line for every round: what started it, how long it took and how it ended. In a project whose records are kept outside the branch (see "Records in one folder"), the tested commit is the one that merges. In one that still keeps `docs/ADR.md`, the records are committed after the verdict, which starts the round a second time, and the merge waits for it.
+The log has one line for every round: what started it, how long it took and how it ended, also a round Achentic stopped waiting for. In a project whose records are kept outside the branch (see "Records in one folder"), the tested commit is the one that merges. In one that still keeps `docs/ADR.md`, the records are committed after the verdict, which starts the round a second time, and the merge waits for it.
 
 ### When two tickets meet
 
@@ -353,6 +353,9 @@ Environment variables, all optional.
 | `ACHENTIC_HOME` | `~/.achentic` | State, logs and lock, one folder per app |
 | `ACHENTIC_BASE` | `main` | Base branch |
 | `ACHENTIC_GATES` | `sh scripts/gates.sh` | Gate command |
+| `ACHENTIC_QUICK` | `<gates> quick` when the gate script knows the word | The quick checks of a project whose round runs at GitHub. See "All tests once, at GitHub" |
+| `ACHENTIC_ROUND` | what `achentic.json` on the base says, else `machine` | `github` or `machine`: where the full round of tests runs |
+| `ACHENTIC_STOP_LIMIT_MS` | 8000 | How long a stop may take to save the work before the run is cut off |
 | `ACHENTIC_PUBLISH` | unset | Branch on `origin` the base is pushed to and a pull request kept up on; `off` turns it off. See "Publishing to GitHub by itself" |
 | `ACHENTIC_MERGE` | `local` | `pr` ships every would-be merge as the ticket's own pull request with GitHub auto-merge instead of merging on the machine; remembered like the base and the gates. See "Shipping each ticket through its own pull request" |
 | `ACHENTIC_CHECK` | unset | Command run after the gates to check the running app; remembered like the base and gates. Unset falls back to `scripts/check.sh`, then `tools/verify/drive.mjs all`, then no check. `off` turns it off |

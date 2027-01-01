@@ -10,6 +10,13 @@ const RUNNING = new Set(["PENDING", "EXPECTED"]);
 const OUT_OF_TIME = /exceeded the maximum execution time/i;
 const TIMED = /(?:✔|✖|ok \d+ -)\s+(.+?)\s+\((\d+(?:\.\d+)?)ms\)/;
 const SLOWEST = 10;
+const REFUSED = /\[(remote )?rejected\]|permission denied|permission to \S+ denied|repository not found|returned error: 4\d\d|HTTP 4\d\d|GraphQL: /i;
+const PASSING = /rate limit|too quickly|something went wrong|timed? ?out|(returned error:|HTTP) (408|429)/i;
+
+export function refusedBy(error) {
+  const said = String(error.message ?? error).replace(/^[\s\S]*?(exited \d+: |\n)/, "");
+  return REFUSED.test(said) && !PASSING.test(said);
+}
 
 export function quickLine(config) {
   if (config.quick !== undefined) return config.quick;
@@ -120,8 +127,13 @@ export function roundEnded(state, id, round, how) {
   return { ...round, ended: true };
 }
 
+export function leaveRound(state, id, round, why) {
+  if (round === undefined || round.ended) return round;
+  return { ...roundEnded(state, id, round, `was left running, ${why},`), left: true };
+}
+
 export function newRound(state, id, before, sha, why) {
-  if (before?.sha === sha) return before;
+  if (before?.sha === sha && !before.left) return before;
   roundEnded(state, id, before, "was replaced by a newer push");
   return { sha, why, since: state.now().toISOString() };
 }

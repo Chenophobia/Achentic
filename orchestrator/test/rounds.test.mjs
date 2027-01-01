@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runOnce } from "../lib/pipeline.mjs";
 import { gitProgram } from "../lib/proc.mjs";
-import { covers, proofOf } from "../lib/rounds.mjs";
+import { covers, proofOf, refusedBy } from "../lib/rounds.mjs";
 import { syncMerging } from "../lib/ship.mjs";
 import { openState } from "../lib/state.mjs";
 import { tempDir } from "./temp.mjs";
@@ -315,13 +315,34 @@ test("a merge GitHub keeps refusing blocks the ticket with the reason instead of
   assert.match(app.state.tickets[ID].reason, /approving review is required/);
 });
 
-test("a refused push blocks the ticket, and an unreachable GitHub only pauses it", async () => {
-  for (const [hook, outcome, reason] of [["echo push declined >&2", "blocked", /GitHub refused the branch/], ["echo Could not resolve host: github.com >&2", "paused", /could not be reached/]]) {
-    const app = setup([GOOD, PASS]);
-    writeFileSync(join(app.origin, "hooks", "pre-receive"), `#!/bin/sh\n${hook}\nexit 1\n`, { mode: 0o755 });
-    assert.equal(await runOnce(app.config, app.state), outcome);
-    assert.match(app.state.tickets[ID].reason, reason);
-  }
+test("a refused push blocks the ticket with what the server said", async () => {
+  const app = setup([GOOD, PASS]);
+  writeFileSync(join(app.origin, "hooks", "pre-receive"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  assert.equal(await runOnce(app.config, app.state), "blocked");
+  assert.match(app.state.tickets[ID].reason, /GitHub refused the branch[\s\S]*rejected/);
+});
+
+test("only a clear refusal counts as one: everything else GitHub or git can say is waited out", () => {
+  const push = (said) => new Error(`Command failed: git push origin a:b\n${said}`);
+  const ask = (said) => new Error(`gh pr create --title HTTP 404 page timed out exited 1: ${said}`);
+  for (const error of [
+    push(" ! [remote rejected] a -> b (protected branch hook declined)"),
+    push("remote: Permission to me/app.git denied to somebody."),
+    push("fatal: unable to access 'https://github.com/me/app.git/': The requested URL returned error: 403"),
+    ask("HTTP 422: Validation Failed"),
+    ask("GraphQL: Draft pull requests are not supported in this repository."),
+  ]) assert.ok(refusedBy(error), error.message);
+  for (const error of [
+    push("fatal: unable to access 'https://github.com/me/app.git/': Could not resolve host: github.com"),
+    push("fatal: unable to access 'https://github.com/me/app.git/': The requested URL returned error: 502"),
+    push("ssh: connect to host github.com port 22: No route to host\nfatal: Could not read from remote repository."),
+    push("timed out"),
+    ask("Post \"https://api.github.com/graphql\": dial tcp: i/o timeout"),
+    ask("HTTP 502: Server Error"),
+    ask("HTTP 403: You have exceeded a secondary rate limit"),
+    ask("GraphQL: Something went wrong while executing your query"),
+    new Error("gh pr list --head a timed out: "),
+  ]) assert.ok(!refusedBy(error), error.message);
 });
 
 const NO = { result: "it does not hold\n\nVERDICT: FAIL" };

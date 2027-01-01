@@ -1,4 +1,4 @@
-import { lookAtRound, newRound, proofOf, roundLine, viewPull } from "./rounds.mjs";
+import { leaveRound, lookAtRound, newRound, proofOf, refusedBy, roundLine, viewPull } from "./rounds.mjs";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -39,7 +39,6 @@ const PROTECTED = [
   ".claude/",
 ];
 
-const UNREACHABLE = /timed out|could not resolve|couldn't connect|failed to connect|error connecting|connection (refused|reset|closed)|network is unreachable|HTTP 5\d\d|error: 5\d\d/i;
 const STOP_GRACE_MS = 1000;
 const QUEUE_POLL_MS = 10_000;
 
@@ -232,7 +231,7 @@ async function besideRound(config, state, job, attempt) {
     pr = await openDraft(config, job.id, job.branch, sent);
   } catch (error) {
     const why = tail(String(error.message ?? error), 3);
-    if (!UNREACHABLE.test(String(error.message ?? error))) return block(`GitHub refused the branch, so the tests could not start: ${why}`);
+    if (refusedBy(error)) return block(`GitHub refused the branch, so the tests could not start: ${why}`);
     return { ...pause(`GitHub could not be reached, so the tests could not start: ${why}`), verifying: head };
   }
   let round = newRound(state, job.id, state.working[job.id]?.round, sent, attempt === 1 ? "the builder's change" : "the builder's fix");
@@ -241,20 +240,23 @@ async function besideRound(config, state, job, attempt) {
   const done = new AbortController();
   const judging = verdict(config, state, job, attempt, stop.signal).finally(() => done.abort());
   judging.catch(() => {});
-  let failed;
-  while (!done.signal.aborted && failed === undefined) {
-    const seen = await lookBeside(config, state, job.id, pr.number, round);
-    round = seen.round;
+  let outcome;
+  for (;;) {
+    const last = done.signal.aborted;
+    ({ round, outcome } = await lookBeside(config, state, job.id, pr.number, round));
     state.note(job.id, { round });
-    if (seen.outcome.kind === "failed" || seen.outcome.kind === "stuck") failed = seen.outcome;
-    else await waitOrAbort(pollDelay(config, state), done.signal);
     await freezeIfHalted();
+    if (last || outcome.kind === "failed" || outcome.kind === "stuck") break;
+    await waitOrAbort(pollDelay(config, state), done.signal);
   }
-  if (failed !== undefined) stop.abort();
+  const answered = done.signal.aborted;
+  if (!answered) stop.abort();
   const judged = await judging;
-  if (failed?.kind === "stuck") return { ...block(failed.reason), pr };
-  if (failed !== undefined) return { ...retry(judged.kind === "retry" && !stop.signal.aborted ? `${failed.finding}\n\n${judged.message}` : failed.finding), pr };
-  return judged.kind === "pass" ? { ...judged, judged: head, round, pr } : { ...judged, pr };
+  if (judged.kind !== "pass") round = leaveRound(state, job.id, round, "the change did not pass the judge");
+  const seen = { pr, round };
+  if (outcome.kind === "stuck") return { ...block(outcome.reason), ...seen };
+  if (outcome.kind === "failed") return { ...retry(answered && judged.kind === "retry" ? `${outcome.finding}\n\n${judged.message}` : outcome.finding), ...seen };
+  return judged.kind === "pass" ? { ...judged, judged: head, ...seen } : { ...judged, ...seen };
 }
 
 function judging(config, state, job, attempt) {

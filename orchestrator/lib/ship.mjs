@@ -6,7 +6,7 @@ import { prepare } from "./decisions.mjs";
 import { defaultBranchOf, gh, levelBase } from "./gh.mjs";
 import { notify } from "./notify.mjs";
 import { changedFiles, contains, dropCheckout, git, gitRemote, quietGit, quietGitRemote, reapByCwd, tail } from "./proc.mjs";
-import { covers, failureDetail, lookAtRound, newRound, roundLine, viewPull, whyOf } from "./rounds.mjs";
+import { covers, failureDetail, leaveRound, lookAtRound, newRound, refusedBy, roundLine, viewPull, whyOf } from "./rounds.mjs";
 import { judgedRef, ticketTextAt } from "../../sensors/lib/log.mjs";
 import { titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 
@@ -18,13 +18,18 @@ export function isFree(config) {
   return git(config.repo, "status", "--porcelain") === "" && git(config.repo, "branch", "--show-current") === config.base;
 }
 
+function leaving(state, id, entry, why) {
+  if (entry.pr?.round === undefined) return entry;
+  return { ...entry, pr: { ...entry.pr, round: leaveRound(state, id, entry.pr.round, why) } };
+}
+
 function blocked(state, id, { stuck, ...entry }, reason) {
-  state.setTicket(id, { ...entry, status: "blocked", reason, finding: undefined });
+  state.setTicket(id, { ...leaving(state, id, entry, "the ticket is blocked"), status: "blocked", reason, finding: undefined });
   return { ok: false, text: reason };
 }
 
 function sentBack(state, id, { stuck, ...entry }, finding, reason = "Sent back to the builder on the same branch") {
-  state.setTicket(id, { ...entry, status: "resume", finding, reason });
+  state.setTicket(id, { ...leaving(state, id, entry, "the ticket went back to work"), status: "resume", finding, reason });
 }
 
 function mark(state, id, stuck) {
@@ -270,7 +275,7 @@ async function settleMerged(config, state, id, entry, pull) {
   const ticket = ticketTextAt(config.repo, entry.branch, id);
   const at = pull.mergedAt ?? new Date().toISOString();
   closeOut(config, id, { date: today(at), pr: entry.pr?.number });
-  state.setTicket(id, { ...entry, status: "merged", mergedBy, ...kept(ticket, at) });
+  state.setTicket(id, { ...leaving(state, id, entry, "the pull request was merged"), status: "merged", mergedBy, ...kept(ticket, at) });
   state.log(`ship: ${id}: merged by ${mergedBy} via pull request #${entry.pr.number}`);
   return true;
 }
@@ -408,11 +413,15 @@ async function proveAndMerge(config, state, id, pull, target, conflicting) {
   return "merged";
 }
 
-async function refused(config, state, id, reason) {
-  const { stuck } = state.tickets[id];
-  const since = stuck?.what === "refused" ? stuck.since : state.now().toISOString();
+async function cannotGoOn(config, state, id, error) {
+  const { pr, stuck } = state.tickets[id];
+  const reason = `pull request #${pr.number} cannot go on: ${tail(String(error.message ?? error), 3)}`;
+  const before = stuck?.what === "trouble" ? stuck : undefined;
+  const since = before?.since ?? state.now().toISOString();
   logOnce(state, `ship: ${id}: ${reason}`);
-  if (state.now().getTime() - Date.parse(since) < stuckLimit(config)) return mark(state, id, { what: "refused", since, text: reason });
+  if (!refusedBy(error) || state.now().getTime() - Date.parse(since) < stuckLimit(config)) {
+    return before?.text === reason ? undefined : mark(state, id, { what: "trouble", since, text: reason });
+  }
   blocked(state, id, state.tickets[id], reason);
   return notify(config, state, `${id}: blocked`, reason);
 }
@@ -442,10 +451,10 @@ async function reconcile(config, state, id, target) {
       if (!isMerging(state, id)) return;
       try {
         const done = await proveAndMerge(config, state, id, pull, target, conflicting);
-        if (isMerging(state, id) && state.tickets[id].stuck?.what === "refused") mark(state, id, undefined);
+        if (isMerging(state, id) && state.tickets[id].stuck?.what === "trouble") mark(state, id, undefined);
         return done === "merged";
       } catch (error) {
-        await refused(config, state, id, `pull request #${number} cannot go on: ${tail(String(error.message ?? error), 3)}`);
+        await cannotGoOn(config, state, id, error);
         return false;
       }
     };
@@ -510,6 +519,7 @@ export async function logLeftover(config, state) {
 
 export async function closeMerging(config, state, id, decision) {
   const entry = state.tickets[id];
+  leaving(state, id, entry, "the ticket was rejected");
   const number = entry.pr?.number;
   try {
     if (number !== undefined) await gh(config, ["pr", "close", String(number), "--comment", decision.note || "Rejected in mission control."]);
