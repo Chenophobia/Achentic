@@ -1,5 +1,6 @@
+import { atGithub, board, live, minutes, needsYou, STAGES, ticketState } from "./tickets.mjs";
+
 const PAGES = [["Home", "#/"], ["Tickets", "#/tickets"], ["Releases", "#/releases"], ["Settings", "#/settings"]];
-const STAGES = ["Queued", "Building", "Checking", "Merged", "Live"];
 const AIS = { claude: "Claude", codex: "ChatGPT", grok: "Grok" };
 const EVERY_MS = 3000;
 
@@ -30,32 +31,10 @@ function make(tag, props = {}, ...children) {
 const dot = (colour) => make("span", { class: `dot ${colour}` });
 const label = (text, colour) => make("span", { class: `state ${colour}` }, dot(colour), text);
 const dots = (...parts) => parts.filter(Boolean).join(" · ");
-const minutes = (ms) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${Math.floor(ms / 3_600_000)} h ${Math.round((ms % 3_600_000) / 60_000)} min`);
 const hour = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const day = (at) => new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const money = (cost) => (cost ? `$${cost.toFixed(2)}` : "");
 const projectOf = (id) => state.projects.find((one) => one.id === id) ?? { id, name: id };
-
-function ticketState(one) {
-  const { status, version, held, now } = one;
-  const paused = (one.paused || one.pausedBySettings) && ["queued", "working", "github"].includes(status);
-  const checking = status === "github" || (status === "working" && (now ? now.phase === "Checking" : (one.job || one.pull) && !one.repairing));
-  const at = status === "merged" ? (version ? 4 : 3) : checking ? 2 : status === "working" ? 1 : 0;
-  const queue = { idea: ["Waits for your yes", "amber"], stopped: ["Stuck", "red"], dropped: ["Dropped", ""] };
-  const [words, colour] = paused ? ["Paused", "amber"] : queue[status] ?? [
-    held && at === 3 ? "Taken back" : at === 4 ? `Live in ${version}` : STAGES[at],
-    held && at === 3 ? "amber" : ["", "blue", "violet", "green", "green"][at],
-  ];
-  const waits = status === "queued" ? (one.after ?? []).filter((id) => state.requests.some((other) => other.id === id && !["merged", "dropped"].includes(other.status))) : [];
-  const what = paused ? words : [
-    () => status === "queued" ? (waits.length ? `Waits for ${waits.join(", ")}` : one.id === state.queue[0] ? "Next" : "Waits for its turn") : status === "dropped" ? words : "Waits for you",
-    () => one.note || one.now?.phase || words,
-    () => status === "github" ? (one.tested?.state === "green" ? "Goes in now" : "Waits for the tests at GitHub") : one.note || words,
-    () => held ? words : "Waits for the release",
-    () => words,
-  ][at]();
-  return { at, words, colour, what };
-}
 
 async function ask(path, input) {
   const response = await fetch(path, input ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) } : {});
@@ -103,27 +82,15 @@ function sure(text, question, input) {
   return button;
 }
 
-const QUIET_MS = 150_000;
-
-function atGithub({ tested }) {
-  if (!tested?.total) return "";
-  if (tested.state === "green") return "GitHub: all tests passed";
-  return tested.state === "red" ? "GitHub: a test failed" : `GitHub: ${tested.done} of ${tested.total} tests`;
-}
-
-function nowBox(one, { at, what, colour }) {
-  if (at !== 1 && at !== 2) return false;
-  const computer = state.computers.find(({ id }) => id === one.machine);
-  const quiet = one.now?.quiet > QUIET_MS && `no sign of life for ${minutes(one.now.quiet)}`;
-  const who = one.status === "github" ? "GitHub" : at === 2 ? "Checker" : ["Preparing", "Quick checks"].includes(one.now?.phase) ? "Achentic" : "Builder";
-  const time = one.now?.since && minutes(state.now - one.now.since);
-  return make("div", {}, make("h3", {}, "Right now"), make("p", {}, label(what, colour)), make("p", { class: "soft" }, dots(who, computer?.name ?? one.machine, time && `for ${time}`, quiet, atGithub(one))));
+function nowBox(one, { what, colour }) {
+  const activity = live(one, state);
+  return activity && make("div", {}, make("h3", {}, "Right now"), make("p", {}, label(what, colour)), make("p", { class: "soft" }, dots(...activity.more)));
 }
 
 const opens = (one) => () => (location.hash = `#/request/${one.id}`);
 
 const finished = (one, date) => {
-  const { words, colour } = ticketState(one);
+  const { words, colour } = ticketState(one, state);
   return make("div", { class: `row ${colour}` }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "name" }, one.title), make("span", { class: "soft" }, dots(one.id, projectOf(one.project).name))), make("span", { class: "state", title: words }, dot(colour), date));
 };
 
@@ -134,8 +101,6 @@ function card(one, { colour, what }, side) {
 const column = (title, colour, rows, empty) => make("section", { class: colour ?? "" }, make("h2", {}, colour !== undefined && dot(colour), title, rows.length > 0 && make("small", {}, rows.length)), rows.length > 0 ? rows : make("p", { class: "soft empty" }, empty));
 
 const LOOK_ONLY = "You can only look here. Decide in mission control on your PC or your phone.";
-
-const needsYou = (one) => ["idea", "stopped"].includes(one.status) && !one.job;
 
 function waiting() {
   const line = (name, why, button) => make("li", {}, make("span", {}, make("span", { class: "name" }, name), make("span", { class: "soft" }, why)), button);
@@ -163,23 +128,15 @@ function up(one) {
 
 const byProject = () => state.projects.length > 1 && make("div", { class: "pills", role: "group", "aria-label": "Project" }, [{ id: "", name: "All" }, ...state.projects].map(({ id, name }) => make("button", { id: `filter-${id}`, "aria-pressed": String(id === onlyProject), onclick: () => { onlyProject = id; draw(true); } }, name)));
 
-function inOrder(list) {
-  const queued = state.queue.map((id) => list.find((one) => one.id === id)).filter(Boolean);
-  for (const one of list.filter(needsYou)) {
-    const later = queued.findIndex((other) => other.created > one.created);
-    queued.splice(later === -1 ? queued.length : later, 0, one);
-  }
-  return queued;
-}
-
 function home() {
-  const list = state.requests.filter((one) => !onlyProject || one.project === onlyProject);
-  const placed = list.map((one) => [one, ticketState(one)]);
-  const shownAs = (at) => placed.filter(([, status]) => status.at === at).map(([one, status]) => card(one, status));
-  const merged = placed.filter(([one, status]) => status.at >= 3 && !one.job).sort(([a], [b]) => b.mergedAt - a.mergedAt).slice(0, 5).map(([one, status]) => card(one, status));
-  const queue = inOrder(list).map((one) => card(one, ticketState(one), one.status === "queued" && !one.paused && !one.pausedBySettings && one.id !== state.queue[0] && up(one)));
+  const groups = board(state, onlyProject);
+  const cards = (list) => list.map((one) => card(one, ticketState(one, state)));
+  const queue = groups.Queue.map((one) => {
+    const status = ticketState(one, state);
+    return card(one, status, one.status === "queued" && status.words !== "Paused" && one.id !== state.queue[0] && up(one));
+  });
   const paused = state.settings.paused && make("p", { class: "buttons" }, label("Everything is paused", "amber"), press("Go on", { act: "set", paused: false }, "main"));
-  return [banner(), paused, byProject(), make("div", { class: "columns board" }, column("Queue", "", queue, "Nothing waits."), column("Building", "blue", shownAs(1), "Nothing is being built."), column("Checking", "violet", shownAs(2), "Nothing is being checked."), column("Merged", "green", merged, "Nothing yet."))];
+  return [banner(), paused, byProject(), make("div", { class: "columns board" }, column("Queue", "", queue, "Nothing waits."), column("Building", "blue", cards(groups.Building), "Nothing is being built."), column("Checking", "violet", cards(groups.Checking), "Nothing is being checked."), column("Merged", "green", cards(groups.Merged.slice(0, 5)), "Nothing yet."))];
 }
 
 function dayName(at) {
@@ -299,7 +256,7 @@ const SHOWS = {
     fact("What was asked", one.text), fact("What was built", one.summary),
     nowBox(one, status),
   ],
-  History: (one) => one.steps.map((step) => make("div", { class: "step" }, dot(step.bad ? "red" : ""), make("div", {}, step.what, make("div", { class: "soft" }, dots(step.who, day(step.at), step.ms && minutes(step.ms))), step.detail && make("p", { class: "soft words" }, step.detail)))),
+  History: (one) => one.steps.map((step) => make("div", { class: "step" }, dot(step.bad ? "red" : ""), make("div", {}, step.what, make("div", { class: "soft" }, dots(step.who, step.from, day(step.at), step.ms && minutes(step.ms))), step.detail && make("p", { class: "soft words" }, step.detail)))),
   Checks: (one) => [
     fact("GitHub", atGithub(one).replace(/^GitHub: /, "")),
     one.verdict && fact("Checker", one.verdict === "PASS" ? "It works" : "Sent it back"),
@@ -339,7 +296,7 @@ function decisions(one) {
 
 function openRequest(one, again) {
   const project = projectOf(one.project);
-  const status = ticketState(one);
+  const status = ticketState(one, state);
   const panel = (name) => [SHOWS[name](one, status)].flat(3).filter((part) => part instanceof Node);
   const panels = Object.fromEntries(Object.keys(SHOWS).map((name) => [name, panel(name)]).filter(([, nodes]) => nodes.length));
   tab = Object.hasOwn(panels, tab) ? tab : Object.keys(panels)[0];
