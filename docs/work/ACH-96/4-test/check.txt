@@ -27,20 +27,20 @@ $ node tools/verify/drive.mjs all
 [refresh] PASS
 [ticket-popup] PASS
 [needs-you-open-1440] PASS
-2027-01-01T18:10:37.353Z LJA-5: retry done, asked 18:10:37 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
+2027-01-01T18:28:50.857Z LJA-5: retry done, asked 18:28:50 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
 [needs-you-open-390] PASS
-2027-01-01T18:10:41.633Z LJA-5: retry done, asked 18:10:41 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
-2027-01-01T18:10:47.094Z LJA-5: restart done, asked 18:10:46 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798827047089
-2027-01-01T18:10:51.450Z LJA-5: restart done, asked 18:10:51 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798827051445
+2027-01-01T18:28:56.554Z LJA-5: retry done, asked 18:28:56 from this machine, a headless browser: carries on from try 3 on agent/LJA-5
+2027-01-01T18:29:00.631Z LJA-5: restart done, asked 18:29:00 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798828140626
 [try-again-1440] PASS
+2027-01-01T18:29:06.257Z LJA-5: restart done, asked 18:29:06 from this machine, a headless browser: starts over, the old work is kept as stale/LJA-5-1798828146244
 [guard] PASS
 [disk] PASS
 [try-again-390] PASS
 [development-1440] PASS
 [merged] PASS
 [view-only-1440] PASS
-[development-390] PASS
 [view-only-390] PASS
+[development-390] PASS
 [waits] PASS
 [memory-real] PASS
 [memory] PASS
