@@ -15,6 +15,7 @@ function configFromEnv() {
   const home = env.ACHENTIC_HOME ?? join(homedir(), ".achentic");
   return {
     home,
+    env,
     discordUrl: env.ACHENTIC_DISCORD_WEBHOOK_URL,
     mcUrl: env.ACHENTIC_MC_PUBLIC_URL,
     extraRepos: (env.ACHENTIC_NOTIFY_REPOS ?? "").split(":").filter(Boolean),

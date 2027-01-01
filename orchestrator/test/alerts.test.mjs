@@ -12,6 +12,7 @@ import { notify } from "../lib/notify.mjs";
 import { collect } from "../../sensors/lib/errors.mjs";
 import { intake } from "../../intake/lib/issues.mjs";
 import { openState } from "../lib/state.mjs";
+import { pause } from "../lib/order.mjs";
 import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -160,7 +161,7 @@ function wideFieldsOf(post) {
 }
 
 function assertCardShape(post, { color }) {
-  assert.equal(post.username, "Achentic");
+  assert.deepEqual(["username", "avatar_url"].filter((field) => field in post), []);
   assert.equal(post.content, "");
   assert.deepEqual(post.allowed_mentions, { parse: [] });
   assert.equal(post.flags, undefined);
@@ -1033,4 +1034,224 @@ test("a long reason on the Not up yet card keeps what was said last, which is wh
 test("repoWebUrl turns an https or a git@ remote into a web url", () => {
   assert.equal(repoWebUrl("https://github.com/me/app.git"), "https://github.com/me/app");
   assert.equal(repoWebUrl("git@github.com:me/app.git"), "https://github.com/me/app");
+});
+
+const OWN = "ACHENTIC_DISCORD_WEBHOOK_URL_";
+const taken = (channel) => channel.titles.splice(0).sort();
+
+async function channels(run) {
+  const made = {};
+  for (const name of ["common", "mine", "notes"]) {
+    const channel = { titles: [], status: 204 };
+    channel.server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        if (channel.status < 300) channel.titles.push(JSON.parse(body).embeds[0].title);
+        res.writeHead(channel.status).end();
+      });
+    });
+    await listen(channel.server);
+    channel.url = `http://127.0.0.1:${channel.server.address().port}/hook`;
+    made[name] = channel;
+  }
+  try {
+    await run(made);
+  } finally {
+    for (const channel of Object.values(made)) channel.server.close();
+  }
+}
+
+function alertFile(home, key) {
+  mkdirSync(join(home, "alerts"), { recursive: true });
+  writeFileSync(join(home, "alerts", `${key}.txt`), "not answering\n");
+}
+
+function quietWorld(prefix) {
+  const base = root(prefix);
+  const home = join(base, "home");
+  mkdirSync(home, { recursive: true });
+  const gh = ghDir(base);
+  setPrs(gh, []);
+  const seenFile = join(base, "seen.json");
+  writeFileSync(seenFile, JSON.stringify({ initialized: true }));
+  return { base, home, gh, seenFile, c: clock("2026-12-21T09:00:00.000Z") };
+}
+
+function blockedApp(home, name) {
+  plainApp(home, name, { tickets: { "A-1": { status: "blocked", reason: "boom", attempts: 3 } }, ticketFiles: { "A-1": `# Stuck in ${name}` } });
+}
+
+async function blockedPasses(config, c) {
+  await runOnce(config);
+  c.t = new Date(c.t.getTime() + 601_000);
+  await runOnce(config);
+}
+
+test("every kind of card goes to its own project's channel and to no other", async () => {
+  await channels(async ({ common, mine, notes }) => {
+    const { base, home, gh, seenFile, c } = quietWorld("alerts-channels-");
+    const env = { [`${OWN}MY_APP`]: mine.url, [`${OWN}NOTES`]: notes.url, [`${OWN}MY`]: common.url };
+    const { config } = baseConfig(home, seenFile, c, { discordUrl: common.url, env });
+    const apps = {};
+    for (const [name, originName] of [["my-app", "Mine"], ["notes", "Notes"]]) {
+      const { repo } = originRepo(base, `clone-${name}`, originName);
+      const dir = join(home, name);
+      mkdirSync(dir);
+      writeFileSync(join(dir, "repo"), repo);
+      writeFileSync(join(dir, "monitoring.json"), JSON.stringify({ uptime: { url: kumaUrl, statusPage: name } }));
+      apps[name] = { dir, repo };
+    }
+    plainApp(home, "my");
+    const beats = (status) => {
+      for (const name of Object.keys(apps)) {
+        kuma.pages[`/api/status-page/${name}`] = { publicGroupList: [{ monitorList: [{ id: 1, name: `${name} web` }] }] };
+        kuma.pages[`/api/status-page/heartbeat/${name}`] = { heartbeatList: { 1: [{ status }] } };
+      }
+    };
+    beats(1);
+    await runOnce(config);
+
+    for (const [name, { dir, repo }] of Object.entries(apps)) {
+      writeFileSync(join(repo, "tickets", "ready", "A-1.md"), `# Stuck in ${name}\n`);
+      writeFileSync(join(repo, "tickets", "ready", "A-2.md"), `# Bug in ${name}\nBreaking: yes\n`);
+      writeFileSync(join(dir, "state.json"), JSON.stringify({ tickets: { "A-1": { status: "blocked", reason: "boom", attempts: 3 } }, days: {} }));
+      const release = { before: "1.0.0", changes: [], name, url: "https://app.test" };
+      writeReleases(dir, { releases: [{ ...release, version: "1.1.0", status: "live", at: "a" }, { ...release, version: "1.2.0", status: "failed", at: "b" }] });
+      alertFile(home, `${name}-live-check`);
+      mkdirSync(join(dir, "tell"));
+      writeFileSync(join(dir, "tell", "A-2.json"), JSON.stringify({ title: "Bug", brief: "broken" }));
+    }
+    pause(home, ["my-app", "notes"]);
+    setPrs(gh, [mergedPr(2, "A-3", "0", "A-3: Merged change")]);
+    beats(0);
+    c.t = new Date(c.t.getTime() + 6 * 60_000);
+    await runOnce(config);
+    c.t = new Date(c.t.getTime() + 601_000);
+    await runOnce(config);
+
+    const expected = (name) => [
+      `Blocked: Stuck in ${name}`,
+      `Breaking bug waits: Bug in ${name}`,
+      `Breaking fix started: Bug in ${name}`,
+      "Down: Live check",
+      `Down: ${name} web`,
+      "Merged: Merged change",
+      `New version: ${name} 1.1.0`,
+      `Not up yet: ${name} 1.2.0`,
+    ].sort();
+    assert.deepEqual(taken(mine), expected("my-app"));
+    assert.deepEqual(taken(notes), expected("notes"));
+    assert.deepEqual(taken(common), []);
+
+    rmSync(join(home, "alerts"), { recursive: true });
+    beats(1);
+    await runOnce(config);
+    assert.deepEqual(taken(mine), ["Back up: Live check", "Back up: my-app web"]);
+    assert.deepEqual(taken(notes), ["Back up: Live check", "Back up: notes web"]);
+    assert.deepEqual(taken(common), []);
+  });
+});
+
+test("a merge read from a clone, or of a watched repository that is a project's, goes to that project's channel", async () => {
+  await channels(async ({ common, mine }) => {
+    const local = liveWorld("alerts-channel-clone-", { live: { push: false } });
+    const log = (...ids) => {
+      mkdirSync(join(local.repo, "docs"), { recursive: true });
+      writeFileSync(join(local.repo, "docs/ADR.md"), withEntries(undefined, ids.map((id) => composeEntry({ id, ticket: `# Thing ${id}\n`, date: "2026-12-21" }))));
+      git(local.repo, "add", "-A");
+      git(local.repo, "commit", "-q", "-m", ids.join(" "));
+    };
+    const c = clock("2026-12-21T09:00:00.000Z");
+    const { config } = baseConfig(local.home, local.seenFile, c, { discordUrl: common.url, env: { [`${OWN}APP`]: mine.url } });
+    log("AP-1");
+    await runOnce(config);
+    log("AP-1", "AP-2");
+    await runOnce(config);
+    assert.deepEqual(taken(mine), ["Merged: Thing AP-2"]);
+
+    const other = originRepo(local.base, "unrelated", "Other");
+    setPrs(local.gh, [mergedPr(4, "AP-3", "0", "AP-3: Watched")]);
+    config.extraRepos = [local.repo, other.repo];
+    c.t = new Date(c.t.getTime() + 6 * 60_000);
+    await runOnce(config);
+    assert.deepEqual(taken(mine), ["Merged: Watched"]);
+    assert.deepEqual(taken(common), ["Merged: Watched"]);
+  });
+});
+
+test("without an address of its own, and for a card of no project, the common channel is used", async () => {
+  for (const empty of [{}, { [`${OWN}NOTES`]: "" }]) {
+    await channels(async ({ common, mine }) => {
+      const { home, seenFile, c } = quietWorld("alerts-common-");
+      blockedApp(home, "my-app");
+      blockedApp(home, "notes");
+      alertFile(home, "backup-service");
+      const { config } = baseConfig(home, seenFile, c, { discordUrl: common.url, env: { ...empty, [`${OWN}MY_APP`]: mine.url } });
+      await blockedPasses(config, c);
+      assert.deepEqual(taken(common), ["Blocked: Stuck in notes", "Down: Backup service"]);
+      assert.deepEqual(taken(mine), ["Blocked: Stuck in my-app"]);
+    });
+  }
+});
+
+test("with only a project's address its cards are posted and the others are logged", async () => {
+  await channels(async ({ mine }) => {
+    const { home, seenFile, c } = quietWorld("alerts-only-own-");
+    blockedApp(home, "my-app");
+    blockedApp(home, "notes");
+    const { config, logs } = baseConfig(home, seenFile, c, { discordUrl: undefined, env: { [`${OWN}MY_APP`]: mine.url } });
+    await blockedPasses(config, c);
+    assert.deepEqual(taken(mine), ["Blocked: Stuck in my-app"]);
+    assert.ok(logs.includes("would post: Blocked: Stuck in notes"));
+    assert.ok(logs.includes("posted: Blocked: Stuck in my-app"));
+  });
+});
+
+test("a channel that refuses or does not answer holds back only its own cards, and no address is logged", async () => {
+  await channels(async ({ common, mine, notes }) => {
+    const { home, seenFile, c } = quietWorld("alerts-refused-");
+    for (const name of ["my-app", "notes", "shop", "odd"]) blockedApp(home, name);
+    const env = {
+      [`${OWN}MY_APP`]: mine.url,
+      [`${OWN}NOTES`]: notes.url,
+      [`${OWN}SHOP`]: "http://127.0.0.1:1/made-up-path-one",
+      [`${OWN}ODD`]: "made-up-host/made-up-path-two",
+    };
+    const { config, logs } = baseConfig(home, seenFile, c, { discordUrl: common.url, env });
+    mine.status = 500;
+    await blockedPasses(config, c);
+    assert.deepEqual(taken(notes), ["Blocked: Stuck in notes"]);
+    assert.deepEqual(taken(common), []);
+    assert.ok(logs.includes(`post failed: ${OWN}MY_APP: Discord answered 500`));
+    assert.ok(logs.some((line) => line.startsWith(`post failed: ${OWN}SHOP: no answer (`)));
+    assert.ok(logs.some((line) => line.startsWith(`post failed: ${OWN}ODD: no answer (`)));
+    for (const part of ["127.0.0.1", "made-up", "/hook"]) assert.ok(!logs.join("\n").includes(part), part);
+
+    mine.status = 204;
+    await runOnce(config);
+    assert.deepEqual(taken(mine), ["Blocked: Stuck in my-app"]);
+    assert.deepEqual(taken(notes), []);
+    assert.deepEqual(taken(common), []);
+  });
+});
+
+test("adding a project's address posts nothing again that the one channel already got", async () => {
+  await channels(async ({ common, mine }) => {
+    const { home, seenFile, c } = quietWorld("alerts-added-");
+    blockedApp(home, "my-app");
+    alertFile(home, "my-app-live-check");
+    const { config } = baseConfig(home, seenFile, c, { discordUrl: common.url });
+    await blockedPasses(config, c);
+    assert.equal(taken(common).length, 2);
+    config.env = { [`${OWN}MY_APP`]: mine.url };
+    await blockedPasses(config, c);
+    assert.deepEqual(taken(mine), []);
+    assert.deepEqual(taken(common), []);
+
+    alertFile(home, "my-app-errors");
+    await blockedPasses(config, c);
+    assert.deepEqual(taken(mine), ["Down: Errors"]);
+    assert.deepEqual(taken(common), []);
+  });
 });
