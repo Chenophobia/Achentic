@@ -37,6 +37,14 @@ In Settings choose which AI may build which project. Until you do, only Claude b
 
 Claude closes its commands in on macOS and Linux, but not on native Windows. There Achentic refuses to start Claude unless you allow it: `node achentic.mjs computer --ai claude --unboxed`. ChatGPT needs nothing extra.
 
+## Releasing Achentic
+
+Install the version that adds self-release once on the hub and on each existing helper. Update each original Git checkout and restart its login service once. On Windows run `node achentic.mjs at-login helper` again to install the startup script that restarts Achentic if it crashes. On Linux run `node achentic.mjs at-login helper` again and reload the user service with `systemctl --user daemon-reload` before restarting it. Use `hub` in place of `helper` on the hub. Keep the original checkout in place so the login service can always reach the supervisor.
+
+Open Releases in mission control and choose Release under Achentic. The hub tests that commit and opens mission control once in a separate checkout with temporary data. If a test or the trial start fails, the current version keeps running. After the switch, the hub restores the previous version if mission control fails to answer within a minute. Use Go back to return to the previous version yourself.
+
+Helpers finish their current requests before switching to the hub's released version. A helper that has been off checks when it comes back. Settings shows the version last reported by each computer and marks computers that are behind. Release checkouts live under `~/.achentic/hub/versions`. The hub and helpers keep using their existing data directories.
+
 ## A project
 
 Achentic runs `npm ci` and `npm run gates` when the project has them. Anything else stands in `~/.achentic/hub/projects.json`:

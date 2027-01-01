@@ -17,8 +17,9 @@ const firstLine = (text) => text.trim().split("\n")[0].replace(/^#+\s*/, "").sli
 
 export class Refused extends Error {}
 
-export function createHub({ home, github, alerts = { send: async () => {} }, onMerged = () => {}, log = () => {} }) {
+export function createHub({ home, github, alerts = { send: async () => {} }, onMerged = () => {}, ownProject, target = () => undefined, log = () => {} }) {
   const store = openStore(home);
+  if (ownProject) store.projects.value.achentic = { ...ownProject, ...store.projects.value.achentic, live: ownProject.live };
   const live = new Map();
 
   const project = (id) => {
@@ -76,15 +77,21 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   const mayBuild = (one, ai) => project(one.project).ais.includes(ai);
   const isFree = (one) => (one.after ?? []).every((id) => ["merged", "dropped"].includes(store.requests.get(id)?.status ?? "merged"));
 
-  function claim(id, { active = [], ai, free = true, fresh, ...facts }) {
+  function claim(id, { active = [], ai, free = true, fresh, installed, ...facts }) {
     const own = machine(id);
     live.set(id, { ...facts, ai, active, seen: Date.now() });
+    if (installed && (installed.commit !== own.installed?.commit || installed.version !== own.installed?.version)) {
+      own.installed = { version: installed.version, commit: installed.commit };
+      store.machines.save();
+    }
     for (const one of store.all()) {
       if (one.status !== "working" || one.machine !== id || active.includes(one.id)) continue;
       Object.assign(one, { status: "queued", claim: undefined, note: undefined });
       store.step(one, { who: "Achentic", what: "Goes on after a restart" });
     }
     if (fresh && own.hold?.broken) own.hold = undefined;
+    const wanted = own.key && target();
+    if (installed && wanted && (installed.commit !== wanted.commit || installed.version !== wanted.version)) return { update: wanted };
     const working = store.all().filter((one) => one.status === "working").length;
     if (!free || own.hold?.until > Date.now() || working >= store.settings.value.most) return undefined;
     own.hold = undefined;
@@ -339,7 +346,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     return [...ids].map((id) => {
       const { key, ...known } = store.machines.value[id] ?? machine(id);
       const { ai, free: room, memory, disk, version, slots, seen } = live.get(id) ?? {};
-      return { ...known, ai, room, memory, disk, version, slots, seen, on: isOn(id), helper: key !== undefined };
+      return { ...known, ai, room, memory, disk, version: known.installed?.version ?? version, slots, seen, on: isOn(id), helper: key !== undefined };
     });
   }
 

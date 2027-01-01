@@ -232,7 +232,7 @@ function settings() {
       state.projects.map((project) => make("div", { class: "row" }, make("div", {}, project.name), pausedProjects.includes(project.id) ? press("Go on", { act: "set", project: project.id, pausedProject: false }, "main") : press("Pause", { act: "set", project: project.id, pausedProject: true }))),
       make("div", { class: "row" }, make("div", {}, "At the same time"), make("span", {}, press("−", { act: "set", most: most - 1 }, "plain"), ` ${most} `, press("+", { act: "set", most: most + 1 }, "plain")))),
     make("section", {}, make("h2", {}, "Computers"),
-      state.computers.map((one) => make("div", { class: "row" }, make("div", {}, make("span", { class: "name" }, one.name), make("span", { class: "soft" }, dots(AIS[one.ai], one.disk !== undefined && `${one.disk} GB free`, one.slots && `up to ${one.slots} at once`, one.hold?.until > state.now && one.hold.why))), room(one), one.helper && sure("Remove", "Remove it?", () => ({ act: "remove computer", id: one.id }))))),
+      state.computers.map((one) => make("div", { class: "row" }, make("div", {}, make("span", { class: "name" }, one.name), make("span", { class: "soft" }, dots(one.version ? `Version ${one.version}` : "Version unknown", AIS[one.ai], one.disk !== undefined && `${one.disk} GB free`, one.slots && `up to ${one.slots} at once`, one.hold?.until > state.now && one.hold.why))), state.achentic && (one.installed?.commit !== state.achentic.commit || one.version !== state.achentic.version) && label("Behind", "amber"), room(one), one.helper && sure("Remove", "Remove it?", () => ({ act: "remove computer", id: one.id }))))),
     make("section", {}, make("h2", {}, "Who may build"),
       state.projects.map((project) => make("div", { class: "row" }, make("div", {}, project.name), make("span", {}, Object.entries(AIS).map(([ai, words]) => press(words, () => ({ act: "set", project: project.id, ais: project.ais.includes(ai) ? project.ais.filter((one) => one !== ai) : [...project.ais, ai] }), project.ais.includes(ai) ? "main" : "plain")))))),
   )];
@@ -303,7 +303,7 @@ function draw(force = false) {
   const hash = location.hash || "#/";
   const request = /^#\/request\/(.+)$/.exec(hash)?.[1];
   const page = request ? (main.dataset.page ?? "#/") : hash;
-  const text = JSON.stringify([state.owner, state.settings, state.queue, state.requests, state.projects, state.joining, state.computers.map(({ seen, ...one }) => one), page, Math.floor(state.now / 60_000)]);
+  const text = JSON.stringify([state.owner, state.achentic, state.settings, state.queue, state.requests, state.projects, state.joining, state.computers.map(({ seen, ...one }) => one), page, Math.floor(state.now / 60_000)]);
   const busy = main.contains(document.activeElement) && ["INPUT", "SELECT"].includes(document.activeElement.tagName);
   if (force || (text !== shown && !busy && !main.querySelector(".sure"))) {
     const held = document.activeElement?.id;
@@ -323,7 +323,9 @@ function draw(force = false) {
 
 async function refresh(force) {
   try {
-    state = await ask("/state");
+    const latest = await ask("/state");
+    if (state?.achentic && state.achentic.commit !== latest.achentic?.commit) return location.reload();
+    state = latest;
     say();
     draw(force);
   } catch (error) {
