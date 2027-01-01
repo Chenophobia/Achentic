@@ -14,7 +14,7 @@ import { composeEntry, withEntries } from "../../sensors/lib/log.mjs";
 import { refuseDeletesFromCopies } from "../lib/branches.mjs";
 import { applyDecisions, request } from "../lib/decisions.mjs";
 import { lowSpace, shortage } from "../lib/disk.mjs";
-import { runOnce } from "../lib/pipeline.mjs";
+import { runAll, runOnce } from "../lib/pipeline.mjs";
 import { bootTime, endIdlePreview, endPreview, runningPreview } from "../lib/previews.mjs";
 import { openState } from "../lib/state.mjs";
 import { tidy, tidyReport } from "../lib/tidy.mjs";
@@ -533,6 +533,23 @@ for (const moment of ["as the verdict passes", "while the merge is being checked
     assertCancelled(repo, state);
   });
 }
+
+test("a cancel made while a run sleeps at the account's limit stays when the run wakes", async () => {
+  const { root, repo, home, state, config } = project({ "tickets/ready/T-1.md": "# One\n", "tickets/ready/T-2.md": "# Two\n" });
+  planned(root, {
+    "agent/T-1": [{ result: "You've hit your session limit · resets 1am (Europe/Lisbon)", error: true }],
+    "agent/T-2": [{ write: { "two.txt": "2" }, commit: true }, { result: "VERDICT: PASS" }],
+  });
+  const env = { ...process.env, ACHENTIC_HOME: join(root, "home"), ACHENTIC_TIDY_DOCKER: "off", CLAUDE_CONFIG_DIR: config.claudeHome };
+  let said;
+  const sleep = async () => {
+    said ??= execFileSync(process.execPath, [join(here, "../orchestrator.mjs"), "cancel", "T-1", "--repo", repo], { env, encoding: "utf8" });
+  };
+  await runAll({ ...building(config), maxPauses: 1 }, state, { sleep });
+  assert.match(said, /decisions applied: 1/);
+  assertCancelled(repo, openState(home));
+  assert.equal(openState(home).tickets["T-2"].status, "merged");
+});
 
 test("a copy made with git clone cannot delete or rewrite a branch of the project", async () => {
   const { root, repo, state, config } = project();
