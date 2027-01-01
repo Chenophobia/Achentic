@@ -14,6 +14,7 @@ This is the computer that is always on. It also needs the GitHub program `gh`, s
    | Setting | What for |
    |---|---|
    | `ACHENTIC_DISCORD_WEBHOOK_URL` | messages; add `_<REPOSITORY>` for a channel of its own |
+   | `ACHENTIC_DISCORD_BOT_TOKEN`, `ACHENTIC_DISCORD_OWNER_ID` | optional Discord bot and the one account that can answer it |
    | `ACHENTIC_MC_ACCESS_TEAM`, `ACHENTIC_MC_ACCESS_AUD` | the public address of mission control, behind Cloudflare Access |
    | `ACHENTIC_PAGE` | that address, for the links in messages |
    | `ACHENTIC_GLITCHTIP_URL`, `ACHENTIC_GLITCHTIP_TOKEN` | errors of the live apps |
@@ -23,6 +24,13 @@ This is the computer that is always on. It also needs the GitHub program `gh`, s
 4. Start it with the computer: `node achentic.mjs at-login hub`, then run the line it prints.
 
 Mission control is at `http://<the hub's Tailscale address>:4410`. Opened on the hub itself it only shows things; decisions need a signed-in device of yours.
+
+### Answer in Discord
+
+1. Make an application with a bot in the Discord Developer Portal. Leave the Interactions Endpoint URL blank and privileged intents off.
+2. Install the bot in the server with the `bot` scope. In the channels your webhooks use, give it View Channel, Send Messages, Embed Links and Read Message History. Achentic gets the channel from each webhook, so keep the webhook settings.
+3. Turn on Developer Mode in Discord and copy your user ID from your profile. Put it in `ACHENTIC_DISCORD_OWNER_ID` and put the bot's token in `ACHENTIC_DISCORD_BOT_TOKEN` in the hub's env file. Restart the hub.
+4. With a test idea, check that the card appears in the right channel and that Yes removes the buttons and shows when you answered. A different account should get a private reply. A test stuck request lets you check Try again and the private Drop it confirmation. Cards sent by a webhook link back to mission control.
 
 ## Another computer
 

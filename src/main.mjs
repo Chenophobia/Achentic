@@ -4,6 +4,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { createAlerts } from "./alerts.mjs";
 import { createCopies } from "./copies.mjs";
+import { createDiscordBot } from "./discord.mjs";
 import { doorFrom } from "./door.mjs";
 import { readJson, writeJson } from "./files.mjs";
 import { createGithub } from "./github.mjs";
@@ -43,16 +44,18 @@ function every(ms, work, log) {
 export const computerOf = (home) => ({ ai: { kind: "claude" }, slots: 2, ...readJson(join(home, "computer.json"), {}) });
 
 export async function startHub({ home, env = process.env, log = logTo(home), github = createGithub(), door = doorFrom(env), port = Number(env.ACHENTIC_PORT) || PORT, host = "::", workers = true }) {
-  const alerts = createAlerts({ env, page: env.ACHENTIC_PAGE });
+  let bot;
+  const alerts = createAlerts({ env, page: env.ACHENTIC_PAGE, viaBot: (...args) => bot?.send(...args) });
   const tell = (project, message) => alerts.send(project, message).catch((error) => log(error.message));
   const copies = createCopies({ home, log, tell });
-  const hub = createHub({ home, github, alerts, log, onMerged: (project) => copies.follow(project).catch((error) => log(error.message)) });
+  const hub = createHub({ home, github, alerts, log, onChange: () => bot?.update(), onMerged: (project) => copies.follow(project).catch((error) => log(error.message)) });
   const releases = createReleases({ home, hub, github, copies, alerts, log });
   const page = createPage({ home, hub, door, releases, copies, log });
   const open = await page.listen(port, host);
   const { ai, slots } = computerOf(home);
   const worker = createWorker({ home, hub: localLine(hub, "mac-mini"), ai, slots, log });
   await worker.start({ take: workers });
+  bot = createDiscordBot({ env, hub, log });
   const watch = createWatch({ hub, alerts, env, log });
   const projects = () => Object.keys(hub.store.projects.value).map(hub.project);
 
@@ -76,6 +79,7 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
   log(`mission control is open on port ${open}. ${await door.words()}`);
 
   async function stop() {
+    bot?.stop();
     for (const timer of timers) clearInterval(timer);
     page.close();
     await Promise.all([worker.stop(), copies.stop()]);

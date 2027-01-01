@@ -1,0 +1,154 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createAlerts } from "../src/alerts.mjs";
+import { createDiscordBot } from "../src/discord.mjs";
+import { until, workshop } from "./support.mjs";
+
+async function discord(t) {
+  const shop = workshop(t);
+  const sent = [], sockets = [];
+  let denyPost = false, loseAnswer = false, accepted;
+  const response = (data, status = 200) => ({ ok: status < 400, status, json: async () => data });
+  const fetcher = async (url, { method, body }) => {
+    const data = body && JSON.parse(body);
+    sent.push({ url, method, data });
+    if (url.endsWith("/gateway/bot")) return response({ url: "wss://gateway.discord.gg", session_start_limit: { remaining: 100 } });
+    if (url === "local webhook") return response({ channel_id: "22" });
+    if (url.endsWith("/channels/22/messages") && method === "POST") {
+      if (denyPost) return response({}, 403);
+      if (!loseAnswer) return response({ id: String(100 + sent.length) });
+      accepted ??= { ...data, id: "88", author: { id: "33" } };
+      throw new Error("response lost");
+    }
+    if (url.includes("/channels/22/messages?after=")) return response(accepted ? [accepted] : []);
+    if (url.endsWith("?wait=true")) return response({ id: "77" });
+    return response({});
+  };
+  class Socket extends EventTarget {
+    readyState = 1;
+    frames = [];
+    constructor(url) {
+      super();
+      this.url = url;
+      sockets.push(this);
+    }
+    send(frame) { this.frames.push(JSON.parse(frame)); }
+    close() {
+      this.readyState = 3;
+      this.dispatchEvent(new Event("close"));
+    }
+    receive(op, d, t) {
+      this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ op, d, t, s: 7 }) }));
+    }
+  }
+  let hub, bot;
+  const alerts = createAlerts({ env: { ACHENTIC_DISCORD_WEBHOOK_URL_APP: "local webhook" }, fetcher, viaBot: (...args) => bot.send(...args) });
+  function start() {
+    hub = shop.open({ alerts, onChange: () => bot.update() });
+    bot = createDiscordBot({
+      env: { ACHENTIC_DISCORD_BOT_TOKEN: ["stand", "in"].join("-"), ACHENTIC_DISCORD_OWNER_ID: "11" }, hub, fetcher, Socket,
+    });
+  }
+  t.after(() => bot.stop());
+  start();
+  const hello = (socket) => socket.receive(10, { heartbeat_interval: 60_000 });
+  const ready = (socket) => socket.receive(0, { session_id: "session", resume_gateway_url: "wss://resume.discord.gg", user: { id: "33" } }, "READY");
+  await until(() => sockets[0]);
+  hello(sockets[0]);
+  ready(sockets[0]);
+  const card = (one) => until(() => one.discord?.find((item) => item.message));
+  let eventId = 0;
+  async function press(card, id, { person = "11", author = "33", message = card.message } = {}) {
+    const pressId = String(++eventId);
+    sockets.at(-1).receive(0, {
+      id: pressId, token: "interaction", application_id: "33", channel_id: card.channel, type: 3,
+      member: { user: { id: person } }, message: { id: message, author: { id: author } },
+      data: { component_type: 2, custom_id: id },
+    }, "INTERACTION_CREATE");
+    return (await until(() => sent.find(({ url }) => url.endsWith(`/interactions/${pressId}/interaction/callback`)))).data;
+  }
+  return {
+    get hub() { return hub; }, shop, sent, sockets, hello, ready, card, press,
+    restart() { bot.stop(); start(); },
+    refused() { denyPost = true; },
+    lostAnswer() { loseAnswer = true; },
+  };
+}
+
+test("only the owner's press on a bot card counts, and a decision counts once", async (t) => {
+  const fake = await discord(t);
+  const idea = fake.hub.add({ project: "app", text: "an idea", idea: true });
+  const card = await fake.card(idea);
+  const yes = card.buttons[0].id;
+  const cardPost = fake.sent.find(({ url, method }) => url.endsWith("/channels/22/messages") && method === "POST");
+  assert.equal(cardPost.data.embeds[0].title, "Waits for your yes: an idea");
+  assert.deepEqual(cardPost.data.components[0].components.map(({ label }) => label), ["Yes", "No"]);
+  for (const press of [{ person: "99" }, { author: "99" }, { message: "99" }]) {
+    const answer = await fake.press(card, yes, press);
+    assert.equal(answer.type, 4);
+    assert.equal(answer.data.flags, 64);
+    assert.equal(idea.status, "idea");
+  }
+  assert.equal((await fake.press(card, yes)).type, 6);
+  await fake.press(card, yes);
+  const edit = await until(() => fake.sent.find(({ method }) => method === "PATCH"));
+  assert.deepEqual(edit.data.components, []);
+  assert.match(edit.data.content, /\*\*Yes\*\* · <t:\d+:F>/);
+  assert.equal(idea.status, "queued");
+  assert.equal(idea.steps.filter(({ what }) => what === "Said yes").length, 1);
+});
+
+test("a stopped request needs confirmation to drop and old cards expire across restarts", async (t) => {
+  const fake = await discord(t);
+  const idea = fake.hub.add({ project: "app", text: "an idea", idea: true });
+  const old = await fake.card(idea);
+  const one = fake.hub.add({ project: "app", text: "a request" });
+  const { request } = fake.hub.claim("mac-mini", { ai: "claude" });
+  assert.equal(request.id, one.id);
+  await fake.hub.report("mac-mini", { request: one.id, claim: request.claim, kind: "stuck", reason: "a problem" });
+  const card = await fake.card(one);
+  const drop = card.buttons[1].id;
+  assert.equal((await fake.press(card, drop)).type, 6);
+  const prompt = await until(() => fake.sent.find(({ url }) => url.endsWith("?wait=true")));
+  const confirm = prompt.data.components[0].components[0].custom_id;
+  assert.equal(prompt.data.flags, 64);
+  assert.equal(one.status, "stopped");
+  assert.equal((await fake.press(card, confirm, { person: "99", message: "77" })).type, 4);
+  assert.equal(one.status, "stopped");
+  assert.equal((await fake.press(card, confirm, { message: "77" })).type, 6);
+  await until(() => one.status === "dropped");
+  fake.shop.open().change(idea.id, "yes");
+  fake.restart();
+  const socket = await until(() => fake.sockets[1]);
+  fake.hello(socket);
+  fake.ready(socket);
+  await until(() => fake.sent.find(({ url, method }) => method === "PATCH" && url.endsWith(`/messages/${old.message}`)));
+  assert.equal((await fake.press(old, old.buttons[1].id)).type, 4);
+  assert.equal(fake.hub.request(idea.id).status, "queued");
+});
+
+test("a refused bot send falls back once and a lost Gateway connection resumes", async (t) => {
+  const fake = await discord(t);
+  fake.refused();
+  fake.hub.add({ project: "app", text: "an idea", idea: true });
+  await until(() => fake.sent.find(({ url, method }) => url === "local webhook" && method === "POST"));
+  assert.deepEqual(fake.sent.filter(({ method }) => method === "POST").map(({ data }) => data.embeds[0].title), ["Waits for your yes: an idea", "Waits for your yes: an idea"]);
+  fake.sockets[0].close();
+  const socket = await until(() => fake.sockets[1]);
+  fake.hello(socket);
+  assert.equal(socket.url, "wss://resume.discord.gg/?v=10&encoding=json");
+  assert.deepEqual(socket.frames.map(({ op }) => op), [6]);
+  assert.equal(socket.frames[0].d.seq, 7);
+});
+
+test("a bot message whose answer was lost is kept without sending a webhook copy", async (t) => {
+  const fake = await discord(t);
+  fake.lostAnswer();
+  const idea = fake.hub.add({ project: "app", text: "an idea", idea: true });
+  assert.equal((await fake.card(idea)).message, "88");
+  const posts = fake.sent.filter(({ url, method }) => url.endsWith("/channels/22/messages") && method === "POST");
+  assert.equal(posts.length, 2);
+  assert.equal(posts[0].data.nonce, posts[1].data.nonce);
+  assert.ok(posts.every(({ data }) => data.enforce_nonce));
+  assert.equal(fake.sent.filter(({ url, method }) => url === "local webhook" && method === "POST").length, 0);
+});
