@@ -133,8 +133,8 @@ function round(config, state, job, name, entries, promptFor) {
 const answered = (entry) => entry.result.ok && entry.result.text.trim() !== "";
 const names = (entries) => entries.map((entry) => entry.lens.name).join(", ");
 const VOID = { kind: "block", message: "An arena agent changed the repository; the arena is void" };
-const limited = (result) => !result.ok && LIMIT.test(result.error);
-const pauseFor = (who, result) => ({ kind: "pause", message: `The ${who} stopped at the account's limit: ${result.error}` });
+const limited = (result) => !result.ok && (result.held || LIMIT.test(result.error));
+const pauseFor = (who, result) => (result.held ? { kind: "held" } : { kind: "pause", message: `The ${who} stopped at the account's limit: ${result.error}` });
 
 async function judged(config, state, job, dir, entries) {
   const model = config.judgeModel ?? config.verifierModel;

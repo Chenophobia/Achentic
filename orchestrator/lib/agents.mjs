@@ -271,6 +271,10 @@ async function seated(config, signal, lens, work) {
     if (!said) config.log?.(`${config.ticket ?? who.app}: waiting for a free worker`);
     await new Promise((resolve) => setTimeout(resolve, SEAT_POLL_MS));
     await freezeIfHalted();
+    if (config.paused?.()) {
+      dropStep(root, seat);
+      return { ok: false, held: true, error: "paused", text: "", raw: "", wallMs: 0 };
+    }
   }
   try {
     return await work({ ACHENTIC_SEAT: seat, ACHENTIC_SEAT_ROOT: root }, (pid) => workerStarted(root, seat, pid));
@@ -356,7 +360,7 @@ function neverOpened({ ok, session, error }) {
 
 export async function build(config, job) {
   const result = await runBuilder(config, job);
-  if (job.session === undefined || !neverOpened(result)) return result;
+  if (job.session === undefined || result.held || !neverOpened(result)) return result;
   return runBuilder(config, { ...job, session: undefined, continuing: false });
 }
 

@@ -13,12 +13,12 @@ const ledgerFile = (root) => join(dirOf(root), "seats.json");
 
 const readJson = (file, fallback) => kept(file, JSON.parse) ?? fallback;
 
-function writeJson(file, data) {
+export function writeJson(file, data) {
   writeFileSync(`${file}.tmp`, `${JSON.stringify(data, null, 2)}\n`);
   renameSync(`${file}.tmp`, file);
 }
 
-function locked(root, work) {
+export function locked(root, work) {
   mkdirSync(dirOf(root), { recursive: true });
   const lock = lockAt(join(dirOf(root), "lock"));
   for (const end = Date.now() + LOCK_WAIT_MS; !lock.take(); ) {
@@ -102,8 +102,8 @@ function inTurn(ledger, limits, kind) {
   const place = {};
   return wanting(ledger, limits, kind)
     .sort(([, a], [, b]) => a.order - b.order)
-    .map(([id, claim]) => ({ id, served: ledger.served[claim.app] ?? 0, order: claim.order, round: (place[claim.app] = (place[claim.app] ?? 0) + 1) }))
-    .sort((a, b) => a.round - b.round || a.served - b.served || a.order - b.order)
+    .map(([id, claim]) => ({ id, rank: claim.rank ?? 2, served: ledger.served[claim.app] ?? 0, order: claim.order, round: (place[claim.app] = (place[claim.app] ?? 0) + 1) }))
+    .sort((a, b) => a.rank - b.rank || a.round - b.round || a.served - b.served || a.order - b.order)
     .map(({ id }) => id);
 }
 
@@ -118,11 +118,12 @@ function served(ledger, app) {
 const ticketKey = (app, ticket) => `ticket:${app}:${ticket}`;
 const startKey = (app, ticket) => `start:${app}:${ticket}`;
 
-export function admit(root, { app, ticket, pid }) {
+export function admit(root, { app, ticket, pid, rank }) {
   return change(root, (ledger, limits) => {
     const { total } = limits;
     const wanted = startKey(app, ticket);
     queued(ledger, wanted, { kind: "start", app, ticket, pid });
+    ledger.claims[wanted].rank = rank;
     if (total !== undefined) {
       const starting = wanting(ledger, limits, "ticket").filter(([, claim]) => !claim.began).length;
       const free = total - atWork(ledger) - wanting(ledger, limits, "step").length - starting;
