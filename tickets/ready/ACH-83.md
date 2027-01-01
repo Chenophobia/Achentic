@@ -1,39 +1,68 @@
-# The queue starts by itself, and you steer it
+# All tests run once, at GitHub
 
 ## Goal
-An approved ticket starts by itself when a place is free, and the order can be changed and work can be paused.
+All tests run at GitHub and nowhere else. The machine is free for building, and no change merges with less proof than before.
 
 ## Done-check (must be able to pass or fail)
-1. With nothing running, a ticket that becomes ready is started without any command, also after the machine restarts. The helper script that kept a run going for a limited time is gone.
-2. The order is: breaking bugs, tickets moved up, tickets others wait for, then the oldest. A test with one of each starts them in that order.
-3. Mission control's server gives one list over all projects: what needs a yes, what is being built and with which agent, then what comes next. Every waiting ticket gives its real reason: a yes, a free place, a named ticket, a paused project, or a release that goes out first.
-4. Move up puts a ticket ahead of all but breaking bugs. A ticket that needs another one is refused with the name of that ticket, and moving both up puts the two in the right order.
-5. Pause and Resume work for all projects, one, several, an epic or a single ticket. An agent at work finishes its step, then its ticket waits with its work saved. Nothing new starts there until Resume.
-6. A breaking bug in a paused project waits too, and an alert is sent at once.
-7. The places of a paused project go to the others until it is resumed.
-8. Order and pauses are still there after a restart.
-9. A finished ticket frees its place at once.
-10. Two starts at the same moment never build one ticket twice.
-11. Move up, pause and resume each have a command and a route in mission control's server, behind its sign-in. The buttons come with the pages.
+1. A smooth ticket runs all tests once, at GitHub. Nothing on the machine runs them all: not the builder, not Achentic, not the judge, not the step after another merge. A test with the fake Claude counts the rounds.
+2. When the builder is done, Achentic runs the quick checks on the machine: types, linter, unused and copied code, the project's own rules, and the security checks of "Every change is checked for security before it goes in", whichever of the two tickets comes second joins them. They take seconds. Only when they pass does the code go to GitHub, as a draft pull request, and all tests start there.
+3. The judge starts at the same moment and does not run the project's tests. Its instructions say so, and that it uses its time for the running app.
+4. A failed test at GitHub comes back by itself. The judge is stopped, and the same builder gets the names of the failed tests with the end of their output. It counts as one of the tries of the ticket, together with the no of the checks and the judge.
+5. A run at GitHub that was cancelled, ran out of time, or never started is not a pass. It is started once more without costing a try. When that fails too, a run out of time goes to the builder with the slowest tests, and anything else shows the ticket as stuck with the reason. While GitHub cannot be reached the ticket waits and goes on by itself.
+6. The pull request stays a draft until the judge has passed the code. It merges only when GitHub's tests are green for exactly the code that will be merged, and the judge passed that code. Each of these two missing alone stops the merge, and a test shows both.
+7. When another ticket merged meanwhile, Achentic joins the two on the branch and GitHub runs all tests on the result before the merge. A clash goes back to the builder as today, and the judge looks again when the builder had to change code.
+8. Nothing is added to the branch after the tests started, except changed guide pages, a fix, or the joined code. So records and the verdict do not start the tests a second time.
+9. A project says where its full round runs: `github` or `machine`. Without a pull request flow, or with a private repository that has not been checked yet, it is `machine`: then Achentic runs the round once after the builder, and the judge still does not repeat it. A change from one to the other works at the next ticket.
+10. The slowest tests are faster: a full round takes at most half the time it took before, on the same machine with nothing else running. No test is taken away or checks less. The report lists the number of tests and the time before and after.
+11. The log of a ticket says for every round at GitHub what started it, how long it took and how it ended.
+12. The builder's file says it in plain words, and its helper that writes code is told the same: run only the tests and browser flows of what you changed, never all of them. A test that only ran out of time is run alone first, before anybody looks for a fault. A test with the fake Claude finds this in what the builder is given on the first try, after a rejection and after a stop.
+13. The ticket template and the project template say nothing else about when to test.
 
 ## Proof wanted
 - `sh scripts/gates.sh` output, green.
 - For every line above, the test that fails without the change, or a picture or output that shows it.
-- A run of an example project from an empty queue to a merged ticket without a command.
+- The rounds and times of one real ticket before and after.
+- The pull request of one real ticket: as a draft beside the judge, with a failed test that went back to the builder, and merged.
 
 ## Known
-- Today a run has to be started, the lowest number goes first, and nobody can change the order or pause.
-- A `Breaking: yes` line on a ticket marks a breaking bug. Tickets without `Approved:` that need one are the ticket about the owner's yes; until it is there, every ticket counts as approved.
-- Starting a new epic while a release waits belongs to the ticket about releases.
-- Extra high effort, because it is the heart of the line, and double starts or lost work would hurt every project.
+- The owner decided on 1 January 2027: the builders test only what they are building, and GitHub alone runs everything. This replaces the two rounds agreed a few minutes before.
+- Any older text that asks the builder or the judge for a full round no longer holds: the files of the builder and the judge, the section "Tests while you build" in tickets, and the order for the judge to run the checks itself. Change the two files with this ticket. Where a ticket text still asks for a full round, the files win.
+- In 2.9.0 the builder, `command` with `config.gates` in `orchestrator/lib/pipeline.mjs`, and the verifier each run `scripts/gates.sh`. `catchUp` in the same file and `checkTree` in `ship.mjs` run it again after a merge of another ticket.
+- In 2.9.0 the pull request is opened after the verdict, in `openPr` in `ship.mjs`. `reconcile` already sends a failed check back with its log, but it looks only for the result FAILURE. Look at what GitHub reports for a job that was cancelled or ran out of time.
+- `gh pr merge --auto` is refused when all checks are already green. GitHub answers "clean status" then. That will be the normal case once the tests start beside the judge, so merge by the same way without `--auto` in that case, and only after the two proofs were looked at.
+- The workflow at GitHub runs on `pull_request`, also for a draft, and a new push stops the round before it. Turning a draft into a finished pull request does not start it again.
+- The quick checks of Achentic are `sh scripts/gates.sh quick`, and of a new project the same. That word comes with a pull request of its own, because the file is protected. A project whose gate does not know it yet needs its quick command in its settings.
+- At GitHub the 100 slowest of 908 tests took more than half of all test time. Several of them wait for real time to pass, up to 36 seconds. Start there: use a clock the test controls, and make the example repositories once instead of in every test.
+- If `sh scripts/gates.sh quick` is not there yet when you build this, do not add it yourself. Build for it, and say so in the report.
+- Achentic's own `CLAUDE.md` still tells the builder to run all tests once at the end. That file is changed by a pull request of its own, so leave it alone and name the line in the report.
+- The time limit of the job at GitHub is 15 minutes since 1 January 2027.
+- The code now goes to GitHub before the judge has seen it. So the quick checks and the security checks always come before the push.
+- Extra high effort, because it decides which proof a merge needs.
 
-Short name: The queue starts by itself
+Depends on: ACH-78, ACH-81
+Needs from ACH-78: the files of the builder, its helpers and the judge, because what each of them runs is written there.
+Needs from ACH-81: the records outside the branch, so that they do not start the tests again.
 
-In one sentence: Tickets start by themselves, and one can be moved up or paused.
+Short name: Tests at GitHub only
 
-Change: new
+In one sentence: Tickets are finished sooner, because all tests run once, at GitHub, while the machine goes on building.
+
+Change: improved
 
 Effort: xhigh
+
+## Tests while you build
+While you build, run only the test files that cover the code you changed, and only the browser flows of the screens you changed. Run everything once, when the change is finished and before the last commit. If something fails then, fix it and run only what failed again. If a test fails only because its time ran out, run it alone first, before you look for a fault.
+
+
+## Added 2027-01-01: Two tests that fail only on a busy machine
+
+Measured on 2027-01-01 with six tickets at once, when a full round took 16 minutes. These two failed in the rounds of two tickets that had nothing to do with them, and both passed when they ran alone. One ticket lost a try, and another about 50 minutes.
+
+- `orchestrator/test/waits.test.mjs`: "a ticket filed while a run with nothing else to build waits for the check is started before the check ends". It gives a hanging check 8 real seconds (`verdictTimeoutMs: 8000`) and expects a ticket to start before that. On the busy machine the time was over first.
+- `orchestrator/test/stop.test.mjs`: "stop 2: two tickets built side by side are both saved, each with its own unfinished file". It failed on the same busy machine. Find out which time it depends on.
+
+With the work on the slowest tests, make both independent of how fast the machine is: wait for the thing that has to happen, not for a fixed time. They must still fail when the behaviour they test is broken. Look for other tests with the same weakness, and name in the report how you searched.
 
 ## Constraints
 - What works today keeps working while this is built. A project that is not touched behaves as before after the next release.
@@ -62,136 +91,6 @@ These lines are fixed, so that tickets built side by side fit together. Whoever 
 
 ### The decisions for this ticket
 
-- **The order in the queue.** Breaking bugs first, then tickets that others are waiting for, then the oldest. You can move a ticket up, unless it needs another one first.
-- **The queue has its own page.** In mission control, for the order of the tickets.
-- **What the queue page shows.** All projects in one list: what is being built now, then what comes next, in order. Each waiting ticket says why it waits.
-- **A ticket that needs another one is locked.** You cannot move it ahead of the ticket it needs. The page says why, in plain words.
-- **Move both up together.** The page offers this when a ticket is locked.
-- **A breaking bug stays first.** A ticket you move up goes ahead of all others, but not ahead of a breaking bug.
-- **Building starts by itself.** An approved ticket starts when a place is free.
-- **A pause button.** In mission control. You choose what to pause: one project, several or all of them. No new work starts there until you resume.
-- **Details of pausing.** Also for a single epic or ticket. A working agent finishes its step, and the free places go to the other projects.
-- **A breaking bug in a paused project.** The fix waits too, and you get an alert at once.
-
-### From start to finish
-
-The lines with a number happen every time, in this order, unless one says that it stops or skips ahead. A line without a number happens only in the case it names, and belongs to the number above it.
-
-| What happens | Who decides | What it looks at | What follows |
-|---|---|---|---|
-| 1. May this ticket start at all? | Ordinary code | Whether something holds it back | **It needs another ticket first:** It is locked, and the page names that ticket<br>**Its project is paused:** It waits until you press Resume<br>**It starts a new epic while a release of that app waits:** It waits until the release is out<br>**Nothing:** It is ready |
-| (Only when that disk is not connected) What may still start? | Ordinary code | Whether the notes can be read | **A breaking bug:** It starts. Its notes are written later<br>**Anything else:** It waits, and you get an alert |
-| 2. How many agents can work now? | Ordinary code | Memory, processor and free disk of the machine | **All fine and work is waiting:** One more place<br>**Memory tight or processor full:** Fewer places. Running agents are not stopped<br>**Under 10 GB free:** Nothing new starts |
-| 3. Which project gets the free place? | Ordinary code | The limits you set, and whose turn it is | **Below its limit:** It may take the place<br>**At its limit:** It may borrow a place another project does not use |
-| 4. Which ticket is next? | Ordinary code | A fixed order: breaking bugs, tickets you moved up, tickets others wait for, then the oldest | The first one in that order starts by itself |
-| (Only if you want) Move one up? | You | The queue page | **It is free:** It goes ahead of all others, except a breaking bug<br>**It is locked:** You can move both up together |
-| 5. Give it its own copy | Ordinary code | Nothing to decide | The ticket gets its own copy of the project, and a builder starts |
-
-#### Step 5: Checks
-
-Ordinary code
-
-- **TypeScript** checks the types: a number cannot end up where a text belongs.
-- **Biome** is the linter. It reads the code without running it, and stops common mistakes, code that is too tangled, and untidy layout.
-- **Our own small rules** stop comments in the code, and data from outside that is used before it is checked.
-- **Knip** finds files, code and packages that nothing uses any more.
-- **jscpd** finds code that was copied instead of shared.
-- **The tests** run the code and compare the result with what it should be.
-- **The screenshots** come from a hidden browser that opens the app, clicks through it and takes pictures. A project without screens has none.
-- Every rule is listed with an example.
-- Poteto's skills have no linter of their own. They are written advice for the agents, such as typescript-best-practices. An agent can forget advice, so our checks enforce part of it.
-- If the checks or the judge keep catching the same mistake, her skill "correct" can turn it into a new type, rule or test. A change to the rules always needs your yes.
-- Three security checks stop a ticket: keys in the code, unsafe code, and packages with known holes.
-- Achentic gets the same checks as your apps. Today it only has the comment rule and the tests.
-
-Comes out: All passed, or the exact reason it failed.
-
-### The queue page
-
-Its own page in mission control. It shows what is being built, what comes next and why, for all projects in one list. You can move a waiting ticket up, unless it needs another one first.
-
-#### Needs your yes
-
-Remember the last deck. First app. An idea from Claude
-
-Read the brief
-
-#### Being built now
-
-Show spending per month. Second app. With the builder
-
-Keep the streak after midnight. First app. With the judge
-
-#### Next
-
-1. The login page does not open. Second app. Breaking bug, so it is first. Waits for a free place
-
-2. Save cards to a file. First app. Another ticket needs it. Waits for a free place
-
-Move up
-
-3. Sort by amount. Second app. The oldest. Waits for a free place
-
-Move up
-
-4. Choose which deck to save. First app. Waits for "Save cards to a file"**You cannot move this up alone. It needs the file that ticket 2 makes, so ticket 2 has to be merged first.**
-
-Move both up
-
-#### How the order is made
-
-1. **Breaking bugs** Always first.
-2. **Tickets you moved up** They go ahead of everything else, except a breaking bug.
-3. **Tickets that others are waiting for** Finishing them lets more work start.
-4. **The oldest** Everything else, in the order it came in.
-
-A ticket that still needs your yes is not in this list. It stands at the top, with its brief.
-
-**A ticket that needs another one first is locked.** You cannot move it ahead of that one, and the page tells you why in plain words, with the name of the ticket it needs. One press on "Move both up" moves the two together, in the right order.
-
-The tickets here are made up. Today, mission control shows waiting tickets on the board, but you cannot change their order.
-
-### Pausing
-
-You choose what to pause: one project, several or all of them. No new work starts there until you press Resume.
-
-**If something breaks in a paused project,** the fix waits too. You get an alert at once, so you can decide to resume.
-
-#### What do you want to pause?
-
-All projects
-
-Pause
-
-Second app. 2 tickets are being built
-
-Pause
-
-First app. Paused. 3 tickets wait
-
-Resume
-
-AchenticNothing is being built
-
-Pause
-
-#### Details
-
-- You can also pause a single epic or a single ticket.
-- An agent that is working finishes its step, so nothing is lost. Then its ticket waits.
-- The places of a paused project go to the others until you resume.
-
-The numbers are made up. Today there is no pause button. You have to ask Claude to stop a run.
-
-### The buttons in mission control
-
-| Button | What it does | Today |
-|---|---|---|
-| Move up | On the queue page. Puts a waiting ticket ahead of the others. Locked if it needs another ticket first, and then it says why | Missing |
-| Yes, No, Ask me more | Decides about an epic, a ticket that you did not ask for, or a new rule | Missing |
-| Pause and Resume | Stops new work from starting. You choose where: one project, several or all | Missing |
-| Limits | Sets how many agents each project may use, within the total | Built for tickets, but not live yet |
-| Try again | Carries on from the saved work instead of starting over | Starts over. The fix is built, but not live yet |
-| Preview | Opens the changed screen, and closes itself later | Works, but never stops by itself |
-| New release | On the releases page, one per app. Makes a version from the test copy and puts it live | Only by asking Claude |
-| Go back | Next to the current version. Puts the version before it live again | Only by asking Claude |
+- **All tests run at GitHub only.** GitHub runs all of them when the builder is done, beside the judge. The builder runs only the tests for what it changed. The judge runs none and tries the real app. The machine never runs them all. Nothing merges while a test fails.
+- **GitHub may take 15 minutes for the tests.** Before, it stopped them after 5.
+- **A private project is checked before it moves over.** GitHub runs tests for free only for public projects. For private ones a free account has about 2,000 minutes a month, and a paid Pro account about 3,000. Also the lock that stops a merge with a failed test needs Pro there. Until that is settled, a private project runs all its tests once on the machine.

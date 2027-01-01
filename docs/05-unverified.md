@@ -1507,3 +1507,11 @@ first, made while the tests ran beside it, `pages` timed out waiting for a load 
 with this machine's own projects and agents, and a screen reader.
 After the verdict's fixes: the mission-control tests and `guides.test.mjs` (308 passed) and `drive.mjs all` (41 passed);
 the full gates were not run again here.
+
+## One file per agent (ACH-78), 2027-01-01
+
+Ran: `sh scripts/gates.sh` with the fake Claude, and one arena ticket with the code before and after, to compare what each
+agent is started with (`docs/work/ACH-78/3-build/arguments.md`). Not proved: anything with the real Claude. Its help and
+documentation are the only source for `--tools`, for `model`, `effort` and `tools` in `--agents`, for a helper following
+its own level while `CLAUDE_CODE_EFFORT_LEVEL` is empty, and for the hook's `subagent_type` and `file_path`. In the sandbox
+the `Bash(...)` patterns of a file do not limit which commands run, as before.

@@ -11,6 +11,7 @@ import { readText } from "../../orchestrator/lib/proc.mjs";
 import { runHolds, writeLog } from "../../orchestrator/lib/state.mjs";
 import { setLimit, workerBoard } from "../../orchestrator/lib/workers.mjs";
 import { filedRecord } from "../../sensors/lib/tickets.mjs";
+import { agentFiles } from "./agents.mjs";
 import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./data.mjs";
 import { createMachines } from "./machines.mjs";
 import { monitoring, settings } from "./monitoring.mjs";
@@ -134,6 +135,7 @@ async function api(config, machines, history, { method, path, search, input, fro
   if (path === "/api/recent" && read) return reply(200, finished(config.home));
   if (path === "/api/workforce" && read) return reply(200, workforce(config, machines, history, disk));
   if (path === "/api/machines" && read) return reply(200, machines.list());
+  if (path === "/api/agents" && read) return reply(200, agentFiles());
   if (path === "/api/limits") return limits(config, method, input);
   if (path.startsWith("/api/machines/") && method === "POST") {
     if (!machines.record(decodeURIComponent(path.slice("/api/machines/".length)), input)) return reply(429, { error: "Too many machines report here already." });
