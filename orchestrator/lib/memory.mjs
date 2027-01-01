@@ -11,7 +11,15 @@ const ANSWER_MS = 5000;
 const DEFAULT_LIMIT_GB = 4;
 const GB = 1024 ** 3;
 const SHOWN_CHARS = 300;
-const NAMES_A_KEY = /--?[\w-]*(?:token|secret|passw(?:or)?d|api[_-]?key)[= ]\S|bearer \S{8}|authorization:\s*\S|:\/\/[^/\s:@]+:[^/\s@]+@/i;
+const NAMES_A_KEY = new RegExp([
+  /(?:token|secret|passw(?:or)?d|pwd|[_-]key|apikey|cookie|authorization)["']?\s*[=:]\s*\S/,
+  /(?:^|\s)--?[\w-]*(?:token|secret|passw(?:or)?d|key)[= ]\S/,
+  /(?:^|\s)(?:-u|--user)[= ]?[^\s:]+:\S/,
+  /(?:mysql|mariadb|sshpass)[\w-]*\s(?:.*\s)?-p\s?\S/,
+  /bearer \S{8}/,
+  /:\/\/[^/\s:@]+:[^/\s@]+@/,
+].map(({ source }) => source).join("|"), "i");
+const CHECKED_CHARS = 4000;
 
 const DARWIN_READER = `
 import ctypes, json, sys
@@ -30,20 +38,29 @@ def look(_):
         rows.append({"pid": pid, "ppid": info[4], "pgid": info[25], "start": usage[10] if read else 0, "bytes": usage[9] if read else None})
     return rows
 
-def argv(pid):
+def strings(pid):
     size = ctypes.c_size_t(1 << 20)
     text = ctypes.create_string_buffer(size.value)
     if system.sysctl((ctypes.c_int * 3)(1, 49, int(pid)), 3, text, ctypes.byref(size), None, ctypes.c_size_t(0)) != 0:
-        return []
+        return 0, []
     raw = text.raw[:size.value]
     parts = raw[4:].split(b"\\0")[1:]
     while parts and not parts[0]:
         parts.pop(0)
-    return [part.decode("utf-8", "replace") for part in parts[:int.from_bytes(raw[:4], sys.byteorder)]]
+    return int.from_bytes(raw[:4], sys.byteorder), [part.decode("utf-8", "replace") for part in parts]
+
+def argv(about):
+    count, parts = strings(about)
+    return parts[:count]
+
+def marked(about):
+    pid, _, entry = about.partition(" ")
+    count, parts = strings(pid)
+    return entry in parts[count:]
 
 for line in sys.stdin:
     what, _, about = line.strip().partition(" ")
-    print(json.dumps({"look": look, "argv": argv}[what](about)), flush=True)
+    print(json.dumps({"look": look, "argv": argv, "marked": marked}[what](about)), flush=True)
 `;
 
 export function darwinReader(python = "/usr/bin/python3") {
@@ -75,6 +92,7 @@ export function darwinReader(python = "/usr/bin/python3") {
   return {
     look: () => ask("look"),
     argv: (pid) => ask(`argv ${pid}`),
+    marked: (pid, entry) => ask(`marked ${pid} ${entry}`),
     close: () => {
       child.stdin.end();
       return exited;
@@ -102,6 +120,7 @@ export function linuxReader(root = "/proc") {
   return {
     look: async () => readdirSync(root).filter((name) => /^\d+$/.test(name)).flatMap(row),
     argv: async (pid) => text(pid, "cmdline").split("\0").filter(Boolean),
+    marked: async (pid, entry) => text(pid, "environ").split("\0").includes(entry),
     close: async () => {},
   };
 }
@@ -109,7 +128,7 @@ export function linuxReader(root = "/proc") {
 export const systemReader = () => (process.platform === "darwin" ? darwinReader() : linuxReader());
 
 export function shownCommand(argv) {
-  const line = argv.join(" ").replace(/\s+/g, " ").trim();
+  const line = argv.join(" ").replace(/\s+/g, " ").trim().slice(0, CHECKED_CHARS);
   if (line === "") return "a program whose command line was not readable";
   if (holdsKey(line) || NAMES_A_KEY.test(line)) return `${basename(argv[0])} (the rest of the command line is left out, it holds a key)`;
   return line.length > SHOWN_CHARS ? `${line.slice(0, SHOWN_CHARS)}…` : line;
@@ -122,13 +141,18 @@ function familyOf(command, table) {
   return family;
 }
 
-function commandsOf(agent, table) {
+async function commandsOf(agent, table, reader) {
   const self = table.find(({ pid }) => pid === agent.pid);
   if (self === undefined || (agent.start ??= self.start) !== self.start) return [];
   const rest = table.filter(({ pid }) => pid !== agent.pid);
   for (const { pid, ppid, pgid, start } of rest) {
-    const own = ppid === agent.pid || (ppid === 1 && pgid === agent.pid);
-    if (own && !agent.commands.some((command) => command.get(pid) === start)) agent.commands.push(new Map([[pid, start]]));
+    if ((ppid !== agent.pid && ppid !== 1) || agent.commands.some((command) => command.get(pid) === start)) continue;
+    let own = ppid === agent.pid || pgid === agent.pid;
+    if (!own && start >= agent.start && !agent.asked.has(`${pid}:${start}`)) {
+      agent.asked.add(`${pid}:${start}`);
+      own = await reader.marked(pid, `ACHENTIC_MEMORY_NOTES=${agent.marker}`);
+    }
+    if (own) agent.commands.push(new Map([[pid, start]]));
   }
   const found = agent.commands.map((command) => ({ command, family: familyOf(command, rest) })).filter(({ family }) => family.length > 0);
   agent.commands = found.map(({ command }) => command);
@@ -177,7 +201,7 @@ export function createWatch({ reader = systemReader, everyMs = EVERY_MS } = {}) 
       const table = await open.look();
       if (!table.some(({ bytes }) => bytes !== null)) throw new Error("no size of any program could be read");
       for (const agent of agents) {
-        for (const { command, family } of commandsOf(agent, table)) {
+        for (const { command, family } of await commandsOf(agent, table, open)) {
           if (sizeOf(family) > agent.limit) await end(agent, open, command);
         }
       }
@@ -198,7 +222,7 @@ export function createWatch({ reader = systemReader, everyMs = EVERY_MS } = {}) 
   function schedule() {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      looking = look().then(() => {
+      looking = looking.then(look).then(() => {
         if (agents.size > 0) schedule();
       });
     }, everyMs);
@@ -213,13 +237,14 @@ export function createWatch({ reader = systemReader, everyMs = EVERY_MS } = {}) 
 
   return {
     stop,
-    add({ pid, limit, ended, blind }) {
-      const agent = { pid, limit, ended, blind, commands: [] };
+    add({ pid, marker, limit, ended, blind }) {
+      const agent = { pid, marker, limit, ended, blind, commands: [], asked: new Set() };
       agents.add(agent);
       if (agents.size === 1) schedule();
       return async () => {
         agents.delete(agent);
-        if (agents.size === 0) await stop();
+        if (agents.size === 0) return stop();
+        await looking;
       };
     },
   };
@@ -250,7 +275,7 @@ export function guardMemory(config, dir, who) {
   return {
     env: { ACHENTIC_MEMORY_NOTES: notes },
     watch(pid) {
-      stop = watch.add({ pid, limit, ended, blind });
+      stop = watch.add({ pid, marker: notes, limit, ended, blind });
     },
     stop: () => stop(),
   };

@@ -1617,7 +1617,7 @@ pause.
 Ran: `memory.test.mjs` (a real run of the orchestrator with a stand-in agent, beside a second project's run and a program
 started by somebody else), the covering tests, and the browser check (41 of 41). One real run inside the sandbox with a
 program growing about 300 MB a second and the limit at 1 GB: above 1 GB at 13:34:40.6, ended at 13:34:40.9. Watching six
-agents took 0.38% of one processor over 120 s (348 programs on the machine). Largest normal commands measured: twelve test
+agents took 0.38% of one processor over 120 s (348 programs on the machine), and 0.6% over 60 s on the final code. Largest normal commands measured: twelve test
 files of this repository 2.5 GB, the browser check under 1 GB, the gates and `npm ci` of the examples and the template
 310 MB or less. Not proved: that a real Claude reads the hook's text after a killed command, a run at the 4 GB default,
 the full test round's peak, and the Linux reader with memory really in swap.

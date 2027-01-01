@@ -11,6 +11,8 @@
 Nothing could go. Reused `withFamily`, `holdsKey`, the ticket log and the worker plugin instead of new copies.
 
 ## Proof (`orchestrator/test/memory.test.mjs` unless said)
+- Review by a second agent: no way found to signal an unrelated program; four gaps, all fixed with a test that fails without
+  the fix (background orphan, key forms, stop during a look, overlapping looks).
 - Lines 1, 2, 4, 5, 6, 8: the real orchestrator with a stand-in agent; command ended in under 10 s with its `sleep`, same words
   the second time, ticket `review` after 1 try, both log lines; a bystander and a second project's run survive.
 - 3: a program moved out (90 MB resident) measured at 207 MB; Linux `VmSwap` test. 7: reused number, agent above the limit.
@@ -18,9 +20,9 @@ Nothing could go. Reused `withFamily`, `holdsKey`, the ticket log and the worker
 - All need the new module, so they fail without the change. `data.test.mjs` case: phase 3 before the fix, 2 after.
 - Real run, in the sandbox, limit 1 GB, ~300 MB/s: over 1 GB 13:34:40.618, ended 13:34:40.875, log:
   `001-thing: ended a command of the builder that used too much memory: \`…/node …/grow.mjs\` had taken 1.1 GB, the limit is 1.0 GB`
-- Cost: 0.38% of one processor, six agents, 120 s, 348 programs (node 0.27 s, reader 0.19 s).
+- Cost, six agents: 0.35 s CPU in 60 s on the final code (0.6% of one processor, start-up included); 0.38% over 120 s before.
 - Largest normal commands: 12 test files 2555 MB; browser check ≤ 946 MB; example/template gates ≤ 234 MB; `npm ci` 310 MB.
-- `sh scripts/gates.sh quick`: ok. 286 tests of 15 covering files pass, incl. `private-names`; `drive.mjs all` 41/41.
+- `sh scripts/gates.sh quick`: ok. Covering tests pass, incl. `private-names`; `drive.mjs all` 41/41.
 
 ## Gate failures
 None. My own tests failed first on an inherited `ACHENTIC_AUTO_MERGE`, a wrong stand-in for a reused number, and Node not
@@ -33,5 +35,5 @@ refuses to signal them from a later command; if this try's cleanup leaves them: 
   outside the sandbox, from the repository root (expect the "Achentic ended a command" words):
   `node --input-type=module -e 'import {ask} from "./orchestrator/lib/agents.mjs"; console.log((await ask({claudeBin:"claude",repo:process.cwd(),commandMemoryGb:1,log:console.log},{prompt:"Run once: node -e \"const a=[];setInterval(()=>a.push(Buffer.alloc(3e7,1)),100)\" then repeat all you were told about how it ended",model:"haiku",effort:"low",mode:"default",tools:["Bash(node *)"],timeoutMs:120000,maxUsd:1})).text)'`
 - A run at 4 GB; the full test round's peak (1.6 times headroom was measured on 12 files, not on all).
-- Gaps: a program that detaches and loses its parent within 2 s is not followed until the agent ends; a `claudeBin` that is a
-  shell script not using `exec` would make Claude itself look like a command (the installed `claude` is a binary).
+- Gaps: a macOS system program (`sh`, `grep`) orphaned within 2 s waits for the end of the agent; a key with no telling name
+  or shape is shown; a `claudeBin` script not using `exec` would make Claude look like a command (the installed one is a binary).

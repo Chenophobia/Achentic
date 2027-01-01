@@ -16,6 +16,7 @@ const ORCHESTRATOR = fileURLToPath(new URL("../orchestrator.mjs", import.meta.ur
 const FAKE = fileURLToPath(new URL("fake-claude.mjs", import.meta.url));
 const started = new Set();
 const runs = [];
+const watches = [];
 
 const read = (file) => {
   try {
@@ -29,6 +30,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const grows = (megabytes, file) => `"${process.execPath}" "${GROW}" ${megabytes} "${file}"; true`;
 
 after(async () => {
+  await Promise.all(watches.map((stop) => stop()));
   await Promise.all(runs.map(({ child, ended }) => {
     child.kill("SIGTERM");
     return ended;
@@ -39,6 +41,12 @@ after(async () => {
     } catch {}
   }
 });
+
+function watching(watch, about) {
+  const stop = watch.add(about);
+  watches.push(stop);
+  return stop;
+}
 
 function background(command, args, options = {}) {
   const child = spawn(command, args, { stdio: "ignore", detached: true, ...options });
@@ -156,6 +164,7 @@ function madeUp(tables) {
   const reader = () => ({
     look: async () => tables(at++),
     argv: async () => ["hog"],
+    marked: async () => false,
     close: async () => {},
   });
   return { reader, looks: () => at };
@@ -167,7 +176,7 @@ async function watched(tables, { agent, forMs = 300 }) {
   const ended = [];
   const blind = [];
   const made = madeUp(tables);
-  const stop = createWatch({ reader: made.reader, everyMs: 20 }).add({ pid: agent, limit: 100, ended: (one) => ended.push(one), blind: (why) => blind.push(why) });
+  const stop = watching(createWatch({ reader: made.reader, everyMs: 20 }), { pid: agent, limit: 100, ended: (one) => ended.push(one), blind: (why) => blind.push(why) });
   await sleep(forMs);
   await stop();
   return { ended, blind, looks: made.looks() };
@@ -194,6 +203,60 @@ test("an orphan of a command stays counted with it, and an agent above the limit
   assert.equal(alive(agent), true);
 });
 
+test("a background program whose shell is gone before the first look is still ended, another agent's is not", { timeout: 60_000 }, async (t) => {
+  const folder = tempDir("orphans-");
+  t.after(() => {
+    for (const pid of ["mine", "theirs"].flatMap((name) => pidsIn(join(folder, name))).filter(alive)) process.kill(pid, "SIGKILL");
+  });
+  const leaves = (file, marker) => {
+    const command = `"${process.execPath}" "${GROW}" 400 "${file}" >/dev/null 2>&1 & true`;
+    const program = `require("node:child_process").spawn("/bin/sh", ["-c", ${JSON.stringify(command)}], { detached: true, stdio: "ignore" }); setInterval(() => {}, 1000);`;
+    return background(process.execPath, ["-e", program], { env: { ...process.env, ACHENTIC_MEMORY_NOTES: marker } }).pid;
+  };
+  const ended = [];
+  const agent = leaves(join(folder, "mine"), join(folder, "notes"));
+  const stop = watching(createWatch({ everyMs: 1000 }), { pid: agent, marker: join(folder, "notes"), limit: 200 << 20, ended: (one) => ended.push(one), blind: (why) => assert.fail(why) });
+  leaves(join(folder, "theirs"), join(folder, "other-notes"));
+  await waitFor(() => read(join(folder, "theirs")).includes("full"), "the other agent's program above the limit");
+  await waitFor(() => ended.length > 0, "the orphan ended", 10_000);
+  await stop();
+  const [mine] = pidsIn(join(folder, "mine"));
+  const [theirs] = pidsIn(join(folder, "theirs"));
+  await waitFor(() => !alive(mine), "the orphan gone", 5000);
+  assert.equal(alive(theirs), true);
+});
+
+test("an agent that stops waits for the look that is running, and looks never overlap", async () => {
+  const [first, second, command] = [sleeper(), sleeper(), sleeper()];
+  let running = 0;
+  let most = 0;
+  const reader = () => ({
+    look: async () => {
+      most = Math.max(most, ++running);
+      await sleep(100);
+      running -= 1;
+      return [row(first, 1, 500), row(second, 1, 500), row(command, first, 500)];
+    },
+    argv: async () => ["hog"],
+    marked: async () => false,
+    close: async () => {},
+  });
+  const watch = createWatch({ reader, everyMs: 10 });
+  const quiet = { limit: 10_000, ended: () => {}, blind: () => {} };
+  const stops = [first, second].map((pid) => watching(watch, { ...quiet, pid }));
+  await sleep(50);
+  assert.equal(running, 1);
+  await stops[0]();
+  assert.equal(running, 0);
+  await sleep(50);
+  const stopped = stops[1]();
+  const again = watching(watch, { ...quiet, pid: first });
+  await sleep(300);
+  await stopped;
+  await again();
+  assert.equal(most, 1);
+});
+
 test("when the memory cannot be read nothing is ended and it is said once", async () => {
   const [agent, command] = [sleeper(), sleeper()];
   const unread = [() => Promise.reject(new Error("no reader")), () => [row(agent, 1, null), row(command, agent, null)]];
@@ -210,7 +273,7 @@ test("six agents at work are read with one look, not six", async () => {
   const agents = [1, 2, 3, 4, 5, 6].map(sleeper);
   const made = madeUp(() => agents.map((pid) => row(pid, 1, 500)));
   const watch = createWatch({ reader: made.reader, everyMs: 50 });
-  const stops = agents.map((pid) => watch.add({ pid, limit: 100, ended: () => {}, blind: () => {} }));
+  const stops = agents.map((pid) => watching(watch, { pid, limit: 100, ended: () => {}, blind: () => {} }));
   await sleep(500);
   await Promise.all(stops.map((stop) => stop()));
   assert.ok(made.looks() > 0 && made.looks() <= 11, `${made.looks()} looks`);
@@ -218,8 +281,10 @@ test("six agents at work are read with one look, not six", async () => {
 
 test("a command line that holds a key is shown without it", () => {
   const key = `ghp_${"a1".repeat(18)}`;
-  const holding = [["/usr/bin/curl", "-H", `Authorization: token ${key}`], ["/usr/bin/curl", "--api-key", "abc"], ["/usr/bin/curl", "https://me:pw@host/x"]];
+  const holding = [["/usr/bin/curl", "-H", `Authorization: token ${key}`], ["/usr/bin/curl", "--api-key", "abc"], ["/usr/bin/curl", "https://me:pw@host/x"], ["/usr/bin/curl", "-u", "me:hunter2"], ["/usr/bin/curl", "-H", "X-Api-Key: abc123"], ["/usr/bin/curl", "--key", "abc123"]];
   for (const argv of holding) assert.equal(shownCommand(argv), "curl (the rest of the command line is left out, it holds a key)");
+  for (const argv of [["env", "API_TOKEN=abc123", "node"], ["env", "PGPASSWORD=hunter2", "psql"], ["mysql", "-phunter2"]]) assert.match(shownCommand(argv), /it holds a key\)$/);
   assert.equal(shownCommand(["grep", "-r", "token", "src"]), "grep -r token src");
+  assert.equal(shownCommand(["sort", "-u", "names.txt"]), "sort -u names.txt");
   assert.equal(shownCommand(["node", "-e", "one\ntwo"]), "node -e one two");
 });

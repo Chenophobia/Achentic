@@ -17,7 +17,8 @@
 ## Chosen
 - `lib/memory.mjs`: one watch per run process. A command is a child of an agent (or an orphan left in the agent's own
   process group) with its family by `withFamily`. Its members are remembered with their start time, so a reused
-  number is never signalled and an orphan stays counted.
+  number is never signalled and an orphan stays counted. An orphan never seen with its parent is the agent's only if its
+  environment holds that agent's note folder (found in review).
 - Over the limit: look again, log and write the note, freeze (SIGSTOP), look again, SIGKILL. No grace: 300 MB/s.
 - The agent itself and everything that is not below it is never a candidate: nothing is picked by name or folder.
 - Every helper of an agent gets each note once (by `agent_id`), so the one that ran the command surely reads it.
@@ -32,7 +33,6 @@ Nothing could go: no code watches memory per command today; the watch reuses `wi
 `test/memory.test.mjs`, `test/fake-claude.mjs`, `mission-control/lib/data.mjs` (phase words), READMEs, SETUP.md, docs.
 
 ## Risks
-- A command that detaches itself within one look (parent gone, new group) is not followed; the existing left-behind
-  cleanup still ends it when the agent ends.
+- macOS hides the environment of its own programs, so such an orphan of `sh` or `grep` waits for the left-behind cleanup.
 - Needs `/usr/bin/python3` on macOS (comes with the command line tools git needs). Without it: nothing ended, one log line.
 - The hook text reaching a real Claude cannot be run here (no network to the model).

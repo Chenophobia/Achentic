@@ -368,7 +368,7 @@ While an agent is at work, the run reads every 2 seconds how much memory each co
 - The agent goes on in the same session. A hook hands it the command, the memory, the limit and the advice to work in parts; every helper reads it once. No try is counted and the ticket is not paused or blocked.
 - The ticket's log and `orchestrator.log` get a line per ended command. A command line with a key in it is cut to the program's name.
 - If the memory cannot be read, nothing is ended and the log says so once. macOS needs `/usr/bin/python3`, which comes with the command line tools.
-- A command that detaches a program and loses its parent within the same 2 seconds is not followed; that program is ended when the agent ends, as any left-behind process.
+- A background program whose parent is gone before the next look is recognised by a setting it inherited from its agent. macOS hides that for its own programs (`sh`, `grep`, `tail` and the like), so one of those, orphaned that fast, is only ended when the agent ends, as any left-behind process.
 
 ## Room on the disk
 
