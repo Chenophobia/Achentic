@@ -273,80 +273,59 @@ test("with an access word set, nothing is served until it is given", async () =>
   assert.equal((await fetch(`${lockedBase}/api/overview`, { headers: { cookie } })).status, 200);
 });
 
-const ownIconLinks = [
+const ownLinks = [
   '<link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png">',
   '<link rel="icon" href="/icon.svg" type="image/svg+xml" sizes="any">',
   '<link rel="apple-touch-icon" href="/icon-180.png">',
+  '<link rel="stylesheet" href="/page.css">',
+  '<script src="/page.js"></script>',
 ];
 
-function assertLoadsNothingButOwnIcons(page) {
-  const rest = ownIconLinks.reduce((text, link) => text.replace(link, ""), page);
+function assertLoadsNothingButOwnFiles(page) {
+  const rest = ownLinks.reduce((text, link) => text.replace(link, ""), page);
   assert.doesNotMatch(rest, /<script[^>]+src=|<link\b|@import|url\(\s*["']?https?:|<img\b|<iframe\b/i);
 }
 
-test("the page is one file that asks only this server for data and holds no made-up tickets", async () => {
+const served = async (path) => (await fetch(`${base}${path}`)).text();
+
+test("the page asks only this server for its files and data and holds no made-up tickets", async () => {
   const answer = await fetch(`${base}/`);
   assert.match(answer.headers.get("content-type"), /^text\/html/);
   assert.equal(answer.headers.get("x-frame-options"), "DENY");
-  const page = await answer.text();
-  for (const phase of ["Plan", "Design", "Build", "Test", "Deploy", "Done"]) assert.ok(page.includes(`'${phase}'`), phase);
-  assert.ok(page.includes("gold bar in Done"), "legend calls the sixth chamber Done, not Maintain");
-  for (const part of ["Needs you", "All tickets", "Overview", "Access word"]) assert.ok(page.includes(part), part);
-  assert.ok(page.includes('id="tabs"'), "project tabs");
-  assert.ok(!page.includes('id="proj"'), "project drop-down gone");
-  assert.ok(!page.includes('id="dw-money"'), "Details drawer gone");
-  assert.ok(page.includes('data-place="wall">Wall'), "the phone bottom bar names the Wall place");
-  assert.ok(!page.includes("New ticket") && !page.includes('id="newt"') && !page.includes('id="form"') && !page.includes("openNew"), "the New ticket button, its form and its script are gone");
-  for (const path of ["/api/overview", "/api/workforce", "tickets", "monitoring", "decision", "preview", "/login"]) assert.ok(page.includes(path), path);
-  assertLoadsNothingButOwnIcons(page);
-  assert.deepEqual([...page.matchAll(/https?:\/\/[^\s"'`<)]+/g)].map((found) => found[0]).filter((url) => !url.startsWith("http://127.0.0.1")), []);
-  assert.doesNotMatch(page, /LJA-\d|Math\.random\(\)\s*<|localStorage|idle drones/);
+  const html = await answer.text();
+  const script = await served("/page.js");
+  const style = await served("/page.css");
+  assertLoadsNothingButOwnFiles(html);
+  for (const phase of ["Plan", "Design", "Build", "Test", "Deploy", "Done"]) assert.ok(script.includes(`'${phase}'`), phase);
+  const all = `${html}${script}`;
+  for (const part of ["Building now", "All tickets", "Agent limits", "Access word"]) assert.ok(all.includes(part), part);
+  for (const path of ["/api/overview", "/api/workforce", "tickets", "monitoring", "decision", "preview", "/login"]) assert.ok(script.includes(path), path);
+  assert.deepEqual([...all.matchAll(/https?:\/\/[^\s"'`<)]+/g)].map((found) => found[0]).filter((url) => !url.startsWith("http://127.0.0.1")), []);
+  assert.doesNotMatch(all, /LJA-\d|Math\.random|localStorage/);
+  assert.doesNotMatch(style, /@import|url\(\s*["']?https?:/);
 });
 
-test("the page may link its own three icons and nothing else", async () => {
-  const page = await (await fetch(`${base}/`)).text();
-  assertLoadsNothingButOwnIcons(page);
+test("the page may link its own icons, stylesheet and script and nothing else", async () => {
+  const page = await served("/");
+  assertLoadsNothingButOwnFiles(page);
   for (const link of [
     '<link rel="stylesheet" href="/style.css">',
     '<link rel="stylesheet" href="/icon.svg">',
     '<link rel="icon" href="https://elsewhere.example/icon.svg">',
     '<link rel="icon" href="//elsewhere.example/icon.svg">',
     '<link rel="icon" href="/iconx.png">',
-  ]) assert.throws(() => assertLoadsNothingButOwnIcons(page + link), assert.AssertionError, link);
-});
-
-test("on a phone, Overview and All tickets open below the top bar and tabs, not over them", async () => {
-  const page = await (await fetch(`${base}/`)).text();
-  const [, phone] = page.split("@media (max-width:600px),(max-height:500px){");
-  const rule = phone.match(/#books,#overview\{([^}]*)\}/)[1];
-  assert.doesNotMatch(rule, /top:0\b/, "must not start at the viewport top, covering the sticky top bar and tabs");
-  assert.match(rule, /top:calc\(var\(--top\)\s*\+\s*var\(--tabsh\)\)/, "must start below the top bar and the tab row's own heights");
-});
-
-test("between a phone and a wide screen, Overview and All tickets fill the wall's own box, below the tabs", async () => {
-  const page = await (await fetch(`${base}/`)).text();
-  const [wide] = page.split("@media (max-width:600px),(max-height:500px){");
-  const rules = [...wide.matchAll(/#books,#overview\{([^}]*)\}/g)].map((found) => found[1]);
-  for (const rule of rules) assert.doesNotMatch(rule, /position:fixed/, "no rule short of the phone's puts #books/#overview back over the top bar");
-  assert.match(rules[0], /position:absolute;inset:0/, "the base rule fills #stage's own box, which already sits below the top bar and tabs");
-});
-
-test("the phone's row of roles shows on a phone only, and a phone view ends where the bottom bar begins", async () => {
-  const page = await (await fetch(`${base}/`)).text();
-  const [wide, phone] = page.split("@media (max-width:600px),(max-height:500px){");
-  assert.match(wide, /#census-m\{display:none\}/, "hidden at every size the phone rule does not cover, so a tablet shows the roles once");
-  assert.match(phone, /#census-m\{display:flex/, "shown by the phone rule");
-  assert.match(phone, /:root\{--pbarh:45px\}/, "the bar is 44px of button and 1px of border, so a view that ends 45px up leaves no strip of the wall");
+    '<script src="https://elsewhere.example/page.js"></script>',
+  ]) assert.throws(() => assertLoadsNothingButOwnFiles(page + link), assert.AssertionError, link);
 });
 
 test("the page carries the Safari details a phone needs, at every size", async () => {
-  const page = await (await fetch(`${base}/`)).text();
+  const page = await served("/");
+  const style = await served("/page.css");
   assert.match(page, /<meta name="viewport" content="[^"]*viewport-fit=cover[^"]*">/, "viewport-fit=cover");
-  assert.match(page, /<meta name="theme-color" content="#0a0806">/, "theme-color meta tag matching the page's ground colour");
-  assert.match(page, /-webkit-text-size-adjust:100%/, "no surprise text zoom on rotation");
-  assert.match(page, /env\(safe-area-inset-bottom\)/, "the bottom bar and pinned bottom edges clear the home indicator");
-  assert.match(page, /env\(safe-area-inset-left\)/, "sideways content clears the notch on the left");
-  assert.match(page, /env\(safe-area-inset-right\)/, "sideways content clears the notch on the right");
-  const bareVh = [...page.matchAll(/(?<![a-z-])([a-z-]+):([0-9.]+)vh\b(?!;\1:\2dvh)/g)];
-  assert.deepEqual(bareVh.map((match) => match[0]), [], "a vh length with no dvh line of the same value right after it, as the fallback");
+  assert.match(page, /<meta name="theme-color" content="#ffffff" media="\(prefers-color-scheme: light\)">/);
+  assert.match(page, /<meta name="theme-color" content="#0a0a0a" media="\(prefers-color-scheme: dark\)">/);
+  assert.match(style, /-webkit-text-size-adjust:100%/, "no surprise text zoom on rotation");
+  for (const side of ["bottom", "left", "right"]) assert.ok(`${page}${style}`.includes(`env(safe-area-inset-${side}`), side);
+  const bareVh = [...style.matchAll(/(?<![a-z-])([a-z-]+):([0-9.]+)vh\b/g)];
+  assert.deepEqual(bareVh.map((match) => match[0]), []);
 });

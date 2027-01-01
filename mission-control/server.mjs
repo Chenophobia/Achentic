@@ -21,6 +21,8 @@ const REFUSED = "Mission control does not open this way. Use your private networ
 const REFUSED_PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Achentic</title><body style="font:18px/1.5 system-ui;max-width:32em;margin:3em auto;padding:0 1em"><p>${REFUSED}</p>`;
 const PUBLIC_FILES = new Map([
   ["/", { file: "index.html", type: HTML_TYPE }],
+  ["/page.css", { file: "page.css", type: "text/css; charset=utf-8" }],
+  ["/page.js", { file: "page.js", type: "text/javascript; charset=utf-8" }],
   ["/icon.svg", { file: "icon.svg", type: "image/svg+xml" }],
   ["/icon-180.png", { file: "icon-180.png", type: "image/png" }],
   ["/icon-192.png", { file: "icon-192.png", type: "image/png" }],

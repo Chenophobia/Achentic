@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-// Drives mission control's page end to end in a real headless browser and
-// writes evidence under .verify-evidence/. Run from the repository root:
-//
-//   node tools/verify/drive.mjs <loading|needs-you|arrival|tabs|done|overview|ticket|all>
-//
-// Every run is fully isolated: its own made-up home (a fresh mkdtemp'd demo
-// home, built with mission-control/test/support/demo-home.mjs), its own free
-// server port, its own headless Chrome on its own free devtools port and its
-// own profile dir. Teardown happens in a finally even when a flow throws, so
-// nothing is left behind. Most flows run once per entry in WIDTHS, each its
-// own run at that width and height 900; a flow that names its own `sizes`
-// (and optionally `touch: true`) on the exported function instead runs once,
-// starting at its first size, and changes size itself as it goes. Two runs are
-// under way at a time, because one after another takes longer than the ten
-// minutes the orchestrator gives the whole check. Each result
-// prints one line as it ends, `[<name>] PASS` or `[<name>] FAIL: <detail>`, flush left,
-// which orchestrator/lib/checklist.mjs parses; a summary line follows. Exit is
-// 0 only when every result passed.
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -142,11 +124,6 @@ async function runOne(slug, name, width, height, touch) {
         await fn(state);
         await writeFile(`${file}.next`, JSON.stringify(state));
         await rename(`${file}.next`, file);
-      },
-      setDecision: async (appName, id, action, note = "") => {
-        const dir = join(home, appName, "decisions");
-        await mkdir(dir, { recursive: true });
-        await writeFile(join(dir, `${id}.json`), JSON.stringify({ id, action, note, at: new Date().toISOString() }));
       },
       decide: () => applyDecisions({ repo: join(root, "work/learn-japanese"), base: "main" }, openState(join(home, "learn-japanese"))),
       headCommit: () => execFileSync("git", ["rev-parse", "HEAD"], { cwd: join(root, "work/learn-japanese"), encoding: "utf8" }).trim(),
