@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-87: Every change is checked for security before it goes in
+
+Merged: 2027-01-01 · Short name: Security checks · Change: new
+
+Every change is checked for keys, unsafe code and packages with known holes before it goes in.
+
+- Every ticket of every project is now checked for keys, unsafe code and packages with known holes before it can merge.
+- A key is stopped before anything is sent to GitHub, and only its kind and place are shown.
+- A false alarm can only be allowed by you, and 2 more forms for a later ticket are in the private file.
+
 ## ACH-83: All tests run once, at GitHub
 
 Merged: 2027-01-01 · Short name: Tests at GitHub only · Change: improved · Pull request: #124
