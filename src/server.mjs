@@ -31,7 +31,6 @@ export function createPage({ home, hub, door, releases, copies, log = () => {} }
   const key = randomBytes(32).toString("base64url");
   const secret = digest(key);
   const notices = new Map();
-  const helpers = () => Object.values(hub.store.machines.value).filter((one) => one.key).map((one) => one.address);
 
   const list = () => hub.store.all().map((one) => ({ ...Object.fromEntries(LISTED.filter((name) => one[name] !== undefined).map((name) => [name, one[name]])), cost: one.steps?.reduce((sum, step) => sum + (step.cost ?? 0), 0) || undefined, held: releases.recordOf(one.project).held.includes(one.id) }));
 
@@ -82,10 +81,9 @@ export function createPage({ home, hub, door, releases, copies, log = () => {} }
   async function who(req) {
     const admitted = await door.admits(req);
     if (!admitted) return undefined;
-    const from = String(req.socket.remoteAddress).replace(/^::ffff:/, "");
     const shown = req.headers["x-achentic-key"];
     if (shown && timingSafeEqual(digest(shown), secret)) return "owner";
-    return admitted === "owner" && helpers().includes(from) ? "reader" : admitted;
+    return admitted;
   }
 
   function fromPage(req) {

@@ -94,7 +94,7 @@ function row(one, side, extra) {
 
 const column = (title, rows, empty) => make("section", {}, make("h2", {}, title, make("small", {}, rows.length || "")), rows.length > 0 ? rows : make("p", { class: "soft" }, empty));
 
-const LOOK_ONLY = "This computer builds for you, so it can only look. Decide on your phone or another device.";
+const LOOK_ONLY = "You can only look here. Decide in mission control on your PC or your phone.";
 
 function home() {
   const list = state.requests;

@@ -30,7 +30,7 @@ test("a key in the code is found and never leaves the computer", async (t) => {
 
 test("unsafe code is found", (t) => refused(t, { "run.js": 'import { exec } from "node:child_process";\nexport const go = (req) => exec(`ls ${req.query.name}`);\n' }, /keys and unsafe code/));
 
-test("mission control is closed to strangers, and agents and helper computers cannot decide", async (t) => {
+test("mission control is closed to strangers, and a computer's key cannot decide", async (t) => {
   const shop = workshop(t);
   const hub = shop.open();
   hub.add({ project: "app", text: "An idea", idea: true, by: "ai" });
@@ -71,8 +71,6 @@ test("mission control is closed to strangers, and agents and helper computers ca
   assert.equal(await ask("/worker/add", { body: added, headers: { authorization: `Bearer ${key}` } }), 200);
   assert.equal(hub.request("AP-2").status, "queued");
   assert.equal(await ask("/worker/change", { body: yes, headers: { authorization: `Bearer ${key}` } }), 401);
-  assert.equal(await ask("/do", { body: yes }), 403);
-  hub.dropMachine("windows-pc");
   admitted = "reader";
   assert.equal(await ask("/do", { body: yes }), 403);
   assert.equal(hub.request("AP-1").status, "idea");
