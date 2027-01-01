@@ -22,8 +22,7 @@
 7: "a project that has not moved...". 8: "a folder that never answers...". 9: all use temporary folders.
 - Last runs, all green: notes, release, log, ship, orchestrator, decisions, review, alerts, docs, kept, guides,
   private-names, parallel, workers, stop, waits; mission control's mission-control, data, recent, filed, done,
-  waiting. Some ran before the ACH-77 merge; the orchestrator runs them all again.
-- `waits` and `stop`, the two named timing tests, passed. Browser: `ticket-popup` passes on the merged tree.
+  waiting. `waits` and `stop`, the two named timing tests, passed. `ticket-popup` passes on the merged tree.
 
 ## Gate failures
 - `sh scripts/gates.sh` not run, as instructed; its green output is the orchestrator's. My own test failures
@@ -35,8 +34,7 @@ removal pull request, mission control writing a waiting record by itself (no tes
 
 ## For the owner
 - `CLAUDE.md` still says `docs/ADR.md` holds the log. After a project moves that is wrong; it needs a direct PR.
-- `~/.achentic/<app>/releases.json` stays: release and go-back read it. `CHANGELOG.md` stays in the repository.
-- `release --back` works without the folder. A GitHub release keeps its own notes on GitHub.
-- No page shows release notes or the mistake list, and a ticket's description is in the API only. No page added.
+- Kept: `releases.json` on the machine (go-back reads it), `CHANGELOG.md`, and GitHub's own release notes.
+- `release --back` works without the folder. No page was added; a ticket's description is in the API only.
 - No agent is told to read the folder yet; I took that to belong to ACH-84.
 - ACH-57, ACH-75 and ACH-78 move with a log entry but no description (not in the history of `master`).
