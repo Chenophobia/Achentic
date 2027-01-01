@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-83: All tests run once, at GitHub
+
+Merged: 2027-01-01 · Short name: Tests at GitHub only · Change: improved
+
+Tickets are finished sooner, because all tests run once, at GitHub, while the machine goes on building.
+
+- All tests of a ticket now run at GitHub while the judge tries the app, and nothing merges unless both say yes to exactly the same code.
+- Achentic itself moves to this at the first ticket after the release, and its records should be moved to the notes folder first, or each ticket is tested twice.
+- Nothing has run at the real GitHub yet, so watch the first real ticket closely.
+
 ## ACH-89: Mission control asks Tailscale itself who is on the private network
 
 Merged: 2027-01-01 · Short name: private network check · Change: improved · Pull request: #121
