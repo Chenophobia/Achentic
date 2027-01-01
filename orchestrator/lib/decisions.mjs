@@ -15,7 +15,7 @@ import { appendNote, writeShared } from "./shareable.mjs";
 import { closeMerging, findOwnPull, hasBranch, isFree, logOnce, shipTicket, updating } from "./ship.mjs";
 
 const ACTIONS = ["merge", "retry", "reject", "restart"];
-const WAIT_FOR_SAVED_WORK = ["retry", "restart"];
+const WAIT_FOR_SAVED_WORK = ["retry", "restart", "reject"];
 const NOTE_LIMIT = 4000;
 
 function folder(dir) {
@@ -36,6 +36,8 @@ function fileDecision(dir, decision) {
   mkdirSync(folder(dir), { recursive: true });
   writeFileSync(fileOf(dir, decision.id), `${JSON.stringify(decision, null, 2)}\n`);
 }
+
+export const cancelFiled = (dir, id) => readJson(fileOf(dir, id))?.action === "reject";
 
 export function fileAgain(dir, decision) {
   if (!existsSync(fileOf(dir, decision.id))) fileDecision(dir, decision);
@@ -166,6 +168,10 @@ async function merge(config, state, id, decision = {}) {
   }
   const failed = await checkBase(config, state, before);
   if (failed) return stop(state, id, entry, `Merged into ${config.base}, then undone because a check failed there. ${failed}`);
+  if (cancelFiled(state.dir, id)) {
+    git(repo, "reset", "-q", "--hard", before);
+    return { ok: false, text: "cancelled, so the merge was taken back" };
+  }
   state.setTicket(id, { ...entry, status: "merged", mergedBy: who, ...kept(ticketTextAt(repo, entry.branch, id)) });
   noteMerge(state.dir, id, who, repo, before, "HEAD");
   return { ok: true, text: `merged into ${config.base}, gates green` };
@@ -178,6 +184,7 @@ function leaveOutKept(repo, id, entry) {
 }
 
 export function shipOrMerge(config, state, id, decision = {}) {
+  if (cancelFiled(state.dir, id)) return { ok: false, text: "cancelled, so not merged" };
   leaveOutKept(config.repo, id, state.tickets[id]);
   return config.merge === "pr" ? shipTicket(config, state, id, decision) : merge(config, state, id, decision);
 }
@@ -219,19 +226,19 @@ function restart(config, state, id, decision) {
 async function reject(config, state, id, decision) {
   const { repo } = config;
   const entry = state.tickets[id] ?? {};
-  if (entry.status === "merging") await closeMerging(config, state, id, decision);
+  if (entry.status === "merged") return { ok: false, text: "already merged, so nothing was deleted" };
+  if ((entry.status === "merging" || entry.pr !== undefined) && !(await closeMerging(config, state, id, decision))) return { ok: false, text: "its pull request could not be closed, so nothing was deleted" };
   const from = `tickets/ready/${id}.md`;
   const to = `tickets/rejected/${id}.md`;
   if (existsSync(join(repo, from))) {
     mkdirSync(join(repo, "tickets/rejected"), { recursive: true });
     git(repo, "mv", from, to);
-    appendNote(config, to, `Rejected (${stamp(decision.at)})`, decision.note || "Rejected in mission control.", `${id}: rejected in mission control`);
+    appendNote(config, to, `Cancelled (${stamp(decision.at)})`, decision.note || "Cancelled in mission control.", `${id}: cancelled in mission control`);
   }
-  noteNo(state.dir, id, "you, rejected", decision.note || "Rejected in mission control");
-  const stale = setAside(config, id, entry.branch);
+  noteNo(state.dir, id, "you, rejected", decision.note || "Cancelled in mission control");
   forgetRecord(config, id);
-  state.setTicket(id, { ...entry, status: "rejected", branch: stale ?? entry.branch, reason: decision.note || "Rejected in mission control" });
-  return { ok: true, text: `rejected${stale ? `, its work kept as ${stale}` : ""}` };
+  state.setTicket(id, { ...entry, status: "rejected", cancelled: state.now().toISOString(), reason: decision.note || "Cancelled in mission control" });
+  return { ok: true, text: "cancelled and cleaned up" };
 }
 
 const APPLY = { merge: shipOrMerge, retry, reject, restart };

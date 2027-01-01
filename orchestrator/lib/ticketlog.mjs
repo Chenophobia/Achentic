@@ -122,16 +122,33 @@ function fromRuns(runs) {
 
 export function readTicketLog(dir, id, runs = []) {
   const events = eventsIn(fileOf(dir, id));
+  if (events.some((event) => event.type === "counted")) return [];
   const since = events[0]?.at;
   const earlier = runs.filter((run) => run.ticket === id && !(Date.parse(run.at) >= Date.parse(since)));
   return [...fromRuns(earlier), ...fold(events)];
 }
 
+const sharesIn = (events) => events.flatMap((event) => {
+  if (event.type === "counted") return event.share === undefined ? [] : [event.share];
+  return (event.type === "end" || event.type === "agent") && event.read ? [event.read.share] : [];
+});
+
 function leftOut(events) {
+  const counted = events.findLast((event) => event.type === "counted");
+  if (counted) return counted.leftOut;
   const merge = events.findLast((event) => event.type === "merge");
   if (merge?.firstNotes) return "it writes the first notes of the project";
   if (merge?.files > 1 && merge.touched > merge.files * WHOLE_CODE) return `it changes the whole code (${merge.touched} of ${merge.files} files)`;
   return undefined;
+}
+
+export function numbersOnly(dir, id) {
+  const file = fileOf(dir, id);
+  const events = eventsIn(file);
+  if (events.every((event) => event.type === "counted")) return undefined;
+  const shares = sharesIn(events);
+  const left = { type: "counted", at: events.at(-1).at, share: shares.length > 0 ? Math.max(...shares) : undefined, leftOut: leftOut(events) };
+  return { file, text: `${JSON.stringify(left)}\n` };
 }
 
 export function readingOf(dir) {
@@ -141,7 +158,7 @@ export function readingOf(dir) {
   } catch {}
   const tickets = names.filter((name) => name.endsWith(".jsonl")).flatMap((name) => {
     const events = eventsIn(join(folder(dir), name));
-    const shares = events.flatMap((event) => ((event.type === "end" || event.type === "agent") && event.read ? [event.read.share] : []));
+    const shares = sharesIn(events);
     if (shares.length === 0) return [];
     return [{ id: name.slice(0, -6), at: events.at(-1).at, share: Math.max(...shares), leftOut: leftOut(events) }];
   });

@@ -6,7 +6,8 @@ import { parentPort, workerData } from "node:worker_threads";
 import { request } from "../../orchestrator/lib/decisions.mjs";
 import { ALLOW_LOG, rejectsLog } from "../../orchestrator/lib/docs.mjs";
 import { keepReads, kept, newTurn } from "../../orchestrator/lib/kept.mjs";
-import { readText } from "../../orchestrator/lib/proc.mjs";
+import { stopPreview } from "../../orchestrator/lib/previews.mjs";
+import { readJson, readText } from "../../orchestrator/lib/proc.mjs";
 import { runHolds, writeLog } from "../../orchestrator/lib/state.mjs";
 import { planNow } from "../../orchestrator/lib/plan.mjs";
 import { noticeSeen, setLimit, workerBoard } from "../../orchestrator/lib/workers.mjs";
@@ -18,7 +19,7 @@ import { hasMoved } from "../../sensors/lib/log.mjs";
 import { listApps, overviewNow, previewRef, ticket, ticketLog, ticketStory, tickets } from "./data.mjs";
 import { applySoon } from "./decide.mjs";
 import { monitoring, settings } from "./monitoring.mjs";
-import { startPreview, stopPreview } from "./preview.mjs";
+import { startPreview } from "./preview.mjs";
 import { queueBoard } from "./queue.mjs";
 import { finished } from "./recent.mjs";
 import { createHistory, headcount, sensorKinds } from "./workforce.mjs";
@@ -50,7 +51,7 @@ function preview(app, id) {
 function post(config, app, parts, input, from) {
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "decision") return decide(config, app, parts[1], input, from);
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "preview") return preview(app, parts[1]);
-  if (parts.length === 2 && parts[0] === "preview" && parts[1] === "stop") return reply(200, { stopped: stopPreview(app) });
+  if (parts.length === 2 && parts[0] === "preview" && parts[1] === "stop") return reply(200, { stopped: stopPreview(app.dir) });
   return reply(404, { error: "No such action." });
 }
 
@@ -122,11 +123,22 @@ function asks(home) {
   return said.length > 0 ? said.join(" · ") : undefined;
 }
 
+function takesTheMost(home) {
+  const found = new Map();
+  for (const app of listApps(home)) {
+    for (const { name, bytes } of readJson(join(app.dir, "tidy.json"))?.usage ?? []) {
+      const own = name.startsWith("Docker") ? name : `${app.name}: ${name}`;
+      found.set(own, Math.max(bytes, found.get(own) ?? 0));
+    }
+  }
+  return [...found].map(([name, bytes]) => ({ name, bytes })).sort((a, b) => b.bytes - a.bytes).slice(0, 5);
+}
+
 function workforce(config, history, disk) {
   const apps = listApps(config.home).map((app) => ({ name: app.name, tickets: tickets(app, config.claudeHome), running: runHolds(app.dir), sensors: sensorKinds(settings(app)) }));
   const count = headcount(apps);
   history.record(count);
-  return { ...count, history: history.list(), build: buildInfo(config), ...disk, ask: asks(config.home) };
+  return { ...count, history: history.list(), build: buildInfo(config), ...disk, usage: takesTheMost(config.home), ask: asks(config.home) };
 }
 
 function withRunCommand(config, apps) {
