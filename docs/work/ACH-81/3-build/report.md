@@ -31,7 +31,6 @@
 ## Not verified
 A real external disk, the macOS permission question, launchd services, a real GitHub squash merge, publish or
 removal pull request, mission control writing a waiting record by itself (no test), every kind of key.
-
 ## For the owner
 - `CLAUDE.md` still says `docs/ADR.md` holds the log. After a project moves that is wrong; it needs a direct PR.
 - Kept: `releases.json` on the machine (go-back reads it), `CHANGELOG.md`, and GitHub's own release notes.
