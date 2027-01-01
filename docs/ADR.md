@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-96: Every project posts in its own Discord channel
 
-Merged: 2027-01-01 · Short name: A Discord channel for each project · Change: new
+Merged: 2027-01-01 · Short name: A Discord channel for each project · Change: new · Pull request: #128
 
 Every project posts its messages in its own Discord channel.
 
