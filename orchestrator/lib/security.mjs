@@ -115,9 +115,11 @@ function linterProjects(repo, packages) {
 
 function ticketFiles(repo, base) {
   const from = ask(repo, "merge-base", base, "HEAD").trim();
-  const both = ({ path, before = path }) => ({ path, head: textAt(repo, "HEAD", path), base: textAt(repo, from, before) });
-  const packages = [...new Set([...filesAt(repo, "HEAD"), ...filesAt(repo, from)])].filter(isPackageFile).map((path) => both({ path }));
-  return { code: changes(repo, from).map(both), packages };
+  const both = ({ path, before = path }) => ({ path, before, head: textAt(repo, "HEAD", path), base: textAt(repo, from, before) });
+  const changed = changes(repo, from);
+  const was = new Map(changed.map(({ path, before }) => [path, before]));
+  const packages = [...new Set([...filesAt(repo, "HEAD"), ...filesAt(repo, from)])].filter(isPackageFile).map((path) => both({ path, before: was.get(path) }));
+  return { code: changed.map(both), packages };
 }
 
 function allFiles(repo) {

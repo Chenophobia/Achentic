@@ -1,6 +1,6 @@
-import { blockAround, closing, expressionEnd, listAt, mask, opening, splitAt } from "./source.mjs";
+import { blockAround, closing, expressionEnd, forgetBrackets, listAt, mask, opening, splitAt } from "./source.mjs";
 
-const INPUT = /(?<![\w$])(?:(?:req|request)\s*\??\.\s*(?:query|params?|body|headers?|cookies|url|originalUrl|formData|json|text)|searchParams\s*\??\.\s*(?:get|getAll)|location\s*\.\s*(?:search|hash|href)|window\s*\.\s*name|document\s*\.\s*(?:cookie|referrer|URL))(?![\w$])/g;
+const INPUT = /(?<![\w$])(?:(?:(?:c|ctx|context)\s*\.\s*)?(?:req|request)\s*\??\.\s*(?:query|queries|params?|body|parseBody|headers?|cookies|url|originalUrl|formData|json|text)|searchParams\s*\??\.\s*(?:get|getAll)|location\s*\.\s*(?:search|hash|href)|window\s*\.\s*name|document\s*\.\s*(?:cookie|referrer|URL))(?![\w$])/g;
 const NAME = /(?<![\w$])[A-Za-z_$][\w$]*/g;
 const MEMBER = /\s*!?\s*\??\.\s*([\w$]+)\s*(\()?/y;
 const INDEX = /\s*!?\s*(?:\?\.)?\s*\[/y;
@@ -53,9 +53,17 @@ function declarators(code, from) {
 }
 
 export function read(source) {
+  forgetBrackets();
   const code = mask(source);
   const declared = [...code.matchAll(DECLARED)].flatMap((found) => declarators(code, found.index + found[0].length));
-  const file = { source, code, declared, assigned: [], tainted: new Map() };
+  const named = new Map();
+  for (const one of declared) {
+    for (const { name } of one.names) {
+      if (!named.has(name)) named.set(name, []);
+      named.get(name).push(one);
+    }
+  }
+  const file = { source, code, declared, named, assigned: [], tainted: new Map() };
   for (const found of code.matchAll(ASSIGNED)) {
     const start = found.index + found[0].length;
     const scope = declarationOf(file, found[1], found.index)?.scope ?? blockAround(code, found.index);
@@ -66,7 +74,7 @@ export function read(source) {
 }
 
 export function declarationOf(file, name, at) {
-  const fits = file.declared.filter((one) => one.at < at && within(one.scope, at) && one.names.some((entry) => entry.name === name));
+  const fits = (file.named.get(name) ?? []).filter((one) => one.at < at && within(one.scope, at));
   return fits.reduce((best, one) => (best === undefined || one.scope.start >= best.scope.start ? one : best), undefined);
 }
 

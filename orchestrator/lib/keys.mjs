@@ -45,6 +45,7 @@ const BEARER = /\bBearer[ \t]+(?<value>[^\s"'`\\,;]{16,512})/dg;
 const SETTINGS_FILE = /(?:^|\/)(?:\.env[^/]*|[^/]*\.env|env|\.npmrc)$|\.(?:ya?ml|ini|toml|properties|conf|cfg)$/;
 const SHELL_NAME = /(?:^|[^A-Za-z0-9_])(?:(?:export|ENV|ARG)[ \t]+\w*|[A-Z][A-Z0-9_]*)$/;
 const DIGEST_NAME = /(?:hash|digest|sum|fingerprint|sha-?\d+|etag|integrity)$/i;
+const ID_NAME = /(?:[_.-]id|Id|(?<![A-Z])ID)$/;
 const PLACEHOLDER = /example|placeholder|change-?me|your[-_]|dummy|fake|sample|redacted|xxxx|1234567|abcdefg|\*\*\*/i;
 const NOT_A_VALUE = /^(?:sha\d+[-:]|\d{4}-\d\d-\d\dT|[/$~.<]|[a-z][a-z0-9+.-]*:\/\/)|\$\{|\{\{|process\.env|import\.meta|[()[\]{}<>|\\]/;
 const WORD = /^(?:[A-Za-z]*|\d+|[A-Za-z]{2,}\d{1,4}|v\d+)$/;
@@ -97,7 +98,7 @@ function spansOf(text, { bare }) {
       if (!isPlaceholder(value) && fits(value, found.groups ?? {})) note(found, kind, what);
     }
   }
-  const named = (found) => !DIGEST_NAME.test(found.groups.rest ?? "") && looksRandom(found.groups.value);
+  const named = ({ groups: { rest = "", value } }) => !DIGEST_NAME.test(rest) && !ID_NAME.test(rest) && looksRandom(value);
   const generic = "a long random text beside a word such as password or token";
   for (const found of text.matchAll(QUOTED)) if (named(found)) note(found, "random-text", generic);
   for (const found of text.matchAll(BEARER)) if (named(found)) note(found, "random-text", generic);

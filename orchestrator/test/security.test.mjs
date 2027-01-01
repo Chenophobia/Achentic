@@ -293,7 +293,7 @@ test("a file the linter passes over without a word stops the ticket", async () =
   branch(repo, { "src/a.js": "export const one = 1;\n", "src/b.js": "// UNREADABLE" });
   const step = await securityCheck(config, state, JOB);
   assert.equal(step.kind, "block");
-  assert.match(step.message, /linter Biome of the project did not check every file/);
+  assert.match(step.message, /linter Biome of the project did not finish: it did not check every file/);
 });
 
 test("a renamed folder does not bring its old holes again", async () => {

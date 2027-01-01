@@ -1,16 +1,19 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { extname, join } from "node:path";
+import { basename, extname, join } from "node:path";
 import { isConstant, isGlued, leadingPieces, origin, startOf } from "./glued.mjs";
 import { calls, hasInput, importsOf, isChecked, read, spacesOf } from "./input.mjs";
 import { run } from "./proc.mjs";
 import { inScratch } from "./scratch.mjs";
-import { closing, expressionEnd, lineAt, listAt, opening } from "./source.mjs";
+import { expressionEnd, lineAt, listAt, opening } from "./source.mjs";
 
 export class CannotRun extends Error {}
 
 const CODE_FILE = /\.[cm]?[jt]sx?$/;
 const BIOME_LIMIT_MS = 50_000;
 const SHELL = /^["'`](?:\/(?:usr\/)?bin\/)?(?:sh|bash|zsh|dash|cmd|cmd\.exe|powershell)["'`]$/;
+const SQLITE_NAME = /(?<![\w$])(?:db|database|sqlite|[\w$]*(?:Db|DB|Database))\s*\??$/;
+const DATABASE_NAME = /(?<![\w$])(?:db|dbClient|database|sqlite|sql|conn|connection|pool|client|trx|tx|prisma|knex|sequelize|pg|mysql|[\w$]*(?:Db|DB|Database|Pool|Connection))\s*\??$/;
+const TAKES_SQL = { query: DATABASE_NAME, prepare: DATABASE_NAME, exec: DATABASE_NAME, execute: DATABASE_NAME, raw: DATABASE_NAME, unsafe: DATABASE_NAME, all: SQLITE_NAME, run: SQLITE_NAME, each: SQLITE_NAME, $queryRawUnsafe: /(?:)/, $executeRawUnsafe: /(?:)/ };
 const ROW_WORDS = /^[\s(]*(?:select|insert|update|delete|replace|with|merge|call)\s/i;
 const TABLE_WORDS = /^[\s(]*(?:create|alter|drop|truncate|grant)\s/i;
 const READS_AND_WRITES = ["readFile", "readFileSync", "writeFile", "writeFileSync", "appendFile", "appendFileSync", "createReadStream", "createWriteStream", "unlink", "unlinkSync", "rmSync", "rmdir", "rmdirSync", "readdir", "readdirSync", "mkdirSync", "copyFile", "copyFileSync", "renameSync", "openSync", "cpSync", "opendir", "opendirSync"];
@@ -19,7 +22,7 @@ const SECRET_WORDS = /\b(?:token|secret|password|passwd|passcode|nonce|salt|otp|
 const COUNT_WORDS = /\b(?:count|max|min|length|size|usage|total|index|color|limit|number|used|cost)\b/;
 const SAFE_START = /^(?:\/(?![/\\])[^]|\?|#|https?:\/\/[^/]+\/)/;
 const SETS_HEADER = /(?:\.\s*(?:setHeader|header|appendHeader)|(?:(?<![\w$])(?:res|response|reply)\s*\.(?:\s*\w+\s*\([^()]*\)\s*\.)*|[Hh]eaders\s*\.)\s*(?:set|append))\s*$/;
-const OWN_ADDRESS =/^(?:window\s*\.\s*|document\s*\.\s*)?location\s*\.\s*(?:href|pathname|origin)|^(?:req|request)\s*\.\s*headers\s*(?:\.\s*host|\[\s*["']\s*["']\s*\])/;
+const OWN_ADDRESS = /^(?:window\s*\.\s*|document\s*\.\s*)?location\s*\.\s*(?:href|pathname|origin)|^(?:req|request)\s*\.\s*headers\s*(?:\.\s*host|\[\s*["']\s*["']\s*\])/;
 
 const matches = (file, pattern) => [...file.code.matchAll(pattern)].map((found) => ({ at: found.index, end: found.index + found[0].length, found }));
 const definedHere = (file, name) => new RegExp(`\\bfunction\\s+${name}\\b|\\b(?:const|let|var)\\s+${name}\\b`).test(file.code);
@@ -33,10 +36,13 @@ function callsFrom(file, module, { spaces, names, clear = names }) {
   return calls(file, { spaces: either([...spaces, ...spacesOf(file.source, module)]), names: either([...names, ...renamed.keys()]), needs }).map((call) => ({ ...call, name: renamed.get(call.name) ?? call.name }));
 }
 
-function shellCommand(file, { name, args }) {
-  if (name === "exec" || name === "execSync") return args[0];
+const loose = (file, range) => isGlued(file, range) || hasInput(file, range);
+
+function unsafeCommand(file, { name, args }) {
   const [program, list, ...rest] = args;
   if (program === undefined) return undefined;
+  if (name === "exec" || name === "execSync") return loose(file, program) ? program : undefined;
+  if (hasInput(file, program)) return program;
   const options = [list, ...rest].filter((one) => one !== undefined && file.code[one.start] === "{");
   const throughShell = options.some((one) => /\bshell\s*:\s*(?:true\b|["'`])/.test(file.code.slice(one.start, one.end)));
   const items = list !== undefined && file.code[list.start] === "[" ? listAt(file.code, list.start) : [];
@@ -44,25 +50,29 @@ function shellCommand(file, { name, args }) {
   if (!SHELL.test(file.source.slice(program.start, program.end))) return undefined;
   const flag = items.findIndex((one) => /^["'`](?:-\w*c|\/c)["'`]$/.test(file.source.slice(one.start, one.end)));
   const command = flag === -1 ? undefined : items[flag + 1];
-  return command !== undefined && isGlued(file, command) ? command : undefined;
+  return command !== undefined && loose(file, command) ? command : undefined;
 }
 
 function commandFromText(file) {
   const promised = matches(file, /\b(?:const|let|var)\s+([\w$]+)\s*=\s*(?:[\w$]+\s*\.\s*)?promisify\s*\(\s*(?:[\w$]+\s*\.\s*)?exec\s*\)/g).map(({ found }) => found[1]);
   const direct = callsFrom(file, "child_process", { spaces: ["child_process", "childProcess"], names: ["exec", "execSync", "spawn", "spawnSync", "execFile", "execFileSync"] });
   const wrapped = promised.length === 0 ? [] : calls(file, { spaces: "promised", names: promised.join("|") }).map((call) => ({ ...call, name: "exec" }));
-  return [...direct, ...wrapped].flatMap((call) => {
-    const command = shellCommand(file, call);
-    if (command === undefined) return [];
-    const isOwn = call.name === "exec" || call.name === "execSync";
-    return isOwn && !isGlued(file, command) ? [] : [{ at: call.at, what: "a command put together from text; start the program with a list of arguments instead (execFile, spawn without a shell)" }];
-  });
+  return [...direct, ...wrapped]
+    .filter((call) => unsafeCommand(file, call) !== undefined)
+    .map(({ at }) => ({ at, what: "a command put together from text or taken from input; run a fixed program and give the values as separate arguments (execFile, spawn without a shell)" }));
+}
+
+function takenWhole(file, method, at, text) {
+  if (!TAKES_SQL[method]?.test(file.code.slice(Math.max(0, at - 60), at))) return false;
+  return !"{[".includes(file.code[origin(file, text).start]) && hasInput(file, text);
 }
 
 function queryFromText(file) {
-  return matches(file, /\.\s*(?:query|prepare|exec|execute|raw|unsafe|all|get|run|each|\$queryRawUnsafe|\$executeRawUnsafe)\s*(?:<[^()]*>)?\s*\(/g).flatMap(({ at, end }) => {
+  return matches(file, /\.\s*(query|prepare|exec|execute|raw|unsafe|all|get|run|each|\$queryRawUnsafe|\$executeRawUnsafe)\s*(?:<[^()]*>)?\s*\(/g).flatMap(({ at, end, found }) => {
     const [text] = listAt(file.code, end - 1);
-    if (text === undefined || !isGlued(file, text)) return [];
+    if (text === undefined) return [];
+    if (takenWhole(file, found[1], at, text)) return [{ at, what: "a database question taken from input; write the question in the code and give the values as parameters" }];
+    if (!isGlued(file, text)) return [];
     const start = startOf(file, text);
     if (!ROW_WORDS.test(start) && !(TABLE_WORDS.test(start) && hasInput(file, origin(file, text)))) return [];
     return [{ at, what: "a database question put together from text; give the values as parameters instead" }];
@@ -205,26 +215,27 @@ function ownFindings(path, source) {
   return [...found.values()];
 }
 
-const BIOME_RULES = {
-  root: true,
+const BIOME_SETTINGS = {
   vcs: { enabled: false },
   files: { maxSize: 50_000_000 },
-  formatter: { enabled: false },
-  assist: { enabled: false },
   javascript: { parser: { unsafeParameterDecoratorsEnabled: true } },
-  linter: { enabled: true, rules: { preset: "none", security: { preset: "all", noSecrets: "off" } } },
 };
+const BIOME_ASKS = ["lint", "--only=security", "--reporter=github", "--max-diagnostics=50000", "--colors=off"];
+const ANNOTATION = /^::\w+ title=([^,]*),file=([^,]*),line=(\d+),.*?::(.*)$/;
+const PROOF_IT_LOOKED = '\n;eval("looked");\n';
 
-function answerOf(outcome, expected, where) {
-  let answer;
-  try {
-    answer = JSON.parse(outcome.stdout);
-  } catch {}
-  const { summary, diagnostics } = answer ?? {};
-  const strange = diagnostics?.find?.(({ category }) => !/^(?:lint\/security\/|suppressions\/|parse)/.test(category ?? ""));
-  const reason = outcome.timedOut ? "it took too long" : !Array.isArray(diagnostics) || summary === undefined ? `its answer could not be read (exit ${outcome.code})` : strange !== undefined ? `it stopped with ${strange.category ?? "an unnamed problem"}` : summary.changed + summary.unchanged !== expected || summary.diagnosticsNotPrinted > 0 ? "it did not look at every file" : undefined;
+const plain = (words) => words.replace(/%0[AD]/g, " ").replace(/%25/g, "%");
+
+function answerOf(outcome, marks, where) {
+  const said = outcome.stdout.split("\n").map((text) => ANNOTATION.exec(text)).filter(Boolean)
+    .map(([, category, file, line, words]) => ({ category, name: basename(file), line: Number(line), message: plain(words) }));
+  const seen = new Set(said.filter(({ category, name, line }) => category === "parse" || line === marks.get(name)).map(({ name }) => name));
+  const strange = said.find(({ category }) => !/^(?:lint\/security\/|suppressions\/|parse)/.test(category));
+  const blind = [...marks.keys()].some((name) => !seen.has(name));
+  const complaint = outcome.stderr.trim().split("\n")[0].slice(0, 200);
+  const reason = outcome.timedOut ? "it took too long" : strange ? `it stopped with ${strange.category}` : blind ? `it did not check every file (exit ${outcome.code}${complaint && `, ${complaint}`}). Achentic works with Biome 1.8 and newer` : undefined;
   if (reason !== undefined) throw new CannotRun(`the linter Biome of ${where} did not finish: ${reason}`);
-  return diagnostics.filter(({ category }) => category.startsWith("lint/security/"));
+  return said.filter(({ category, name, line }) => category.startsWith("lint/security/") && category !== "lint/security/noSecrets" && line !== marks.get(name));
 }
 
 async function biomeFindings(versions, { bin, dir }, config) {
@@ -232,13 +243,13 @@ async function biomeFindings(versions, { bin, dir }, config) {
   if (bin === undefined) throw new CannotRun(`${where} uses the linter Biome, but it is not installed there (node_modules/.bin/biome is missing)`);
   return inScratch(config, async (scratch, onSpawn) => {
     mkdirSync(join(scratch, "src"));
-    writeFileSync(join(scratch, "biome.json"), JSON.stringify(BIOME_RULES));
+    writeFileSync(join(scratch, "biome.json"), JSON.stringify(BIOME_SETTINGS));
     const names = new Map(versions.map((version, number) => [`${number}${extname(version.path)}`, version]));
-    for (const [name, { source }] of names) writeFileSync(join(scratch, "src", name), source.replace(/biome-ignore/gi, "biome_ignore"));
-    const outcome = await run(bin, ["lint", "--reporter=json", "--max-diagnostics=none", "--colors=off", `--config-path=${scratch}`, "src"], { cwd: scratch, timeoutMs: BIOME_LIMIT_MS, onSpawn });
-    return answerOf(outcome, versions.length, where).map(({ category, message, location }) => {
-      const version = names.get(location.path.split("/").at(-1));
-      const { line } = location.start;
+    for (const [name, { source }] of names) writeFileSync(join(scratch, "src", name), source.replace(/biome-ignore/gi, "ignored-here") + PROOF_IT_LOOKED);
+    const outcome = await run(bin, [...BIOME_ASKS, `--config-path=${scratch}`, "src"], { cwd: scratch, timeoutMs: BIOME_LIMIT_MS, onSpawn });
+    const marks = new Map([...names].map(([name, { source }]) => [name, source.split("\n").length + 1]));
+    return answerOf(outcome, marks, where).map(({ category, message, name, line }) => {
+      const version = names.get(name);
       return { head: version.head, rule: `biome/${category.split("/").at(-1)}`, path: version.path, line, what: message, text: version.source.split("\n")[line - 1] ?? "" };
     });
   });
@@ -261,7 +272,8 @@ export async function codeCheck(files, { projects = [], config = { home: "code-c
   const versions = files
     .filter(({ path }) => CODE_FILE.test(path))
     .flatMap(({ path, head, base }) => [{ path, source: head, head: true }, { path, source: base, head: false }])
-    .filter(({ source }) => source !== undefined);
+    .filter(({ source }) => source !== undefined)
+    .map((one) => ({ ...one, source: one.source.replace(/\r\n?/g, "\n") }));
   const found = versions.flatMap(({ path, source, head }) => ownFindings(path, source).map((one) => ({ ...one, head })));
   let problem;
   for (const [project, own] of Map.groupBy(versions, ({ path }) => nearest(projects, path))) {

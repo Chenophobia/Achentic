@@ -70,23 +70,27 @@ export function trimmed(code, { start, end }) {
   return { start, end };
 }
 
-export function closing(code, open) {
-  let depth = 0;
-  for (let at = open; at < code.length; at += 1) {
-    if (code[at] in OPENERS) depth += 1;
-    else if (CLOSERS.has(code[at]) && (depth -= 1) === 0) return at;
+const tables = new Map();
+
+function tableOf(code) {
+  const known = tables.get(code);
+  if (known !== undefined) return known;
+  const around = new Int32Array(code.length + 1);
+  const close = new Int32Array(code.length).fill(code.length);
+  const open = [];
+  for (let at = 0; at <= code.length; at += 1) {
+    around[at] = open.at(-1) ?? -1;
+    if (code[at] in OPENERS) open.push(at);
+    else if (CLOSERS.has(code[at]) && open.length > 0) close[open.pop()] = at;
   }
-  return code.length;
+  const table = { around, close };
+  tables.set(code, table);
+  return table;
 }
 
-export function opening(code, at) {
-  let depth = 0;
-  for (let back = at - 1; back >= 0; back -= 1) {
-    if (CLOSERS.has(code[back])) depth += 1;
-    else if (code[back] in OPENERS && (depth -= 1) < 0) return back;
-  }
-  return -1;
-}
+export const forgetBrackets = () => tables.clear();
+export const closing = (code, open) => tableOf(code).close[open] ?? code.length;
+export const opening = (code, at) => tableOf(code).around[at];
 
 export function splitAt(code, { start, end }, isBreak) {
   const parts = [];

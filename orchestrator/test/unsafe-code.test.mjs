@@ -177,6 +177,20 @@ test("only what the change brings is reported: old code stays quiet when it move
   assert.deepEqual(twice.map((one) => one.line), [2]);
 });
 
+test("a finding names the right line whatever the line endings are", async () => {
+  for (const end of ["\n", "\r\n", "\r"]) {
+    const found = await check(`export const one = 1;${end}export const sum = (text) => eval(text);${end}`);
+    assert.deepEqual(found.map((one) => one.line), [2], JSON.stringify(end));
+  }
+});
+
+test("a large file is read in seconds, not minutes", async () => {
+  const source = Array.from({ length: 20_000 }, (_, at) => `const value${at} = given${at} + 1;`).join("\n");
+  const started = Date.now();
+  assert.deepEqual(await check(source), []);
+  assert.ok(Date.now() - started < 20_000, `${Date.now() - started} ms`);
+});
+
 test("an old line becomes a finding when the change lets input reach it", async () => {
   const page = (from) => `import { readFileSync } from "node:fs";\nexport function page(req) {\n  const name = ${from};\n  return readFileSync(name);\n}\n`;
   const found = await check(page("req.query.name"), page('"index.html"'));

@@ -11,7 +11,9 @@ const OTHER_LOCKS = ["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"];
 const INSTALLED = ["dependencies", "devDependencies", "optionalDependencies"];
 const CHOOSES = [...INSTALLED, "peerDependencies", "bundleDependencies", "overrides", "workspaces"];
 const STOPS = new Set(["high", "critical"]);
-const ASK = ["audit", "--json", "--package-lock-only", "--ignore-scripts", "--audit=true", "--offline=false", "--package-lock=true", "--include=dev", "--include=optional", "--include=peer", "--fetch-retries=1", "--fetch-retry-mintimeout=500", "--fetch-timeout=20000"];
+const FROM_LOCK = ["--package-lock-only", "--ignore-scripts", "--offline=false", "--package-lock=true", "--include=dev", "--include=optional", "--include=peer", "--fetch-retries=1", "--fetch-retry-mintimeout=500", "--fetch-timeout=20000"];
+const ASK = ["audit", "--json", "--audit=true", ...FROM_LOCK];
+const RESOLVE = ["install", "--force", "--audit=false", "--fund=false", ...FROM_LOCK];
 
 const folderOf = (path) => (dirname(path) === "." ? "" : dirname(path));
 const isIn = (folder, path) => folder === "" || path === folder || path.startsWith(`${folder}/`);
@@ -58,8 +60,10 @@ function locksToAsk(files, changed) {
 function outOfStep(lock, manifests) {
   const { packages } = parsed(lock.path, lock.head);
   if (packages === undefined) return [];
-  return manifests.flatMap(({ path, head }) => {
+  return manifests.flatMap((manifest) => {
+    const { path, head } = manifest;
     const here = folderOf(path).slice(folderOf(lock.path).length).replace(/^\//, "");
+    if (!isChanged(manifest) && !(here in packages)) return [];
     const locked = wanted(packages[here] ?? {});
     return Object.entries(wanted(parsed(path, head)))
       .filter(([name, version]) => locked[name] !== version)
@@ -73,16 +77,25 @@ function lineOf(text, words) {
 }
 
 async function holesIn(side, lock, manifests, { scratch, onSpawn }) {
-  if (lock[side] === undefined) return new Map();
+  const pathOn = (file) => (side === "base" ? file.before : file.path);
+  const present = [lock, ...manifests].filter((one) => one[side] !== undefined);
+  const manifest = present.find((one) => !isLock(one.path) && folderOf(one.path) === folderOf(lock.path));
+  const unlocked = lock[side] === undefined;
+  const named = () => present.some((one) => !isLock(one.path) && Object.keys(wanted(parsed(one.path, one[side]))).length > 0);
+  if (unlocked && (manifest === undefined || !named())) return new Map();
   const top = join(scratch, side);
-  for (const file of [lock, ...manifests].filter((one) => one[side] !== undefined)) {
-    const path = join(top, file.path);
+  for (const file of present) {
+    const path = join(top, pathOn(file));
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, file[side]);
   }
   const env = { ...process.env, npm_config_cache: join(scratch, `cache-${side}`), npm_config_update_notifier: "false" };
-  const outcome = await run("npm", ASK, { cwd: join(top, folderOf(lock.path)), timeoutMs: AUDIT_LIMIT_MS, env, onSpawn });
-  return read(outcome, lock.path);
+  const npm = (args) => run("npm", args, { cwd: join(top, folderOf(pathOn(unlocked ? manifest : lock))), timeoutMs: AUDIT_LIMIT_MS, env, onSpawn });
+  if (unlocked) {
+    const resolved = await npm(RESOLVE);
+    if (resolved.code !== 0 || resolved.timedOut) throw new CannotRun(`npm could not work out what ${manifest.before} installed before this ticket, so old holes cannot be told from new ones. It needs the internet`);
+  }
+  return read(await npm(ASK), lock.path);
 }
 
 function read(outcome, path) {
