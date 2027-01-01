@@ -289,6 +289,67 @@ test("the programs of one command count together after its shell is gone, and no
   assert.deepEqual([agent, older, another].map(alive), [true, true, true]);
 });
 
+function leaving(shell) {
+  const folder = tempDir("leaving-");
+  const pids = join(folder, "pids");
+  const starter = join(folder, "start.mjs");
+  writeFileSync(starter, `import { spawn } from "node:child_process";
+const [count, megabytes] = process.argv.slice(2);
+for (let n = 0; n < count; n += 1) spawn(process.execPath, [${JSON.stringify(GROW)}, megabytes, ${JSON.stringify(pids)}], { detached: true, stdio: "ignore" }).unref();
+`);
+  const run = (count, megabytes) => `"${process.execPath}" "${starter}" ${count} ${megabytes}`;
+  const grow = (megabytes) => `"${process.execPath}" "${GROW}" ${megabytes} "${pids}" >/dev/null 2>&1`;
+  return {
+    shell,
+    run,
+    grow,
+    pids: () => pidsIn(pids),
+    full: () => read(pids).split("full").length - 1,
+  };
+}
+
+test("what one command leaves behind counts together, each in its own group, and two commands stay apart", { timeout: 90_000, skip: NOT_MACOS }, async (t) => {
+  const [workers, jobs, apart] = [leaving("/bin/sh"), leaving("/bin/bash"), leaving("/bin/sh")];
+  const cases = [
+    { ...workers, count: 4, commands: [workers.run(4, 130)] },
+    { ...jobs, count: 2, commands: [`set -m; ${jobs.grow(200)} & ${jobs.grow(200)} &`] },
+    { ...apart, count: 2, commands: [apart.run(1, 200), apart.run(1, 200)] },
+  ];
+  t.after(() => {
+    for (const pid of cases.flatMap((one) => one.pids()).filter(alive)) process.kill(pid, "SIGKILL");
+  });
+  const agents = cases.map(({ shell, commands }) => {
+    const program = `for (const command of ${JSON.stringify(commands)}) require("node:child_process").spawn(${JSON.stringify(shell)}, ["-c", command], { detached: true, stdio: "ignore" }); setInterval(() => {}, 1000);`;
+    return background(...asAgent(process.execPath, ["-e", program])).pid;
+  });
+  await waitFor(() => cases.every((one) => one.full() === one.count), "every program holding its memory, each below the limit");
+  const watch = createWatch({ everyMs: 200 });
+  const ended = cases.map(() => []);
+  const stops = agents.map((pid, at) => watching(watch, { pid, limit: 300 << 20, ended: (one) => ended[at].push(one), blind: (why) => assert.fail(why) }));
+  await waitFor(() => ended[0].length > 0 && ended[1].length > 0, "both commands ended as one each", 10_000);
+  await sleep(1000);
+  await Promise.all(stops.map((stop) => stop()));
+  assert.deepEqual(ended.map((list) => list.length), [1, 1, 0]);
+  await waitFor(() => !cases.slice(0, 2).flatMap((one) => one.pids()).some(alive), "all of each command gone", 5000);
+  assert.deepEqual(cases[2].pids().map(alive), [true, true]);
+});
+
+test("programs with one starter count together, its own starter is remembered, and the system's is nobody's", async () => {
+  const [agent, shell, middle, first, second, third, fourth, served, other] = Array.from({ length: 9 }, sleeper);
+  const program = (pid, id, starter, bytes, ppid = 1) => ({ pid, ppid, pgid: pid, start: 6, bytes, id, starter, owner: agent });
+  const self = { pid: agent, ppid: 1, pgid: agent, start: 5, bytes: 500, id: 10, starter: 2 };
+  const found = await watched((at) => [
+    self,
+    ...(at === 0 ? [program(shell, 20, 10, 1, agent), program(middle, 30, 20, 1, shell)] : [program(first, 31, 20, 60), program(second, 32, 30, 60), program(third, 40, 30, 10)]),
+    program(served, 50, 1, 60),
+    program(fourth, 60, 1, 60),
+    program(other, 70, 10, 60, agent),
+  ], { agent, forMs: 200 });
+  assert.deepEqual([...new Set(found.ended.map((one) => one.bytes))], [130]);
+  await waitFor(() => ![first, second, third].some(alive), "the three of one command ended", 5000);
+  assert.deepEqual([agent, served, fourth, other].map(alive), [true, true, true, true]);
+});
+
 test("an agent started through the launcher keeps its number, arguments, folder, signals and locale", () => {
   const folder = realpathSync(tempDir("launch-"));
   const script = 'yes | head -n1 >/dev/null; printf "%s|%s|%s|%s|%s" "$$" "${PIPESTATUS[0]}" "$1" "$PWD" "${LC_CTYPE-unset}"';
