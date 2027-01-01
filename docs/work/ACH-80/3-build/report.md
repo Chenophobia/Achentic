@@ -8,7 +8,7 @@
 | Builder | 95 | 7.1% | 34.6% (ACH-83) | 398 |
 | Reviewer | 193 | 4.2% | 11.4% (ACH-81) | 89 |
 
-The middle session is well under the 30% target; the highest builder session is above it. Saved output that an agent opens is counted. Code shown by a script, a loop's own variable or a variable set from a command is not, so real shares can be higher. The wait checker is not measured: its record does not say where the project was.
+The middle session is well under the 30% target; the highest builder session is above it. Saved output that an agent opens is counted. The count is an estimate (the README names what it misses). Of code lines the last 50 sessions displayed, in files unchanged since, 3.1% were not counted (limit 10%); 10,909 lines compared. The wait checker is not measured: its record does not say where the project was.
 
 ## What changed
 - Every ticket has `ticket-logs/<id>.jsonl`: agent starts with model, effort, time, usage and share read; four plain lines from the agent; switch, no, pause and merge lines with removed/added.
