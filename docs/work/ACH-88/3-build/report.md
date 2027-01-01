@@ -27,8 +27,8 @@ Nothing could go. Reused `withFamily`, `holdsKey`, the ticket log and the worker
 ## Gate failures
 None. My own tests failed first on an inherited `ACHENTIC_AUTO_MERGE`, a wrong stand-in for a reused number, and Node not
 having its memory moved out (the test program is now Python).
-That first failure also left four test programs running (the test now ends them, shown with a forced failure). The sandbox
-refuses to signal them from a later command; if this try's cleanup leaves them: `kill 55739 56250 56521 56524`.
+Two failing runs left six test programs running (the tests now end them, shown with a forced failure). The sandbox
+refuses to signal them from a later command; if this try's cleanup leaves them: `kill 55739 56250 56521 56524 67377 67378`.
 
 ## Not verified
 - That a real Claude reads the hook text after a killed command (no network here; the field exists in Claude 2.1.212). To check,
