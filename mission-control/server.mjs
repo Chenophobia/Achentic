@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import { freeOf, minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
+import { freeOf, lowSpace, minFreeGb, shortage, warnFreeGb } from "../orchestrator/lib/disk.mjs";
 import { steer } from "../orchestrator/lib/workers.mjs";
 import { listApps } from "./lib/data.mjs";
 import { createDoor, doorFrom } from "./lib/door.mjs";
@@ -129,7 +129,7 @@ async function api(config, ask, memory, req, res, path, search) {
   const posted = req.method === "POST";
   if (posted && !(sameOrigin(req) && String(req.headers["content-type"] ?? "").startsWith("application/json"))) return send(res, 403, { error: "This request did not come from the page." });
   const input = posted ? await readBody(req) : undefined;
-  const disk = path === "/api/workforce" ? { disk: shortage(config.home, config), free: freeOf(config.home, config) } : undefined;
+  const disk = path === "/api/workforce" ? { disk: shortage(config.home, config) ?? lowSpace(config.home, config), free: freeOf(config.home, config) } : undefined;
   const machine = path === "/api/limits" ? memory.current() : undefined;
   const { status, payload } = await ask({ method: req.method, path, search, input, from: originOf(req), disk, machine });
   write(res, status, payload);
@@ -250,6 +250,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     runCommand: env.ACHENTIC_MC_RUN_COMMAND,
     buildFile: env.ACHENTIC_MC_BUILD_FILE || undefined,
     minFreeGb: minFreeGb(),
+    warnFreeGb: warnFreeGb(),
     viewOnly: env.ACHENTIC_MC_VIEW_ONLY === "1",
     holdTotal: env.ACHENTIC_MC_HOLD_TOTAL === "1",
     probe: env.ACHENTIC_MC_MEMORY_FILE ? async () => JSON.parse(readFileSync(env.ACHENTIC_MC_MEMORY_FILE, "utf8")) : createProbe(),

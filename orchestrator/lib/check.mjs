@@ -25,6 +25,6 @@ export function runLine(config, line, signal) {
       onSpawn(pid);
       if (config.home !== undefined && config.ticket !== undefined) programStarted(dirname(config.home), basename(config.home), config.ticket, pid);
     };
-    return run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: { ...portEnv(config), TMPDIR: dir }, signal, onSpawn: spawned });
+    return run(bin, args, { cwd: config.repo, timeoutMs: config.gatesTimeoutMs, env: { ...portEnv(config), TMPDIR: dir }, signal: AbortSignal.any([signal, config.signal].filter(Boolean)), onSpawn: spawned });
   });
 }

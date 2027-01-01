@@ -137,6 +137,15 @@ export function releaseRef(repo, live, base) {
 
 export const sameCommit = (commit, running) => running !== undefined && commit.startsWith(running);
 
+export function goingBack(records, now) {
+  const from = now.version ?? now.settled;
+  if (!from) return {};
+  const unconfirmed = now.running === undefined ? records.unknown !== undefined : !sameCommit(from.commit, now.running);
+  const before = records.releases.findLast((one) => one.version === from.version && one.status === "live")?.before;
+  const earlier = now.good.find((one) => one.version === before) ?? now.good.find((one) => compareSemver(one.semver, from.semver) < 0);
+  return { from, target: !now.version || unconfirmed ? from : earlier };
+}
+
 function liveAt(repo, home, said) {
   const records = readReleases(home);
   const versions = versionTags(repo);

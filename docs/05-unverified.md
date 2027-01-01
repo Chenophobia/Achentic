@@ -1527,6 +1527,19 @@ documentation are the only source for `--tools`, for `model`, `effort` and `tool
 its own level while `CLAUDE_CODE_EFFORT_LEVEL` is empty, and for the hook's `subagent_type` and `file_path`. In the sandbox
 the `Bash(...)` patterns of a file do not limit which commands run, as before.
 
+## A log on every ticket (ACH-80), 2027-01-01
+
+Ran: `sh scripts/gates.sh quick` and the test files that cover the change, with stand-in agents and made-up session
+records; the full round is left to GitHub. The orchestrator's `drive.mjs all` passed 41 of 41. Not proved: a real run with
+real agents, that the real Claude program accepts `--session-id` with the other arguments, and the log of a real ticket.
+
+`node tools/measure-reading.mjs ~/.achentic/Achentic .` on this machine's run list and session records: builder 95 sessions,
+middle 7.1%, highest 34.6%; reviewer 193 sessions, middle 4.2%, highest 11.4%. Not proved: old runs are counted against
+today's code, code shown by a script, a loop's own variable or a variable set from a command is not counted, and the wait checker is left out.
+
+`waits.test.mjs`, "a ticket filed while a run with nothing else to build waits", depends on the load of the machine: with 26
+copies at once it failed every time, with and without ACH-80. Its 8 s limit on the hanging check is real time.
+
 ## Achentic sets the number of agents (ACH-76), 2027-01-01
 
 Ran: `sh scripts/gates.sh`, `drive.mjs all` (76 of 76), and a replay of made-up readings through the real `steer` and `admit`
@@ -1548,6 +1561,37 @@ Not proven:
 After merging master: `gates.sh quick`, then `pages`, `docs`, `check-docs`, `billed-models`, `notes`, `agents`, `judge`, `stop`, `limits`, `guides`, `private-names`, `orchestrator`, `parallel`, `decisions` and `check-request` tests, all passing. The full round is left to GitHub.
 
 Not proven: the writer that runs after a merge (a clash, or a breaking ticket built while the folder was away) ran with the fake only, and no judge looks at what it writes.
+## The disk stays free (ACH-85), 2027-01-01
+
+Ran: `orchestrator/test/cleanup.test.mjs` (14 of 14), `mission-control/test/data.test.mjs` (22 of 22), and
+`drive.mjs merged` in headless Chrome outside the sandbox (passed with the description on a finished ticket; failed when
+the demo data had no text for it).
+Not proved: anything on a machine with real leftovers, so there is no free space before and after and no list of what was
+really deleted; real Docker, GitHub and Claude session records (the tests use stand-ins); and `lsof` under the installed
+service. After the merge, `orchestrator.mjs tidy --dry-run --repo <path>` on the build machine lists what would go.
+After the verdict's fixes: `cleanup.test.mjs` (16 of 16), `log.test.mjs` (24), `data.test.mjs` (22), three release tests,
+`drive.mjs live-log` (passed), and `tidy` then `status` on a throwaway project with a stand-in `gh`. Not proved: that real
+GitHub serves `refs/pull/<n>/head` to this machine's sign-in; the test pushes that ref into a local repository itself.
+After merging ACH-81: `cleanup` (16), `notes` (39), `release` (68), `ship` (52), `decisions` (15), `log` (24), `data`
+(22), `preview`, `preview-wait`, `filed`, `mission-control` and `drive.mjs merged` passed. Not proved: the clean-up on a
+project whose records are in the notes folder; no test of its own puts the two together.
+After the second verdict: `cleanup` (18), `log` (24), three release tests, and `tidy` through the command line with its
+output appended to the run log it was cleaning. Not proved: the same while a real keeper writes `keeper.log`. Kept on
+purpose: `waits.json` (the wait checker's one sentence per pair of tickets) and `development.log` (the copy's own output).
+After the third verdict: `cleanup` (23), `release` (68, one failed and passed after its fix), `orchestrator` (33),
+`parallel` (39), `ship` (52), and a real `run --all` with stand-in agents in which `cancel` stopped the builder and a clone
+could not delete a branch. After merging ACH-82: `cleanup`, `data`, `workforce`, `mission-control`, `origin`, `door`,
+`queue` and `drive.mjs merged` passed. Not proved: a cancel while a real Claude or a real `gh` is at work.
+After the fourth verdict: `cleanup` (25), `orchestrator` (33), `stop` (58), `ship` (52), `release` (68), `workers` (24),
+`unattended` (23), `notes` (39), `log` (24), `kept` (21), `waits` (19), `queue` (16), `decisions` (15), `lock` (6), the
+two sensor files that open state (12), and a real `run --all` with a stand-in `gh` and stand-in agents that kept a
+`cancel` made during each of two sleeps. Not proved: a sleep of hours on the build machine.
+After merging ACH-79: `cleanup` (26), `judge` (27), `orchestrator` (33), `parallel` (39), `ship` (52), `release` (68),
+`docs` (19), `decisions` (15), `data` (22), `mission-control` (16), `agents` with `check-request` and `private-names` (10),
+and `drive.mjs all`. Not proved: the clean-up beside a real judge's old copy of the app.
+After merging ACH-80: `cleanup` (27), `ticketlog` (14), `orchestrator`, `parallel`, `ship`, `release`, `judge`, `docs`,
+`agents`, `check-request`, `waits`, `queue`, `reading`, `stop`, `decisions`, `data`, `mission-control`, `private-names`
+and `drive.mjs all`. Not proved: the reading share over a real project once its tickets are released.
 
 ## Six points for the judge (ACH-79), 2027-01-01
 

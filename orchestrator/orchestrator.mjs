@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { noteNo, readLimit, readingLines } from "./lib/ticketlog.mjs";
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -7,8 +8,8 @@ import { Worker, isMainThread, parentPort } from "node:worker_threads";
 import { beat } from "./lib/heartbeat.mjs";
 import { billedOn, effortProblem, outputFile, roleEfforts } from "./lib/models.mjs";
 import { held, inboxAdditions, inboxIdeas, parked, queue, recover, runAll, runOnce, tidyUp } from "./lib/pipeline.mjs";
-import { applyDecisions, resume, sendBack } from "./lib/decisions.mjs";
-import { minFreeGb } from "./lib/disk.mjs";
+import { applyDecisions, request, resume, sendBack } from "./lib/decisions.mjs";
+import { freeOf, lowSpace, minFreeGb, shortage, warnFreeGb } from "./lib/disk.mjs";
 import { ALLOW_LOG, rejectsLog } from "./lib/docs.mjs";
 import { GONE_MS, endRest, halt, mirror, noteDescendants, watchCheckout } from "./lib/proc.mjs";
 import { publish, syncBase } from "./lib/publish.mjs";
@@ -31,7 +32,7 @@ import { moveUp, pause, readOrder, resume as unpause } from "./lib/order.mjs";
 const MINUTE = 60_000;
 const STOP_LIMIT_MS = 8_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
-const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|decide|review|tidy [--dry-run]|move-records [--yes]|move-pages [--yes]|retry <ticket-id> [--keep] [--note <text>]|${RELEASE_USAGE}> --repo <path>
+const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|decide|review|tidy [--dry-run]|move-records [--yes]|move-pages [--yes]|retry <ticket-id> [--keep] [--note <text>]|cancel <ticket-id>|${RELEASE_USAGE}> --repo <path>
        orchestrator.mjs limits [total <n>|<project> <n>]
        orchestrator.mjs <pause|resume> <all|project|project/ticket|project/epic>...
        orchestrator.mjs move-up <project>/<ticket> [--both]`;
@@ -64,6 +65,8 @@ function configFor(repo) {
     home,
     tryRoot: env.CLAUDE_CODE_TMPDIR || "/tmp",
     minFreeGb: minFreeGb(),
+    warnFreeGb: warnFreeGb(),
+    claudeHome: env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
     keepOutputsDays: number("ACHENTIC_KEEP_OUTPUTS_DAYS", 7),
     tidyDocker: env.ACHENTIC_TIDY_DOCKER !== "off",
     dockerBin: env.ACHENTIC_DOCKER_BIN ?? "docker",
@@ -183,6 +186,10 @@ async function status(config, state) {
   const { away } = hasMoved(config.repo) && notesRoot() !== undefined ? await ask(config.home, { op: "look" }) : {};
   if (away) console.log(`notes folder: ${away}; new tickets and releases wait`);
   for (const line of lastRuns(state.dir)) console.log(line);
+  console.log(`free on the disk: ${freeOf(state.dir, config)} GB`);
+  const low = shortage(state.dir, config) ?? lowSpace(state.dir, config);
+  if (low) console.log(`warning: ${low}`);
+  for (const line of readingLines(state.dir, readLimit(process.env))) console.log(line);
   for (const line of tidyReport(config, state)) console.log(line);
   for (const idea of inboxIdeas(config, state)) console.log(`${idea.id}: idea — ${idea.title}`);
   for (const addition of inboxAdditions(config, state)) console.log(`${addition.id}: addition: ${addition.title}`);
@@ -209,6 +216,7 @@ function retry(config, state, id, rest) {
     resume(config, state, id, at === -1 ? undefined : rest[at + 1]);
     return console.log(`${id} is back in the queue and continues on its branch`);
   }
+  noteNo(state.dir, id, "you", "Start over");
   const stale = sendBack(config, state, id);
   if (stale) console.log(`kept the old attempt as ${stale}`);
   console.log(`${id} is back in the queue`);
@@ -281,8 +289,8 @@ function watchOver(state, action) {
   process.on("SIGTERM", onSignal);
 }
 
-async function decide(config, state) {
-  if (!state.lock()) return console.log("the orchestrator is busy; decisions wait for its next run");
+async function decide(config, state, busy = "the orchestrator is busy; decisions wait for its next run") {
+  if (!state.lock()) return console.log(busy);
   try {
     await recover(config, state);
     console.log(`decisions applied: ${await applyDecisions(config, state)}`);
@@ -290,6 +298,12 @@ async function decide(config, state) {
   } finally {
     state.unlock();
   }
+}
+
+function cancel(config, state, id) {
+  if (state.tickets[id] === undefined && !existsSync(join(config.repo, "tickets/ready", `${id}.md`))) throw new Error(`no ticket ${id}`);
+  request(state.dir, id, "reject");
+  return decide(config, state, `a run is at work; it cancels ${id}, and stops its agents first`);
 }
 
 async function tidyByHand(config, state, dryRun) {
@@ -365,6 +379,7 @@ async function main() {
   if (action === "move-pages") return moveByHand(config, state, movePages, rest.includes("--yes"), true);
   if (action === "review") return review(config, state);
   if (action === "retry" && rest[0] !== "--repo") return retry(config, state, rest[0], rest);
+  if (action === "cancel" && rest[0] !== "--repo") return cancel(config, state, rest[0]);
   throw new Error(USAGE);
 }
 

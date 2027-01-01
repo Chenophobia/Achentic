@@ -1,3 +1,4 @@
+import { readLimit, readingWarning } from "../../orchestrator/lib/ticketlog.mjs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -5,7 +6,8 @@ import { parentPort, workerData } from "node:worker_threads";
 import { request } from "../../orchestrator/lib/decisions.mjs";
 import { ALLOW_LOG, rejectsLog } from "../../orchestrator/lib/docs.mjs";
 import { keepReads, kept, newTurn } from "../../orchestrator/lib/kept.mjs";
-import { readText } from "../../orchestrator/lib/proc.mjs";
+import { stopPreview } from "../../orchestrator/lib/previews.mjs";
+import { readJson, readText } from "../../orchestrator/lib/proc.mjs";
 import { runHolds, writeLog } from "../../orchestrator/lib/state.mjs";
 import { planNow } from "../../orchestrator/lib/plan.mjs";
 import { noticeSeen, setLimit, workerBoard } from "../../orchestrator/lib/workers.mjs";
@@ -14,10 +16,10 @@ import { filedRecord } from "../../sensors/lib/tickets.mjs";
 import { agentFiles } from "./agents.mjs";
 import { refreshNotes } from "../../sensors/lib/notes.mjs";
 import { hasMoved } from "../../sensors/lib/log.mjs";
-import { listApps, overviewNow, previewRef, ticket, ticketLog, tickets } from "./data.mjs";
+import { listApps, overviewNow, previewRef, ticket, ticketLog, ticketStory, tickets } from "./data.mjs";
 import { applySoon } from "./decide.mjs";
 import { monitoring, settings } from "./monitoring.mjs";
-import { startPreview, stopPreview } from "./preview.mjs";
+import { startPreview } from "./preview.mjs";
 import { queueBoard } from "./queue.mjs";
 import { finished } from "./recent.mjs";
 import { createHistory, headcount, sensorKinds } from "./workforce.mjs";
@@ -49,7 +51,7 @@ function preview(app, id) {
 function post(config, app, parts, input, from) {
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "decision") return decide(config, app, parts[1], input, from);
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "preview") return preview(app, parts[1]);
-  if (parts.length === 2 && parts[0] === "preview" && parts[1] === "stop") return reply(200, { stopped: stopPreview(app) });
+  if (parts.length === 2 && parts[0] === "preview" && parts[1] === "stop") return reply(200, { stopped: stopPreview(app.dir) });
   return reply(404, { error: "No such action." });
 }
 
@@ -100,6 +102,10 @@ async function get(config, app, parts, query) {
   if (parts.length === 1 && parts[0] === "tickets") return reply(200, tickets(app, config.claudeHome));
   if (parts.length === 1 && parts[0] === "monitoring") return reply(200, await monitoring(app, { token: config.glitchtipToken, ttlMs: config.monitoringTtlMs }));
   if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "log") return logRoute(config, app, parts[1], query);
+  if (parts.length === 3 && parts[0] === "tickets" && parts[2] === "story") {
+    const lines = ticketStory(app, parts[1]);
+    return lines === undefined ? reply(404, { error: "No such ticket." }) : reply(200, lines);
+  }
   if (parts.length === 2 && parts[0] === "tickets") {
     const found = await ticket(app, config.claudeHome, parts[1]);
     return found ? reply(200, found) : reply(404, { error: "No such ticket." });
@@ -112,16 +118,27 @@ const UNREACHABLE = "GitHub cannot be reached, so tickets filed by pull request 
 function asks(home) {
   const said = listApps(home).flatMap((app) => {
     const { unreachable, stuck } = filedRecord(app.repo);
-    return [!hasMoved(app.repo) && rejectsLog(app.repo) && ALLOW_LOG, unreachable && UNREACHABLE, stuck && `a merged ticket cannot be brought into the ticket copy, because ${stuck}`].filter(Boolean).map((words) => `${app.name}: ${words}`);
+    return [readingWarning(app.dir, readLimit(process.env)), !hasMoved(app.repo) && rejectsLog(app.repo) && ALLOW_LOG, unreachable && UNREACHABLE, stuck && `a merged ticket cannot be brought into the ticket copy, because ${stuck}`].filter(Boolean).map((words) => `${app.name}: ${words}`);
   });
   return said.length > 0 ? said.join(" · ") : undefined;
+}
+
+function takesTheMost(home) {
+  const found = new Map();
+  for (const app of listApps(home)) {
+    for (const { name, bytes } of readJson(join(app.dir, "tidy.json"))?.usage ?? []) {
+      const own = name.startsWith("Docker") ? name : `${app.name}: ${name}`;
+      found.set(own, Math.max(bytes, found.get(own) ?? 0));
+    }
+  }
+  return [...found].map(([name, bytes]) => ({ name, bytes })).sort((a, b) => b.bytes - a.bytes).slice(0, 5);
 }
 
 function workforce(config, history, disk) {
   const apps = listApps(config.home).map((app) => ({ name: app.name, tickets: tickets(app, config.claudeHome), running: runHolds(app.dir), sensors: sensorKinds(settings(app)) }));
   const count = headcount(apps);
   history.record(count);
-  return { ...count, history: history.list(), build: buildInfo(config), ...disk, ask: asks(config.home) };
+  return { ...count, history: history.list(), build: buildInfo(config), ...disk, usage: takesTheMost(config.home), ask: asks(config.home) };
 }
 
 function withRunCommand(config, apps) {

@@ -7,7 +7,10 @@ import { fileURLToPath } from "node:url";
 import { CHECK_FAILURE_LABEL, checkLine } from "./check.mjs";
 import { POINTS, filedWords } from "./judge.mjs";
 import { chosen, modelEnv, modelsOf } from "./models.mjs";
+import { projectFiles, sessionFiles, shareRead } from "./reading.mjs";
+import { LOG_AGAIN, LOG_ASK, MISSING, complete, noteStart, note, wordsIn } from "./ticketlog.mjs";
 import { freezeIfHalted, portEnv, run } from "./proc.mjs";
+import { noteSession } from "./records.mjs";
 import { role } from "./roles.mjs";
 import { inScratch } from "./scratch.mjs";
 import { answerOf, recordPlan } from "./plan.mjs";
@@ -194,6 +197,7 @@ function parse(outcome, answer) {
       durationMs: body.duration_ms,
       costUsd: body.total_cost_usd,
       models: models.length > 0 ? models : undefined,
+      tokens: body.usage && Object.entries(body.usage).reduce((sum, [name, count]) => sum + (name.endsWith("_tokens") ? count : 0), 0),
     };
   } catch {
     const detail = outcome.stderr.trim() || answer.trim().slice(0, 500);
@@ -245,14 +249,19 @@ function levelEnv(effort, helpers) {
   return { CLAUDE_CODE_EFFORT_LEVEL: "", CLAUDE_CODE_SUBAGENT_MODEL: "", ACHENTIC_HELPERS: JSON.stringify(allowed) };
 }
 
-async function claude(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, also = [], draft }) {
+async function send(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, also = [], id, onStart, draft }) {
   const shaped = existsSync(join(config.repo, "AGENTS.md"));
   const notes = draft ?? (shaped ? projectNotes(config) : undefined);
   const closed = draft === undefined && notes !== undefined ? [notesRoot(), `${notesRoot()}.git`] : [];
   const asked = notes === undefined ? prompt : `${prompt}\n\n${reading(config, notes)}`;
   const text = `${config.sandbox ? `${asked}\n\n${SANDBOX_NOTE}` : asked}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--effort", effort, "--permission-mode", mode];
-  if (resume !== undefined) args.push("--resume", resume);
+  const tracked = config.home !== undefined && config.ticket !== undefined;
+  const session = resume ?? id ?? (tracked ? randomUUID() : undefined);
+  const noted = (one) => {
+    if (tracked && one !== undefined) noteSession(config.home, config.ticket, one);
+  };
+  if (session !== undefined) args.push(resume === undefined ? "--session-id" : "--resume", session);
   args.push(...toolArgs(tools), ...helperArgs(helpers));
   args.push("--max-budget-usd", String(maxUsd));
   if (shaped) args.push("--append-system-prompt", readFileSync(RULES, "utf8"));
@@ -261,24 +270,94 @@ async function claude(config, { prompt, model, effort, mode, tools, helpers = []
   const env = portEnv(config);
   const level = levelEnv(effort, helpers);
   const settingsEnv = apart ? { ...level, ACHENTIC_ADDED_DIR: config.repo } : level;
-  return seated(config, signal, lens, async (seat, taken) => {
+  const stop = AbortSignal.any([signal, config.signal].filter(Boolean));
+  return seated(config, stop, lens, async (seat, taken) => {
+    onStart?.();
     const started = Date.now();
+    noted(session);
     const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
       const spawned = (pid) => {
         onSpawn(pid);
         taken(pid);
       };
-      const ran = await run(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv, draft, closed)], { cwd: apart ? dir : config.repo, timeoutMs, signal, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
+      const ran = await run(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv, draft, closed)], { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: { ...env, ...modelEnv(env), ...level, ...seat, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir }, onSpawn: spawned });
       await endLeft();
       return ran;
     });
     const { answer, limits } = answerOf(outcome.stdout);
     if (config.home !== undefined) recordPlan(dirname(config.home), limits);
-    return { ...parse(outcome, answer), model, effort, wallMs: Date.now() - started, raw: answer || outcome.stderr };
+    const said = parse(outcome, answer);
+    if (said.session !== session) noted(said.session);
+    return { ...said, model, effort, wallMs: Date.now() - started, raw: answer || outcome.stderr };
   });
 }
 
-export function measured({ ok, session, turns, durationMs, wallMs, costUsd, models, effort }) {
+export function filesAtStart(config) {
+  try {
+    return projectFiles(config.repo);
+  } catch {
+    return undefined;
+  }
+}
+
+export function readBy(project, session, since) {
+  try {
+    const records = sessionFiles(session);
+    return project && records.length > 0 ? shareRead(records, project, since) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function withWords(config, request) {
+  const first = await send(config, { ...request, prompt: `${request.prompt}\n\n${LOG_ASK}` });
+  const { words, text } = wordsIn(first.text);
+  if (!first.ok || complete(words)) return { ...first, text, words };
+  const again = await send(config, { ...request, prompt: LOG_AGAIN, resume: first.session });
+  const sum = (key) => (first[key] ?? 0) + (again[key] ?? 0);
+  return { ...first, text, words: { ...wordsIn(again.text).words, ...words }, costUsd: sum("costUsd"), turns: sum("turns"), tokens: sum("tokens"), wallMs: sum("wallMs") };
+}
+
+async function claude(config, request) {
+  const { agent, model, effort } = request;
+  if (agent === undefined || config.ticket === undefined || config.home === undefined) return send(config, request);
+  const run = randomUUID();
+  const project = filesAtStart(config);
+  const since = Date.now();
+  let began = false;
+  const onStart = () => {
+    if (!began) noteStart(config.home, config.ticket, { run, agent, model, effort });
+    began = true;
+  };
+  const { words = {}, thrown, ...result } = await withWords(config, { ...request, id: run, onStart }).catch((error) => ({ ok: false, error: error.message, thrown: error }));
+  if (!began) {
+    if (thrown) throw thrown;
+    return result;
+  }
+  const missing = result.ok ? MISSING : `no answer: ${result.error.split("\n")[0].slice(0, 200)}`;
+  const { ok, models, costUsd, turns, tokens, wallMs } = result;
+  note(config.home, config.ticket, {
+    type: "end",
+    run,
+    ok,
+    models,
+    costUsd,
+    turns,
+    tokens,
+    durationMs: wallMs,
+    read: readBy(project, result.session ?? request.resume ?? run, since),
+    ...Object.fromEntries(["what", "why", "proof", "result"].map((key) => [key, words[key] ?? missing])),
+  });
+  if (thrown) throw thrown;
+  return result;
+}
+
+export function keepRun(state, log, run, result) {
+  state.saveOutput(log, result.raw ?? "");
+  state.recordRun({ ...run, ...measured(result) });
+}
+
+function measured({ ok, session, turns, durationMs, wallMs, costUsd, models, effort }) {
   return { ok, session, turns, durationMs, wallMs, costUsd, models, effort };
 }
 
@@ -316,6 +395,7 @@ function runBuilder(config, job) {
   return claude(config, {
     prompt: job.kept === undefined ? prompt : `${prompt}\n\n${builder.say("Kept work", { kept: job.kept })}`,
     ...chosen(config, job.id, "builder", own, job.effort),
+    agent: "builder",
     mode: "acceptEdits",
     tools: builder.tools,
     helpers: builder.helpers,
@@ -340,6 +420,7 @@ export function judge(config, job, around) {
   const security = /^yes\b/i.test(lineValue(around.filed, "Security") ?? "");
   return claude(config, {
     prompt: judgePrompt(config, job, { ...around, hard: security || isHard(around.filed) }),
+    agent: "reviewer",
     ...chosen(config, job.id, "verifier", agent, security ? agent.securityEffort : undefined),
     mode: "default",
     tools: agent.tools,
@@ -358,6 +439,7 @@ export function lookAgain(config, { session, model, effort, changed, since, note
     effort,
     mode: "default",
     tools: agent.tools,
+    agent: "reviewer",
     resume: session,
     timeoutMs: config.verdictTimeoutMs,
     maxUsd: config.verdictMaxUsd,

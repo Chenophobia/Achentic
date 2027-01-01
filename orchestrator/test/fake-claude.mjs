@@ -13,6 +13,14 @@ if (existsSync(`${planFile}.strays`)) {
     } catch {}
   }
 }
+const words = ["what", "why", "proof", "result"].map((word) => `LOG-${word.toUpperCase()}: ${word} of the fake`).join("\n");
+const given = process.argv[process.argv.indexOf("-p") + 1] ?? "";
+if (given.startsWith("Your answer did not hold the four lines")) {
+  appendFileSync(`${planFile}.again`, `${JSON.stringify(process.argv.slice(2))}\n`);
+  const said = existsSync(`${planFile}.again-answer`) ? readFileSync(`${planFile}.again-answer`, "utf8") : words;
+  console.log(JSON.stringify({ result: said, session_id: "session-1", num_turns: 1, duration_ms: 1, total_cost_usd: 0.5 }));
+  process.exit(0);
+}
 const whole = JSON.parse(readFileSync(planFile, "utf8"));
 const args = process.argv.slice(2);
 const prompt = args[args.indexOf("-p") + 1] ?? "";
@@ -137,7 +145,8 @@ for (const [path, content] of Object.entries(step.then?.write ?? {})) {
 }
 console.log(
   JSON.stringify({
-    result: step.result === undefined ? "done" : step.result,
+    result: prompt.includes("This ticket keeps a log") && !step.silent && !step.error ? `${step.result === undefined ? "done" : step.result}\n${words}` : step.result === undefined ? "done" : step.result,
+    usage: step.usage,
     subtype: step.subtype,
     is_error: step.error === true,
     session_id: step.session === null ? undefined : (step.session ?? "session-1"),

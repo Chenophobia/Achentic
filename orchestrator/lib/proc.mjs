@@ -1,6 +1,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { parentPort } from "node:worker_threads";
+import { jsonRows } from "./jsonl.mjs";
 import { gitKept, kept } from "./kept.mjs";
 
 const DRAIN_MS = 2000;
@@ -85,8 +86,8 @@ export function watchCheckout(repo, file) {
   watched = { repo, file };
 }
 
-function markUntilIdle(repo, [verb]) {
-  if (repo !== watched?.repo || !CHANGES.has(verb)) return;
+function markUntilIdle(repo, [verb, mode]) {
+  if (repo !== watched?.repo || !CHANGES.has(verb) || mode === "list") return;
   const { file } = watched;
   writeFileSync(file, "");
   setImmediate(() => rmSync(file, { force: true }));
@@ -117,8 +118,18 @@ export function contains(repo, ref, at) {
   return quietGit(repo, "merge-base", "--is-ancestor", ref, at) !== undefined;
 }
 
+export const lines = (text) => String(text ?? "").split("\n").filter(Boolean);
+
+export function namesIn(folder) {
+  try {
+    return readdirSync(folder);
+  } catch {
+    return [];
+  }
+}
+
 export function changedFiles(repo, ...range) {
-  return git(repo, "diff", "--no-renames", "--name-only", ...range).split("\n").filter(Boolean);
+  return lines(git(repo, "diff", "--no-renames", "--name-only", ...range));
 }
 
 function askGit(repo, args) {
@@ -159,6 +170,12 @@ export function readJson(file) {
   } catch {
     return undefined;
   }
+}
+
+export const jsonLines = (file) => jsonRows(readText(file));
+
+export function checkedOut(repo, branch) {
+  return git(repo, "worktree", "list", "--porcelain").split("\n").includes(`branch refs/heads/${branch}`);
 }
 
 export function dropCheckout(repo, path) {
