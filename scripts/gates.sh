@@ -10,6 +10,11 @@ if grep -rnE '^[[:space:]]*(//|/\*)' --include='*.mjs' orchestrator sensors inta
   exit 1
 fi
 
+if [ "${1:-}" = quick ]; then
+  echo "gates: quick ok"
+  exit 0
+fi
+
 step "tests"
 node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs intake/test/*.test.mjs mission-control/test/*.test.mjs
 
