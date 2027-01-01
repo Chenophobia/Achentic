@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-77: The new look of mission control
+
+Merged: 2027-01-01 · Short name: The new look · Change: improved
+
+Mission control is now one calm page with only what matters, on your phone and on your computer.
+
+- Mission control is now one calm column of text with Home, Queue, Projects and Settings, and Releases appears once its own ticket is built.
+- The mine theme is gone completely, and the page follows the light or dark setting of your device.
+- The use of the Claude plan is told in words, without a percentage, because no real number is available.
+
 ## ACH-78: Every agent has one file you can read and change
 
 Merged: 2027-01-01 · Short name: One file per agent · Change: new · Pull request: #111
