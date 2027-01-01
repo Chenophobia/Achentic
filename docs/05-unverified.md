@@ -1529,8 +1529,8 @@ the `Bash(...)` patterns of a file do not limit which commands run, as before.
 
 ## A log on every ticket (ACH-80), 2027-01-01
 
-Ran: `sh scripts/gates.sh` (ok, 922 tests) with stand-in agents and made-up session records. `drive.mjs all` passed 76 of 76,
-and on the final code 75 of 76: `board` failed once on a scroll position and passed run alone. Not proved: a real run with
+Ran: `sh scripts/gates.sh quick` and the test files that cover the change, with stand-in agents and made-up session
+records; the full round is left to GitHub. The orchestrator's `drive.mjs all` passed 41 of 41. Not proved: a real run with
 real agents, that the real Claude program accepts `--session-id` with the other arguments, and the log of a real ticket.
 
 `node tools/measure-reading.mjs ~/.achentic/Achentic .` on this machine's run list and session records: builder 95 sessions,

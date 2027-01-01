@@ -102,7 +102,7 @@ test("what a search or a command printed counts, and a whole file where the reco
 
 test("output that was saved to a file counts when the agent opens it, as the output of its command", () => {
   const { repo, files } = project(FILES);
-  const path = "/home/x/.claude/projects/p/s-1/tool-results/out.txt";
+  const path = "/Users/agent/.claude/projects/p/s-1/tool-results/out.txt";
   const preview = `<persisted-output>\nOutput too large (40KB). Full output saved to: ${path}\n\nPreview (first 2KB):\n...\n</persisted-output>`;
   const opened = (from, ...lines) => ["Read", { file_path: path }, lines.map((line, at) => `${from + at}\t${line}`).join("\n")];
   const counted = (...calls) => Object.fromEntries([...linesRead([record(repo, calls)], files)].map(([file, lines]) => [file, lines.size]));
