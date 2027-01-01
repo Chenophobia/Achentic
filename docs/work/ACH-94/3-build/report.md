@@ -4,14 +4,13 @@
 - `orchestrator/lib/features.mjs` works the list out on every read: waiting tickets, `state.json`, the decision log and what is live. Nothing is stored about states.
 - The decision log entry keeps `Feature:` and `Removes feature:`, because the ticket file is gone after a merge.
 - `orchestrator.mjs features [--draft|--accept] --repo <path>`; `GET /api/apps/<name>/features`; a new role `feature-lister`; both ticket templates ask for the two lines.
-- The accepted list is `features.md` in the project's folder on the machine, the draft `features-draft.md` beside it.
+- The accepted list `features.md` and the draft `features-draft.md` lie in the project's folder on the machine.
 
 ## Rules I chose
 - A feature is judged by its `Change: new` tickets, so a fix or improvement does not take a live feature back.
 - Listed with no ticket, or with a ticket nothing knows, means it was there before: live.
-- A project with no development copy and no release record goes live with its merges, without a version.
+- With no development copy and no release record, merged means live, without a version.
 - A removed feature leaves the list when the removing ticket is merged, not only at the release. Order of merges counts, not ticket numbers; waiting tickets stay listed.
-- `--draft` and `--accept` never replace an existing draft or accepted list.
 
 ## Removed or simplified
 `namedIn` moved beside the other ticket header readers; no code did any part of this before, so nothing else could go.
@@ -19,7 +18,7 @@
 ## How it was proved
 Tests listed in `docs/05-unverified.md` (175 and 94, all passing, `private-names` among them), quick gates, browser check 41 of 41, `example-draft.md`.
 
-## Gate failures
+## Gate failures (no screen changed)
 One test run failed: the new role sorted before the builder. Its order was moved and its name added to the list of roles in `effort.test.mjs`.
 
 ## Since the last verdict
@@ -28,8 +27,7 @@ Judged commit: `8cb783b`.
 - Removed feature stayed: removal compared ticket numbers; it now follows the merge order of the decision log.
 - Waiting ticket vanished: only merged tickets are dropped by a removal now.
 - Corrections lost: `--draft` and `--accept` refuse when the file is already there.
-- Untrue notes: the counts above and in `docs/05-unverified.md` are from after the fix.
-- Notes: header true after accept, `no feature named` makes one line, unknown arguments show the usage, the space added.
+- Untrue notes: the counts are from after the fix. Also: header true after accept, `no feature named` makes one line, unknown arguments show the usage, the space added.
 
 ## Not verified, and what a reader needs to know
 - No real agent ran for the draft.
@@ -38,7 +36,6 @@ Judged commit: `8cb783b`.
 - No ticket-writing agent exists yet; whoever builds it should give it `featureBoard`. Today writers get the list from the command.
 - `CLAUDE.md`, "When writing a ticket", should name the `Feature:` line; I did not edit it.
 - Guide pages for the documentation writer: the command, the route, the two ticket lines and the new role.
-- No screen changed, so there is no before and after picture.
 
 ## Checklist
 1. `GET /api/apps/<name>/features`, one row per feature with its tickets and states; `mission-control/test/features.test.mjs`.
