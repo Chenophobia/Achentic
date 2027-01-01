@@ -154,7 +154,12 @@ async function seated(config, signal, lens, work) {
   const root = dirname(config.home);
   const seat = randomUUID();
   const who = { app: basename(config.home), ticket: config.ticket, pid: process.pid, lens };
-  for (let said = false; !takeWorker(root, seat, who); said = true) {
+  for (let said = false; ; said = true) {
+    if (config.paused?.()) {
+      dropStep(root, seat);
+      return { ok: false, held: true, error: "paused", text: "", raw: "", wallMs: 0 };
+    }
+    if (takeWorker(root, seat, who)) break;
     if (signal?.aborted) {
       dropStep(root, seat);
       return { ok: false, error: "not asked, no worker was free", text: "", raw: "", wallMs: 0 };
@@ -188,7 +193,7 @@ function levelEnv(effort, helpers) {
   return { CLAUDE_CODE_EFFORT_LEVEL: "", CLAUDE_CODE_SUBAGENT_MODEL: "", ACHENTIC_HELPERS: JSON.stringify(allowed) };
 }
 
-async function send(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, id }) {
+async function send(config, { prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, id, onStart }) {
   const text = `${config.sandbox ? `${prompt}\n\n${SANDBOX_NOTE}` : prompt}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--effort", effort, "--permission-mode", mode];
   if (resume !== undefined) args.push("--resume", resume);
@@ -201,6 +206,7 @@ async function send(config, { prompt, model, effort, mode, tools, helpers = [], 
   const level = levelEnv(effort, helpers);
   const settingsEnv = apart ? { ...level, ACHENTIC_ADDED_DIR: config.repo } : level;
   return seated(config, signal, lens, async (seat, taken) => {
+    onStart?.();
     const started = Date.now();
     const outcome = await inScratch(config, async (dir, onSpawn, endLeft) => {
       const spawned = (pid) => {
@@ -249,8 +255,16 @@ async function claude(config, request) {
   const run = randomUUID();
   const project = filesAtStart(config);
   const since = Date.now();
-  noteStart(config.home, config.ticket, { run, agent, model, effort });
-  const { words = {}, thrown, ...result } = await withWords(config, { ...request, id: run }).catch((error) => ({ ok: false, error: error.message, thrown: error }));
+  let began = false;
+  const onStart = () => {
+    if (!began) noteStart(config.home, config.ticket, { run, agent, model, effort });
+    began = true;
+  };
+  const { words = {}, thrown, ...result } = await withWords(config, { ...request, id: run, onStart }).catch((error) => ({ ok: false, error: error.message, thrown: error }));
+  if (!began) {
+    if (thrown) throw thrown;
+    return result;
+  }
   const missing = result.ok ? MISSING : `no answer: ${result.error.split("\n")[0].slice(0, 200)}`;
   const { ok, models, costUsd, turns, tokens, wallMs } = result;
   note(config.home, config.ticket, {
@@ -328,7 +342,7 @@ function neverOpened({ ok, session, error }) {
 
 export async function build(config, job) {
   const result = await runBuilder(config, job);
-  if (job.session === undefined || !neverOpened(result)) return result;
+  if (job.session === undefined || result.held || !neverOpened(result)) return result;
   return runBuilder(config, { ...job, session: undefined, continuing: false });
 }
 

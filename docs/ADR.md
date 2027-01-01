@@ -2,6 +2,16 @@
 
 What each merged ticket did, newest first.
 
+## ACH-86: The queue starts by itself, and you steer it
+
+Merged: 2027-01-01 · Short name: The queue starts by itself · Change: new · Pull request: #116
+
+Tickets start by themselves, and one can be moved up or paused.
+
+- Tickets now start by themselves through a small service of their own, which has to be installed once after the release.
+- A pause lets the agent at work finish its step and keeps everything done so far, and nothing is merged by itself until you press Resume, except a merge or pull request that was already under way.
+- Breaking bugs always go first, then tickets you moved up, then tickets others wait for, then the oldest.
+
 ## ACH-81: Your records are kept in one folder you choose
 
 Merged: 2027-01-01 · Short name: Records in one folder · Change: new · Pull request: #115
