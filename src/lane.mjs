@@ -1,11 +1,12 @@
 const MOST_LINES = 100;
 const LOCK = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/;
+const PLAIN = "how it is checked or released";
 const WHERE = [
   ["sign-in or permissions", /(^|[/._-])(auth|login|logout|signin|signup|sign-in|password|permissions?|roles?|access|oauth|door)([/._-]|$)/i],
   ["keys", /(^|[/._-])(secrets?|tokens?|credentials?|keys)([/._-]|$)|(^|\/)\.env/i],
   ["money", /(^|[/._-])(payments?|billing|invoices?|bank(ing)?|transactions?|checkout|money)([/._-]|$)/i],
   ["how data is stored", /(^|\/)(migrations?|drizzle|schema)(\/|\.)|\.sql$/i],
-  ["how it is checked or released", /^(\.github|deploy|scripts)\/|(^|\/)(Dockerfile|docker-compose[^/]*|compose\.ya?ml)$/],
+  [PLAIN, /^(\.github|deploy|scripts)\/|(^|\/)(Dockerfile|docker-compose[^/]*|compose\.ya?ml)$/],
 ];
 const WHAT = [
   ["deleting", /\bdelete\s+from\b|\bdrop\s+(table|column|database)\b|\btruncate\s+table\b|\.\s*delete\s*\(\s*["'`/]|\bunlink(Sync)?\s*\(|\brm(Sync|dir|dirSync)?\s*\(|\bdb\b[^\n]*\.delete\(/i],
@@ -31,7 +32,7 @@ export function pickLane(files, { careful = [], always = false } = {}) {
     ...(packages ? ["it changes the packages"] : []),
     ...(always ? ["a full check was asked for"] : []),
   ];
-  return { lane: reasons.length > 0 ? "full" : "fast", deep: risks.size > 0, screen: files.some(({ path }) => SCREEN.test(path)), why: reasons.join("; ") || `it is small and harmless (${lines} lines)` };
+  return { lane: reasons.length > 0 ? "full" : "fast", deep: [...risks].some((name) => name !== PLAIN), screen: files.some(({ path }) => SCREEN.test(path)), why: reasons.join("; ") || `it is small and harmless (${lines} lines)` };
 }
 
 export function filesOf(patch) {
