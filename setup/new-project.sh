@@ -52,6 +52,8 @@ npm run --silent docs
 git add -A
 git commit -q -m "Start $name from the Achentic template"
 
+sh "$here/setup/bin/with-env.sh" sh -c '[ -z "${ACHENTIC_NOTES:-}" ] || node "$1/orchestrator/orchestrator.mjs" move-records --repo "$2" --yes' sh "$here" "$target"
+
 cat <<NEXT
 
 Created $target, gates green, first commit made.

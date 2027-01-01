@@ -100,14 +100,18 @@ export function queuedNames(home) {
 
 export function waitingRecords(home) {
   const tickets = readJson(join(home, "state.json"))?.tickets;
-  return queuedNames(home).filter((name) => queuedRecord(home, name)?.entry === undefined || tickets?.[name]?.status === "merged");
+  return queuedNames(home).filter((name) => {
+    const item = queuedRecord(home, name);
+    const of = item?.later ?? (item?.entry === undefined ? undefined : name);
+    return of === undefined || tickets?.[of]?.status === "merged";
+  });
 }
 
 export function dropRecord(home, name) {
   if (home !== undefined) rmSync(itemFile(home, name), { force: true });
 }
 
-const fileName = (text) => text.replace(/[^\p{L}\p{N}_-]+/gu, "-");
+export const fileName = (text) => text.replace(/[^\p{L}\p{N}_-]+/gu, "-");
 
 export function namedIn(ticket, label) {
   const value = lineValue(ticket, label);
@@ -129,24 +133,36 @@ export function ticketNote({ entry, ticket, epic }) {
 }
 
 function saving(home, item) {
+  if (item.later !== undefined) return { draft: item.later, message: `${basename(home)} ${item.later}: notes written later` };
   if (item.entry === undefined) return item;
   const { entry, note, stubs } = ticketNote(item);
-  return { entries: [entry], files: note, create: stubs, message: `${basename(home)} ${entry.id}: finished` };
+  return { entries: [entry], draft: entry.id, files: note, create: stubs, message: `${basename(home)} ${entry.id}: finished` };
 }
 
 let delivering = Promise.resolve();
 
-async function deliverNow(home, state, ready) {
+async function deliverNow(home, state, ready, writeAgain) {
   const refused = [];
   const failed = [];
   for (const name of queuedNames(home)) {
-    const item = queuedRecord(home, name);
+    let item = queuedRecord(home, name);
     if (item === undefined || !ready(name, item)) continue;
-    const answer = await ask(home, { op: "save", ...saving(home, item) });
+    if (item.later !== undefined && !item.written) {
+      if (!(await writeAgain(item))) continue;
+      item = { ...item, written: true };
+      queueRecord(home, name, item);
+    }
+    const save = (more) => ask(home, { op: "save", ...saving(home, item), ...more });
+    let answer = await save();
+    if (answer.clash) {
+      const settled = await writeAgain(item, answer.clash);
+      if (!settled) continue;
+      answer = await save(settled);
+    }
     if (answer.away) return told(state, home, answer.away);
     if (answer.refused) refused.push(`looks like it holds a key: ${answer.refused}`);
     else if (answer.failed) failed.push(`could not be written: ${name}`);
-    else if (JSON.stringify(queuedRecord(home, name)) === JSON.stringify(item)) dropRecord(home, name);
+    else if (answer.saved && JSON.stringify(queuedRecord(home, name)) === JSON.stringify(item)) dropRecord(home, name);
   }
   const key = `${basename(home)}-notes-unsaved`;
   const unsaved = [...refused, ...failed];
@@ -155,9 +171,9 @@ async function deliverNow(home, state, ready) {
   return undefined;
 }
 
-export function deliver(home, state, ready) {
+export function deliver(home, state, ready, writeAgain) {
   if (home === undefined) return Promise.resolve(undefined);
-  delivering = delivering.then(() => deliverNow(home, state, ready), () => deliverNow(home, state, ready));
+  delivering = delivering.then(() => deliverNow(home, state, ready, writeAgain), () => deliverNow(home, state, ready, writeAgain));
   return delivering;
 }
 

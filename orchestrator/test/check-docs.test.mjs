@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "./temp.mjs";
+import { oldShape } from "./old-project.mjs";
 
 const template = join(dirname(fileURLToPath(import.meta.url)), "../../template");
 
@@ -14,9 +15,10 @@ function git(repo, ...args) {
 
 function copy() {
   const repo = tempDir("check-docs-");
-  for (const name of ["README.md", "CHANGELOG.md", "CLAUDE.md", "docs", "scripts", "src", "package.json", "tickets", ".github", "biome.json", "tsconfig.json", "knip.json"]) {
+  for (const name of ["scripts", "src", "package.json", "tickets", ".github", "biome.json", "tsconfig.json", "knip.json"]) {
     cpSync(join(template, name), join(repo, name), { recursive: true });
   }
+  oldShape(repo);
   git(repo, "init", "-q", "-b", "main");
   git(repo, "config", "user.name", "test");
   git(repo, "config", "user.email", "test@localhost");

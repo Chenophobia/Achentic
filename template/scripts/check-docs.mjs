@@ -1,17 +1,21 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = process.cwd();
+const repo = process.cwd();
+const notesAt = process.argv.indexOf("--notes");
+const root = notesAt === -1 ? repo : process.argv[notesAt + 1];
 const standard = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "docs-standard.json"), "utf8"),
 );
+const baseAt = process.argv.indexOf("--base");
+const rules = notesAt === -1 ? standard.pages : standard.notes.pages;
 const problems = [];
 const report = (file, line, message) => problems.push(`${file}:${line}: ${message}`);
 const git = (...args) =>
-  execFileSync("git", args, { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
+  execFileSync("git", args, { cwd: repo, encoding: "utf8" }).split("\n").filter(Boolean);
 const under = (path, prefix) => (prefix.endsWith("/") ? path.startsWith(prefix) : path === prefix);
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const slug = (title) =>
@@ -23,7 +27,7 @@ const slug = (title) =>
 
 function ruleFor(path) {
   const direct = path.startsWith("docs/") && path.split("/").length === 2;
-  return standard.pages.find((page) =>
+  return rules.find((page) =>
     page.match.endsWith("/") ? path.startsWith(page.match) && !direct : path === page.match,
   );
 }
@@ -139,7 +143,7 @@ function checkFences(page) {
     }
     if (flag !== "check") continue;
     const outcome = spawnSync("sh", ["-c", fence.code.join("\n")], {
-      cwd: root,
+      cwd: repo,
       encoding: "utf8",
       timeout: 60_000,
     });
@@ -239,7 +243,9 @@ function checkPage(path) {
     report(
       path,
       1,
-      "is not part of the documentation tree in scripts/docs-standard.json; move it under docs/ or to docs/archive/",
+      notesAt === -1
+        ? "is not part of the documentation tree in scripts/docs-standard.json; move it under docs/ or to docs/archive/"
+        : "is not a note page; use features/, reference/, architecture.md or runbook.md",
     );
     return { path, targets: [] };
   }
@@ -247,17 +253,84 @@ function checkPage(path) {
   checkFrontMatter(page, rule);
   checkHeadingShape(page);
   checkSections(page, rule);
+  if (notesAt !== -1) checkNote(page, rule);
   checkFences(page);
   const targets = checkLinks(page).map((target) =>
     normalize(join(dirname(path), target.split("#")[0])),
   );
-  if (rule.maxLines !== undefined && page.lines.length > rule.maxLines)
-    report(path, rule.maxLines, `has ${page.lines.length} lines; the limit is ${rule.maxLines}`);
+  const length = page.lines.length - (page.lines.at(-1) === "" ? 1 : 0);
+  if (rule.maxLines !== undefined && length > rule.maxLines)
+    report(path, rule.maxLines, `has ${length} lines; the limit is ${rule.maxLines}`);
   if (rule.prose) checkProse(page);
   return { path, targets, sources: page.front.sources };
 }
 
+function held(ref, path) {
+  return spawnSync("git", ["cat-file", "-e", `${ref}:${path}`], { cwd: repo }).status === 0;
+}
+
+function addedSince(path) {
+  if (baseAt === -1) return false;
+  const base = process.argv[baseAt + 1];
+  return held(base, path) && !held(git("merge-base", base, "HEAD")[0], path);
+}
+
+function sectionsOf(page) {
+  const found = page.headings.filter((heading) => heading.depth === 2);
+  return found.map(({ line, title }, at) => ({
+    line,
+    title,
+    lines: page.lines.slice(line, (found[at + 1]?.line ?? page.lines.length + 1) - 1),
+  }));
+}
+
+const isPath = (word) =>
+  /^[\w.@-]*\/[\w.@/-]+$|^[\w@.-]+\.(?:[cm]?[jt]sx?|json|sh|md|css|html|py|swift|ya?ml|toml|sql)$/.test(
+    word,
+  );
+
+function checkFile(page, line, path) {
+  if (!existsSync(join(repo, path)) && !addedSince(path))
+    report(page.path, line, `names the file ${path}, which is gone`);
+}
+
+function checkFileLine(page, line, text) {
+  const item = text.match(/^[-*]\s+`([^`]+)`(.*)$/);
+  if (!item && !/^\s+\S/.test(text))
+    return report(page.path, line, "start each line under Files with a path in backticks");
+  const rest = item ? item[2] : text;
+  if (item) checkFile(page, line, item[1]);
+  for (const [, path] of rest.matchAll(/`([^`]+)`/g)) if (isPath(path)) checkFile(page, line, path);
+  for (const word of rest.replace(/`[^`]*`/g, " ").split(/[\s,;()]+/)) {
+    const path = word.replace(/[.:]+$/, "");
+    if (isPath(path)) report(page.path, line, `put ${path} in backticks, so that it is checked`);
+  }
+}
+
+function checkNote(page, rule) {
+  for (const { line, title, lines } of sectionsOf(page)) {
+    if (rule.headings?.includes(title) && lines.every((text) => text.trim() === ""))
+      report(page.path, line, `section "${title}" is empty`);
+    if (title !== "Files") continue;
+    lines.forEach((text, at) => {
+      if (text.trim() !== "") checkFileLine(page, line + at + 1, text);
+    });
+  }
+}
+
+function checkMap(checked) {
+  const features = checked.filter((page) => page.path.startsWith("features/"));
+  const map = checked.find((page) => page.path === "architecture.md");
+  for (const { path } of features)
+    if (!map?.targets.includes(path)) report("architecture.md", 1, `does not link to ${path}`);
+}
+
+function notePages() {
+  return readdirSync(root, { recursive: true }).filter((path) => path.endsWith(".md"));
+}
+
 function pages() {
+  if (notesAt !== -1) return notePages();
   return git("ls-files", "--cached", "--others", "--exclude-standard", "--", "*.md")
     .filter((path) => existsSync(join(root, path)))
     .filter((path) => !standard.ignore.some((prefix) => under(path, prefix)));
@@ -284,9 +357,10 @@ function affected(base) {
 }
 
 function check() {
-  for (const path of standard.required)
+  for (const path of notesAt === -1 ? standard.required : [])
     if (!existsSync(join(root, path))) report(path, 1, "is required and missing");
   const checked = pages().map(checkPage);
+  if (notesAt !== -1) checkMap(checked);
   const index = checked.find((page) => page.path === "docs/README.md");
   for (const page of checked) {
     if (

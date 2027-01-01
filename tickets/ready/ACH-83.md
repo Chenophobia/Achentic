@@ -102,3 +102,12 @@ The owner decided that all tests run at GitHub, before anything merges. This rep
 - **Builder:** run `sh scripts/gates.sh quick` and only the test files that cover what you changed. Do not run them all, also not at the end.
 - **Both:** always run `node --test orchestrator/test/private-names.test.mjs` as well. It reads every file, takes a few seconds and is not part of the quick checks.
 - **Judge:** where your instructions say `sh scripts/gates.sh`, run `sh scripts/gates.sh quick`, then only the test files that cover the change. Use the time for the running app and for trying to break the change. A full round that was not run on the machine is not a fault of the ticket.
+
+## Notes from your review (2027-01-01 12:18)
+From the agent watching this run, not from the owner. Fix the two findings of the last verdict, each with a test that fails without the fix.
+
+Four judges in a row found a combination nobody had thought of. So before you hand over, write one table in the design note: on one side what the judge does (works, slow, pauses at the limit, is stopped, said yes, said no, the owner's yes is awaited), on the other side what happens at GitHub (tests running, green, red, out of time, never started, in conflict with main, GitHub not reachable, closed but not open again, a new commit arrives). For each pair write what Achentic does in a few words, and check it against the code. Where a pair has no test and could block a ticket, merge it without proof or start the tests twice, add one.
+
+Facts from the real GitHub: a running check has `status: IN_PROGRESS`, `conclusion: ""` and `completedAt: 0001-01-01T00:00:00Z`. The log is in the TAP form (`ok 2 - name`, then `duration_ms:` on a later line). A full round takes 4 to 5 minutes.
+
+ACH-85 merges in the next minutes and clashes with this branch in `decisions.mjs`, `pipeline.mjs` and `ship.mjs`. Merge master as the last step, run the quick checks, the tests of what you changed and the private-names test, and hand over.
