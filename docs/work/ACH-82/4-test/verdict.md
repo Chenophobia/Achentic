@@ -2,58 +2,66 @@
 
 **Goal:** nobody can open or steer mission control without being signed in, and it shows only the machine it runs on.
 
-The change does this. Every way in that should be refused was refused. I found four small things; none blocks the merge.
+The change does this. I could not get in from the home network in any way I tried. The three intended ways open the page; Cloudflare was tested with my own keys only. I found four small things, and none blocks the merge.
 
 ## What I ran
 
-- **Gates:** `sh scripts/gates.sh` exits 0, with 954 of 954 tests passing. This also covers the merge with ACH-76, which the build report left open. My first run hit my tool's 10-minute limit on a very busy machine while `stop.test.mjs` was still running. That file passes alone, 58 of 58, and the full rerun was clean.
-- **Live server:** I ran `scripts/preview.mjs`, which uses the same server and the same check, on every address with made-up data.
+All of this is on `d94cf00`, which already contains all of master.
 
-| Way in | Result |
+- **Gates:** `sh scripts/gates.sh` exits 0, with 1005 of 1005 tests passing. The build report had left the full gates after the last merge open, and this closes that.
+- **Project's own check:** I read the orchestrator's run on this commit. It passed 41 of 41 flows and exited 0. I also looked at its phone picture of Settings.
+- **Live requests:** I ran the repository's server module on made-up data, listening on every address. The requests went over this machine's real home network card, its real Tailscale address and loopback, with no addresses faked.
+
+| Way in | Readings (16 addresses) | Pressing Pause on the queue |
+|---|---|---|
+| Home network | all 403 | 403, nothing saved |
+| Real Tailscale address | 14 open, 2 are 404 because they don't exist | 200, saved |
+| This machine | the same 14 and 2 | 200, saved |
+
+**Attempts to break it:**
+
+| Attempt | Result |
 |---|---|
-| Home network address, 10 pages and readings | all 403 |
-| Home network address, 6 button addresses | all 403 |
-| Home network, two valid presses (a share, a decision) | 403, nothing saved |
-| Home network claiming another way in, 6 kinds of headers | all 403 |
-| This machine with a foreign host name, or forwarded or Cloudflare headers, 12 kinds | all 403 |
-| This machine, by name and by number | 200; a decision 202, a share 200 |
-| This machine, with the headers Tailscale's HTTPS forwarder is expected to send | 200 |
-| The old reporter's address, from this machine | 404 |
-| 200 old reports from the home network | nothing added to the log |
+| Home network with 7 kinds of forged headers | all 403 |
+| Home network with a correctly signed sign-in token | 403 |
+| Home network with odd requests: no host name, full address in the request line, three requests on one connection, upgrade | all 403; `CONNECT` was closed without an answer |
+| This machine or Tailscale, asked for under a foreign name such as `evil.example` | 403 |
+| Another site's page pressing a button on this machine | 403 |
+| 8 bad tokens: run out, no valid end time, wrong application, no application, wrong team, unsigned, unknown key, sent twice | all 403 |
+| Valid token through a tunnel on this machine | 200 |
+| 200 old reports of 350 KB each from the home network | all 403, no log lines, server still answering |
 
-- **Check called directly, with my own keys:** 13 bad or misplaced sign-in tokens were refused, including changed claims, a doubled token, and a valid token sent from the home network. Odd addresses, such as one just outside the private range or a closed connection, were refused without a crash.
 - **Do the tests guard it?** In a throwaway copy I took the check out of the server, and 6 of the 11 door tests failed, as the report says.
+- **Achentic's own programs:** previews, the development copy's health check and the update script all use loopback by default or only need the port to answer. The service script passes the two new settings on to the server.
 
 ## What I found
 
-1. **A leftover in the guide.** `mission-control/README.md:238` still says `workforce.test.mjs` covers "by-hand sessions kept apart". This change removed that test. Those words should go.
-2. **The access word as a bearer token has no sender left.** `bearer()` in `mission-control/server.mjs` came in with the reporter, and now only tests use it. It still suits a program that reads `/api/recent`, but the README no longer says how such a program sends the word. Either add one line to the README or remove it.
-3. **Another VPN can pass for Tailscale (low).** A `utun` network card with an address from 100.64 to 100.127 is accepted, and the start line calls it Tailscale. This matters only if such a VPN is installed here. The earlier verdict said so too, and the notes still don't mention it.
-4. **Wording in the build report.** Its last section has a sentence that compares with before. The ticket asked for only what is better now.
+1. **A leftover in the README, already named in the last verdict.** `mission-control/README.md:242` still says `workforce.test.mjs` covers "by-hand sessions kept apart". This change removed that test, so those words should go.
+2. **The access word as a bearer token has no sender left in this repository.** `bearer()` at `mission-control/server.mjs:70` came in with the reporter, and now only tests use it. It is still the simplest way for an outside program to read `/api/recent` when a word is set, but the README no longer says how to send it. Either add one line there or remove the function.
+3. **Another VPN can pass for Tailscale (low risk).** A tunnel card with an address from 100.64 to 100.127 is accepted, whoever made it. I confirmed this by calling the check directly. It matters only if such a VPN is installed here, and neither the guide nor the notes mention it.
+4. **Wording in the build report.** Its last section still has a sentence that compares with before. The ticket asked for only what is better now.
 
-**Notes against code:** they match. The code outside tests and the README is 205 lines shorter, and the report says about 200. No gate file was changed.
+**Notes against code:** they match. Outside tests and the README the code is about 200 lines shorter, as the report says. No gate, CI or `CLAUDE.md` file was changed.
 
 ## What I could not check
 
-- **The browser check on this commit.** Chrome cannot start here, and `.verify-evidence/` does not exist in this checkout. The saved run (41 of 41) is from before the last merge. The report claims 41 of 41 after it. The orchestrator's own run still has to confirm this.
-- **The before and after pictures** the report names, for the same reason.
-- **The real Tailscale address.** The sandbox blocked it. The earlier verdict recorded it opening, and `door.mjs` has not changed since.
-- **The installed start command.** Starting `server.mjs` by hand on made-up data needed an approval I did not have. A test starts it and reads its start line.
-- **Real devices and services:** a phone, a real Cloudflare sign-in, the headers Tailscale's forwarder really sends, and the installed service after a release.
+- **Real devices and services:** a phone or second computer over Tailscale, a real Cloudflare sign-in, the headers Tailscale's forwarder really sends, and the installed service after a release.
+- **The start commands by hand.** `scripts/preview.sh` and `server.mjs` needed an approval I did not have, so I loaded the same server module directly. A passing test does start `server.mjs` and reads its start line.
+- **The before and after pictures** the report names. Those folders are not in this checkout.
 
-The servers I started are stopped, ports 7330 to 7339 are free, my temporary files are removed, and the repository is unchanged. The sandbox blocks the process list, so I confirmed this by the ports and the finished tasks.
+My servers are stopped, ports 7360 to 7369 are free, my temporary files are removed and the repository is unchanged. The sandbox blocks the process list, so I confirmed this by the ports.
 
-CHECK done-check 1: PASS - On the running server every page, reading and button address I tried over the home network answered 403, and two valid presses saved nothing.
-CHECK done-check 2: PASS - Requests with made-up Tailscale addresses and team keys open the page and work a button in the tests, and the forwarder's headers opened it live, but no real phone, Tailscale address or Cloudflare sign-in was used in this run.
-CHECK done-check 3: PASS - Requests sent straight to the port with forged forwarder, Cloudflare or local headers were refused, and so was a valid sign-in token that came from the home network.
-CHECK done-check 4: PASS - Requests from this machine by name and by number answered 200, and a decision and a share pressed from here were accepted.
+CHECK done-check 1: PASS - Over the real home network card all 16 pages and readings and the queue button answered 403 and nothing was saved, and the tests cover the other buttons.
+CHECK done-check 2: PASS - The real Tailscale address opened the page and worked a button, and a correctly signed token opened it through a local tunnel, but no real phone or real Cloudflare sign-in was used.
+CHECK done-check 3: PASS - Forged forwarder, Cloudflare and local headers sent straight to the port were refused, and so was a valid sign-in token that came from the home network.
+CHECK done-check 4: PASS - Requests from this machine answered 200 and a button worked, and Achentic's own callers use loopback by default or only need the port to answer.
 CHECK done-check 5: PASS - With neither way set up the start text names both ways and the guide to follow, and the tests show that only this machine gets in.
 CHECK done-check 6: PASS - The reporter, its page part, its routes and its tests are gone and the guide's section on them is removed, with four leftover words about by-hand sessions in the README's list of test files.
-CHECK done-check 7: PASS - The setup guide explains how to turn on both ways and has a table for when a sign-in fails, and its service names and log path match the scripts.
+CHECK done-check 7: PASS - The setup guide explains how to turn on both ways and has a table for when a sign-in fails, and its reasons match what the server logged in my runs.
 CHECK typing: PASS - The change is plain JavaScript and adds no type assertion, ts-ignore or other escape hatch.
-CHECK comments: PASS - The gate's comment check passes and the diff adds no comment to any JavaScript file.
-CHECK subtract: PASS - The reporter, the machines module, their routes, the by-hand count and the Settings section were removed, leaving the code 205 lines shorter outside tests and the README.
-CHECK lean: PASS - One new module holds the whole check and reuses the existing loopback rule, and the bearer form of the access word still serves programs that read the finished tickets, though only tests use it today.
+CHECK comments: PASS - The gate's comment check passes and a search of the diff found no comment added to any JavaScript file.
+CHECK subtract: PASS - The reporter, the machines module, their routes, the by-hand count and the Settings section were removed, leaving the code about 200 lines shorter outside tests and the README.
+CHECK lean: PASS - One new module holds the whole check and reuses the existing loopback rule, and the bearer form of the access word can still serve outside programs, though only tests use it today.
 CHECK notes: PASS - The design note and the build report match the code, the line count and what happens when the check is taken out.
 CHECK docs: N/A - The repository has no scripts/docs-standard.json.
 
