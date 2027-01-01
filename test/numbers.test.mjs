@@ -25,6 +25,7 @@ test("only numbers and labels from the guideline reach Grafana", async (t) => {
 app_requests_total{result="ok", part="study"} ${count}
 app_info{version="${count === 1 ? "1.1.0" : "1.0.0"}"} 1
 ${count === 6 ? 'app_info{version="1.2.3-rc.1+build.4"} 1\napp_info{version="a1b2c3d"} 1' : ""}
+${count === 6 ? 'app_info{version="sha-5bacd67"} 1' : ""}
 app_memory_bytes 64
 app_requests_total{part="study",result="ok",person="alice"} 100
 app_requests_total{part="study",result="alice"} 100
@@ -36,6 +37,8 @@ app_info{version="alice"} 1
 app_info{version="1-800-555-0100"} 1
 app_info{version="1-..."} 1
 app_info{version="1.2.3-..."} 1
+app_info{version="other-5bacd67"} 1
+app_info{version="sha-123456"} 1
 private_number{page="study"} 100
 ${extra}
 `);
@@ -88,7 +91,7 @@ ${extra}
       "app_requests_total", "app_info", "app_memory_bytes",
       ...(index === 1 ? [] : ["app_page_seconds_total", "app_request_seconds_total", "app_pages_total", "app_slow_requests_total"]),
     ]);
-    const versions = [["1.0.0"], ["1.0.0", "1.2.3-rc.1+build.4", "a1b2c3d"], ["1.1.0"]][index];
+    const versions = [["1.0.0"], ["1.0.0", "1.2.3-rc.1+build.4", "a1b2c3d", "5bacd67"], ["1.1.0"]][index];
     assert.deepEqual(metrics[1].gauge.dataPoints.map(({ attributes, asDouble }) => [attributes, asDouble]),
       versions.map((stringValue) => [[{ key: "version", value: { stringValue } }], 1]));
     assert.deepEqual(metrics[2].gauge.dataPoints.map(({ attributes, asDouble }) => [attributes, asDouble]), [[[], 64]]);

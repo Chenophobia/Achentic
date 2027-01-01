@@ -17,7 +17,7 @@ Every project reports the same few numbers under the same names, so that one pag
 
 - `part` and `page` come from a short fixed list in the code, at most 15 each, such as `login` or `study`. Anything else counts as `other`. Each word starts with a letter and has up to 32 ASCII letters, digits, underscores or hyphens.
 - `result` is `ok`, `refused` (4xx) or `failed` (5xx).
-- `version` is a version number or a Git commit hash.
+- `version` is a version number or a Git commit hash, which the hub sends without its optional `sha-` prefix.
 - Counts live in memory and start at 0 with the app. Every line is there with 0 before its first use.
 - A page counts on a full load, not on a move inside the app.
 
