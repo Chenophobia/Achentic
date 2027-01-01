@@ -15,6 +15,7 @@ const GROW = fileURLToPath(new URL("grow.mjs", import.meta.url));
 const ORCHESTRATOR = fileURLToPath(new URL("../orchestrator.mjs", import.meta.url));
 const FAKE = fileURLToPath(new URL("fake-claude.mjs", import.meta.url));
 const started = new Set();
+const runs = [];
 
 const read = (file) => {
   try {
@@ -27,10 +28,14 @@ const pidsIn = (file) => read(file).split("\n").map(Number).filter((pid) => pid 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const grows = (megabytes, file) => `"${process.execPath}" "${GROW}" ${megabytes} "${file}"; true`;
 
-after(() => {
+after(async () => {
+  await Promise.all(runs.map(({ child, ended }) => {
+    child.kill("SIGTERM");
+    return ended;
+  }));
   for (const pid of started) {
     try {
-      process.kill(pid, "SIGKILL");
+      process.kill(-pid, "SIGKILL");
     } catch {}
   }
 });
@@ -62,7 +67,9 @@ function project(commands) {
   const env = { ...inherited, FAKE_PLAN: plan, ACHENTIC_HOME: home, ACHENTIC_CLAUDE_BIN: FAKE, ACHENTIC_BASE: "main", ACHENTIC_GATES: "sh scripts/gates.sh", ACHENTIC_MIN_FREE_GB: "0.001", ACHENTIC_SANDBOX: "0", ACHENTIC_PUBLISH: "off" };
   const run = (extra = {}) => {
     const child = background(process.execPath, [ORCHESTRATOR, "run", "--repo", repo], { env: { ...env, ...extra } });
-    return new Promise((resolve) => child.once("exit", resolve));
+    const ended = new Promise((resolve) => child.once("exit", resolve));
+    runs.push({ child, ended });
+    return ended;
   };
   const own = (name) => join(home, "app", name);
   const heard = () => read(`${plan}.hungry`).split("\n").filter(Boolean).map((line) => JSON.parse(line));
