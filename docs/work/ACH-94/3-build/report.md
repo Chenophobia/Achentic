@@ -16,7 +16,7 @@
 `namedIn` moved beside the other ticket header readers; no code did any part of this before, so nothing else could go.
 
 ## How it was proved
-Tests listed in `docs/05-unverified.md` (179 and 94, all passing, `private-names` among them), quick gates, browser check 41 of 41, `example-draft.md`.
+Tests listed in `docs/05-unverified.md` (182 and 94, all passing, `private-names` among them), quick gates, browser check 41 of 41, `example-draft.md`.
 
 ## Gate failures (no screen changed)
 One test run failed: the new role sorted before the builder. Its order was moved and its name added to the list of roles in `effort.test.mjs`.
@@ -26,6 +26,7 @@ Judged commit: `4895841`.
 - A ticket that brought one feature and removed another gave no line for the new one: it now stands at the feature it brings, and a waiting removal no longer counts against a live feature.
 - Two accepted features sharing one ticket left one line: a ticket now stands at every accepted feature that names it, so a renamed feature also keeps its line.
 - Note: `--draft --accept` together now shows the usage.
+- Then master was merged; the one conflict, a note in `tickets/ready/ACH-87.md`, took master's text.
 
 ## Not verified, and what a reader needs to know
 - No real agent ran for the draft.
