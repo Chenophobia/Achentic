@@ -1,0 +1,5 @@
+$ sh scripts/gates.sh quick
+gate: no comments
+gates: quick ok
+
+exit 0
