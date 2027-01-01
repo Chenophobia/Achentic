@@ -25,6 +25,11 @@ npx knip
 step "duplication"
 npx jscpd src --min-lines 6 --min-tokens 50 --threshold 0 --reporters console --silent
 
+if [ "${1:-}" = quick ]; then
+  echo "gates: quick ok"
+  exit 0
+fi
+
 step "tests"
 npm test --silent
 

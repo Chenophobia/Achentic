@@ -57,18 +57,18 @@ function page(list, app = "") {
   loaded.sandbox.document.querySelector = (selector) => (nodes[selector] ??= loaded.sandbox.document.createElement());
   const spent = { usd: 0, runs: 0 };
   const apps = ["Demo", "Other"].map((title) => ({ name: title.toLowerCase(), title, now: [], days: [], today: spent, week: spent, total: spent, release: { waiting: [] } }));
-  Object.assign(loaded.S, { apps, tickets: list, app, loaded: true });
+  Object.assign(loaded.S, { apps, tickets: list, app, view: "queue", loaded: true });
   return { ...loaded, nodes };
 }
 
-test("a waiting card says which ticket, what it needs from it and what the check found, with every word made safe for the page", () => {
+test("a waiting row says which ticket, what it needs from it and what the check found, with every word made safe for the page", () => {
   const { sandbox } = page([]);
-  const card = (extra) => sandbox.cardItem(waitingFor("A-2", ["A-1"], extra)).html;
+  const card = (extra) => sandbox.queueRow(waitingFor("A-2", ["A-1"], extra));
   assert.match(card({ needs: "the <file>", checked: "needed", reason: "why" }), /<b>A-1<\/b>: the &lt;file&gt;<i>Whole result needed<\/i>/);
   assert.match(card({ needs: "x", checked: "part", part: "its <name>", reason: "why" }), /Only a part needed: its &lt;name&gt;/);
   assert.match(card({}), /does not say what it needs.*Not checked yet/);
   assert.doesNotMatch(card({ checked: "needed", reason: "why" }), /why/);
-  assert.match(sandbox.cardItem({ ...waitingFor("A-2", ["A-9"]), neverStarts: "it waits for <A-9>" }).html, /Can never start: it waits for &lt;A-9&gt;/);
+  assert.match(sandbox.queueRow({ ...waitingFor("A-2", ["A-9"]), neverStarts: "it waits for <A-9>" }), /Can never start: it waits for &lt;A-9&gt;/);
 });
 
 test("a waiting ticket's screen adds the reason of the check and the waits that were taken out", () => {

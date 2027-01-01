@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { NO_COMMIT_MESSAGE, build, judge, keepRun } from "./agents.mjs";
+import { build, judge, keepRun, noCommitMessage } from "./agents.mjs";
 import { note, noteNo } from "./ticketlog.mjs";
 import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { arena } from "./arena.mjs";
@@ -21,7 +21,7 @@ import { writeShared } from "./shareable.mjs";
 import { admit, capOf, dropStarts, endTicket, isSet, portFor, readLimits, turnWait } from "./workers.mjs";
 import { hasBranch, merging, pollDelay, syncMerging } from "./ship.mjs";
 import { openWaits, waitChecker } from "./waits.mjs";
-import { addTo, arenaOf, commitTicket, effortOf, forecastIds, inboxEntries, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
+import { addTo, arenaOf, commitTicket, effortOf, forecastIds, inboxEntries, isHard, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
 import { askFiled } from "./filed.mjs";
 
 const PROTECTED = [
@@ -191,7 +191,7 @@ async function verdict(config, state, job, attempt) {
   const head = git(config.repo, "rev-parse", "HEAD");
   state.note(job.id, { verifying: head });
   const result = await judge(config, job);
-  record(state, job.id, "verifier", attempt, config.verifierModel, { ...result, cwd: config.tree });
+  record(state, job.id, "verifier", attempt, result.model, { ...result, cwd: config.tree });
   if (!result.ok && LIMIT.test(result.error)) return { ...pause(`The verifier stopped at the account's limit: ${result.error}`), verifying: head };
   if (!result.ok) return block(`Verifier run failed: ${result.error}`);
   const moved = git(config.repo, "rev-parse", "HEAD") !== head;
@@ -249,21 +249,21 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
   const tag = `${job.label}: attempt ${attempt}`;
   await notify(config, state, `${tag} · building`);
   let result = await runBuild(config, state, job, tag, { feedback, session });
-  record(state, job.id, "builder", attempt, config.builderModel, { ...result, cwd: config.tree });
+  record(state, job.id, "builder", attempt, result.model, { ...result, cwd: config.tree });
   session = result.session ?? session;
   if (!result.ok && LIMIT.test(result.error)) return { step: pause(`The builder stopped at the account's limit: ${result.error}`), session };
   if (!result.ok) return { step: block(`Builder run failed: ${result.error}`), session };
   if (!hasCommit(config)) {
     await notify(config, state, `${tag} · ended without a commit, continued once`);
     result = await runBuild(config, state, job, tag, { session, continuing: true });
-    record(state, job.id, "builder-continued", attempt, config.builderModel, { ...result, cwd: config.tree });
+    record(state, job.id, "builder-continued", attempt, result.model, { ...result, cwd: config.tree });
     session = result.session ?? session;
     if (!result.ok && LIMIT.test(result.error)) return { step: pause(`The builder stopped at the account's limit: ${result.error}`), session };
     if (!result.ok) return { step: block(`Builder run failed: ${result.error}`), session };
     if (!hasCommit(config)) {
       await notify(config, state, `${tag} · no commit after being continued, sent back`);
-      noteNo(config.home, config.ticket, "orchestrator", NO_COMMIT_MESSAGE);
-      return { step: retry(NO_COMMIT_MESSAGE), session };
+      noteNo(config.home, config.ticket, "orchestrator", noCommitMessage());
+      return { step: retry(noCommitMessage()), session };
     }
   }
   const line = checkLine(config);
@@ -451,7 +451,7 @@ function jobFor(config, id) {
   const title = titleOf(text, id);
   const asked = arenaOf(text) ?? (config.arenaAuto ? { auto: true } : undefined);
   const { lenses, unknown } = lensesFor(config, asked);
-  return { id, title, ticket, effort: effortOf(text), lenses, routed: asked?.auto === true, unknownLenses: unknown, branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
+  return { id, title, ticket, effort: effortOf(text), hard: isHard(text), lenses, routed: asked?.auto === true, unknownLenses: unknown, branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
 }
 
 function refusal(config, state, job) {

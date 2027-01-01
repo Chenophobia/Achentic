@@ -28,6 +28,11 @@ Four copies of "save output, record run" are one `keepRun`; `subagentFiles` has 
 - Not fixed: the rules forbid editing a test to pass the gates. Proposed as its own ticket: the stand-in check ends once `T-5` and the idea have started, not after 8 s.
 - The finding was cut short (1384 lines left out), so other failures in that run could not be read.
 
+## Master merged in (ACH-78, ACH-77)
+- The log hook now wraps master's way of starting an agent (role file, helpers, `--effort`). The request for the four lines stays in code, like the sandbox note: a file in `orchestrator/roles/` would show as one more agent.
+- 13 test files covering the change and the conflicts: 217 tests; `effort.test` passed after the merge commit. Not run again: the full gates, as asked.
+- The second rejection was cut short like the first. Timing tests named by the watcher (ACH-83 fixes them): `waits.test` "a ticket filed while a run ..." failed for me before; `stop.test` "stop 2" failed once in an earlier loaded run.
+
 ## Not verified, and limits
 - No real agent run: real session records, real `--session-id`, and whether agents answer with the four lines.
 - The share can be too low for code shown by a script, a loop or `xargs`.

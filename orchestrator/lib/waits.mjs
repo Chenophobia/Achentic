@@ -3,8 +3,9 @@ import { existsSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { READ_ONLY_TOOLS, ask, filesAtStart, keepRun, readBy } from "./agents.mjs";
 import { note } from "./ticketlog.mjs";
-import { effortFor, modelWords } from "./models.mjs";
+import { chosen, modelWords } from "./models.mjs";
 import { git, readJson, readText } from "./proc.mjs";
+import { role } from "./roles.mjs";
 import { commitTicket, dependsOn, fenced, isJudged, needsFrom, notWaitingFor, ticketNumber } from "../../sensors/lib/tickets.mjs";
 
 const ANSWERS = ["needed", "part", "not needed"];
@@ -259,10 +260,10 @@ const togetherKey = (nodes, unstarted) => hashOf(...unstarted.map((id) => [id, w
 async function askAbout(config, state, nodes, { questions, unstarted = [], signal }) {
   const project = filesAtStart(config);
   const since = Date.now();
+  const reviewer = role("judge");
   const result = await ask(config, {
     prompt: waitsPrompt(config.repo, nodes, questions, unstarted),
-    model: config.verifierModel,
-    effort: effortFor(config, "verifier"),
+    ...chosen(config, "waits", "verifier", reviewer),
     mode: "default",
     tools: READ_ONLY_TOOLS,
     timeoutMs: config.verdictTimeoutMs,
@@ -271,12 +272,12 @@ async function askAbout(config, state, nodes, { questions, unstarted = [], signa
     apart: true,
   });
   const log = `waits-${Date.now()}.json`;
-  keepRun(state, log, { ticket: "waits", role: "wait-checker", attempt: 1, log, model: config.verifierModel }, result);
+  keepRun(state, log, { ticket: "waits", role: "wait-checker", attempt: 1, log, model: result.model }, result);
   const reply = result.ok ? replyIn(result.text) : undefined;
   const answered = questions.map((question) => [question, answerIn(reply, question)]).filter(([, answer]) => answer !== undefined);
   const groups = groupsIn(reply, unstarted);
   const { models, effort, costUsd, turns, tokens, wallMs: durationMs } = result;
-  const line = { type: "agent", agent: "wait checker", model: modelWords(models, config.verifierModel) ?? config.verifierModel, effort, costUsd, turns, tokens, durationMs, read: readBy(project, result.session, since), done: true, ok: true, proof: "its reading of both tickets and the code", result: "the answer was saved" };
+  const line = { type: "agent", agent: "wait checker", model: modelWords(models, result.model) ?? result.model, effort, costUsd, turns, tokens, durationMs, read: readBy(project, result.session, since), done: true, ok: true, proof: "its reading of both tickets and the code", result: "the answer was saved" };
   for (const [{ id, on }, { answer, reason }] of answered) note(state.dir, id, { ...line, what: `does it wait for ${on}: ${answer}`, why: reason });
   const found = Object.fromEntries(answered.map(([question, answer]) => [nameOf(question), answer]));
   if (unstarted.length > 0 && groups !== undefined) found[TOGETHER] = { key: togetherKey(nodes, unstarted), groups };
