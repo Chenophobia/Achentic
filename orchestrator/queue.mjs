@@ -12,6 +12,7 @@ import { orderStamp, releaseGoing } from "./lib/order.mjs";
 import { queue } from "./lib/pipeline.mjs";
 import { readJson } from "./lib/proc.mjs";
 import { lockHeld } from "./lib/state.mjs";
+import { noteWaiting } from "./lib/yes.mjs";
 
 const LAUNCHER = fileURLToPath(new URL("../setup/bin/run-tickets.sh", import.meta.url));
 const EVERY_MS = 15_000;
@@ -42,6 +43,7 @@ export function pass(root, started, { start = launch, now = () => new Date() } =
   const names = [];
   for (const app of appFolders(root)) {
     try {
+      noteWaiting(app.dir, app.repo);
       if (lockHeld(app.dir) || releaseGoing(app.dir)) continue;
       const work = waitingWork(root, app, now);
       if (work === undefined) {

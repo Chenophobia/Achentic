@@ -612,7 +612,6 @@ function leaveBranch(config, id) {
 }
 
 function unjudged(config, state) {
-  noteWaiting(state.dir, config.repo);
   return candidates(config.repo, appOf(state), state.tickets).filter(({ id }) => (state.tickets[id] === undefined || resumes(state, id)) && !cancelFiled(state.dir, id));
 }
 
@@ -1101,6 +1100,7 @@ async function fleetBuild(config, state, checker) {
         pending = false;
         await writeBase();
         dropStarts(rootOf(state), appOf(state));
+        noteWaiting(state.dir, config.repo);
         if (paused) return;
         away = await notesAway(config, state);
         for (const one of startable(config, state, away)) {
@@ -1351,6 +1351,7 @@ export async function runOnce(config, state, checker = checkerFor(config, state)
     checker.apply();
     await tidyUp(config, state);
     await awaitCheck(config, state, checker);
+    noteWaiting(state.dir, config.repo);
     const next = startable(config, state, away).map(({ id }) => id);
     const short = lacksRoom(config, state, next.length > 0);
     if (next.length === 0) return away && (queue(config, state).length > 0 || queuedNames(config.home).length > 0) ? "no notes" : "idle";

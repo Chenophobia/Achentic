@@ -68,14 +68,14 @@ function sharedNote(config) {
   ].join(" ")}`;
 }
 
-function sandboxSettings(writable, closed) {
+function sandboxSettings(writable, closed, shut) {
   return {
     sandbox: {
       enabled: true,
       failIfUnavailable: true,
       autoAllowBashIfSandboxed: true,
       allowUnsandboxedCommands: false,
-      filesystem: { denyRead: [...SECRET_DIRS, ...SECRET_FILES], allowWrite: [...userTempDir(), ...writable], denyWrite: closed },
+      filesystem: { denyRead: [...SECRET_DIRS, ...SECRET_FILES], allowWrite: [...userTempDir(), ...writable], denyWrite: shut },
       network: { allowedDomains: ["registry.npmjs.org"], allowLocalBinding: true },
     },
     permissions: {
@@ -98,7 +98,7 @@ function yesFolders(config) {
 
 function settingsArgs(config, dir, env, draft, closed) {
   const closedOnly = closed.length > 0 ? { permissions: { deny: closed.map((path) => `Edit(/${path}/**)`) } } : {};
-  const sandbox = config.sandbox ? sandboxSettings([dir, realpathSync(dir), ...(config.writable ?? []), ...(draft === undefined ? [] : [draft])], closed) : closedOnly;
+  const sandbox = config.sandbox ? sandboxSettings([dir, realpathSync(dir), ...(config.writable ?? []), ...(draft === undefined ? [] : [draft])], closed, draft === undefined ? closed : []) : closedOnly;
   return ["--settings", JSON.stringify({ ...sandbox, env })];
 }
 

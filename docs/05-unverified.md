@@ -1681,6 +1681,10 @@ changes (nothing found) and the flows `needs-you-open` and `waits`. The judge's 
 again.
 Not proved: the same against the real GitHub.
 
+GitHub then ran all tests on that state and 2 of 1294 failed: a page load wrote the list of what was already waiting, and
+the page writer's sandbox had a folder closed. After the fix: 160 and 192 covering tests, `sh scripts/gates.sh quick` and
+the flow `needs-you-open`. Not proved: all tests together, and the page writer on the real sandbox.
+
 ## The feature list (ACH-94), 2027-01-01
 
 Ran: `features` (orchestrator 6, mission control 1), `effort`, `log`, `private-names`, `decisions`, `release`, `docs`,

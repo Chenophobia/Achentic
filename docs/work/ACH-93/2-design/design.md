@@ -18,7 +18,7 @@
 ## Chosen
 - `why = disagreement | rule | massive | not-asked`; a stuck ticket is the fifth case and uses retry or reject.
 - Gate inside `heldFor`. The switch is `ACHENTIC_ASK=1`, read by every process from the settings file too.
-- The approved list is written only while the switch is off, so nothing filed while it is on can enter it.
+- The approved list is written only while the switch is off, and only by the queue service and a run, never a look.
 - One answer slot per question (`why` and ticket, or the epic), so a later question is still open.
 - `/api/queue/yes|no|more`: a request from any address of this machine counts only with the access word.
 - `Approved:` and the owner's pick are written on the ticket when it starts, for readers only.

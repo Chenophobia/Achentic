@@ -1,15 +1,14 @@
 # ACH-93 build report
 
 ## Since the last verdict
-Judged commit: 89db554. No code finding: master had moved on and conflicted. Merged each time.
-- ACH-83 (tests once at GitHub): `pipeline.mjs`, my `inspect` call kept beside master's quick-checks line.
-- ACH-94 (features): the usage line keeps `features` and `answer`; `sensors/lib/tickets.mjs` keeps my functions
-  and master's `namedIn`. Its new agent starts by the one launcher.
-- ACH-87 (security check): my branch check runs first, then master's gates, project check and security check, then
-  the verifier; the usage line keeps `security` and `answer`. The later ACH-90 note came in without conflict.
-- After ACH-83: the judge's probes gave its second-round results, and a yes-approved ticket through a pull request,
-  GitHub or machine tests, records moved or not, merged 8 of 8 with local main level (one owner-asked control ended
-  unlevel once, level on reruns). Neither was run again after the later merges.
+GitHub ran all tests on b0a0987: 2 of 1294 failed, both from this ticket's change. Both are fixed.
+- "ten pages asking at once": 80 reads against 79. Every look at the queue, a page load too, wrote `before.json`,
+  so the next page read one file more. Now only the queue service and a run write it.
+- "a new feature gets a note": the page writer's sandbox had the yes folder closed and must have nothing closed.
+  Its sandbox is as before and its file tools are still refused the folder; builders and judges keep both.
+- My own test of the "already waiting" list now asks the service and a run, not a look, and requires that a look
+  writes nothing. It failed at bcf262b, before the fix.
+- Master was merged in before that; the judge's probes and the pull request probe ran after ACH-83, not again.
 ## What changed and why
 With `ACHENTIC_ASK=1`, work the owner did not ask for waits for one press; without it nothing waits.
 `orchestrator/lib/yes.mjs` holds the reasons and answers, mission control lists them with a brief and takes
@@ -18,9 +17,9 @@ With `ACHENTIC_ASK=1`, work the owner did not ask for waits for one press; witho
 Two copies of `classified`, four of `## Constraints`, the section reader, the atomic write, two address lookups
 and two "waits on you" listings are one each. The first-look list and its timestamp are gone.
 ## How it was proved
-- On the final code: `sh scripts/gates.sh quick` green; 195 tests (yes, security, orchestrator, check, judge and
-  others) and 158 (tests at GitHub, shipping, waits, alerts, queue board) passed; the security check on this diff
-  found nothing; the flows `needs-you-open` and `waits` passed.
+- On the final code: `sh scripts/gates.sh quick` green; 160 tests (yes, pages, fast reads, queue, notes and
+  others) and 192 (orchestrator, parallel, agents, docs, waits, decisions, mission control) passed; the flow
+  `needs-you-open` passed. The security check on this diff found nothing before this fix, not run after it.
 - Before the merges: the real server took all five cases, switch only in the settings file, and the first verdict's
   three faults were reproduced, then gone. Those saved outputs are no longer in the checkout.
 ## Gate failures
@@ -30,9 +29,10 @@ None.
 - A phone, Tailscale, a real request over the machine's own address, Cloudflare, Discord, GlitchTip, GitHub.
 - No buttons yet, so no screen changed. There is a private note: `.verify-evidence/private-note.md`.
 ## For the documentation writer
-- Switch: the line `ACHENTIC_ASK=1` in `~/.achentic/env`, added after the new version has run once, so what waits
-  then counts as approved. `ACHENTIC_OWNER_LOGIN`, else the clone's GitHub owner. A yes from the machine itself
-  or through `tailscale serve` needs `ACHENTIC_MC_TOKEN`.
+- Switch: the line `ACHENTIC_ASK=1` in `~/.achentic/env`, added after the queue service or a run of the new
+  version has gone once, so what waits then counts as approved; opening mission control records nothing.
+  `ACHENTIC_OWNER_LOGIN`, else the clone's GitHub owner. A yes from the machine itself or through
+  `tailscale serve` needs `ACHENTIC_MC_TOKEN`.
 - Ticket lines: `Asked by`, `Breaking`, `Rule change`, `Epic`. Sections: `## Brief`, `## Foreman says` with
   `## Checker says`; an epic file has `## Brief` and `## Tickets`. Body: `{project, ticket|epic, pick?, question?}`.
 - A ticket filed by pull request is answered on GitHub, and the route says so.
