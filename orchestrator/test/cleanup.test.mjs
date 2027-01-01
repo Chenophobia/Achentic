@@ -313,13 +313,13 @@ test("a version that was never put live deletes nothing of a ticket but old save
   assert.match(readFileSync(join(home, "orchestrator.log"), "utf8"), / T-1 Thing/);
 });
 
-test("once live, its lines leave the run and keeper logs, also one still being written, and its pictures go", async () => {
+test("once live, its lines leave the run and keeper logs, also one still being written, and its pictures and checklist go", async () => {
   const { home, state, config, releasedAs } = released();
   const at = "2026-06-01T00:00:00.000Z";
   const log = join(home, "run-2026-06-01.log");
   put(home, "run-2026-06-01.log", `${at} T-1 Thing: attempt 1 · building\nHEAD is now at 1234567 T-2: merged\n${at} T-2 Thing: attempt 1 · building\n`);
   put(home, "keeper.log", "2026-06-01T00:00:00Z keeper: putting T-1 back in the queue\n2026-06-01T00:00:00Z keeper: starting a run\n");
-  for (const id of ["T-1", "T-3"]) put(home, `sensor-evidence/${id}/shot.png`);
+  for (const id of ["T-1", "T-3"]) for (const path of [`sensor-evidence/${id}/shot.png`, `checklists/${id}.json`]) put(home, path);
   const writing = openSync(log, "a");
   releasedAs("live");
   await tidy(config, state);
@@ -329,6 +329,7 @@ test("once live, its lines leave the run and keeper logs, also one still being w
   assert.equal(readFileSync(join(home, "keeper.log"), "utf8"), "2026-06-01T00:00:00Z keeper: starting a run\n");
   assert.equal(existsSync(join(home, "sensor-evidence", "T-1")), false);
   assert.ok(existsSync(join(home, "sensor-evidence", "T-3", "shot.png")), "stuck work keeps its pictures");
+  assert.deepEqual(["T-1", "T-3"].map((id) => existsSync(join(home, "checklists", `${id}.json`))), [false, true]);
 });
 
 test("a merged branch is not called held before a clean-up has looked at it", () => {
@@ -381,12 +382,14 @@ test("a cancelled ticket is cleaned up at once and stays as a description marked
   state.saveOutput("T-4-builder-1.json", "{}");
   state.recordRun({ ticket: "T-4", role: "builder", attempt: 1, session: OURS });
   record(claudeHome, OURS);
+  put(home, "checklists/T-4.json", "{}");
   request(home, "T-4", "reject");
   await applyDecisions(config, state);
   await tidy(config, state);
   assert.deepEqual(heads(repo), ["main"]);
   assert.equal(existsSync(join(home, "worktrees", "T-4")), false);
   assert.equal(existsSync(join(home, "logs", "T-4-builder-1.json")), false);
+  assert.equal(existsSync(join(home, "checklists", "T-4.json")), false);
   assert.deepEqual(recorded(claudeHome, OURS), [false, false, false]);
   const view = await ticketView({ name: "app", dir: home, repo }, claudeHome, "T-4");
   assert.match(view.phases.Plan.text, /The fourth thing\.[\s\S]*## Cancelled/);
@@ -560,6 +563,17 @@ test("a round that follows a clean-up does not report a git command as cut off",
   await runOnce(config, state);
   const said = join(home, "orchestrator.log");
   assert.doesNotMatch(existsSync(said) ? readFileSync(said, "utf8") : "", /cut off/);
+});
+
+test("cancelling a ticket that waits to be judged again closes its open pull request", async () => {
+  const { root, repo, state, config } = project({ "tickets/ready/T-1.md": "# One\n" });
+  branch(repo, "agent/T-1");
+  const remote = onGitHub(root, repo, config, ["agent/T-1"], [{ number: 1, state: "OPEN", headRefName: "agent/T-1", baseRefName: "main" }]);
+  state.setTicket("T-1", { status: "resume", branch: "agent/T-1", verdict: "PASS", pr: { number: 1 } });
+  request(state.dir, "T-1", "reject");
+  await applyDecisions(remote.config, state);
+  assert.equal(JSON.parse(readFileSync(join(root, "gh", "prs.json"), "utf8"))[0].state, "CLOSED");
+  assert.equal(state.tickets["T-1"].status, "rejected");
 });
 
 test("a copy made with git clone cannot delete or rewrite a branch of the project", async () => {
