@@ -4,7 +4,7 @@ What each merged ticket did, newest first.
 
 ## ACH-80: Every ticket tells you who decided what, and why
 
-Merged: 2027-01-01 · Short name: A log on every ticket · Change: new
+Merged: 2027-01-01 · Short name: A log on every ticket · Change: new · Pull request: #118
 
 You can read on every ticket who decided what, and why.
 
