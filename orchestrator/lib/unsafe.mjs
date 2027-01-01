@@ -1,8 +1,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
-import { everyChoice, isConstant, isGlued, leadingPieces, origin, startOf } from "./glued.mjs";
-import { calls, declarationOf, hasInput, importsOf, isAllowedAddress, isChecked, isVettedHere, read, spacesOf } from "./input.mjs";
+import { isConstant, isGlued, origin, startOf } from "./glued.mjs";
+import { calls, hasInput, importsOf, isChecked, isVettedHere, read, spacesOf } from "./input.mjs";
 import { run } from "./proc.mjs";
+import { leadsAway } from "./redirect.mjs";
 import { inScratch } from "./scratch.mjs";
 import { CONTROL_BLOCK, expressionEnd, lineAt, listAt, opening } from "./source.mjs";
 
@@ -21,11 +22,7 @@ const READS_AND_WRITES = ["readFile", "readFileSync", "writeFile", "writeFileSyn
 const SHARED_NAMES = ["rm", "mkdir", "rename", "open", "cp", "truncate", "chmod", "symlink"];
 const SECRET_WORDS = /\b(?:token|secret|password|passwd|passcode|nonce|salt|otp|csrf|auth)\b|\bapi key\b|\bsession (?:id|key)\b|\b(?:reset|invite|verification|verify|login) code\b/;
 const COUNT_WORDS = /\b(?:count|max|min|length|size|usage|total|index|color|limit|number|used|cost)\b/;
-const SAFE_START = /^(?:\/(?![/\\])[^]|\?|#|https?:\/\/[^/]+\/)/;
 const SETS_HEADER = /(?:\.\s*(?:setHeader|header|appendHeader)|(?:(?<![\w$])(?:res|response|reply)\s*\.(?:\s*\w+\s*\([^()]*\)\s*\.)*|[Hh]eaders\s*\.)\s*(?:set|append))\s*$/;
-const AS_ADDRESS = /(?<!\s)\s*\.\s*(?:href|toString\s*\(\s*\))$/;
-const OWN_URL = /^(?:new\s+URL\s*\(\s*)?(?:(?:window|document|self)\s*\.\s*)?location(?:\s*\.\s*href)?\s*\)?(?:\s*\.\s*split\s*\([^()]*\)\s*\[\s*0\s*\])?$/;
-const OWN_ADDRESS = /^(?:window\s*\.\s*|document\s*\.\s*)?location\s*\.\s*(?:href|pathname|origin)|^(?:req|request)\s*\.\s*headers\s*(?:\.\s*host|\[\s*["']\s*["']\s*\])/;
 
 const matches = (file, pattern) => [...file.code.matchAll(pattern)].map((found) => ({ at: found.index, end: found.index + found[0].length, found }));
 const definedHere = (file, name) => new RegExp(`\\bfunction\\s+${name}\\b|\\b(?:const|let|var)\\s+${name}\\b`).test(file.code);
@@ -130,33 +127,6 @@ function pathFromInput(file) {
   return [...[...files, ...sent].map((call) => ({ at: call.at, values: paths(call) })), ...joined.map((call) => ({ at: call.at, values: call.args }))]
     .filter(({ at, values }) => values.some((one) => unchecked(file, one)) && !kept(at))
     .map(({ at }) => ({ at, what: "a path built from input; check that the result stays inside its folder" }));
-}
-
-function assignedOnly(file, { start, text }) {
-  const declared = declarationOf(file, text, start);
-  if (declared !== undefined && (declared.whole || hasInput(file, declared.init))) return [];
-  return file.assigned.filter((one) => one.names[0].name === text && one.scope.start <= start && start < one.scope.end).map(({ init }) => init);
-}
-
-function leadsAway(file, value) {
-  const allowed = (range) => isAllowedAddress(file, range, value.end);
-  const pieces = leadingPieces(file, origin(file, value, allowed));
-  const first = pieces[0];
-  if (first === undefined || (first.text !== undefined && SAFE_START.test(first.text))) return false;
-  const decides = first.text === undefined ? first : /^(?:\/{1,2}|https?:\/\/)$/.test(first.text) ? pieces[1] : undefined;
-  if (decides?.range === undefined || OWN_ADDRESS.test(file.code.slice(decides.range.start, decides.range.end))) return false;
-  const seen = new Set();
-  const stays = (range) => everyChoice(file, range, (one) => {
-    if (!hasInput(file, one)) return true;
-    const from = origin(file, one, allowed);
-    if (allowed(from)) return true;
-    const base = origin(file, { start: from.start, end: from.start + from.text.replace(AS_ADDRESS, "").length }, allowed);
-    if (OWN_URL.test(base.text)) return true;
-    if (from.start !== one.start && hasInput(file, from)) return stays(from);
-    const given = assignedOnly(file, base);
-    return given.length > 0 && given.every((init) => seen.has(init) || (seen.add(init), stays(init)));
-  });
-  return !stays(decides.range);
 }
 
 function headerValues(file) {

@@ -4,9 +4,13 @@ import { closing, listAt, opening, splitAt, trimmed } from "./source.mjs";
 const DEEPEST = 8;
 const QUOTED = /^(["'])\s*\1$/;
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
-const FIXED = /^(?:-?\d[\w.]*|true|false|null|undefined|[A-Z][A-Z0-9_$]+(?:\.[\w$]+|\[[^\]]*\])*|__dirname|__filename|import\.meta\.\w+|process\.(?:execPath|pid|platform|arch)|[\w$.]+\.(?:length|size))$/;
+const FIXED = /^(?:-?\d[\w.]*|true|false|null|undefined|[A-Z][A-Z0-9_$]+(?:\.[\w$]+|\[[^\]]*\])*|__dirname|__filename|import\.meta\.\w+|process\.(?:execPath|pid|platform|arch)|process\.cwd\(\)|(?:os\.)?(?:tmpdir|homedir)\(\)|[\w$.]+\.(?:length|size))$/;
 const MAKES_SAFE = /^(?:(?:[\w$]+\.)*(?:Number|parseInt|parseFloat|Boolean|BigInt|\w*(?:[qQ]uote|[eE]scape)\w*)|Math\.(?:min|max|floor|ceil|round|trunc|abs))\s*\(/;
 const LISTED_ONLY = /^\(?\s*([\w$]+)\s*\)?\s*=>\s*([\w$]+)\s*\.\s*(?:includes|has)\s*\(\s*\1\s*\)$/d;
+const NUMBER = /^[\w$.\s()]*[*\/%-](?!-)[\w$.\s()*\/%-]*$/;
+const EACH = /\.\s*(?:forEach|map|flatMap|filter|some|every)\s*$/;
+const RECEIVER = /[\w$]+(?:\s*\??\.\s*[\w$]+)*$/;
+const MEMBER_OF = /^([A-Za-z_$][\w$]*)\s*(?:\[|\??\.\s*[\w$]+$)/;
 const plus = (code, at) => (code[at] === "+" && code[at + 1] !== "+" && code[at - 1] !== "+" && code[at + 1] !== "=" ? 1 : 0);
 const either = (code, at) => (code.startsWith("??", at) || code.startsWith("||", at) ? 2 : 0);
 const question = (code, at) => (code[at] === "?" && code[at + 1] !== "." && code[at + 1] !== "?" && code[at - 1] !== "?" ? 1 : 0);
@@ -108,19 +112,47 @@ function isConstantList(file, range, depth, seen) {
   return repeats(file, range, depth, seen);
 }
 
+function listedParameter(file, name, at, depth, seen) {
+  const first = new RegExp(`^\\s*(?:async\\s*)?\\(?\\s*${name.replaceAll("$", "\\$")}(?![\\w$])[^()]*\\)?\\s*=>`);
+  for (let open = opening(file.code, at); open !== -1; open = opening(file.code, open)) {
+    const method = file.code[open] === "(" ? EACH.exec(file.code.slice(Math.max(0, open - 40), open)) : null;
+    if (method === null || !first.test(file.code.slice(open + 1, open + 200))) continue;
+    const end = Math.max(0, open - 40) + method.index;
+    const start = file.code[end - 1] === "]" ? opening(file.code, end - 1) : end - (RECEIVER.exec(file.code.slice(Math.max(0, end - 80), end))?.[0].length ?? 0);
+    return start < end && isConstant(file, { start, end }, depth, new Set(seen));
+  }
+  return false;
+}
+
+function fixedTable(file, { start, end, text }, depth, seen) {
+  const found = MEMBER_OF.exec(text);
+  if (found === null || (text.endsWith("]") && closing(file.code, start + found[0].length - 1) !== end - 1)) return false;
+  const [, name] = found;
+  const declaration = declarationOf(file, name, start);
+  if (declaration === undefined || !declaration.whole || seen.has(declaration)) return false;
+  const table = trimmed(file.code, declaration.init);
+  if (!"{[".includes(file.code[table.start]) || closing(file.code, table.start) !== table.end - 1) return false;
+  const word = name.replaceAll("$", "\\$");
+  const written = new RegExp(`(?<![\\w$.])${word}\\s*(?:(?:\\[[^\\]]*\\]|\\.\\s*[\\w$]+)\\s*(?:\\+|\\|\\||\\?\\?)?=(?!=)|\\.\\s*(?:push|unshift|splice)\\s*\\()|Object\\s*\\.\\s*assign\\s*\\(\\s*${word}(?![\\w$])`);
+  if (written.test(file.code.slice(declaration.scope.start, declaration.scope.end)) || file.assigned.some((one) => one.names[0].name === name && one.scope.start === declaration.scope.start)) return false;
+  const tried = new Set(seen).add(declaration);
+  return listAt(file.code, table.start).every((entry) => isConstant(file, splitAt(file.code, entry, colon).at(-1), depth, tried));
+}
+
 export function isConstant(file, range, depth = 0, seen = new Set()) {
   if (depth > DEEPEST) return false;
   const next = depth + 1;
   const at = bare(file.code, range);
   const all = (parts) => parts.every((one) => isConstant(file, one, next, seen));
-  if (at.text === "" || QUOTED.test(at.text) || FIXED.test(at.text)) return true;
+  if (at.text === "" || QUOTED.test(at.text) || FIXED.test(at.text) || NUMBER.test(at.text)) return true;
+  if (fixedTable(file, at, next, seen)) return true;
   if (MAKES_SAFE.test(at.text) && closing(file.code, at.start + at.text.indexOf("(")) === at.end - 1) return true;
   if (IDENTIFIER.test(at.text)) {
     if (seen.has(at.text)) return true;
     const declaration = declarationOf(file, at.text, at.start);
     const vetted = () => declaration !== undefined && isVetted(file, at.text, declaration);
     const given = givenTo(file, at.text, at.start);
-    if (given === undefined) return vetted();
+    if (given === undefined) return vetted() || (declaration === undefined && listedParameter(file, at.text, at.start, next, seen));
     if (seen.has(given.declaration)) return true;
     const tried = new Set(seen).add(given.declaration);
     if (![given.declaration.init, ...given.later.map((one) => one.init)].every((one) => isConstant(file, one, next, tried))) return vetted();

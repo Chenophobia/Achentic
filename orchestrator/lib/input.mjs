@@ -18,6 +18,7 @@ const NOT_LITERAL = /^\s*[^"'`\s]|\$\{|\+/;
 const UPWARDS = /^\s*["'`]\.\./;
 const ONE_SLASH = /^\s*(["'`])\/\1\s*$/;
 const TWO_SLASHES = /^\s*(["'`])\/\/\1\s*$/;
+const ANCHORED_ARGUMENT = /(?:\$\/\w*|^\s*[\w$]+)\s*$/;
 const ONE_SLASH_PATTERN = /\/\^\\\/\(\?!(?:\\\/|\[(?:\\\/|\\\\){2}\])\)[^\n]{0,100}\/\w*\s*$/;
 const FIXED_TEXT = `(?:"[^"\\n]*"|'[^'\\n]*'|\`[^\`$\\n]*\`)`;
 const A_SAFETY_CHECK = "(?<![\\w$])(?:is|assert|check|ensure|validate|verify)[\\w$]*?(?:[Ss]afe|[Ll]ocal|[Rr]elative|[Aa]llow|[Ii]nternal|[Ss]ameOrigin|[Tt]rusted|[Rr]edirect|[Ii]nside|[Ww]ithin)[\\w$]*\\s*\\(\\s*(?:[^()]*,\\s*)?";
@@ -95,8 +96,10 @@ const asPattern = (dotted) => dotted.split(/\s*\??\.\s*/).map((one) => one.repla
 
 function checksOf({ code, source }, word, from, to) {
   const rest = code.slice(from, to);
-  const uses = (pattern) => [...rest.matchAll(new RegExp(pattern, "g"))];
-  const passedTo = (method) => uses(`(?<![\\w$.])${word}\\s*\\??\\.\\s*${method}\\s*\\(`).map((found) => {
+  const mention = new RegExp(`(?<![\\w$])${word}(?![\\w$])`, "g");
+  const checkable = mention.test(rest) && mention.test(rest);
+  const uses = (pattern) => (checkable ? [...rest.matchAll(new RegExp(pattern, "g"))] : []);
+  const passedTo =(method) => uses(`(?<![\\w$.])${word}\\s*\\??\\.\\s*${method}\\s*\\(`).map((found) => {
     const open = from + found.index + found[0].length - 1;
     return source.slice(open + 1, closing(code, open));
   });
@@ -109,6 +112,10 @@ function checksOf({ code, source }, word, from, to) {
   const vetted =
     found(`\\.\\s*(?:has|includes)\\s*\\(\\s*${word}\\s*[,)]`) ||
     testedBy(A_PATTERN) ||
+    passedTo("match").some((one) => ANCHORED_ARGUMENT.test(one)) ||
+    found(`(?<![\\w$.])(?<!(?<![\\w$])(?:const|let|var)\\s+)${word}\\s+in\\s+[A-Za-z_$]`) ||
+    found(`\\.\\s*some\\s*\\(\\s*\\(?\\s*([\\w$]+)\\s*\\)?\\s*=>\\s*(?:\\1\\s*===?\\s*${whole}|${whole}\\s*===?\\s*\\1(?![\\w$]))`) ||
+    found(`(?<![\\w$])(?:hasOwn|hasOwnProperty(?:\\.call)?)\\s*\\((?:[^()]*,)?\\s*${word}\\s*\\)`) ||
     found(`${A_SAFETY_CHECK}${word}\\s*[,)]`) ||
     found(`${IF}${isNot}(?:\\s*&&\\s*${isNot})*\\s*\\)\\s*(?:\\{[^{}]{0,200}?)?(?<![\\w$])(?:return|throw)(?![\\w$])`) ||
     found(`${IF}${either}\\)\\s*(?:\\{\\s*)?(?:return(?![\\w$])|[\\w$.]*redirect\\s*\\()[^;]{0,200}?${whole}`) ||
@@ -134,7 +141,8 @@ function checksBefore(file, { start, text }, end) {
   return checksOf(file, asPattern(text), from, Math.min(end, declaration?.scope.end ?? end));
 }
 
-export const isVettedHere = (file, value) => DOTTED.test(value.text) && checksBefore(file, value, value.start).vetted;
+export const startsAtRoot = (file, value, end) => DOTTED.test(value.text) && checksBefore(file, value, end).passedTo("startsWith").some((one) => ONE_SLASH.test(one));
+export const isVettedHere = (file, value) => DOTTED.test(value.text) && checksBefore(file, value, value.end).vetted;
 
 export function isChecked(file, name, { init, scope }) {
   const word = asPattern(name);
