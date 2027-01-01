@@ -10,7 +10,7 @@ import { endPreview, runningFile, runningPreview, unstampedBeforeReboot } from "
 import { dropCheckout, git, lines, namesIn, quietGit, readJson, tail } from "./proc.mjs";
 import { recordPaths, removeRecord, sessionsOf } from "./records.mjs";
 import { aboutTicket, alive, openState } from "./state.mjs";
-import { note } from "./ticketlog.mjs";
+import { note, numbersOnly } from "./ticketlog.mjs";
 import { loadLiveConfig, readReleases, ticketsAt } from "./versions.mjs";
 
 const DAY = 86_400_000;
@@ -192,7 +192,12 @@ function leftoverItems(state, emptied) {
     .filter(([, path]) => existsSync(path));
   const log = join(state.dir, "preview.log");
   const previewed = emptied.has(readJson(runningFile(state.dir))?.ticket) && !runningPreview(state.dir) && existsSync(log);
-  return [...own.map(([kind, path]) => fileItem(kind, path)), ...(previewed ? [fileItem("preview log", log)] : [])];
+  const logs = [...emptied].flatMap((id) => {
+    const left = numbersOnly(state.dir, id);
+    if (left === undefined) return [];
+    return [{ kind: "ticket log", name: id, bytes: sizeOf(left.file) - Buffer.byteLength(left.text), remove: () => writeFileSync(left.file, left.text) }];
+  });
+  return [...own.map(([kind, path]) => fileItem(kind, path)), ...logs, ...(previewed ? [fileItem("preview log", log)] : [])];
 }
 
 function logLineItems(state, { emptied, known }) {
@@ -390,6 +395,7 @@ function ticketBytes(config, state, id) {
     join(state.dir, "worktrees", id),
     join(state.dir, "sensor-evidence", id),
     join(state.dir, "checklists", `${id}.json`),
+    join(state.dir, "ticket-logs", `${id}.jsonl`),
   ]);
 }
 

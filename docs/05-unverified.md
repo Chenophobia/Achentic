@@ -1575,6 +1575,9 @@ two sensor files that open state (12), and a real `run --all` with a stand-in `g
 After merging ACH-79: `cleanup` (26), `judge` (27), `orchestrator` (33), `parallel` (39), `ship` (52), `release` (68),
 `docs` (19), `decisions` (15), `data` (22), `mission-control` (16), `agents` with `check-request` and `private-names` (10),
 and `drive.mjs all`. Not proved: the clean-up beside a real judge's old copy of the app.
+After merging ACH-80: `cleanup` (27), `ticketlog` (14), `orchestrator`, `parallel`, `ship`, `release`, `judge`, `docs`,
+`agents`, `check-request`, `waits`, `queue`, `reading`, `stop`, `decisions`, `data`, `mission-control`, `private-names`
+and `drive.mjs all`. Not proved: the reading share over a real project once its tickets are released.
 
 ## Six points for the judge (ACH-79), 2027-01-01
 

@@ -5,7 +5,7 @@
 - A branch goes only when the merge is proven to hold its last commit. Docker keeps the live version and the one before.
 - Idle previews end after an hour. `status` and mission control show free space, what takes the most, and warn under 25 GB.
 - New: `orchestrator.mjs cancel <id>`. Cancelling deletes the work for good, without a `stale/` copy.
-- A finished ticket in mission control shows its description. Master up to ACH-79 is merged in.
+- A finished ticket in mission control shows its description. Master up to ACH-80 is merged in.
 ## After the failed verdicts
 - Unmerged branches on GitHub are listed; a commit GitHub added to a pull request is fetched; released tickets also lose
   run and keeper log lines and sensor pictures; a version never put live empties nothing.
@@ -15,8 +15,8 @@
 - A run that slept wrote its old state back over a cancel. Taking the lock now reads `state.json` again if it changed.
 - Found while proving that: `git stash list` marked the checkout as being changed, and the next round reported a command as
   cut off. My clean-up's new order caused it; a `stash list` marks nothing now.
-- ACH-79's saved checklist goes with its ticket. A cancel closes the pull request of a ticket waiting to be judged again.
-
+- ACH-79's checklist and ACH-80's log go with their ticket; a log keeps only its reading share, which `status` counts.
+- A cancel closes the pull request of a ticket waiting to be judged again.
 ## Removed or simplified
 - No `stale/` copy on cancel, one home for preview handling, the go-back rule, `lines` and `namesIn`.
 ## Proof, by done-check line (`cleanup.test.mjs` unless named)
@@ -36,4 +36,4 @@ covering test files ran, as the ticket's addition of 2027-01-01 says; all tests 
 - Real Docker, GitHub, Claude session records, the service's `lsof`, a records folder that is set, a cancel of a real agent.
 - Not changed, from the verdict's smaller notes: a preview whose server closes every connection still ends after an hour, and
   ACH-57 and ACH-75 never had a description. Mission control says "Rejected" and has no Cancel button.
-- As before this ticket, a run that wakes while a decision holds the lock ends as `locked`; the queue starts a new one.
+- The wait checker's agent records are never removed: they belong to no ticket.

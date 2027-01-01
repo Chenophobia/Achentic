@@ -374,7 +374,7 @@ The tidy step runs right after every merge and cancelled ticket, at the start an
 |---|---|
 | A ticket is merged | Its checkout, its preview, its branches here (`agent/<ID>`, `kept/<ID>`, `stale/<ID>-…`) and `agent/<ID>` on GitHub, and the stashes the orchestrator made for it |
 | A pull request without a ticket is merged | Its branch, here and on GitHub |
-| A version is confirmed live | Everything saved inside its tickets: outputs under `logs/`, the agents' session records under `~/.claude`, their lines in `orchestrator.log`, `run-<date>.log` and `keeper.log`, the judge's list under `checklists/`, and a sensor ticket's pictures under `sensor-evidence/`. The description stays |
+| A version is confirmed live | Everything saved inside its tickets: outputs under `logs/`, the agents' session records under `~/.claude`, their lines in `orchestrator.log`, `run-<date>.log` and `keeper.log`, the judge's list under `checklists/`, the words of its log under `ticket-logs/`, and a sensor ticket's pictures under `sensor-evidence/`. The description stays |
 | A project with no command that puts a version live | Saved outputs only, `ACHENTIC_KEEP_OUTPUTS_DAYS` days after the merge. `release` only makes a version there, so nothing more goes |
 | A ticket is cancelled (`cancel <ticket-id>`) | All of the above at once. A run that is building it stops its agents first and never merges it, and its open pull request is closed. The description stays, marked as cancelled |
 
@@ -639,7 +639,7 @@ A ticket that continues, after a pause or through `retry --keep`, has its builde
 
 ## The log on every ticket
 
-Each ticket has a log in `~/.achentic/<app>/ticket-logs/<ID>.jsonl`. Code writes a line for every agent that starts, with its model, effort, time, usage and the share of the project's code it read, and a line for every switch, send-back, pause and merge. The merge line counts the lines of code removed and added. Each agent ends its reply with four `LOG-` lines (what, why, proof, result); one that does not is asked once more. Mission control serves the log at `GET /api/apps/<app>/tickets/<ID>/story`.
+Each ticket has a log in `~/.achentic/<app>/ticket-logs/<ID>.jsonl`. Code writes a line for every agent that starts, with its model, effort, time, usage and the share of the project's code it read, and a line for every switch, send-back, pause and merge. The merge line counts the lines of code removed and added. Each agent ends its reply with four `LOG-` lines (what, why, proof, result); one that does not is asked once more. Mission control serves the log at `GET /api/apps/<app>/tickets/<ID>/story`. Once the ticket's version is live, or the ticket is cancelled, only its numbers for the reading share stay.
 
 The share is an estimate. It counts lines read with `Read`, printed by a search or shown by a shell command (also when Claude saved the output to a file and the agent opened it), helpers included, against every tracked line of code at the start of the run. Notes (`.md`), lock files, generated files and `docs/work/` are not code. A ticket that changes more than half the code files, or adds `architecture.md`, is left out of the project's share. The wait checker adds a line to each ticket it was asked about, also when it gave no usable answer.
 
