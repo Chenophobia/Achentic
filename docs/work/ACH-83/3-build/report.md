@@ -19,7 +19,7 @@ Built from the ticket; the first attempt had committed nothing. Master is merged
 
 ## Proof
 - Before ACH-79 was merged, every test file: 1,033 tests, 0 failed (344, 779 and 330 s in three parts on a busy machine).
-- After it, the files covering the change, with `private-names`: 682 tests, 0 failed.
+- After it, the files covering the change, with `private-names`: 682 tests, 0 failed. `drive.mjs all`: 41 flows passed.
 - No test removed. Two have more slack and check the same (`memory`, `check`).
 - Times measured by the judge, full round in the sandbox: master 485 s for 991 tests; this branch 655 s, and 541 s quieter.
 - `parallel.test.mjs` processor time: 54.6 s + 165.2 s system before, 35.8 + 88.3 after; git starts 5,182 to 4,898.
