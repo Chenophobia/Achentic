@@ -25,9 +25,9 @@ Long verifier prompt, `CHECK` parser, seven review items, two "docs writer faile
 ## Beyond the checklist
 Mission control's live role after the docs step, auto-merge off during a rejudge, role files are not guide pages.
 ## Proof and gate failures
-Judge, docs and agents tests 41 of 41 (the 5 new ones failed first). Lines unchanged on all 83 tickets in history.
-`gates.sh quick` passes. Before this round: 338 of 339 orchestrator tests (the load-sensitive `waits.test.mjs`
-"a ticket filed while…" failed), 82 of 82 mission control, 41 flows. Full round and project check are left to the run.
+Judge, docs and agents tests 41 of 41 (the 5 new failed first). Same lines as before on all 83 tickets in history.
+Earlier: 338 of 339 (load-sensitive `waits.test.mjs` "a ticket filed while…"), 82 of 82 mission control, 41 flows.
+After merging ACH-81 (its wait for the notes folder now sits before the judge): 39 of 39 notes, 22 of 22 judge tests.
 ## Could not verify
 - No real writer ran, no app with screens was judged, and the ticket's two real judged tickets are still missing.
 - The command check is lenient: a script in any folder the page names is accepted. The judge reads the pages after.

@@ -99,6 +99,18 @@ Every agent, and every helper it starts, works at the effort level `low`, `mediu
 
 A ticket's `Effort:` line wins over the machine's setting, and the machine's setting over the level in the agent's file. Without either, the builder works at `xhigh` on a ticket marked `Hardness: hard`. The documentation writer and the judge ignore the ticket's line; the judge works at `xhigh` on a `Security: yes` ticket whatever else is set. `CLAUDE_CODE_EFFORT_LEVEL` is no longer used, and `sh setup/status.sh` says so while it is still in `~/.achentic/env`. The same command prints every role's level and where it comes from.
 
+## The folder for notes and records
+
+Optional. It keeps decision logs, release notes and ticket descriptions off this Mac's own disk.
+
+1. Make an empty folder inside the disk you want, not at its top level. Achentic never makes it, so that an unplugged disk is not replaced by a folder on the internal one.
+2. Write `ACHENTIC_NOTES=<that folder>` into `~/.achentic/env` yourself. The path stays on this Mac; never put it into a repository.
+3. Keys never go into the folder. Code refuses to save a note that looks like it holds one.
+4. Restart the services, then move one project at a time: `sh setup/bin/with-env.sh node orchestrator/orchestrator.mjs move-records --repo <app-repo>` shows every change, and `--yes` does it.
+5. The first time a background service opens an external disk, macOS may ask whether it may. Only you can allow it: answer on the Mac's own screen, or open System Settings > Privacy & Security > Files & Folders and allow `node` to use removable volumes. Until somebody answers, a read hangs; Achentic gives up on it, carries on showing the page, and sends one alert saying this.
+
+There is no second copy of the folder yet. Its Git history beside it protects against a bad edit, not against a broken disk.
+
 ## Hosting
 
 Nothing in this repository deploys an app. The intended layout on a Mac mini:

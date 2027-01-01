@@ -17,6 +17,9 @@ import { review } from "./lib/review.mjs";
 import { logLeftover } from "./lib/ship.mjs";
 import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
+import { moveRecords } from "./lib/move.mjs";
+import { ask, notesRoot } from "../sensors/lib/notes.mjs";
+import { hasMoved } from "../sensors/lib/log.mjs";
 import { reservePort, setLimit, workerBoard } from "./lib/workers.mjs";
 import { listApps } from "../mission-control/lib/data.mjs";
 import { askLive, listed, releaseStatus } from "./lib/versions.mjs";
@@ -27,7 +30,7 @@ import { levelFiled } from "./lib/filed.mjs";
 const MINUTE = 60_000;
 const STOP_LIMIT_MS = 8_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
-const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|decide|review|tidy [--dry-run]|retry <ticket-id> [--keep] [--note <text>]|${RELEASE_USAGE}> --repo <path>
+const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|decide|review|tidy [--dry-run]|move-records [--yes]|retry <ticket-id> [--keep] [--note <text>]|${RELEASE_USAGE}> --repo <path>
        orchestrator.mjs limits [total <n>|<project> <n>]`;
 const ROOT = () => process.env.ACHENTIC_HOME ?? join(homedir(), ".achentic");
 
@@ -101,6 +104,7 @@ function configFor(repo) {
     buildMaxUsd: number("ACHENTIC_BUILD_MAX_USD", 25),
     verdictMaxUsd: number("ACHENTIC_VERDICT_MAX_USD", 8),
     maxAttempts: number("ACHENTIC_MAX_ATTEMPTS", 3),
+    notesPollMs: number("ACHENTIC_NOTES_POLL_MS", 30_000),
     buildTimeoutMs: number("ACHENTIC_BUILD_MINUTES", 60) * MINUTE,
     verdictTimeoutMs: number("ACHENTIC_VERDICT_MINUTES", 30) * MINUTE,
     gatesTimeoutMs: number("ACHENTIC_GATES_MINUTES", 10) * MINUTE,
@@ -159,7 +163,9 @@ async function status(config, state) {
   console.log(`version: ${versionLine(released)}`);
   console.log(`waiting for the next release: ${waiting || "nothing"}`);
   if (takenBack) console.log(`taken back: ${takenBack}`);
-  if (rejectsLog(config.repo)) console.log(`needs you: ${ALLOW_LOG}`);
+  if (!hasMoved(config.repo) && rejectsLog(config.repo)) console.log(`needs you: ${ALLOW_LOG}`);
+  const { away } = hasMoved(config.repo) && notesRoot() !== undefined ? await ask(config.home, { op: "look" }) : {};
+  if (away) console.log(`notes folder: ${away}; new tickets and releases wait`);
   for (const line of lastRuns(state.dir)) console.log(line);
   for (const line of tidyReport(config, state)) console.log(line);
   for (const idea of inboxIdeas(config, state)) console.log(`${idea.id}: idea — ${idea.title}`);
@@ -282,6 +288,15 @@ async function tidyByHand(config, state, dryRun) {
   }
 }
 
+async function moveByHand(config, state, yes) {
+  if (yes && !state.lock()) return console.log("the orchestrator is busy; run this again when its run has ended");
+  try {
+    console.log((await moveRecords(config, state, { yes })).join("\n"));
+  } finally {
+    if (yes) state.unlock();
+  }
+}
+
 async function checkWaits(config, state) {
   const { lines, ok } = await reportWaits(config, state);
   console.log(lines.join("\n"));
@@ -329,6 +344,7 @@ async function main() {
   if (action === "decide") return decide(config, state);
   if (action === "release") return console.log((await releaseVersion(config, releaseArgs(rest.toSpliced(flag, 2)))).join("\n"));
   if (action === "tidy") return tidyByHand(config, state, rest.includes("--dry-run"));
+  if (action === "move-records") return moveByHand(config, state, rest.includes("--yes"));
   if (action === "review") return review(config, state);
   if (action === "retry" && rest[0] !== "--repo") return retry(config, state, rest[0], rest);
   throw new Error(USAGE);

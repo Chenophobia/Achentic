@@ -3,7 +3,7 @@
 ## Found
 - Stages: build, branch checks, gates, check, docs writer, verifier. Only the last `VERDICT:` line counted.
 - Verifier prompt: poteto-mode first. One 3-try count existed. No old-version copy. A clean base merge was never judged again.
-- ACH-78 (merged into this branch later): one file per agent in `orchestrator/roles/`, header settings, `## ` parts.
+- Merged later: ACH-78 (one role file per agent, `## ` parts); ACH-81 (waits for the notes folder, here before the judge).
 
 ## Shapes
 1. Patch the prompt and the regex in place: small, but the answer form is defined in two files.
