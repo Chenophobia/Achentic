@@ -187,7 +187,7 @@ function recordItems(config, state, emptied) {
 
 function leftoverItems(state, emptied) {
   const own = [...emptied]
-    .flatMap((id) => [["answer", join(state.dir, "answers", `${id}.json`)], ["pictures", join(state.dir, "sensor-evidence", id)]])
+    .flatMap((id) => [["answer", join(state.dir, "answers", `${id}.json`)], ["checklist", join(state.dir, "checklists", `${id}.json`)], ["pictures", join(state.dir, "sensor-evidence", id)]])
     .filter(([, path]) => existsSync(path));
   const log = join(state.dir, "preview.log");
   const previewed = emptied.has(readJson(runningFile(state.dir))?.ticket) && !runningPreview(state.dir) && existsSync(log);
@@ -387,6 +387,7 @@ function ticketBytes(config, state, id) {
     ...recordPaths(config.claudeHome, sessionsOf(state.dir, new Set([id]), state.tickets)),
     join(state.dir, "worktrees", id),
     join(state.dir, "sensor-evidence", id),
+    join(state.dir, "checklists", `${id}.json`),
   ]);
 }
 

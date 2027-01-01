@@ -5,8 +5,7 @@
 - A branch goes only when the merge is proven to hold its last commit. Docker keeps the live version and the one before.
 - Idle previews end after an hour. `status` and mission control show free space, what takes the most, and warn under 25 GB.
 - New: `orchestrator.mjs cancel <id>`. Cancelling deletes the work for good, without a `stale/` copy.
-- A finished ticket in mission control shows its description. Master with ACH-81, ACH-86 and ACH-82 is merged in.
-
+- A finished ticket in mission control shows its description. Master up to ACH-79 is merged in.
 ## After the failed verdicts
 - Unmerged branches on GitHub are listed; a commit GitHub added to a pull request is fetched; released tickets also lose
   run and keeper log lines and sensor pictures; a version never put live empties nothing.
@@ -16,6 +15,7 @@
 - A run that slept wrote its old state back over a cancel. Taking the lock now reads `state.json` again if it changed.
 - Found while proving that: `git stash list` marked the checkout as being changed, and the next round reported a command as
   cut off. My clean-up's new order caused it; a `stash list` marks nothing now.
+- ACH-79's saved checklist goes with its ticket. A cancel closes the pull request of a ticket waiting to be judged again.
 
 ## Removed or simplified
 - No `stale/` copy on cancel, one home for preview handling, the go-back rule, `lines` and `namesIn`.
@@ -30,7 +30,7 @@ covering test files ran, as the ticket's addition of 2027-01-01 says; all tests 
 ## Gate failures
 - `drive.mjs merged` once: no description text in the demo data. Added it and an assertion.
 - `release.test.mjs` once: an empty `docker system df` skipped the image clean-up. Only a missing or failing Docker skips it now.
-
+- After merging ACH-79: four clean-up tests failed on the stand-in judge's one-line answer. They give all six points now.
 ## Not verified
 - Free space before and after on a machine with real leftovers; the verifier ran it on a copy of this project.
 - Real Docker, GitHub, Claude session records, the service's `lsof`, a records folder that is set, a cancel of a real agent.

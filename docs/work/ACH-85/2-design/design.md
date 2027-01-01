@@ -3,7 +3,7 @@
 - `tidy.mjs` already removes merged checkouts, branches, stashes, old outputs, dead preview homes and build cache, but only at the start and end of a run.
 - It deletes a merged ticket's branch even if it holds commits the merge never took. Nothing deletes agent sessions, Docker images, cancelled work or idle previews.
 - All agents start in `agents.mjs` `claude()`. A killed run leaves no session id anywhere.
-- A released ticket's content is in `logs/`, `~/.claude`, `orchestrator.log`, `run-<date>.log`, `keeper.log`, `sensor-evidence/`, `state.json`; its description is in git history. The logs a run appends to are rewritten in place.
+- A released ticket's content is in `logs/`, `~/.claude`, `orchestrator.log`, `run-<date>.log`, `keeper.log`, `sensor-evidence/`, `checklists/`, `state.json`; its description is in git history. The logs a run appends to are rewritten in place.
 
 ## Shapes considered
 1. Hooks that delete at each event (merge, release, cancel). Fast, but a missed or failed delete is never retried.

@@ -1559,6 +1559,9 @@ After the fourth verdict: `cleanup` (25), `orchestrator` (33), `stop` (58), `shi
 `unattended` (23), `notes` (39), `log` (24), `kept` (21), `waits` (19), `queue` (16), `decisions` (15), `lock` (6), the
 two sensor files that open state (12), and a real `run --all` with a stand-in `gh` and stand-in agents that kept a
 `cancel` made during each of two sleeps. Not proved: a sleep of hours on the build machine.
+After merging ACH-79: `cleanup` (26), `judge` (27), `orchestrator` (33), `parallel` (39), `ship` (52), `release` (68),
+`docs` (19), `decisions` (15), `data` (22), `mission-control` (16), `agents` with `check-request` and `private-names` (10),
+and `drive.mjs all`. Not proved: the clean-up beside a real judge's old copy of the app.
 
 ## Six points for the judge (ACH-79), 2027-01-01
 
