@@ -6,11 +6,11 @@ const WORDS = { waiting: 'Idea', queued: 'Queued', paused: 'Paused', building: '
 const CHOSEN = { merge: 'Merge', retry: 'Try again', reject: 'Reject', restart: 'Start over' };
 const ORDER = { review: 0, blocked: 1, merging: 2, paused: 3, building: 4, queued: 5, proposed: 6, waiting: 7, merged: 8, done: 9, rejected: 10 };
 const C = {
-  btn: 'inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-medium sm:min-h-9',
+  btn: 'inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-medium sm:pointer-fine:min-h-9',
   solid: 'bg-ink text-page hover:opacity-85',
   plain: 'border border-line hover:bg-hover',
-  quiet: '-mx-2 inline-flex min-h-11 items-center rounded-lg px-2 text-sm text-soft hover:text-ink sm:min-h-9',
-  a: 'inline-flex min-h-11 min-w-11 items-center underline underline-offset-2 sm:min-h-0 sm:min-w-0',
+  quiet: '-mx-2 inline-flex min-h-11 items-center rounded-lg px-2 text-sm text-soft hover:text-ink sm:pointer-fine:min-h-9',
+  a: 'inline-flex min-h-11 min-w-11 items-center justify-center underline underline-offset-2 sm:pointer-fine:min-h-0 sm:pointer-fine:min-w-0',
   row: '-mx-3 block min-h-11 min-w-0 flex-1 rounded-lg px-3 py-3.5 text-left hover:bg-hover',
   list: 'divide-y divide-line',
   sub: 'mt-0.5 block text-sm text-soft',
@@ -18,6 +18,7 @@ const C = {
   fold: 'border-t border-line',
   summary: 'flex min-h-12 list-none items-center justify-between gap-4',
   pre: 'my-2 max-h-80 overflow-auto rounded-lg border border-line p-3 text-xs',
+  long: 'my-2 rounded-lg border border-line p-3 text-xs',
   field: 'mt-3 w-full rounded-lg border border-line bg-page px-3 text-base',
   note: 'mt-6 text-sm',
   waits: 'mt-1 text-sm text-soft [&_i]:block [&_i]:not-italic [&_span]:block',
@@ -32,8 +33,9 @@ const C = {
   done: 'bg-ink',
   todo: 'bg-line',
   strong: 'font-medium',
-  toast: 'toast pointer-events-auto flex min-h-11 items-center rounded-lg px-4 py-2 text-sm text-page',
-  bad: 'bad bg-red-700',
+  toast: 'toast pointer-events-auto flex min-h-11 items-center rounded-lg px-4 py-2 text-sm',
+  bad: 'bad bg-red-700 text-white',
+  good: 'bg-ink text-page',
 };
 const DOT = { waiting: C.grey, queued: C.grey, paused: C.grey, proposed: C.grey, rejected: C.grey, building: C.blue, checking: C.violet, merging: C.violet, review: C.amber, blocked: C.red, merged: C.green, done: C.green };
 const S = { mac: null, loaded: false, apps: [], tickets: [], wf: null, machines: [], watch: {}, app: '', view: '', sel: null, selNumber: null, detail: null, asking: null, asked: {}, det: {}, find: '', ovErr: new Set(), error: '', live: null, runLog: {}, scrollLive: false, build: null, staleBuild: null, limits: null, limitsSeq: 0 };
@@ -104,11 +106,11 @@ function fold(key, name, body, open = false) {
   const k = `${S.sel ?? S.view}|${key}`;
   return `<details class="${C.fold}" data-d="${esc(k)}"${(S.det[k] ?? open) ? ' open' : ''}><summary class="${C.summary}"><span>${name}</span><span aria-hidden="true" class="${C.soft}">+</span></summary><div class="pb-4">${body}</div></details>`;
 }
-const tabs = (items, current) => `<div class="mt-5 flex flex-wrap gap-x-6 border-b border-line text-sm">${items.map((item) => `<a href="${esc(item.href)}" data-tab="${esc(item.id)}"${item.id === current ? ' aria-current="page"' : ''} class="-mb-px flex min-h-11 min-w-11 items-center border-b-2 ${item.id === current ? C.on : C.off}">${esc(item.text)}</a>`).join('')}</div>`;
+const tabs = (items, current) => `<div class="mt-5 flex flex-wrap gap-x-6 border-b border-line text-sm">${items.map((item) => `<a href="${esc(item.href)}" data-tab="${esc(item.id)}"${item.id === current ? ' aria-current="page"' : ''} class="-mb-px flex min-h-11 min-w-11 items-center justify-center border-b-2 ${item.id === current ? C.on : C.off}">${esc(item.text)}</a>`).join('')}</div>`;
 
 function toast(message, bad) {
   const node = document.createElement('div');
-  node.className = `${C.toast} ${bad ? C.bad : C.done}`;
+  node.className = `${C.toast} ${bad ? C.bad : C.good}`;
   node.textContent = message;
   $('#toasts').appendChild(node);
   setTimeout(() => node.remove(), 6000);
@@ -365,12 +367,14 @@ function sessionRow(one) {
   return `<li class="py-2"><b>${esc(one.project || 'Unknown folder')}</b> <span class="${C.soft}">${one.state === 'working' ? 'working' : `idle, last active ${esc(since(one.lastAt))}`}${one.model ? ` · ${esc(one.model)}` : ''}</span>${one.title ? `<div>${esc(one.title)}</div>` : ''}${one.last ? `<div class="${C.soft}">${esc(since(one.last.at))} › ${esc(one.last.tool)} ${esc(one.last.text)}</div>` : ''}${busy.map((helper) => `<div class="${C.soft}">helper · ${esc(helper.kind)}: ${esc(helper.description)}${helper.last ? ` › ${esc(helper.last.tool)} ${esc(helper.last.text)}` : ''}</div>`).join('')}</li>`;
 }
 function machinesHtml() {
+  if (!S.loaded) return '<p>Loading…</p>';
   if (!S.machines.length) return `<p>No other machine reports here yet. Copy <code>mission-control/reporter.mjs</code> to that machine and run <code>node reporter.mjs ${esc(location.origin)}</code>. It sends what Claude Code is doing there every five seconds.</p>`;
   return S.machines.map((machine) => `<div class="py-2"><b>${esc(machine.name)}</b> <span class="${C.soft}">${machine.online ? `online · ${plural(machine.working, 'session')} working, ${plural(machine.helpers, 'helper agent')} at work, ${plural(machine.sessions.length - machine.working, 'session')} idle` : `not reporting · last heard from ${esc(since(machine.seenAt))}. The reporter there has stopped or cannot reach this page.`}</span>${machine.online && !machine.sessions.length ? `<div class="${C.soft}">No Claude Code session has been active there in the last 30 minutes.</div>` : ''}${list([...machine.sessions].sort((a, b) => (a.state === b.state ? 0 : a.state === 'working' ? -1 : 1)).map(sessionRow))}</div>`).join('');
 }
 const stepRow = (step) => `<li class="flex gap-3 py-1"><time class="flex-none text-soft">${esc(clock(step.at))}</time><span class="min-w-0"><b class="font-medium">${esc(step.who)}</b> ${esc(step.text)}</span></li>`;
 const stepList = (steps) => (steps?.length ? `<ol class="steps text-sm">${steps.map(stepRow).join('')}</ol>` : `<p class="${C.soft}">No steps yet.</p>`);
 function activityHtml() {
+  if (!S.loaded) return '<p>Loading…</p>';
   const running = S.apps.flatMap((app) => app.now.map((now) => ({ app, now })));
   const lines = S.apps.flatMap((app) => [app.lastLine, ...(app.sensors ?? [])].filter(Boolean).map((line) => ({ app: app.name, ...line })));
   const unique = [...new Map(lines.map((line) => [`${line.app}|${line.at}|${line.text}`, line])).values()].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8);
@@ -423,7 +427,7 @@ const VIEWS = { overview: 'home', home: 'home', queue: 'queue', tickets: 'ticket
 const PAGES = {
   home: {
     nav: 'home', seg: 'overview',
-    frame: () => `<div id="warn" role="alert"></div><div id="htitle"></div><div id="nyl" class="mt-4"></div>${section('Building now', '<div id="now"></div>')}`,
+    frame: () => `<div id="htitle"></div><div id="nyl" class="mt-4"></div>${section('Building now', '<div id="now"></div>')}`,
     fill: () => {
       const home = homeHtml();
       put('#htitle', h1(home.head));
@@ -488,7 +492,7 @@ function settleRoute() {
 }
 function renderAll() {
   settleRoute();
-  put('#warn', warnings().map((text) => `<p class="mb-4 flex items-baseline gap-2">${dot(C.amber)}<span>${esc(text)}</span></p>`).join(''));
+  put('#warn', (S.view === 'home' ? warnings() : [S.error].filter(Boolean)).map((text) => `<p class="mb-4 flex items-baseline gap-2">${dot(C.amber)}<span>${esc(text)}</span></p>`).join(''));
   PAGES[S.view]?.fill();
 }
 
@@ -499,7 +503,7 @@ function longBlock(key, name, text) {
   if (!text) return '';
   const lines = text.split('\n'), k = `${S.sel}|long-${key}`, open = S.det[k] ?? false, fits = lines.length <= 12;
   const shown = fits || open ? text : lines.slice(0, 12).join('\n');
-  return `<p class="${C.soft}">${esc(name)}</p><pre class="${C.pre}">${esc(shown)}</pre>${fits ? '' : `<button type="button" class="${C.quiet}" data-long="${esc(k)}">${open ? 'Show less' : 'Show all'}</button>`}`;
+  return `<p class="${C.soft}">${esc(name)}</p><pre class="${C.long}">${esc(shown)}</pre>${fits ? '' : `<button type="button" class="${C.quiet}" data-long="${esc(k)}">${open ? 'Show less' : 'Show all'}</button>`}`;
 }
 function checks(found) {
   if (!found) return '';
@@ -629,10 +633,12 @@ function renderDetail() {
   put('#dchosen', t.decision ? `You chose <b>${esc((CHOSEN[t.decision.action] ?? t.decision.action).toLowerCase())}</b> at ${esc(clock(t.decision.at))}.${t.decision.note ? ` Note: ${esc(t.decision.note)}` : ''} The orchestrator carries it out when it is not busy. You can change your mind until then.` : '');
   put('#dprev', previewNote(t));
   put('#dwork', workHtml(t, now));
-  const live = t.status === 'building' ? fold('live', 'Live', `<div id="dlive" class="max-h-60 overflow-y-auto">${stepList(S.live?.key === S.sel ? S.live.steps : [])}</div><button type="button" id="djump" class="${C.quiet}" hidden>Jump to newest ↓</button>`, true) : '';
+  const live = t.status === 'building' ? fold('live', 'Live', `<div id="dlive" class="max-h-60 overflow-y-auto"></div><button type="button" id="djump" class="${C.quiet}" hidden>Jump to newest ↓</button>`, true) : '';
   const rest = t.log ? mergedWork(t) : `${live}${story(t)}${t.timeline?.length ? fold('steps', 'Every step, in order', t.timeline.map((event) => `<p class="py-1 text-sm"><span class="text-soft">${esc(when(event.at))}</span> ${esc(event.text)}</p>`).join('')) : ''}`;
+  const read = $('#dlive')?.scrollTop;
   put('#dfolds', `${rest}${detailsHtml(t, now)}`);
   renderLive();
+  if (read && S.live && !S.live.stuck) $('#dlive').scrollTop = read;
   if (S.scrollLive) {
     S.scrollLive = false;
     if (t.status === 'building') requestAnimationFrame(() => document.getElementById('dlive')?.scrollIntoView({ block: 'nearest' }));
@@ -933,6 +939,14 @@ async function signIn(event) {
     $('#login-error').textContent = error.message;
   }
 }
+function wrapTab(event) {
+  if (event.key !== 'Tab') return;
+  const stops = [...event.currentTarget.querySelectorAll('button, a[href], summary, input, textarea')].filter((el) => el.checkVisibility() && !el.disabled);
+  const [from, to] = event.shiftKey ? [stops[0], stops.at(-1)] : [stops.at(-1), stops[0]];
+  if (document.activeElement !== from) return;
+  event.preventDefault();
+  to.focus();
+}
 function boot() {
   const dialog = $('#detail');
   document.addEventListener('click', onClick);
@@ -946,6 +960,7 @@ function boot() {
     const box = dialog.getBoundingClientRect();
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closeTicket();
   });
+  dialog.addEventListener('keydown', wrapTab);
   $('#login-form').addEventListener('submit', signIn);
   window.addEventListener('hashchange', applyRoute);
   window.addEventListener('popstate', applyRoute);

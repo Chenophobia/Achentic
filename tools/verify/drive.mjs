@@ -2,7 +2,7 @@
 // Drives mission control's page end to end in a real headless browser and
 // writes evidence under .verify-evidence/. Run from the repository root:
 //
-//   node tools/verify/drive.mjs <loading|needs-you|arrival|tabs|done|overview|ticket|all>
+//   node tools/verify/drive.mjs <a flow name from flows.mjs|all>
 //
 // Every run is fully isolated: its own made-up home (a fresh mkdtemp'd demo
 // home, built with mission-control/test/support/demo-home.mjs), its own free
@@ -142,11 +142,6 @@ async function runOne(slug, name, width, height, touch) {
         await fn(state);
         await writeFile(`${file}.next`, JSON.stringify(state));
         await rename(`${file}.next`, file);
-      },
-      setDecision: async (appName, id, action, note = "") => {
-        const dir = join(home, appName, "decisions");
-        await mkdir(dir, { recursive: true });
-        await writeFile(join(dir, `${id}.json`), JSON.stringify({ id, action, note, at: new Date().toISOString() }));
       },
       decide: () => applyDecisions({ repo: join(root, "work/learn-japanese"), base: "main" }, openState(join(home, "learn-japanese"))),
       headCommit: () => execFileSync("git", ["rev-parse", "HEAD"], { cwd: join(root, "work/learn-japanese"), encoding: "utf8" }).trim(),
