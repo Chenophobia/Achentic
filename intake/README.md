@@ -24,7 +24,7 @@ What one run does:
 3. For each one not seen before: writes a ticket with the issue's title and text, commits it on the base branch, logs "queued".
 4. An issue from anyone else is ignored and logged once.
 
-The app template ships an issue form, `.github/ISSUE_TEMPLATE/agent-ticket.yml`, with the ticket's fields (Goal, Done-check, Proof wanted, Known). Opening an issue with that form adds the label by itself. A plain issue with the label works too.
+A project can have an issue form, `.github/ISSUE_TEMPLATE/agent-ticket.yml`, with the ticket's fields (Goal, Done-check, Proof wanted, Known). A form that names the label adds it by itself. A plain issue with the label works too.
 
 ### How big a ticket is
 

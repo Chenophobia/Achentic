@@ -25,7 +25,6 @@ The six phases a ticket goes through: [08-phases.md](08-phases.md).
 
 | Part | Where | What it does |
 |---|---|---|
-| Template | `template/` | Start of every app: TypeScript strict, gates, CI file, agent rules |
 | Orchestrator | `orchestrator/` | Takes tickets through build, checks, verdict and merge |
 | Mission control | `mission-control/` | One web page for all projects: running now, and every ticket's history |
 | Alerts | `orchestrator/alerts.mjs` | Posts to Discord: stuck, merged or live, down, back up |
@@ -113,10 +112,10 @@ On a subscription you are not billed per run; it comes out of the weekly limit. 
 
 One ticket by hand, or all of them unattended: [setup/SETUP.md](../setup/SETUP.md).
 
-To try the gates and a browser check on the example, no tokens needed:
+To try the gates and a browser check on Achentic itself, no tokens needed:
 
 ```sh
-cd examples/tiny-notes-ts && npm ci && npm run gates && node tools/verify/drive.mjs all
+sh scripts/gates.sh && node tools/verify/drive.mjs all
 ```
 
 ## 8. What keeps it safe

@@ -12,10 +12,9 @@ import { readTicketLog } from "../lib/ticketlog.mjs";
 import { tempDir } from "./temp.mjs";
 import { OLD_PAGES, oldShape } from "./old-project.mjs";
 import { passing } from "./passing.mjs";
-import { copyUninstalled } from "./uninstalled.mjs";
+import { newProject } from "./project.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const template = join(here, "../../template");
 const NOTE = "docs/work/001-thing/4-test/documentation.md";
 const PASS = { result: passing("looked fine") };
 const BUILT = { write: { "src/extra.ts": "export const extra = 1;\n" }, commit: true };
@@ -31,7 +30,7 @@ function git(repo, ...args) {
 function setup(plan) {
   const root = tempDir("orchestrator-docs-");
   const repo = join(root, "app");
-  copyUninstalled(template, repo);
+  newProject(repo);
   oldShape(repo);
   mkdirSync(join(repo, "tickets/ready"), { recursive: true });
   writeFileSync(join(repo, "tickets/ready/001-thing.md"), "# Thing\n");

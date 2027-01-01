@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { copyUninstalled } from "./uninstalled.mjs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -15,10 +14,10 @@ import { pause, resume as unpause } from "../lib/order.mjs";
 import { recover, runOnce, tidyUp } from "../lib/pipeline.mjs";
 import { openState } from "../lib/state.mjs";
 import { passing } from "./passing.mjs";
+import { newProject, PROJECT, STANDARD_HOME } from "./project.mjs";
 import { tempDir } from "./temp.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const template = join(here, "../../template");
 const ID = "001-thing";
 const NOTE = `docs/work/${ID}/4-test/documentation.md`;
 const PASS = { result: passing("looked fine"), session: "judge-1" };
@@ -30,7 +29,7 @@ const REPORT = { [NOTE]: "# Documentation\n" };
 const TOLD = { [NOTE]: "# Documentation\n\n## For the owner\n\nAGENTS.md names a folder that is gone.\n" };
 const feature = (title, what = "It exports.", link = "None.") => `# ${title}\n\n## What it does\n\n${what}\n\n## Why\n\nSo that cards can be kept.\n\n## Files\n\n- \`src/main.ts\`\n\n## Links\n\n${link}\n`;
 const map = (name) => `# Map\n\n- [${name}](features/${name}.md)\n`;
-const readme = () => readFileSync(join(template, "README.md"), "utf8");
+const readme = () => readFileSync(join(PROJECT, "README.md"), "utf8");
 
 process.env.ACHENTIC_NOTES_LIMIT_MS = "60000";
 after(() => delete process.env.ACHENTIC_NOTES);
@@ -43,7 +42,7 @@ function put(root, path, content) {
   writeFileSync(join(root, path), content);
 }
 
-function project(source = template) {
+function project(fill = newProject) {
   const root = tempDir("pages-");
   const repo = join(root, "app");
   const notes = join(root, "disk", "Achentic");
@@ -51,7 +50,7 @@ function project(source = template) {
   mkdirSync(notes, { recursive: true });
   mkdirSync(home, { recursive: true });
   put(notes, "app/decisions.md", "# Decision log\n");
-  copyUninstalled(source, repo);
+  fill(repo);
   process.env.ACHENTIC_NOTES = notes;
   const config = {
     repo,
@@ -492,8 +491,17 @@ test("a ticket that touches AGENTS.md is stopped, and the draft of a dropped tic
   assert.deepEqual((await ask(at.home, { op: "drafts" })).ids, []);
 });
 
-test("the example app moves to the new pages: every change is shown first, and yes applies it", async () => {
-  const at = project(join(here, "../../examples/tiny-notes"));
+function olderApp(repo) {
+  put(repo, "package.json", '{ "name": "tiny-notes", "type": "module", "scripts": { "start": "node server.js" } }\n');
+  put(repo, "scripts/gates.sh", "#!/bin/sh\n");
+  put(repo, "server.js", "export const notes = [];\n");
+  put(repo, "CLAUDE.md", "## Agent skills\n\nIssues are files.\n");
+  put(repo, "tickets/003-routing-refactor.md", "# Make the request routing readable\n\n## Goal\n\nEvery route is seen at a glance.\n");
+  put(repo, "docs/verdicts/verdict-003.md", "# Independent verification\n\n**Date:** 2026-11-21.\n\n## Verdict: PASS + NOTES\n\nBehaviour is unchanged.\n");
+}
+
+test("an older app moves to the new pages: every change is shown first, and yes applies it", async () => {
+  const at = project(olderApp);
   put(at.repo, "docs/how.md", "# How\n\nOld words.\n");
   put(at.repo, "docs/pic.svg", "<svg/>\n");
   at.commit({ moved: false });
@@ -503,7 +511,7 @@ test("the example app moves to the new pages: every change is shown first, and y
   assert.match(at.note("decisions.md"), /^## 003[\s\S]*/m);
   assert.equal(git(at.repo, "ls-files", "docs/verdicts"), "");
   const page = `# tiny-notes\n\nA small notes app.\n\n**Status:** an example.\n\n## Why\n\nTo try things.\n\n## Requirements\n\nNode 22.\n\n## Install\n\nNothing to install.\n\n## Usage\n\nStart it and write a note.\n\n## Development\n\nRun the gates.\n\n## License\n\nPrivate.\n`;
-  const agents = readFileSync(join(template, "AGENTS.md"), "utf8");
+  const agents = readFileSync(join(STANDARD_HOME, "AGENTS.md"), "utf8");
   const draft = join(at.notes, "app/drafts/first-pages/new");
   const planFile = join(at.root, "plan.json");
   writeFileSync(planFile, JSON.stringify([{ write: { "README.md": page, "AGENTS.md": agents, [join(draft, "features/notes.md")]: feature("Notes").replace("src/main.ts", "server.js"), [join(draft, "architecture.md")]: map("notes") } }]));

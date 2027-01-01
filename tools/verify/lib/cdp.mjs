@@ -1,7 +1,6 @@
 // Minimal Chrome DevTools Protocol client for mission control's browser check.
 // Node 22's global WebSocket and fetch are enough to drive headless Chrome with
-// zero npm dependencies. Adapted from examples/tiny-notes with three additions
-// this tool needs: a persistent event listener (on), a viewport override
+// zero npm dependencies. Beside the basics it has a persistent event listener (on), a viewport override
 // (setViewport) and host/console violation tracking (trackViolations).
 
 export function sleep(ms) {
@@ -40,9 +39,8 @@ export async function waitFor(fn, { timeoutMs = 5000, intervalMs = 100, label = 
 // Walks a value coming out of the page, before Chrome's returnByValue flattens it to
 // JSON, and refuses an element, a rectangle, a Map, a Set or a computed style at any
 // depth inside it — each of those serializes to `{}` with returnByValue, which made a
-// comparison against it silently and permanently false. Kept word-for-word identical
-// in examples/tiny-notes and examples/tiny-notes-ts, which is where a new app's check
-// is copied from; mission-control/test/verify-guard.test.mjs fails if a copy drifts.
+// comparison against it silently and permanently false. mission-control/test/verify-guard.test.mjs
+// fails when the guard is gone.
 const GUARD_SOURCE = `
 function __acGuard(value, path) {
   if (value === null || typeof value !== "object") return;

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runAll, runOnce } from "../lib/pipeline.mjs";
 import { gitProgram } from "../lib/proc.mjs";
-import { covers, proofOf, refusedBy } from "../lib/rounds.mjs";
+import { covers, lookAtRound, proofOf, refusedBy } from "../lib/rounds.mjs";
 import { syncMerging } from "../lib/ship.mjs";
 import { openState } from "../lib/state.mjs";
 import { pause, resume } from "../lib/order.mjs";
@@ -120,6 +120,21 @@ test("a failed test at GitHub stops the judge and goes back to the same builder 
   assert.match(again, /GitHub ran all tests on \w{7} and they failed[\s\S]*not ok 1 - adds two numbers/);
   assert.match(app.log(), /started by the builder's change, failed \(tests\) after/);
   assert.match(app.log(), /started by the builder's fix, passed after/);
+});
+
+test("a failed topic waits until GitHub's whole run is over, and the builder gets the log of that run once", async () => {
+  const app = setup([]);
+  const sha = git(app.repo, "rev-parse", "HEAD");
+  app.state.setRound(ID, { sha, pull: 1, why: "a test", since: new Date().toISOString() });
+  const pull = { number: 1, state: "OPEN", headRefOid: sha, statusCheckRollup: [check("FAILURE", { name: "Queue" }), check("FAILURE", { name: "All checks passed" })] };
+  writeFileSync(join(app.gh, "runs", "7.log"), "not ok 1 - adds two numbers\n");
+  writeFileSync(join(app.gh, "run-list.json"), '[{"status":"in_progress"}]');
+  assert.equal((await lookAtRound(app.config, app.state, ID, pull)).kind, "pending");
+  writeFileSync(join(app.gh, "run-list.json"), '[{"status":"completed"}]');
+  const { kind, finding } = await lookAtRound(app.config, app.state, ID, pull);
+  assert.equal(kind, "failed");
+  assert.equal(finding.match(/adds two numbers/g).length, 1);
+  assert.match(finding, /- Queue:[\s\S]*- All checks passed$/);
 });
 
 test("after a stop the builder is still told to run only what it changed", async () => {
@@ -414,7 +429,7 @@ test("when the judge says no and the tests fail at the same time, the builder he
 });
 
 test("no ticket form and no filed ticket asks for the output of all tests as proof", () => {
-  for (const file of ["template/.github/ISSUE_TEMPLATE/agent-ticket.yml", "template/tickets/TEMPLATE.md", "tickets/TEMPLATE.md", "sensors/lib/verify-live.mjs", "sensors/lib/errors.mjs"]) {
+  for (const file of ["tickets/TEMPLATE.md", "sensors/lib/verify-live.mjs", "sensors/lib/errors.mjs"]) {
     assert.doesNotMatch(readFileSync(join(here, "../..", file), "utf8"), /(npm run gates|gates\.sh)[^\n]*output/, file);
   }
 });

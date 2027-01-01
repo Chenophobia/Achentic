@@ -2,23 +2,22 @@
 
 ## What this app is
 
-The tooling for an agentic development cycle: an orchestrator that walks tickets through build, gates and a verdict, sensors that watch live apps, and a template for new app repositories. It is not an app itself. It runs on the owner's machine every day.
+The tooling for an agentic development cycle: an orchestrator that walks tickets through build, gates and a verdict, and sensors that watch live apps. It is not an app itself. It runs on the owner's machine every day.
 
 ## Commands
 
 Install: nothing. Plain Node 22, no dependencies.
-Checks: `sh scripts/gates.sh`
+Checks: `sh scripts/gates.sh`, or one topic of it: `sh scripts/gates.sh <topic>`
 Tests while you build: `node --test <the files that cover what you changed>`
 Try it: `node tools/verify/drive.mjs all`
 
 ## Where things are
 
-- `orchestrator/` the run, its roles and its tests
+- `orchestrator/` the run, its roles and its tests; `standard/` in it is what a project gets when it moves to the fixed pages
 - `mission-control/` the web page
 - `sensors/` the watchers of live apps
 - `intake/` notes that come in
 - `setup/` setting up a machine
-- `template/` what a new project starts from
 - `docs/` guide pages
 - `tickets/` the work
 
@@ -37,7 +36,6 @@ Plain `.mjs`. No comments under `orchestrator/` and `sensors/`. A change to the 
 
 ## Never
 
-- Edit `template/scripts/`, `template/biome.json`, `template/tsconfig.json` or `template/knip.json` to make something pass.
 - Change the checks or this file.
 - Write a key or a password anywhere.
 

@@ -32,7 +32,6 @@ On any Mac: clone this repository, open Claude Code in it and say **"set this ma
 
 ```sh
 sh setup/doctor.sh              # what is missing on this Mac
-sh setup/new-project.sh my-app  # new project from the template, gates green, first commit
 sh setup/status.sh              # jobs, queue, runs, last log lines
 node mission-control/server.mjs # the same and more in a browser: http://localhost:4400
 ```
@@ -60,16 +59,13 @@ node mission-control/server.mjs # the same and more in a browser: http://localho
 
 | Path | What it is |
 |---|---|
-| [template/](template) | Starting point for a new app: TypeScript strict, gates, CI, agent rules |
-| [examples/tiny-notes-ts/](examples/tiny-notes-ts) | A small app built on the template by one pstack run, with its verdict |
-| [examples/tiny-notes/](examples/tiny-notes) | The plain JavaScript app the loop was first tested on |
 | [tickets/](tickets) | This repository's own tickets |
-| [scripts/gates.sh](scripts/gates.sh) | This repository's gates: no comments, every test |
+| [scripts/gates.sh](scripts/gates.sh) | This repository's gates: no comments, and every test, sorted into the topics GitHub shows |
 | [CLAUDE.md](CLAUDE.md) | What Claude Code does in this repository, and what it leaves to you |
 
 ## How a project explains itself
 
-A new project has three pages beside its code:
+A project has three pages beside its code:
 
 - `README.md` is for you: what the app is, how to start it, and how to do the common things.
 - `AGENTS.md` is what every agent reads first: only what is special about this app. Only you approve a change.

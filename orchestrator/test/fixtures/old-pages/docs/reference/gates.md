@@ -3,11 +3,8 @@ type: reference
 title: Gates
 sources:
   - scripts/gates.sh
-  - scripts/no-comments.sh
   - scripts/check-docs.mjs
   - biome.json
-  - tsconfig.json
-  - knip.json
 ---
 
 # Gates
