@@ -79,6 +79,21 @@ test("the documentation writer works between the check and the verifier", () => 
   assert.equal(stageOf(said("A-1 T: attempt 1 · the judge could not judge it, judging once more")), "verifier");
 });
 
+test("the security checks run after the project's own, and the next one arrives when they have passed", () => {
+  const runs = [{ role: "builder", attempt: 1, model: "sonnet", session: "s1", activity: { files: [], subagents: [] } }];
+  const judged = said("A-1 T: attempt 1 · building", "A-1 T: attempt 1 · branch checks passed", "A-1 T: attempt 1 · gates passed", "A-1 T: attempt 1 · check passed", "A-1 T: attempt 1 · security checks passed");
+  const checking = judged.slice(0, -1);
+  assert.equal(stageOf(checking), "security");
+  assert.equal(stageOf(judged.filter((line) => !/check passed/.test(line.text)).slice(0, -1)), "check");
+  assert.equal(stageOf(judged), "verifier");
+  assert.equal(stageOf([...judged, ...said("A-1 T: attempt 1 · documenting", "A-1 T: attempt 1 · documentation passed", "A-1 T: attempt 1 · security checks passed")]), "landing");
+  const live = { session: "s2", activity: { files: [], subagents: [] } };
+  const names = (log, seats) => crewOf({ running: true, runs, live, said: log, seats, now: NOW }).map((member) => [member.name, member.state]);
+  assert.deepEqual(names(checking), [["Security checks", "working"], ["Builder", "left"], ["Gates", "left"], ["Check", "left"]]);
+  assert.deepEqual(names(judged), [["Verifier", "working"], ["Builder", "left"], ["Gates", "left"], ["Check", "left"], ["Security checks", "left"]]);
+  assert.equal(names(checking, [{ ticket: "A-1", running: true }])[0][0], "Verifier");
+});
+
 test("the verifier arrives as a new session after the check", () => {
   const runs = [{ role: "builder", attempt: 1, model: "sonnet", session: "s1", activity: { files: [], subagents: [] } }];
   const log = said("A-1 T: attempt 1 · building", "A-1 T: attempt 1 · branch checks passed", "A-1 T: attempt 1 · gates passed", "A-1 T: attempt 1 · check passed");

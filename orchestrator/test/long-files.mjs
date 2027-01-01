@@ -1,6 +1,8 @@
 const words = (length, joint) => Array.from({ length: Math.ceil(length / (7 + joint.length)) }, (_, at) => `word${at % 1000}`.padEnd(7, "x")).join(joint);
 
-const used = (value) => `import { exec } from "node:child_process";
+const repeated = (size, line) => Array.from({ length: Math.ceil(size / line(0).length) }, (_, at) => line(at)).join("");
+
+const used = (value) =>`import { exec } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 const PICTURE = ${value};
@@ -24,4 +26,6 @@ export const LONG_FILES = {
   "a comment inside an expression": (size) => used(`/* ${words(size / 2, " ")} */ "a"`),
   "one template over many lines": (size) => used(`\`${words(size / 2, "\n")}\``),
   "one text over many joined lines": (size) => used(`"${words(size / 2, '" +\n  "')}"`),
+  "one large component": (size) => `${used('"a"')}export const Page = ({ title }) => (\n  <main>\n${repeated(size, (at) => `    <div className="card" id="card-${at}">{title}</div>\n`)}  </main>\n);\n`,
+  "one drawing as JSX": (size) => `${used('"a"')}export const Drawing = () => (\n  <svg viewBox="0 0 100 100">\n${repeated(size, (at) => `    <path d="M${at} 1L2 3Z" fill="#000" strokeWidth="1" />\n`)}  </svg>\n);\n`,
 };
