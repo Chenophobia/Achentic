@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -10,15 +10,15 @@ import { asAgent, guardMemory } from "./memory.mjs";
 import { chosen, modelEnv, modelsOf } from "./models.mjs";
 import { projectFiles, sessionFiles, shareRead } from "./reading.mjs";
 import { LOG_AGAIN, LOG_ASK, MISSING, complete, noteStart, note, wordsIn } from "./ticketlog.mjs";
-import { freezeIfHalted, portEnv, run } from "./proc.mjs";
+import { freezeIfHalted, isUnder, portEnv, run } from "./proc.mjs";
 import { noteSession } from "./records.mjs";
 import { role } from "./roles.mjs";
 import { inScratch } from "./scratch.mjs";
 import { answerOf, recordPlan } from "./plan.mjs";
-import { RULES, projectNotes, reading } from "./pages.mjs";
-import { notesRoot } from "../../sensors/lib/notes.mjs";
+import { RULES, notesCopy, reading } from "./pages.mjs";
+import { draftsFolder, notesRoot } from "../../sensors/lib/notes.mjs";
 import { dropStep, freeWorker, takeWorker, workerStarted } from "./workers.mjs";
-import { isHard, lineValue } from "../../sensors/lib/tickets.mjs";
+import { isHard, lineValue, yesRoot } from "../../sensors/lib/tickets.mjs";
 
 const PSTACK_CACHE = join(homedir(), ".claude/plugins/cache/cursor-plugins/pstack");
 
@@ -69,14 +69,14 @@ function sharedNote(config) {
   ].join(" ")}`;
 }
 
-function sandboxSettings(writable, closed) {
+function sandboxSettings(writable, closed, shut) {
   return {
     sandbox: {
       enabled: true,
       failIfUnavailable: true,
       autoAllowBashIfSandboxed: true,
       allowUnsandboxedCommands: false,
-      filesystem: { denyRead: [...SECRET_DIRS, ...SECRET_FILES], allowWrite: [...userTempDir(), ...writable], denyWrite: closed },
+      filesystem: { denyRead: [...SECRET_DIRS, ...SECRET_FILES], allowWrite: [...userTempDir(), ...writable], denyWrite: shut },
       network: { allowedDomains: ["registry.npmjs.org"], allowLocalBinding: true },
     },
     permissions: {
@@ -90,9 +90,21 @@ function sandboxSettings(writable, closed) {
   };
 }
 
+function yesFolders(config) {
+  if (config.home === undefined) return [];
+  const dir = yesRoot(config.home);
+  mkdirSync(dir, { recursive: true });
+  return [...new Set([dir, realpathSync(dir)])];
+}
+
+function openRoot(config) {
+  const root = notesRoot();
+  return [...userTempDir(), ...(config.writable ?? [])].some((path) => isUnder(path, root) || isUnder(root, path)) ? [root, `${root}.git`] : [];
+}
+
 function settingsArgs(config, dir, env, draft, closed) {
   const closedOnly = closed.length > 0 ? { permissions: { deny: closed.map((path) => `Edit(/${path}/**)`) } } : {};
-  const sandbox = config.sandbox ? sandboxSettings([dir, realpathSync(dir), ...(config.writable ?? []), ...(draft === undefined ? [] : [draft])], closed) : closedOnly;
+  const sandbox = config.sandbox ? sandboxSettings([dir, realpathSync(dir), ...(config.writable ?? []), ...(draft === undefined ? [] : [draft])], closed, draft === undefined ? closed : []) : closedOnly;
   return ["--settings", JSON.stringify({ ...sandbox, env })];
 }
 
@@ -251,8 +263,8 @@ function levelEnv(effort, helpers) {
 
 async function send(config, { agent, prompt, model, effort, mode, tools, helpers = [], resume, timeoutMs, maxUsd, signal, lens, apart = false, also = [], id, onStart, draft }) {
   const shaped = existsSync(join(config.repo, "AGENTS.md"));
-  const notes = draft ?? (shaped ? projectNotes(config) : undefined);
-  const closed = draft === undefined && notes !== undefined ? [notesRoot(), `${notesRoot()}.git`] : [];
+  const notes = draft ?? (shaped ? await notesCopy(config) : undefined);
+  const closed = [...yesFolders(config), ...(draft === undefined && notes !== undefined ? [notes, draftsFolder(config.home), ...openRoot(config)] : [])];
   const asked = notes === undefined ? prompt : `${prompt}\n\n${reading(config, notes)}`;
   const text = `${config.sandbox ? `${asked}\n\n${SANDBOX_NOTE}` : asked}${sharedNote(config)}`;
   const args = ["-p", text, "--model", model, "--effort", effort, "--permission-mode", mode];
@@ -282,7 +294,7 @@ async function send(config, { agent, prompt, model, effort, mode, tools, helpers
         taken(pid);
         memory.watch(pid);
       };
-      const own = { ...env, ...modelEnv(env), ...level, ...seat, ...memory.env, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir };
+      const own = { ...env, ...modelEnv(env), ...level, ...seat, ...memory.env, ACHENTIC_MC_TOKEN: undefined, ACHENTIC_NOTES: undefined, ACHENTIC_ASK: undefined, ACHENTIC_AGENT: "1", TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir };
       const ran = await run(...asAgent(config.claudeBin, [...args, ...settingsArgs({ ...config, writable: [...(config.writable ?? []), ...also.flatMap((path) => [path, realpathSync(path)])] }, dir, settingsEnv, draft, closed)], own), { cwd: apart ? dir : config.repo, timeoutMs, signal: stop, env: own, onSpawn: spawned });
       await memory.stop();
       await endLeft();
@@ -419,7 +431,7 @@ export async function build(config, job) {
   return runBuilder(config, { ...job, session: undefined, continuing: false });
 }
 
-export function judge(config, job, around, signal) {
+export function judge(config, job, around) {
   const agent = role("judge");
   const security = /^yes\b/i.test(lineValue(around.filed, "Security") ?? "");
   return claude(config, {
@@ -429,7 +441,6 @@ export function judge(config, job, around, signal) {
     mode: "default",
     tools: agent.tools,
     also: [around.copy.dir],
-    signal,
     timeoutMs: config.verdictTimeoutMs,
     maxUsd: config.verdictMaxUsd,
   });

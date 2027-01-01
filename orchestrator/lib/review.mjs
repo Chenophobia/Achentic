@@ -67,8 +67,8 @@ async function pullFor(config, number) {
 }
 
 async function postOwnPulls(config, state) {
-  const ids = merging(state);
-  if (ids.length === 0) return "no ticket is merging";
+  const ids = merging(state).filter((id) => state.tickets[id].pr !== undefined);
+  if (ids.length === 0) return "no ticket has a pull request";
   const said = [];
   for (const id of ids) {
     try {

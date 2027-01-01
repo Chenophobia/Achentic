@@ -11,7 +11,7 @@
 - The one-name `unset` is replaced by the prefix loop, and the two-part empty test in `post` is one test. Nothing else could go.
 
 ## Proof
-- `node --test` on `alerts`, `run-tickets` and `private-names`: 42 of 42 pass.
+- `node --test` on `alerts`, `run-tickets` and `private-names`: 43 of 43 pass after the join.
 - `sh scripts/gates.sh quick`: `gates: quick ok`.
 - With the three source files put back, the 7 new tests fail and the other 35 pass.
 - One watcher pass sequence with made-up projects `my-app` and `notes`, servers on 7331 and 7332 (`.verify-evidence/ach-96-pass.txt`):
@@ -29,9 +29,10 @@ None.
 - The watcher pass shows new version, blocked and alert-file cards; the other kinds are shown by tests only.
 
 ## Since the last verdict
-- Judged: `1621ff5`; GitHub then failed on `0e27fe9`, 1 of 1280 tests.
-- `ENOTEMPTY` removing `home/notes` at the end of `mission-control/test/review.test.mjs`: its cleanup did not wait for the detached `decide` run, which still held the lock in 2 of 3 local runs. The cleanup now waits for the lock to go; 6 of 6 runs then found it free. No assertion changed. The test is the same on `master`, so this was not caused by the channels.
-- `ENOTEMPTY` itself did not happen locally.
+- Judged: `e9ea7fa`. `master` is joined in again.
+- One conflict, in `checkHeldBugs` of `orchestrator/lib/alerts.mjs`: the card keeps `master`'s text and goes to its project's channel.
+- `master`'s new "Breaking fix started" card joined without a conflict but named no project. It does now; the routing test covers it and failed before with `folder.replace is not a function`.
+- `mission-control/test/review.test.mjs` is `master`'s version.
 
 ## For the documentation writer
 - `orchestrator/README.md` (alerts and settings table) and `setup/SETUP.md` step 7: a project gets its own channel with `ACHENTIC_DISCORD_WEBHOOK_URL_<FOLDER>` (folder under `~/.achentic`, capitals, `_` for anything but A-Z and 0-9), then the watcher is restarted. Empty or unset means the common address.
@@ -53,4 +54,4 @@ There is a private note in `.verify-evidence/private-note.md`.
 10. `post` sends no `username` or `avatar_url`; `assertCardShape` in `orchestrator/test/alerts.test.mjs`.
 
 ## Beyond the checklist
-The longest-folder-name rule for alert files, and the cleanup wait in `mission-control/test/review.test.mjs`.
+The longest-folder-name rule for alert files.

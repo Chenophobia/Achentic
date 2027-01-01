@@ -10,10 +10,10 @@ Two levels. Stop after level 1 on a laptop. Go on to level 2 on the machine that
 |---|---|---|
 | 1 | Claude | `sh setup/doctor.sh`. Fix each `MISSING` line with the command it prints, then run it again until it says `Ready` |
 | 2 | You | If the doctor asks for a Claude login: `claude auth login`, with the personal account |
-| 3 | Claude | `sh setup/new-project.sh <name>` for the first project. It ends with the next commands |
+| 3 | Claude | Set up the first project: [a new project](#a-new-project) |
 | 4 | Claude + You | Write the first ticket together from `tickets/TEMPLATE.md`, save it as `tickets/ready/<KEY>-1.md` and commit, where the key is the project's initials, or the first three letters of a one-word name |
 | 5 | Claude | `ACHENTIC_SANDBOX=1 node orchestrator/orchestrator.mjs run --repo ~/work/<name>` and wait |
-| 6 | Claude | `sh setup/status.sh`, then show the verdict from `docs/work/<ID>/4-test/verdict.md` on the branch `agent/<ID>`. In a project with the decision log, look one commit back instead, at `agent/<ID>~1`. A new project keeps the file where it is until you add `docs/ADR.md` to the `ignore` list in its `scripts/docs-standard.json` |
+| 6 | Claude | `sh setup/status.sh`, then show the verdict from `docs/work/<ID>/4-test/verdict.md` on the branch `agent/<ID>`. In a project with the decision log, look one commit back instead, at `agent/<ID>~1`. A project that has the documentation standard keeps the file where it is until you add `docs/ADR.md` to the `ignore` list in its `scripts/docs-standard.json` |
 | 7 | You | Read the verdict. This run merges nothing by itself; `git merge agent/<ID>` if you accept it |
 
 Level 1 is done when one ticket has gone from file to verdict on this Mac.
@@ -187,11 +187,14 @@ A running copy from before releases existed has no `release` command: the first 
 
 Achentic's running copy, after it went back to a version from before releases existed, has the old script and no `release` command: bring it forward with `git checkout master && git pull` in that checkout.
 
-## A new project later
+## A new project
 
-```sh
-sh setup/new-project.sh <name>
-```
+Achentic has no starter kit. A project is any Git repository in `~/work/<name>` with its own code and checks. It needs:
+
+1. Gates: `scripts/gates.sh`, which ends with an error when something is wrong. Another command goes into `ACHENTIC_GATES`.
+2. A folder `tickets/ready/`, and the base branch `main` unless `ACHENTIC_BASE` names another.
+3. The plugin the builders use. Once per machine: `claude plugin marketplace add cursor/plugins`. Then inside the project: `claude plugin install pstack@cursor-plugins --scope project`, and commit the settings file it changes.
+4. With a [notes folder](#the-folder-for-notes-and-records), the pages every project has: run `node orchestrator/orchestrator.mjs move-records --repo <path>`, then `move-pages`. Each shows what it would do, and `--yes` does it.
 
 It appears in mission control after its first run.
 

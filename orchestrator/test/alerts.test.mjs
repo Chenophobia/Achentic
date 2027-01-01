@@ -1000,6 +1000,18 @@ test("a live release gives one New version card, a failed one the Not up yet car
   assert.equal(wideFieldsOf(hub.posts[1])[0], "It was released, but it did not go live: the app did not answer");
 });
 
+test("the New version card names what came in without a ticket", async () => {
+  const w = liveWorld("v-direct-", { live: null });
+  const { config } = baseConfig(w.home, w.seenFile, clock("2026-12-21T09:00:00.000Z"));
+  const direct = ["The page opens faster", "Two old pages are gone"];
+  writeReleases(w.dir, { releases: [{ version: "1.1.1", before: "1.1.0", changes: [], direct, name: "App", url: "https://app.test", status: "live", at: "a" }] });
+
+  await runOnce(config);
+
+  assert.deepEqual(fieldsOf(hub.posts[0]), { Before: "1.1.0", Changes: "2" });
+  assert.equal(wideFieldsOf(hub.posts[0])[0], direct.join("\n"));
+});
+
 test("a long reason on the Not up yet card keeps what was said last, which is where the error is", async () => {
   const w = liveWorld("v-long-", { live: null });
   const { config } = baseConfig(w.home, w.seenFile, clock("2026-12-21T09:00:00.000Z"));
@@ -1107,6 +1119,8 @@ test("every kind of card goes to its own project's channel and to no other", asy
       const release = { before: "1.0.0", changes: [], name, url: "https://app.test" };
       writeReleases(dir, { releases: [{ ...release, version: "1.1.0", status: "live", at: "a" }, { ...release, version: "1.2.0", status: "failed", at: "b" }] });
       alertFile(home, `${name}-live-check`);
+      mkdirSync(join(dir, "tell"));
+      writeFileSync(join(dir, "tell", "A-2.json"), JSON.stringify({ title: "Bug", brief: "broken" }));
     }
     pause(home, ["my-app", "notes"]);
     setPrs(gh, [mergedPr(2, "A-3", "0", "A-3: Merged change")]);
@@ -1119,6 +1133,7 @@ test("every kind of card goes to its own project's channel and to no other", asy
     const expected = (name) => [
       `Blocked: Stuck in ${name}`,
       `Breaking bug waits: Bug in ${name}`,
+      `Breaking fix started: Bug in ${name}`,
       "Down: Live check",
       `Down: ${name} web`,
       "Merged: Merged change",

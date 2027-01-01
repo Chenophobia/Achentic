@@ -4,10 +4,12 @@ import { basename, join } from "node:path";
 import { notify } from "../../orchestrator/lib/notify.mjs";
 import { clearAlert, writeAlert } from "../../orchestrator/lib/alertfiles.mjs";
 import { git, run, tail } from "../../orchestrator/lib/proc.mjs";
-import { commitTicket, fenced, isJudged, isQueued, nextId, openMemory, today } from "./tickets.mjs";
+import { saidNo } from "../../orchestrator/lib/yes.mjs";
+import { commitTicket, constraints, fenced, isJudged, isQueued, nextId, openMemory, today } from "./tickets.mjs";
 
 const GATEWAY_ERRORS = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
 const FAILED_LINE = /^\[([\w-]+)\] FAILED: (?:Error: )?(.*)$/m;
+const failedFlows = (output) => [...new Set([...output.matchAll(new RegExp(FAILED_LINE, "gm"))].map(([, flow]) => flow))];
 const EVIDENCE_LINES = 40;
 
 async function reachable(url) {
@@ -32,6 +34,16 @@ function ticketText(config, id, failure, streak, output) {
   const evidence = fenced(tail(lines.join("\n"), EVIDENCE_LINES));
   return `# Live check failing: ${failure.flow}
 
+Asked by: grafana
+
+## Brief
+What's happening: a part of the live app failed its check ${streak} times in a row.
+What's causing it: not worked out yet.
+Suggested fix: reproduce the failure, then fix it.
+Would you notice? Yes, if you use that part of the app.
+If we do nothing: that part stays broken.
+Advice: yes.
+
 ## Goal
 The deployed app passes the \`${failure.flow}\` check again, and a test keeps this failure from coming back.
 
@@ -50,10 +62,7 @@ The deployed app passes the \`${failure.flow}\` check again, and a test keeps th
 
 ${evidence}
 
-## Constraints
-- Do not edit gate or CI configuration.
-- Commit locally on the branch \`agent/${id}\`. Do not push.
-`;
+${constraints(id)}`;
 }
 
 function stillOpen(config, entry) {
@@ -92,7 +101,11 @@ async function onFail(config, state, memory, name, output) {
   state.log(`sensor: ${failure.flow} failed (${memory.data.streak} in a row): ${failure.message}`);
   if (memory.data.streak < config.confirmations) return "suspect";
   const known = memory.data.open[failure.fingerprint];
-  if (known !== undefined && stillOpen(config, known)) {
+  const no = (entry) => saidNo(state.dir, entry.ticket);
+  const failing = failedFlows(output);
+  const covers = (entry) => no(entry) && failing.every((flow) => entry.flows?.includes(flow));
+  if (failing.length > 0 ? Object.values(memory.data.open).some(covers) : known !== undefined && no(known)) return "declined";
+  if (known !== undefined && !no(known) && stillOpen(config, known)) {
     known.seen += 1;
     return "known";
   }
@@ -105,7 +118,7 @@ async function onFail(config, state, memory, name, output) {
     return "deferred";
   }
   const ticket = fileTicket(config, state, failure, memory.data.streak, output);
-  memory.data.open[failure.fingerprint] = { ticket, seen: 1, since: new Date().toISOString() };
+  memory.data.open[failure.fingerprint] = { ticket, seen: 1, since: new Date().toISOString(), flows: failedFlows(output) };
   memory.data.days[today()] = (memory.data.days[today()] ?? 0) + 1;
   await notify(config, state, `${ticket} Live check failing: ${failure.flow}: queued`, `Project ${name}. ${failure.message}`);
   return "ticket";

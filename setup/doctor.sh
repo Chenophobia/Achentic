@@ -62,7 +62,7 @@ fi
 if [ -d "$HOME/.claude/plugins/cache/cursor-plugins/pstack" ]; then
   ok "pstack plugin downloaded"
 else
-  warn "pstack plugin not downloaded yet" "setup/new-project.sh downloads and installs it for each project"
+  warn "pstack plugin not downloaded yet" "claude plugin marketplace add cursor/plugins, then in each project: claude plugin install pstack@cursor-plugins --scope project"
 fi
 
 if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
@@ -87,7 +87,7 @@ fi
 
 echo
 if [ "$missing" -eq 0 ]; then
-  echo "Ready. Next: sh setup/new-project.sh <name>"
+  echo "Ready. Next: \"A new project\" in setup/SETUP.md"
 else
   echo "$missing thing(s) missing. Fix them and run this again."
   exit 1

@@ -58,7 +58,7 @@ function pagesIn(folder) {
   return Object.fromEntries(names.map((name) => [name, readText(join(folder, name))]).filter(([, text]) => !STUB.test(text)));
 }
 
-const draftOf = ({ root, project, draft }) => join(root, project, "drafts", draft);
+const draftOf = ({ drafts, draft }) => join(drafts, draft);
 
 function mergeText(current, base, own, union) {
   const scratch = mkdtempSync(join(tmpdir(), "achentic-merge-"));
@@ -126,12 +126,12 @@ function store(root, project, wanted, message, gone) {
   commit(root, paths, message);
 }
 
-function record({ root, project, preamble, entries = [], files = {}, create = {}, message, draft, union }) {
+function record({ root, project, drafts, preamble, entries = [], files = {}, create = {}, message, draft, union }) {
   const home = join(root, project);
   const log = join(home, "decisions.md");
   const missing = Object.entries(create).filter(([path]) => !existsSync(join(home, path)));
-  const drafted = draft !== undefined && existsSync(draftOf({ root, project, draft }));
-  const { pages = {}, gone = [], conflicts = [] } = drafted ? merged({ root, project, draft }, union) : {};
+  const drafted = draft !== undefined && existsSync(draftOf({ drafts, draft }));
+  const { pages = {}, gone = [], conflicts = [] } = drafted ? merged({ root, project, drafts, draft }, union) : {};
   if (conflicts.length > 0) return { clash: conflicts };
   const wanted = { ...Object.fromEntries(missing), ...files, ...pages };
   const before = readText(log);
@@ -139,7 +139,7 @@ function record({ root, project, preamble, entries = [], files = {}, create = {}
   const refused = Object.entries(wanted).find(([path, text]) => holdsKey(text) || holdsKey(readText(join(home, path)) ?? ""));
   if (refused) return { refused: relative(root, join(home, refused[0])) };
   store(root, project, wanted, message, gone);
-  if (drafted) rmSync(draftOf({ root, project, draft }), { recursive: true, force: true });
+  if (drafted) rmSync(draftOf({ drafts, draft }), { recursive: true, force: true });
   return { saved: true };
 }
 
@@ -200,9 +200,19 @@ const OPS = {
     rmSync(draftOf(request), { recursive: true, force: true });
     return {};
   },
-  drafts: ({ root, project }) => {
-    const folder = join(root, project, "drafts");
-    return { ids: existsSync(folder) ? readdirSync(folder) : [] };
+  drafts: ({ drafts }) => ({ ids: existsSync(drafts) ? readdirSync(drafts) : [] }),
+  copy: ({ root, project, to }) => {
+    connected(root);
+    const from = join(root, project);
+    const pages = (folder) => (existsSync(folder) ? readdirSync(folder, { recursive: true }).filter((name) => name.endsWith(".md")) : []);
+    const names = pages(from);
+    mkdirSync(to, { recursive: true });
+    for (const name of names) {
+      const text = readText(join(from, name));
+      if (text !== readText(join(to, name))) write(join(to, name), text);
+    }
+    for (const name of pages(to)) if (!names.includes(name)) rmSync(join(to, name));
+    return {};
   },
 };
 

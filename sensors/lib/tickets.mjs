@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { git, readJson, readText } from "../../orchestrator/lib/proc.mjs";
 import { holdsKey } from "./keys.mjs";
 import { readLog, verdictPaths, workDir } from "./log.mjs";
@@ -81,6 +81,28 @@ export function namedIn(ticket, label) {
   const value = lineValue(ticket, label);
   return value && !value.startsWith("<") && value.length <= NAME_LIMIT && !holdsKey(value) ? value : undefined;
 }
+
+export const unquoted = (text) => String(text ?? "").replace(/^[ \t]*(`{3,}|~{3,})[\s\S]*?^[ \t]*\1[ \t]*$/gm, (block) => block.replace(/[^\n]/g, " "));
+
+export function section(text, heading) {
+  const whole = String(text ?? "").replace(/\r\n?/g, "\n");
+  const bare = unquoted(whole).split("\n");
+  const start = bare.findIndex((line) => heading.test(line));
+  if (start === -1) return undefined;
+  const below = new RegExp(`^#{1,${bare[start].indexOf(" ")}} `);
+  const end = bare.findIndex((line, at) => at > start && below.test(line));
+  return whole.split("\n").slice(start + 1, end === -1 ? undefined : end).join("\n").trim();
+}
+
+export const said = (text, label) => [...unquoted(text).matchAll(new RegExp(`^[ \\t]*${label}:(.*)$`, "gim"))].map(([, value]) => value.trim().replace(/\.$/, "").toLowerCase());
+
+export const changesRules = (text) => said(text, "Rule change").some((value) => !value.startsWith("no"));
+
+export const askedByOthers = (text, owners) => said(text, "Asked by").some((value) => value !== "owner" && !(value.startsWith("issue ") && owners().includes(value.slice(6).trim())));
+
+export const yesRoot = (dir) => join(dirname(dir), "yes");
+
+export const constraints = (id) => `## Constraints\n- Do not edit gate or CI configuration.\n- Commit locally on the branch \`agent/${id}\`. Do not push.\n`;
 
 const CHANGES = ["new", "improved", "fixed"];
 const OLD_VERSIONS = { major: "new", minor: "new", fix: "fixed" };

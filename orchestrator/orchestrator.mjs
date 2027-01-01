@@ -18,7 +18,8 @@ import { publish, syncBase } from "./lib/publish.mjs";
 import { RELEASE_USAGE, release as releaseVersion, releaseArgs } from "./lib/release.mjs";
 import { review } from "./lib/review.mjs";
 import { checkProject } from "./lib/security.mjs";
-import { logLeftover } from "./lib/ship.mjs";
+import { logLeftover, whoseTurn } from "./lib/ship.mjs";
+import { inLine, lineWords } from "./lib/turn.mjs";
 import { sizeWords, tidy, tidyReport } from "./lib/tidy.mjs";
 import { openState } from "./lib/state.mjs";
 import { movePages, moveRecords } from "./lib/move.mjs";
@@ -31,10 +32,11 @@ import { reportWaits, waitLines, waitsOf } from "./lib/waits.mjs";
 import { filedRecord, isJudged } from "../sensors/lib/tickets.mjs";
 import { levelFiled } from "./lib/filed.mjs";
 import { moveUp, pause, readOrder, resume as unpause } from "./lib/order.mjs";
+import { answerQuestion } from "./lib/question.mjs";
 
 const MINUTE = 60_000;
 const OWN_CHECKOUT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
-const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|security|decide|review|tidy [--dry-run]|features [--draft|--accept]|move-records [--yes]|move-pages [--yes]|retry <ticket-id> [--keep] [--note <text>]|cancel <ticket-id>|${RELEASE_USAGE}> --repo <path>
+const USAGE = `usage: orchestrator.mjs <run [--all]|status|waits|security|decide|review|tidy [--dry-run]|features [--draft|--accept]|move-records [--yes]|move-pages [--yes]|retry <ticket-id> [--keep] [--note <text>]|cancel <ticket-id>|answer <subject>|${RELEASE_USAGE}> --repo <path>
        orchestrator.mjs limits [total <n>|<project> <n>]
        orchestrator.mjs <pause|resume> <all|project|project/ticket|project/epic>...
        orchestrator.mjs move-up <project>/<ticket> [--both]`;
@@ -204,6 +206,10 @@ async function status(config, state) {
     for (const line of waitLines(id, views.get(id))) console.log(line);
   }
   for (const [id, entry] of Object.entries(state.tickets)) {
+    if (inLine(entry)) {
+      console.log(`${id}: ${lineWords(id, whoseTurn(config, state))}`);
+      continue;
+    }
     if (entry.status === "merging") {
       const stuck = entry.stuck ? `. ${entry.stuck.text}, since ${new Date(entry.stuck.since).toLocaleString("sv-SE").slice(0, 16)}` : "";
       console.log(`${id}: merging in pull request #${entry.pr?.number}${stuck}`);
@@ -405,6 +411,7 @@ async function main() {
   if (action === "review") return review(config, state);
   if (action === "retry" && rest[0] !== "--repo") return retry(config, state, rest[0], rest);
   if (action === "cancel" && rest[0] !== "--repo") return cancel(config, state, rest[0]);
+  if (action === "answer" && rest[0] !== "--repo") return answerQuestion(config, state, rest[0]);
   throw new Error(USAGE);
 }
 

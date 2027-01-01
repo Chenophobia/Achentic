@@ -3,7 +3,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { portEnv, readJson, readText, run, tail } from "./proc.mjs";
 import { hasMoved } from "../../sensors/lib/log.mjs";
-import { fileName, notesRoot } from "../../sensors/lib/notes.mjs";
+import { ask, fileName, notesRoot } from "../../sensors/lib/notes.mjs";
 import { lineValue } from "../../sensors/lib/tickets.mjs";
 
 export const STANDARD = "scripts/docs-standard.json";
@@ -19,6 +19,13 @@ export const pagesShape = (repo) => readJson(join(repo, STANDARD))?.notes !== un
 export function projectNotes(config) {
   const root = notesRoot();
   return root !== undefined && config.home !== undefined && hasMoved(config.repo) ? join(root, basename(config.home)) : undefined;
+}
+
+export async function notesCopy(config) {
+  if (projectNotes(config) === undefined) return undefined;
+  const folder = join(config.home, "notes-copy");
+  await ask(config.home, { op: "copy", to: folder });
+  return existsSync(folder) ? folder : undefined;
 }
 
 function wanted(ticket) {
