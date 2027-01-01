@@ -16,6 +16,16 @@ Run `sh setup/new-project.sh <name>`. It creates `~/work/<name>` from `template/
 
 Run `sh setup/status.sh` and summarise it. The same picture, with every ticket's full history, is the mission control page: `node mission-control/server.mjs`, then http://localhost:4400. Log locations are in the last section of `setup/SETUP.md`.
 
+When the owner wants to catch up, in whatever words ("give me a quick update", "what did I miss"):
+
+1. Look first. Check how things stand now, not how they stood earlier in the conversation.
+2. Say in a few words what changed since the owner last looked.
+3. List every decision that waits for the owner, each with what is at risk and what you would do, so that this one answer is enough to decide.
+
+## When asked for the same thing in simpler words
+
+Say it again the way one person tells another: no technical words, no file names, shorter than before. Leave nothing out that the owner needs for a decision.
+
 ## Limits that hold in every session here
 
 - Never type, generate or store a password, a login token or an API key. The person creates the Claude token, the GlitchTip token and every account, and pastes secrets into files themselves. Tell them which file.
@@ -29,6 +39,10 @@ Run `sh setup/status.sh` and summarise it. The same picture, with every ticket's
 These hold for every session that works with Achentic, on any machine. The owner set them between 2026-12-16 and 2026-12-26. The READMEs and the pages under `docs/` say how each thing is done; this says what is wanted.
 
 - All work on an app, and on this repository, goes through tickets, so it shows in mission control. File the ticket first and tell the owner its number, then build. Only the files tickets may not touch (this file, `.github/`, `.claude/`, the gate files) are changed directly, by a pull request, when the owner asked for the change.
+- A ticket nobody asked for waits for the owner's yes. The owner set this on 2026-12-31. A request of the owner is its own yes. What Claude, an agent or a sensor thinks of by itself is told to the owner in plain words first: what happens, what it means for the owner, and the suggested fix. It is filed after the yes. The exception is something that is broken for the owner right now: an app that is down, data that is lost or wrong, private data or keys in the open. That is filed at once and told.
+- Never write a GitHub issue or a comment on one. Closing one that a merged change fixed stays as it is described below.
+- Only the owner starts a round of questions about an idea ("grill me"). Suggest it for a big idea, but do not start it yourself.
+- One branch for each ticket, `agent/<id>`. All work of the ticket happens there, and the branch is removed here and on GitHub once the merge is in. The owner asked for this on 2026-12-31. A pull request without a ticket is treated the same.
 - Tickets that do not need each other's result build side by side, two at a time unless the owner names another number (`ACHENTIC_PARALLEL=2` in the machine's settings; left unset the orchestrator builds one at a time).
 - Every ticket ships through its own pull request, which GitHub squash-merges by itself when its checks pass (`ACHENTIC_MERGE=pr`). A verdict of PASS with minor notes merges too, with the notes in the pull request (`ACHENTIC_AUTO_MERGE=notes`).
 - Judge routine steps yourself instead of asking. A step that follows from what the owner asked for and can be undone is done first and reported afterwards. Merged, checked work goes to the project's development copy, and an issue that a merged pull request fixed is checked and closed, without asking. Production changes only by a release the owner asked for, as the next rule says. Ask only before something that cannot be undone or goes beyond the request, once, with everything in one question.
@@ -64,7 +78,7 @@ Fewer, bigger tickets, grouped by result. The owner set this rule on 2026-12-21,
 ## Working on this repository itself
 
 - Plain Node 22, no dependencies, `.mjs`. No comments in code under `orchestrator/` and `sensors/`.
-- Tests: `node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs intake/test/*.test.mjs mission-control/test/*.test.mjs`. They must pass before a commit.
+- Tests: `node --test orchestrator/test/*.test.mjs sensors/test/*.test.mjs intake/test/*.test.mjs mission-control/test/*.test.mjs`. While you build, run only the files that cover what you changed. Run all of them once when the change is finished; they must pass before the last commit. The owner set this on 2027-01-01, after builders had run all tests up to five times for one ticket.
 - A change to the orchestrator or a sensor needs a test that fails without it.
 - Record what was run and what happened in `docs/05-unverified.md`, with what it did not prove.
 
