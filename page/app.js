@@ -35,9 +35,11 @@ const day = (at) => new Date(at).toLocaleString([], { day: "numeric", month: "sh
 const money = (cost) => (cost ? `$${cost.toFixed(2)}` : "");
 const projectOf = (id) => state.projects.find((one) => one.id === id) ?? { id, name: id };
 
+const isChecked = (one) => one.note === "Checking" || (one.status === "working" && one.pull && !one.feedback && !one.repairing);
+
 function look(one) {
   if (one.paused && ["queued", "working", "github"].includes(one.status)) return ["Paused", "amber"];
-  if (one.status === "working") return one.note === "Checking" ? ["Checking", "violet"] : [["Merging", "Quick checks"].includes(one.note) ? one.note : "Building", "blue"];
+  if (one.status === "working") return isChecked(one) ? ["Checking", "violet"] : [["Merging", "Quick checks"].includes(one.note) ? one.note : "Building", "blue"];
   if (one.status === "github") return ["Testing at GitHub", "violet"];
   if (one.status === "merged") return one.version ? [`Live in ${one.version}`, "green"] : [one.held ? "Taken back" : "Merged", one.held ? "amber" : "green"];
   return { idea: ["Waits for your yes", "amber"], queued: ["Queued", ""], stopped: ["Stuck", "red"], dropped: ["Dropped", ""] }[one.status];
@@ -167,7 +169,7 @@ function settings() {
 }
 
 function stage(one) {
-  const at = one.version ? 4 : one.status === "merged" ? 3 : one.status === "github" || one.note === "Checking" ? 2 : one.status === "working" || one.steps.length > 1 ? 1 : 0;
+  const at = one.version ? 4 : one.status === "merged" ? 3 : one.status === "github" || isChecked(one) ? 2 : one.status === "working" || one.steps.length > 1 ? 1 : 0;
   return make("div", { class: "bar" }, STAGES.map((name, place) => make("span", { class: `${place <= at ? "done" : ""} ${place === at ? "now" : ""}` }, name)));
 }
 

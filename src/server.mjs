@@ -32,7 +32,7 @@ export function createPage({ home, hub, door, releases, copies, log = () => {} }
   const secret = digest(key);
   const notices = new Map();
 
-  const list = () => hub.store.all().map((one) => ({ ...Object.fromEntries(LISTED.filter((name) => one[name] !== undefined).map((name) => [name, one[name]])), cost: one.steps?.reduce((sum, step) => sum + (step.cost ?? 0), 0) || undefined, held: releases.recordOf(one.project).held.includes(one.id) }));
+  const list = () => hub.store.all().map((one) => ({ ...Object.fromEntries(LISTED.filter((name) => one[name] !== undefined).map((name) => [name, one[name]])), cost: one.steps?.reduce((sum, step) => sum + (step.cost ?? 0), 0) || undefined, repairing: one.feedback !== undefined, held: releases.recordOf(one.project).held.includes(one.id) }));
 
   function projects() {
     return Object.keys(hub.store.projects.value).map((id) => {
