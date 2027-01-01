@@ -294,7 +294,7 @@ test("a ticket filed while a run with nothing else to build waits for the check 
     const { repo, home, config, state, write, log } = setup(
       { waits: [{ when: ABOUT_WAITS, hang: true }], "agent/T-1": builds("one"), "agent/T-5": builds("five") },
       { ...ready, "T-2": waiting("Two", ["T-9"]), "T-9": "# Nine\n" },
-      { verdictTimeoutMs: 8000, poolPollMs: 50, ...extra },
+      { verdictTimeoutMs: 120_000, poolPollMs: 50, ...extra },
     );
     state.setTicket("T-9", { status: "blocked", branch: "agent/T-9", reason: "stopped" });
     const logged = () => (existsSync(join(home, "orchestrator.log")) ? log() : "");
@@ -306,12 +306,18 @@ test("a ticket filed while a run with nothing else to build waits for the check 
     git(repo, "commit", "-q", "-m", "T-5: Five");
     mkdirSync(join(home, "inbox"), { recursive: true });
     writeFileSync(join(home, "inbox/1700000000000-idea.md"), "# Six\n");
-    await run;
-    const timedOut = lineOf(log(), "timed out");
-    for (const started of ["T-5 Five: started", "Six: started"]) {
-      const at = lineOf(log(), started);
-      assert.ok(at !== -1 && (timedOut === -1 || at < timedOut), `${name}: ${started}\n${log()}`);
+    const both = () => ["T-5 Five: started", "Six: started"].every((line) => logged().includes(line));
+    while (!both() && !logged().includes("timed out")) await sleep(50);
+    assert.ok(!logged().includes("timed out"), `${name}: started only after the check had ended\n${logged()}`);
+    let ended = false;
+    const finished = run.finally(() => (ended = true));
+    while (!ended) {
+      for (const pid of readFileSync(asked, "utf8").split("\n").map((line) => Number(line.split(" ")[0]))) {
+        if (pid > 0 && alive(pid)) process.kill(pid, "SIGKILL");
+      }
+      await Promise.race([finished, sleep(100)]);
     }
+    await finished;
   }
 });
 

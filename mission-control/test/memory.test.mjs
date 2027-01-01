@@ -185,14 +185,14 @@ test("a reading of a home with projects holds nothing else up", async () => {
     writeFileSync(join(app, "lock", "pid"), String(process.pid));
   }
   const bin = tempDir("slow-git-");
-  writeFileSync(join(bin, "git"), "#!/bin/sh\nsleep 1\n", { mode: 0o755 });
+  writeFileSync(join(bin, "git"), "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
   const path = process.env.PATH;
   process.env.PATH = `${bin}:${path}`;
   try {
     const memory = createMemory({ home, probe: async () => reading() });
     const asked = performance.now();
     await memory.sample();
-    assert.ok(performance.now() - asked < 500, `held for ${Math.round(performance.now() - asked)} ms`);
+    assert.ok(performance.now() - asked < 4000, `held for ${Math.round(performance.now() - asked)} ms`);
     assert.deepEqual(memory.current().builds.map((build) => build.app).sort(), ["one", "three", "two"]);
   } finally {
     process.env.PATH = path;

@@ -1,14 +1,12 @@
 # ACH-93 build report
 
 ## Since the last verdict
-Judged commit: 708b0a9. The next commit holds the failing tests: 18 of 22 failed on the judged code.
-- Fault 1, unasked work started on a new project: the approved list is written only while the switch is off.
-- Same fault, found while fixing: the queue service does not load the settings file, so all read the switch there.
-- Fault 2, a late disagreement could not be answered: each question has its own answer; a rule change asks again.
-- Same fault elsewhere: a stuck ticket whose answer failed, and one waiting for a merge, now take the yes.
-- Fault 3, own address counted as signed in: every address of this machine needs the word.
-- Note, live check order: after a no it stays quiet unless a part fails that had not failed then.
-- Notes: `Breaking: yes` beside `Breaking: no` waits; an issue's text has its own heading, so the brief is short.
+Judged commit: 89db554. No code finding: master had moved on (ACH-83, all tests once at GitHub) and conflicted.
+- `pipeline.mjs`: one hunk, my `inspect` call kept beside master's quick-checks line.
+- `ACH-87.md`: git reused a recorded resolution; checked, it is master's text and holds both review notes.
+- The judge's probes `first.py` and `main.py` give its second-round results again (`.verify-evidence/merge-*.txt`).
+- A yes-approved ticket through a pull request, GitHub or machine tests, records moved or not: 8 of 8 merged with
+  local main level (`.verify-evidence/probe-pr.txt`; one owner-asked control ended unlevel once, level on reruns).
 ## What changed and why
 With `ACHENTIC_ASK=1`, work the owner did not ask for waits for one press; without it nothing waits.
 `orchestrator/lib/yes.mjs` holds the reasons and answers, mission control lists them with a brief and takes
@@ -17,10 +15,10 @@ With `ACHENTIC_ASK=1`, work the owner did not ask for waits for one press; witho
 Two copies of `classified`, four of `## Constraints`, the section reader, the atomic write, two address lookups
 and two "waits on you" listings are one each. The first-look list and its timestamp are gone.
 ## How it was proved
-- `sh scripts/gates.sh quick` green. Covering tests with `private-names`: 607 of 607.
-- `node tools/verify/drive.mjs all`: 41 flows passed.
-- The judge's probes again (`.verify-evidence/repro/`, `*-after.txt`): all three faults and the order note gone.
-- The real server, all five cases, switch only in the settings file (`.verify-evidence/five-cases.txt`).
+- On the merged code: `sh scripts/gates.sh quick` green; covering tests, `private-names` and master's `rounds`
+  among them, 225 and 371, none failed; `node tools/verify/drive.mjs all`, 41 flows passed.
+- Before the merge, the real server took all five cases, switch only in the settings file (`five-cases.txt`), and
+  the three faults of the first verdict were reproduced and then gone on the judge's probes (`repro/`).
 ## Gate failures
 None.
 ## Could not verify

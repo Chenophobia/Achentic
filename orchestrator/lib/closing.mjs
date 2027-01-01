@@ -132,6 +132,14 @@ export function removeWork(repo, ids) {
   for (const path of paths) rmSync(join(repo, path), { recursive: true, force: true });
 }
 
+export function withoutWork(repo, id) {
+  const paths = workPaths(id).filter((path) => git(repo, "ls-files", "--", path) !== "");
+  git(repo, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ...paths);
+  const tree = git(repo, "write-tree");
+  git(repo, "reset", "-q", "--", ...paths);
+  return git(repo, "commit-tree", tree, "-p", "HEAD", "-m", `${id}: the work files leave the branch`);
+}
+
 function writeLog(config, entries) {
   writeShared(config, LOG, withEntries(readText(join(config.repo, LOG)), entries));
   git(config.repo, "add", LOG);

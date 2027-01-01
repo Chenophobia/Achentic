@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { endProcesses, isUnder, leftoversOf, readText, realOf } from "./proc.mjs";
+import { endProcesses, leftoversOf, pidsUnder, readText, realOf } from "./proc.mjs";
 import { alive } from "./state.mjs";
 
 const AGENT_GRACE_MS = 2000;
@@ -63,9 +63,11 @@ export async function endAgentsOfDeadRuns(config, log) {
     return owner === undefined || !goneOwner(owner) ? [] : [{ dir: realOf(dir), children, checkout: readText(checkoutOf(dir)) }];
   });
   if (dead.length === 0) return;
-  const belongs = ({ pid, pgid, cwd }) => dead.some(({ dir, children, checkout }) =>
-    isUnder(dir, cwd) || (checkout !== undefined && isUnder(checkout, cwd) && (children.includes(pid) || children.includes(pgid))));
-  await endProcesses((table) => table.filter(belongs), { graceMs: AGENT_GRACE_MS, log: (line) => log(`${line}, left behind by a run that was stopped or killed`) });
+  const belonging = (table) => dead.flatMap(({ dir, children, checkout }) => [
+    ...pidsUnder(dir, table),
+    ...(checkout === undefined ? [] : pidsUnder(checkout, table, ({ pid, pgid }) => children.includes(pid) || children.includes(pgid))),
+  ]);
+  await endProcesses(belonging, { graceMs: AGENT_GRACE_MS, log: (line) => log(`${line}, left behind by a run that was stopped or killed`) });
 }
 
 export function sweepScratch(config, log) {

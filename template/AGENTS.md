@@ -33,4 +33,4 @@ The gates enforce them. TypeScript strict, no `any`, no non-null `!`, no comment
 
 ## Done means
 
-The checks pass, the ticket's own check passes on the running app, and the report says what was not tested.
+Achentic runs the checks and all tests, so run only the tests and browser flows of what you changed, never all of them. The ticket's own check passes on the running app, and the report says what was not tested.

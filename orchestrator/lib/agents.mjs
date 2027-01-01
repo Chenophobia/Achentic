@@ -171,7 +171,6 @@ export function judgePrompt(config, job, { filed, before, copy, asked, hard, pro
     skills: agent.skills.map((skill) => pstackSkill(skill.split(":").at(-1))).join(" and "),
     tryout: tryOut.length > 0 ? agent.say("Try-out", { files: tryOut.join(" and ") }) : agent.say("No try-out"),
     hard: hard ? agent.say("Hard", { interrogate: pstackSkill("interrogate") }) : "",
-    gates: config.gates,
     check: command === undefined ? "" : agent.say("Check declared", { command }),
     documented: documented ? agent.say("Documented") : "",
     proof,
@@ -397,7 +396,7 @@ function builderPrompt(config, builder, { ticket, branch, design, report, arena,
 
 function runBuilder(config, job) {
   const builder = role("builder");
-  const prompt = builderPrompt(config, builder, job);
+  const prompt = `${builderPrompt(config, builder, job)}\n\n${builder.say("Tests")}`;
   const own = job.hard ? { ...builder, effort: builder.hardEffort } : builder;
   return claude(config, {
     prompt: job.kept === undefined ? prompt : `${prompt}\n\n${builder.say("Kept work", { kept: job.kept })}`,
@@ -422,7 +421,7 @@ export async function build(config, job) {
   return runBuilder(config, { ...job, session: undefined, continuing: false });
 }
 
-export function judge(config, job, around) {
+export function judge(config, job, around, signal) {
   const agent = role("judge");
   const security = /^yes\b/i.test(lineValue(around.filed, "Security") ?? "");
   return claude(config, {
@@ -432,6 +431,7 @@ export function judge(config, job, around) {
     mode: "default",
     tools: agent.tools,
     also: [around.copy.dir],
+    signal,
     timeoutMs: config.verdictTimeoutMs,
     maxUsd: config.verdictMaxUsd,
   });
