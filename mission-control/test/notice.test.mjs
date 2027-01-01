@@ -84,7 +84,24 @@ test("no notice when the first ticket answer is genuinely empty", async () => {
   assert.deepEqual(keysOf(notices[0]), ["demo/LJA-9"]);
 });
 
-test("the page's own renderRail-style premature empty call does not swallow the real baseline", async () => {
+test("going from one project's page to Home announces nothing that was already waiting elsewhere", async () => {
+  const { sandbox, notices, S } = loadPage();
+  await settle();
+  const answers = { "/api/overview": [{ name: "one", now: [], release: {} }, { name: "two", now: [], release: {} }], "/api/workforce": { roles: [] }, "/api/machines": [], "/api/apps/one/tickets": [], "/api/apps/two/tickets": [ticket("TWO-1", "two", "blocked", "2026-01-01T00:00:00Z")] };
+  sandbox.call = async (path) => answers[path] ?? { bugs: [], uptime: { state: "unset" } };
+  sandbox.renderAll = () => {};
+  const round = async (app) => {
+    S.app = app;
+    await sandbox.refresh();
+    await new Promise(setImmediate);
+  };
+  await round("one");
+  await round("one");
+  await round("");
+  assert.deepEqual(notices, []);
+});
+
+test("a premature empty call before the first answer does not swallow the real baseline", async () => {
   const { sandbox, notices, S } = loadPage();
   await settle();
 

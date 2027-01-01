@@ -56,6 +56,10 @@ test("Settings says in words whether the Claude plan has room and when it starts
   page.sandbox.renderAll();
   assert.match(page.html("#plan"), /No room for more work\. It starts again [^<]*\d:00/);
   assert.doesNotMatch(page.html("#plan"), /%/);
+  page.S.loaded = false;
+  page.S.apps = [];
+  page.sandbox.renderAll();
+  assert.match(page.html("#plan"), /Loading…/);
 });
 
 test("two hundred tickets are all listed and the search narrows them", () => {
