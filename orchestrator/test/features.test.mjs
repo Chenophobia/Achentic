@@ -240,3 +240,42 @@ test("features with an unknown argument prints the usage and fails", async () =>
   assert.notEqual(wrong.code, 0);
   assert.match(wrong.stderr, /usage: orchestrator\.mjs/);
 });
+
+const names = async (w) => (await w.board()).map((one) => [one.name, one.state, one.tickets.map((t) => t.id).join()]);
+
+test("a ticket that brings one feature and removes the one it replaces leaves the old one alone until it is merged", async () => {
+  const w = world();
+  w.merge("AP-1", "Feature: Old search\nChange: new");
+  w.plan("AP-2", "Feature: Smart search\nRemoves feature: Old search\nChange: new");
+  assert.deepEqual(await names(w), [["Old search", "live", "AP-1"], ["Smart search", "planned", "AP-2"]]);
+  w.merge("AP-2", "Feature: Smart search\nRemoves feature: Old search\nChange: new");
+  assert.deepEqual(await names(w), [["Smart search", "live", "AP-2"]]);
+  w.plan("AP-3", "Feature: Smart search\nChange: fixed");
+  assert.deepEqual(await names(w), [["Smart search", "live", "AP-2,AP-3"]]);
+});
+
+test("one old ticket named by two listed features stands at both", async () => {
+  const w = world();
+  w.merge("AP-1", "Change: new");
+  put(join(w.home, "features.md"), "- Import cards (AP-1)\n- Export cards (AP-1)\n- Login\n");
+  assert.deepEqual(await names(w), [["Import cards", "live", "AP-1"], ["Export cards", "live", "AP-1"], ["Login", "live", ""]]);
+});
+
+test("a feature the owner renamed in the list keeps its ticket", async () => {
+  const w = world();
+  w.merge("AP-1", "Feature: Export\nChange: new");
+  put(join(w.home, "features.md"), "- Card export (AP-1)\n");
+  assert.deepEqual(await names(w), [["Card export", "live", "AP-1"]]);
+});
+
+test("features --draft --accept together prints the usage and accepts nothing", async () => {
+  const w = world();
+  const { cli } = withCli(w);
+  const draft = join(w.home, "features-draft.md");
+  writeFileSync(draft, "- Cards\n");
+  const both = await cli("--draft", "--accept");
+  assert.notEqual(both.code, 0);
+  assert.match(both.stderr, /usage: orchestrator\.mjs/);
+  assert.equal(existsSync(draft), true);
+  assert.equal(existsSync(join(w.home, "features.md")), false);
+});

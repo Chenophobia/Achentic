@@ -16,18 +16,16 @@
 `namedIn` moved beside the other ticket header readers; no code did any part of this before, so nothing else could go.
 
 ## How it was proved
-Tests listed in `docs/05-unverified.md` (175 and 94, all passing, `private-names` among them), quick gates, browser check 41 of 41, `example-draft.md`.
+Tests listed in `docs/05-unverified.md` (179 and 94, all passing, `private-names` among them), quick gates, browser check 41 of 41, `example-draft.md`.
 
 ## Gate failures (no screen changed)
 One test run failed: the new role sorted before the builder. Its order was moved and its name added to the list of roles in `effort.test.mjs`.
 
 ## Since the last verdict
-Judged commit: `8cb783b`.
-- `private-names` red: the example path read like a home folder; the draft now shows `<data>/...`.
-- Removed feature stayed: removal compared ticket numbers; it now follows the merge order of the decision log.
-- Waiting ticket vanished: only merged tickets are dropped by a removal now.
-- Corrections lost: `--draft` and `--accept` refuse when the file is already there.
-- Untrue notes: the counts are from after the fix. Also: header true after accept, `no feature named` makes one line, unknown arguments show the usage, the space added.
+Judged commit: `4895841`.
+- A ticket that brought one feature and removed another gave no line for the new one: it now stands at the feature it brings, and a waiting removal no longer counts against a live feature.
+- Two accepted features sharing one ticket left one line: a ticket now stands at every accepted feature that names it, so a renamed feature also keeps its line.
+- Note: `--draft --accept` together now shows the usage.
 
 ## Not verified, and what a reader needs to know
 - No real agent ran for the draft.

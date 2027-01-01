@@ -115,27 +115,39 @@ function row(name, tickets, stands) {
   };
 }
 
+const same = (a, b) => a !== undefined && b !== undefined && key(a) === key(b);
+
+function standsAt(ticket, listed) {
+  const brought = same(ticket.feature, ticket.removes) ? undefined : ticket.feature;
+  const own = brought ?? ticket.removes;
+  const naming = listed.filter((entry) => entry.ids.includes(ticket.id) && !(brought && same(entry.name, ticket.removes))).map((entry) => entry.name);
+  const owns = own !== undefined && (naming.length === 0 || listed.some((entry) => same(entry.name, own)));
+  return [...new Map([...naming, ...(owns ? [own] : [])].map((name) => [key(name), name])).values()];
+}
+
 function featureRows(listed, tickets, cancelled) {
   const known = new Set([...tickets.map((one) => one.id), ...cancelled]);
   const wasThere = (entry) => entry !== undefined && (entry.ids.length === 0 || entry.ids.some((id) => !known.has(id)));
-  const named = tickets.map((one) => ({ ...one, of: one.removes ?? one.feature ?? listed.find((entry) => entry.ids.includes(one.id))?.name }));
-  const removals = named.filter((one) => one.removes && finished(one)).sort((a, b) => a.mergedAs - b.mergedAs);
+  const removals = tickets.filter((one) => one.removes && finished(one)).sort((a, b) => a.mergedAs - b.mergedAs);
   const removed = new Map(removals.map((one) => [key(one.removes), one.mergedAs]));
   const groups = new Map(listed.filter((entry) => !removed.has(key(entry.name))).map((entry) => [key(entry.name), { name: entry.name, entry, tickets: [] }]));
   const unnamed = [];
-  for (const one of named) {
-    if (one.of === undefined) {
-      unnamed.push(one);
-      continue;
+  for (const one of tickets) {
+    const names = standsAt(one, listed);
+    if (names.length === 0) unnamed.push(one);
+    for (const name of names) {
+      const of = key(name);
+      if (finished(one) && one.mergedAs <= removed.get(of)) continue;
+      if (!groups.has(of)) groups.set(of, { name, tickets: [] });
+      groups.get(of).tickets.push(one);
     }
-    const of = key(one.of);
-    if (finished(one) && one.mergedAs <= removed.get(of)) continue;
-    if (!groups.has(of)) groups.set(of, { name: one.of, tickets: [] });
-    groups.get(of).tickets.push(one);
   }
   const rows = [...groups.values()]
     .filter((group) => group.tickets.length > 0 || wasThere(group.entry))
-    .map((group) => row(group.name, group.tickets, standing(wasThere(group.entry), group.tickets)));
+    .map((group) => {
+      const judged = group.tickets.filter((one) => finished(one) || !same(one.removes, group.name));
+      return row(group.name, group.tickets, standing(wasThere(group.entry), judged));
+    });
   return unnamed.length > 0 ? [...rows, row(UNNAMED, unnamed)] : rows;
 }
 
