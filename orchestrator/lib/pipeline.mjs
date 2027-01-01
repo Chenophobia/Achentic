@@ -369,7 +369,7 @@ const afterNotes = (config, state, job, perform) => async () => {
 async function dropLeftDrafts(config, state) {
   if (!hasMoved(config.repo) || !pagesShape(config.repo)) return;
   const { ids = [] } = await ask(config.home, { op: "drafts" });
-  const live = (id) => id === "first-pages" || state.working[id] !== undefined || queuedRecord(config.home, id) !== undefined || existsSync(join(config.repo, "tickets/ready", `${id}.md`));
+  const live = (id) => id === "first-pages" || state.working[id] !== undefined || [id, `${id}-later`].some((name) => queuedRecord(config.home, name) !== undefined) || existsSync(join(config.repo, "tickets/ready", `${id}.md`));
   for (const id of ids.filter((one) => !live(one.replace(/\.next$/, "")))) await ask(config.home, { op: "drop", draft: id });
 }
 

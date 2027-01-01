@@ -145,10 +145,14 @@ async function deliverNow(home, state, ready, writeAgain) {
   const refused = [];
   const failed = [];
   for (const name of queuedNames(home)) {
-    const item = queuedRecord(home, name);
+    let item = queuedRecord(home, name);
     if (item === undefined || !ready(name, item)) continue;
+    if (item.later !== undefined && !item.written) {
+      if (!(await writeAgain(item))) continue;
+      item = { ...item, written: true };
+      queueRecord(home, name, item);
+    }
     const save = (more) => ask(home, { op: "save", ...saving(home, item), ...more });
-    if (item.later !== undefined && !(await writeAgain(item))) continue;
     let answer = await save();
     if (answer.clash) {
       const settled = await writeAgain(item, answer.clash);
@@ -158,7 +162,7 @@ async function deliverNow(home, state, ready, writeAgain) {
     if (answer.away) return told(state, home, answer.away);
     if (answer.refused) refused.push(`looks like it holds a key: ${answer.refused}`);
     else if (answer.failed) failed.push(`could not be written: ${name}`);
-    else if (JSON.stringify(queuedRecord(home, name)) === JSON.stringify(item)) dropRecord(home, name);
+    else if (answer.saved && JSON.stringify(queuedRecord(home, name)) === JSON.stringify(item)) dropRecord(home, name);
   }
   const key = `${basename(home)}-notes-unsaved`;
   const unsaved = [...refused, ...failed];

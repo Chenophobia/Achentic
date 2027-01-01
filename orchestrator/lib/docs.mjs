@@ -156,71 +156,66 @@ export async function document(config, state, job, attempt, asked) {
   return written;
 }
 
+export async function writerRounds(config, writer, { task, how, draft, timeoutMs, maxUsd }, settle) {
+  let finding;
+  let session;
+  for (let round = 1; round <= ROUNDS; round += 1) {
+    const before = git(config.repo, "rev-parse", "HEAD");
+    const prompt = session === undefined ? task : `${writer.say("Rejected")}\n\n${finding}`;
+    const result = await ask(config, { engine: writer.engine, agent: "documentation writer", prompt, ...how, mode: "acceptEdits", tools: writer.tools, resume: session, draft, timeoutMs, maxUsd });
+    const step = await settle(result, { round, before });
+    if ("done" in step) return step;
+    ({ finding, session } = step);
+    if (step.stop) break;
+  }
+  return { finding };
+}
+
+const writerLimits = (config) => ({ timeoutMs: config.docsTimeoutMs ?? config.verdictTimeoutMs, maxUsd: config.docsMaxUsd ?? config.verdictMaxUsd });
+
 async function write(config, state, job, attempt, { seen, look }, start) {
-  const made = projectNotes(config) !== undefined && pagesShape(config.repo) ? await notesAsk(config.home, { op: "draft", draft: `${job.id}.next`, from: job.id }) : {};
+  const shaped = pagesShape(config.repo);
+  const made = projectNotes(config) !== undefined && shaped ? await notesAsk(config.home, { op: "draft", draft: `${job.id}.next`, from: job.id }) : {};
   if (made.away && !job.breaking) return lost(made.away);
   const draft = made.dir;
   const writer = withOwn("docs-writer", join(config.repo, OWN));
   const how = chosen(config, job.id, "docs", writer, job.effort);
   const note = noteFor(job);
-  const affected = await affectedBy(config);
-  const first = pagesShape(config.repo) ? pagesPrompt(config, job, writer, note, seen, draft) : firstPrompt(config, job, writer, note, affected, seen);
-  let finding;
-  let session;
-  for (let round = 1; round <= ROUNDS; round += 1) {
-    const before = git(config.repo, "rev-parse", "HEAD");
-    const result = await ask(config, {
-      engine: writer.engine,
-      agent: "documentation writer",
-      prompt: session === undefined ? first : `${writer.say("Rejected")}\n\n${finding}`,
-      ...how,
-      mode: "acceptEdits",
-      tools: writer.tools,
-      resume: session,
-      draft,
-      timeoutMs: config.docsTimeoutMs ?? config.verdictTimeoutMs,
-      maxUsd: config.docsMaxUsd ?? config.verdictMaxUsd,
-    });
-    if (result.held) return { kind: "held" };
+  const task = shaped ? pagesPrompt(config, job, writer, note, seen, draft) : firstPrompt(config, job, writer, note, await affectedBy(config), seen);
+  const said = await writerRounds(config, writer, { task, how, draft, ...writerLimits(config) }, async (result, { round, before }) => {
+    if (result.held) return { done: { kind: "held" } };
     record(config, state, job, attempt, round, how.model, result);
-    if (!result.ok && LIMIT.test(result.error)) return { kind: "failed", error: result.error };
+    if (!result.ok && LIMIT.test(result.error)) return { done: { kind: "failed", error: result.error } };
+    const rejected = (who, finding, more) => {
+      noteNo(state.dir, job.id, who, finding);
+      return { finding, session: result.session, ...more };
+    };
     if (!result.ok) {
       dropDraft(config.repo, before);
-      finding = `The documentation writer run failed: ${result.error}`;
-      noteNo(state.dir, job.id, "documentation writer", finding);
-      session = undefined;
-      continue;
+      return rejected("documentation writer", `The documentation writer run failed: ${result.error}`, { session: undefined });
     }
-    session = result.session;
-    finding = await inspect(config, state, job, writer, { before, start, note });
+    const finding = await inspect(config, state, job, writer, { before, start, note });
     const notes = finding === undefined ? await readDraft(config, state, job, draft) : { changed: [] };
-    if (notes.away) return lost(notes.away);
-    finding ??= notes.finding;
-    if (finding !== undefined) {
-      noteNo(state.dir, job.id, "documentation check", finding);
-      continue;
-    }
+    if (notes.away) return { done: lost(notes.away) };
+    if ((finding ?? notes.finding) !== undefined) return rejected("documentation check", finding ?? notes.finding);
     const pages = [...pagesSince(config.repo, start), ...notes.changed.map((name) => `${draft}/${name}`)];
-    const said = pages.length === 0 ? { ok: true } : await look(pages, start, round, notes.changed.length > 0 ? draft : undefined);
-    if (said.kind !== undefined) return said;
-    if (said.ok) {
-      const accepted = draft === undefined ? {} : await notesAsk(config.home, { op: "accept", draft: job.id });
-      return accepted.away ? lost(accepted.away) : { kind: "ok", forOwner: forOwner(config.repo, note), unwritten: made.away !== undefined };
-    }
-    finding = said.finding;
-    noteNo(state.dir, job.id, "judge, on the pages", finding);
-    if (said.unseen) break;
-  }
+    const looked = pages.length === 0 ? { ok: true } : await look(pages, start, round, notes.changed.length > 0 ? draft : undefined);
+    if (looked.kind !== undefined) return { done: looked };
+    if (!looked.ok) return rejected("judge, on the pages", looked.finding, { stop: looked.unseen });
+    const accepted = draft === undefined ? {} : await notesAsk(config.home, { op: "accept", draft: job.id });
+    return { done: accepted.away ? lost(accepted.away) : { kind: "ok", forOwner: forOwner(config.repo, note), unwritten: made.away !== undefined } };
+  });
+  if ("done" in said) return said.done;
   const words = forOwner(config.repo, note);
   dropDraft(config.repo, start);
-  return { kind: "ok", dropped: finding, forOwner: words };
+  return { kind: "ok", dropped: said.finding, forOwner: words };
 }
 
-async function laterTask(config, writer, { later, ticket, entry }, clash, draft) {
-  if (clash === undefined) return `${writer.say("Missed", { ticket: later, draft, script: CHECK })}\n\n${ticket}`;
-  const { files = {} } = await notesAsk(config.home, { op: "drafted", draft: entry.id });
+async function laterTask(config, writer, id, ticket, clash, draft) {
+  if (clash === undefined) return `${writer.say("Missed", { ticket: id, draft, script: CHECK })}\n\n${ticket}`;
+  const { files = {} } = await notesAsk(config.home, { op: "drafted", draft: id });
   const earlier = clash.map((name) => `--- ${name}\n${files[name]}`).join("\n");
-  return `${writer.say("Again", { ticket: entry.id, files: clash.join(", "), draft, script: CHECK })}\n\n${earlier}`;
+  return `${writer.say("Again", { ticket: id, files: clash.join(", "), draft, script: CHECK })}\n\n${earlier}`;
 }
 
 export async function writeLater(config, state, item, clash) {
@@ -229,30 +224,28 @@ export async function writeLater(config, state, item, clash) {
   if (made.away) return undefined;
   const writer = withOwn("docs-writer", join(config.repo, OWN));
   const how = chosen(config, id, "docs", writer);
-  const task = await laterTask(config, writer, item, clash, made.dir);
+  const task = await laterTask(config, writer, id, item.ticket, clash, made.dir);
   const tree = join(state.dir, "worktrees", `${id}.pages`);
   rmSync(tree, { recursive: true, force: true });
   git(config.repo, "worktree", "prune");
   git(config.repo, "worktree", "add", "-q", "--detach", tree, config.base);
   const there = { ...config, repo: tree, tree, ticket: id, writable: [] };
-  let finding;
-  let session;
+  let said;
   try {
-    for (let round = 1; round <= ROUNDS; round += 1) {
-      const result = await ask(there, { engine: writer.engine, prompt: session === undefined ? task : `${writer.say("Rejected")}\n\n${finding}`, ...how, mode: "acceptEdits", tools: writer.tools, resume: session, draft: made.dir, timeoutMs: config.docsTimeoutMs ?? config.verdictTimeoutMs, maxUsd: config.docsMaxUsd ?? config.verdictMaxUsd });
-      if (result.held || (!result.ok && LIMIT.test(result.error))) return undefined;
+    said = await writerRounds(there, writer, { task, how, draft: made.dir, ...writerLimits(config) }, async (result, { round }) => {
+      if (result.held || (!result.ok && LIMIT.test(result.error))) return { done: undefined };
       record(there, state, { id }, 0, `later-${round}`, how.model, result);
-      session = result.ok ? result.session : undefined;
       const read = result.ok ? await readDraft(there, state, { id }, made.dir) : { finding: `The documentation writer run failed: ${result.error}` };
-      if (read.away) return undefined;
-      finding = read.finding;
-      if (finding !== undefined) continue;
+      if (read.away) return { done: undefined };
+      if (read.finding !== undefined) return { finding: read.finding, session: result.ok ? result.session : undefined };
       const accepted = await notesAsk(config.home, { op: "accept", draft: id });
-      return accepted.away ? undefined : {};
-    }
+      return { done: accepted.away ? undefined : {} };
+    });
   } finally {
     git(config.repo, "worktree", "remove", "--force", tree);
   }
+  if ("done" in said) return said.done;
+  const { finding } = said;
   if (clash === undefined) leaveNote(state, id, "Merged without notes", `It was built while the notes folder was away, and its notes were not accepted later:\n\n${finding}`);
   else leaveNote(state, id, "A note holds both texts", `Another ticket changed the same sentence, and the rewrite was not accepted. Both texts are kept, so read ${clash.join(", ")}.\n\n${finding}`);
   return { union: true };

@@ -12,6 +12,14 @@
 - The clash check is made when the note is saved, so open pull requests are covered.
 - A breaking ticket built while the folder is away gets its notes written when it is back.
 
+## After the sixth verdict
+- `master` merged again (ticket log, cancel, disk clean-up).
+- A record leaves the queue only once it is saved; a second clash keeps it and its draft.
+- A clash on notes written late crashed the delivery; fixed.
+- The reading list takes a path from any list line; a note of 60 lines passes.
+- One writer loop for all three uses; `--affected` runs only for old-shape projects.
+- Proof: failing tests committed first; quick gates ok; 427 orchestrator and 339 sensor, intake and mission control tests pass, and `pages` and `docs` 50.
+
 ## Removed or simplified
 - The rewrite before the pull request and its branch in `settle`.
 - Template: CHANGELOG.md, four pages under docs/, and the copied rules in CLAUDE.md.

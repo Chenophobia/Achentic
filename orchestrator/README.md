@@ -662,7 +662,7 @@ Pages count only when the judge has accepted them. Every other way out puts the 
 
 Accepted notes stay with the ticket through a second verdict, a pause and a send-back, until they are saved. Starting the ticket over drops them.
 
-Writing after the merge, for a clash or a folder that was away, waits at a usage limit and is tried again at the next run. Two failed tries keep both texts, or no notes, and leave you a note.
+Writing after the merge, for a clash or a folder that was away, waits at a usage limit and is tried again at the next run. A record leaves the queue only once it is saved: if the note changes again while it is rewritten, it is written again at the next delivery. Two failed tries keep both texts, or no notes, and leave you a note.
 
 ## The log on every ticket
 

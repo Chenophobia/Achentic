@@ -11,6 +11,8 @@ export const CHECK = "scripts/check-docs.mjs";
 export const RULES = join(dirname(fileURLToPath(import.meta.url)), "../rules.md");
 
 const NOTE = /^(?:(?:features|reference)\/|architecture\.md|runbook\.md)/;
+const ITEM = /^\s*(?:[-*]|\d+\.)\s+(.+)$/gm;
+const NAMED = [/\]\(([^)\s]+)\)/, /`([^`]+)`/, /([\w@./-]*(?:\/[\w@.-]*[\w@-]|\.(?:md|[cm]?[jt]sx?|json|sh|swift|py|css|html)))/];
 
 export const pagesShape = (repo) => readJson(join(repo, STANDARD))?.notes !== undefined;
 
@@ -21,7 +23,7 @@ export function projectNotes(config) {
 
 function wanted(ticket) {
   const section = ticket.split(/^##[ \t]+Read first[ \t]*$/m)[1]?.split(/^## /m)[0] ?? "";
-  const listed = [...section.matchAll(/^\s*[-*]\s+`?([^`\s]+)/gm)].map((found) => found[1]);
+  const listed = [...section.matchAll(ITEM)].flatMap(([, line]) => NAMED.map((form) => line.match(form)?.[1]).find((path) => path !== undefined) ?? []);
   if (listed.length > 0) return listed;
   const feature = lineValue(ticket, "Feature");
   return feature ? [`features/${fileName(feature)}.md`] : [];

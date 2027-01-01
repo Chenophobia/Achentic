@@ -1,7 +1,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ask as askAgent } from "./agents.mjs";
+import { writerRounds } from "./docs.mjs";
 import { chosen } from "./models.mjs";
 import { CHECK, STANDARD, pageCheck, projectNotes } from "./pages.mjs";
 import { withOwn } from "./roles.mjs";
@@ -166,29 +166,16 @@ function removeOld(repo, old) {
 async function writeFirst(config, draft, old) {
   const writer = withOwn("docs-writer", join(config.repo, "tickets/roles/docs-writer.md"));
   const first = writer.say("First pages", { voice: writer.say("Voice"), standard: STANDARD, script: CHECK, draft });
-  let finding;
-  let session;
-  for (let round = 1; round <= 2; round += 1) {
-    const result = await askAgent(config, {
-      engine: writer.engine,
-      prompt: finding === undefined ? first : `${writer.say("Rejected")}\n\n${finding}`,
-      ...chosen(config, FIRST, "docs", writer),
-      mode: "acceptEdits",
-      tools: writer.tools,
-      resume: session,
-      draft,
-      timeoutMs: config.buildTimeoutMs,
-      maxUsd: config.buildMaxUsd,
-    });
+  const how = chosen(config, FIRST, "docs", writer);
+  const said = await writerRounds(config, writer, { task: first, how, draft, timeoutMs: config.buildTimeoutMs, maxUsd: config.buildMaxUsd }, async (result) => {
     if (!result.ok) throw new Error(`the documentation writer failed: ${result.error}`);
-    session = result.session;
     const strayed = loosePaths(config.repo).filter((path) => !path.endsWith(".md") && !STANDARD_FILES.includes(path) && !old.includes(path));
     if (strayed.length > 0) throw new Error(`the documentation writer changed files that are not pages: ${strayed.join(", ")}`);
     removeOld(config.repo, old);
-    finding = await pagesProblem(config, draft);
-    if (finding === undefined) return;
-  }
-  throw new Error(`the pages still fail their check:\n${finding}`);
+    const finding = await pagesProblem(config, draft);
+    return finding === undefined ? { done: true } : { finding, session: result.session };
+  });
+  if (!("done" in said)) throw new Error(`the pages still fail their check:\n${said.finding}`);
 }
 
 async function prepare(config) {

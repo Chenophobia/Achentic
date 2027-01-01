@@ -1560,6 +1560,8 @@ Not proven:
 
 After merging master: `gates.sh quick`, then `pages`, `docs`, `check-docs`, `billed-models`, `notes`, `agents`, `judge`, `stop`, `limits`, `guides`, `private-names`, `orchestrator`, `parallel`, `decisions` and `check-request` tests, all passing. The full round is left to GitHub.
 
+After merging master a second time: the same files plus `release`, `tidy`, `kept`, `ship`, `reading`, `ticketlog` and the sensor, intake and mission control tests, all passing.
+
 Not proven: the writer that runs after a merge (a clash, or a breaking ticket built while the folder was away) ran with the fake only, and no judge looks at what it writes.
 ## The disk stays free (ACH-85), 2027-01-01
 

@@ -23,6 +23,7 @@
 | Pause, stop, crash, send-back with note | kept; writing not yet accepted is dropped | the writer or the builder |
 | Ticket started over | dropped | the builder |
 | Save finds a clash | written again, then saved | the writer, after the merge |
+| The note changes again during that writing | record and draft stay queued | the next delivery |
 | That writing fails twice | both texts saved | note for the owner |
 | Usage limit or folder away while saving | stay queued | the next delivery |
 | Breaking ticket, folder away | written when it is back | the writer |

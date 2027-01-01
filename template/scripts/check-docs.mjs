@@ -258,8 +258,9 @@ function checkPage(path) {
   const targets = checkLinks(page).map((target) =>
     normalize(join(dirname(path), target.split("#")[0])),
   );
-  if (rule.maxLines !== undefined && page.lines.length > rule.maxLines)
-    report(path, rule.maxLines, `has ${page.lines.length} lines; the limit is ${rule.maxLines}`);
+  const length = page.lines.length - (page.lines.at(-1) === "" ? 1 : 0);
+  if (rule.maxLines !== undefined && length > rule.maxLines)
+    report(path, rule.maxLines, `has ${length} lines; the limit is ${rule.maxLines}`);
   if (rule.prose) checkProse(page);
   return { path, targets, sources: page.front.sources };
 }
