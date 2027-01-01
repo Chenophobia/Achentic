@@ -6,7 +6,7 @@ import { build, judge, measured, noCommitMessage } from "./agents.mjs";
 import { clearAlert, writeAlert } from "./alertfiles.mjs";
 import { arena } from "./arena.mjs";
 import { CHECK_FAILURE_LABEL, checkLine, runLine, setupLine } from "./check.mjs";
-import { changesResult, closeOut, commitStaged, mergeKeepingLog, reopen } from "./closing.mjs";
+import { changesResult, closeOut, commitStaged, mergeKeepingLog, reopen, withoutWork } from "./closing.mjs";
 import { applyDecisions, autoMerges, bringOverFirst, fileAgain, pending as pendingDecisions, settleBringOver, shipOrMerge } from "./decisions.mjs";
 import { shortage } from "./disk.mjs";
 import { tidy } from "./tidy.mjs";
@@ -21,7 +21,9 @@ import { writeShared } from "./shareable.mjs";
 import { admit, capOf, dropStarts, endTicket, isSet, portFor, readLimits, turnWait } from "./workers.mjs";
 import { hasBranch, logOnce, merging, openDraft, pollDelay, syncMerging } from "./ship.mjs";
 import { openWaits, waitChecker } from "./waits.mjs";
-import { addTo, arenaOf, commitTicket, effortOf, forecastIds, inboxEntries, isHard, isJudged, joinReason, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
+import { addTo, arenaOf, commitTicket, effortOf, forecastIds, inboxEntries, isHard, isJudged, joinReason, lineValue, ticketNumber, titleOf, today, workDir } from "../../sensors/lib/tickets.mjs";
+import { closedAt, hasMoved } from "../../sensors/lib/log.mjs";
+import { deliver, lookAtNotes, notesAway, notesRoot, queuedNames } from "../../sensors/lib/notes.mjs";
 import { askFiled } from "./filed.mjs";
 
 const PROTECTED = [
@@ -223,13 +225,14 @@ async function lookBeside(config, state, id, number, round) {
 
 async function besideRound(config, state, job, attempt) {
   const head = git(config.repo, "rev-parse", "HEAD");
+  const sent = hasMoved(config.repo) ? withoutWork(config.repo, job.id) : head;
   let pr;
   try {
-    pr = await openDraft(config, job.id, job.branch);
+    pr = await openDraft(config, job.id, job.branch, sent);
   } catch (error) {
     return { ...pause(`GitHub could not be reached, so the tests could not start: ${tail(String(error.message ?? error), 3)}`), verifying: head };
   }
-  let round = newRound(state, job.id, state.working[job.id]?.round, head, attempt === 1 ? "the builder's change" : "the builder's fix");
+  let round = newRound(state, job.id, state.working[job.id]?.round, sent, attempt === 1 ? "the builder's change" : "the builder's fix");
   state.note(job.id, { pr, round });
   const stop = new AbortController();
   const done = new AbortController();
@@ -296,6 +299,37 @@ async function runBuild(config, state, job, tag, request) {
   }
 }
 
+async function notesBack(config, state, job) {
+  if (job.breaking || !hasMoved(config.repo) || !(await lookAtNotes(config.home, state))) return;
+  await notify(config, state, `${job.label}: waiting for the notes folder`);
+  do {
+    await sleep(config.notesPollMs ?? 30_000);
+    await freezeIfHalted();
+  } while (await lookAtNotes(config.home, state));
+}
+
+const afterNotes = (config, state, job, perform) => async () => {
+  await notesBack(config, state, job);
+  return perform();
+};
+
+const breaking = (text) => lineValue(text, "Breaking") === "yes";
+
+function startsWithoutNotes(config, state, id) {
+  return state.tickets[id] !== undefined || breaking(readText(join(config.repo, "tickets/ready", `${id}.md`)));
+}
+
+function startable(config, state, away) {
+  return queue(config, state).filter((id) => !away || startsWithoutNotes(config, state, id));
+}
+
+async function keepNotes(config, state) {
+  await deliver(config.home, state, (name, item) => {
+    const status = state.tickets[name]?.status;
+    return item.entry === undefined || status === "merged" || closedAt(config.repo, config.base).has(name);
+  });
+}
+
 async function attemptOnce(config, state, job, attempt, feedback, session) {
   const tag = `${job.label}: attempt ${attempt}`;
   await notify(config, state, `${tag} · building`);
@@ -322,8 +356,8 @@ async function attemptOnce(config, state, job, attempt, feedback, session) {
     ["branch checks", () => inspect(config, job)],
     [label.toLowerCase(), () => command(config, state, job, label, gates)],
     ...(line !== undefined ? [["check", () => check(config, state, job)]] : []),
-    ...(documented(config) ? [["documentation", async () => byOthers(await writeDocs(config, state, job, attempt))]] : []),
-    ["verifier", async () => byOthers(await judging(config, state, job, attempt))],
+    ...(documented(config) ? [["documentation", afterNotes(config, state, job, async () => byOthers(await writeDocs(config, state, job, attempt)))]] : []),
+    ["verifier", afterNotes(config, state, job, async () => byOthers(await judging(config, state, job, attempt)))],
   ];
   const step = await runChecks(config, state, tag, checks);
   return { step, session };
@@ -336,7 +370,7 @@ async function reverify(config, state, job, attempt, headAtPause) {
   const checks = [
     ...(changed ? [[label.toLowerCase(), () => command(config, state, job, label, gates)]] : []),
     ...(changed && checkLine(config) !== undefined ? [["check", () => check(config, state, job)]] : []),
-    ["verifier", async () => byOthers(await judging(config, state, job, attempt))],
+    ["verifier", afterNotes(config, state, job, async () => byOthers(await judging(config, state, job, attempt)))],
   ];
   return await runChecks(config, state, tag, checks);
 }
@@ -504,7 +538,7 @@ function jobFor(config, id) {
   const title = titleOf(text, id);
   const asked = arenaOf(text) ?? (config.arenaAuto ? { auto: true } : undefined);
   const { lenses, unknown } = lensesFor(config, asked);
-  return { id, title, ticket, effort: effortOf(text), hard: isHard(text), lenses, routed: asked?.auto === true, unknownLenses: unknown, branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
+  return { id, title, ticket, breaking: breaking(text), effort: effortOf(text), hard: isHard(text), lenses, routed: asked?.auto === true, unknownLenses: unknown, branch: `agent/${id}`, label: `${id} ${title}`, design: `${workDir(id)}/2-design/design.md`, report: `${workDir(id)}/3-build/report.md` };
 }
 
 function refusal(config, state, job) {
@@ -539,7 +573,8 @@ async function settle(config, state, job, result) {
     const finding = `A non-author verifier passed the change (${result.verdict}):\n\n${result.text}`;
     const proof = proofFields(state, job.id, result);
     state.setTicket(job.id, { status: "review", branch: job.branch, verdict: result.verdict, attempts: result.attempts, session: result.session, finding, ...proof },autoMerges(config, result) ? { decision } : undefined);
-    await notify(config, state, `${job.label}: ready to merge (${result.verdict})`, `Branch ${job.branch}, ${result.attempts} attempt(s). ${rejectsLog(config.repo) ? `Its files stay in ${workDir(job.id)}/: ${ALLOW_LOG}.` : "Its entry is in docs/ADR.md on that branch."}`);
+    const logged = hasMoved(config.repo) ? "Its entry goes into the notes folder when it merges." : rejectsLog(config.repo) ? `Its files stay in ${workDir(job.id)}/: ${ALLOW_LOG}.` : "Its entry is in docs/ADR.md on that branch.";
+    await notify(config, state, `${job.label}: ready to merge (${result.verdict})`, `Branch ${job.branch}, ${result.attempts} attempt(s). ${logged}`);
     return "review";
   }
   const kept = result.others ? undefined : keepWork(config, state, job);
@@ -801,6 +836,7 @@ async function fleetBuild(config, state, checker) {
   const outcomes = [];
   let paused = false;
   let short = false;
+  let away;
   let filling;
   let checking;
   let pending = false;
@@ -860,13 +896,15 @@ async function fleetBuild(config, state, checker) {
         await writeBase();
         dropStarts(rootOf(state), appOf(state));
         if (paused) return;
-        for (const id of queue(config, state)) {
+        away = await notesAway(config, state);
+        for (const id of startable(config, state, away)) {
           if (pool.has(id)) continue;
-          if (roomLeft(config, state, pool.size) <= 0) break;
+          const urgent = away !== undefined && breaking(readText(join(config.repo, "tickets/ready", `${id}.md`)));
+          if (roomLeft(config, state, urgent ? 0 : pool.size) <= 0) break;
           if (short && shortage(state.dir, config) !== undefined) return;
           short = lacksRoom(config, state, true);
           if (short) return;
-          if (!admit(rootOf(state), { app: appOf(state), ticket: id, pid: process.pid, cap: config.parallel ?? 1 })) break;
+          if (!admit(rootOf(state), { app: appOf(state), ticket: id, pid: process.pid, cap: config.parallel ?? 1 }) && !urgent) break;
           await admitOne(id);
         }
       } while (pending);
@@ -892,7 +930,7 @@ async function fleetBuild(config, state, checker) {
   };
 
   const heldByNumbers = () =>
-    !paused && !short && isSet(rootOf(state), appOf(state)) && config.dailyCap > state.startedToday() && queue(config, state).some((id) => !pool.has(id));
+    !paused && !short && isSet(rootOf(state), appOf(state)) && config.dailyCap > state.startedToday() && startable(config, state, away).some((id) => !pool.has(id));
 
   const stopMerge = watchMerging(config, state, fillOnce);
   const stopQueue = watchQueue(config, state, fillOnce);
@@ -919,7 +957,8 @@ async function fleetBuild(config, state, checker) {
     await stopQueue();
     dropStarts(rootOf(state), appOf(state));
   }
-  return summary(outcomes) || "skipped";
+  const held = away && startable(config, state, away).length < queue(config, state).length;
+  return [summary(outcomes), held && "no notes"].filter(Boolean).join(", ") || "skipped";
 }
 
 function summary(outcomes) {
@@ -998,6 +1037,7 @@ async function drainInbox(config, state) {
 
 export async function tidyUp(config, state) {
   try {
+    await keepNotes(config, state);
     await tidy(config, state);
   } catch (error) {
     state.log(`tidy: ${tail(String(error.message ?? error), 3)}`);
@@ -1097,14 +1137,15 @@ export async function runOnce(config, state, checker = waitChecker(config, state
     await recover(config, state);
     const synced = await look(config, state);
     if (synced.stop) return "stopped";
+    const away = await notesAway(config, state);
     await drainInbox(config, state);
     await applyDecisions(config, state);
     checker.apply();
     await tidyUp(config, state);
     await awaitCheck(config, state, checker);
-    const ready = queue(config, state);
+    const ready = startable(config, state, away);
     const short = lacksRoom(config, state, ready.length > 0);
-    if (ready.length === 0) return "idle";
+    if (ready.length === 0) return away && (queue(config, state).length > 0 || queuedNames(config.home).length > 0) ? "no notes" : "idle";
     if (short) return "skipped";
     const problem = preflight(config, state);
     if (problem !== undefined) {
@@ -1112,7 +1153,7 @@ export async function runOnce(config, state, checker = waitChecker(config, state
       return "skipped";
     }
     await bringOverFirst(config, state);
-    const shared = config.ownCheckouts || isSet(rootOf(state), appOf(state));
+    const shared = config.ownCheckouts || hasMoved(config.repo) || isSet(rootOf(state), appOf(state));
     const room = Math.min(config.parallel ?? 1, config.dailyCap - state.startedToday());
     if (!shared && room <= 1) {
       checker.ask();
@@ -1159,7 +1200,11 @@ export async function runAll(config, state, { once = runOnce, sleep = wait } = {
   const checker = waitChecker(config, state);
   for (let pauses = 0; ; ) {
     const result = await once(config, state, checker);
-    if (result.includes("paused")) {
+    const waitsForNotes = (word) => word?.endsWith("no notes") && notesRoot() !== undefined;
+    if (waitsForNotes(result) || (result === "locked" && waitsForNotes(results.at(-1)))) {
+      if (result !== "locked" && result !== results.at(-1)) results.push(result);
+      await waitOut(state, sleep, { reason: "notes folder", tickets: queue(config, state) }, state.now().getTime() + (config.notesPollMs ?? 30_000));
+    } else if (result.includes("paused")) {
       if (pauses >= (config.maxPauses ?? 0)) {
         results.push(`${result}, the waits are used up`);
         return results;

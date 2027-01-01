@@ -50,7 +50,7 @@ function setup(plan, extra = {}) {
   mkdirSync(join(gh, "runs"), { recursive: true });
   process.env.FAKE_GH = gh;
   const config = {
-    repo, base: "main", gates: "sh scripts/gates.sh", round: "github", merge: "pr", autoMerge: true,
+    repo, home: join(root, "state"), base: "main", gates: "sh scripts/gates.sh", round: "github", merge: "pr", autoMerge: true,
     claudeBin: join(here, "fake-claude.mjs"), ghBin: join(here, "fake-gh.mjs"), builderModel: "sonnet", verifierModel: "opus",
     dailyCap: 8, buildMaxUsd: 6, verdictMaxUsd: 4, maxAttempts: 2, pauseMs: 0, prPollMs: 50,
     buildTimeoutMs: 20_000, verdictTimeoutMs: 40_000, gatesTimeoutMs: 20_000, ...extra,
@@ -64,6 +64,7 @@ function setup(plan, extra = {}) {
     ran: () => lines(ran),
     asked: () => lines(join(gh, "calls")).map((line) => JSON.parse(line).path),
     prompts: () => lines(`${planFile}.calls`).map((line) => JSON.parse(line)).map((args) => args[args.indexOf("-p") + 1]),
+    helpers: () => lines(`${planFile}.calls`).map((line) => JSON.parse(line)).map((args) => args[args.indexOf("--agents") + 1])[0],
     pr: () => JSON.parse(read(join(gh, "prs.json")))[0],
     log: () => read(join(state.dir, "orchestrator.log")),
   };
@@ -92,6 +93,7 @@ test("a smooth ticket runs all tests once, at GitHub: the machine runs only the 
   const judge = app.prompts().at(-1);
   assert.match(judge, /Do not run the project's tests or its gates/);
   assert.doesNotMatch(judge, /Run sh scripts\/gates\.sh/);
+  assert.match(app.helpers(), ONLY_OWN);
   assert.match(app.log(), /001-thing: round at GitHub on \w{7}, started by the builder's change, passed after \d+ s/);
   await syncMerging(app.config, app.state);
   assert.equal(app.state.tickets[ID].status, "merged");
@@ -139,6 +141,7 @@ test("green tests alone do not merge: code the judge has not seen goes back to t
   git(app.repo, "commit", "-q", "-m", "late");
   git(app.repo, "switch", "-q", "main");
   app.checks(GREEN());
+  await syncMerging(app.config, app.state);
   await syncMerging(app.config, app.state);
   assert.deepEqual(merges(app), []);
   assert.equal(app.state.tickets[ID].status, "resume");
@@ -262,4 +265,26 @@ test("the judged commit covers later joins of main and records, not later code",
   assert.ok(covers(app.repo, ["main"], judged, records));
   assert.ok(!covers(app.repo, ["main"], judged, commit("late.txt", "z")));
   assert.ok(!covers(app.repo, ["main"], undefined, records));
+});
+
+test("with the records kept outside the branch, nothing is pushed after the tests started: the tested commit is the one that merges", async () => {
+  const notes = { write: { "feature.txt": "x", "docs/work/001-thing/3-build/report.md": "done\n" }, commit: true };
+  const app = setup([notes, PASS]);
+  git(app.repo, "config", "achentic.recordsMoved", "true");
+  const notesFolder = join(app.root, "notes");
+  mkdirSync(join(notesFolder, "state"), { recursive: true });
+  writeFileSync(join(notesFolder, "state", "decisions.md"), "# Decisions\n");
+  process.env.ACHENTIC_NOTES = notesFolder;
+  try {
+    app.checks(GREEN());
+    assert.equal(await runOnce(app.config, app.state), "merging");
+    const tested = app.state.tickets[ID].pr.round.sha;
+    assert.equal(git(app.origin, "rev-parse", BRANCH), tested);
+    assert.equal(git(app.origin, "ls-tree", "-r", "--name-only", tested, "docs", "tickets"), "");
+    await syncMerging(app.config, app.state);
+    assert.deepEqual(merges(app), [`pr merge 1 --squash --match-head-commit ${tested}`]);
+    assert.equal(app.log().match(/round at GitHub/g).length, 1);
+  } finally {
+    delete process.env.ACHENTIC_NOTES;
+  }
 });

@@ -121,8 +121,14 @@ const createPull = async (config, branch, title, body, ...more) => {
   return { number: Number(url.match(/(\d+)\s*$/)?.[1]), url };
 };
 
-export async function openDraft(config, id, branch) {
-  await push(config.repo, branch);
+const treeOf = (repo, ref) => quietGit(repo, "rev-parse", `${ref}^{tree}`);
+
+function sentFor(repo, branch, sent) {
+  return sent !== undefined && treeOf(repo, sent) === treeOf(repo, branch) ? sent : git(repo, "rev-parse", branch);
+}
+
+export async function openDraft(config, id, branch, sent) {
+  await push(config.repo, branch, sent);
   const existing = await findOwnPull(config, branch);
   if (existing === undefined) return createPull(config, branch, titleFor(config.repo, branch, id), "All tests run here while the judge looks at the change.", "--draft");
   if (!existing.isDraft) await gh(config, ["pr", "ready", String(existing.number), "--undo"]);
@@ -135,22 +141,23 @@ function bodyFor(config, id, branch, htmlUrl) {
   return [`Verdict and the verifier's notes:`, "", verdict.trimEnd(), "", `Ticket files: ${htmlUrl}/tree/${judged}/${workDir(id)}`].join("\n");
 }
 
-async function push(repo, branch) {
+async function push(repo, branch, from = branch) {
+  const what = `${from}:refs/heads/${branch}`;
   try {
-    await gitRemote(repo, "push", "origin", `${branch}:${branch}`);
+    await gitRemote(repo, "push", "origin", what);
   } catch {
-    await gitRemote(repo, "push", "--force-with-lease", "origin", `${branch}:${branch}`);
+    await gitRemote(repo, "push", "--force-with-lease", "origin", what);
   }
 }
 
-async function numberEntry(config, id, branch, number) {
+async function numberEntry(config, id, branch, number, sent) {
   git(config.repo, "switch", branch);
   try {
     closeOut(config, id, { pr: number });
   } finally {
     git(config.repo, "switch", config.base);
   }
-  await push(config.repo, branch);
+  await push(config.repo, branch, sentFor(config.repo, branch, sent));
 }
 
 function awaitMerge(state, id, { stuck, round, ...entry }, pr, judged) {
@@ -170,7 +177,7 @@ async function openPr(config, state, id, entry) {
     return { ok: true, text: `pull request #${entry.pr.number} waits for GitHub` };
   };
   try {
-    await push(repo, branch);
+    await push(repo, branch, sentFor(repo, branch, entry.round?.sha));
   } catch (error) {
     return fail(`Could not push ${branch} to origin: ${tail(String(error.message ?? error), 3)}`);
   }
@@ -195,7 +202,7 @@ async function openPr(config, state, id, entry) {
       url = existing.url;
       await gh(config, ["pr", "edit", number, "--title", title, "--body", body]);
     }
-    await numberEntry(config, id, branch, Number(number));
+    await numberEntry(config, id, branch, Number(number), entry.round?.sha);
     if (!github) await gh(config, ["pr", "merge", number, "--auto", "--squash"]);
   } catch (error) {
     return fail(`gh could not open or auto-merge the pull request for ${branch}: ${tail(String(error.message ?? error), 3)}`);
@@ -374,10 +381,10 @@ async function tryAgain(config, state, id, extra, finding, reason) {
 
 async function proveAndMerge(config, state, id, pull, target, conflicting) {
   const { branch, pr } = state.tickets[id];
-  const head = git(config.repo, "rev-parse", branch);
+  const head = sentFor(config.repo, branch, pr.round?.sha);
   const number = String(pr.number);
   if (pull.headRefOid !== head) {
-    if (contains(config.repo, pull.headRefOid, head)) return push(config.repo, branch);
+    if (pull.headRefOid === pr.round?.sha || contains(config.repo, pull.headRefOid, head)) return push(config.repo, branch, head);
     const reason = `Pull request #${number} holds commits on ${branch} that this machine did not make, so nothing proves them.`;
     blocked(state, id, state.tickets[id], reason);
     return notify(config, state, `${id}: blocked`, reason);

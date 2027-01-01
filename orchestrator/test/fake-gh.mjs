@@ -18,6 +18,7 @@ function headSha(branch) {
 
 function resolvedHeadRefOid(pull) {
   if (pull.state === "MERGED" || pull.state === "CLOSED") return pull.headRefOid;
+  if (pull.fromRemote) return execFileSync("git", ["ls-remote", "origin", `refs/heads/${pull.headRefName}`], { cwd: repo, encoding: "utf8" }).split("\t")[0];
   return headSha(pull.headRefName) ?? pull.headRefOid;
 }
 
@@ -135,6 +136,7 @@ if (args[0] === "api") {
       number,
       state: "OPEN",
       isDraft: args.includes("--draft"),
+      fromRemote: args.includes("--draft"),
       headRefName: option("--head"),
       baseRefName: option("--base"),
       title: option("--title"),

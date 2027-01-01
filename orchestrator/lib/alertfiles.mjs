@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 function alertPath(state, key) {
@@ -7,8 +7,10 @@ function alertPath(state, key) {
 
 export function writeAlert(state, key, summary, detail = "") {
   const file = alertPath(state, key);
+  const text = `${summary}\n${detail}`;
+  if (existsSync(file) && readFileSync(file, "utf8") === text) return;
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${summary}\n${detail}`);
+  writeFileSync(file, text);
   state.log(`alert: ${key}: ${summary}`);
 }
 

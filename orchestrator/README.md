@@ -111,6 +111,33 @@ A project with the documentation standard must list `docs/ADR.md` under `ignore`
 
 Tickets merged before the log existed are brought over by themselves, before the project's next ticket starts, as one change on the same road as a ticket's (a local merge, or a pull request from `agent/decision-log`).
 
+## Records in one folder
+
+`ACHENTIC_NOTES` names one folder for notes and records, with a folder in it for each project. A project moves there when you say so, and until then everything above holds for it, whatever the setting says.
+
+```
+sh setup/bin/with-env.sh node orchestrator/orchestrator.mjs move-records --repo <app-repo>         # shows every change
+sh setup/bin/with-env.sh node orchestrator/orchestrator.mjs move-records --repo <app-repo> --yes   # does it
+```
+
+The command writes the decision log, the descriptions of finished tickets and the release notes, reads them back, and only then removes `docs/ADR.md` (a commit on the base branch, or a pull request) and `~/.achentic/<app>/releases/`. It refuses while a ticket is being built or waits for a merge. A key in any of it refuses the whole move. A hand edit in the folder is committed to its history before Achentic writes over that file. A ticket whose description is not in Git history is named in the plan and gets its log entry only. The move is marked in the clone's own Git config (`achentic.recordsMoved`), so run it again after cloning the project anew. A second run never rewrites what the folder already says about a ticket: the plan names the entries that differ from the old log, and they are kept. If the pull request that removes the log is closed or conflicts, an alert says to run the command again.
+
+```
+<the folder>/
+  mistakes.md
+  <app>/
+    decisions.md          the decision log
+    tickets/<id>.md       a finished ticket, with links to its decision, epic and feature
+    epics/<id>.md  features/<name>.md
+    releases/releases.md  releases/v<version>.md
+```
+
+The folder is a Git repository of its own, with its history in `<the folder>.git` beside it and no remote. Code looks for keys before it saves anything, by their shape and against the keys in this machine's settings (a key of a shape it does not know can still get in); a refused note is named in an alert, never its content, and stays queued. A saved record leaves `~/.achentic/<app>/notes-outbox/`, which holds only what has not been written yet.
+
+After the move, which tickets a commit holds is read from Git history: the merge that removed `tickets/ready/<id>.md`, a squash subject `<id>: … (#<n>)`, or a local `Merge agent/<id>`. Release notes take their words from the folder. No entry is written to `docs/ADR.md` on the base branch; a version cut before the move still has its own copy of the log, which is read, and which a fix released onto it keeps up to date.
+
+Every look at the folder runs in a process of its own and is given up on after `ACHENTIC_NOTES_LIMIT_MS`. While the folder cannot be read there is one alert, no new ticket of a moved project starts and no release is made (`release --back` still works). A project whose `decisions.md` is gone gets an alert of its own. A record that could not be written, or holds a key, stays queued with an alert that names it. A ticket with `Breaking: yes`, and one already started, goes on; the latter waits before the documentation writer (before the reviewer where a project has none). A moved project builds every ticket in its own checkout, so a breaking one can start while another waits, even past the number set for the project. What a breaking ticket wrote is saved when the folder is back. A run waits for that by itself, looking every `ACHENTIC_NOTES_POLL_MS`, and mission control writes what is left when no run is active. `status` only reports the folder and raises no alert.
+
 ## The review checklist, and posting it on the pull request
 
 Every ticket is reviewed against the same list, [review/checklist.json](review/checklist.json): each gate by name, the project's check, each of the ticket's done-checks, strict typing, no comments in plain code, subtract first, no duplication or dead code, notes that match the code and, for an arena ticket, its lenses, winner and decision record. Each row is pass, fail or n.a. with a one-line reason, followed by the attempts and the cost.
@@ -319,6 +346,9 @@ Environment variables, all optional.
 | `ACHENTIC_MIN_FREE_GB` | `10` | Free space in GB under which no ticket is started or continued. See "Room on the disk" |
 | `ACHENTIC_KEEP_OUTPUTS_DAYS` | `7` | Days after the merge for which a ticket's saved outputs are kept. See "Room on the disk" |
 | `ACHENTIC_TIDY_DOCKER` | unset | `off` keeps the tidy step away from Docker's build cache |
+| `ACHENTIC_NOTES` | unset | The folder for notes and records. Unset, everything stays where it is. See "Records in one folder" |
+| `ACHENTIC_NOTES_LIMIT_MS` | `10000` | How long one look at that folder may take before it is given up on |
+| `ACHENTIC_NOTES_POLL_MS` | `30000` | How often a waiting run looks for the folder again |
 | `ACHENTIC_PARALLEL` | `1` | Tickets built at the same time, until a cap is set for the project. See "How much is worked on at once" |
 | `ACHENTIC_PORT_BASE` | `4510` | First port handed to a ticket's own block of ten, whether it builds alone or alongside others |
 | `ACHENTIC_TREE_SETUP` | `npm ci` when there is a lockfile | Command that prepares a ticket's checkout when building several at once |

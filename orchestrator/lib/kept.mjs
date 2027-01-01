@@ -87,11 +87,15 @@ function refsMark(repo) {
   });
 }
 
-export function gitKept(repo, key, compute) {
-  const mark = keeping ? refsMark(repo) : undefined;
+export function refsKept(repo, key, compute) {
+  const mark = refsMark(repo);
   if (mark === undefined) return compute();
   if (repos.get(repo)?.mark !== mark) repos.set(repo, { mark, values: new Map() });
   return remember(repos.get(repo).values, key, compute);
+}
+
+export function gitKept(repo, key, compute) {
+  return keeping ? refsKept(repo, key, compute) : compute();
 }
 
 export function commitKept(repo, commit, compute) {

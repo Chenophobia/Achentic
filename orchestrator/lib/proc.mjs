@@ -137,6 +137,21 @@ export function quietGit(repo, ...args) {
   return gitKept(repo, args.join("\0"), () => askGit(repo, args));
 }
 
+export function gitBlobs(repo, names) {
+  if (names.length === 0) return [];
+  const out = execFileSync("git", ["cat-file", "--batch"], { cwd: repo, input: `${names.join("\n")}\n`, maxBuffer: 1 << 28, detached: true });
+  let at = 0;
+  return names.map(() => {
+    const end = out.indexOf("\n", at);
+    const size = out.toString("utf8", at, end).match(/^[0-9a-f]+ \w+ (\d+)$/)?.[1];
+    at = end + 1;
+    if (size === undefined) return undefined;
+    const text = out.toString("utf8", at, at + Number(size)).trim();
+    at += Number(size) + 1;
+    return text;
+  });
+}
+
 export function readText(file) {
   return kept(file);
 }
