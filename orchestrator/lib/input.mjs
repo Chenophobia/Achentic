@@ -45,7 +45,7 @@ const COLLECTED = /(?<![\w$])(?:req|request)\s*\.\s*on\s*\(\s*["'`]\s*["'`]\s*,\
 const PUSHED = /(?<![\w$.])([A-Za-z_$][\w$]*)\s*\.\s*(?:push|unshift)\s*\(/g;
 const STORED = /(?<![\w$.])([A-Za-z_$][\w$]*)\s*(?:\.\s*[\w$]+|\[[^[\]]*\])\s*\+?=(?![=>])\s*/g;
 const EACH_ITEM = /\.\s*(?:forEach|map|flatMap|filter|find|findIndex|some|every|then)\s*\(\s*(?:async\s+)?(?:function\s*)?\(?\s*([A-Za-z_$][\w$]*)/g;
-const RECEIVER_REACH = 600;
+const RECEIVER_LINKS = 60;
 const CHECK_REACH = 600;
 const CHECK_LEAD = 200;
 const DECLARED = /(?<![\w$.])(?:const|let|var)\s+/g;
@@ -395,10 +395,13 @@ function putInto(file) {
 
 function receiverStart(code, end) {
   let at = end;
-  while (at > 0 && end - at < RECEIVER_REACH) {
+  let links = 0;
+  while (at > 0 && links < RECEIVER_LINKS) {
     const char = code[at - 1];
-    if (char === ")" || char === "]") at = opening(code, at - 1);
-    else if (/[\w$.?]/.test(char) || (/\s/.test(char) && /^\s*\??\./.test(code.slice(at, at + 200)))) at -= 1;
+    if (char === ")" || char === "]") {
+      at = opening(code, at - 1);
+      links += 1;
+    } else if (/[\w$.?]/.test(char) || (/\s/.test(char) && /^\s*\??\./.test(code.slice(at, at + 200)))) at -= 1;
     else break;
   }
   return Math.max(at, 0);

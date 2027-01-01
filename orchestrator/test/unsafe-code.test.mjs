@@ -206,6 +206,12 @@ test("a file with a very long text or comment is read quickly", async () => {
   }
 });
 
+test("input is still followed along a chain that has a long function in it", async () => {
+  const filler = Array.from({ length: 60 }, (_, at) => `    const part${at} = ${at};`).join("\n");
+  const found = await check(`export function go(req, res) {\n  req.body.items.filter((x) => {\n${filler}\n    return true;\n  }).forEach((name) => res.redirect(name));\n}`);
+  assert.deepEqual(found.map((one) => one.rule), ["unsafe/redirect-to-input"]);
+});
+
 test("a file in which very many lines pass values on is read quickly", async () => {
   const many = (line) => Array.from({ length: 2500 }, (_, at) => line(at)).join("\n");
   const passed = `export function move(req, res) {\n${many((at) => `  const v${at} = req.body.f${at}\n  let w${at}\n  w${at} = v${at}\n  res.redirect(w${at})`)}\n}`;
