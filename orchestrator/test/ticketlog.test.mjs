@@ -131,6 +131,64 @@ test("a send back from the command line is a no with its note, with and without 
   assert.deepEqual([lines().at(-1).who, lines().at(-1).reason], ["you", "Start over"]);
 });
 
+const verdict = () => [
+  "# Verdict: FAIL",
+  "",
+  "The change fails on done-check 3.",
+  ...Array.from({ length: 30 }, (_, n) => `- finding detail ${n + 1}, written out at some length so the answer is long`),
+  "CHECK done-check 1: PASS - every start had its line.",
+  "CHECK done-check 3: FAIL - a ticket sent back for a conflict gets no line.",
+  ...Array.from({ length: 12 }, (_, n) => `CHECK done-check ${n + 4}: PASS - a run proved it, as the rerun tests show in detail.`),
+  "CHECK notes: FAIL - the report calls it proven.",
+  "CHECK docs: N/A - the repository has no documentation standard.",
+  "",
+  "VERDICT: FAIL",
+].join("\n");
+
+const suite = (failing) => [
+  'import { test } from "node:test";',
+  'import assert from "node:assert/strict";',
+  ...Array.from({ length: 40 }, (_, n) => `test("passes ${n}", () => {});`),
+  ...failing.map((name) => `test("${name}", () => assert.deepEqual({ found: 1 }, { found: 2 }));`),
+].join("\n");
+
+test("a judge's no says which checks failed, out of a full-length verdict", async () => {
+  const { config, state, lines } = setup([GOOD, { result: verdict() }, AGAIN, PASS]);
+  assert.equal(await runOnce(config, state), "review");
+  const no = lines().find((line) => line.type === "no");
+  assert.match(no.reason, /^A non-author verifier failed the change:/);
+  assert.match(no.reason, /CHECK done-check 3: FAIL - a ticket sent back for a conflict gets no line\./);
+  assert.match(no.reason, /CHECK notes: FAIL - the report calls it proven\./);
+  assert.doesNotMatch(no.reason, /PASS/);
+});
+
+test("a gate's no names the gate and the tests that failed in real test output", async () => {
+  const broken = { ...GOOD, write: { ...GOOD.write, "broken.test.mjs": suite(["the total adds up", "the page opens"]) } };
+  const mended = { ...AGAIN, remove: ["broken.test.mjs"] };
+  const { config, state, lines } = setup([broken, mended, PASS], { gates: "test ! -e broken.test.mjs || env -u NODE_TEST_CONTEXT node --test --test-reporter=spec broken.test.mjs" });
+  assert.equal(await runOnce(config, state), "review");
+  const no = lines().find((line) => line.type === "no");
+  assert.match(no.reason, /^Gates \(.*\) exited 1:\n/);
+  assert.equal(no.reason.split("\n").filter((line) => line === "✖ the total adds up").length, 1);
+  assert.match(no.reason, /^✖ the page opens$/m);
+});
+
+test("the failed test is named although the shortened finding left it out", async () => {
+  const noise = Array.from({ length: 200 }, (_, n) => `error: could not apply ${n}`).join("\n");
+  const output = `${noise}\n✖ the one that really failed (3.1ms)\n${Array.from({ length: 30 }, () => "done").join("\n")}\n`;
+  const { config, state, lines } = setup([{ ...GOOD, write: { ...GOOD.write, bad: output } }, { ...AGAIN, remove: ["bad"] }, PASS], { gates: "test ! -e bad || { cat bad; exit 1; }" });
+  assert.equal(await runOnce(config, state), "review");
+  assert.match(lines().find((line) => line.type === "no").reason, /✖ the one that really failed/);
+});
+
+test("an agent that cannot be started does not stay at work", async () => {
+  const { config, state, lines, root } = setup([GOOD]);
+  assert.equal(await runOnce({ ...config, tryRoot: join(root, "missing") }, state), "blocked");
+  const [first] = lines();
+  assert.deepEqual([first.agent, first.done, first.ok], ["builder", true, false]);
+  assert.match(first.what, /^no answer: .*ENOENT/);
+});
+
 const seen = (home, id, share, merge, at) => {
   note(home, id, { type: "end", run: "r", read: { share: share / 2 } });
   note(home, id, { type: "end", run: "s", read: { share }, at });
