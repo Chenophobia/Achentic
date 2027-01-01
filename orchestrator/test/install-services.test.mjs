@@ -9,7 +9,7 @@ import { tempDir } from "./temp.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
 const script = join(repoRoot, "setup", "bin", "install-services.sh");
-const labels = ["com.achentic.mission-control", "com.achentic.notify-tickets", "com.achentic.development", "com.achentic.keep-running", "com.achentic.startup"];
+const labels = ["com.achentic.mission-control", "com.achentic.notify-tickets", "com.achentic.development", "com.achentic.keep-running", "com.achentic.startup", "com.achentic.queue"];
 const hasPlutil = (() => {
   try {
     execFileSync("plutil", ["-help"], { stdio: "ignore" });
@@ -48,13 +48,14 @@ function read(dest, label) {
   return readFileSync(plistPath(dest, label), "utf8");
 }
 
-test("a fresh install writes all five plists with every placeholder substituted and prints the launchctl commands", () => {
+test("a fresh install writes all six plists with every placeholder substituted and prints the launchctl commands", () => {
   const ctx = setup();
+  writeFileSync(join(ctx.fakeBin, "claude"), "#!/bin/sh\n", { mode: 0o755 });
   const out = run(ctx);
 
   for (const label of labels) {
     const body = read(ctx.dest, label);
-    assert.doesNotMatch(body, /NODE_BIN|NODE_DIR|ACHENTIC_DIR|HOME_DIR/, `${label} still holds a placeholder`);
+    assert.doesNotMatch(body, /NODE_BIN|NODE_DIR|ACHENTIC_DIR|HOME_DIR|TOOLS_PATH/, `${label} still holds a placeholder`);
     assert.match(body, new RegExp(`<string>${label}</string>`));
     assert.ok(body.includes(repoRoot), `${label} should point at this repository`);
     assert.ok(body.includes(ctx.home), `${label} should carry the install-time HOME`);
@@ -93,8 +94,15 @@ test("a fresh install writes all five plists with every placeholder substituted 
   assert.doesNotMatch(startup, /KeepAlive/);
   assert.match(startup, /\.achentic\/achentic-startup\.log/);
 
+  const queue = read(ctx.dest, "com.achentic.queue");
+  assert.match(queue, /orchestrator\/queue\.mjs/);
+  assert.match(queue, /<key>KeepAlive<\/key>\s*<true\/>/);
+  assert.match(queue, /<key>RunAtLoad<\/key>\s*<true\/>/);
+  assert.match(queue, /Library\/Logs\/achentic-queue\.log/);
+  assert.ok(queue.match(/<key>PATH<\/key>\s*<string>([^<]*)<\/string>/)[1].split(":").includes(ctx.fakeBin), "the queue finds claude where it was at install");
+
   const bootstraps = out.split("\n").filter((line) => line.includes("launchctl bootstrap gui/"));
-  assert.equal(bootstraps.length, 5);
+  assert.equal(bootstraps.length, 6);
   for (const label of labels) assert.ok(out.includes(`bootout gui/`) && out.includes(`/${label}`), `missing launchctl lines for ${label}`);
 
   if (hasPlutil) {
@@ -109,7 +117,7 @@ test("running again with nothing to change is idempotent: it says so and does no
 
   const out = run(ctx);
   assert.equal(out.split("\n").filter((line) => line.includes("launchctl bootstrap gui/")).length, 0);
-  assert.equal((out.match(/is already up to date/g) || []).length, 5);
+  assert.equal((out.match(/is already up to date/g) || []).length, 6);
   labels.forEach((label, i) => {
     assert.equal(read(ctx.dest, label), before[i].body, `${label} content changed`);
     assert.equal(statSync(plistPath(ctx.dest, label)).mtimeMs, before[i].mtime, `${label} was rewritten`);
@@ -158,6 +166,7 @@ test("the page's service is not held back as a background job, and the services 
     "com.achentic.development": undefined,
     "com.achentic.keep-running": "Background",
     "com.achentic.startup": "Background",
+    "com.achentic.queue": "Standard",
   });
 });
 

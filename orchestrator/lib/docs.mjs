@@ -100,6 +100,7 @@ export async function document(config, state, job, attempt) {
       timeoutMs: config.docsTimeoutMs ?? config.verdictTimeoutMs,
       maxUsd: config.docsMaxUsd ?? config.verdictMaxUsd,
     });
+    if (result.held) return { kind: "held" };
     record(config, state, job, attempt, round, start.model, result);
     if (!result.ok) return { kind: "failed", error: result.error };
     session = result.session;

@@ -9,7 +9,9 @@ import { gitProgram } from "../lib/proc.mjs";
 import { covers, proofOf, refusedBy } from "../lib/rounds.mjs";
 import { syncMerging } from "../lib/ship.mjs";
 import { openState } from "../lib/state.mjs";
+import { pause, resume } from "../lib/order.mjs";
 import { tempDir } from "./temp.mjs";
+import { waitFor } from "./wait-for.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ID = "001-thing";
@@ -386,4 +388,20 @@ test("no ticket form and no filed ticket asks for the output of all tests as pro
   for (const file of ["template/.github/ISSUE_TEMPLATE/agent-ticket.yml", "template/tickets/TEMPLATE.md", "tickets/TEMPLATE.md", "sensors/lib/verify-live.mjs", "sensors/lib/errors.mjs"]) {
     assert.doesNotMatch(readFileSync(join(here, "../..", file), "utf8"), /(npm run gates|gates\.sh)[^\n]*output/, file);
   }
+});
+
+test("a ticket the owner pauses during the judge's look keeps the pass, and Resume merges that commit without a second look", async () => {
+  const app = setup([GOOD, HELD]);
+  app.checks(GREEN());
+  const run = runOnce(app.config, app.state);
+  await waitFor(() => app.prompts().length === 2, "the judge at work");
+  pause(app.root, ["all"]);
+  writeFileSync(join(app.root, "release"), "");
+  assert.equal(await run, "held");
+  resume(app.root, ["all"]);
+  assert.equal(await runOnce(app.config, app.state), "merging");
+  await syncMerging(app.config, app.state);
+  assert.equal(app.prompts().length, 2);
+  assert.equal(merges(app).length, 1);
+  assert.match(app.log(), /round at GitHub on \w{7}, started by the builder's change, passed/);
 });

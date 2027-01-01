@@ -10,17 +10,19 @@ import { Worker } from "node:worker_threads";
 import { freeOf, minFreeGb, shortage } from "../orchestrator/lib/disk.mjs";
 import { steer } from "../orchestrator/lib/workers.mjs";
 import { listApps } from "./lib/data.mjs";
+import { createDoor, doorFrom } from "./lib/door.mjs";
 import { createMemory, createProbe } from "./lib/memory.mjs";
 import { originOf } from "./lib/origin.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const BODY_LIMIT = 20_000;
-const REPORT_LIMIT = 400_000;
-const MACHINE_NAME = /^[\w.-]{1,60}$/;
 const JSON_TYPE = "application/json; charset=utf-8";
+const HTML_TYPE = "text/html; charset=utf-8";
 const VIEW_ONLY = "This copy of mission control only shows. Nothing can be changed here.";
+const REFUSED = "Mission control does not open this way. Use your private network, the public address with its sign-in, or the machine it runs on. The file setup/SETUP.md says how.";
+const REFUSED_PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Achentic</title><body style="font:18px/1.5 system-ui;max-width:32em;margin:3em auto;padding:0 1em"><p>${REFUSED}</p>`;
 const PUBLIC_FILES = new Map([
-  ["/", { file: "index.html", type: "text/html; charset=utf-8" }],
+  ["/", { file: "index.html", type: HTML_TYPE }],
   ["/page.css", { file: "page.css", type: "text/css; charset=utf-8" }],
   ["/page.js", { file: "page.js", type: "text/javascript; charset=utf-8" }],
   ["/icon.svg", { file: "icon.svg", type: "image/svg+xml" }],
@@ -37,12 +39,12 @@ function send(res, status, body) {
   write(res, status, JSON.stringify(body));
 }
 
-function readBody(req, limit = BODY_LIMIT) {
+function readBody(req) {
   return new Promise((resolve, reject) => {
     let text = "";
     req.on("data", (chunk) => {
       text += chunk;
-      if (text.length > limit) reject(new Error("too large"));
+      if (text.length > BODY_LIMIT) reject(new Error("too large"));
     });
     req.on("end", () => {
       try {
@@ -94,7 +96,7 @@ function readerFor(config) {
   let asked = 0;
 
   function start() {
-    const { freeGb, probe, ...data } = config;
+    const { freeGb, probe, door, ...data } = config;
     const made = new Worker(new URL("./lib/worker.mjs", import.meta.url), { workerData: { ...data, startedAt } });
     const lost = (error) => {
       if (worker !== made) return;
@@ -123,28 +125,23 @@ function readerFor(config) {
   };
 }
 
-async function inputOf(req, res, path) {
-  const fromPage = sameOrigin(req) && String(req.headers["content-type"] ?? "").startsWith("application/json");
-  if (!path.startsWith("/api/machines/")) {
-    if (fromPage) return readBody(req);
-    return send(res, 403, { error: "This request did not come from the page." });
-  }
-  if (!MACHINE_NAME.test(decodeURIComponent(path.slice("/api/machines/".length)))) return send(res, 400, { error: "Bad name." });
-  if (!fromPage) return send(res, 403, { error: "This request did not come from a reporter." });
-  return readBody(req, REPORT_LIMIT);
-}
-
 async function api(config, ask, memory, req, res, path, search) {
-  const input = req.method === "POST" ? await inputOf(req, res, path) : undefined;
-  if (res.headersSent) return;
+  const posted = req.method === "POST";
+  if (posted && !(sameOrigin(req) && String(req.headers["content-type"] ?? "").startsWith("application/json"))) return send(res, 403, { error: "This request did not come from the page." });
+  const input = posted ? await readBody(req) : undefined;
   const disk = path === "/api/workforce" ? { disk: shortage(config.home, config), free: freeOf(config.home, config) } : undefined;
   const machine = path === "/api/limits" ? memory.current() : undefined;
   const { status, payload } = await ask({ method: req.method, path, search, input, from: originOf(req), disk, machine });
   write(res, status, payload);
 }
 
-export function startWatcher({ probe, ...config }) {
+export function startWatcher({ probe, door, ...config }) {
   return new Worker(new URL("./lib/watcher.mjs", import.meta.url), { workerData: { watch: config } });
+}
+
+function refuse(res, path) {
+  if (path.startsWith("/api/")) return send(res, 403, { error: REFUSED });
+  return write(res, 403, REFUSED_PAGE, HTML_TYPE);
 }
 
 function steering({ home, minFreeGb, viewOnly, holdTotal }) {
@@ -155,10 +152,12 @@ function steering({ home, minFreeGb, viewOnly, holdTotal }) {
 }
 
 export function createMissionControl(config) {
+  const door = config.door ?? createDoor();
   const ask = readerFor(config);
   const memory = createMemory({ home: config.home, probe: config.probe, config, readOnly: config.viewOnly, everyMs: config.memoryEveryMs, onReading: steering(config) });
   const server = createServer(async (req, res) => {
     try {
+      if (!(await door.admits(req))) return refuse(res, req.url);
       const url = new URL(req.url ?? "/", "http://localhost");
       const path = url.pathname;
       if (req.method === "POST" && path === "/login" && config.token) return await login(config, req, res);
@@ -256,11 +255,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     probe: env.ACHENTIC_MC_MEMORY_FILE ? async () => JSON.parse(readFileSync(env.ACHENTIC_MC_MEMORY_FILE, "utf8")) : createProbe(),
     memoryEveryMs: env.ACHENTIC_MC_MEMORY_FILE ? 1000 : undefined,
     ghBin: env.ACHENTIC_GH_BIN ?? "gh",
+    door: doorFrom(env),
   };
   const host = env.ACHENTIC_MC_HOST ?? "127.0.0.1";
   const port = Number(env.ACHENTIC_MC_PORT ?? 4400);
   await listenGuarded(createMissionControl(config), host, port, () => {
     startWatcher(config);
     console.log(`mission control on http://${host}:${port}  (projects from ${config.home})`);
+    console.log(config.door.words());
   });
 }

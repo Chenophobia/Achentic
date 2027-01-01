@@ -19,8 +19,8 @@ export function isFree(config) {
 }
 
 function leaving(state, id, entry, why) {
-  if (entry.pr?.round === undefined) return entry;
-  return { ...entry, pr: { ...entry.pr, round: leaveRound(state, id, entry.pr.round, why) } };
+  const round = leaveRound(state, id, entry.pr?.round ?? entry.passed?.round, why);
+  return entry.pr?.round === undefined ? entry : { ...entry, pr: { ...entry.pr, round } };
 }
 
 function blocked(state, id, { stuck, ...entry }, reason) {

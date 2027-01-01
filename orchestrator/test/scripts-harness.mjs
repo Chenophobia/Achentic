@@ -32,12 +32,6 @@ export function nodeShim(bin) {
   return shim(bin, "node", `exec "${process.execPath}" "${fakeNode}" "$@"\n`);
 }
 
-export function state(home, value) {
-  const dir = join(home, ".fake-node");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "state.json"), JSON.stringify(value));
-}
-
 export function calls(home) {
   const file = join(home, ".fake-node", "calls");
   if (!existsSync(file)) return [];

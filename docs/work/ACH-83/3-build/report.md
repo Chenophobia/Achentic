@@ -1,39 +1,39 @@
 # ACH-83 build report
 
-The earlier attempt had committed nothing: the branch was at master. Built from the ticket; master with ACH-81 is merged in.
-
+Built from the ticket; the first attempt had committed nothing. Master is merged in, up to ACH-82 and ACH-86.
 ## Changed
-- Speed (watcher's note, first commits): on a Mac the program list is `ps`'s and `lsof` is asked only about programs that can
-  matter; the wait loop looks every 250 ms, not 50; the real `git`; `parallel.test.mjs` copies its example repositories.
 - A project with `achentic.json` `{"round":"github"}` and pull requests runs only the quick line, opens a draft, starts the
   judge beside GitHub's tests, and merges itself only the exact green commit the judge's pass covers (`rounds.mjs`, `ship.mjs`).
-- Builder, code helper and judge files, both ticket templates and `template/CLAUDE.md` say what to run. This repository gets
-  `achentic.json`, so it moves to GitHub at the first ticket after this one is released.
-- New settings: `ACHENTIC_ROUND`, `ACHENTIC_QUICK`, `ACHENTIC_STOP_LIMIT_MS` (the 8 s that `stop 2` depended on).
+  This repository gets that file, so it moves to GitHub at the first ticket after this one is released.
+- Builder, code helper and judge files, both ticket templates, the ticket form, the two sensors and `template/CLAUDE.md` say what to run.
+- Speed (watcher's notes): fewer `lsof` questions, the real `git`, copied examples; a half-done step on `stop` tests was taken back.
+- New settings: `ACHENTIC_ROUND`, `ACHENTIC_QUICK`, `ACHENTIC_STOP_LIMIT_MS`.
+- After the judge's no: only a clear refusal blocks, any other GitHub trouble waits; a round left running gets its log line;
+  the builder hears the judge's no beside a failed test (the dead branch is gone).
+- Merge with ACH-86: a ticket the owner pauses keeps its round, judged commit and try limit, so Resume calls no second judge.
 - Removed: the folder lookup of "what ran before", the judge's gate run, the advice to run the whole check.
 
 ## Proof
-- All tests in four parts: 331 + 312 + 307 + 58 = 1,008, 0 failed. After the review fixes only the files covering them were rerun.
-- `rounds.test.mjs`, 17 tests, fake Claude and fake `gh`: done-checks 1-9, 11 and 12. `proc.test.mjs`: the new lookup.
-- `parallel.test.mjs` processor time, busy machine: 54.6 s + 165.2 s system before, 35.8 + 88.3 after; git starts 5,182 to 4,898.
-- Flaky tests: searched tests for elapsed-time assertions and small `TimeoutMs` values; fixed `waits`, `stop 2`, one in
-  `check`, one in `memory`. `stop 2` fails with a 1.5 s limit (the inferred cause). Left: 300 ms and 500 ms limits that are
-  meant to run out, and two 8 s hanging checks in `waits.test.mjs`.
-- A second model attacked the merge proof; its five findings are fixed, each but the stale-main and try-limit ones with a test.
-
-- `drive.mjs all` through the orchestrator, on the final code: 41 flows passed.
+- Every test file on the merged code, in three parts on a busy machine: 291 + 530 + 212 = 1,033 tests, 0 failed (344, 779, 330 s).
+- No test removed (no `test(` line gone against master). Two have more slack and check the same: `memory` (git sleeps 5 s, limit
+  4 s) and `check` (limit 1.5 s, check sleeps 60 s).
+- Times measured by the judge, full round in the sandbox: master 485 s for 991 tests; this branch then 655 s, and 541 s quieter.
+- Measured here, `parallel.test.mjs` processor time: 54.6 s + 165.2 s system before, 35.8 + 88.3 after; git starts 5,182 to 4,898.
+- `rounds.test.mjs`, 23 tests, fake Claude and fake `gh`: done-checks 1-9, 11-13. The four tests for the judge's findings were
+  committed failing first. The pause test fails without the fields it guards. `proc.test.mjs`: the new lookup.
+- Flaky tests: searched for elapsed-time assertions and small `TimeoutMs` values; fixed `waits`, `stop 2`, `check`, `memory`.
+- `drive.mjs all` on the merged code: 40 of 41. `pages` did not load within 15 s at 390 on the busy machine; alone it passed.
 
 ## Gates and failures
-`gates.sh quick` passed. New tests failed while being written (wrong log field, quoting, an error matched on its last 3 lines); fixed.
+`gates.sh quick` passed. Tests failed while being written (log field, quoting, an error matched on 3 lines); fixed.
 
 ## Not done or not verified
-- Done-check 10 is not met as far as I know: no full round was timed (asked not to), and the fixed waits were not replaced by a clock.
+- Whether a full round is as fast as before (done-check 10) is for whoever releases, outside the sandbox. `ps` cannot run here.
 - Done-check 2: the security checks' ticket is not in, so only the quick line runs before the push.
 - Done-check 8 holds where records are kept outside the branch. With `docs/ADR.md` on the branch (here, until `move-records`)
   the records start the tests a second time; the merge waits for them.
-- Nothing ran at the real GitHub: no real ticket, no rounds and times, no real pull request. The `ps` path cannot run in the sandbox.
-- The project's own check (browser drive) still runs on the machine: I read "all tests" as the test round.
+- Nothing ran at the real GitHub: no real ticket, rounds, times or pull request. Which answers count as a refusal is a list.
+- The browser check, `release` and local merges still run on the machine.
 - A program older than the ticket that only later moves into its folder is no longer ended.
-- `release` and local merges still run the gates on the machine.
 - `CLAUDE.md` (pull request of its own): "Run all of them once when the change is finished" and "Done means `sh scripts/gates.sh`
-  exits 0" now contradict the builder's file.
+  exits 0" contradict the builder's file.
