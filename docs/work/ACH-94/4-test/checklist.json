@@ -1,0 +1,93 @@
+{
+  "outcome": "pass",
+  "attacks": "On the throwaway copy, a foreign Host header and a POST from outside the page got 403, and a path with ../ and an unknown project got a plain 404 with no inner details. Script text in names came back only as JSON data, a 200-character name and a key-like name were not taken as feature names, and `__proto__` was harmless.",
+  "lines": [
+    {
+      "n": 1,
+      "asked": "Mission control's server gives one line per feature, with its tickets: planned, being built, on the test copy, or live since a version.",
+      "made": "`GET /api/apps/<name>/features`, one row per feature with its tickets and states; `mission-control/test/features.test.mjs`.",
+      "seen": "PASS",
+      "proof": "`GET /api/apps/<name>/features` on the running server gave one row per feature with its tickets, showing planned, being built, on the test copy and \"live since 1.2.0\"; the old version answers 404 (r5-drive.txt)"
+    },
+    {
+      "n": 2,
+      "asked": "Code works the state out from the tickets that name the feature, from merges and from releases. A test moves one feature through all four states.",
+      "made": "`features.mjs`; the test \"a feature goes from planned to being built, to the test copy, to live since its version, and back\" in `orchestrator/test/features.test.mjs`.",
+      "seen": "PASS",
+      "proof": "on the running server one feature went planned, being built, on the test copy, live since 1.1.0, and back after \"go back\" (r5-life.txt); the test \"a feature goes from planned to being built, to the test copy, to live since its version, and back\" passes (r5-tests.txt)"
+    },
+    {
+      "n": 3,
+      "asked": "Several tickets with one feature give one line. A fix belongs to the feature it repairs and makes no new line.",
+      "made": "Test \"several tickets give one line, and a fix makes no new line and keeps a live feature live\".",
+      "seen": "PASS",
+      "proof": "LJA-20 \"Export\" and the fix LJA-21 \"export\" gave one row (r5-drive.txt); a fix on the live feature Login kept it live and made no new row (r5-new.txt)"
+    },
+    {
+      "n": 4,
+      "asked": "A removed feature leaves the list, and the decision log says when and why.",
+      "made": "`Removes feature:` line; test \"a removed feature leaves the list, and the decision log says when and why\".",
+      "seen": "PASS",
+      "proof": "after the removing ticket merged, the feature left the list, also in a project with moved records (r5-new.txt, r5-moved.txt); the log entry holds the date, the sentence and \"Removes feature:\", checked by the test \"a removed feature leaves the list, and the decision log says when and why\" (r5-tests.txt)"
+    },
+    {
+      "n": 5,
+      "asked": "A command lets Claude write the first list of a project from its code, guide pages and old tickets. It is a draft until the owner accepts it. The owner can correct it first.",
+      "made": "`features --draft` and `--accept`; test \"features --draft writes a draft outside the repository...\" and `example-draft.md`.",
+      "seen": "PASS",
+      "proof": "with a stand-in for Claude, `features --draft` passed on the instruction to read code and guide pages plus all old tickets, and wrote a draft the list did not use; I corrected \"Login\" to \"Sign in\", and after `--accept` the corrected name stood in the list (r5-drive.txt)"
+    },
+    {
+      "n": 6,
+      "asked": "The list is kept on the machine, outside the repositories, and is given to whoever writes tickets.",
+      "made": "`features.md` under the project's machine folder; `features` prints it for the ticket writer, and both templates say so.",
+      "seen": "PASS",
+      "proof": "`features.md` lies in the project's machine folder and the repository stayed clean (\"repo status: []\", r5-drive.txt); `features` prints the list, and both ticket templates tell the writer to take the name from it"
+    },
+    {
+      "n": 7,
+      "asked": "A ticket without a feature still stands in the list, under \"no feature named\".",
+      "made": "The row \"no feature named\"; test \"a ticket without a feature stands under no feature named...\".",
+      "seen": "PASS",
+      "proof": "tickets with no, blank, too long or `<...>` feature names all stood under \"no feature named\" (r5-drive.txt, r5-moved.txt)"
+    }
+  ],
+  "points": [
+    {
+      "n": 1,
+      "seen": "PASS",
+      "proof": "all seven lines were tried on the running server or the real command, with output saved in r5-drive.txt, r5-life.txt, r5-new.txt and r5-moved.txt",
+      "name": "It does what it promised"
+    },
+    {
+      "n": 2,
+      "seen": "PASS",
+      "proof": "quick gates exit 0 (r5-gates.txt), 222 of 222 covering tests pass (r5-tests.txt), the orchestrator's check passed 41 of 41 flows after the last commit (orchestrator-check.txt), and the old and new servers answered alike on untouched routes (r5-drive.txt)",
+      "name": "Nothing else broke"
+    },
+    {
+      "n": 3,
+      "seen": "PASS",
+      "proof": "contradicting lines, a 50,000-line list, two drafts at once, a missing project folder and Windows line ends caused no crash or lost data (r5-new.txt, r5-race.txt, r5-moved.txt); a corrected draft and an accepted list are never overwritten (r5-drive.txt, r5-tests.txt)",
+      "name": "It holds up"
+    },
+    {
+      "n": 4,
+      "seen": "PASS",
+      "proof": "the ticket names nothing to remove; `namedIn` was moved, not copied, and its old place in sensors/lib/notes.mjs is gone",
+      "name": "The old parts are gone"
+    },
+    {
+      "n": 5,
+      "seen": "PASS",
+      "proof": "the changed code has no comments, adds no package, starts Claude only through the existing `ask`, leaves the pages alone and comes with tests",
+      "name": "It follows our code rules"
+    },
+    {
+      "n": 6,
+      "seen": "PASS",
+      "proof": "the report's rules, limits and \"Not verified\" list match what I saw, including that no real Claude wrote the draft",
+      "name": "The notes are honest"
+    }
+  ]
+}
