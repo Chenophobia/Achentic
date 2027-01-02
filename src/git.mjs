@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -105,22 +106,20 @@ export function remoteHistory(tree) {
   return refs.toString().split(/\r?\n/).filter((ref) => ref.startsWith("\0")).map((ref) => `^${ref.slice(1)}\n`).join("");
 }
 
-const privateMessage = (message, address) => hideAddresses(
-  message.replace(/^signed-off-by:[^\n]*(?:\n[ \t][^\n]*)*/gim, (line) => line.replace(/<[^<>\r\n]*@[^<>\r\n]+>/g, `<${address}>`)), address);
+export function outgoingCommits(tree, head, remote) {
+  const fields = commitData(tree, ["log", "-z", "--reverse", "--topo-order", "--no-show-signature", "--no-notes", "--no-patch", "--format=%H%x00%P%x00%ae%x00%ce%x00%B", head, "--stdin"], remote).toString().split("\0");
+  const commits = [];
+  for (let at = 0; at < fields.length - 1; at += 5) commits.push(fields.slice(at, at + 5));
+  return commits;
+}
 
-export async function privateHead(tree, tip, account, published, remote) {
+export async function privateHead(tree, tip, account, { commits, published, remote, addresses }) {
   const changed = new Map();
   const onGitHub = new Set();
-  const history = (head) => {
-    const fields = commitData(tree, ["log", "-z", "--reverse", "--topo-order", "--no-show-signature", "--no-notes", "--no-patch", "--format=%H%x00%P%x00%ae%x00%ce%x00%B", head, "--stdin"], remote).toString().split("\0");
-    const commits = [];
-    for (let at = 0; at < fields.length - 1; at += 5) commits.push(fields.slice(at, at + 5));
-    return commits;
-  };
-  const privateAddress = ([, , author, committer, message]) => author === account.email && committer === account.email && privateMessage(message, account.email) === message;
+  const privateAddress = ([, , author, committer, message]) => author === account.email && committer === account.email && hideAddresses(message, addresses) === message;
   let head;
   try {
-    for (const commit of history(tip)) {
+    for (const commit of commits) {
       const [sha, parents] = commit;
       const changedParent = parents.split(" ").some((parent) => changed.has(parent));
       if (privateAddress(commit) && !changedParent) continue;
@@ -138,12 +137,14 @@ export async function privateHead(tree, tip, account, published, remote) {
           .replace(/^parent (\w+)$/, (line, parent) => changed.has(parent) ? `parent ${changed.get(parent)}` : line)
           .replace(/^((?:author|committer) [^\n]*<)[^<>\n]*(> [^\n]*)$/, (_, before, after) => before + account.email + after))
         .join("\n");
-      const message = privateMessage(original.subarray(end).toString("latin1"), account.email);
-      const corrected = Buffer.from(headers + message, "latin1");
+      const body = original.subarray(end);
+      const encoding = isUtf8(body) ? "utf8" : "latin1";
+      const message = hideAddresses(body.toString(encoding), addresses);
+      const corrected = Buffer.concat([Buffer.from(headers, "latin1"), Buffer.from(message, encoding)]);
       changed.set(sha, commitData(tree, ["hash-object", "-t", "commit", "-w", "--stdin"], corrected).toString().trim());
     }
     head = changed.get(tip) ?? tip;
-    if (head !== tip && history(head).some((commit) => !onGitHub.has(commit[0]) && !privateAddress(commit))) throw new Error();
+    if (head !== tip && outgoingCommits(tree, head, remote).some((commit) => !onGitHub.has(commit[0]) && !privateAddress(commit))) throw new Error();
     if (head !== tip) await gitAs(tree, account, "update-ref", "HEAD", head, tip);
   } catch {
     throw new Error("Nothing was sent to GitHub because the private commit addresses could not be set.");

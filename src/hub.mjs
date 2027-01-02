@@ -1,5 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { openStore } from "./store.mjs";
+import { hideAddresses, personalAddresses } from "./security/keys.mjs";
 
 const OFFLINE_MS = 90_000;
 const ASKS_MS = 60_000;
@@ -114,7 +115,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     store.save(next);
     const claimed = structuredClone(next);
     if (claimed.text.includes(ADDED_LATER)) claimed.text = `If the owner's instructions conflict, follow the most recent ones.\n\n${claimed.text}`;
-    return { request: claimed, project: project(next.project) };
+    return { request: claimed, project: project(next.project), addresses: store.addresses.value[next.id] };
   }
 
   function held(id, { request: name, claim: key }) {
@@ -145,6 +146,10 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const one = held(id, job);
     if (!one) return { order: "leave" };
     const { kind, patch = {}, step } = job;
+    if (Array.isArray(job.addresses)) {
+      store.addresses.value[one.id] = [...personalAddresses([...(store.addresses.value[one.id] ?? []), ...job.addresses])];
+      store.addresses.save();
+    }
     for (const name of ["session", "sessionAt", "checkSession", "checkedAt", "head", "lane", "why", "deep", "summary", "verdict", "title", "kind", "remarks", "feedback", "files"]) if (name in patch) one[name] = patch[name] ?? undefined;
     remember(one, job.activity);
     if (!KINDS.has(one.kind)) one.kind = "improved";
@@ -210,10 +215,12 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     if (one.status !== "github" || !one.ready || isPaused(one) || one.head !== head) return;
     one.tested = { head, state: tests.state, done: tests.done, total: tests.total };
     if (tests.state === "red") {
+      const addresses = store.addresses.value[one.id] ?? [];
+      const failed = tests.failed.map(({ name, log }) => ({ name: hideAddresses(name, addresses), log: hideAddresses(log, addresses) }));
       one.redTests = (one.redTests ?? 0) + 1;
       if (one.redTests >= 2) one.always = true;
-      store.step(one, { who: "GitHub", what: `A test failed: ${tests.failed.map((test) => test.name).join(", ")}`, bad: true });
-      return sendBack(one, `These tests failed at GitHub:\n${tests.failed.map((test) => `## ${test.name}\n${test.log}`).join("\n\n")}`);
+      store.step(one, { who: "GitHub", what: `A test failed: ${failed.map((test) => test.name).join(", ")}`, bad: true });
+      return sendBack(one, `These tests failed at GitHub:\n${failed.map((test) => `## ${test.name}\n${test.log}`).join("\n\n")}`);
     }
     if (tests.state !== "green") {
       if (tests.none && Date.now() - one.waiting > NO_TESTS_MS) stop(one, "GitHub started no tests for it, so it was not merged.");
@@ -234,6 +241,10 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   }
 
   async function merged(one, commit) {
+    if (Object.hasOwn(store.addresses.value, one.id)) {
+      delete store.addresses.value[one.id];
+      store.addresses.save();
+    }
     Object.assign(one, { status: "merged", mergedAt: Date.now(), commit, claim: undefined, note: undefined });
     answerCards(one, "merged", "Merged", one.mergedAt);
     store.step(one, { who: "GitHub", what: "All tests passed. It went in." });

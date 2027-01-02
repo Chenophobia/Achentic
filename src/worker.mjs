@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { askAgent } from "./agents.mjs";
 import { quickChecks, setupLine } from "./checks.mjs";
 import { freeDiskGb, LEAST_DISK_GB, removeAll } from "./files.mjs";
-import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitAs, gitIdentity, gitRemote, privateHead, quiet, remoteHistory } from "./git.mjs";
+import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitAs, gitIdentity, gitRemote, outgoingCommits, privateHead, quiet, remoteHistory } from "./git.mjs";
 import { githubAccount, githubHasCommit } from "./github.mjs";
 import { branchOf } from "./hub.mjs";
 import { filesOf, pickLane } from "./lane.mjs";
@@ -13,7 +13,7 @@ import { HubUnavailable } from "./line.mjs";
 import { startLook } from "./look.mjs";
 import * as say from "./prompts.mjs";
 import { cleanEnv, endLeftovers, shell, sleep, tail } from "./run.mjs";
-import { hideAddresses } from "./security/keys.mjs";
+import { hideAddresses, personalAddresses } from "./security/keys.mjs";
 import { cannotCheck, keysLeaving } from "./security/security.mjs";
 
 const PING_MS = 5_000;
@@ -75,7 +75,9 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     });
     if (!one.job && !account) return;
     const clone = await cloneOf(home, project, account && (() => account));
-    const safeText = (text) => typeof text === "string" ? hideAddresses(text, account?.email) : text;
+    const computerEmail = await quiet(clone, "config", "--global", "--get", "user.email");
+    const feedbackAddresses = personalAddresses(job.addresses ?? [], account?.email);
+    const safeText = (text) => typeof text === "string" ? hideAddresses(text, feedbackAddresses) : text;
     const tree = join(folderOf(home, project), "trees", one.id);
     const scratch = join(folderOf(home, project), "scratch", one.id);
     const branch = branchOf(one);
@@ -103,6 +105,25 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     const head = () => git(tree, "rev-parse", "HEAD");
     const merging = () => commitAt(tree, "MERGE_HEAD");
 
+    async function inspect(tip, signedIn) {
+      const remote = remoteHistory(tree);
+      const commits = outgoingCommits(tree, tip, remote);
+      const checked = new Map();
+      const published = (sha) => {
+        if (!checked.has(sha)) checked.set(sha, hasCommit(project, sha));
+        return checked.get(sha);
+      };
+      const addresses = personalAddresses([computerEmail], signedIn.email);
+      for (const [sha, , author, committer] of commits) {
+        const found = personalAddresses([author, committer], signedIn.email);
+        if (found.size && !(await published(sha))) for (const address of found) addresses.add(address);
+      }
+      const added = [...addresses].filter((address) => !feedbackAddresses.has(address));
+      if (added.length) await report("noted", { addresses: added });
+      for (const address of added) feedbackAddresses.add(address);
+      return { commits, published, remote, addresses };
+    }
+
     async function saveWork() {
       if (one.job || !existsSync(tree)) return;
       removeAll(resolve(tree, await git(tree, "rev-parse", "--git-path", "index.lock")));
@@ -122,9 +143,10 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         const expected = await commitAt(clone, `refs/remotes/origin/${branch}`);
         const signal = retry ? job.stop.signal : undefined;
         await fetched(clone, signal);
-        const remote = remoteHistory(tree);
-        const at = await privateHead(tree, await head(), signedIn, (sha) => hasCommit(project, sha), remote);
-        const leaving = keysLeaving(tree, `origin/${project.base}`, at, remote);
+        const tip = await head();
+        const plan = await inspect(tip, signedIn);
+        const at = await privateHead(tree, tip, signedIn, plan);
+        const leaving = keysLeaving(tree, `origin/${project.base}`, at, plan.remote);
         if (leaving.length === 0) {
           const args = ["push", "-q", "--no-follow-tags", "--recurse-submodules=no", `--force-with-lease=${ref}:${expected ?? ""}`, "origin", `${at}:${ref}`];
           if (retry) await gitRemote(tree, args, signal);
@@ -329,6 +351,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         const quick = await quickChecks(tree, base, project, { signal: job.stop.signal, watch: watch("checks"), env, failsAnyway });
         if (quick.stopped) throw new Leave("stopped");
         if (quick.problem) {
+          await inspect(await head(), account);
           feedback = safeText(quick.problem);
           await report("failed", { reason: feedback, quick: true, patch: { feedback }, step: { who: "Quick checks", what: "Found something to repair", detail: feedback, bad: true } });
           continue;
@@ -409,8 +432,8 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     for (let port = FIRST_PORT; ; port += PORTS) if (!taken.has(port)) return port;
   }
 
-  function begin({ request, project }) {
-    const job = { one: request, project, port: freePort(), stop: new AbortController(), note: "Starts", phase: "Preparing", savedAt: request.head, saved: Date.now() };
+  function begin({ request, project, addresses }) {
+    const job = { one: request, project, addresses, port: freePort(), stop: new AbortController(), note: "Starts", phase: "Preparing", savedAt: request.head, saved: Date.now() };
     jobs.set(request.id, job);
     job.done = work(job)
       .catch((error) => log(`${request.id}: ${error.stack}`))

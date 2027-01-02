@@ -1,5 +1,4 @@
 import { run, tail } from "./run.mjs";
-import { hideAddresses } from "./security/keys.mjs";
 
 const BAD = new Set(["failure", "timed_out", "cancelled", "startup_failure", "action_required", "stale"]);
 const KEPT_MS = 10 * 60_000;
@@ -79,7 +78,7 @@ export function createGithub(api = gh) {
         const log = one.app?.slug === "github-actions"
           ? wrongLines(await api(`repos/${repo}/actions/jobs/${one.id}/logs`, { raw: true }).catch((error) => error.message))
           : (one.output?.summary ?? one.conclusion);
-        return { name: hideAddresses(one.name), log: hideAddresses(log) };
+        return { name: one.name, log };
       }));
       return { state: "red", failed, ...count };
     }

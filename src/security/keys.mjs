@@ -127,13 +127,15 @@ function spansOf(text) {
 const KEY_BLOCK = new RegExp(`${PRIVATE_KEY}(?:[\\s\\S]{0,20000}?${PRIVATE_KEY_END}|(?:(?:\\\\[nr]|[\\s"',+])*[A-Za-z0-9+/=]{16,})*)`, "g");
 const KEY_START = new RegExp(PRIVATE_KEY);
 
-const ADDRESS = /[\w.!#$%&'*+/=?^`{|}~-]{1,64}@[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,63}/.source;
-const ADDRESSES = new RegExp("((?<!_)_+|(?<!`)`+)(" + ADDRESS + ")\\1|(" + ADDRESS + ")(?![a-z\\d-]|\\.[a-z\\d-])", "gi");
+export const personalAddresses = (addresses, allowed) => new Set(addresses
+  .filter((address) => typeof address === "string" && address)
+  .map((address) => address.toLowerCase())
+  .filter((address) => address !== allowed?.toLowerCase() && !address.startsWith("noreply@") && !address.endsWith("@users.noreply.github.com")));
 
-export const hideAddresses = (text, allowed) => text.replace(ADDRESSES, (match, marks = "", wrapped, plain) => {
-  const address = wrapped ?? plain;
-  return address === allowed || /^noreply@|@users\.noreply\.github\.com$/i.test(address) ? match : `${marks}[address hidden]${marks}`;
-});
+export function hideAddresses(text, addresses) {
+  const literals = [...addresses].sort((a, b) => b.length - a.length).map((address) => address.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return literals.length ? text.replace(new RegExp(literals.join("|"), "gi"), "[address hidden]") : text;
+}
 
 export function redact(text) {
   const open = String(text).replace(KEY_BLOCK, "[key: private-key]");
