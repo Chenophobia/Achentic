@@ -7,12 +7,14 @@ import { writeWhole } from "./files.mjs";
 import { Refused } from "./hub.mjs";
 import { CALLS, answer } from "./line.mjs";
 import { folderOf, quiet } from "./git.mjs";
+import { settingsDetails } from "./settings.mjs";
 
 const PAGE = new URL("../page/", import.meta.url);
 const FILES = {
   "/": ["index.html", "text/html; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
   "/tickets.mjs": ["tickets.mjs", "text/javascript; charset=utf-8"],
+  "/settings.mjs": ["settings.mjs", "text/javascript; charset=utf-8"],
   "/page.css": ["page.css", "text/css; charset=utf-8"],
   "/icon.svg": ["icon.svg", "image/svg+xml"],
   "/icon-180.png": ["icon-180.png", "image/png"],
@@ -82,13 +84,14 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
 
   function projects() {
     return Object.keys(hub.store.projects.value).map((id) => {
-      const { name, ais, live, copy, repo } = hub.project(id);
-      return { id, name, ais, repo, url: live?.url, copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] }, releases: releases.recordOf(id).list.map(({ version, at, status, notes }) => ({ version, at, status, notes })), live: releases.liveOf(id)?.version, next: releases.next?.get(id), also: releases.also.get(id) ?? [], busy: releases.busy.get(id), notice: notices.has(id) ? notices.get(id) : notice?.(id) };
+      const { name, ais, workers, live, copy, repo } = hub.project(id);
+      return { id, name, ais, workers, repo, url: live?.url, copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] }, releases: releases.recordOf(id).list.map(({ version, at, status, notes }) => ({ version, at, status, notes })), live: releases.liveOf(id)?.version, next: releases.next?.get(id), also: releases.also.get(id) ?? [], busy: releases.busy.get(id), notice: notices.has(id) ? notices.get(id) : notice?.(id) };
     });
   }
 
-  async function state(owner, id) {
+  async function state(owner, id, settings) {
     const snapshot = { owner, achentic: installed, ...queueState(), projects: projects(), joining: hub.joining() };
+    if (settings) snapshot.settingsDetails = settingsDetails(hub.store.all(), snapshot.projects, snapshot.now);
     const one = hub.store.requests.get(id);
     if (one) snapshot.ticket = { ...details(one), id, files: await filesOf(one) };
     return snapshot;
@@ -198,7 +201,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
       const [file, type] = FILES[pathname];
       return res.writeHead(200, { ...HEADERS, "content-type": type }).end(readFileSync(new URL(file, PAGE)));
     }
-    if (req.method === "GET" && pathname === "/state") return reply(200, await state(owner, searchParams.get("ticket")));
+    if (req.method === "GET" && pathname === "/state") return reply(200, await state(owner, searchParams.get("ticket"), searchParams.has("settings")));
     if (req.method === "GET" && pathname.startsWith("/request/")) return reply(200, await readTicket(decodeURIComponent(pathname.slice(9))));
     if (req.method !== "POST" || pathname !== "/do") return reply(404, { error: "There is nothing here" });
     if (!owner || !fromPage(req)) return reply(403, { error: "Only you can do this, from the signed-in page." });
