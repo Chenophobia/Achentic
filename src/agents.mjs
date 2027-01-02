@@ -171,6 +171,7 @@ export async function askAgent(ai, job) {
     idleMs: ai.idleMs ?? IDLE_MS,
     signal: job.signal,
     watch: job.watch,
+    onCleanup: job.onCleanup,
     onLine(line) {
       try {
         const doingNow = connector.hear(JSON.parse(line));

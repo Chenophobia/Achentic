@@ -1,17 +1,20 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
 import { uptime } from "node:os";
 import { delimiter, dirname, join, sep } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { readJson, removeAll, writeJson } from "./files.mjs";
-import { addToGroup, endGroup, openGroups } from "./windows.mjs";
+import { addToGroup, endGroup, gated, openGroups, windowsProcesses } from "./windows.mjs";
 
 const ask = promisify(execFile);
 const WINDOWS = process.platform === "win32";
 const LOOK_MS = WINDOWS ? 10_000 : 2_000;
 const GRACE_MS = 3_000;
 const KEPT = 8_000_000;
-const SAME_START_MS = 2_000;
+const RUN_MARK = "ACHENTIC_RUN";
+const LINUX = process.platform === "linux";
 const PRIVATE = /TOKEN|SECRET|PASSWORD|WEBHOOK|CREDENTIAL|_KEY$|^ACHENTIC_/i;
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -58,18 +61,48 @@ export function shellCommand(line) {
 }
 
 async function processes() {
-  if (WINDOWS) {
-    const script = "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2} {3}' -f $_.ProcessId, $_.ParentProcessId, [math]::Floor($_.WorkingSetSize/1024), ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }";
-    const { stdout } = await ask("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { maxBuffer: KEPT, windowsHide: true });
-    return stdout.split(/\r?\n/).filter(Boolean).map((line) => {
-      const [pid, parent, kb, started] = line.split(" ").map(Number);
-      return { pid, parent, group: 0, kb, started };
+  if (WINDOWS) return windowsProcesses();
+  const { stdout } = await ask("ps", ["-axo", "pid=,ppid=,pgid=,rss=,stat=,lstart="], { maxBuffer: KEPT, env: { ...process.env, LC_ALL: "C" } });
+  return stdout.split("\n").filter((line) => line.trim()).map((line) => {
+    const [pid, parent, group, kb, state, ...started] = line.trim().split(/\s+/);
+    return { pid: Number(pid), parent: Number(parent), group: Number(group), kb: Number(kb), state, started: Date.parse(started.join(" ")), birth: LINUX ? linuxBirth(pid) : undefined };
+  }).filter((one) => !one.state.startsWith("Z"));
+}
+
+function linuxBirth(pid) {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19];
+  } catch {
+    return undefined;
+  }
+}
+
+async function marked(id, table) {
+  if (!id || WINDOWS) return [];
+  const mark = `${RUN_MARK}=${id}`;
+  if (LINUX) {
+    const first = Buffer.from(`${mark}\0`);
+    const later = Buffer.from(`\0${mark}\0`);
+    return table.filter(({ pid }) => {
+      try {
+        const env = readFileSync(`/proc/${pid}/environ`);
+        return env.subarray(0, first.length).equals(first) || env.includes(later);
+      } catch {
+        return false;
+      }
     });
   }
-  const { stdout } = await ask("ps", ["-axo", "pid=,ppid=,pgid=,rss=,lstart="], { maxBuffer: KEPT, env: { ...process.env, LC_ALL: "C" } });
-  return stdout.split("\n").filter((line) => line.trim()).map((line) => {
-    const [pid, parent, group, kb, ...started] = line.trim().split(/\s+/);
-    return { pid: Number(pid), parent: Number(parent), group: Number(group), kb: Number(kb), started: Date.parse(started.join(" ")) };
+  const commands = async (flags) => {
+    const { stdout } = await ask("ps", [flags, "-o", "pid=,command="], { maxBuffer: KEPT });
+    return new Map(stdout.split("\n").map((line) => /^\s*(\d+) (.*)$/.exec(line)).filter(Boolean).map(([, pid, command]) => [Number(pid), command]));
+  };
+  const plain = await commands("-axww");
+  const withEnv = await commands("-axEww");
+  return table.filter(({ pid }) => {
+    const command = plain.get(pid);
+    const combined = withEnv.get(pid);
+    return command && combined?.startsWith(`${command} `) && combined.slice(command.length + 1).split(/\s+/).includes(mark);
   });
 }
 
@@ -77,7 +110,7 @@ function workingIn(folder, since, table) {
   if (WINDOWS || !folder || !existsSync(folder)) return [];
   const root = realpathSync(folder);
   const inside = (path) => path === root || path.startsWith(root + sep);
-  const candidates = table.filter((one) => one.started + SAME_START_MS >= since);
+  const candidates = table.filter((one) => one.started >= Math.floor(since / 1000) * 1000);
   if (existsSync("/proc/self/cwd")) {
     return candidates.filter(({ pid }) => {
       try {
@@ -104,60 +137,115 @@ function workingIn(folder, since, table) {
 
 const bootedAt = () => Date.now() - uptime() * 1000;
 
-function signal(pid, name) {
+function signal({ pid, birth }, name) {
+  if (LINUX && (!birth || linuxBirth(pid) !== birth)) return;
   try {
-    if (WINDOWS) execFileSync("taskkill", ["/F", "/PID", String(pid)], { stdio: "ignore", windowsHide: true });
-    else process.kill(pid, name);
+    process.kill(pid, name);
   } catch {}
 }
 
-export function family(file, { folder, since = Date.now(), root, known = [] } = {}) {
-  const members = new Map(known.map(([pid, started]) => [pid, started]));
-  const mine = (one) => members.has(one.pid) && Math.abs(members.get(one.pid) - one.started) <= SAME_START_MS;
-  const keep = () => file && writeJson(file, { boot: bootedAt(), folder, since, root, known: [...members] });
+function stillRunning(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    return process.kill(pid, 0);
+  } catch (error) {
+    return error.code !== "ESRCH";
+  }
+}
 
-  function learn(table) {
-    const before = members.size;
-    const add = (one) => one.pid !== process.pid && !mine(one) && members.set(one.pid, one.started);
-    for (const one of table) if (root !== undefined && (one.pid === root || one.group === root) && one.started + SAME_START_MS >= since) add(one);
-    for (let size = -1; size !== members.size; ) {
-      size = members.size;
-      const parents = new Map(table.filter(mine).map((one) => [one.pid, one.started]));
-      for (const one of table) if (one.started + SAME_START_MS >= parents.get(one.parent)) add(one);
+export function family(file, { folder, since = Date.now(), root, id, known = [], note } = {}) {
+  const members = new Map(known.map(([pid, started, birth]) => [pid, { started, birth }]));
+  const mine = ({ pid, started, birth }) => {
+    const seen = members.get(pid);
+    return seen?.started === started && (!LINUX || (birth && seen.birth === birth));
+  };
+  const keep = () => file && writeJson(file, { boot: bootedAt(), owner: process.pid, folder, since, id, known: [...members].map(([pid, { started, birth }]) => [pid, started, birth]) });
+  const groupName = WINDOWS && file && (id ?? randomUUID());
+  let group;
+  let first = true;
+
+  function attach(pid) {
+    root = pid;
+    group = WINDOWS && file && pid !== undefined ? addToGroup(groupName, pid).catch(() => false) : undefined;
+    return group;
+  }
+
+  function learn(table, markedMembers = []) {
+    let changed = false;
+    function add(one) {
+      if (one.pid === process.pid || !Number.isFinite(one.started) || (LINUX && !one.birth) || mine(one)) return false;
+      members.set(one.pid, { started: one.started, birth: one.birth });
+      changed = true;
+      return true;
     }
-    if (members.size !== before) keep();
+    if (first && root !== undefined) {
+      const current = table.find((one) => one.pid === root && one.parent === process.pid && one.started >= Math.floor(since / 1000) * 1000);
+      if (current) add(current);
+      first = false;
+    }
+    for (const one of markedMembers) add(one);
+    if (root > 0 && table.some((one) => one.group === root && mine(one))) {
+      for (const one of table) if (one.group === root) add(one);
+    }
+    let found;
+    do {
+      found = false;
+      const parents = new Map(table.filter(mine).map((one) => [one.pid, one.started]));
+      for (const one of table) if (one.started >= parents.get(one.parent) && add(one)) found = true;
+    } while (found);
+    if (changed) keep();
     return table.filter(mine);
   }
 
-  const group = WINDOWS && file && root !== undefined ? addToGroup(String(root), root).catch(() => false) : undefined;
-
   async function end() {
-    if ((await group) && (await endGroup(String(root)))) return file && removeAll(file);
+    if (await group) {
+      if (await endGroup(groupName)) return file && removeAll(file);
+      note?.("Windows did not confirm that all processes in this run's job ended.");
+    }
+    const inspect = async () => {
+      const table = await processes();
+      return { table, left: learn(table, await marked(id, table)) };
+    };
+    let remaining = await inspect();
     for (const name of ["SIGTERM", "SIGKILL"]) {
       const deadline = Date.now() + GRACE_MS;
-      do {
-        const table = await processes();
-        for (const one of workingIn(folder, since, table)) if (one.pid !== process.pid) members.set(one.pid, one.started);
-        const left = learn(table);
-        if (left.length === 0) break;
-        for (const { pid } of left) signal(pid, name);
+      while (remaining.left.length) {
+        for (const one of remaining.left) signal(one, name);
         await sleep(150);
-      } while (Date.now() < deadline);
+        remaining = await inspect();
+        if (Date.now() >= deadline) break;
+      }
     }
-    return file && removeAll(file);
+    const { table, left } = remaining;
+    if (note) {
+      for (const one of workingIn(folder, since, table)) {
+        if (one.pid !== process.pid && !mine(one)) note(`Left process ${one.pid} running because it could not be tied to this run.`);
+      }
+      for (const { pid } of left) note(`Process ${pid} still running after cleanup.`);
+    }
+    if (file && left.length === 0) removeAll(file);
   }
 
+  if (root !== undefined) attach(root);
   keep();
-  return { learn, end };
+  return { attach, learn, end };
 }
 
-export async function endLeftovers(folder) {
+export async function endLeftovers(folder, note) {
   if (!existsSync(folder)) return;
   for (const name of readdirSync(folder).filter((one) => one.endsWith(".json"))) {
     const file = join(folder, name);
     const left = readJson(file, {});
-    if (Math.abs(left.boot - bootedAt()) > 60_000) removeAll(file);
-    else await family(file, left).end();
+    if (!Number.isFinite(left.boot) || Math.abs(left.boot - bootedAt()) > 60_000) removeAll(file);
+    else if (!stillRunning(left.owner)) {
+      const report = note && ((text) => note(name, text));
+      try {
+        const known = left.id ? left.known : left.known?.filter(([pid]) => pid === left.root);
+        await family(file, { ...left, root: undefined, known, note: report }).end();
+      } catch (error) {
+        report?.(`Process cleanup could not finish: ${error.message}`);
+      }
+    }
   }
 }
 
@@ -168,13 +256,20 @@ function tooBig(alive, root, limitKb) {
 }
 
 export async function run(command, args, options = {}) {
-  const { cwd, env = process.env, timeoutMs, idleMs, signal: stop, input, onLine, onSpawn, watch, memoryGb = 4 } = options;
+  const { cwd, env = process.env, timeoutMs, idleMs, signal: stop, input, onLine, onSpawn, onCleanup, watch, memoryGb = 4 } = options;
   const [file, list] = program(command, args);
   if (WINDOWS && watch) await openGroups();
   const since = Date.now();
-  const child = spawn(file, list, { cwd, env, detached: !WINDOWS, windowsHide: true, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+  const id = watch && randomUUID();
+  const people = family(watch, { folder: watch && cwd, since, id, note: onCleanup });
+  const inJob = WINDOWS && watch;
+  const stdio = [input === undefined ? "ignore" : "pipe", "pipe", "pipe"];
+  const [commandFile, commandArgs] = inJob ? gated(file, list) : [file, list];
+  const child = spawn(commandFile, commandArgs, { cwd, env: id ? { ...env, [RUN_MARK]: id } : env, detached: !WINDOWS, windowsHide: true, stdio: inJob ? [...stdio, "ipc"] : stdio });
   const outcome = { code: undefined, stdout: "", stderr: "", timedOut: false, stopped: false };
-  const people = family(watch, { folder: watch && cwd, since, root: child.pid });
+  const group = people.attach(child.pid);
+  let commandPid = inJob ? undefined : child.pid;
+  if (inJob) child.on("message", (pid) => { commandPid = pid; });
   let heard = Date.now();
   let partial = "";
   let ending;
@@ -182,7 +277,11 @@ export async function run(command, args, options = {}) {
   onSpawn?.(child.pid);
   const finish = (why) => {
     if (why) outcome[why] = true;
-    ending ??= people.end();
+    ending ??= people.end().catch((error) => {
+      const text = `Process cleanup could not finish: ${error.message}`;
+      outcome.stderr += `\n${text}`;
+      onCleanup?.(text);
+    });
     return ending;
   };
   const listen = (stream, name) => stream.setEncoding("utf8").on("data", (chunk) => {
@@ -208,16 +307,28 @@ export async function run(command, args, options = {}) {
     child.on("exit", (code) => resolve(code ?? -1));
   });
   const drained = new Promise((resolve) => child.on("close", resolve));
+  if (inJob && child.pid !== undefined) {
+    if (!(await group)) {
+      outcome.stderr += "Achentic could not place the command in its Windows job.";
+      if (child.connected) child.disconnect();
+    } else if (child.connected && !ending) {
+      child.send("start", (error) => {
+        if (error && child.connected) child.disconnect();
+      });
+    }
+  }
   const guard = (async () => {
     while (!closed) {
-      await Promise.race([sleep(Math.min(LOOK_MS, idleMs ?? LOOK_MS, timeoutMs ?? LOOK_MS)), exited]);
+      await Promise.race([delay(Math.min(LOOK_MS, idleMs ?? LOOK_MS, timeoutMs ?? LOOK_MS), undefined, { ref: false }), exited]);
       if (closed) return;
       const now = Date.now();
       if ((timeoutMs && now - since > timeoutMs) || (idleMs && now - heard > idleMs)) await finish("timedOut");
       if (!watch) continue;
-      const alive = people.learn(await processes());
-      const heavy = tooBig(alive, child.pid, memoryGb * 1024 * 1024);
-      for (const one of heavy ?? []) signal(one.pid, "SIGKILL");
+      const table = await processes();
+      if (closed || ending) return;
+      const alive = people.learn(table);
+      const heavy = commandPid && tooBig(alive, commandPid, memoryGb * 1024 * 1024);
+      for (const one of heavy ?? []) signal(one, "SIGKILL");
     }
   })().catch((error) => {
     outcome.stderr += `\n${error.message}`;
@@ -225,7 +336,7 @@ export async function run(command, args, options = {}) {
   outcome.code = await exited;
   closed = true;
   if (watch || ending) await finish();
-  await Promise.race([drained, sleep(watch ? 1000 : 5000)]);
+  await Promise.race([drained, delay(watch ? 1000 : 5000, undefined, { ref: false })]);
   await guard;
   if (partial) onLine?.(partial);
   stop?.removeEventListener("abort", onStop);
