@@ -14,15 +14,41 @@ const reply = (status, body = "", headers = "") => ({
   stderr: "",
 });
 
-function ticket(t, github) {
+function ticket(t, github, alerts) {
   const home = mkdtempSync(join(tmpdir(), "achentic-github-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  const hub = createHub({ home, github });
+  const hub = createHub({ home, github, alerts });
   hub.store.projects.value.app = { ...project, key: "AP" };
   const one = hub.add({ project: "app", text: "Change a" });
   const { request } = hub.claim("builder", { ai: "claude" });
   return { hub, one, report: (kind) => hub.report("builder", { kind, request: one.id, claim: request.claim }) };
 }
+
+test("a closed pull request reply cannot bring back a dropped ticket", async (t) => {
+  const failed = Promise.withResolvers();
+  const sent = [];
+  let reads = 0;
+  const github = createGithub(async (_, { method }) => {
+    if (method === "PATCH") return { state: "closed" };
+    if (++reads === 1) {
+      failed.resolve();
+      throw Object.assign(new Error("lost reply"), { transient: true });
+    }
+    return { merged: false, state: "closed", head: { sha: "head" } };
+  });
+  const { hub, one, report } = ticket(t, github, { send: async (_, message) => sent.push(message) });
+  one.pull = 7;
+  await report("ready");
+  const looking = hub.look();
+  await failed.promise;
+  hub.change(one.id, "drop");
+  const steps = one.steps.length;
+  await looking;
+  assert.equal(reads, 2);
+  assert.equal(one.status, "dropped");
+  assert.equal(one.steps.length, steps);
+  assert.deepEqual(sent, []);
+});
 
 for (const action of ["drop", "pause"]) test(`${action} blocks another pull request creation`, async (t) => {
   const failed = Promise.withResolvers();
