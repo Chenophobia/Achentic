@@ -70,7 +70,8 @@ function current(one, state, words) {
 
 export function ticketState(one, state) {
   const at = stage(one);
-  const paused = ["queued", "working", "github"].includes(one.status) && (one.paused || state.settings.paused || state.settings.pausedProjects.includes(one.project));
+  const paused = ["queued", "working", "github"].includes(one.status) && (one.paused || state.settings.paused || state.settings.pausedProjects.includes(one.project)
+    || (one.status === "queued" && state.projects?.find(({ id }) => id === one.project)?.workers === 0));
   const [words, colour] = paused ? ["Paused", "amber"] : look(one, at);
   return { at, words, colour, what: paused ? words : current(one, state, words) };
 }

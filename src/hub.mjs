@@ -1,4 +1,5 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { LEAST_DISK_GB } from "./files.mjs";
 import { openStore } from "./store.mjs";
 import { hideAddresses, personalAddresses } from "./security/keys.mjs";
 
@@ -16,6 +17,9 @@ const digest = (key) => createHash("sha256").update(key).digest();
 export const proofOf = (key) => digest(key).toString("hex");
 export const codeOf = (proof) => proof.slice(0, 6).toUpperCase();
 const firstLine = (text) => text.trim().split("\n")[0].replace(/^#+\s*/, "").slice(0, 80);
+const MAX_WORKERS = 50;
+const limit = (value) => Number.isInteger(value) && value >= 0 && value <= MAX_WORKERS;
+export const lowRoom = ({ disk, memory }) => [Number.isFinite(disk) && disk < LEAST_DISK_GB && "disk space", Number.isFinite(memory) && memory < 1.5 && "free memory"].filter(Boolean).join(" and ");
 
 export class Refused extends Error {}
 
@@ -28,7 +32,10 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   const project = (id) => {
     const found = Object.hasOwn(store.projects.value, id) && store.projects.value[id];
     if (!found) throw new Refused(`There is no project named ${id}. Known: ${Object.keys(store.projects.value).join(", ") || "none"}`);
-    return { id, name: id, ais: ["claude"], base: "main", ...found };
+    const info = { id, name: id, ais: ["claude"], base: "main", ...found };
+    const workers = Object.hasOwn(store.settings.value.projectWorkers, id) ? store.settings.value.projectWorkers[id]
+      : id === "achentic" ? 8 : info.ais.length === 1 && info.ais[0] === "claude" ? 4 : 2;
+    return { ...info, workers };
   };
   const request = (id) => {
     const found = store.requests.get(id);
@@ -88,8 +95,13 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   };
   const isOn = (id) => Date.now() - (live.get(id)?.seen ?? 0) < OFFLINE_MS;
   const isPaused = (one) => store.settings.value.paused || store.settings.value.pausedProjects.includes(one.project) || one.paused === true;
-  const mayBuild = (one, ai) => project(one.project).ais.includes(ai);
   const isFree = (one) => (one.after ?? []).every((id) => ["merged", "dropped"].includes(store.requests.get(id)?.status ?? "merged"));
+  const computerWorkers = (id, slots) => {
+    const { computerWorkers } = store.settings.value;
+    if (Object.hasOwn(computerWorkers, id)) return computerWorkers[id];
+    const defaultWorkers = id === "mac-mini" ? 4 : id === "windows-pc" ? 8 : 2;
+    return slots !== 2 && limit(slots) ? slots : defaultWorkers;
+  };
 
   function claim(id, { active = [], ai, free = true, fresh, installed, ...facts }) {
     const own = machine(id);
@@ -106,10 +118,16 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     if (fresh && own.hold?.broken) own.hold = undefined;
     const wanted = own.key && target();
     if (installed && wanted && (installed.commit !== wanted.commit || installed.version !== wanted.version)) return { update: wanted };
-    const working = store.all().filter((one) => one.status === "working").length;
-    if (!free || own.hold?.until > Date.now() || working >= store.settings.value.most) return undefined;
+    if (!free || lowRoom(facts) || own.hold?.until > Date.now() || active.length >= computerWorkers(id, facts.slots)) return undefined;
+    const working = store.all().filter((one) => one.status === "working");
+    if (working.length >= store.settings.value.most) return undefined;
     own.hold = undefined;
-    const next = order().find((one) => !active.includes(one.id) && !isPaused(one) && isFree(one) && mayBuild(one, ai) && (one.machine === undefined || one.machine === id));
+    const counts = Map.groupBy(working, (one) => one.project);
+    const next = order().find((one) => {
+      if (active.includes(one.id) || isPaused(one) || !isFree(one) || (one.machine !== undefined && one.machine !== id)) return false;
+      const { ais, workers } = project(one.project);
+      return (counts.get(one.project)?.length ?? 0) < workers && ais.includes(ai);
+    });
     if (!next) return undefined;
     Object.assign(next, { status: "working", machine: id, claim: randomUUID(), note: "Starts", now: { phase: next.job ? "Checking" : "Preparing", since: Date.now() }, since: Date.now() });
     store.save(next);
@@ -171,7 +189,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       else store.save(one);
     }
     if (kind === "hold") {
-      machine(id).hold = { until: job.until, why: job.reason, broken: job.broken };
+      machine(id).hold = { until: job.until, why: job.reason, broken: job.broken, plan: job.plan };
       store.machines.save();
       Object.assign(one, { status: "queued", claim: undefined, note: undefined, ...(job.broken && !one.summary && { machine: undefined }) });
       store.step(one, { who: "Achentic", what: job.reason });
@@ -373,11 +391,22 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
 
   function set(input, from) {
     const { value, save } = store.settings;
+    if (input.adjust === 1 || input.adjust === -1) {
+      const move = (count) => Math.min(MAX_WORKERS, Math.max(0, count + input.adjust));
+      if (input.computer) {
+        if (!Object.hasOwn(store.machines.value, input.computer) && !live.has(input.computer)) throw new Refused("That computer is no longer here.");
+        value.computerWorkers = { ...value.computerWorkers, [input.computer]: move(computerWorkers(input.computer, live.get(input.computer)?.slots)) };
+      } else if (input.project) {
+        const { id, workers } = project(input.project);
+        value.projectWorkers = { ...value.projectWorkers, [id]: move(workers) };
+      } else value.most = Math.max(1, move(value.most));
+      return save();
+    }
     const scope = typeof input.paused === "boolean" ? {} : input.project && typeof input.pausedProject === "boolean" ? project(input.project) : undefined;
     const before = scope?.id ? value.pausedProjects.includes(scope.id) : value.paused;
     const paused = scope?.id ? input.pausedProject : input.paused;
     if (typeof input.paused === "boolean") value.paused = input.paused;
-    if (Number.isInteger(input.most) && input.most >= 1 && input.most <= 50) value.most = input.most;
+    if (limit(input.most) && input.most > 0) value.most = input.most;
     if (input.project && typeof input.pausedProject === "boolean") value.pausedProjects = [...value.pausedProjects.filter((one) => one !== project(input.project).id), ...(input.pausedProject ? [input.project] : [])];
     if (input.project && Array.isArray(input.ais) && input.ais.every((ai) => ["claude", "codex", "grok"].includes(ai))) {
       store.projects.value[project(input.project).id].ais = input.ais;
@@ -425,8 +454,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const ids = new Set([...Object.keys(store.machines.value), ...live.keys()]);
     return [...ids].map((id) => {
       const { key, ...known } = store.machines.value[id] ?? machine(id);
-      const { ai, free: room, memory, disk, version, slots, seen } = live.get(id) ?? {};
-      return { ...known, ai, room, memory, disk, version: known.installed?.version ?? version, slots, seen, on: isOn(id), helper: key !== undefined };
+      const { ai, memory, disk, version, slots, seen } = live.get(id) ?? {};
+      return { ...known, ai, memory, disk, shortage: lowRoom({ disk, memory }), version: known.installed?.version ?? version, slots: computerWorkers(id, slots), seen, on: isOn(id), helper: key !== undefined };
     });
   }
 

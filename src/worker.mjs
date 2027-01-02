@@ -4,10 +4,10 @@ import { freemem, platform, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { askAgent } from "./agents.mjs";
 import { quickChecks, setupLine } from "./checks.mjs";
-import { freeDiskGb, LEAST_DISK_GB, removeAll } from "./files.mjs";
+import { freeDiskGb, removeAll } from "./files.mjs";
 import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitAs, gitIdentity, gitRemote, outgoingCommits, privateHead, quiet, remoteHistory } from "./git.mjs";
 import { githubAccount, githubHasCommit } from "./github.mjs";
-import { branchOf } from "./hub.mjs";
+import { branchOf, lowRoom } from "./hub.mjs";
 import { filesOf, pickLane } from "./lane.mjs";
 import { HubUnavailable } from "./line.mjs";
 import { startLook } from "./look.mjs";
@@ -20,7 +20,6 @@ const PING_MS = 5_000;
 const SAVE_MS = 60_000;
 const FIRST_PORT = 4710;
 const PORTS = 10;
-const LEAST_MEMORY_GB = 1.5;
 const NO_START_MS = 20_000;
 
 class Leave extends Error {}
@@ -44,7 +43,7 @@ export function readComputer(home) {
   return { disk: freeDiskGb(home), memory: Math.round(memory * 10) / 10 };
 }
 
-export function createWorker({ home, hub, ai, slots = 2, log = () => {}, computer = readComputer, everyMs = PING_MS, installed, update, readAccount = githubAccount, hasCommit = githubHasCommit }) {
+export function createWorker({ home, hub, ai, slots, log = () => {}, computer = readComputer, everyMs = PING_MS, installed, update, readAccount = githubAccount, hasCommit = githubHasCommit }) {
   const running = join(home, "running");
   const jobs = new Map();
   const failing = new Map();
@@ -52,8 +51,6 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
   let fresh = true;
   let ending = false;
   let started;
-
-  const roomFor = ({ disk, memory }) => !ending && jobs.size < slots && disk >= LEAST_DISK_GB && (memory >= LEAST_MEMORY_GB || jobs.size === 0);
 
   async function accountForPush() {
     const account = await readAccount();
@@ -222,6 +219,9 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     }
 
     const sessions = (look, id) => ({ sessionAt: hub.name, [look ? "checkSession" : "session"]: id });
+    const usage = ({ ms, tokens, cost, model, effort }) => ({ ai: ai.kind, ms, tokens, cost, model, effort });
+    const extraUsage = (who, what, answer) => (answer.cost !== undefined || answer.tokens !== undefined)
+      && report("noted", { step: { who, what, ...usage(answer) } });
 
     async function ask(role, prompt, session, fresh = prompt) {
       const look = role === "checker";
@@ -237,6 +237,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         answer.text = safeText(answer.text);
         write(`${role} ended after ${Math.round(answer.ms / 1000)} s\n${answer.text}`);
         if (answer.ok) return answer;
+        await extraUsage(look ? "Checker" : "Builder", "The AI stopped before finishing", answer);
         if (!look) await saveWork();
         const { kind, until } = answer.trouble;
         const patch = sessions(look, answer.session);
@@ -244,7 +245,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         if (kind === "limit" || kind === "signin") {
           const words = kind === "limit" ? `The plan of ${ai.kind} is used up. It goes on at ${new Date(until).toISOString().slice(11, 16)} UTC.` : `The sign-in of ${ai.kind} on this computer has run out. Sign in there again.`;
           if (!look) await savePush().catch(() => {});
-          await report("hold", { until, reason: words, signIn: kind === "signin", patch });
+          await report("hold", { until, reason: words, plan: kind === "limit", signIn: kind === "signin", patch });
           throw new Leave(kind);
         }
         if (again) throw Object.assign(new Error(kind === "hang" ? `The ${role} gave no sign of life twice.` : `The ${role} ended with an error twice: ${answer.error}`), { patch });
@@ -259,6 +260,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       let answer = await ask("builder", known ? more : fresh, known ? one.session : undefined, fresh);
       await saveWork();
       if ((await head()) === before) {
+        await extraUsage("Builder", "Asked to finish and commit", answer);
         answer = await ask("builder", say.builderNudge, answer.session, `${fresh}\n\n${say.builderNudge}`);
         await saveWork();
       }
@@ -266,7 +268,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       one.session = answer.session;
       one.sessionAt = hub.name;
       one.summary = said.summary;
-      await report("built", { patch: { session: answer.session, sessionAt: hub.name, summary: said.summary, feedback: null, ...(said.title && { title: said.title }), ...(said.kind && { kind: said.kind }) }, step: { who: "Builder", what: said.title ?? "Built it", detail: said.summary, ms: answer.ms, tokens: answer.tokens, cost: answer.cost, model: answer.model, effort: answer.effort } });
+      await report("built", { patch: { session: answer.session, sessionAt: hub.name, summary: said.summary, feedback: null, ...(said.title && { title: said.title }), ...(said.kind && { kind: said.kind }) }, step: { who: "Builder", what: said.title ?? "Built it", detail: said.summary, ...usage(answer) } });
       return (await head()) !== before;
     }
 
@@ -298,7 +300,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
           const clash = say.builderClash(files);
           const fresh = `${say.builderFirst(one, job)}\n\n${clash}`;
           const known = one.session && one.sessionAt === hub.name;
-          await ask("builder", known ? clash : fresh, known ? one.session : undefined, fresh);
+          await extraUsage("Builder", "Worked on a clash with another change", await ask("builder", known ? clash : fresh, known ? one.session : undefined, fresh));
           const marked = await markedFiles(files);
           const left = (await unsettled()).filter((file) => !readable.includes(file) || !ours.has(file) || !theirs.has(file));
           rejectClashes([...left, ...marked]);
@@ -323,10 +325,17 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       const at = await head();
       try {
         const fresh = first(job);
-        const answer = await ask("checker", again ?? fresh, session, fresh);
+        let answer = await ask("checker", again ?? fresh, session, fresh);
         let said = say.checkerSaid(answer.text);
-        if (!said.verdict) said = say.checkerSaid((await ask("checker", "End with the form, and with the line VERDICT: PASS or VERDICT: FAIL.", answer.session)).text);
-        if (!said.verdict) throw new Error("The checker gave no answer that says PASS or FAIL");
+        if (!said.verdict) {
+          await extraUsage("Checker", "Asked for a decision", answer);
+          answer = await ask("checker", "End with the form, and with the line VERDICT: PASS or VERDICT: FAIL.", answer.session);
+          said = say.checkerSaid(answer.text);
+        }
+        if (!said.verdict) {
+          await extraUsage("Checker", "Gave no decision", answer);
+          throw new Error("The checker gave no answer that says PASS or FAIL");
+        }
         return { ...said, answer };
       } finally {
         await git(tree, "reset", "-q", "--hard", at);
@@ -377,7 +386,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         const { answer } = result;
         one.checkedAt = now;
         one.checkSession = answer.session;
-        const step = { who: "Checker", what: result.verdict === "PASS" ? "It works" : "Sent it back", detail: [result.checked, result.verdict === "FAIL" && result.problem, result.remarks && `Remarks: ${result.remarks}`].filter(Boolean).join("\n\n"), bad: result.verdict === "FAIL", ms: answer.ms, tokens: answer.tokens, cost: answer.cost, model: answer.model, effort: answer.effort };
+        const step = { who: "Checker", what: result.verdict === "PASS" ? "It works" : "Sent it back", detail: [result.checked, result.verdict === "FAIL" && result.problem, result.remarks && `Remarks: ${result.remarks}`].filter(Boolean).join("\n\n"), bad: result.verdict === "FAIL", ...usage(answer) };
         const said = { verdict: result.verdict, remarks: result.remarks ?? null, checkSession: answer.session, checkedAt: now };
         if (result.verdict === "PASS") {
           await report("ready", { patch: said, step });
@@ -402,7 +411,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       await prepare();
       if (one.job) {
         const result = await check((place) => say.checkerRelease(one, place));
-        await report("checked", { outcome: { ok: result.verdict === "PASS", problem: result.problem, checked: result.checked }, step: { who: "Checker", what: result.verdict === "PASS" ? "The small changes work together" : "Found a problem", ms: result.answer.ms, tokens: result.answer.tokens } });
+        await report("checked", { outcome: { ok: result.verdict === "PASS", problem: result.problem, checked: result.checked }, step: { who: "Checker", what: result.verdict === "PASS" ? "The small changes work together" : "Found a problem", ...usage(result.answer) } });
         await dropTree(clone, tree);
       } else {
         await rehearse();
@@ -456,8 +465,9 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
   }
 
   async function turn() {
-    const facts = { ...computer(home), installed };
-    const orders = await hub.ping({ ...facts, slots, ai: ai.kind, free: roomFor(facts), jobs: [...jobs.values()].map(({ one, note, detail, phase, heard, activity }) => ({ request: one.id, claim: one.claim, note, detail, phase, quiet: heard && Date.now() - heard, activity })) });
+    const reading = computer(home);
+    const facts = { ...reading, installed, slots, ai: ai.kind, free: !lowRoom(reading) };
+    const orders = await hub.ping({ ...facts, jobs: [...jobs.values()].map(({ one, note, detail, phase, heard, activity }) => ({ request: one.id, claim: one.claim, note, detail, phase, quiet: heard && Date.now() - heard, activity })) });
     for (const { request, order } of orders) if (order !== "go on") jobs.get(request)?.stop.abort();
     for (const job of jobs.values()) {
       if (Date.now() - job.saved < SAVE_MS || job.saving || !job.save) continue;
@@ -465,7 +475,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       job.saving = job.save().catch((error) => log(`${job.one.id}: ${error.message}`)).finally(() => (job.saving = undefined));
     }
     if (ending) return false;
-    const next = await hub.claim({ ...facts, slots, ai: ai.kind, active: [...jobs.keys()], free: roomFor(facts), fresh });
+    const next = await hub.claim({ ...facts, active: [...jobs.keys()], fresh });
     fresh = false;
     if (ending) return false;
     if (next?.update) {
