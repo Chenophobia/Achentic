@@ -1,6 +1,7 @@
 const STAGES = ["Queued", "Building", "Checking", "Merged", "Live"];
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
-const technical = /[\\/\x60<>]|[\w-]+\.[a-z][a-z0-9]{0,9}\b|\b(?:[a-z]+)?(?:Error|Exception):|\b(?:exit code|stack trace)\b|(?:^|\s)--[a-z]|(?:^|[.!?]\s+|\b(?:run|ran|using)\s+)(?:git|node|npm|npx|pnpm|yarn|curl|powershell|pwsh|python|bash|docker|rg|cat|sed)\s+\S+/i;
+const technical = /[\\/\x60<>]|[\w-]+\.[a-z][a-z0-9]{0,9}\b|\b(?:[a-z]+)?(?:Error|Exception):|\b(?:exit code|stack trace)\b|(?:^|\s)--[a-z]/i;
+const command = /\b(?:npm|npx|pnpm|curl|powershell|pwsh|rg|sed)\s+\S+|\b(?:git\s+(?:add|branch|checkout|clone|commit|diff|fetch|log|merge|pull|push|rebase|reset|restore|show|status|switch|tag)|(?:yarn|bun)\s+(?:add|build|dev|exec|install|lint|run|start|test)|docker\s+(?:build|compose|exec|pull|push|run|stop))\b|(?:^|[.!?]\s+|\b(?:run|ran|using)\s+)(?:git|node|yarn|python|bash|docker|cat)\s+\S+/i;
 const systemErrors = new Set((
   "E2BIG EACCES EADDRINUSE EADDRNOTAVAIL EAFNOSUPPORT EAGAIN EALREADY EBADF EBUSY ECANCELED ECHARSET " +
   "ECONNABORTED ECONNREFUSED ECONNRESET EDEADLK EDESTADDRREQ EDOM EDQUOT EEXIST EFAULT EFBIG EFTYPE EHOSTDOWN " +
@@ -17,7 +18,7 @@ function readable(text) {
   const words = typeof text === "string" && text.trim();
   const prose = words && words.replace(/\b(?:iPhone|iPad|macOS|eBay)\b/g, "");
   const hasErrorCode = words && (errorPrefix.test(words) || words.toUpperCase().match(/\bE[A-Z0-9_]+\b/g)?.some((word) => systemErrors.has(word)));
-  return words && !/[\r\n]|\b[a-z]+[A-Z]\w*/.test(prose) && !technical.test(words) && !hasErrorCode ? words : undefined;
+  return words && !/[\r\n]|\b[a-z]+[A-Z]\w*/.test(prose) && !technical.test(words) && !command.test(words) && !hasErrorCode ? words : undefined;
 }
 
 export function roundWords(text) {

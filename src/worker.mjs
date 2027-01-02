@@ -467,7 +467,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         const { answer } = result;
         one.checkedAt = now;
         one.checkSession = answer.session;
-        const step = { who: "Checker", what: result.verdict === "PASS" ? "It works" : "Sent it back", detail: [result.checked, result.verdict === "FAIL" && result.problem, result.remarks && `Remarks: ${result.remarks}`].filter(Boolean).join("\n\n"), plain: result.plain, bad: result.verdict === "FAIL", ...usage(answer) };
+        const step = { who: "Checker", what: result.verdict === "PASS" ? "It works" : "Sent it back", detail: [result.checked, result.verdict === "FAIL" && result.problem, result.remarks && `Remarks: ${result.remarks}`].filter(Boolean).join("\n\n"), plain: result.plain, plainDraft: result.plainDraft, bad: result.verdict === "FAIL", ...usage(answer) };
         if (result.tldr) one.builtTldr = result.tldr;
         const said = { verdict: result.verdict, remarks: result.remarks ?? null, checkSession: answer.session, checkedAt: now, builderPlain: result.builderPlain, ...(result.tldr && { builtTldr: result.tldr }) };
         if (result.verdict === "PASS") {

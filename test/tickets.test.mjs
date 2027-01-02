@@ -31,6 +31,20 @@ test("the plain ticket keeps agent paths, commands and errors in Technical", () 
   }
 });
 
+test("checker commands stay out of both the stuck box and the timeline", () => {
+  const state = { now: 50, queue: [], requests: [], settings: { pausedProjects: [] }, projects: [] };
+  for (const raw of ["Running npm run build failed.", "After pnpm test, saving stopped.", "I tried git status.", "The check used node --test."]) {
+    const report = checkerSaid(`VERDICT: FAIL\nPROBLEM: Saving stopped.\nPLAIN: ${raw}`);
+    const one = { status: "stopped", created: 5, problem: "The checker kept finding a problem. Choose whether to try again.",
+      steps: [{ at: 10, who: "Checker", bad: true, plain: raw }] };
+    assert.equal(ticketNow(one, state).detail, "The same work ran into problems three times.", raw);
+    assert.equal(ticketMoments(one, state)[1].words, "Sent it back", raw);
+    assert.equal(report.plain, undefined, raw);
+    assert.equal(report.plainDraft, raw);
+  }
+  assert.equal(checkerSaid("PLAIN: Moving a node now works.").plain, "Moving a node now works.");
+});
+
 test("plain reports have their own field and old rounds get fixed words", () => {
   const state = { now: 50, queue: [], requests: [], settings: { pausedProjects: [] }, projects: [] };
   const one = { status: "merged", created: 5, mergedAt: 45, steps: [

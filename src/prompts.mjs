@@ -71,7 +71,9 @@ export function checkerSaid(text) {
   const verdict = field(text, "VERDICT")?.match(/PASS|FAIL/)?.[0];
   const remarks = field(text, "REMARKS");
   const tldr = shortWords(field(text, "TLDR"));
-  const [plain, builderPlain] = (field(text, "PLAIN")?.split("\n", 1)[0].split("|", 2) ?? []).map(roundWords);
+  const [line, rewrite] = field(text, "PLAIN")?.split("\n", 1)[0].split("|", 2) ?? [];
+  const plain = roundWords(line);
+  const builderPlain = roundWords(rewrite);
   return {
     verdict,
     checked: field(text, "CHECKED") ?? "",
@@ -79,6 +81,7 @@ export function checkerSaid(text) {
     problem: field(text, "PROBLEM") || text.trim().slice(-1500),
     ...(tldr && { tldr }),
     ...(plain && { plain }),
+    ...(line && !plain && { plainDraft: line.trim().slice(0, 240) }),
     ...(builderPlain && { builderPlain }),
   };
 }
