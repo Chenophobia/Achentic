@@ -64,7 +64,7 @@ export function workClock(one) {
 function look(one, at) {
   if (one.status === "github") return ["Being checked", "violet"];
   if (one.status === "working") return at === 2 ? ["Being checked", "violet"] : ["Being built", "blue"];
-  if (one.status === "merged") return one.version ? ["Live", "green"] : [one.held ? "Taken back" : "Merged", one.held ? "amber" : "green"];
+  if (one.status === "merged") return one.releasable === false ? ["Finished", "green"] : one.version ? ["Live", "green"] : [one.held ? "Taken back" : "Merged", one.held ? "amber" : "green"];
   return { idea: ["Waits for your yes", "amber"], queued: ["Queued", ""], stopped: ["Stuck", "red"], dropped: ["Dropped", ""] }[one.status];
 }
 
@@ -117,7 +117,7 @@ function current(one, state, words) {
     }
     return progressWords(one);
   }
-  return one.status === "merged" && !one.held && !one.version ? "Waits for the release" : words;
+  return one.status === "merged" && one.releasable !== false && !one.held && !one.version ? "Waits for the release" : words;
 }
 
 function pausedElsewhere(one, state) {
@@ -153,6 +153,7 @@ const stoppedWords = new Map([
 
 export function finishedState(one) {
   if (one.status === "dropped") return ["Dropped", ""];
+  if (one.releasable === false) return ["Finished", "green"];
   if (one.held) return ["Taken back", "amber"];
   return one.version ? ["Live", "green"] : ["Waits for a release", "amber"];
 }
@@ -163,6 +164,7 @@ export function ticketNow(one, state) {
   const result = (heading, detail, actions, tone = colour) => ({ heading, detail, actions, colour: tone });
   if (one.status === "dropped") return result("Dropped", "Nobody works on it. The work so far is kept.", ["bring"]);
   if (one.status === "merged") {
+    if (one.releasable === false) return result("Finished", undefined, project?.copy?.up && project.copy.url ? ["try"] : []);
     if (one.held) return result("Taken back", "It stays out until you decide to release it again.", ["releases"]);
     if (one.version) {
       const version = /^v?\d+(?:\.\d+)*(?:[-+][\w.-]+)?$/.test(one.version) ? one.version : undefined;
@@ -221,7 +223,7 @@ export function ticketMoments(one, state) {
       add(plain ?? (repairs === 0 ? "Built it" : repairs === 1 ? "Sent back once and repaired" : "Sent back and repaired again"), step.at, "green");
     }
     if (step.who === "Checker" && (step.detail || step.plain || plain || ["Sent it back", "It works"].includes(step.what))) {
-      add(plain ?? (step.bad ? "Sent it back" : "Tried it. It works"), step.at, step.bad ? "amber" : "green");
+      add(step.bad ? (plain ? `Sent back: ${plain}` : "Sent it back") : plain ?? "Tried it. It works", step.at, step.bad ? "amber" : "green");
     }
     if (step.bad && ["Checker", "GitHub", "Quick checks"].includes(step.who)) {
       repairs += 1;
@@ -264,13 +266,34 @@ export function finishedTickets(state, { make, label, dayName, projectOf, byProj
 }
 
 const TABS = ["What happened", "Technical"];
+export const isAiWork = (step) => Boolean(step.ai || step.model) || Number.isFinite(step.tokens) || Number.isFinite(step.cost);
+export const legacyCodex = (step) => !step.counted && Number.isFinite(step.tokens) &&
+  (step.ai === "codex" || /^(?:gpt-|codex)/i.test(step.model ?? ""));
+
+export function tokenUsage(work) {
+  let tokens;
+  let missing = false;
+  let older = false;
+  for (const step of work) {
+    if (Number.isFinite(step.tokens)) tokens = (tokens ?? 0) + step.tokens;
+    else missing = true;
+    older ||= legacyCodex(step);
+  }
+  return { tokens, missing: tokens !== undefined && missing, older };
+}
+
+export const usageNotes = ({ missing, older }) => [
+  missing && "Some older work was not recorded.",
+  older && "Older work by ChatGPT is counted too high.",
+].filter(Boolean);
+
 const ACTIONS = {
   up: ["Do it next"], pause: ["Pause"], resume: ["Go on"],
   bring: ["Bring it back"], again: ["Try again", "Three new tries, starting from what is there."],
   yes: ["Yes, build it", "It goes to the end of the queue."], drop: ["Drop it", "Nobody goes on with it."],
 };
 
-function technicalPanels(one, { make, dots, day, hour, money }) {
+function technicalPanels(one, { make, dots, day, hour }) {
   const steps = one.steps ?? [];
   const list = (items) => items.length && make("ul", {}, items);
   const words = (text) => text && make("p", { class: "words" }, text);
@@ -280,13 +303,17 @@ function technicalPanels(one, { make, dots, day, hour, money }) {
   };
   const fact = (text, detail) => make("li", { class: "technical-pair" }, make("span", { class: "words" }, text), detail && make("span", { class: "soft" }, detail));
   const events = (entries) => list((entries ?? []).map(({ text, at }) => fact(text, hour(at))));
-  const work = steps.filter(({ model, ms, cost, tokens }) => model || ms || cost || tokens);
+  const work = steps.filter(isAiWork);
+  const usage = tokenUsage(work);
+  const number = new Intl.NumberFormat();
+  const tokens = (value) => Number.isFinite(value) ? `${number.format(value)} tokens` : "Not recorded";
   const reports = steps.filter(({ detail, who, bad }) => detail || bad || ["Builder", "Checker"].includes(who));
   const log = steps.filter((step) => !reports.includes(step));
   return make("div", { class: "technical-panels" }, [
     block("What the AI was told", [words(one.text?.trim()), ...Array.from(new Set([one.title, one.tldr, one.builtTldr].filter((text) => !readable(text, 200))), words)]),
-    block("Who worked on it", [list(work.map((step) => fact(dots(step.who, step.model, step.effort),
-      dots(step.ms && minutes(step.ms), money(step.cost) || (step.tokens ? Math.round(step.tokens / 1000) + "k tokens" : ""), day(step.at)))))]),
+    block("Who worked on it", [words(tokens(usage.tokens)), usageNotes(usage).map(words),
+      list(work.map((step) => fact(dots(step.who, step.model, step.effort),
+        dots(step.ms && minutes(step.ms), tokens(step.tokens), day(step.at)))))]),
     block("Reports", [
       words(one.stopReason), !reports.some(({ who, detail }) => who === "Builder" && detail === one.summary) && words(one.summary),
       !reports.some(({ who, detail }) => who === "Checker" && detail) && words(one.remarks),

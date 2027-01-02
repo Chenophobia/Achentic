@@ -50,7 +50,6 @@ const label = (text, colour) => make("span", { class: `state ${colour}` }, dot(c
 const dots = (...parts) => parts.filter(Boolean).join(" · ");
 const hour = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const day = (at) => new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const money = (cost) => (cost ? `$${cost.toFixed(2)}` : "");
 const projectOf = (id) => state.projects.find((one) => one.id === id) ?? { id, name: id };
 
 async function ask(path, input, background = false) {
@@ -179,7 +178,7 @@ function home() {
     return card(one, status, one.status === "queued" && status.words !== "Paused" && one.id !== state.queue[0] && up(one));
   });
   const paused = state.settings.paused && make("p", { class: "buttons" }, label("Everything is paused", "amber"), press("Go on", { act: "set", paused: false }, "main"));
-  return [banner(), paused, byProject(), make("div", { class: "columns board" }, column("Queue", "", queue, "Nothing waits."), column("Building", "blue", cards(groups.Building), "Nothing is being built."), column("Checking", "violet", cards(groups.Checking), "Nothing is being checked."), column("Merged", "green", cards(groups.Merged.slice(0, 5)), "Nothing yet."))];
+  return [banner(), paused, byProject(), make("div", { class: "columns board" }, column("Queue", "", queue, "Nothing waits."), column("Building", "blue", cards(groups.Building), "Nothing is being built."), column("Checking", "violet", cards(groups.Checking), "Nothing is being checked."), column("Merged", "green", cards(groups.Merged.filter((one) => one.releasable && !one.version)), "Everything is live."))];
 }
 
 function dayName(at, format = { weekday: "long" }, locale) {
@@ -207,9 +206,9 @@ const releaseLine = (notes) => (notes ?? "").split("\n").filter((line) => line.t
 const closeButton = () => make("button", { class: "close plain", "aria-label": "Close", onclick: () => dialog.close() }, "×");
 
 function releaseGroups(project) {
-  const groups = { new: [], improved: [], fixed: [], also: [...project.also], held: [] };
+  const groups = { new: [], improved: [], fixed: [], also: project.releasable ? [...project.also] : [], held: [] };
   for (const one of state.requests) {
-    if (one.project !== project.id || one.status !== "merged" || one.version || one.job) continue;
+    if (!project.releasable || one.project !== project.id || one.status !== "merged" || one.version || one.job) continue;
     const kind = one.held ? "held" : ["new", "improved", "fixed"].includes(one.kind) ? one.kind : "also";
     groups[kind].push(one);
   }
@@ -253,11 +252,11 @@ function confirmRelease(project, groups, trigger) {
   dialog.showModal();
 }
 
-const releaseButton = (project, groups, pending) => project.url && state.owner && !project.busy && pending &&
+const releaseButton = (project, groups, pending) => project.releasable && state.owner && !project.busy && pending &&
   make("button", { id: "release-" + project.id, class: "main", disabled: !project.next, onclick: (event) => confirmRelease(project, groups, event.currentTarget) }, "Release");
 
 function releases() {
-  return [make("h1", {}, "Releases"), make("div", { class: "columns releases" }, state.projects.map((project) => {
+  return [make("h1", {}, "Releases"), make("div", { class: "columns releases" }, state.projects.filter((project) => project.releasable).map((project) => {
     const groups = releaseGroups(project);
     const pending = Object.values(groups).some((items) => items.length);
     const canRelease = project.url && state.owner && !project.busy;
@@ -335,7 +334,9 @@ function draw(force = false) {
     const active = document.activeElement;
     const scroll = [scrollX, scrollY];
     const onProjects = page === "#/projects" || page.startsWith("#/projects/");
-    const children = [onProjects ? projects(page, state, { make, press, label, releaseButton, releaseGroups, releaseItem, draw, dialog, closeButton })
+    const children = [onProjects ? projects(page, state, {
+      make, press, label, clock, day, releaseButton, releaseGroups, releaseItem, draw, dialog, closeButton, samePage: page === main.dataset.page,
+    })
       : ({ "#/tickets": tickets, "#/releases": releases, "#/settings": () => settings(state, { make, act, dialog, day }) }[page] ?? home)()].flat(3).filter(Boolean);
     const filter = page === main.dataset.page && main.querySelector(".filter");
     if (filter && page === "#/tickets") {
@@ -381,7 +382,7 @@ function draw(force = false) {
     const again = opened === request && dialog.open;
     opened = request;
     openTicket({ ...state.requests.find((one) => one.id === request), ...state.ticket }, state, dialog, again,
-      { make, makeTechnical, dot, dots, label, clock, closeButton, projectOf, act, dropped, hour, day, dayName, money });
+      { make, makeTechnical, dot, dots, label, clock, closeButton, projectOf, act, dropped, hour, day, dayName });
   } else if (opened && request !== opened) {
     opened = undefined;
     dialog.close();

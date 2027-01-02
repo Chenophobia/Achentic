@@ -8,6 +8,7 @@ import { Refused } from "./hub.mjs";
 import { launch, readyWithin, treeFor } from "./supervise.mjs";
 
 export const SELF = "achentic";
+export const canRelease = ({ id, live }) => Boolean(id === SELF ? live : live?.deploy?.length);
 export const SELF_PROJECT = { name: "Achentic", key: "ACH", repo: "Chenophobia/Achentic", base: "master" };
 const TESTS = ["--test", "--test-timeout=150000", "test/*.test.mjs"];
 const VALID_VERSION = /^\d+\.\d+\.\d+$/;
@@ -169,7 +170,7 @@ export function createReleases({ home, hub, github, copies, alerts, self, drain,
 
   async function plan(id) {
     const project = hub.project(id);
-    if (!project.live) throw new Refused(`${project.name} has no live app set up here`);
+    if (!canRelease(project)) throw new Refused(`${project.name} has no live app set up here`);
     const clone = await cloneOf(home, project);
     await fetched(clone);
     const own = self && id === SELF;
@@ -333,7 +334,7 @@ export function createReleases({ home, hub, github, copies, alerts, self, drain,
     const { list } = book;
     const now = liveOf(id);
     const before = list.slice(0, list.indexOf(now)).findLast((one) => one.status === "live");
-    if (!project.live || !now || !before) throw new Refused("There is no version before this one that Achentic knows");
+    if (!canRelease(project) || !now || !before) throw new Refused("There is no version before this one that Achentic knows");
     if (self && id === SELF) {
       const target = { version: before.version, commit: before.commit };
       const clone = await cloneOf(home, project);

@@ -80,13 +80,17 @@ export function settings(state, { make, act, dialog, day }) {
     dialog.showModal();
   }
 
-  function meter(name, free, total) {
+  function spaceMeter(name, free, total) {
     const known = Number.isFinite(free);
     const used = known && Number.isFinite(total) && total > 0
       ? Math.round(Math.max(0, Math.min(1, 1 - free / total)) * 100) : undefined;
     const words = `${used === undefined ? "" : `${used}% · `}${known ? `${free} GB free` : "Free space unknown"}`;
+    return meter(name, used, words);
+  }
+
+  function meter(name, used, words) {
     const colour = used >= 90 ? "red" : used >= 75 ? "amber" : "green";
-    return make("div", {},
+    return make("div", { class: name === "CPU" ? "cpu-meter" : "" },
       line(make("span", {}, name), make("span", { class: "soft" }, words)),
       used !== undefined && make("meter", { class: colour, min: 0, max: 100, value: used, "aria-label": `${name} used` }));
   }
@@ -107,7 +111,8 @@ export function settings(state, { make, act, dialog, day }) {
     return card(one.name, AIS[one.ai] && `${AIS[one.ai]} builds here`,
       pause(one.name, `${id}-pause`, one.paused, { computer: one.id, pausedComputer: !one.paused }),
       behind && soft("Gets the newest version when it is free"),
-      make("div", { class: "computer-meters" }, meter("Memory", one.memory, one.totalMemory), meter("Disk", one.disk, one.totalDisk)),
+      make("div", { class: "computer-meters" }, Number.isFinite(one.cpu) && meter("CPU", one.cpu, `${one.cpu}%`),
+        spaceMeter("Memory", one.memory, one.totalMemory), spaceMeter("Disk", one.disk, one.totalDisk)),
       line(make("div", {}, make("strong", {}, count > one.slots ? `${count} being finished.` : busy(count, one.slots)),
         soft(note), one.paused && soft("Takes no new tickets."), one.slots >= one.maximum && Number.isFinite(one.totalMemory) &&
           soft("This is the most it handles well.")),
@@ -139,7 +144,8 @@ export function settings(state, { make, act, dialog, day }) {
         },
       });
     });
-    const details = `${count} being built, ${waits(waitsByProject.get(id)?.length ?? 0)}`;
+    const waiting = waitsByProject.get(id)?.length ?? 0;
+    const details = [count && `${count} being built`, waiting && waits(waiting)].filter(Boolean).join(", ") || "Nothing is being built";
     return card(name, details, pause(name, `${id}-project-pause`, off, { project: id, pausedProject: !off }),
       off && soft("Paused. Nothing new starts."),
       line(make("span", {}, "Built by"), make("div", { class: "settings-ais", role: "group", "aria-label": `Built by for ${name}` },

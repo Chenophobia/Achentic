@@ -10,7 +10,7 @@ import { workClock } from "../page/tickets.mjs";
 import { askAgent } from "../src/agents.mjs";
 import { git, gitRemote } from "../src/git.mjs";
 import { computerOf } from "../src/main.mjs";
-import { proofOf } from "../src/hub.mjs";
+import { createHub, proofOf } from "../src/hub.mjs";
 import { remoteLine } from "../src/line.mjs";
 import { builderSaid, checkerFirst, checkerSaid } from "../src/prompts.mjs";
 import { endLeftovers, family, run, shimTarget } from "../src/run.mjs";
@@ -35,6 +35,31 @@ test("Codex resumes the checker read-only to give its verdict", async () => {
   assert.equal(answer.ok, true, answer.error);
   assert.equal(answer.session, session);
   assert.equal(checkerSaid(answer.text).verdict, "PASS");
+});
+
+test("resuming a Codex session counts each turn only once", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "achentic-codex-usage-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const builder = "11111111-1111-4111-8111-111111111111";
+  const checker = "22222222-2222-4222-8222-222222222222";
+  let hub = createHub({ home });
+  hub.store.projects.value.app = { key: "A", ais: ["codex"] };
+  hub.store.projects.save();
+  const { id } = hub.add({ project: "app", text: "A change that needs a repair" });
+  const { request } = hub.claim("pc", { ai: "codex" });
+  const note = (session, tokens, resumed) => hub.report("pc", {
+    request: id, claim: request.claim, kind: "noted",
+    step: { who: session === builder ? "Builder" : "Checker", ai: "codex", tokens, usageSession: session, resumed },
+  });
+  await note(builder, 114, false);
+  await note(checker, 52, false);
+  hub = createHub({ home });
+  await note(builder, 310, true);
+  await note(checker, 17, true);
+  await note(checker, 36, true);
+  const turns = hub.request(id).steps.slice(1).map((step) => step.tokens);
+  assert.deepEqual(turns, [114, 52, 196, 17, 19]);
+  assert.equal(turns.reduce((sum, count) => sum + count), 398);
 });
 
 test("checker findings keep the whole list in the middle or at the end", () => {
