@@ -105,8 +105,8 @@ export function remoteHistory(tree) {
   return refs.toString().split(/\r?\n/).filter((ref) => ref.startsWith("\0")).map((ref) => `^${ref.slice(1)}\n`).join("");
 }
 
-const privateTrailers = (message, address) => message.replace(/^(signed-off-by|co-authored-by):[^\n]*(?:\n[ \t][^\n]*)*/gim, (line, kind) =>
-  kind.toLowerCase() === "signed-off-by" ? line.replace(/<[^<>\r\n]*@[^<>\r\n]+>/g, `<${address}>`) : hideAddresses(line, address));
+const privateMessage = (message, address) => hideAddresses(
+  message.replace(/^signed-off-by:[^\n]*(?:\n[ \t][^\n]*)*/gim, (line) => line.replace(/<[^<>\r\n]*@[^<>\r\n]+>/g, `<${address}>`)), address);
 
 export async function privateHead(tree, tip, account, published, remote) {
   const changed = new Map();
@@ -117,7 +117,7 @@ export async function privateHead(tree, tip, account, published, remote) {
     for (let at = 0; at < fields.length - 1; at += 5) commits.push(fields.slice(at, at + 5));
     return commits;
   };
-  const privateAddress = ([, , author, committer, message]) => author === account.email && committer === account.email && privateTrailers(message, account.email) === message;
+  const privateAddress = ([, , author, committer, message]) => author === account.email && committer === account.email && privateMessage(message, account.email) === message;
   let head;
   try {
     for (const commit of history(tip)) {
@@ -138,7 +138,7 @@ export async function privateHead(tree, tip, account, published, remote) {
           .replace(/^parent (\w+)$/, (line, parent) => changed.has(parent) ? `parent ${changed.get(parent)}` : line)
           .replace(/^((?:author|committer) [^\n]*<)[^<>\n]*(> [^\n]*)$/, (_, before, after) => before + account.email + after))
         .join("\n");
-      const message = privateTrailers(original.subarray(end).toString("latin1"), account.email);
+      const message = privateMessage(original.subarray(end).toString("latin1"), account.email);
       const corrected = Buffer.from(headers + message, "latin1");
       changed.set(sha, commitData(tree, ["hash-object", "-t", "commit", "-w", "--stdin"], corrected).toString().trim());
     }

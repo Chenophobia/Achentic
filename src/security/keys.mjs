@@ -127,7 +127,8 @@ function spansOf(text) {
 const KEY_BLOCK = new RegExp(`${PRIVATE_KEY}(?:[\\s\\S]{0,20000}?${PRIVATE_KEY_END}|(?:(?:\\\\[nr]|[\\s"',+])*[A-Za-z0-9+/=]{16,})*)`, "g");
 const KEY_START = new RegExp(PRIVATE_KEY);
 
-export const hideAddresses = (text, allowed) => text.replace(/[^\s<>@]{1,64}@[^\s<>@]{1,253}(?=>)|[\w.!#$%&'*+/=?^`{|}~-]{1,64}@[\w-]+(?:\.[\w-]+)+/g, (address) => address === allowed ? address : "[address hidden]");
+export const hideAddresses = (text, allowed) => text.replace(/[\w.!#$%&'*+/=?^`{|}~-]{1,64}@[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,63}(?![\w-]|\.[\w-])/gi,
+  (address) => address === allowed || /^noreply@|@users\.noreply\.github\.com$/i.test(address) ? address : "[address hidden]");
 
 export function redact(text) {
   const open = String(text).replace(KEY_BLOCK, "[key: private-key]");

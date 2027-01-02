@@ -41,8 +41,9 @@ test("only private author and committer addresses can reach the remote", async (
   const wrongAuthor = git("rev-parse", "HEAD");
   git("-c", `committer.email=${other}`, "commit", "-q", "-s", "--allow-empty", "-m", "Wrong committer");
   const wrongCommitter = git("rev-parse", "HEAD");
-  git("commit", "-q", "--allow-empty", "-m", "Credit a contributor", "-m", `Co-authored-by: Contributor <${other}>`);
-  const wrongCoauthor = git("rev-parse", "HEAD");
+  const kept = "eslint@9.1.0, reviewer@users.noreply.github.com, noreply@example.invalid";
+  git("commit", "-q", "--allow-empty", "-m", "Credit a reviewer", "-m", `Reviewed-by: Reviewer <${other}>\n\nContact ${other} about ${kept}.`);
+  const wrongMessage = git("rev-parse", "HEAD");
   git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/agent/AP-1");
   writeFileSync(join(shop.agents, "go"), "");
   const one = await shop.reaches(hub, "AP-1", "merged");
@@ -50,7 +51,8 @@ test("only private author and committer addresses can reach the remote", async (
   assert.deepEqual(sent.map((line) => line === `${address} ${address}`), [true, true, true]);
   const message = shop.git("log", "--format=%B", `${published}..${one.head}`);
   assert.equal(message.includes(other), false);
-  assert.match(message, /Co-authored-by: Contributor/);
+  assert.match(message, /Reviewed-by: Reviewer/);
+  assert.equal(message.includes(kept), true);
   assert.equal(message.includes(`<${address}>`), true);
   assert.equal(shop.git("show", "-s", "--format=%ae %ce", first).trim() === `${address} ${address}`, true);
   assert.equal(git("config", "--local", "user.email") === address, true);
@@ -61,7 +63,7 @@ test("only private author and committer addresses can reach the remote", async (
   assert.equal(shop.git("rev-parse", `${one.head}~5`).trim(), base);
   assert.throws(() => shop.git("cat-file", "-e", wrongAuthor));
   assert.throws(() => shop.git("cat-file", "-e", wrongCommitter));
-  assert.throws(() => shop.git("cat-file", "-e", wrongCoauthor));
+  assert.throws(() => shop.git("cat-file", "-e", wrongMessage));
   assert.equal(JSON.stringify([one, shop.logs, shop.sent]).includes(other), false);
 });
 
@@ -121,7 +123,7 @@ test("nothing goes in with a failed test", async (t) => {
   const shop = workshop(t);
   const other = ["other", "example.invalid"].join("@");
   const github = createGithub(async (path, options) => {
-    if (path.includes("/actions/jobs/")) return `##[error]one test is red for ${other}\n`;
+    if (path.includes("/actions/jobs/")) return `##[error]one test is red for ${other} with eslint@9.1.0\n`;
     const result = await shop.github.api(path, options);
     if (path.includes("/check-runs")) {
       result.check_runs[0].app.slug = "github-actions";
@@ -136,6 +138,7 @@ test("nothing goes in with a failed test", async (t) => {
   await shop.worker(hub).start();
   const one = await shop.reaches(hub, "AP-1", "stopped");
   assert.match(one.stopReason, /one test is red/);
+  assert.equal(one.stopReason.includes("eslint@9.1.0"), true);
   assert.equal(shop.github.pulls[0].merged, false);
   assert.match(shop.calls()[1].prompt, /one test is red/);
   assert.equal(JSON.stringify([one, shop.sent, shop.logs, shop.calls()]).includes(other), false);
