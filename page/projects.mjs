@@ -1,4 +1,5 @@
 import { appCharts, appHealth } from "./charts.mjs";
+import { projectHive } from "./hive.mjs";
 
 const ROOT = "#/projects";
 const VIEWS = [["Overview", ""], ["Features", "/features"], ["Hive", "/hive"]];
@@ -6,9 +7,14 @@ const PERIODS = ["7 days", "Month", "All time"];
 const COLOUR = { Live: "green", "Ready for release": "amber", Building: "blue", Planned: "" };
 const number = new Intl.NumberFormat();
 let period = 0;
-let selection;
+let currentHive;
 
-export function projects(page, state, { make, label, press, releaseButton, releaseGroups, releaseItem, draw }) {
+export function leaveHive() {
+  currentHive?.view.stop();
+  currentHive = undefined;
+}
+
+export function projects(page, state, { make, label, press, releaseButton, releaseGroups, releaseItem, draw, dialog, closeButton }) {
   const projectPath = (id) => ROOT + "/" + encodeURIComponent(id);
   const project = state.projects.find((item) => VIEWS.some(([, path]) => page === projectPath(item.id) + path));
   const values = (one) => {
@@ -53,26 +59,12 @@ export function projects(page, state, { make, label, press, releaseButton, relea
   const features = () => make("div", { class: "columns project-cards feature-list" }, project.features.map((item) =>
     make("section", { class: "release" }, make("div", { class: "top" }, make("h2", {}, item.name), status(item)), points(item), links(item))));
   const hive = () => {
-    const item = selection?.project === project.id && project.features.find((one) => one.name === selection.name);
-    const connected = item && project.features.filter((one) => one !== item && (
-      item.connections.some((name) => name.toLowerCase() === one.name.toLowerCase())
-      || one.connections.some((name) => name.toLowerCase() === item.name.toLowerCase())
-    ));
-    return [make("ul", { class: "hive", "aria-label": "Features in the hive" }, project.features.map((one, index) => make("li", {},
-      make("button", {
-        id: `hive-cell-${index}`, class: `hive-cell ${COLOUR[one.state]}`,
-        "aria-pressed": String(item === one), "aria-controls": "hive-detail",
-        onclick: () => {
-          selection = { project: project.id, name: one.name };
-          draw(true);
-          document.getElementById("hive-detail-title").focus();
-        },
-      }, make("strong", {}, one.name), status(one))))),
-    make("section", { id: "hive-detail", class: "hive-detail", hidden: !item, "aria-labelledby": "hive-detail-title" },
-      item && [make("h2", { id: "hive-detail-title", tabIndex: -1 }, item.name), status(item), points(item),
-        make("h3", {}, "Connected to"),
-        connected.length ? make("ul", { class: "feature-points" }, connected.map((one) => make("li", {}, one.name))) : make("p", { class: "soft" }, "No connections recorded."),
-        links(item), make("button", { class: "plain hive-back", onclick: () => document.getElementById(`hive-cell-${project.features.indexOf(item)}`).focus() }, "Back to hive")])];
+    if (currentHive?.id !== project.id) {
+      leaveHive();
+      currentHive = { id: project.id, view: projectHive({ make, label, dialog, closeButton, status, points }) };
+    }
+    currentHive.view.update(project.features);
+    return currentHive.view.root;
   };
   const overview = () => {
     const tickets = forProject(project);
