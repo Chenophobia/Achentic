@@ -212,7 +212,7 @@ async function interruptedClash(t, resolution) {
 async function finishInterruptedClash(shop) {
   const hub = shop.open();
   await shop.worker(hub).start();
-  await shop.reaches(hub, "AP-1", "merged");
+  return shop.reaches(hub, "AP-1", "merged");
 }
 
 test("a solved clash is saved when an interrupted worker starts again", async (t) => {
@@ -228,9 +228,9 @@ test("an interrupted merge is committed even when its staged resolution changes 
   const otherParent = await git(tree, "rev-parse", "MERGE_HEAD");
   const before = await git(tree, "rev-parse", "HEAD^{tree}");
 
-  await finishInterruptedClash(shop);
-  assert.equal(await git(tree, "rev-parse", "HEAD^2"), otherParent);
-  assert.equal(await git(tree, "rev-parse", "HEAD^{tree}"), before);
+  const { head } = await finishInterruptedClash(shop);
+  assert.equal(shop.git("rev-parse", `${head}^2`).trim(), otherParent);
+  assert.equal(shop.git("rev-parse", `${head}^{tree}`).trim(), before);
   assert.equal(shop.main("readme.txt"), "ticket\n");
 });
 
