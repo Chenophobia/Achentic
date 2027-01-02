@@ -318,7 +318,7 @@ function draw(force = false) {
     const active = document.activeElement;
     const scroll = [scrollX, scrollY];
     const onProjects = page === "#/projects" || page.startsWith("#/projects/");
-    const children = [onProjects ? projects(page, state, { make, press, label, clock, day, releaseButton, releaseGroups, releaseItem, draw })
+    const children = [onProjects ? projects(page, state, { make, press, label, clock, day, releaseButton, releaseGroups, releaseItem, draw, samePage: page === main.dataset.page })
       : ({ "#/tickets": tickets, "#/releases": releases, "#/settings": () => settings(state, { make, act, dialog, day }) }[page] ?? home)()].flat(3).filter(Boolean);
     const filter = page === main.dataset.page && main.querySelector(".filter");
     if (filter && page === "#/tickets") {

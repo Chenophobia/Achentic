@@ -14,8 +14,10 @@ function compact(count) {
 }
 let period = 0;
 let selection;
+let wasFinding = false;
+let foundAtSize;
 
-export function projects(page, state, { make, label, press, clock, day, releaseButton, releaseGroups, releaseItem, draw }) {
+export function projects(page, state, { make, label, press, clock, day, releaseButton, releaseGroups, releaseItem, draw, samePage }) {
   const projectPath = (id) => ROOT + "/" + encodeURIComponent(id);
   const project = state.projects.find((item) => VIEWS.some(([, path]) => page === projectPath(item.id) + path));
   const values = (one) => {
@@ -54,6 +56,9 @@ export function projects(page, state, { make, label, press, clock, day, releaseB
     ["Tickets", make("ul", { "aria-label": "Tickets" }, item.tickets.map((id) =>
       make("li", {}, make("a", { id: `feature-${project.features.indexOf(item)}-${id}`, href: "#/request/" + id }, id))))] : "No linked tickets");
   const finder = project.finder;
+  if (!samePage || finder?.state !== "done" || foundAtSize !== project.features.length) foundAtSize = undefined;
+  if (samePage && wasFinding && finder?.state === "done") foundAtSize = project.features.length;
+  wasFinding = page !== path && ["waiting", "working"].includes(finder?.state);
   const scan = (words) => state.owner && press(words, { act: "features", project: project.id }, "main");
   function find() {
     if (!finder) return;
@@ -65,7 +70,8 @@ export function projects(page, state, { make, label, press, clock, day, releaseB
         "This usually takes about a minute. You can leave this page."], undefined, clock(finder.since));
     if (finder.state === "waiting") return box(finder.status, "amber",
       `${finder.until ? `It goes on ${day(finder.until)}. ` : ""}It starts by itself.`);
-    if (finder.state === "done") return box(`Found ${finder.count} ${finder.count === 1 ? "feature" : "features"}`, "green");
+    if (finder.state === "done") return foundAtSize === project.features.length
+      ? box(`Found ${finder.count} ${finder.count === 1 ? "feature" : "features"}`, "green") : undefined;
     if (["empty", "failed"].includes(finder.state)) return box(finder.status, "amber", undefined, scan("Try again"));
     return make("p", { class: "soft feature-finder" }, finder.status);
   }
