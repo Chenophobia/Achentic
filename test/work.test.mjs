@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { git, gitRemote } from "../src/git.mjs";
+import { computerOf } from "../src/main.mjs";
 import { checkerFirst } from "../src/prompts.mjs";
 import { endLeftovers, shimTarget } from "../src/run.mjs";
 import { until, workshop } from "./support.mjs";
@@ -250,6 +251,36 @@ test("projects cannot borrow past their limit, even across computers", (t) => {
   assert.equal(claim("mac-mini", [first, other]), undefined);
   hub.set({ most: 4 });
   assert.equal(claim("mac-mini", [first, other]).id, third);
+});
+
+test("the Mac mini and Windows PC upgrade from the old two-worker default", (t) => {
+  const shop = workshop(t);
+  const hub = shop.open();
+  hub.store.projects.value.achentic = { key: "ACH" };
+  hub.store.projects.value.other = { key: "OT" };
+  hub.store.projects.save();
+  for (const [home, name] of [[shop.home, "Mac mini"], [shop.root, "Windows PC"]]) {
+    writeFileSync(join(home, "computer.json"), JSON.stringify({ ai: { kind: "claude" }, slots: 2, name }));
+  }
+  for (const [project, count] of [["achentic", 8], ["other", 4], ["app", 1]]) {
+    for (let i = 0; i < count; i++) hub.add({ project, text: "Build it" });
+  }
+  for (const [home, id, expected] of [[shop.home, "mac-mini", 4], [shop.root, "windows-pc", 8]]) {
+    const { ai, slots } = computerOf(home);
+    const active = [];
+    for (let i = 0; i < expected; i++) {
+      const assigned = hub.claim(id, { ai: ai.kind, slots, active });
+      assert.ok(assigned?.request, `${id} can take worker ${i + 1}`);
+      active.push(assigned.request.id);
+    }
+    assert.equal(hub.claim(id, { ai: ai.kind, slots, active }), undefined);
+  }
+  assert.deepEqual(hub.computers().map(({ slots }) => slots), [4, 8]);
+
+  for (let i = 0; i < 2; i++) hub.set({ computer: "mac-mini", adjust: -1 });
+  const reopened = shop.open();
+  reopened.ping("mac-mini", { slots: 2 });
+  assert.equal(reopened.computers().find(({ id }) => id === "mac-mini").slots, 2);
 });
 
 test("a full disk starts nothing new and keeps what was done", async (t) => {

@@ -87,8 +87,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   const computerWorkers = (id, slots) => {
     const { computerWorkers } = store.settings.value;
     if (Object.hasOwn(computerWorkers, id)) return computerWorkers[id];
-    if (limit(slots)) return slots;
-    return id === "mac-mini" ? 4 : id === "windows-pc" ? 8 : 2;
+    const defaultWorkers = id === "mac-mini" ? 4 : id === "windows-pc" ? 8 : 2;
+    return slots !== 2 && limit(slots) ? slots : defaultWorkers;
   };
 
   function claim(id, { active = [], ai, free = true, fresh, installed, ...facts }) {
