@@ -19,7 +19,7 @@ test("the plain ticket keeps agent paths, commands and errors in Technical", () 
     };
     for (const status of ["working", "stopped", "merged", "dropped", "idea"]) {
       const ticket = { ...one, status };
-      const publicWords = [ticketTitle(ticket), ticketSummary(ticket), ticketNow(ticket, state), ticketMoments(ticket, state), ticketState(ticket, state)];
+      const publicWords = [ticketNow(ticket, state), ticketMoments(ticket, state), ticketState(ticket, state)];
       assert.equal(JSON.stringify(publicWords).includes(JSON.stringify(raw).slice(1, -1)), false, raw);
     }
     const report = builderSaid(`DONE: ${raw}\nPLAIN: ${raw}`);
@@ -27,6 +27,20 @@ test("the plain ticket keeps agent paths, commands and errors in Technical", () 
     assert.equal(report.plainDraft, raw);
     assert.equal(report.plain, undefined);
   }
+});
+
+test("an iPhone and iPad ticket keeps its title and summary", () => {
+  const title = "Easy to read on iPhone and iPad";
+  const tldr = "ChatGPT makes the HelpDesk easier to read.";
+  const one = { title, tldr: "An older summary.", builtTldr: tldr, status: "merged", created: 5, mergedAt: 20,
+    steps: [{ who: "Builder", at: 10, what: "Built it", plainDraft: "HelpDesk looks right on iOS and macOS." }] };
+  const state = { now: 50, queue: [], requests: [], settings: { pausedProjects: [] }, projects: [] };
+  assert.equal(ticketTitle(one), title);
+  assert.equal(ticketSummary(one), one.tldr);
+  assert.equal(ticketSummary({ ...one, tldr: undefined }), tldr);
+  assert.equal(ticketSummary({ ...one, builtTldr: "GitHub and ChatGPT work on iPhone." }), "GitHub and ChatGPT work on iPhone.");
+  assert.equal(ticketTitle({ title: "Keep API v2.1 / v2.2" }), "Keep API v2.1 / v2.2");
+  assert.equal(ticketMoments({ ...one, tldr }, state)[1].words, one.steps[0].plainDraft);
 });
 
 test("checker commands stay out of both the stuck box and the timeline", () => {

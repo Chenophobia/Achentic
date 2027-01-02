@@ -1,16 +1,29 @@
 const STAGES = ["Queued", "Building", "Checking", "Merged", "Live"];
-function readable(text, limit) {
+const NAMES = new Set(["iPhone", "iPad", "iOS", "macOS", "GitHub", "ChatGPT", "TLDR"]);
+const word = /[\p{L}\p{N}]+/gu;
+const written = (text) => typeof text === "string" && text.trim() ? text : undefined;
+
+function readable(text, limit, names = NAMES) {
   const words = typeof text === "string" && text.trim();
   if (!words || [...words].length > limit) return undefined;
   const marks = /[\x60/\\_={}<>|]|(?<![\p{L}\p{N}])-(?=[\p{L}\p{N}-])|[\p{L}\p{N}](?:\.+|--+)[\p{L}\p{N}]/u;
   const capitals = /[\p{L}\p{N}]\p{Lu}[\p{L}\p{N}]*\p{Ll}|\p{Ll}[\p{L}\p{N}]*\p{Lu}|(?<![\p{L}\p{N}])(?:\p{N}*\p{Lu}){4,}\p{N}*(?![\p{L}\p{N}])/u;
   const programs = /(?<![\p{L}\p{N}])(?:npm|npx|pnpm|yarn|node|deno|bun|python3?|pip|pytest|git|docker|curl|bash|powershell|cargo|(?:make|go)\s+(?:test|build|run|install))(?![\p{L}\p{N}])/iu;
-  return marks.test(words) || capitals.test(words) || programs.test(words) ? undefined : words;
+  return marks.test(words) || programs.test(words) || capitals.test(words.replace(word, (part) => names.has(part) ? "Name" : part)) ? undefined : words;
 }
 
-export const roundWords = (text) => readable(text, 120);
-export const ticketTitle = (one) => readable(one.title, 200) ?? "App change";
-export const ticketSummary = (one) => readable(one.builtTldr, 200) ?? readable(one.tldr, 200) ?? "This ticket has no short summary yet.";
+export const ticketTitle = (one) => written(one.title) ?? "App change";
+export const ticketSummary = (one) => readable(one.builtTldr, 200) ?? readable(one.tldr, 200)
+  ?? written(one.builtTldr) ?? written(one.tldr) ?? "This ticket has no short summary yet.";
+
+export function roundWords(text, one) {
+  if (!text) return undefined;
+  const context = one && (`${ticketTitle(one)} ${ticketSummary(one)}`.match(word) ?? []);
+  const names = context && new Set([...NAMES, ...context.filter((part) => /\p{Ll}/u.test(part))]);
+  return readable(text, 120, names);
+}
+
+const stepWords = (step, one) => roundWords(step?.plain, one) ?? roundWords(step?.plainDraft, one);
 
 function stage(one) {
   if (one.status === "merged") return one.version ? 4 : 3;
@@ -161,7 +174,7 @@ export function ticketNow(one, state) {
   if (one.status === "stopped") {
     const cause = one.problem?.replace(/ Choose whether to try again\.$/, "");
     const lastCheck = cause === "The checker kept finding a problem." && one.steps?.findLast((step) => step.who === "Checker" && step.bad);
-    return result("Stuck, and waits for you", roundWords(lastCheck?.plain) ?? stoppedWords.get(cause) ?? "The work stopped before it could be finished.", ["again", "drop"], "amber");
+    return result("Stuck, and waits for you", stepWords(lastCheck, one) ?? stoppedWords.get(cause) ?? "The work stopped before it could be finished.", ["again", "drop"], "amber");
   }
   if (words === "Paused") {
     const elsewhere = pausedElsewhere(one, state);
@@ -202,12 +215,13 @@ export function ticketMoments(one, state) {
       const words = ownerMoments.get(step.what);
       if (words) add(words, step.at);
     }
-    if (step.who === "Builder" && (step.detail || step.plain || step.what === "Built it") && !step.bad) {
+    const plain = stepWords(step, one);
+    if (step.who === "Builder" && (step.detail || step.plain || plain || step.what === "Built it") && !step.bad) {
       built = true;
-      add(roundWords(step.plain) ?? (repairs === 0 ? "Built it" : repairs === 1 ? "Sent back once and repaired" : "Sent back and repaired again"), step.at, "green");
+      add(plain ?? (repairs === 0 ? "Built it" : repairs === 1 ? "Sent back once and repaired" : "Sent back and repaired again"), step.at, "green");
     }
-    if (step.who === "Checker" && (step.detail || step.plain || ["Sent it back", "It works"].includes(step.what))) {
-      add(roundWords(step.plain) ?? (step.bad ? "Sent it back" : "Tried it. It works"), step.at, step.bad ? "amber" : "green");
+    if (step.who === "Checker" && (step.detail || step.plain || plain || ["Sent it back", "It works"].includes(step.what))) {
+      add(plain ?? (step.bad ? "Sent it back" : "Tried it. It works"), step.at, step.bad ? "amber" : "green");
     }
     if (step.bad && ["Checker", "GitHub", "Quick checks"].includes(step.who)) {
       repairs += 1;
@@ -277,7 +291,7 @@ function technicalPanels(one, { make, dots, day, hour, money }) {
       words(one.stopReason), !reports.some(({ who, detail }) => who === "Builder" && detail === one.summary) && words(one.summary),
       !reports.some(({ who, detail }) => who === "Checker" && detail) && words(one.remarks),
       list(reports.map((step) => make("li", {}, make("span", { class: "soft" }, dots(step.who, day(step.at))),
-        words(step.what), step.detail !== step.what && words(step.detail), words(step.plainDraft ?? (!roundWords(step.plain) && step.plain))))),
+        words(step.what), step.detail !== step.what && words(step.detail), !stepWords(step, one) && words(step.plainDraft ?? step.plain)))),
     ]),
     block("Tests and checks", [words(atGithub(one)),
       words(one.verdict && (one.verdict === "PASS" ? "Checker: It works" : "Checker: Sent it back")),
