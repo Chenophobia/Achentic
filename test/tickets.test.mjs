@@ -3,16 +3,14 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { getSystemErrorMap } from "node:util";
 import { createHub } from "../src/hub.mjs";
 import { builderSaid, checkerSaid } from "../src/prompts.mjs";
-import { ticketMoments, ticketNow, ticketState, ticketSummary, ticketTitle } from "../page/tickets.mjs";
+import { roundWords, ticketMoments, ticketNow, ticketState, ticketSummary, ticketTitle } from "../page/tickets.mjs";
 
 test("the plain ticket keeps agent paths, commands and errors in Technical", () => {
   const state = { now: 50, queue: [], requests: [], settings: { pausedProjects: [] }, projects: [] };
-  const systemErrors = [...getSystemErrorMap().values()].map(([code]) => code).filter((code) => code !== "UNKNOWN");
   for (const raw of ["Open C:\\repo\\src\\app.js", "Run node --test", "Error: ENOENT", "onCancel mutates the draft in edit.ts.",
-    "Saving failed with ENOSPC", "Saving failed with EBUSY", ...systemErrors.map((code) => `Saving failed with ${code}`)]) {
+    "Saving failed with ENOSPC", "Saving failed with EBUSY"]) {
     const one = {
       status: "working", title: raw, tldr: raw, builtTldr: raw, problem: raw, stopReason: raw, summary: raw, note: raw,
       now: { phase: "Building", since: 20, detail: raw }, created: 5,
@@ -35,7 +33,7 @@ test("checker commands stay out of both the stuck box and the timeline", () => {
   const state = { now: 50, queue: [], requests: [], settings: { pausedProjects: [] }, projects: [] };
   for (const raw of ["Running python -m pytest failed.", "Running make test failed.", "Running npm run build failed.",
     "After pnpm test, saving stopped.", "I tried git status.", "The check used node --test.",
-    "The checker ran python3 -m unittest.", "Executing cargo test failed.", "Trying make check did not work."]) {
+    "The checker ran python3 -m unittest.", "Executing cargo test failed.", "Running go build failed."]) {
     const report = checkerSaid(`VERDICT: FAIL\nPROBLEM: Saving stopped.\nPLAIN: ${raw}`);
     const one = { status: "stopped", created: 5, problem: "The checker kept finding a problem. Choose whether to try again.",
       steps: [{ at: 10, who: "Checker", bad: true, plain: raw }] };
@@ -44,8 +42,27 @@ test("checker commands stay out of both the stuck box and the timeline", () => {
     assert.equal(report.plain, undefined, raw);
     assert.equal(report.plainDraft, raw);
   }
-  assert.equal(checkerSaid("PLAIN: Moving a node now works.").plain, "Moving a node now works.");
-  assert.equal(checkerSaid("PLAIN: You can now make test payments.").plain, "You can now make test payments.");
+});
+
+test("the plain rule checks the listed shapes and words only", () => {
+  const programs = "npm npx pnpm yarn node deno bun python python3 pip pytest git docker curl bash powershell cargo".split(" ");
+  const blocked = [
+    ...programs.map((program) => `I tried ${program[0].toUpperCase() + program.slice(1)} again.`),
+    ...["make", "go"].flatMap((program) => ["test", "build", "run", "install"].map((action) => `${program} ${action} failed.`)),
+    ...Array.from("\x60/\\_={}<>|").map((mark) => `Saving ${mark} failed.`),
+    "The -m option did not work.", "Open my.notes first.", "The re--try failed.", "The saveDraft step failed.",
+    "You can now download an EPUB.", "a".repeat(121),
+  ];
+  for (const line of blocked) assert.equal(roundWords(line), undefined, line);
+  for (const line of ["The PDF is ready.", "Make a payment.", "Go to the next page.", "Trying make check did not work.",
+    "The read-only copy is ready.", "Saving failed with econnrefused.", "a".repeat(120)]) {
+    assert.equal(roundWords(line), line);
+  }
+  const longDraft = "a".repeat(260);
+  assert.equal(checkerSaid(`PLAIN: ${longDraft}`).plainDraft, longDraft);
+  assert.equal(builderSaid(`PLAIN: ${longDraft}`).plainDraft, longDraft);
+  assert.equal(checkerSaid("PLAIN: Saving stopped. | Cancel works.").plain, undefined);
+  assert.equal(checkerSaid("PLAIN: Saving stopped. | Cancel works.").plainDraft, "Saving stopped. | Cancel works.");
 });
 
 test("plain reports have their own field and old rounds get fixed words", () => {
@@ -61,9 +78,8 @@ test("plain reports have their own field and old rounds get fixed words", () => 
     "You asked for it", "Built it", "Sent it back", "Sent back once and repaired", "Tried it. It works", "Waits for a release",
   ]);
   assert.equal(builderSaid("DONE: Details\nPLAIN: Cancel keeps the old amount.").plain, "Cancel keeps the old amount.");
-  assert.equal(builderSaid("PLAIN: You can now download an EPUB.").plain, "You can now download an EPUB.");
-  assert.deepEqual(checkerSaid("CHECKED: Details\nVERDICT: PASS\nPLAIN: I tried saving. | Cancel keeps the old amount."), {
-    checked: "Details", verdict: "PASS", problem: "CHECKED: Details\nVERDICT: PASS\nPLAIN: I tried saving. | Cancel keeps the old amount.",
+  assert.deepEqual(checkerSaid("CHECKED: Details\nVERDICT: PASS\nPLAIN: I tried saving.\nBUILDER PLAIN: Cancel keeps the old amount."), {
+    checked: "Details", verdict: "PASS", problem: "CHECKED: Details\nVERDICT: PASS\nPLAIN: I tried saving.\nBUILDER PLAIN: Cancel keeps the old amount.",
     remarks: undefined, plain: "I tried saving.", builderPlain: "Cancel keeps the old amount.",
   });
 });

@@ -1,33 +1,16 @@
 const STAGES = ["Queued", "Building", "Checking", "Merged", "Live"];
-const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
-const technical = /[\\/\x60<>]|[\w-]+\.[a-z][a-z0-9]{0,9}\b|\b(?:[a-z]+)?(?:Error|Exception):|\b(?:exit code|stack trace)\b|(?:^|\s)--[a-z]/i;
-const command = /\b(?:npm|npx|pnpm|curl|powershell|pwsh|rg|sed)\s+\S+|\b(?:git\s+(?:add|branch|checkout|clone|commit|diff|fetch|log|merge|pull|push|rebase|reset|restore|show|status|switch|tag)|(?:yarn|bun)\s+(?:add|build|dev|exec|install|lint|run|start|test)|docker\s+(?:build|compose|exec|pull|push|run|stop))\b|(?:^|[.!?]\s+|\b(?:run|ran|using)\s+)(?:git|node|yarn|python|bash|docker|cat)\s+\S+/i;
-const systemErrors = new Set((
-  "E2BIG EACCES EADDRINUSE EADDRNOTAVAIL EAFNOSUPPORT EAGAIN EALREADY EBADF EBUSY ECANCELED ECHARSET " +
-  "ECONNABORTED ECONNREFUSED ECONNRESET EDEADLK EDESTADDRREQ EDOM EDQUOT EEXIST EFAULT EFBIG EFTYPE EHOSTDOWN " +
-  "EHOSTUNREACH EIDRM EILSEQ EINPROGRESS EINTR EINVAL EIO EISCONN EISDIR ELOOP EMFILE EMLINK EMSGSIZE " +
-  "EMULTIHOP ENAMETOOLONG ENETDOWN ENETRESET ENETUNREACH ENFILE ENOBUFS ENODATA ENODEV ENOENT ENOEXEC " +
-  "ENOLCK ENOLINK ENOMEM ENOMSG ENONET ENOPROTOOPT ENOSPC ENOSR ENOSTR ENOSYS ENOTCONN ENOTDIR ENOTEMPTY " +
-  "ENOTFOUND ENOTRECOVERABLE ENOTSOCK ENOTSUP ENOTTY ENXIO EOF EOPNOTSUPP EOVERFLOW EOWNERDEAD EPERM EPIPE " +
-  "EPROTO EPROTONOSUPPORT EPROTOTYPE ERANGE EREMOTEIO EROFS ESHUTDOWN ESOCKTNOSUPPORT ESPIPE ESRCH ESTALE " +
-  "ETIME ETIMEDOUT ETXTBSY EUNATCH EWOULDBLOCK EXDEV"
-).split(" "));
-const errorPrefix = /\b(?:EAI_|ERR_|ERROR_|WSAE)\w+\b/i;
-
-function readable(text) {
+function readable(text, limit) {
   const words = typeof text === "string" && text.trim();
-  const prose = words && words.replace(/\b(?:iPhone|iPad|macOS|eBay)\b/g, "");
-  const hasErrorCode = words && (errorPrefix.test(words) || words.toUpperCase().match(/\bE[A-Z0-9_]+\b/g)?.some((word) => systemErrors.has(word)));
-  return words && !/[\r\n]|\b[a-z]+[A-Z]\w*/.test(prose) && !technical.test(words) && !command.test(words) && !hasErrorCode ? words : undefined;
+  if (!words || [...words].length > limit) return undefined;
+  const marks = /[\x60/\\_={}<>|]|(?<![\p{L}\p{N}])-(?=[\p{L}\p{N}-])|[\p{L}\p{N}](?:\.+|--+)[\p{L}\p{N}]/u;
+  const capitals = /[\p{L}\p{N}]\p{Lu}[\p{L}\p{N}]*\p{Ll}|\p{Ll}[\p{L}\p{N}]*\p{Lu}|(?<![\p{L}\p{N}])(?:\p{N}*\p{Lu}){4,}\p{N}*(?![\p{L}\p{N}])/u;
+  const programs = /(?<![\p{L}\p{N}])(?:npm|npx|pnpm|yarn|node|deno|bun|python3?|pip|pytest|git|docker|curl|bash|powershell|cargo|(?:make|go)\s+(?:test|build|run|install))(?![\p{L}\p{N}])/iu;
+  return marks.test(words) || capitals.test(words) || programs.test(words) ? undefined : words;
 }
 
-export function roundWords(text) {
-  const words = readable(text);
-  return words && [...words].length <= 120 && [...sentences.segment(words)].length === 1 ? words : undefined;
-}
-
-export const ticketTitle = (one) => readable(one.title) ?? "App change";
-export const ticketSummary = (one) => readable(one.builtTldr) ?? readable(one.tldr) ?? "This ticket has no short summary yet.";
+export const roundWords = (text) => readable(text, 120);
+export const ticketTitle = (one) => readable(one.title, 200) ?? "App change";
+export const ticketSummary = (one) => readable(one.builtTldr, 200) ?? readable(one.tldr, 200) ?? "This ticket has no short summary yet.";
 
 function stage(one) {
   if (one.status === "merged") return one.version ? 4 : 3;
@@ -285,7 +268,7 @@ function technicalPanels(one, { make, dots, day, hour, money }) {
   const reports = steps.filter(({ detail, who, bad }) => detail || bad || ["Builder", "Checker"].includes(who));
   const log = steps.filter((step) => !reports.includes(step));
   return make("div", { class: "technical-panels" }, [
-    block("What the AI was told", [words(one.text?.trim()), !readable(one.title) && words(one.title), !readable(one.tldr) && words(one.tldr)]),
+    block("What the AI was told", [words(one.text?.trim()), !readable(one.title, 200) && words(one.title), !readable(one.tldr, 200) && words(one.tldr)]),
     block("Who worked on it", [list(work.map((step) => fact(dots(step.who, step.model, step.effort),
       dots(step.ms && minutes(step.ms), money(step.cost) || (step.tokens ? Math.round(step.tokens / 1000) + "k tokens" : ""), day(step.at)))))]),
     block("Reports", [

@@ -19,4 +19,5 @@ REMARKS: small things that stop nothing, or "none"
 TLDR: the rewritten summary, or leave this blank
 VERDICT: PASS or FAIL
 PROBLEM: only with FAIL, what goes wrong and how to see it
-PLAIN: what happened this round, in one sentence of at most 120 characters for someone who does not read code. To rewrite the builder's line too, put your sentence first, then " | ", then the replacement sentence.
+PLAIN: what happened this round, in one sentence of at most 120 characters for someone who does not read code.
+BUILDER PLAIN: the replacement for the builder's line, only when it needs rewriting.

@@ -1,4 +1,4 @@
-import { fileURLToPath } from "node:url";
+﻿import { fileURLToPath } from "node:url";
 import { textOf } from "./agents.mjs";
 import { featureNote, screenPath } from "./features.mjs";
 import { shortWords } from "./tldr.mjs";
@@ -42,7 +42,7 @@ export const checkerRelease = (one, { port, look }) => [
   look && browser(look),
 ].filter(Boolean).join("\n\n");
 
-const field = (text, name) => new RegExp(`^[*_ \\t]*${name}[*_]*:[*_]*[ \\t]*([^\\n]*(?:\\n(?![*_ \\t]*(?:TITLE|KIND|TLDR|DONE|NOT CHECKED|CHECKED|REMARKS|VERDICT|PROBLEM|CHANGED|FEATURE|SCREEN|PLAIN)[*_]*:)[^\\n]*)*)`, "m").exec(text)?.[1].trim();
+const field = (text, name) => new RegExp(`^[*_ \\t]*${name}[*_]*:[*_]*[ \\t]*([^\\n]*(?:\\n(?![*_ \\t]*(?:TITLE|KIND|TLDR|DONE|NOT CHECKED|CHECKED|REMARKS|VERDICT|PROBLEM|CHANGED|FEATURE|SCREEN|PLAIN|BUILDER PLAIN)[*_]*:)[^\\n]*)*)`, "m").exec(text)?.[1].trim();
 
 export function builderSaid(text) {
   const [name, point] = field(text, "FEATURE")?.split("\n", 1)[0].split("|", 2) ?? [];
@@ -60,7 +60,7 @@ export function builderSaid(text) {
     summary: open && !/^"?nothing"?\.?$/i.test(open) ? `${done}\n\nNot checked: ${open}` : done,
     ...(tldr && { tldr }),
     ...(plain && { plain }),
-    ...(line && !plain && { plainDraft: line.slice(0, 240) }),
+    ...(line && !plain && { plainDraft: line }),
     ...(changed && { changed }),
     ...(feature && { feature }),
     ...(screen && { screen }),
@@ -71,7 +71,8 @@ export function checkerSaid(text) {
   const verdict = field(text, "VERDICT")?.match(/PASS|FAIL/)?.[0];
   const remarks = field(text, "REMARKS");
   const tldr = shortWords(field(text, "TLDR"));
-  const [line, rewrite] = field(text, "PLAIN")?.split("\n", 1)[0].split("|", 2) ?? [];
+  const line = field(text, "PLAIN")?.split("\n", 1)[0];
+  const rewrite = field(text, "BUILDER PLAIN")?.split("\n", 1)[0];
   const plain = roundWords(line);
   const builderPlain = roundWords(rewrite);
   return {
@@ -81,7 +82,7 @@ export function checkerSaid(text) {
     problem: field(text, "PROBLEM") || text.trim().slice(-1500),
     ...(tldr && { tldr }),
     ...(plain && { plain }),
-    ...(line && !plain && { plainDraft: line.trim().slice(0, 240) }),
+    ...(line && !plain && { plainDraft: line.trim() }),
     ...(builderPlain && { builderPlain }),
   };
 }
