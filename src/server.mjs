@@ -34,7 +34,7 @@ const HEADERS = {
 const MOST_BYTES = 2_000_000;
 const SOON_MS = 4_000;
 const LISTED = ["id", "project", "title", "tldr", "builtTldr", "problem", "status", "by", "kind", "created", "mergedAt", "since", "waiting", "clockPausedAt", "note", "tested", "lane", "pull", "machine", "paused", "version", "after", "job"];
-const DETAILS = ["text", "summary", "stopReason", "remarks", "verdict", "lane", "why", "steps", "activity"];
+const DETAILS = ["text", "summary", "stopReason", "remarks", "verdict", "lane", "why", "activity"];
 const COMMANDS = ["list", "show", "add", "tldr", "change", "pause", "release", "back"];
 const pick = (one, fields) => Object.fromEntries(fields.filter((name) => one[name] !== undefined).map((name) => [name, one[name]]));
 
@@ -70,6 +70,7 @@ export function createPage({ home, hub, door, releases, copies, finder, installe
 
   const listed = (one) => ({
     ...pick(one, LISTED),
+    droppedAt: one.status === "dropped" ? one.droppedAt ?? one.steps?.findLast(({ what }) => what === "Dropped it. Its branch is kept.")?.at : undefined,
     workedMs: workClock(one).worked,
     now: one.now && pick(one.now, ["phase", "since", "quiet"]),
     cost: one.steps?.reduce((sum, step) => sum + (step.cost ?? 0), 0) || undefined,
@@ -206,7 +207,7 @@ export function createPage({ home, hub, door, releases, copies, finder, installe
     },
     change: async ({ id, what, note, both }, from) => {
       const work = hub.merging(id);
-      if (work && what !== "pause" && what !== "drop") await work.catch(() => {});
+      if (work && what !== "pause") await work.catch(() => {});
       const { status } = hub.change(id, what, { note, both, from });
       return { status };
     },
