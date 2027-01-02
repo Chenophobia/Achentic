@@ -21,7 +21,7 @@ let refreshId = 0;
 let answeredId = 0;
 let heardAt;
 let signIn = false;
-let tab = "Summary";
+let tab;
 let search = "";
 let onlyProject = "";
 
@@ -305,15 +305,14 @@ const lines = (entries) => entries.length > 0 && make("ul", { class: "ticket-lin
 const events = (list) => lines((list ?? []).map(({ text, at }) => [text, hour(at)]));
 
 const SHOWS = {
-  Summary: (one) => needsYou(one) && decisions(one),
-  Request: (one) => make("p", { class: "words" }, one.text),
-  Report: (one) => [
+  Summary: (one) => [
     fact("Why it stopped", one.stopReason),
     fact("Builder", one.summary),
     ...one.steps.filter((step) => step.detail && step.detail !== one.summary && step.detail !== one.stopReason && (step.bad || ["Builder", "Checker"].includes(step.who)))
       .map((step) => fact(step.who, step.detail)),
     !one.steps.some((step) => step.who === "Checker" && step.detail) && fact("Checker", one.remarks),
   ],
+  Request: (one) => one.text?.trim() && make("p", { class: "words" }, one.text),
   History: (one, status) => [
     nowBox(one, status),
     one.steps.map((step) => make("div", { class: "step" }, dot(step.bad ? "red" : ""), make("div", {}, step.what.startsWith("Stopped:") ? "Stopped" : step.what, make("div", { class: "soft" }, dots(step.who, step.from, day(step.at), step.ms && minutes(step.ms)))))),
@@ -343,10 +342,10 @@ const SHOWS = {
 };
 
 function decisions(one) {
-  if (!state.owner) return make("p", { class: "soft" }, LOOK_ONLY);
+  if (!state.owner) return needsYou(one) && make("p", { class: "soft" }, LOOK_ONLY);
   const to = (what) => ({ act: "change", id: one.id, what });
   const open = ["queued", "working", "github"].includes(one.status);
-  if (!open && !["idea", "stopped"].includes(one.status)) return "";
+  if (!open && !["idea", "stopped"].includes(one.status)) return false;
   return make("div", { class: "buttons" },
     one.status === "idea" && press("Yes, build it", to("yes"), "main"),
     one.status === "stopped" && press("Try again", to("again"), "main"),
@@ -358,8 +357,8 @@ function openRequest(one, again) {
   const project = projectOf(one.project);
   const status = ticketState(one, state);
   const panel = (name) => [SHOWS[name](one, status)].flat(3).filter((part) => part instanceof Node);
-  const panels = Object.fromEntries(Object.keys(SHOWS).map((name) => [name, panel(name)]).filter(([name, nodes]) => name === "Summary" || name === "Report" || nodes.length));
-  const selectedTab = Object.hasOwn(panels, tab) ? tab : Object.keys(panels)[0];
+  const panels = Object.fromEntries(Object.keys(SHOWS).map((name) => [name, panel(name)]).filter(([, nodes]) => nodes.length));
+  const selectedTab = again && Object.hasOwn(panels, tab) ? tab : Object.keys(panels)[0];
   const { worked, since, step, pausedAt } = workClock(one);
   const tldr = ticketTldr(one);
   const words = one.status === "queued" ? status.what : status.words;
@@ -369,7 +368,7 @@ function openRequest(one, again) {
     make("div", { class: "soft ticket-id" }, dots(one.id, project.name), label(words, status.colour),
       (status.at > 0 || worked > 0) && make("span", {}, "Total ", clock(since, worked, false, pausedAt)),
       step && make("span", {}, "This step ", clock(step, 0, false, pausedAt))),
-    !needsYou(one) && state.owner && decisions(one),
+    decisions(one),
     one.see && make("a", { class: "see-it", href: one.see, target: "_blank", rel: "noreferrer" }, "See it"),
     stage(status.at, one.status === "stopped"));
   if (!again || !dialog.open) {
@@ -392,7 +391,8 @@ function openRequest(one, again) {
       if (selected && button.getAttribute("aria-pressed") !== "true" && dialog.open) button.scrollIntoView({ block: "nearest", inline: "nearest" });
       button.setAttribute("aria-pressed", String(selected));
     }
-    if (changed || (!body.querySelector(".sure") && (!Array.from(body.childNodes).every((node, i) => node.isEqualNode(panels[name]?.[i])) || body.childNodes.length !== panels[name]?.length))) body.replaceChildren(...(panels[name] ?? []));
+    const content = panels[name] ?? [];
+    if (changed || body.childNodes.length !== content.length || content.some((node, i) => !node.isEqualNode(body.childNodes[i]))) body.replaceChildren(...content);
     if (changed) body.scrollTop = 0;
   };
   if (Object.keys(panels).join("|") !== [...tabs.children].map((button) => button.textContent).join("|")) {
@@ -401,6 +401,7 @@ function openRequest(one, again) {
     if (focused) [...tabs.children].find((button) => button.textContent === selectedTab)?.focus({ preventScroll: true });
   }
   for (const button of tabs.children) button.onclick = () => choose(button.textContent);
+  tabs.hidden = !tabs.children.length;
   choose(selectedTab);
   if (again) body.scrollTop = scroll;
   if (!dialog.open) dialog.showModal();
@@ -452,7 +453,6 @@ function draw(force = false) {
   }
   if (request && state.ticket?.id === request) {
     const again = opened === request && dialog.open;
-    if (!again) tab = "Summary";
     opened = request;
     openRequest({ ...state.requests.find((one) => one.id === request), ...state.ticket }, again);
   } else if (opened && request !== opened) {
