@@ -4,12 +4,14 @@ const OPEN = ["idea", "queued", "working", "github", "stopped"];
 
 export class HubUnavailable extends Error {}
 
-export const CALLS = ["claim", "ping", "report", "keep"];
+export const CALLS = ["claim", "ping", "report", "keep", "account", "hasCommit"];
 
 export function answer(hub, machine, call, input) {
   if (call === "claim") return hub.claim(machine, input);
   if (call === "ping") return hub.ping(machine, input);
   if (call === "report") return hub.report(machine, input);
+  if (call === "account") return hub.account();
+  if (call === "hasCommit") return hub.hasCommit(input);
   if (call === "keep") return hub.store.all().filter((one) => OPEN.includes(one.status)).map((one) => one.id);
   throw new Error(`There is no call ${call}`);
 }

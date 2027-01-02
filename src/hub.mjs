@@ -1,6 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { workClock } from "../page/tickets.mjs";
 import { LEAST_DISK_GB } from "./files.mjs";
+import { githubAccount, githubHasCommit } from "./github.mjs";
 import { openStore } from "./store.mjs";
 import { hideAddresses, personalAddresses } from "./security/keys.mjs";
 import { shortWords } from "./tldr.mjs";
@@ -38,7 +39,7 @@ function endWork(one, at = Date.now()) {
   one.clockPausedAt = undefined;
 }
 
-export function createHub({ home, github, alerts = { send: async () => {} }, onMerged = () => {}, onChange = () => {}, ownProject, target = () => undefined, log = () => {} }) {
+export function createHub({ home, github, alerts = { send: async () => {} }, onMerged = () => {}, onChange = () => {}, ownProject, target = () => undefined, log = () => {}, account = githubAccount, commitAtGithub = githubHasCommit }) {
   const store = openStore(home);
   if (ownProject) store.projects.value.achentic = { ...ownProject, ...store.projects.value.achentic, live: ownProject.live };
   const live = new Map();
@@ -170,6 +171,11 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const claimed = structuredClone(next);
     if (claimed.text.includes(ADDED_LATER)) claimed.text = `If the owner's instructions conflict, follow the most recent ones.\n\n${claimed.text}`;
     return { request: claimed, project: project(next.project), addresses: store.addresses.value[next.id] };
+  }
+
+  function hasCommit({ project: id, sha }) {
+    if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new Refused("That is no commit");
+    return commitAtGithub(project(id), sha);
   }
 
   function held(id, { request: name, claim: key }) {
@@ -539,7 +545,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     });
   }
 
-  return { store, project, request, order, add, claim, ping, report, look, change, set, merging: (id) => merging.get(id), askToJoin, joining, allowMachine, dropMachine, machineOf, computers, askCheck, isPaused, isOn };
+  return { store, project, request, order, add, claim, ping, report, account, hasCommit, look, change, set, merging: (id) => merging.get(id), askToJoin, joining, allowMachine, dropMachine, machineOf, computers, askCheck, isPaused, isOn };
 }
 
 export const branchOf = (one) => `agent/${one.id}`;
