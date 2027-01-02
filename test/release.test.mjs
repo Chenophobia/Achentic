@@ -173,7 +173,7 @@ test("the supervisor brings mission control back when the new hub cannot start",
     const page = ${JSON.stringify(page)};
     const trigger = ${JSON.stringify(trigger)};
     const server = createServer((_, res) => res.end(JSON.stringify({ achentic: installed })));
-    server.listen(existsSync(page) ? Number(readFileSync(page)) : Number(process.env.ACHENTIC_TEST_PORT) || 0, "127.0.0.1", () => {
+    server.listen(Number(process.env.PORT) || 0, "127.0.0.1", () => {
       const { port } = server.address();
       writeFileSync(page, String(port));
       process.send({ ready: true, port });
@@ -204,7 +204,7 @@ test("the supervisor brings mission control back when the new hub cannot start",
       const result = readJson(file).result;
       return result?.target.commit === target.commit && result;
     }, "the attempted switch finishes", 5_000);
-    await until(() => runningPage(port, current.commit), "the previous hub answers again", 5_000);
+    await until(() => runningPage(Number(readFileSync(page)), current.commit), "the previous hub answers again", 5_000);
     assert.match(result.why, reason);
     assert.deepEqual(readJson(file).current, current);
   }

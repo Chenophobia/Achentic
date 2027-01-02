@@ -43,13 +43,14 @@ private_number{page="study"} 100
 ${extra}
 `);
   });
-  server.listen(4728, "127.0.0.1");
+  server.listen(Number(process.env.PORT) || 0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise((resolve) => server.close(resolve)));
 
+  const url = `http://127.0.0.1:${server.address().port}`;
   const projects = {
-    allowed: { id: "allowed", name: "Study app", live: { numbers: "http://127.0.0.1:4728/metrics" } },
-    wrongPath: { id: "wrongPath", name: "Wrong path", live: { numbers: "http://127.0.0.1:4728/private" } },
+    allowed: { id: "allowed", name: "Study app", live: { numbers: `${url}/metrics` } },
+    wrongPath: { id: "wrongPath", name: "Wrong path", live: { numbers: `${url}/private` } },
     remote: { id: "remote", name: "Remote app", live: { numbers: "https://example.test/metrics" } },
   };
   const hub = { store: { projects: { value: projects } }, project: (id) => projects[id] };
