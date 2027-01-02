@@ -8,12 +8,9 @@ import { createGithub } from "../src/github.mjs";
 import { until, workshop } from "./support.mjs";
 
 const SIGN_IN = { "src/login.js": "export const open = false;\n" };
+const INCLUDED = ["included.one@example.invalid", "included.two@example.invalid"];
 
-test("only private author and committer addresses can reach the remote", async (t) => {
-  const shop = workshop(t);
-  const hub = shop.open();
-  const address = "123+builder@users.noreply.github.com";
-  const other = ["other", "example.invalid"].join("@");
+function globalGitConfig(t, shop, email) {
   const global = join(shop.root, "gitconfig");
   const previous = process.env.GIT_CONFIG_GLOBAL;
   process.env.GIT_CONFIG_GLOBAL = global;
@@ -21,7 +18,16 @@ test("only private author and committer addresses can reach the remote", async (
     if (previous === undefined) delete process.env.GIT_CONFIG_GLOBAL;
     else process.env.GIT_CONFIG_GLOBAL = previous;
   });
-  writeFileSync(global, `[user]\nname = Other\nemail = ${other}\n`);
+  writeFileSync(global, `[include]\npath = addresses.gitconfig\n[user]\nname = Other\nemail = ${email}\n`);
+  writeFileSync(join(shop.root, "addresses.gitconfig"), `[user]\n${INCLUDED.map((address) => `email = ${address}\n`).join("")}`);
+}
+
+test("only private author and committer addresses can reach the remote", async (t) => {
+  const shop = workshop(t);
+  const hub = shop.open();
+  const address = "123+builder@users.noreply.github.com";
+  const other = ["other", "example.invalid"].join("@");
+  globalGitConfig(t, shop, other);
   const project = { id: "app", url: shop.origin };
   await cloneOf(shop.home, project, () => ({ name: "Old account", email: "456+old@users.noreply.github.com" }));
   const clone = await cloneOf(shop.home, project, () => ({ name: "New account", email: "789+new@users.noreply.github.com" }));
@@ -42,7 +48,7 @@ test("only private author and committer addresses can reach the remote", async (
   git("-c", `committer.email=${other}`, "commit", "-q", "-s", "--allow-empty", "-m", "Wrong committer");
   const wrongCommitter = git("rev-parse", "HEAD");
   const kept = "eslint@9.1.0, reviewer@users.noreply.github.com, `noreply@example.invalid`, unrelated@example.invalid";
-  git("commit", "-q", "--allow-empty", "-m", "Credit a reviewer", "-m", `Reviewed-by: Reviewer <${other}>\n\nContact _${other}_ about ${kept}.\n\n_Contact ${other.toUpperCase()}_`);
+  git("commit", "-q", "--allow-empty", "-m", "Credit a reviewer", "-m", `Reviewed-by: Reviewer <${other}>\n\nContact _${other}_ about ${kept}.\n\n_Contact ${other.toUpperCase()}_ or ${INCLUDED.join(", ")}`);
   const wrongMessage = git("rev-parse", "HEAD");
   git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/agent/AP-1");
   writeFileSync(join(shop.agents, "go"), "");
@@ -51,6 +57,7 @@ test("only private author and committer addresses can reach the remote", async (
   assert.deepEqual(sent.map((line) => line === `${address} ${address}`), [true, true, true]);
   const message = shop.git("log", "--format=%B", `${published}..${one.head}`);
   assert.equal(message.toLowerCase().includes(other), false);
+  assert.equal(INCLUDED.some((address) => message.includes(address)), false);
   assert.equal(message.includes("_[address hidden]_"), true);
   assert.equal(message.includes("_Contact [address hidden]_"), true);
   assert.match(message, /Reviewed-by: Reviewer/);
@@ -73,16 +80,18 @@ test("a failed project check never puts a commit address in the request", async 
   const shop = workshop(t, { project: { gates: 'if git cat-file -e HEAD:words.txt; then git log -1; exit 1; fi' } });
   const hub = shop.open();
   const other = ["other", "example.invalid"].join("@");
+  globalGitConfig(t, shop, "configured@example.invalid");
   shop.plan("AP-1", { builder: [{ write: { "words.txt": "new words\n" }, waitFor: "go" }] });
   hub.add({ project: "app", text: "New words" });
   await shop.worker(hub).start();
   await until(() => existsSync(join(shop.agents, "AP-1.waits")), "the first commit");
   const cwd = join(shop.home, "work", "app", "trees", "AP-1");
-  execFileSync("git", ["commit", "-q", "--allow-empty", "--author", `Other <${other}>`, "-m", "Inspect this commit"], { cwd, stdio: "pipe" });
+  execFileSync("git", ["commit", "-q", "--allow-empty", "--author", `Other <${other}>`, "-m", `Inspect this commit for ${INCLUDED.join(", ")}`], { cwd, stdio: "pipe" });
   writeFileSync(join(shop.agents, "go"), "");
   const one = await shop.reaches(hub, "AP-1", "stopped");
   assert.match(one.stopReason, /Inspect this commit/);
-  assert.equal(JSON.stringify([one, shop.logs, shop.sent, shop.calls()]).includes(other), false);
+  const feedback = JSON.stringify([one, shop.logs, shop.sent, shop.calls()]);
+  assert.equal([other, ...INCLUDED].some((address) => feedback.includes(address)), false);
 });
 
 test("losing the GitHub account during a build prevents the push", async (t) => {
@@ -124,8 +133,9 @@ test("a risky change never goes in without the checker's yes, and a small one go
 test("nothing goes in with a failed test", async (t) => {
   const shop = workshop(t);
   const other = ["other", "example.invalid"].join("@");
+  globalGitConfig(t, shop, "configured@example.invalid");
   const github = createGithub(async (path, options) => {
-    if (path.includes("/actions/jobs/")) return `##[error]one test is red for _${other}_ with eslint@9.1.0, unrelated@example.invalid and \`noreply@example.invalid\`. _Contact ${other.toUpperCase()}_\n`;
+    if (path.includes("/actions/jobs/")) return `##[error]one test is red for _${other}_ with eslint@9.1.0, unrelated@example.invalid and \`noreply@example.invalid\`. _Contact ${other.toUpperCase()}_ or ${INCLUDED.join(", ")}\n`;
     const result = await shop.github.api(path, options);
     if (path.includes("/check-runs")) {
       result.check_runs[0].app.slug = "github-actions";
@@ -151,7 +161,8 @@ test("nothing goes in with a failed test", async (t) => {
   assert.equal(one.stopReason.includes("`noreply@example.invalid`"), true);
   assert.equal(shop.github.pulls[0].merged, false);
   assert.match(shop.calls()[1].prompt, /one test is red/);
-  assert.equal(JSON.stringify([one, shop.sent, shop.logs, shop.calls()]).toLowerCase().includes(other), false);
+  const feedback = JSON.stringify([one, shop.sent, shop.logs, shop.calls()]).toLowerCase();
+  assert.equal([other, ...INCLUDED].some((address) => feedback.includes(address)), false);
 });
 
 test("when GitHub requires an upgrade for branch rules, failed tests are sent back and passing tests merge", async (t) => {

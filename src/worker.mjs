@@ -75,7 +75,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     });
     if (!one.job && !account) return;
     const clone = await cloneOf(home, project, account && (() => account));
-    const computerEmail = await quiet(clone, "config", "--global", "--get", "user.email");
+    const computerEmails = (await quiet(clone, "config", "--global", "--includes", "--get-all", "user.email") ?? "").split(/\r?\n/);
     const feedbackAddresses = personalAddresses(job.addresses ?? [], account?.email);
     const safeText = (text) => typeof text === "string" ? hideAddresses(text, feedbackAddresses) : text;
     const tree = join(folderOf(home, project), "trees", one.id);
@@ -113,7 +113,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         if (!checked.has(sha)) checked.set(sha, hasCommit(project, sha));
         return checked.get(sha);
       };
-      const addresses = personalAddresses([computerEmail], signedIn.email);
+      const addresses = personalAddresses(computerEmails, signedIn.email);
       for (const [sha, , author, committer] of commits) {
         const found = personalAddresses([author, committer], signedIn.email);
         if (found.size && !(await published(sha))) for (const address of found) addresses.add(address);
