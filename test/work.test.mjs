@@ -215,6 +215,43 @@ test("a used-up plan pauses the work and it goes on later", async (t) => {
   assert.equal(shop.main("a.txt"), "whole\n");
 });
 
+test("projects cannot borrow past their limit, even across computers", (t) => {
+  const shop = workshop(t, { project: { ais: ["claude", "codex"] } });
+  const hub = shop.open();
+  hub.store.projects.value.other = { key: "OT" };
+  hub.store.projects.value.achentic = { key: "ACH" };
+  hub.store.projects.save();
+  assert.equal(hub.store.settings.value.most, 12);
+  assert.deepEqual(["app", "other", "achentic"].map((id) => hub.project(id).workers), [2, 4, 8]);
+  const add = (project) => hub.add({ project, text: "Build it" }).id;
+  const [first, second, third] = [add("app"), add("app"), add("app")];
+  const other = add("other");
+  const claim = (computer, active = []) => hub.claim(computer, { ai: "claude", active })?.request;
+
+  const one = claim("mac-mini");
+  const two = claim("windows-pc");
+  assert.deepEqual(hub.computers().map(({ slots }) => slots), [4, 8]);
+  assert.deepEqual([one.id, two.id], [first, second]);
+  assert.equal(claim("mac-mini", [first]).id, other);
+
+  hub.set({ project: "app", adjust: -1 });
+  hub.set({ project: "app", adjust: -1 });
+  for (let i = 0; i < 8; i++) hub.set({ computer: "windows-pc", adjust: -1 });
+  assert.deepEqual(hub.ping("windows-pc", { jobs: [{ request: second, claim: two.claim }] }),
+    [{ request: second, order: "go on" }]);
+  const extra = add("other");
+  assert.equal(claim("windows-pc", [second]), undefined);
+  assert.equal(hub.request(extra).status, "queued");
+  assert.equal(hub.request(third).status, "queued");
+  assert.equal(shop.open().project("app").workers, 0);
+
+  for (let i = 0; i < 3; i++) hub.set({ project: "app", adjust: 1 });
+  hub.set({ most: 3 });
+  assert.equal(claim("mac-mini", [first, other]), undefined);
+  hub.set({ most: 4 });
+  assert.equal(claim("mac-mini", [first, other]).id, third);
+});
+
 test("a full disk starts nothing new and keeps what was done", async (t) => {
   const shop = workshop(t);
   const hub = shop.open();

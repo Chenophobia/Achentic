@@ -42,7 +42,7 @@ function every(ms, work, log) {
   return setInterval(turn, ms);
 }
 
-export const computerOf = (home) => ({ ai: { kind: "claude" }, slots: 2, ...readJson(join(home, "computer.json"), {}) });
+export const computerOf = (home) => ({ ai: { kind: "claude" }, ...readJson(join(home, "computer.json"), {}) });
 
 export async function startHub({ home, env = process.env, log = logTo(home), github = createGithub(), door = doorFrom(env), port = Number(env.ACHENTIC_PORT) || PORT, host = "::", workers = true, self, smoke }) {
   const alerts = createAlerts({ env, page: env.ACHENTIC_PAGE });

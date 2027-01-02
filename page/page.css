@@ -55,7 +55,7 @@ h3 { font-size: 14px; font-weight: 500; }
 .needs li + li { border-top: 1px solid color-mix(in srgb, var(--amber) 20%, transparent); }
 .needs li > span { min-width: 0; overflow-wrap: anywhere; }
 .needs li .name { display: inline; margin-right: 10px; font-weight: 400; }
-.needs li .soft { white-space: nowrap; }
+.needs li .soft { overflow-wrap: anywhere; }
 .needs button { flex: none; width: 80px; padding: 0; justify-content: center; }
 
 .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 56px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
@@ -156,9 +156,21 @@ td:last-child, th:last-child { text-align: right; padding-right: 0; }
 .choices button[aria-pressed="true"] { border-color: var(--text); }
 .release-question .buttons { margin-top: 32px; }
 .row > span:not(.state) .main { background: var(--hover); border-color: var(--hover); color: var(--text); }
+.settings .row { overflow-wrap: anywhere; }
+.worker-count { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.worker-count button { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+.worker-count > span { min-width: 2ch; text-align: center; }
+.settings-jobs { flex: 0 0 100%; padding: 0; list-style: none; }
+.settings-jobs:empty { display: none; }
+.settings-ais { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; }
+.settings .settings-ais button { min-height: 44px; margin: 0; padding-inline: 8px; }
+.settings-models > span, .settings-jobs li > span { display: block; }
+.settings details { margin-top: 8px; padding-inline: 8px; }
+.settings summary { padding-block: 10px; min-height: 44px; cursor: pointer; }
 
 @media (min-width: 768px) {
   .board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .columns.settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (min-width: 1024px) {
   :root { --gutter: 48px; }
