@@ -201,6 +201,7 @@ export async function run(command, args, options = {}) {
   stop?.addEventListener("abort", onStop, { once: true });
   const exited = new Promise((resolve) => {
     child.on("error", (error) => {
+      outcome.spawnError = error.code;
       outcome.stderr += error.message;
       resolve(-1);
     });

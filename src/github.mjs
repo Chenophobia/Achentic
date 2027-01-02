@@ -38,7 +38,8 @@ async function gh(path, { method = "GET", fields, raw = false, timeoutMs }, comm
     detail ||= body.trim() ? "invalid answer" : "empty answer";
   }
   const retryAfter = limitDelay(status, response?.[2] ?? "");
-  const transient = status === undefined || (status >= 500 && status < 600) || Number.isFinite(retryAfter) || (!httpError && outcome.code === 0 && !outcome.timedOut);
+  const noStatus = status === undefined && outcome.code !== 4 && outcome.spawnError !== "ENOENT";
+  const transient = noStatus || (status >= 500 && status < 600) || Number.isFinite(retryAfter) || (!httpError && outcome.code === 0 && !outcome.timedOut);
   throw Object.assign(new Error(`GitHub: ${method} ${path}: ${detail || (status ? `HTTP ${status}` : "no answer")}`), { status, transient, retryAfter });
 }
 
@@ -47,13 +48,13 @@ export function wrongLines(log) {
   const at = lines.findIndex((line) => line.startsWith("##[error]"));
   const end = at === -1 ? lines.length : at + 1;
   const failures = new Map();
-  for (let i = 0, blocks = 0; i < end && blocks < 3; i++) {
+  for (let i = 0, blocks = 0; i < lines.length && blocks < 3; i++) {
     const failed = /^(\s*)not ok \d+ - /.exec(lines[i]);
     if (!failed) continue;
     blocks++;
     failures.set(i, lines[i].slice(0, 300));
     const indent = failed[1].length;
-    for (let j = i + 1; j < Math.min(end, i + 24); j++) {
+    for (let j = i + 1; j < Math.min(lines.length, i + 24); j++) {
       const line = lines[j];
       if (line.trim() && line.search(/\S/) <= indent) break;
       failures.set(j, line.slice(0, 300));

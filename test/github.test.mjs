@@ -42,6 +42,31 @@ test("a missing commit lookup returns false without retrying", async () => {
   assert.equal(attempts, 1);
 });
 
+test("GitHub stops immediately when gh is signed out or missing", async () => {
+  for (const outcome of [
+    { code: 4, stdout: "", stderr: "not signed in" },
+    { code: -1, stdout: "", stderr: "spawn gh ENOENT", spawnError: "ENOENT" },
+  ]) {
+    let attempts = 0;
+    const github = createGithub(undefined, async () => attempts++ === 0 ? outcome : reply(200, '{"id":7,"login":"fixture"}'));
+    assert.equal(await github.account(), undefined);
+    assert.equal(attempts, 1);
+  }
+});
+
+test("a Node test file timeout is shown even after a GitHub error annotation", () => {
+  const failure = [
+    "not ok 3 - test/copies.test.mjs",
+    "  ---",
+    "  failureType: 'testTimeoutFailure'",
+    "  error: 'test timed out after 150000ms'",
+    "  ...",
+  ];
+  const passing = Array.from({ length: 200 }, (_, i) => `ok ${i + 4} - passing test`);
+  const marker = "##[error]An earlier step reported an error";
+  assert.deepEqual(wrongLines([marker, ...failure, ...passing].join("\n")).split("\n"), [...failure, marker]);
+});
+
 function ticket(t, github, alerts) {
   const home = mkdtempSync(join(tmpdir(), "achentic-github-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
