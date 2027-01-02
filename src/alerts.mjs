@@ -21,7 +21,7 @@ export async function sendWebhook(url, card, fetcher, stop) {
       throw new WebhookDeliveryUnknown("Discord webhook delivery is unconfirmed");
     });
     if (response.ok) return true;
-    if (response.status >= 500) throw new WebhookDeliveryUnknown("Discord webhook delivery is unconfirmed");
+    if (response.status >= 500 && response.status !== 503) throw new WebhookDeliveryUnknown("Discord webhook delivery is unconfirmed");
     if (again === 2 || response.status !== 429) throw new Error(`Discord answered ${response.status}`);
     await wait(Math.min(10, Number(response.headers.get("retry-after")) || 2) * 1000, undefined, { signal: stop });
   }

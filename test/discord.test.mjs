@@ -7,7 +7,7 @@ import { until, workshop } from "./support.mjs";
 async function discord(t) {
   const shop = workshop(t);
   const sent = [], sockets = [];
-  let denyPost = false, lostBotReplies = 0, offline = false, duplicate = false, lostWebhook = false;
+  let denyPost = false, lostBotReplies = 0, offline = false, duplicate = false, lostWebhook = false, webhookStatus = 200;
   const botCards = [], webhookCards = [];
   let routing;
   const response = (data, status = 200) => ({ ok: status < 400, status, json: async () => data });
@@ -25,6 +25,7 @@ async function discord(t) {
         throw new DOMException("Timed out", "TimeoutError");
       }
       if (method === "POST") {
+        if (webhookStatus !== 200) return response({}, webhookStatus);
         webhookCards.push(data);
         if (lostWebhook) {
           const held = lostWebhook === "held";
@@ -107,8 +108,48 @@ async function discord(t) {
     loseWebhookReply(held) { lostWebhook = held ? "held" : true; },
     offline(value) { offline = value; },
     routing(value) { routing = value; },
+    webhookStatus(value) { webhookStatus = value; },
   };
 }
+
+test("a webhook rejected with 503 is retried after restart", async (t) => {
+  const fake = await discord(t);
+  fake.routing("lookup timeout");
+  fake.webhookStatus(503);
+  fake.hub.add({ project: "app", text: "an idea", idea: true });
+  await until(() => fake.sent.some(({ url, method }) => url === "local webhook" && method === "POST"));
+  assert.equal(fake.webhookCards.length, 0);
+  fake.restart();
+  const socket = await until(() => fake.sockets[1]);
+  fake.webhookStatus(200);
+  fake.hello(socket);
+  fake.ready(socket);
+  await until(() => !Object.keys(fake.hub.store.discord.value).length, "the webhook confirms delivery", 3500);
+  assert.equal(fake.webhookCards.length, 1);
+});
+
+test("an expired bot send retries after history confirms no card arrived", async (t) => {
+  const fake = await discord(t);
+  fake.offline(true);
+  const idea = fake.hub.add({ project: "app", text: "an idea", idea: true });
+  const posts = () => fake.sent.filter(({ url, method }) => url.endsWith("/channels/22/messages") && method === "POST");
+  await until(() => posts().length === 1);
+  const outbox = fake.hub.store.discord;
+  const [delivery] = Object.values(outbox.value);
+  delivery.botAttemptedAt = Date.now() - 61_000;
+  delivery.held = true;
+  outbox.save();
+  fake.restart();
+  const socket = await until(() => fake.sockets[1]);
+  fake.offline(false);
+  fake.hello(socket);
+  fake.ready(socket);
+  await until(() => fake.hub.request(idea.id).discord?.some(({ message }) => message), "the bot confirms delivery", 3500);
+  assert.ok(fake.sent.some(({ url }) => url.includes("/channels/22/messages?")));
+  assert.equal(fake.botCards.length, 1);
+  assert.equal(fake.webhookCards.length, 0);
+  assert.equal(posts()[0].data.nonce, posts().at(-1).data.nonce);
+});
 
 test("only the owner's press on a bot card counts, and a decision counts once", async (t) => {
   const fake = await discord(t);
