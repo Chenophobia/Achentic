@@ -19,7 +19,10 @@ achentic list [--json]
 achentic show <id>
 achentic <yes|drop|again|over|check> <id> ["words"]
 achentic up <id> [--both]
-achentic <pause|resume> [<id>|<project>|everything]
+achentic pause <id> "why" [--owner-asked]
+  Use --owner-asked only if the owner asked you to pause after pressing Go on.
+achentic pause [<project>|everything] ["why"]
+achentic resume [<id>|<project>|everything]
 achentic add-to <id> "what else"
 achentic features <project>
 achentic release <project> [new|fix|big] [--with-taken-back]
@@ -90,7 +93,7 @@ function setProject(id, { repo, key, name, base, from, gates, old, copy }) {
 }
 
 const options = Object.fromEntries(["ai", "slots", "hub", "name", "repo", "key", "base", "from", "gates", "old", "title", "tldr"].map((name) => [name, { type: "string" }]));
-for (const name of ["unboxed", "idea", "first", "full", "hard", "copy", "with-taken-back", "json", "both"]) options[name] = { type: "boolean" };
+for (const name of ["unboxed", "idea", "first", "full", "hard", "copy", "with-taken-back", "json", "both", "owner-asked"]) options[name] = { type: "boolean" };
 options.after = { type: "string", multiple: true };
 
 const dots = (...parts) => parts.filter(Boolean).join(" · ");
@@ -150,6 +153,7 @@ async function main() {
   if (command === "project" && first) return console.log(setProject(first, values), "\nRestart the hub so that it reads this.");
   async function send(act, input = {}) {
     if (process.env.ACHENTIC_AGENT) throw new Error("An agent cannot do this");
+    input = { ...input, from: process.env.CLAUDECODE !== undefined ? "Claude" : "A command" };
     return computerOf(home).hub ? lineFrom(home).command(act, input) : ask({ act, ...input });
   }
   if (command === "add" && first && words) {
@@ -164,7 +168,7 @@ async function main() {
     return console.log(`${first}: ${updated.title}\n${updated.tldr}`);
   }
   if (command === "pause" || command === "resume") {
-    const result = await send("pause", { target: first, paused: command === "pause" });
+    const result = await send("pause", { target: first, paused: command === "pause", note: words, ownerAsked: values["owner-asked"] });
     return console.log(result.status);
   }
   if (command === "add-to" && first && words) {
