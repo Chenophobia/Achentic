@@ -92,7 +92,7 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
 
   async function stop() {
     for (const timer of timers) clearInterval(timer);
-    await Promise.all([worker.stop(), copies.stop(), watch.stop()]);
+    await Promise.all([worker.stop(), copies.stop()]);
     page.close();
   }
   if (!self && !smoke) await activate();

@@ -81,5 +81,5 @@ export function createWatch({ home, hub, releases, alerts, env = process.env, fe
     }
   }
 
-  return { live, errors, down, disk: host?.disk, stop: host?.stop, numbers: collectNumbers({ hub, env, fetcher }) };
+  return { live, errors, down, disk: host?.disk, numbers: collectNumbers({ hub, env, fetcher }) };
 }
