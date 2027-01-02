@@ -70,15 +70,15 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
   const busy = new Map();
   const also = new Map();
   const recordOf = (id) => (releases.value[id] ??= { list: [], held: [] });
-  const liveOf = (id) => recordOf(id).list.findLast((one) => one.status === "live");
+  const liveOf = (id) => releases.value[id]?.list.findLast((one) => one.status === "live");
 
-  async function command([file, ...args], more, project, minutes) {
-    const outcome = await run(file, [...args, ...more], { cwd: home, env: cleanEnv({}, project.live.env ?? []), timeoutMs: minutes * 60_000, watch: join(home, "running", `release-${project.id}.json`) });
+  async function command([file, ...args], more, project, minutes, tracked = true) {
+    const outcome = await run(file, [...args, ...more], { cwd: home, env: cleanEnv({}, project.live.env ?? []), timeoutMs: minutes * 60_000, watch: tracked ? join(home, "running", `release-${project.id}.json`) : undefined });
     if (outcome.code !== 0) throw new Error(outcome.timedOut ? `it did not end within ${minutes} minutes` : tail(outcome.stderr || outcome.stdout, 12) || `it ended with ${outcome.code}`);
     return outcome.stdout.trim();
   }
 
-  const runs = async (project) => (await command(project.live.commit, [], project, 1).catch(() => "")).split(/\s/).at(-1);
+  const runs = async (project, watching = false) => (await command(project.live.commit, [], project, watching ? 1 / 6 : 1, !watching).catch(() => "")).split(/\s/).at(-1);
   const same = (one, other) => one && other && (one.startsWith(other) || other.startsWith(one));
 
   async function put(project, version, commit) {
@@ -309,5 +309,5 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
     return before;
   });
 
-  return { release, back, look, also, waiting, liveOf, recordOf, busy, recover };
+  return { release, back, look, also, waiting, liveOf, recordOf, busy, recover, runs };
 }
