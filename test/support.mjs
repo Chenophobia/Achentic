@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGithub } from "../src/github.mjs";
 import { createHub } from "../src/hub.mjs";
@@ -81,7 +81,12 @@ function fakeApi(git) {
 }
 
 export function workshop(t, { project = {}, files = {} } = {}) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "achentic-test-")));
+  const temporary = realpathSync(tmpdir());
+  const fromProject = relative(realpathSync(fileURLToPath(new URL("../", import.meta.url))), temporary);
+  if (!isAbsolute(fromProject) && fromProject !== ".." && !fromProject.startsWith(`..${sep}`)) {
+    throw new Error("The test temporary folder must be outside the project.");
+  }
+  const root = realpathSync(mkdtempSync(join(temporary, "achentic-test-")));
   const origin = join(root, "origin.git");
   const seed = join(root, "seed");
   const agents = join(root, "agents");
@@ -120,9 +125,12 @@ export function workshop(t, { project = {}, files = {} } = {}) {
     return made;
   }
   t.after(async () => {
-    await Promise.all([...workers.map((one) => one.stop()), ...ends.map((end) => end())]);
-    if (t.passed === false) console.log(logs.join("\n"));
-    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    try {
+      await Promise.all([...workers.map((one) => one.stop()), ...ends.map((end) => end())]);
+      if (t.passed === false) console.log(logs.join("\n"));
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
   });
   const plan = (id, steps) => writeFileSync(join(agents, `${id}.json`), JSON.stringify(steps));
   const calls = () => (existsSync(join(agents, "calls.jsonl")) ? readFileSync(join(agents, "calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);

@@ -22,7 +22,10 @@ test("only private author and committer addresses can reach the remote", async (
     else process.env.GIT_CONFIG_GLOBAL = previous;
   });
   writeFileSync(global, `[user]\nname = Other\nemail = ${other}\n`);
-  await cloneOf(shop.home, { id: "app", url: shop.origin }, { name: "Old account", email: "456+old@users.noreply.github.com" });
+  const project = { id: "app", url: shop.origin };
+  await cloneOf(shop.home, project, () => ({ name: "Old account", email: "456+old@users.noreply.github.com" }));
+  const clone = await cloneOf(shop.home, project, () => ({ name: "New account", email: "789+new@users.noreply.github.com" }));
+  assert.equal(execFileSync("git", ["config", "--local", "user.name"], { cwd: clone, encoding: "utf8" }).trim(), "New account");
   const base = shop.git("rev-parse", "main").trim();
   shop.plan("AP-1", { builder: [{ write: { "words.txt": "new words\n" }, waitFor: "go" }] });
   hub.add({ project: "app", text: "New words" });

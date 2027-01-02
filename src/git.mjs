@@ -7,7 +7,6 @@ import { run, tail } from "./run.mjs";
 
 const SAFE = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", "-c", "safe.bareRepository=all"];
 const LIMIT_MS = 120_000;
-const ORIGIN_TAGS = "refs/achentic/origin/tags/*";
 
 async function gitWith(cwd, env, args) {
   const outcome = await run("git", [...SAFE, ...args], { cwd, timeoutMs: LIMIT_MS, env: { ...process.env, ...env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } });
@@ -34,10 +33,10 @@ async function makeClone(home, project) {
   }
   await git(clone, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
   await git(clone, "config", "core.autocrlf", "false");
-  return { clone, identified: false };
+  return { clone, account: undefined };
 }
 
-export async function cloneOf(home, project, account) {
+export async function cloneOf(home, project, readAccount = githubAccount) {
   const key = folderOf(home, project);
   if (!cloning.has(key)) cloning.set(key, makeClone(home, project).catch((error) => {
     cloning.delete(key);
@@ -45,12 +44,13 @@ export async function cloneOf(home, project, account) {
   }));
   const state = await cloning.get(key);
   const { clone } = state;
-  if (!account && !state.identified) account = await githubAccount();
+  const account = await readAccount();
   if (account) await inTurn(clone, async () => {
+    if (state.account?.email === account.email && state.account.name === account.name) return;
     try {
       await git(clone, "config", "--local", "--replace-all", "user.name", account.name);
       await git(clone, "config", "--local", "--replace-all", "user.email", account.email);
-      state.identified = true;
+      state.account = account;
     } catch {
       throw new Error("The clone could not be set to use the private GitHub address.");
     }
@@ -66,20 +66,33 @@ function inTurn(clone, action) {
   return next;
 }
 
-export function fetched(clone, forPush = false) {
-  const refs = forPush ? ["+refs/heads/*:refs/remotes/origin/*", `+refs/tags/*:${ORIGIN_TAGS}`] : [];
-  return inTurn(clone, () => git(clone, "fetch", "-q", "--prune", "--tags", "--force", "origin", ...refs));
+export function fetched(clone) {
+  return inTurn(clone, () => git(clone, "fetch", "-q", "--prune", "--tags", "--force", "origin"));
 }
 
 function commitData(cwd, args, input) {
   return execFileSync("git", [...SAFE, ...args], { cwd, input, env: { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" }, timeout: LIMIT_MS, maxBuffer: 64 * 1024 * 1024, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
 }
 
-export async function privateHead(tree, tip, account, published) {
+export function remoteHistory(tree) {
+  const refs = commitData(tree, ["for-each-ref", "--format=%(symref)%00%(objectname)", "refs/remotes/origin/"]);
+  return refs.toString().split(/\r?\n/).filter((ref) => ref.startsWith("\0")).map((ref) => `^${ref.slice(1)}\n`).join("");
+}
+
+const signoffs = (message, address) => message.replace(/^signed-off-by:[^\n]*(?:\n[ \t][^\n]*)*/gim, (line) => line.replace(/<[^<>\r\n]*@[^<>\r\n]+>/g, `<${address}>`));
+
+export const hideAddresses = (text, allowed) => text.replace(/[^\s<>@]{1,64}@[^\s<>@]{1,253}(?=>)|[\w.!#$%&'*+/=?^`{|}~-]{1,64}@[\w-]+(?:\.[\w-]+)+/g, (address) => address === allowed ? address : "[address hidden]");
+
+export async function privateHead(tree, tip, account, published, remote) {
   const changed = new Map();
   const onGitHub = new Set();
-  const history = (head) => commitData(tree, ["log", "--reverse", "--topo-order", "--no-show-signature", "--no-notes", "--no-patch", "--format=%H%x00%P%x00%ae%x00%ce", head, "--not", "--remotes=origin", `--glob=${ORIGIN_TAGS}`]).toString().split(/\r?\n/).filter(Boolean).map((line) => line.split("\0"));
-  const privateAddress = ([, , author, committer]) => author === account.email && committer === account.email;
+  const history = (head) => {
+    const fields = commitData(tree, ["log", "-z", "--reverse", "--topo-order", "--no-show-signature", "--no-notes", "--no-patch", "--format=%H%x00%P%x00%ae%x00%ce%x00%B", head, "--stdin"], remote).toString().split("\0");
+    const commits = [];
+    for (let at = 0; at < fields.length - 1; at += 5) commits.push(fields.slice(at, at + 5));
+    return commits;
+  };
+  const privateAddress = ([, , author, committer, message]) => author === account.email && committer === account.email && signoffs(message, account.email) === message;
   let head;
   try {
     for (const commit of history(tip)) {
@@ -100,7 +113,8 @@ export async function privateHead(tree, tip, account, published) {
           .replace(/^parent (\w+)$/, (line, parent) => changed.has(parent) ? `parent ${changed.get(parent)}` : line)
           .replace(/^((?:author|committer) [^\n]*<)[^<>\n]*(> [^\n]*)$/, (_, before, after) => before + account.email + after))
         .join("\n");
-      const corrected = Buffer.concat([Buffer.from(headers, "latin1"), original.subarray(end)]);
+      const message = signoffs(original.subarray(end).toString("latin1"), account.email);
+      const corrected = Buffer.from(headers + message, "latin1");
       changed.set(sha, commitData(tree, ["hash-object", "-t", "commit", "-w", "--stdin"], corrected).toString().trim());
     }
     head = changed.get(tip) ?? tip;
