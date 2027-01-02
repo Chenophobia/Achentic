@@ -63,24 +63,32 @@ export function recordFeature(store, one) {
 
 export function projectFeatures(store, id, requests, held, live) {
   const book = bookOf(store, id);
-  const tickets = new Map(requests.filter((one) => one.status !== "dropped" && !held.includes(one.id)).map((one) => [one.id, one]));
+  const tickets = new Map(requests.filter((one) => one.status !== "dropped").map((one) => [one.id, one]));
+  const takenBack = new Set(held);
   const entries = book.entries.map((entry) => ({ ...entry }));
   for (const one of tickets.values()) {
     const feature = featureNote(one.feature);
-    if (feature && (one.status === "merged" || entries.some((entry) => keyOf(entry.name) === keyOf(feature.name)))) {
+    if (feature) {
       mergeEntry(entries, { name: feature.name, points: [], connections: [], tickets: [one.id], changes: { [one.id]: feature.point } });
     }
   }
   const features = entries.flatMap((entry) => {
     const related = entry.tickets.map((ticket) => tickets.get(ticket)).filter(Boolean);
     if (!related.length && !entry.points.length) return [];
-    const merged = related.filter((one) => one.status === "merged");
-    const state = related.some((one) => ["working", "github"].includes(one.status)) ? "Building"
+    const active = related.filter((one) => !takenBack.has(one.id));
+    const merged = active.filter((one) => one.status === "merged");
+    const first = Math.min(...related.filter((one) => one.status === "merged").map((one) => one.mergedAt ?? Infinity));
+    const baseline = entry.points.length > 0 && first > (book.sourceAt ?? book.usage?.at ?? 0);
+    const released = merged.some((one) => one.version);
+    const state = active.some((one) => ["working", "github"].includes(one.status)) ? "Building"
       : merged.some((one) => !one.version) ? "Ready for release"
-      : merged.some((one) => one.version) || (entry.points.length && live) ? "Live"
-      : entry.points.length ? "Ready for release" : "Planned";
-    const added = !entry.points.length && Math.min(...merged.map((one) => one.mergedAt ?? Infinity));
-    const points = unique([...entry.points, ...merged.map((one) => entry.changes?.[one.id]).filter(Boolean)]);
+      : released || (baseline && live) ? "Live"
+      : baseline ? "Ready for release" : "Planned";
+    const added = !baseline && Math.min(...merged.map((one) => one.mergedAt ?? Infinity));
+    const points = unique([
+      ...(baseline || released ? entry.points : []),
+      ...active.map((one) => entry.changes?.[one.id]).filter(Boolean),
+    ]);
     return [{ name: entry.name, connections: entry.connections, state, points, tickets: related.map((one) => one.id), added: Number.isFinite(added) ? added : undefined }];
   });
   return { found: book.found === true, usage: book.usage, features };
@@ -122,7 +130,9 @@ export function featureFinder({ home, store, project, ai, liveOf, read = sourceO
     }
     if (running.has(id)) return running.get(id);
     const work = async () => {
-      const source = await read(home, app, liveOf(id), stop.signal);
+      const live = liveOf(id);
+      const sourceAt = live?.at ?? Date.now();
+      const source = await read(home, app, live, stop.signal);
       if (!project(id).ais.includes(ai.kind)) throw new Error("This AI may no longer build this project.");
       const scratch = mkdtempSync(join(tmpdir(), "achentic-features-"));
       try {
@@ -146,6 +156,7 @@ export function featureFinder({ home, store, project, ai, liveOf, read = sourceO
         }
         if (rows.length && !book.entries.some((entry) => entry.points.length)) throw new Error("The feature finder did not return a usable list. You can try again.");
         book.found = true;
+        book.sourceAt = sourceAt;
         book.usage = { at: Date.now(), cost: answer.cost, tokens: answer.tokens };
         saveBook(store, id, book);
       } finally {
