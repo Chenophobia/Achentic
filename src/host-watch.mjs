@@ -8,6 +8,7 @@ const ask = promisify(execFile);
 const OUTAGE_MS = 3 * 60_000;
 const PS = ["ps", "-a", "--no-trunc", "--format", '{{.ID}}\t{{.Names}}\t{{.State}}\t{{.Status}}\t{{.Label "achentic.project"}}\t{{.Label "com.docker.compose.project"}}'];
 const STATE = ["inspect", "--type", "container", "--format", "{{.Id}}\t{{.State.Status}}\t{{.State.ExitCode}}\t{{.State.OOMKilled}}\t{{.State.FinishedAt}}\t{{.State.StartedAt}}\t{{if .State.Error}}error{{end}}"];
+const EVENTS = '{{.TimeNano}}{{if and (eq .Type "container") (or (eq .Action "die") (eq .Action "stop"))}}\t{{.Action}}\t{{.Actor.ID}}{{end}}';
 
 export async function dockerList({ file = "docker", args = PS, timeout = 5_000 } = {}) {
   try {
@@ -21,9 +22,10 @@ export async function dockerList({ file = "docker", args = PS, timeout = 5_000 }
 function projectFor(name, label, compose, projects) {
   if (label) return projects.find((project) => project.id === label);
   const names = projects.flatMap((project) => [project.id, project.repo?.split("/").at(-1)].filter(Boolean).map((alias) => ({ project, alias: alias.toLowerCase() })));
-  if (compose) return names.find(({ alias }) => alias === compose.toLowerCase())?.project;
   name = name.toLowerCase();
-  return names.sort((a, b) => b.alias.length - a.alias.length).find(({ alias }) => name === alias || name.startsWith(`${alias}-`) || name.startsWith(`${alias}_`))?.project;
+  return names.find(({ alias }) => alias === name)?.project
+    ?? names.find(({ alias }) => alias === compose?.toLowerCase())?.project
+    ?? names.sort((a, b) => b.alias.length - a.alias.length).find(({ alias }) => name.startsWith(`${alias}-`) || name.startsWith(`${alias}_`))?.project;
 }
 
 async function largestFolders(home) {
@@ -92,19 +94,25 @@ export function createHostWatch({ home, state, active, notice, clock = Date.now,
       if (!ids.length) return;
       const states = await docker({ args: [...STATE, ...ids] });
       if (!states) return;
-      const ended = states.filter(([, status, code, oom, finished, , error]) =>
-        ["exited", "dead"].includes(status) && (Number(code) || error) && oom !== "true" && Date.parse(finished) <= at - 5_000);
-      const stopped = ended.length ? await docker({ args: ["events", "--since", new Date(Math.min(...ended.map((row) => Date.parse(row[4])))).toISOString(), "--until", new Date(at).toISOString(),
-        "--filter", "type=container", "--filter", "event=stop", "--format", "{{.Actor.ID}}\t{{.TimeNano}}"] }) : [];
+      const ended = states.some(([, status, code, , finished]) => ["exited", "dead"].includes(status) && Number(code) && Date.parse(finished) <= at - 5_000);
+      const events = ended ? await docker({ args: ["events", "--since", "1", "--until", new Date(at).toISOString(), "--format", EVENTS] }) : [];
+      const historyStarts = Math.min(...(events ?? []).map(([time]) => Number(time) / 1e6));
       for (const [id, status, code, oom, finished, started, error] of states) {
         const key = `container:${id}`;
         const { name, project } = containers.get(id);
         const finish = Date.parse(finished);
         if (status === "running" && at - Date.parse(started) < 60_000) continue;
-        if (["exited", "dead"].includes(status) && (Number(code) || error) && oom !== "true" && (!stopped || finish > at - 5_000)) continue;
-        const deliberate = stopped?.some(([actor, time]) => actor === id && Number(time) / 1e6 >= finish);
-        const failed = status === "restarting" || (["exited", "dead"].includes(status) && (oom === "true" || (!deliberate && (error || (Number(code) && !["130", "137", "143"].includes(code))))));
-        await notice(key, Boolean(failed), project, { title: "Could not start", text: status === "restarting" ? `${name} keeps restarting.` : `${name} stopped with exit code ${code}.`, colour: "red" });
+        let failed = status === "restarting";
+        if (["exited", "dead"].includes(status)) {
+          const saw = (action) => events?.some(([time, what, actor]) => actor === id && what === action && Number(time) / 1e6 >= finish);
+          if (saw("stop")) failed = false;
+          else if (oom === "true" || error) failed = true;
+          else if (Number(code) && !["130", "137", "143"].includes(code)) {
+            if (finish > at - 5_000 || historyStarts >= finish || !saw("die")) continue;
+            failed = true;
+          }
+        }
+        await notice(key, failed, project, { title: "Could not start", text: status === "restarting" ? `${name} keeps restarting.` : `${name} stopped with exit code ${code}.`, colour: "red" });
       }
     } };
   }

@@ -8,23 +8,31 @@ test("a hung Docker command finishes within its deadline", { timeout: 5_000 }, a
   assert.equal(result, null);
 });
 
-test("Docker alerts survive a hub restart and a deliberate stop stays quiet", async () => {
-  const projects = [{ id: "app" }];
+test("Docker alerts reach Budget, survive a restart, and do not treat expired stop history as a crash", async () => {
+  const projects = [{ id: "budget" }, { id: "production" }];
   const state = { value: {}, save: () => {} };
   const active = {};
   const sent = [];
   let at = Date.parse("2026-01-01T00:01:00Z");
-  const finish = new Date(at - 10_000).toISOString();
+  const finished = at - 10_000;
+  const finish = new Date(finished).toISOString();
+  const event = (offset, ...details) => [String((finished + offset) * 1e6), ...details];
   const rows = [
-    ["broken", "app-web", "restarting", "Restarting (1)", "", "app"],
-    ["stopped", "app-sidecar", "exited", "Exited (1)", "", "app"],
+    ["broken", "budget", "exited", "Exited (1)", "", "production"],
+    ["stopped", "budget-sidecar", "exited", "Exited (1)", "", "budget"],
+    ["old-stop", "budget-old", "exited", "Exited (1)", "", "budget"],
   ];
   let inventory = rows;
+  let events = [event(-1), event(1, "die", "broken"), event(2, "die", "stopped"), event(3, "stop", "stopped")];
   const open = () => createHostWatch({
     state, active, clock: () => at,
     docker: async ({ args } = {}) => {
-      if (args?.[0] === "events") return [["stopped", String((at - 9_000) * 1e6)]];
-      if (args?.[0] === "inspect") return [["broken", "restarting", "1", "false", finish], ["stopped", "exited", "1", "false", finish]];
+      if (args?.[0] === "events") return events;
+      if (args?.[0] === "inspect") return [
+        ["broken", "exited", "1", "false", finish],
+        ["stopped", "exited", "1", "false", finish],
+        ["old-stop", "exited", "1", "false", new Date(finished - 20_000).toISOString()],
+      ];
       return inventory;
     },
     notice: async (key, problem, project, message) => {
@@ -36,20 +44,24 @@ test("Docker alerts survive a hub restart and a deliberate stop stays quiet", as
   });
   let watch = open();
   await (await watch.checkDocker(projects)).report();
+  assert.deepEqual(sent, [["budget", "Could not start"]]);
   inventory = null;
   const outage = await watch.checkDocker(projects);
-  assert.deepEqual([...outage.blocked], ["app"]);
+  assert.deepEqual([...outage.blocked], ["budget"]);
   await outage.report();
   at += 179_999;
   await (await watch.checkDocker(projects)).report();
-  assert.deepEqual(sent, [["app", "Could not start"]]);
+  assert.deepEqual(sent, [["budget", "Could not start"]]);
   at++;
   await (await watch.checkDocker(projects)).report();
   watch = open();
   await (await watch.checkDocker(projects)).report();
   inventory = rows;
+  events = [event(1, "die", "broken"), event(2, "die", "stopped")];
   await (await watch.checkDocker(projects)).report();
-  assert.deepEqual(sent, [["app", "Could not start"], [undefined, "Docker is down"], [undefined, "Docker is back"]]);
+  events = [];
+  await (await watch.checkDocker(projects)).report();
+  assert.deepEqual(sent, [["budget", "Could not start"], [undefined, "Docker is down"], [undefined, "Docker is back"]]);
 });
 
 test("a missing live version only counts after release and outside release or rollback", async () => {
