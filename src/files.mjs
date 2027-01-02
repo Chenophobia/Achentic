@@ -5,12 +5,14 @@ import { dirname, join, resolve } from "node:path";
 export const homeOf = (env = process.env) => env.ACHENTIC_HUB_HOME ?? join(homedir(), ".achentic", "hub");
 export const LEAST_DISK_GB = 10;
 
-export function freeDiskGb(home) {
+export function diskSpace(home) {
   let folder = resolve(home);
   while (!existsSync(folder) && dirname(folder) !== folder) folder = dirname(folder);
-  const { bavail, bsize } = statfsSync(folder);
-  return Math.floor((bavail * bsize) / 1e9);
+  const { bavail, blocks, bsize } = statfsSync(folder);
+  return { disk: Math.floor((bavail * bsize) / 1e9), totalDisk: (blocks * bsize) / 1e9 };
 }
+
+export const freeDiskGb = (home) => diskSpace(home).disk;
 
 export function readJson(file, fallback) {
   try {
