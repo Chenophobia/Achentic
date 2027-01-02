@@ -62,7 +62,7 @@ export function atGithub({ tested }) {
 }
 
 export function live(one, state) {
-  if (one.status === "github") return { what: one.tested?.state === "green" ? "Goes in now" : "Waits for the tests at GitHub", more: [atGithub(one)] };
+  if (one.status === "github") return { what: one.tested?.state === "green" ? "Goes in now" : one.note ?? "Waits for the tests at GitHub", more: [atGithub(one)] };
   if (one.status !== "working") return undefined;
   const computer = state.computers.find(({ id }) => id === one.machine);
   const quiet = one.now?.quiet > 150_000 && `no sign of life for ${minutes(one.now.quiet)}`;
@@ -120,6 +120,7 @@ export function ticketState(one, state) {
 }
 
 function progressWords(one) {
+  if (one.status === "github" && one.tested?.state === "rerunning") return one.note;
   if (one.status === "github" || ["Checking", "Quick checks"].includes(one.now?.phase)
     || ["Runs the code checks", "Runs tests", "Runs the browser test", "Looks at the app in the browser"].includes(one.note)) return "Trying it out";
   if (["Changes the code", "Builds the app", "Saves the work"].includes(one.note)) return "Making the change";
@@ -174,7 +175,8 @@ export function ticketNow(one, state) {
     if (before > 0) return result("Waits for its turn", before === 1 ? "1 ticket is before it." : before + " tickets are before it.", ["up", "pause", "drop"]);
     return result("Next in line", "It starts as soon as a place is free.", ["pause", "drop"]);
   }
-  const next = colour === "violet" ? "When the checks pass, it is finished." : "Next, the change is checked before it is finished.";
+  const next = one.status === "github" && one.tested?.state === "rerunning" ? progressWords(one)
+    : colour === "violet" ? "When the checks pass, it is finished." : "Next, the change is checked before it is finished.";
   return result(words, next, ["pause", "drop"]);
 }
 

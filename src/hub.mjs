@@ -13,6 +13,7 @@ const MOST_ASKING = 5;
 const MOST_TRIES = 3;
 const MOST_CLASHES = 5;
 const NO_TESTS_MS = 15 * 60_000;
+const RERUN_NOTE = "The failed test runs once more";
 const OPEN = new Set(["idea", "queued", "working", "github", "stopped"]);
 const KINDS = new Set(["new", "improved", "fixed"]);
 const ADDED_LATER = "\n\nAdded later: ";
@@ -408,14 +409,32 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       return sendBack(one, undefined, { counts: false, clash: true });
     }
     if (state.head !== one.head) return stop(one, "Its branch at GitHub was changed by somebody else, so it was not merged.", "Someone edited the change while Achentic was checking it.");
-    return afterGithub(one, () => github.tests(where, one.head), (ticket, tests) => useTests(ticket, where, state, tests));
+    const rerun = one.testReruns?.[one.head];
+    return afterGithub(one, () => github.tests(where, one.head, { mayRerun: !rerun, rerun }), (ticket, tests) => useTests(ticket, where, state, tests));
   }
 
   async function useTests(one, where, state, tests) {
     if (isPaused(one)) return;
-    one.tested = { head: one.head, state: tests.state, done: tests.done, total: tests.total };
+    const head = one.head;
+    const addresses = store.addresses.value[one.id] ?? [];
+    one.tested = { head, state: tests.state, done: tests.done, total: tests.total };
+    if (tests.retry) {
+      const runs = tests.retry.map(({ names, ...run }) => ({ ...run, names: names.map((name) => hideAddresses(name, addresses)) }));
+      const rerun = { runs, until: Date.now() + NO_TESTS_MS };
+      (one.testReruns ??= {})[head] = rerun;
+      one.note = RERUN_NOTE;
+      one.tested.state = "rerunning";
+      store.save(one);
+      return afterGithub(one, (mayWrite) => Promise.all(rerun.runs.map(({ id }) => github.rerunFailed(where, id, mayWrite))), (ticket, accepted) => {
+        rerun.runs = rerun.runs.filter((_, i) => accepted[i]);
+        store.save(ticket);
+        if (!rerun.runs.length) return useTests(ticket, where, state, { ...tests, retry: undefined });
+      });
+    }
+    if (tests.state === "rerunning") return;
+    const rerun = one.testReruns?.[head];
     if (tests.state === "red") {
-      const addresses = store.addresses.value[one.id] ?? [];
+      if (rerun) one.testReruns[head] = {};
       const failed = tests.failed.map(({ name, log }) => ({ name: hideAddresses(name, addresses), log: hideAddresses(log, addresses) }));
       one.redTests = (one.redTests ?? 0) + 1;
       if (one.redTests >= 2) one.always = true;
@@ -426,6 +445,12 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     if (tests.state !== "green") {
       if (tests.none && Date.now() - one.waiting > NO_TESTS_MS) stop(one, "GitHub started no tests for it, so it was not merged.", "The tests never started.");
       return;
+    }
+    if (rerun?.runs) {
+      one.testReruns[head] = {};
+      one.note = "Waits for the tests at GitHub";
+      if (tests.flaky?.length) store.step(one, { who: "GitHub", what: "These tests failed by chance and passed the second time", detail: [...new Set(tests.flaky)].join("\n") });
+      else store.save(one);
     }
     if (one.lane !== "fast" && one.verdict !== "PASS") return stop(one, "It needs the checker's yes and does not have it.", "The checker still needs to say the change works.");
     if (!state.mergeable) return;
