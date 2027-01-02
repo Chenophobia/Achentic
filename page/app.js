@@ -133,12 +133,13 @@ function clock(since, worked = 0, relative = false, pausedAt) {
 
 const opens = (one) => () => (location.hash = `#/request/${one.id}`);
 
-function card(one, { at, colour, what }, side) {
+function card(one, { at, colour, what, detail, waitSince }, side) {
   const { worked, since, pausedAt } = workClock(one);
   const moving = colour === "blue" || colour === "violet";
   return make("div", { class: `row ${colour}${moving ? " moving" : ""}${one.version ? " released" : ""}` },
     make("button", { class: "open", onclick: opens(one) }, make("span", { class: "number" }, one.id), make("span", { class: "name" }, ticketTitle(one)),
-      make("span", { class: "doing" }, dot(colour), what, at > 0 && clock(since, worked, false, pausedAt))), side);
+      make("span", { class: "doing" }, dot(colour), what, at > 0 && (waitSince ? clock(waitSince) : clock(since, worked, false, pausedAt))),
+      detail && make("span", { class: "soft ticket-short" }, detail)), side);
 }
 
 const column = (title, colour, rows, empty) => make("section", { class: colour ?? "" }, make("h2", {}, colour !== undefined && dot(colour), title, rows.length > 0 && make("small", {}, rows.length)), rows.length > 0 ? rows : make("p", { class: "soft empty" }, empty));

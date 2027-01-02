@@ -132,3 +132,55 @@ test("bringing a dropped ticket back keeps its place and saved work", async (t) 
   assert.equal(resumed.head, "saved work");
   assert.equal(resumed.pull, undefined);
 });
+
+test("ticket moments name commands and owner actions even in the same second", () => {
+  const state = { now: 50, queue: [], requests: [], settings: { pausedProjects: [] }, projects: [] };
+  const one = { status: "github", waiting: 20, created: 5, steps: [
+    { who: "You", what: "Asked", from: "Hub", at: 5 },
+    { who: "You", what: "Paused it", from: "Claude", at: 10, detail: "Check the wording first." },
+    { who: "You", what: "Let it go on", from: "Mission control", at: 10 },
+  ] };
+  const moments = ticketMoments(one, state);
+  assert.deepEqual(moments.map(({ words }) => words), [
+    "A command added it", "Claude paused it", "You let it go on", "Waiting for GitHub's tests",
+  ]);
+  assert.equal(moments[1].detail, "Check the wording first.");
+  assert.equal(moments.at(-1).detail, "When they pass, it goes in by itself.");
+  assert.equal(ticketState(one, state).what, "Waiting for GitHub's tests");
+  const rerun = { ...one, tested: { state: "rerunning" }, note: "The failed test runs once more" };
+  assert.equal(ticketNow(rerun, state).detail, rerun.note);
+  assert.ok(ticketNow(rerun, state).actions.includes("pause"));
+  const paused = ticketNow({ ...rerun, paused: true, steps: one.steps.slice(0, 2) }, state);
+  assert.equal(paused.heading, "Paused");
+  assert.equal(paused.detail, "Claude paused it. Check the wording first.");
+});
+
+test("only an owner pause clears the owner's continue, including after a restart", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "achentic-ticket-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  writeFileSync(join(home, "projects.json"), JSON.stringify({ app: { key: "AP" } }));
+  const open = () => createHub({ home, github: {} });
+  let hub = open();
+  const { id } = hub.add({ project: "app", text: "Keep the old amount" });
+  t.mock.method(Date, "now", () => new Date(2027, 0, 2, 5, 36).getTime());
+  const one = hub.request(id);
+  Object.assign(one, { status: "github", waiting: Date.now() });
+  hub.store.save(one);
+  const pause = (input = {}) => hub.change(id, "pause", { from: "Claude", ...input });
+  assert.throws(() => pause(), /pause AP-1 "why"/);
+  pause({ note: "Check the wording first." });
+  hub.change(id, "resume", { from: "Mission control" });
+  hub = open();
+  const denied = /The owner let it go on at 05:36\./;
+  assert.throws(() => pause({ note: "Check again." }), denied);
+  assert.equal(hub.request(id).paused, false);
+  hub.change(id, "resume", { from: "A command" });
+  assert.throws(() => pause({ note: "Check again." }), denied);
+  pause({ note: "The owner asked to stop.", ownerAsked: true });
+  hub.change(id, "resume", { from: "A command" });
+  assert.throws(() => pause({ note: "Check again." }), denied);
+  hub.change(id, "pause", { from: "Discord" });
+  hub.change(id, "resume", { from: "A command" });
+  pause({ note: "Check again." });
+  assert.equal(hub.request(id).paused, true);
+});

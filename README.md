@@ -17,6 +17,8 @@ It works with Claude, ChatGPT and Grok, on macOS, Windows and Linux, on several 
 
 A problem goes back to the builder, who still knows its work. After three failed tries the request stops and you get a message on Discord.
 
+To pause one ticket, run `node achentic.mjs pause BU-1 "I need to check the wording"`. The reason is optional when pausing a project or everything. If the owner has pressed Go on for that ticket, add `--owner-asked` only if the owner asked you to pause it again.
+
 ## What is where
 
 | | |
