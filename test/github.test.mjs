@@ -14,6 +14,34 @@ const reply = (status, body = "", headers = "") => ({
   stderr: "",
 });
 
+for (const [failure, first] of [
+  ["a 503", reply(503)],
+  ["an empty reply", reply(200)],
+  ["broken JSON", reply(200, "{")],
+  ["a lost connection", { code: 1, stdout: "", stderr: "http2: client connection lost" }],
+]) {
+  test(`account and commit lookups retry ${failure}`, async () => {
+    const calls = new Map();
+    const github = createGithub(undefined, async (_, args) => {
+      const path = args[3];
+      calls.set(path, (calls.get(path) ?? 0) + 1);
+      if (calls.get(path) === 1) return first;
+      return reply(200, path === "user" ? '{"id":7,"login":"fixture"}' : '{"sha":"head"}');
+    });
+    const [account, published] = await Promise.all([github.account(), github.hasCommit(project, "head")]);
+    assert.deepEqual(account, { name: "fixture", email: "7+fixture@users.noreply.github.com" });
+    assert.equal(published, true);
+    assert.deepEqual([...calls.values()], [2, 2]);
+  });
+}
+
+test("a missing commit lookup returns false without retrying", async () => {
+  let attempts = 0;
+  const github = createGithub(undefined, async () => attempts++ === 0 ? reply(404) : reply(200, '{"sha":"head"}'));
+  assert.equal(await github.hasCommit(project, "head"), false);
+  assert.equal(attempts, 1);
+});
+
 function ticket(t, github, alerts) {
   const home = mkdtempSync(join(tmpdir(), "achentic-github-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));

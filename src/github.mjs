@@ -16,7 +16,7 @@ function limitDelay(status, headers) {
   return Number(reset) * 1000 - Date.now();
 }
 
-async function gh(path, { method = "GET", fields, raw = false, timeoutMs = ASK_MS } = {}, command = run) {
+async function gh(path, { method = "GET", fields, raw = false, timeoutMs }, command) {
   const input = fields && JSON.stringify(fields);
   const outcome = await command("gh", ["api", "-X", method, path, "--include", ...(fields ? ["--input", "-"] : [])], { input, timeoutMs });
   const response = /^HTTP\/\S+ (\d{3})[^\n]*\n((?:[^\r\n]+\r?\n)*)\r?\n/.exec(outcome.stdout);
@@ -40,23 +40,6 @@ async function gh(path, { method = "GET", fields, raw = false, timeoutMs = ASK_M
   const retryAfter = limitDelay(status, response?.[2] ?? "");
   const transient = status === undefined || (status >= 500 && status < 600) || Number.isFinite(retryAfter) || (!httpError && outcome.code === 0 && !outcome.timedOut);
   throw Object.assign(new Error(`GitHub: ${method} ${path}: ${detail || (status ? `HTTP ${status}` : "no answer")}`), { status, transient, retryAfter });
-}
-
-export async function githubAccount() {
-  const { id, login, name } = (await gh("user").catch(() => undefined)) ?? {};
-  if (!Number.isSafeInteger(id) || id < 1 || typeof login !== "string" || !/^[a-z\d_-]+$/i.test(login)) return;
-  return { name: typeof name === "string" && name.trim() && !/[<>\r\n\0]/.test(name) ? name.trim() : login, email: `${id}+${login}@users.noreply.github.com` };
-}
-
-export async function githubHasCommit({ repo }, sha) {
-  try {
-    const commit = await gh(`repos/${repo}/git/commits/${sha}`);
-    if (commit?.sha !== sha) throw new Error("GitHub did not confirm the commit.");
-    return true;
-  } catch (error) {
-    if (error.status === 404) return false;
-    throw error;
-  }
 }
 
 export function wrongLines(log) {
@@ -115,6 +98,23 @@ export function createGithub(api, command = run) {
   const missing = (error) => {
     if (error.status !== 404) throw error;
   };
+
+  async function account() {
+    const { id, login, name } = (await request("user").catch(() => undefined)) ?? {};
+    if (!Number.isSafeInteger(id) || id < 1 || typeof login !== "string" || !/^[a-z\d_-]+$/i.test(login)) return;
+    return { name: typeof name === "string" && name.trim() && !/[<>\r\n\0]/.test(name) ? name.trim() : login, email: `${id}+${login}@users.noreply.github.com` };
+  }
+
+  async function hasCommit({ repo }, sha) {
+    try {
+      const commit = await request(`repos/${repo}/git/commits/${sha}`);
+      if (commit?.sha !== sha) throw new Error("GitHub did not confirm the commit.");
+      return true;
+    } catch (error) {
+      if (error.status === 404) return false;
+      throw error;
+    }
+  }
 
   async function needed({ repo, base }) {
     const known = required.get(repo);
@@ -222,5 +222,7 @@ export function createGithub(api, command = run) {
     });
   };
 
-  return { open, state, tests, progress, merge, dropBranch, asked, close, publish, settle };
+  return { account, hasCommit, open, state, tests, progress, merge, dropBranch, asked, close, publish, settle };
 }
+
+export const { account: githubAccount, hasCommit: githubHasCommit } = createGithub();
