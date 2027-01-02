@@ -1,9 +1,8 @@
 import { homedir, platform } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { writeWhole } from "./files.mjs";
+import { PROGRAM } from "./supervise.mjs";
 
-const PROGRAM = fileURLToPath(new URL("../achentic.mjs", import.meta.url));
 const escaped = (text) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
 
 export function startAtLogin(what, home) {
@@ -27,10 +26,10 @@ export function startAtLogin(what, home) {
   }
   if (system === "win32") {
     const file = join(process.env.APPDATA, "Microsoft", "Windows", "Start Menu", "Programs", "Startup", "achentic.vbs");
-    writeWhole(file, `CreateObject("WScript.Shell").Run """${process.execPath}"" ""${PROGRAM}"" ${what}", 0, False\r\n`);
+    writeWhole(file, `Set shell = CreateObject("WScript.Shell")\r\nDo\r\n  status = shell.Run("""${process.execPath}"" ""${PROGRAM}"" ${what}", 0, True)\r\n  WScript.Sleep 2000\r\nLoop\r\n`);
     return `Written to ${file}. It starts at the next sign-in, or now with a double click on that file.`;
   }
   const file = join(homedir(), ".config", "systemd", "user", "achentic.service");
-  writeWhole(file, `[Service]\nExecStart="${process.execPath}" "${PROGRAM}" ${what}\nEnvironment="PATH=${process.env.PATH}"\nRestart=always\n\n[Install]\nWantedBy=default.target\n`);
+  writeWhole(file, `[Service]\nExecStart="${process.execPath}" "${PROGRAM}" ${what}\nEnvironment="PATH=${process.env.PATH}"\nKillMode=mixed\nRestart=always\n\n[Install]\nWantedBy=default.target\n`);
   return `Written to ${file}. Start it now with: systemctl --user enable --now achentic`;
 }

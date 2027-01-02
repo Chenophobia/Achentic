@@ -8,6 +8,7 @@ import { removeAll } from "./files.mjs";
 import { cloneOf, commitAt, dropTree, fetched, folderOf, git, quiet } from "./git.mjs";
 import { branchOf } from "./hub.mjs";
 import { filesOf, pickLane } from "./lane.mjs";
+import { HubUnavailable } from "./line.mjs";
 import { startLook } from "./look.mjs";
 import * as say from "./prompts.mjs";
 import { cleanEnv, endLeftovers, shell, sleep, tail } from "./run.mjs";
@@ -38,7 +39,7 @@ export function readComputer(home) {
   return { disk: Math.floor((bavail * bsize) / 1e9), memory: Math.round(memory * 10) / 10 };
 }
 
-export function createWorker({ home, hub, ai, slots = 2, log = () => {}, computer = readComputer, everyMs = PING_MS }) {
+export function createWorker({ home, hub, ai, slots = 2, log = () => {}, computer = readComputer, everyMs = PING_MS, installed, update }) {
   const running = join(home, "running");
   const jobs = new Map();
   const failing = new Map();
@@ -303,7 +304,9 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       }
     } catch (error) {
       await saveWork().catch(() => {});
-      if (!(error instanceof Leave)) {
+      if (error instanceof HubUnavailable) {
+        write(`The hub is out of reach. Work is saved here: ${error.message}`);
+      } else if (!(error instanceof Leave)) {
         write(error.stack);
         await hub.report({ request: one.id, claim: one.claim, kind: "stuck", reason: error.message, patch: error.patch });
       } else if (job.stop.signal.aborted) {
@@ -345,7 +348,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
   }
 
   async function turn() {
-    const facts = computer(home);
+    const facts = { ...computer(home), installed };
     const orders = await hub.ping({ ...facts, slots, ai: ai.kind, free: roomFor(facts), jobs: [...jobs.values()].map(({ one, note, detail, phase, heard }) => ({ request: one.id, claim: one.claim, note, detail, phase, quiet: heard && Date.now() - heard })) });
     for (const { request, order } of orders) if (order !== "go on") jobs.get(request)?.stop.abort();
     for (const job of jobs.values()) {
@@ -353,16 +356,27 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       job.saved = Date.now();
       job.saving = job.save().catch((error) => log(`${job.one.id}: ${error.message}`)).finally(() => (job.saving = undefined));
     }
+    if (ending) return false;
     const next = await hub.claim({ ...facts, slots, ai: ai.kind, active: [...jobs.keys()], free: roomFor(facts), fresh });
     fresh = false;
+    if (ending) return false;
+    if (next?.update) {
+      if (jobs.size === 0) await update?.(next.update);
+      return false;
+    }
     if (next) begin(next);
     return Boolean(next);
   }
 
-  async function start({ take = true } = {}) {
+  let prepared;
+  const prepare = () => (prepared ??= (async () => {
     mkdirSync(running, { recursive: true });
     await endLeftovers(running);
-    if (!take) return;
+  })());
+
+  async function start({ take = true } = {}) {
+    await prepare();
+    if (!take || ending) return;
     started = (async () => {
       let round = 0;
       while (!ending) {
@@ -385,5 +399,5 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     await Promise.all([started, ...[...jobs.values()].map((job) => job.done)]);
   }
 
-  return { start, stop, turn, jobs };
+  return { prepare, start, stop, turn, jobs };
 }

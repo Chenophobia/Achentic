@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { homeOf, readJson, writeJson } from "./src/files.mjs";
 import { startAtLogin } from "./src/login.mjs";
 import { PORT, computerOf, lineFrom, startHelper, startHub } from "./src/main.mjs";
+import { supervise } from "./src/supervise.mjs";
 
 const USAGE = `achentic hub                          runs the list, mission control and this computer's agents
 achentic helper                       takes requests from the Mac mini's list
@@ -40,9 +41,38 @@ async function ask(input) {
   return said.answer;
 }
 
-function keepRunning({ stop }) {
+async function foreground(what, installed) {
+  let switching = false;
+  const self = {
+    installed,
+    switching: () => switching,
+    change(change) {
+      if (!process.connected) throw new Error("The supervisor is out of reach.");
+      switching = true;
+      process.send({ change });
+    },
+  };
+  const service = what === "helper" ? startHelper({ home, self }) : startHub({ home, self });
   let ending;
-  for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(name, () => (ending ??= stop().then(() => process.exit(0))));
+  let activated;
+  const stop = () => (ending ??= service.then(async (app) => {
+    await activated;
+    await app.stop();
+    process.exit(0);
+  }));
+  for (const name of ["SIGTERM", "SIGINT", "SIGHUP", "disconnect"]) process.on(name, stop);
+  process.on("message", (message) => {
+    if (message.stop) stop();
+    if (message.confirmed && !ending) {
+      activated ??= service.then((app) => app.activate());
+      activated.catch((error) => {
+        console.error(error.message);
+        process.exit(1);
+      });
+    }
+  });
+  const app = await service;
+  if (process.connected) process.send({ ready: true, port: app.port });
 }
 
 function setProject(id, { repo, key, name, base, from, gates, old, copy }) {
@@ -97,8 +127,15 @@ async function main() {
   const { values, positionals: [command, first, ...rest] } = parseArgs({ options, allowPositionals: true });
   const words = rest.join(" ");
   mkdirSync(home, { recursive: true });
-  if (command === "hub") return keepRunning(await startHub({ home }));
-  if (command === "helper") return keepRunning(await startHelper({ home }));
+  if (["hub", "helper", "smoke"].includes(command)) {
+    const installed = process.connected && JSON.parse(process.env.ACHENTIC_RUNNING ?? "null");
+    if (command === "smoke" && installed) {
+      const { port } = await startHub({ home, port: 0, host: "127.0.0.1", workers: false, smoke: true, self: { installed } });
+      process.send({ ready: true, port });
+      return;
+    }
+    if (command !== "smoke") return installed ? foreground(command, installed) : supervise({ home, what: command });
+  }
   if (command === "at-login" && ["hub", "helper"].includes(first)) return console.log(startAtLogin(first, home));
   if (command === "computer") {
     const now = computerOf(home);
@@ -142,5 +179,5 @@ async function main() {
 
 main().catch((error) => {
   console.error(error.message);
-  process.exitCode = 1;
+  process.exit(1);
 });
