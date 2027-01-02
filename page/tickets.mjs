@@ -4,6 +4,11 @@ function stage(one) {
   if (one.status === "merged") return one.version ? 4 : 3;
   if (one.status === "github") return 2;
   if (one.status === "working") return (one.now ? one.now.phase === "Checking" : (one.job || one.pull) && !one.feedback && !one.repairing) ? 2 : 1;
+  if (one.status === "stopped") {
+    const failedAtGithub = one.steps?.some(({ who, bad, at }) => who === "GitHub" && bad && at >= (one.since ?? 0));
+    if (one.now?.phase === "Checking" || failedAtGithub || (one.pull && !one.repairing)) return 2;
+    if (one.since || one.now) return 1;
+  }
   return 0;
 }
 
