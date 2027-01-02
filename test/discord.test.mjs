@@ -247,15 +247,30 @@ test("three lost bot replies fall back and the bot copy can still decide", async
 test("mission control removes known buttons while another alert is still sending", async (t) => {
   const fake = await discord(t);
   const idea = fake.hub.add({ project: "app", text: "an idea", idea: true });
-  const card = await fake.card(idea);
+  const { message } = await fake.card(idea);
   fake.routing("lookup timeout");
   fake.loseWebhookReply(true);
   const blocked = fake.hub.add({ project: "app", text: "another idea", idea: true });
   await until(() => fake.webhookCards.length === 1);
   fake.hub.change(idea.id, "yes");
-  const edit = await until(() => fake.sent.find(({ method, url }) => method === "PATCH" && url.endsWith(`/messages/${card.message}`)), "the answered card is updated", 1000);
+  const edit = await until(() => fake.sent.find(({ method, url }) => method === "PATCH" && url.endsWith(`/messages/${message}`)), "the answered card is updated", 1000);
   assert.deepEqual(edit.data.components, []);
   assert.ok(Object.values(fake.hub.store.discord.value).some(({ request }) => request === blocked.id));
+});
+
+test("a bot copy with no delivery reply reports a decision made in mission control", async (t) => {
+  const fake = await discord(t);
+  fake.lostAnswer(false, 3);
+  const idea = fake.hub.add({ project: "app", text: "an idea", idea: true });
+  await until(() => fake.webhookCards.length === 1);
+  const [copy] = fake.botCards;
+  const [card] = idea.discord;
+  fake.hub.change(idea.id, "yes");
+  const answer = await fake.press(card, card.buttons[1].id, { message: copy.id, components: copy.components });
+  assert.equal(answer.type, 4);
+  assert.equal(answer.data.flags, 64);
+  assert.match(answer.data.content, /already been answered/);
+  assert.equal(idea.status, "queued");
 });
 
 test("a bot alert retries with the same nonce after restart during delivery", async (t) => {
