@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<meta name="page-version" content="__PAGE_VERSION__">
 <title>Achentic</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
-<link rel="stylesheet" href="/page.css">
-<script type="module" src="/app.js"></script>
+<link rel="stylesheet" href="/page.css?v=__PAGE_VERSION__">
+<script type="module" src="/app.js?v=__PAGE_VERSION__"></script>
 </head>
 <body>
 <header>
@@ -17,6 +18,7 @@
 <nav aria-label="Pages"></nav>
 </div>
 </header>
+<div id="connection" class="connection" role="status"></div>
 <p id="trouble" role="status" hidden></p>
 <main></main>
 <dialog aria-labelledby="title"></dialog>

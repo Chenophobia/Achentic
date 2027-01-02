@@ -92,7 +92,7 @@ export function settings(state, { make, press, sure, label, dots, day, money, dr
       make("details", { open: openRules.has(key), ontoggle: (event) => {
         if (event.currentTarget.open) openRules.add(key);
         else openRules.delete(key);
-      } }, make("summary", {}, title), make("div", { class: "words soft" }, details.instructions[key]))));
+      } }, make("summary", { id: `rules-${key}` }, title), make("div", { class: "words soft" }, details.instructions[key]))));
 
   const recent = section("Recent", details.recent.length ? details.recent.map(({ id, project, title, what, who, at }) =>
     row(make("a", { href: "#/request/" + id }, `${id} ${title}`),

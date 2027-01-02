@@ -1,5 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { workClock } from "../page/tickets.mjs";
 import { LEAST_DISK_GB } from "./files.mjs";
+import { githubAccount, githubHasCommit } from "./github.mjs";
 import { openStore } from "./store.mjs";
 import { hideAddresses, personalAddresses } from "./security/keys.mjs";
 import { shortWords } from "./tldr.mjs";
@@ -31,7 +33,13 @@ export const lowRoom = ({ disk, memory }) => [Number.isFinite(disk) && disk < LE
 
 export class Refused extends Error {}
 
-export function createHub({ home, github, alerts = { send: async () => {} }, onMerged = () => {}, onChange = () => {}, ownProject, target = () => undefined, log = () => {} }) {
+function endWork(one, at = Date.now()) {
+  const { worked, since, pausedAt } = workClock(one);
+  if (since !== undefined) one.workedMs = worked + Math.max(0, Math.min(at, pausedAt ?? at) - since);
+  one.clockPausedAt = undefined;
+}
+
+export function createHub({ home, github, alerts = { send: async () => {} }, onMerged = () => {}, onChange = () => {}, ownProject, target = () => undefined, log = () => {}, account = githubAccount, commitAtGithub = githubHasCommit }) {
   const store = openStore(home);
   if (ownProject) store.projects.value.achentic = { ...ownProject, ...store.projects.value.achentic, live: ownProject.live };
   const live = new Map();
@@ -80,6 +88,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   }
 
   function stop(one, why, cause) {
+    endWork(one);
     const problem = `${cause} Choose whether to try again.`;
     Object.assign(one, { status: "stopped", stopReason: why, problem, claim: undefined, note: undefined });
     store.step(one, { who: "Achentic", what: problem, detail: why, bad: true });
@@ -95,6 +104,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     if (one.tries >= MOST_TRIES) return stop(one, `It did not work after ${MOST_TRIES} tries. The last problem:\n${reason}`, "The tests kept finding a problem.");
     if ((one.clashes ?? 0) > MOST_CLASHES) return stop(one, "Other changes touched the same place again and again.", "Other changes kept getting in the way.");
     one.problem = clash ? "Another change got in the way. Achentic will fit the changes together." : "A test found a problem. The builder will fix it and try again.";
+    endWork(one);
     Object.assign(one, { status: "queued", claim: undefined, note: undefined });
     store.save(one);
   }
@@ -105,6 +115,18 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   };
   const isOn = (id) => Date.now() - (live.get(id)?.seen ?? 0) < OFFLINE_MS;
   const isPaused = (one) => store.settings.value.paused || store.settings.value.pausedProjects.includes(one.project) || one.paused === true;
+  function syncGithubClock(one, at = Date.now()) {
+    if (one.status !== "github" || isPaused(one) === (one.clockPausedAt !== undefined)) return false;
+    if (isPaused(one)) one.clockPausedAt = at;
+    else {
+      const { since, step, pausedAt } = workClock(one);
+      const idle = Math.max(0, at - pausedAt);
+      one.since = since === undefined ? undefined : since + idle;
+      one.waiting = step === undefined ? undefined : step + idle;
+      one.clockPausedAt = undefined;
+    }
+    return true;
+  }
   const isFree = (one) => (one.after ?? []).every((id) => ["merged", "dropped"].includes(store.requests.get(id)?.status ?? "merged"));
   const computerWorkers = (id, slots) => {
     const { computerWorkers } = store.settings.value;
@@ -115,6 +137,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
 
   function claim(id, { active = [], ai, free = true, fresh, installed, ...facts }) {
     const own = machine(id);
+    const lastSeen = live.get(id)?.seen;
     live.set(id, { ...facts, ai, active, seen: Date.now() });
     if (installed && (installed.commit !== own.installed?.commit || installed.version !== own.installed?.version)) {
       own.installed = { version: installed.version, commit: installed.commit };
@@ -122,6 +145,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     }
     for (const one of store.all()) {
       if (one.status !== "working" || one.machine !== id || active.includes(one.id)) continue;
+      endWork(one, Math.max(lastSeen ?? 0, one.now?.since ?? 0, one.since ?? 0, one.steps?.at(-1)?.at ?? 0,
+        one.activity?.steps?.at(-1)?.at ?? 0, one.activity?.commands?.at(-1)?.at ?? 0));
       Object.assign(one, { status: "queued", claim: undefined, note: undefined });
       store.step(one, { who: "Achentic", what: "Goes on after a restart" });
     }
@@ -139,11 +164,18 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       return (counts.get(one.project)?.length ?? 0) < workers && ais.includes(ai);
     });
     if (!next) return undefined;
-    Object.assign(next, { status: "working", machine: id, claim: randomUUID(), note: "Starts", now: { phase: next.job ? "Checking" : "Preparing", since: Date.now() }, since: Date.now() });
+    const { worked } = workClock(next);
+    const since = Date.now();
+    Object.assign(next, { status: "working", machine: id, claim: randomUUID(), note: "Starts", now: { phase: next.job ? "Checking" : "Preparing", since }, since, workedMs: worked });
     store.save(next);
     const claimed = structuredClone(next);
     if (claimed.text.includes(ADDED_LATER)) claimed.text = `If the owner's instructions conflict, follow the most recent ones.\n\n${claimed.text}`;
     return { request: claimed, project: project(next.project), addresses: store.addresses.value[next.id] };
+  }
+
+  function hasCommit({ project: id, sha }) {
+    if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new Refused("That is no commit");
+    return commitAtGithub(project(id), sha);
   }
 
   function held(id, { request: name, claim: key }) {
@@ -152,7 +184,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   }
 
   async function afterGithub(one, wait, apply) {
-    const snapshot = { status: one.status, claim: one.claim, pull: one.pull, head: one.head, ready: one.ready, waiting: one.waiting };
+    const snapshot = { status: one.status, claim: one.claim, pull: one.pull, head: one.head, ready: one.ready };
+    if (one.status === "github") snapshot.now = one.now;
     const current = () => {
       const ticket = store.requests.get(one.id);
       if (ticket && Object.entries(snapshot).every(([name, value]) => ticket[name] === value)) return ticket;
@@ -213,7 +246,9 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       return (await openPull(one)) ?? { order: "leave" };
     }
     if (kind === "ready") {
-      Object.assign(one, { ready: true, feedback: undefined, problem: undefined, status: "github", claim: undefined, note: "Waits for the tests at GitHub", waiting: Date.now() });
+      const waiting = Date.now();
+      Object.assign(one, { ready: true, feedback: undefined, problem: undefined, status: "github", claim: undefined, note: "Waits for the tests at GitHub", waiting });
+      syncGithubClock(one, waiting);
       store.save(one);
     }
     if (kind === "failed") {
@@ -228,6 +263,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     if (kind === "hold") {
       machine(id).hold = { until: job.until, why: job.reason, broken: job.broken, plan: job.plan };
       store.machines.save();
+      endWork(one);
       Object.assign(one, { status: "queued", claim: undefined, note: undefined, ...(job.broken && !one.summary && { machine: undefined }) });
       one.problem = job.broken ? "This computer could not start the work. Achentic will try again." : job.signIn
         ? "The builder needs you to sign in again. Achentic will try again later."
@@ -236,11 +272,13 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       if (job.signIn || job.broken) await tell(one, job.broken ? "Cannot build" : "Sign in again", one.problem, "red");
     }
     if (kind === "paused") {
+      endWork(one);
       Object.assign(one, { status: "queued", claim: undefined, note: undefined });
       store.save(one);
     }
     if (kind === "stuck") stop(one, job.reason, Object.hasOwn(WORK_ERRORS, job.phase) ? WORK_ERRORS[job.phase] : "Achentic could not finish the work.");
     if (kind === "checked") {
+      endWork(one);
       Object.assign(one, { status: "merged", claim: undefined });
       store.save(one);
       jobEnded(one, job.outcome);
@@ -258,6 +296,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
         store.step(ticket, { who: "Achentic", what: `Opened pull request ${pull}` });
       }
       if (!pull || isPaused(ticket)) {
+        endWork(ticket);
         Object.assign(ticket, { status: "queued", claim: undefined, note: undefined });
         store.save(ticket);
         return { order: "leave" };
@@ -317,11 +356,13 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   }
 
   function merged(one, commit) {
+    const mergedAt = Date.now();
+    endWork(one, mergedAt);
     if (Object.hasOwn(store.addresses.value, one.id)) {
       delete store.addresses.value[one.id];
       store.addresses.save();
     }
-    Object.assign(one, { status: "merged", mergedAt: Date.now(), commit, claim: undefined, note: undefined, problem: undefined });
+    Object.assign(one, { status: "merged", mergedAt, commit, claim: undefined, note: undefined, problem: undefined });
     answerCards(one, "merged", "Merged", one.mergedAt);
     store.step(one, { who: "GitHub", what: "All tests passed. It went in." });
     tell(one, "Merged", one.builtTldr ?? one.tldr, "green", { facts: { "Pull request": one.pull && `#${one.pull}` }, links: { "See the change": one.pull && `https://github.com/${project(one.project).repo}/pull/${one.pull}` } });
@@ -360,7 +401,10 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const made = add({ ...details, by: "Achentic", front: Date.now() });
     return new Promise((resolve) => waiting.set(made.id, resolve));
   }
-  for (const one of store.all().filter((item) => item.job && OPEN.has(item.status))) store.save(Object.assign(one, { status: "dropped" }));
+  for (const one of store.all()) {
+    if (one.job && OPEN.has(one.status)) store.save(Object.assign(one, { status: "dropped" }));
+    else if (syncGithubClock(one)) store.save(one);
+  }
 
   function change(id, action, input = {}) {
     const one = request(id);
@@ -386,6 +430,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       drop() {
         can("idea", "queued", "stopped", "working", "github");
         const pull = one.pull;
+        endWork(one);
         Object.assign(one, { status: "dropped", claim: undefined, note: undefined });
         say("Dropped it. Its branch is kept.");
         if (pull) afterGithub(one, () => github.close(project(one.project), pull)).catch((error) => log(`${id}: ${error.message}`));
@@ -411,10 +456,12 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       pause() {
         can("queued", "working", "github");
         one.paused = true;
+        syncGithubClock(one);
         say("Paused it");
       },
       resume() {
         one.paused = false;
+        syncGithubClock(one);
         say("Let it go on");
       },
       again() {
@@ -432,11 +479,15 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
         if (!words) throw new Refused("The note has no words");
         addWords(words);
         if (one.status === "github" || one.status === "working" || one.head || one.session || one.summary) one.feedback = [one.feedback, `The owner added: ${words}`].filter(Boolean).join("\n\n");
-        if (["github", "working"].includes(one.status)) Object.assign(one, { status: "queued", ready: false, claim: undefined, note: undefined });
+        if (["github", "working"].includes(one.status)) {
+          endWork(one);
+          Object.assign(one, { status: "queued", ready: false, claim: undefined, note: undefined });
+        }
         say(`Added: ${firstLine(words)}`);
       },
       over() {
         can("queued", "stopped", "working");
+        endWork(one);
         Object.assign(one, { status: "queued", machine: undefined, claim: undefined, tries: 0 });
         say("Gave it to another computer");
       },
@@ -484,9 +535,14 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       store.projects.save();
     }
     save();
-    if (scope && before !== paused) {
+    if (scope) {
       const what = paused ? `Paused ${scope.name ?? "everything"}` : `Let ${scope.name ?? "everything"} go on`;
-      for (const one of store.all().filter((one) => OPEN.has(one.status) && (!scope.id || one.project === scope.id))) store.step(one, { who: "You", what, from });
+      const at = Date.now();
+      for (const one of store.all().filter((one) => OPEN.has(one.status) && (!scope.id || one.project === scope.id))) {
+        const clockChanged = syncGithubClock(one, at);
+        if (before !== paused) store.step(one, { who: "You", what, from, at });
+        else if (clockChanged) store.save(one);
+      }
     }
   }
 
@@ -530,7 +586,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     });
   }
 
-  return { store, project, request, order, add, claim, ping, report, look, change, set, merging: (id) => merging.get(id), askToJoin, joining, allowMachine, dropMachine, machineOf, computers, askCheck, isPaused, isOn };
+  return { store, project, request, order, add, claim, ping, report, account, hasCommit, look, change, set, merging: (id) => merging.get(id), askToJoin, joining, allowMachine, dropMachine, machineOf, computers, askCheck, isPaused, isOn };
 }
 
 export const branchOf = (one) => `agent/${one.id}`;

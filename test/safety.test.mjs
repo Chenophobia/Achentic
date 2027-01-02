@@ -6,6 +6,9 @@ import { createDoor } from "../src/door.mjs";
 import { createPage } from "../src/server.mjs";
 import { proofOf } from "../src/hub.mjs";
 import { cleanEnv, family } from "../src/run.mjs";
+import { git } from "../src/git.mjs";
+import { join } from "node:path";
+import { existsSync, writeFileSync } from "node:fs";
 import { until, workshop } from "./support.mjs";
 
 const KEY = ["ghp", "_", "a8Xk29QmZp47LrTn63VbYw15HsDc80JfGe92"].join("");
@@ -26,6 +29,50 @@ async function refused(t, write, words) {
 test("a key in the code is found and never leaves the computer", async (t) => {
   const one = await refused(t, { "settings.js": `export const access = "${KEY}";\n` }, /keys and unsafe code/);
   assert.equal(JSON.stringify(one).includes(KEY), false);
+});
+
+test("a removed key never reaches GitHub in an earlier commit", async (t) => {
+  const shop = workshop(t, { project: { gates: "" }, files: { "kept.exe": "MZ old\n" } });
+  const hub = shop.open();
+  const originalMain = shop.git("rev-parse", "main").trim();
+  const tree = join(shop.home, "work", "app", "trees", "AP-1");
+  shop.plan("AP-1", { builder: [
+    { write: { "settings.js": `export const access = "${KEY}";\n`, "work.txt": "keep this\n", "download.txt": "small\n", "tool": "notes\n" }, waitFor: "main-moved" },
+    { write: { "settings.js": "export const access = process.env.APP_ACCESS;\n", "kept.exe": "MZ changed\n" }, remove: ["renamed.txt", "wide.txt"], commit: false },
+  ] });
+  hub.add({ project: "app", text: "Change it" });
+  await shop.worker(hub).start();
+  await until(() => existsSync(join(shop.agents, "AP-1.waits")), "the first commit exists");
+  const unsafe = await git(tree, "rev-parse", "HEAD:settings.js");
+  writeFileSync(join(tree, "wide.txt"), Buffer.from(`\uFEFF${KEY}\r\n`, "utf16le"));
+  await git(tree, "add", "--", "wide.txt");
+  await git(tree, "commit", "-qm", "Add encoded text");
+  const wide = await git(tree, "rev-parse", "HEAD:wide.txt");
+  await git(tree, "mv", "settings.js", "renamed.txt");
+  await git(tree, "commit", "-qm", "Rename text");
+  writeFileSync(join(tree, "download.txt"), Buffer.alloc(5_000_001));
+  writeFileSync(join(tree, "tool"), Buffer.from([0x7f, 0x45, 0x4c, 0x46]));
+  await git(tree, "add", "--", "tool");
+  writeFileSync(join(tree, "large file.txt"), Buffer.alloc(5_000_001));
+  writeFileSync(join(tree, "tool[1]"), Buffer.from([0x7f, 0x45, 0x4c, 0x46]));
+  await git(tree, "--literal-pathspecs", "add", "--", "tool[1]");
+  shop.commit("readme.txt", "main moved\n");
+  const main = shop.git("rev-parse", "main").trim();
+  writeFileSync(join(shop.agents, "main-moved"), "");
+  const one = await shop.reaches(hub, "AP-1", "merged");
+  assert.throws(() => shop.git("cat-file", "-e", unsafe));
+  assert.throws(() => shop.git("cat-file", "-e", wide));
+  assert.equal(shop.git("show", "-s", "--format=%P", one.head).trim(), `${originalMain} ${main}`);
+  assert.match(shop.calls().find(({ role, turn }) => role === "builder" && turn === 1).prompt, /keys\/github in wide\.txt/);
+  assert.equal(shop.main("work.txt"), "keep this\n");
+  assert.equal(shop.main("settings.js"), "export const access = process.env.APP_ACCESS;\n");
+  assert.equal(shop.main("kept.exe"), "MZ changed\n");
+  assert.equal(shop.git("log", one.head, "--format=%H", "--", "large file.txt", ":(literal)tool[1]"), "");
+  assert.equal(shop.main("download.txt"), "small\n");
+  assert.equal(shop.main("tool"), "notes\n");
+  for (const name of ["large file.txt", "tool[1]", "download.txt", "tool"]) {
+    assert.equal(one.activity.steps.filter(({ text }) => text === `Achentic left "${name}" out of the save.`).length, 1);
+  }
 });
 
 test("unsafe code is found", (t) => refused(t, { "run.js": 'import { exec } from "node:child_process";\nexport const go = (req) => exec(`ls ${req.query.name}`);\n' }, /keys and unsafe code/));

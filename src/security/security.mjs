@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { gitAs, outgoingCommits, remoteHistory } from "../git.mjs";
 import { isPackageFile, packageCheck } from "./holes.mjs";
 import { keyCheck, redact } from "./keys.mjs";
 import { ACCEPTED, CannotRun, codeCheck } from "./unsafe.mjs";
@@ -50,7 +51,7 @@ function addedLines(log) {
     if (message !== undefined) {
       message.added.push([message.added.length + 1, raw.split("\0")[0]]);
       if (raw.includes("\0")) message = undefined;
-    } else if (raw.startsWith("\0")) {
+    } else if (/^\0[0-9a-f]{40,64}\0/.test(raw)) {
       const [, sha, who, first, end] = raw.split("\0");
       commit = sha;
       file = undefined;
@@ -81,6 +82,30 @@ function addedLines(log) {
 }
 
 const keysAdded = (repo, ...range) => keyCheck(addedLines(ask(repo, ...HISTORY, ...range)));
+const outgoingKeys = (repo, head, remote) => keyCheck(addedLines(execFileSync("git", [...HISTORY, head, "--stdin"], {
+  cwd: repo, input: remote, encoding: "utf8", maxBuffer: 1 << 30,
+  env: { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" }, stdio: ["pipe", "pipe", "pipe"],
+})));
+
+async function repairHistory(repo, allowed, { account, published }) {
+  const head = ask(repo, "rev-parse", "HEAD").trim();
+  const remote = remoteHistory(repo);
+  const found = outgoingKeys(repo, head, remote).filter((one) => !allowed(one));
+  if (!found.length) return;
+  const local = new Map();
+  for (const [commit, parents] of outgoingCommits(repo, head, remote)) {
+    if (!(await published(commit))) local.set(commit, parents.split(" ").filter(Boolean));
+  }
+  if (!found.some(({ commit }) => local.has(commit))) return;
+  let first = head;
+  while (local.has(first)) [first] = local.get(first);
+  const parents = [...new Set([first, ...[...local.values()].flat()].filter((parent) => parent && !local.has(parent)))];
+  const tree = ask(repo, "rev-parse", `${head}^{tree}`).trim();
+  const repaired = await gitAs(repo, account, "commit-tree", tree, ...parents.flatMap((parent) => ["-p", parent]), "-m", "Save the current ticket work");
+  if (outgoingKeys(repo, repaired, remote).some((one) => !allowed(one))) return;
+  await gitAs(repo, account, "update-ref", "HEAD", repaired, head);
+  return true;
+}
 
 function allowedAt(repo, ref) {
   const lines = (textAt(repo, ref, ALLOWED) ?? "").split("\n").map((line) => /^([a-z]+\/\S+)\s+(\S.*?:\d+)\s+\S/.exec(line)).filter(Boolean);
@@ -150,7 +175,7 @@ function adviceFor(config, findings) {
   const accepted = Object.entries(ACCEPTED).filter(([name]) => findings.some(({ rule }) => rule === `unsafe/${name}`));
   return [
     ...accepted.map(([name, forms]) => `Accepted for unsafe/${name}: ${forms}.`),
-    has("keys/") ? `A key must leave the history of this branch, because a push carries every commit: a new commit that deletes it is not enough. Run git reset --soft $(git merge-base ${config.base} HEAD), take the key out, and commit the work again. Read the value from the environment instead, and never write it down anywhere. In a test, put a made-up value together while the test runs.` : undefined,
+    has("keys/") ? "Take the key out of the files and commit the work again. Achentic repairs unpublished file history before sending it. Read the value from the environment instead. In a test, put a made-up value together while the test runs." : undefined,
     has("biome/") ? "Accepted for a biome/ rule: what the linter's own line above asks for." : undefined,
     has("packages/") ? "Take a version of the package without the hole, or do without the package." : undefined,
     `If a finding is a false alarm, write the line in an accepted form that does the same job. Only when none does, write into your report which line it is and why it is safe, and do not touch ${ALLOWED}, which only the owner may change.`,
@@ -158,9 +183,19 @@ function adviceFor(config, findings) {
 }
 
 export async function securityCheck(config) {
-  const { repo, base } = config;
+  const { repo, base, history } = config;
   const allowed = allowedAt(repo, base);
-  const outcomes = await allThree(config, () => keysAdded(repo, `${base}..HEAD`), ticketFiles(repo, base));
+  const keys = async () => {
+    const found = keysAdded(repo, `${base}..HEAD`);
+    if (!history || !found.some((one) => !allowed(one))) return found;
+    try {
+      if (!(await repairHistory(repo, allowed, history))) return found;
+    } catch {
+      throw Object.assign(new CannotRun("Achentic could not repair the unpublished file history."), { found });
+    }
+    return keysAdded(repo, `${base}..HEAD`);
+  };
+  const outcomes = await allThree(config, keys, ticketFiles(repo, base));
   const findings = outcomes.flatMap((one) => one.findings).filter((one) => !allowed(one));
   const problems = outcomes.filter((one) => one.problem !== undefined).map((one) => `${one.name}: ${one.problem}`);
   const text = findings.length === 0 ? "" : `${findings.map(lineFor).join("\n")}\n\n${adviceFor(config, findings).join("\n")}`;
@@ -175,6 +210,5 @@ export async function cannotCheck(config) {
 
 export function keysLeaving(repo, base, head, remote) {
   const allowed = allowedAt(repo, base);
-  const log = execFileSync("git", [...HISTORY, head, "--stdin"], { cwd: repo, input: remote, encoding: "utf8", maxBuffer: 1 << 30, stdio: ["pipe", "pipe", "pipe"] });
-  return keyCheck(addedLines(log)).filter((one) => !allowed(one)).slice(0, SHOWN_PLACES).map((one) => `${one.rule} in ${placeOf(one)}`);
+  return outgoingKeys(repo, head, remote).filter((one) => !allowed(one)).slice(0, SHOWN_PLACES).map((one) => `${one.rule} in ${placeOf(one)}`);
 }

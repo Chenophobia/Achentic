@@ -4,10 +4,14 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { test } from "node:test";
+import { workClock } from "../page/tickets.mjs";
 import { git, gitRemote } from "../src/git.mjs";
 import { computerOf } from "../src/main.mjs";
+import { proofOf } from "../src/hub.mjs";
+import { remoteLine } from "../src/line.mjs";
 import { builderSaid, checkerFirst, checkerSaid } from "../src/prompts.mjs";
 import { endLeftovers, shimTarget } from "../src/run.mjs";
+import { createPage } from "../src/server.mjs";
 import { until, workshop } from "./support.mjs";
 
 test("checker findings keep the whole list in the middle or at the end", () => {
@@ -120,6 +124,64 @@ test("a paused first build gets the added words when it resumes", async (t) => {
   const [, resumed] = shop.calls();
   assert.equal(resumed.resumed, true);
   assert.match(resumed.prompt, /Mention the opening hours/);
+});
+
+test("the work clock counts each attempt and skips time back in the queue", async (t) => {
+  const shop = workshop(t);
+  const hub = shop.open();
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const { id } = hub.add({ project: "app", text: "Write it" });
+  const computer = "mac-mini";
+  const claim = () => hub.claim(computer, { ai: "claude" }).request.claim;
+  const report = (key, kind) => hub.report(computer, { request: id, claim: key, kind });
+  now += 60_000;
+  const first = claim();
+  now += 12_000;
+  await report(first, "paused");
+  assert.equal(hub.request(id).workedMs, 12_000);
+  now += 60_000;
+  const second = claim();
+  now += 4_000;
+  await report(second, "ready");
+  assert.deepEqual(workClock(hub.request(id)), { worked: 12_000, since: now - 4_000, step: now });
+  now += 8_000;
+  hub.change(id, "note", { note: "Try it again" });
+  assert.deepEqual(workClock(hub.request(id)), { worked: 24_000, since: undefined, step: undefined });
+});
+
+test("a paused GitHub check freezes both clocks and keeps idle time out of the merged total", async (t) => {
+  const shop = workshop(t);
+  const github = {
+    state: async () => ({ head: "head", mergeable: true }),
+    tests: async () => ({ state: "green" }),
+    merge: async () => "merged",
+    dropBranch: async () => {},
+  };
+  const hub = shop.open({ github });
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const one = hub.add({ project: "app", text: "Write it" });
+  const { claim } = hub.claim("mac-mini", { ai: "claude" }).request;
+  Object.assign(one, { pull: 1, head: "head", lane: "fast" });
+  now += 10_000;
+  await hub.report("mac-mini", { request: one.id, claim, kind: "ready" });
+  now += 5_000;
+  hub.change(one.id, "pause");
+  now += 60_000;
+  hub.set({ project: "app", pausedProject: true });
+  hub.change(one.id, "resume");
+  const { since, step, pausedAt } = workClock(one);
+  assert.equal(pausedAt - since, 15_000);
+  assert.equal(pausedAt - step, 5_000);
+  await hub.look();
+  assert.equal(one.status, "github");
+  now += 60_000;
+  hub.set({ project: "app", pausedProject: false });
+  now += 3_000;
+  await hub.look();
+  assert.equal(one.status, "merged");
+  assert.equal(workClock(one).worked, 18_000);
 });
 
 async function interruptedClash(t, resolution) {
@@ -328,6 +390,24 @@ test("a full disk starts nothing new and keeps what was done", async (t) => {
   assert.equal(hub.request("AP-2").status, "queued");
   disk = 100;
   await shop.reaches(hub, "AP-2", "merged");
+});
+
+test("a helper without the GitHub CLI builds with the account of the hub", async (t) => {
+  const shop = workshop(t);
+  const hub = shop.open({ account: () => ({ name: "Hub", email: "777+hub@users.noreply.github.com" }) });
+  const page = createPage({ home: shop.home, hub, door: { admits: async () => "hub" }, releases: { recordOf: () => ({ list: [], held: [] }), busy: new Map(), also: new Map() }, copies: { states: {} } });
+  const port = await page.listen(Number(process.env.PORT) || 0, "127.0.0.1");
+  shop.ends.push(() => page.close());
+  const key = "k".repeat(43);
+  const line = remoteLine({ url: `http://127.0.0.1:${port}`, key, name: "PC" });
+  hub.askToJoin({ name: "PC", proof: proofOf(key) });
+  hub.allowMachine(hub.joining()[0]);
+  shop.plan("AP-1", { builder: [{ write: { "words.txt": "new words\n" } }] });
+  hub.add({ project: "app", text: "New words" });
+  await shop.worker(hub, { hub: line, folder: join(shop.root, "pc") }).start();
+  await shop.reaches(hub, "AP-1", "merged");
+  assert.equal(await git(join(shop.root, "pc", "work", "app", "clone"), "config", "--local", "user.email"), "777+hub@users.noreply.github.com");
+  await assert.rejects(line.hasCommit({ project: "app", sha: "../../user" }), /no commit/);
 });
 
 test("two computers never work on the same request, and a request can move on", async (t) => {

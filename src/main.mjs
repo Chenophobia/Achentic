@@ -124,7 +124,7 @@ export async function startHelper({ home, self, log = logTo(home) }) {
     const previous = last?.target.commit === target.commit ? last : failed?.why && failed.target.commit === target.commit ? failed : undefined;
     if (previous && Date.now() - previous.at < MINUTE) return;
     last = { target, at: Date.now() };
-    const clone = await cloneOf(home, { ...SELF_PROJECT, id: SELF });
+    const clone = await cloneOf(home, { ...SELF_PROJECT, id: SELF }, () => undefined);
     await fetched(clone);
     await versionTree(home, clone, target.commit);
     self.change({ target });
