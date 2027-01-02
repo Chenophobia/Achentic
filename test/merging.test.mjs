@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { cloneOf } from "../src/git.mjs";
 import { createGithub } from "../src/github.mjs";
+import { pickLane } from "../src/lane.mjs";
 import { ticketNow, ticketTldr } from "../page/tickets.mjs";
 import { until, workshop } from "./support.mjs";
 
@@ -132,9 +133,48 @@ test("a risky change never goes in without the checker's yes, and a small one go
   writeFileSync(`${shop.agents}/go`, "");
   const risky = await shop.reaches(hub, "AP-1", "merged");
   assert.equal(risky.verdict, "PASS");
+  for (const call of shop.calls().filter((one) => one.role === "checker")) assert.match(call.prompt, /20 minutes/);
   assert.equal(risky.title, "Sign in again");
   assert.equal(ticketTldr(risky), "You can sign in again.");
   assert.equal(shop.calls().some((one) => one.id === "AP-2" && one.role === "checker"), false);
+});
+
+test("the checker and its verdict have deadlines, and silence never lets a change through", async (t) => {
+  const shop = workshop(t, { project: { checks: ["tools"] } });
+  const hub = shop.open();
+  const checkerMinuteMs = 500;
+  const calls = () => shop.calls().filter((call) => call.role === "checker");
+  shop.plan("AP-1", { builder: [{ write: { "words.txt": "new words\n", "tools/authorization.mjs": "export const probe = 'authorization';\n" } }], checker: [{ waitFor: "never" }] });
+  hub.add({ project: "app", text: "New words", full: true });
+  await shop.worker(hub, { checkerMinuteMs }).start();
+  const first = await until(() => calls()[0], "the checker starts");
+  assert.match(first.prompt, /10 minutes/);
+  assert.deepEqual(first.commandLimits, ["120000", "120000", "1"]);
+  const last = await until(() => calls()[1], "the checker is asked to decide", 10_000);
+  assert.equal(last.session, first.session);
+  assert.equal(last.resumed, true);
+  assert.equal(last.tools, "");
+  assert.match(last.prompt, /2 minutes/);
+  assert.ok(last.at - first.at < 10 * checkerMinuteMs + 2000);
+  const ticket = await until(() => {
+    const one = hub.request("AP-1");
+    return one.status === "stopped" && one;
+  }, "the checker stops without a verdict", 5_000);
+  assert.match(ticket.stopReason, /gave no answer that says PASS or FAIL/);
+  assert.equal(ticket.verdict, undefined);
+  assert.ok(Date.now() - last.at < 2 * checkerMinuteMs + 3000);
+  assert.equal(calls().length, 2);
+  for (const { pid } of calls()) assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+});
+
+test("configured check folders still count toward size and exclude only their own files from delicate checks", () => {
+  const script = { path: "tools/nested/check.mjs", lines: 101, changed: "rm(scratch); authorization;" };
+  const options = { checks: ["./tools/"], careful: ["tools"] };
+  const large = pickLane([script], options);
+  assert.equal(large.lane, "full");
+  assert.equal(large.deep, false);
+  assert.equal(pickLane([{ ...script, path: "tools-app/check.mjs" }], options).deep, true);
+  assert.equal(pickLane([script]).deep, true);
 });
 
 test("nothing goes in with a failed test", async (t) => {

@@ -34,7 +34,15 @@ function claudeSettings({ tree, writable, boxed, look }) {
     filesystem: { denyRead: SECRET_PLACES, allowWrite: [tree, ...writable], denyWrite: writable.flatMap((path) => [join(path, "config"), join(path, "hooks")]) },
     network: { allowedDomains: ["registry.npmjs.org"], allowLocalBinding: true },
   };
-  return { permissions: { deny: [...closed, "Edit(~/.claude/**)", ...(look ? ["Edit", "Write"] : [])] }, ...(boxed ? { sandbox: box } : {}) };
+  return {
+    permissions: { deny: [...closed, "Edit(~/.claude/**)", ...(look ? ["Edit", "Write"] : [])] },
+    ...(boxed && { sandbox: box }),
+    ...(look && { env: {
+      BASH_DEFAULT_TIMEOUT_MS: "120000",
+      BASH_MAX_TIMEOUT_MS: "120000",
+      CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+    } }),
+  };
 }
 
 function claude(job, session) {
@@ -48,6 +56,7 @@ function claude(job, session) {
   let id = session;
   let answer;
   return {
+    env: job.look && job.reading ? { CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME: "1" } : undefined,
     args: ["-p", "--model", job.model, "--effort", job.effort, "--permission-mode", job.look || job.reading ? "dontAsk" : "acceptEdits", "--tools", tools.join(","), "--allowedTools", tools.join(","), "--strict-mcp-config", "--settings", settings, "--append-system-prompt-file", rules, ...(job.look || job.reading ? [] : ["--agents", helpers]), ...(session ? ["--resume", session] : ["--session-id", (id = randomUUID())]), "--output-format", "stream-json", "--verbose"],
     input: job.prompt,
     hear(event) {
@@ -63,7 +72,7 @@ function codex(job, session) {
   let text = "";
   let error;
   let usage;
-  const box = job.reading ? ["--sandbox", "read-only"] : job.boxed ? ["-c", `sandbox_mode="workspace-write"`, "-c", "sandbox_workspace_write.network_access=true", "-c", `sandbox_workspace_write.writable_roots=${JSON.stringify(job.writable)}`] : ["--dangerously-bypass-approvals-and-sandbox"];
+  const box = job.reading ? ["-c", 'sandbox_mode="read-only"'] : job.boxed ? ["-c", `sandbox_mode="workspace-write"`, "-c", "sandbox_workspace_write.network_access=true", "-c", `sandbox_workspace_write.writable_roots=${JSON.stringify(job.writable)}`] : ["--dangerously-bypass-approvals-and-sandbox"];
   const shared = ["--json", "--skip-git-repo-check", ...(job.model ? ["-m", job.model] : []), "--effort", job.effort, "-c", `approval_policy="never"`, ...box];
   return {
     args: session ? ["exec", "resume", ...shared, session, "-"] : ["exec", ...shared, "-"],
@@ -166,8 +175,9 @@ export async function askAgent(ai, job) {
   const outcome = await run(program, [...before, ...connector.args], {
     cwd: job.tree,
     input: connector.input,
-    env: cleanEnv({ ...job.env, ACHENTIC_AGENT: "1" }, known.keys),
+    env: cleanEnv({ ...job.env, ...connector.env, ACHENTIC_AGENT: "1" }, known.keys),
     timeoutMs: LONGEST_MS,
+    deadline: job.deadline,
     idleMs: ai.idleMs ?? IDLE_MS,
     signal: job.signal,
     watch: job.watch,
@@ -183,6 +193,7 @@ export async function askAgent(ai, job) {
   const said = connector.read();
   const result = { ...said, model: asked.model ?? ai.kind, effort: asked.effort, ms: Date.now() - started };
   if (outcome.stopped) return { ...result, ok: false, trouble: { kind: "stopped" } };
+  if (outcome.expired) return { ...result, ok: false, trouble: { kind: "expired" } };
   if (outcome.timedOut) return { ...result, ok: false, trouble: { kind: "hang" } };
   if (!said.failed) return { ...result, ok: true };
   const words = `${said.text}\n${tail(outcome.stderr, 10)}`.trim() || `it ended with ${outcome.code} and said nothing`;

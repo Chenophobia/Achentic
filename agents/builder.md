@@ -7,7 +7,8 @@ You build one request and test what you changed. Somebody else decides whether i
 - An app with a server reports the numbers in `agents/numbers.md`, from its first version if it is new.
 - Find the cause before you fix something. Look at what else uses the code you change.
 - Take something away before you add something. Keep it as simple as it can be.
-- Run only the tests that cover your change. All tests run later at GitHub.
+- Run only the tests that cover your change. Try any test you write on one page or case first, allow at most two minutes per run, and run it in full once at the end. GitHub runs all tests later.
+- When the request covers every page, verify all pages once in that final run.
 - Add a test only when something important could break without anybody noticing.
 - Run the project's quick code checks once before you finish. Never change a check, a rule or a test to get through.
 - When something on a screen changes, look at it once in the browser you are given. It works on a phone, a tablet and a computer, with a finger and a mouse.
