@@ -1,16 +1,25 @@
 import { AIS, holdWords, settings, shortOnRoom } from "./settings.mjs";
-import { atGithub, board, live, minutes, needsYou, STAGES, ticketState } from "./tickets.mjs";
+import { atGithub, board, live, minutes, needsYou, STAGES, ticketState, workClock } from "./tickets.mjs";
 
 const PAGES = [["Home", "#/"], ["Tickets", "#/tickets"], ["Releases", "#/releases"], ["Settings", "#/settings"]];
-const EVERY_MS = 3000;
+const EVERY_MS = 2500;
+const QUIET_MS = 10_000;
 
 const main = document.querySelector("main");
+const nav = document.querySelector("nav");
 const dialog = document.querySelector("dialog");
 const trouble = document.querySelector("#trouble");
+const connection = document.querySelector("#connection");
+const pageVersion = document.querySelector('meta[name="page-version"]').content;
+const startedAt = performance.now();
+const confirmations = new Map();
 let state;
 let shown = "";
 let opened;
 let refreshId = 0;
+let answeredId = 0;
+let heardAt;
+let signIn = false;
 let tab = "Summary";
 let search = "";
 let onlyProject = "";
@@ -37,9 +46,15 @@ const money = (cost) => (cost ? `$${cost.toFixed(2)}` : "");
 const projectOf = (id) => state.projects.find((one) => one.id === id) ?? { id, name: id };
 
 async function ask(path, input) {
-  const response = await fetch(path, input ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) } : {});
-  const said = await response.json().catch(() => ({ error: "Mission control gave no answer. You may have to sign in again." }));
-  if (!response.ok) throw new Error(said.error);
+  const response = await fetch(path, {
+    redirect: "manual", cache: "no-store",
+    ...(input ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) } : { signal: AbortSignal.timeout(4000) }),
+  });
+  if (response.type === "opaqueredirect" || response.status === 401 || (!input && response.status === 403)) {
+    throw new Error("Your sign-in has run out.", { cause: "sign-in" });
+  }
+  const said = await response.json().catch(() => undefined);
+  if (!response.ok || !said) throw new Error(said?.error ?? "Mission control gave no answer.");
   return said;
 }
 
@@ -71,33 +86,56 @@ const press = (text, input, kind = "") => state.owner && make("button", { class:
 
 function sure(text, question, input) {
   if (!state.owner) return false;
-  const button = make("button", {}, text);
+  const key = JSON.stringify([input(), question]);
+  const button = make("button", { class: confirmations.has(key) ? "sure" : "", "data-confirm": key }, confirmations.has(key) ? question : text);
   button.addEventListener("click", () => {
-    if (button.classList.contains("sure")) return act(input(), button);
+    if (confirmations.has(key)) return act(input(), button);
+    confirmations.set(key, setTimeout(() => {
+      confirmations.delete(key);
+      for (const armed of document.querySelectorAll("button.sure")) {
+        if (armed.dataset.confirm !== key) continue;
+        armed.classList.remove("sure");
+        armed.textContent = text;
+      }
+    }, 5000));
     button.classList.add("sure");
     button.textContent = question;
-    return setTimeout(() => {
-      button.classList.remove("sure");
-      button.textContent = text;
-    }, 5000);
   });
   return button;
 }
 
+function elapsed(since, worked, relative) {
+  const now = state.now + performance.now() - heardAt;
+  const ms = worked + (since ? Math.max(0, now - since) : 0);
+  if (relative) return "for " + minutes(ms);
+  const seconds = Math.floor(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function clock(since, worked = 0, relative = false) {
+  return make("span", { class: relative ? "" : "clock", ...(since && { "data-since": since, "data-worked": worked, "data-relative": String(relative) }) }, elapsed(since, worked, relative));
+}
+
 function nowBox(one, { what, colour }) {
   const activity = live(one, state);
-  return activity && make("div", {}, make("h3", {}, "Right now"), make("p", {}, label(what, colour)), make("p", { class: "soft" }, dots(...activity.more)));
+  if (!activity) return false;
+  const more = activity.more.map((part, index) => one.status === "working" && index === 1 && part ? clock(one.now.since, 0, true) : part)
+    .filter(Boolean).flatMap((part, index) => index ? [" · ", part] : [part]);
+  return make("div", {}, make("h3", {}, "Right now"), make("p", {}, label(what, colour)),
+    make("p", { class: "soft" }, more));
 }
 
 const opens = (one) => () => (location.hash = `#/request/${one.id}`);
 
 const finished = (one, date) => {
   const { words, colour } = ticketState(one, state);
-  return make("div", { class: `row ${colour}` }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "name" }, one.title), make("span", { class: "soft" }, dots(one.id, projectOf(one.project).name))), make("span", { class: "state", title: words }, dot(colour), date));
+  const { worked } = workClock(one);
+  return make("div", { class: `row ${colour}` }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "name" }, one.title), make("span", { class: "soft" }, dots(one.id, projectOf(one.project).name))), make("span", { class: "state", title: words }, dot(colour), date, one.status === "merged" && clock(undefined, worked)));
 };
 
-function card(one, { colour, what }, side) {
-  return make("div", { class: `row ${colour}` }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "number" }, one.id), make("span", { class: "name" }, one.title), make("span", { class: "doing" }, dot(colour), what)), side);
+function card(one, { at, colour, what }, side) {
+  const { worked, since } = workClock(one);
+  return make("div", { class: `row ${colour}` }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "number" }, one.id), make("span", { class: "name" }, one.title), make("span", { class: "doing" }, dot(colour), what, at > 0 && clock(since, worked))), side);
 }
 
 const column = (title, colour, rows, empty) => make("section", { class: colour ?? "" }, make("h2", {}, colour !== undefined && dot(colour), title, rows.length > 0 && make("small", {}, rows.length)), rows.length > 0 ? rows : make("p", { class: "soft empty" }, empty));
@@ -284,9 +322,13 @@ function openRequest(one, again) {
   const panel = (name) => [SHOWS[name](one, status)].flat(3).filter((part) => part instanceof Node);
   const panels = Object.fromEntries(Object.keys(SHOWS).map((name) => [name, panel(name)]).filter(([, nodes]) => nodes.length));
   tab = Object.hasOwn(panels, tab) ? tab : Object.keys(panels)[0];
-  const head = make("div", { class: "ticket-head", "data-view": JSON.stringify([one.title, project.name, status.at, status.words, status.colour, state.owner, one.paused]) },
+  const { worked, since, step } = workClock(one);
+  const words = one.status === "queued" ? status.what : status.words;
+  const head = make("div", { class: "ticket-head", "data-view": JSON.stringify([one.title, project.name, status.at, words, status.colour, state.owner, one.paused, worked, since, step]) },
     make("div", { class: "top" }, make("h2", { id: "title" }, one.title), closeButton()),
-    make("div", { class: "soft ticket-id" }, dots(one.id, project.name), label(status.words, status.colour)),
+    make("div", { class: "soft ticket-id" }, dots(one.id, project.name), label(words, status.colour),
+      (status.at > 0 || worked > 0) && make("span", {}, "Total ", clock(since, worked)),
+      step && make("span", {}, "This step ", clock(step))),
     decisions(one), stage(status.at));
   if (!again || !dialog.open) {
     dialog.className = "ticket";
@@ -294,10 +336,11 @@ function openRequest(one, again) {
   } else if (dialog.querySelector(".ticket-head").dataset.view !== head.dataset.view) {
     const focus = [...dialog.querySelectorAll(".ticket-head button")].indexOf(document.activeElement);
     dialog.querySelector(".ticket-head").replaceWith(head);
-    if (focus !== -1) head.querySelectorAll("button")[focus]?.focus();
+    if (focus !== -1) head.querySelectorAll("button")[focus]?.focus({ preventScroll: true });
   }
   const tabs = dialog.querySelector(".tabs");
   const body = dialog.querySelector(".ticket-panel");
+  const scroll = body.scrollTop;
   const choose = (name) => {
     tab = name;
     for (const button of tabs.children) button.setAttribute("aria-pressed", String(button.textContent === tab));
@@ -306,10 +349,11 @@ function openRequest(one, again) {
   if (Object.keys(panels).join("|") !== [...tabs.children].map((button) => button.textContent).join("|")) {
     const focused = tabs.contains(document.activeElement);
     tabs.replaceChildren(...Object.keys(panels).map((name) => make("button", {}, name)));
-    if (focused) [...tabs.children].find((button) => button.textContent === tab)?.focus();
+    if (focused) [...tabs.children].find((button) => button.textContent === tab)?.focus({ preventScroll: true });
   }
   for (const button of tabs.children) button.onclick = () => choose(button.textContent);
   choose(tab);
+  if (again) body.scrollTop = scroll;
   if (!dialog.open) dialog.showModal();
 }
 
@@ -322,20 +366,37 @@ function draw(force = false) {
   const page = request ? (main.dataset.page ?? "#/") : route();
   const cards = state.requests.map(({ now, tested, ...one }) => [one, now?.phase, tested?.state]);
   const text = JSON.stringify([state.owner, state.achentic, state.settings, state.queue, cards, state.projects, state.settingsDetails, state.joining, state.computers.map(({ seen, ...one }) => one), page, Math.floor(state.now / 60_000)]);
-  if (force || page !== main.dataset.page || (text !== shown && !main.querySelector(".sure"))) {
+  if (force || page !== main.dataset.page || text !== shown) {
     const active = document.activeElement;
-    const selection = active.id === "search" && [active.selectionStart, active.selectionEnd];
+    const scroll = [scrollX, scrollY];
+    const children = [({ "#/tickets": tickets, "#/releases": releases, "#/settings": () => settings(state, { make, press, sure, label, dots, day, money, draw }) }[page] ?? home)()].flat(3).filter(Boolean);
+    const filter = page === main.dataset.page && main.querySelector(".filter");
+    if (filter && page === "#/tickets") {
+      const [heading, nextFilter, results] = children;
+      const projects = filter.querySelector(".pills");
+      const nextProjects = nextFilter.querySelector(".pills");
+      if (projects && nextProjects) projects.replaceWith(nextProjects);
+      else if (projects) projects.remove();
+      else if (nextProjects) filter.append(nextProjects);
+      main.firstElementChild.replaceWith(heading);
+      filter.nextElementSibling.replaceWith(results);
+    } else {
+      main.replaceChildren(...children);
+    }
     shown = text;
     main.dataset.page = page;
-    main.replaceChildren(...[({ "#/tickets": tickets, "#/releases": releases, "#/settings": () => settings(state, { make, press, sure, label, dots, day, money, draw }) }[page] ?? home)()].flat(3).filter(Boolean));
     const held = active.id && document.getElementById(active.id);
-    if (held) {
-      held.focus();
-      if (selection) held.setSelectionRange(...selection);
-    }
+    if (held && held !== active) held.focus({ preventScroll: true });
     const waits = waiting().length;
     const isNew = state.projects.some((project) => project.url && Object.values(releaseGroups(project)).some((items) => items.length));
-    document.querySelector("nav").replaceChildren(...PAGES.map(([name, link]) => make("a", { href: link, ...(link === page ? { "aria-current": "page" } : {}) }, name, name === "Releases" && isNew && dot("green"), name === "Home" && waits > 0 && make("small", { class: "count" }, waits))));
+    for (const [index, [name, link]] of PAGES.entries()) {
+      const anchor = nav.children[index] ?? nav.appendChild(make("a", { href: link }));
+      if (link === page) anchor.setAttribute("aria-current", "page");
+      else anchor.removeAttribute("aria-current");
+      const next = make("a", {}, name, name === "Releases" && isNew && dot("green"), name === "Home" && waits > 0 && make("small", { class: "count" }, waits));
+      if (anchor.innerHTML !== next.innerHTML) anchor.replaceChildren(...next.childNodes);
+    }
+    if (scrollX !== scroll[0] || scrollY !== scroll[1]) scrollTo(...scroll);
   }
   if (request && state.ticket?.id === request) {
     const again = opened === request && dialog.open;
@@ -348,22 +409,61 @@ function draw(force = false) {
   }
 }
 
+function showConnection(where, words, colour) {
+  if (where.dataset.message === words) return;
+  where.dataset.message = words;
+  where.hidden = !words;
+  where.replaceChildren(...[words && label(words, colour), signIn && make("button", { onclick: () => location.reload() }, "Sign in again")].filter(Boolean));
+}
+
+function tick() {
+  const late = performance.now() - (heardAt ?? startedAt) >= QUIET_MS;
+  const since = day(performance.timeOrigin + (heardAt ?? startedAt));
+  const words = signIn ? "Your sign-in has run out." : late ? `No update since ${since}. Trying again…` : heardAt === undefined ? "Connecting…" : "Live";
+  const colour = signIn || late ? "amber" : heardAt === undefined ? "" : "green";
+  showConnection(connection, words, colour);
+  if (dialog.open) {
+    let status = dialog.querySelector(".connection");
+    if (!status) {
+      status = make("div", { class: "connection", role: "status", hidden: true });
+      dialog.firstElementChild.after(status);
+    }
+    showConnection(status, signIn || late ? words : "", colour);
+  }
+  for (const part of document.querySelectorAll("[data-worked]")) {
+    const text = elapsed(Number(part.dataset.since), Number(part.dataset.worked), part.dataset.relative === "true");
+    if (part.textContent !== text) part.textContent = text;
+  }
+  if (!signIn && state?.pageVersion && pageVersion !== state.pageVersion
+      && !document.activeElement?.matches("input, textarea, select, [contenteditable]:not([contenteditable=false])")) location.reload();
+}
+
 async function refresh(force) {
+  const path = route();
   const requested = ticketId();
   const id = ++refreshId;
+  const query = new URLSearchParams();
+  if (requested) query.set("ticket", requested);
+  if ((requested ? main.dataset.page : path) === "#/settings") query.set("settings", "");
+  let answer;
   try {
-    const query = new URLSearchParams();
-    if (requested) query.set("ticket", requested);
-    if ((requested ? main.dataset.page : route()) === "#/settings") query.set("settings", "");
-    const answer = await ask("/state?" + query);
-    if (id !== refreshId) return;
-    if (state?.achentic && state.achentic.commit !== answer.achentic?.commit) return location.reload();
-    state = answer;
-    say(requested && !state.ticket ? "There is no ticket " + requested : undefined);
-    draw(force);
+    answer = await ask("/state?" + query);
   } catch (error) {
-    if (id === refreshId) say(error.message === "Failed to fetch" ? "Mission control does not answer. It tries again by itself." : error.message);
+    if (id < answeredId || path !== route()) return;
+    if (error.cause === "sign-in") {
+      answeredId = id;
+      signIn = true;
+    }
+    return tick();
   }
+  if (id < answeredId || path !== route()) return;
+  answeredId = id;
+  heardAt = performance.now();
+  signIn = false;
+  state = answer;
+  say(requested && !state.ticket ? "There is no ticket " + requested : undefined);
+  draw(force);
+  tick();
 }
 
 dialog.addEventListener("close", () => {
@@ -375,7 +475,14 @@ dialog.addEventListener("click", (event) => {
     if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) dialog.close();
   }
 });
-addEventListener("hashchange", () => { draw(); refresh(); });
-setInterval(() => document.hidden || refresh(), EVERY_MS);
+addEventListener("hashchange", () => {
+  for (const timeout of confirmations.values()) clearTimeout(timeout);
+  confirmations.clear();
+  draw(true);
+  refresh();
+});
+setInterval(refresh, EVERY_MS);
+setInterval(tick, 1000);
 document.addEventListener("visibilitychange", () => document.hidden || refresh());
+tick();
 refresh();

@@ -11,6 +11,15 @@ export const needsYou = (one) => ["idea", "stopped"].includes(one.status) && !on
 
 export const minutes = (ms) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${Math.floor(ms / 3_600_000)} h ${Math.round((ms % 3_600_000) / 60_000)} min`);
 
+export function workClock(one) {
+  const active = one.status === "working" || one.status === "github";
+  const since = one.since ?? one.now?.since ?? one.waiting;
+  const worked = one.workedMs ?? (one.status === "merged" && since && one.mergedAt
+    ? Math.max(0, one.mergedAt - since)
+    : active && since ? 0 : (one.steps ?? []).reduce((sum, step) => sum + (step.ms ?? 0), 0));
+  return { worked, since: active ? since : undefined, step: active ? (one.status === "github" ? one.waiting : one.now?.since) ?? since : undefined };
+}
+
 function look(one, at) {
   if (one.status === "github") return ["Testing at GitHub", "violet"];
   if (one.status === "working") return at === 2 ? ["Checking", "violet"] : [one.now?.phase ?? "Building", "blue"];
@@ -30,7 +39,7 @@ export function live(one, state) {
   const computer = state.computers.find(({ id }) => id === one.machine);
   const quiet = one.now?.quiet > 150_000 && `no sign of life for ${minutes(one.now.quiet)}`;
   const who = stage(one) === 2 ? "Checker" : ["Preparing", "Quick checks"].includes(one.now?.phase) ? "Achentic" : "Builder";
-  const time = one.now?.since && minutes(state.now - one.now.since);
+  const time = one.now?.since && minutes(Math.max(0, state.now - one.now.since));
   return { what: one.note ?? one.now?.phase ?? STAGES[stage(one)], more: [[who, computer?.name ?? one.machine].filter(Boolean).join(" · "), time && `for ${time}`, quiet, one.pull && atGithub(one)], detail: one.now?.detail };
 }
 
@@ -56,12 +65,14 @@ function current(one, state, words) {
   if (needsYou(one)) return "Waits for you";
   if (["queued", "working", "github"].includes(one.status)) {
     if (one.status === "queued") {
-      const waits = (one.after ?? []).filter((id) => state.requests.some((other) => other.id === id && !["merged", "dropped"].includes(other.status)));
-      if (waits.length > 0) return `Waits for ${waits.join(", ")}`;
-      const computer = state.computers.find(({ id }) => id === one.machine);
-      if (computer?.hold?.until > state.now) return computer.hold.why;
-      if (one.machine && !computer?.on) return `Waits for ${computer?.name ?? one.machine}`;
-      return one.id === state.queue[0] ? "Next" : "Waits for its turn";
+      const waits = (one.after ?? []).map((id) => state.requests.find((other) => other.id === id))
+        .filter((other) => other && !["merged", "dropped"].includes(other.status));
+      if (waits.length > 0) return `Waits for ${waits.map(({ id, title }) => `${id}: ${title}`).join(" · ")}`;
+      const ais = state.projects?.find(({ id }) => id === one.project)?.ais ?? [];
+      const computers = state.computers.filter(({ id }) => !one.machine || id === one.machine);
+      const chatgpt = ais.length === 1 && ais[0] === "codex" || Boolean(one.machine && computers[0]?.ai === "codex");
+      if (chatgpt && !computers.some(({ on, ai }) => on && ai === "codex")) return "Waits for a computer with ChatGPT";
+      return "Waits for a free worker";
     }
     return live(one, state).what;
   }

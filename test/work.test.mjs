@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { test } from "node:test";
+import { workClock } from "../page/tickets.mjs";
 import { git, gitRemote } from "../src/git.mjs";
 import { computerOf } from "../src/main.mjs";
 import { builderSaid, checkerFirst, checkerSaid } from "../src/prompts.mjs";
@@ -120,6 +121,30 @@ test("a paused first build gets the added words when it resumes", async (t) => {
   const [, resumed] = shop.calls();
   assert.equal(resumed.resumed, true);
   assert.match(resumed.prompt, /Mention the opening hours/);
+});
+
+test("the work clock counts each attempt and skips time back in the queue", async (t) => {
+  const shop = workshop(t);
+  const hub = shop.open();
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const { id } = hub.add({ project: "app", text: "Write it" });
+  const computer = "mac-mini";
+  const claim = () => hub.claim(computer, { ai: "claude" }).request.claim;
+  const report = (key, kind) => hub.report(computer, { request: id, claim: key, kind });
+  now += 60_000;
+  const first = claim();
+  now += 12_000;
+  await report(first, "paused");
+  assert.equal(hub.request(id).workedMs, 12_000);
+  now += 60_000;
+  const second = claim();
+  now += 4_000;
+  await report(second, "ready");
+  assert.deepEqual(workClock(hub.request(id)), { worked: 12_000, since: now - 4_000, step: now });
+  now += 8_000;
+  hub.change(id, "note", { note: "Try it again" });
+  assert.deepEqual(workClock(hub.request(id)), { worked: 24_000, since: undefined, step: undefined });
 });
 
 async function interruptedClash(t, resolution) {
