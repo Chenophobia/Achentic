@@ -304,7 +304,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         const words = lost ? fresh : again ? "You were cut off. Go on from where you were and finish." : prompt;
         const resumed = lost ? undefined : again ? answer.session : session;
         const onSession = (id) => report("noted", { patch: sessions(look, id) }).catch(() => {});
-        answer = await askAgent(ai, { ...shared, onSession, look, prompt: safeText(words), session: resumed, deep: one.deep, hard: one.hard, watch: watch(role) });
+        answer = await askAgent(ai, { ...shared, onSession, onCleanup: write, look, prompt: safeText(words), session: resumed, deep: one.deep, hard: one.hard, watch: watch(role) });
         answer.text = safeText(answer.text);
         write(`${role} ended after ${Math.round(answer.ms / 1000)} s\n${answer.text}`);
         if (answer.ok) return answer;
@@ -580,7 +580,12 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
   let prepared;
   const prepare = () => (prepared ??= (async () => {
     mkdirSync(running, { recursive: true });
-    await endLeftovers(running);
+    await endLeftovers(running, (file, text) => {
+      const ticket = /^([\w-]+)-(?:builder|checker)\.json$/.exec(file)?.[1];
+      if (!ticket) return;
+      mkdirSync(join(home, "logs"), { recursive: true });
+      appendFileSync(join(home, "logs", `${ticket}.log`), `${new Date().toISOString()} ${text}\n`);
+    });
   })());
 
   async function start({ take = true } = {}) {
