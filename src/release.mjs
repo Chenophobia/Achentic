@@ -72,7 +72,7 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
   const also = new Map();
   const next = new Map();
   const recordOf = (id) => (releases.value[id] ??= { list: [], held: [] });
-  const liveOf = (id) => recordOf(id).list.findLast((one) => one.status === "live");
+  const liveOf = (id) => releases.value[id]?.list.findLast((one) => one.status === "live");
 
   async function command([file, ...args], more, project, minutes) {
     const running = join(home, "running");
@@ -87,7 +87,7 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
     }
   }
 
-  const runs = async (project) => (await command(project.live.commit, [], project, 1).catch(() => "")).split(/\s/).at(-1);
+  const runs = async (project, watching = false) => (await command(project.live.commit, [], project, watching ? 1 / 6 : 1).catch(() => "")).split(/\s/).at(-1);
   const same = (one, other) => one && other && (one.startsWith(other) || other.startsWith(one));
 
   async function put(project, version, commit) {
@@ -332,5 +332,5 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
     return before;
   });
 
-  return { release, back, look, also, waiting, liveOf, recordOf, busy, next, recover };
+  return { release, back, look, also, waiting, liveOf, recordOf, busy, next, recover, runs };
 }

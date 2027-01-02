@@ -38,8 +38,8 @@ test("Git retries a broken connection but does not retry a refused push", async 
     server.close(resolve);
     server.closeAllConnections();
   }));
-  await new Promise((resolve, reject) => server.once("error", reject).listen(4718, "127.0.0.1", resolve));
-  const url = "http://127.0.0.1:4718";
+  await new Promise((resolve, reject) => server.once("error", reject).listen(Number(process.env.PORT) || 0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
   await gitRemote(shop.origin, ["push", "--dry-run", `${url}/push`, "main"]);
   await gitRemote(shop.origin, ["fetch", `${url}/fetch`, "refs/heads/*:refs/remotes/test/*"]);
   await assert.rejects(gitRemote(shop.origin, ["push", "--dry-run", `${url}/refused`, "main"]), /403/);

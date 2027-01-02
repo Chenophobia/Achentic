@@ -1,8 +1,16 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 export const homeOf = (env = process.env) => env.ACHENTIC_HUB_HOME ?? join(homedir(), ".achentic", "hub");
+export const LEAST_DISK_GB = 10;
+
+export function freeDiskGb(home) {
+  let folder = resolve(home);
+  while (!existsSync(folder) && dirname(folder) !== folder) folder = dirname(folder);
+  const { bavail, bsize } = statfsSync(folder);
+  return Math.floor((bavail * bsize) / 1e9);
+}
 
 export function readJson(file, fallback) {
   try {

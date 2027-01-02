@@ -1,10 +1,10 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, realpathSync, statfsSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { freemem, platform, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { askAgent } from "./agents.mjs";
 import { quickChecks, setupLine } from "./checks.mjs";
-import { removeAll } from "./files.mjs";
+import { freeDiskGb, LEAST_DISK_GB, removeAll } from "./files.mjs";
 import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitAs, gitIdentity, gitRemote, privateHead, quiet, remoteHistory } from "./git.mjs";
 import { githubAccount, githubHasCommit } from "./github.mjs";
 import { branchOf } from "./hub.mjs";
@@ -20,7 +20,6 @@ const PING_MS = 5_000;
 const SAVE_MS = 60_000;
 const FIRST_PORT = 4710;
 const PORTS = 10;
-const LEAST_DISK_GB = 10;
 const LEAST_MEMORY_GB = 1.5;
 const NO_START_MS = 20_000;
 
@@ -38,12 +37,11 @@ function freeMemoryGb() {
 }
 
 export function readComputer(home) {
-  const { bavail, bsize } = statfsSync(existsSync(home) ? home : "/");
   let memory = Infinity;
   try {
     memory = freeMemoryGb();
   } catch {}
-  return { disk: Math.floor((bavail * bsize) / 1e9), memory: Math.round(memory * 10) / 10 };
+  return { disk: freeDiskGb(home), memory: Math.round(memory * 10) / 10 };
 }
 
 export function createWorker({ home, hub, ai, slots = 2, log = () => {}, computer = readComputer, everyMs = PING_MS, installed, update, readAccount = githubAccount, hasCommit = githubHasCommit }) {

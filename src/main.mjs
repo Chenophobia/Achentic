@@ -57,7 +57,7 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
   const { ai, slots } = computerOf(home);
   const worker = createWorker({ home, hub: localLine(hub, "mac-mini"), ai, slots, log, installed: self?.installed });
   if (!smoke) await worker.prepare();
-  const watch = createWatch({ hub, alerts, env, log });
+  const watch = createWatch({ home, hub, releases, alerts, env, log });
   const projects = () => Object.keys(hub.store.projects.value).map(hub.project);
 
   async function askedByBranch() {
@@ -81,6 +81,7 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
       every(20 * SECOND, hub.look, log),
       every(MINUTE, askedByBranch, log),
       every(MINUTE, watch.live, log),
+      every(MINUTE, watch.disk, log),
       every(MINUTE, watch.numbers, log),
       every(5 * MINUTE, watch.errors, log),
       every(MINUTE, () => Promise.all(projects().map((project) => copies.follow(project))), log),
