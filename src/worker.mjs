@@ -6,7 +6,6 @@ import { askAgent } from "./agents.mjs";
 import { quickChecks, setupLine } from "./checks.mjs";
 import { freeDiskGb, removeAll } from "./files.mjs";
 import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitAs, gitIdentity, gitInput, gitRemote, outgoingCommits, privateHead, quiet, remoteHistory } from "./git.mjs";
-import { githubAccount, githubHasCommit } from "./github.mjs";
 import { branchOf, lowRoom } from "./hub.mjs";
 import { filesOf, pickLane } from "./lane.mjs";
 import { HubUnavailable } from "./line.mjs";
@@ -60,7 +59,7 @@ export function readComputer(home) {
   return { disk: freeDiskGb(home), memory: Math.round(memory * 10) / 10 };
 }
 
-export function createWorker({ home, hub, ai, slots, log = () => {}, computer = readComputer, everyMs = PING_MS, installed, update, readAccount = githubAccount, hasCommit = githubHasCommit }) {
+export function createWorker({ home, hub, ai, slots, log = () => {}, computer = readComputer, everyMs = PING_MS, installed, update, readAccount = () => hub.account(), hasCommit = ({ id }, sha) => hub.hasCommit({ project: id, sha }) }) {
   const running = join(home, "running");
   const jobs = new Map();
   const failing = new Map();

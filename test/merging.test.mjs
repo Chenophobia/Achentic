@@ -97,11 +97,11 @@ test("a failed project check never puts a commit address in the request", async 
 
 test("losing the GitHub account during a build prevents the push", async (t) => {
   const shop = workshop(t);
-  const hub = shop.open();
   let account = { name: "Builder", email: "123+builder@users.noreply.github.com" };
+  const hub = shop.open({ account: () => account });
   shop.plan("AP-1", { builder: [{ write: { "words.txt": "new words\n" }, waitFor: "go" }] });
   hub.add({ project: "app", text: "New words" });
-  await shop.worker(hub, { readAccount: () => account }).start();
+  await shop.worker(hub).start();
   await until(() => existsSync(join(shop.agents, "AP-1.waits")), "the first commit");
   account = undefined;
   writeFileSync(join(shop.agents, "go"), "");

@@ -7,8 +7,11 @@ import { test } from "node:test";
 import { workClock } from "../page/tickets.mjs";
 import { git, gitRemote } from "../src/git.mjs";
 import { computerOf } from "../src/main.mjs";
+import { proofOf } from "../src/hub.mjs";
+import { remoteLine } from "../src/line.mjs";
 import { builderSaid, checkerFirst, checkerSaid } from "../src/prompts.mjs";
 import { endLeftovers, shimTarget } from "../src/run.mjs";
+import { createPage } from "../src/server.mjs";
 import { until, workshop } from "./support.mjs";
 
 test("checker findings keep the whole list in the middle or at the end", () => {
@@ -387,6 +390,24 @@ test("a full disk starts nothing new and keeps what was done", async (t) => {
   assert.equal(hub.request("AP-2").status, "queued");
   disk = 100;
   await shop.reaches(hub, "AP-2", "merged");
+});
+
+test("a helper without the GitHub CLI builds with the account of the hub", async (t) => {
+  const shop = workshop(t);
+  const hub = shop.open({ account: () => ({ name: "Hub", email: "777+hub@users.noreply.github.com" }) });
+  const page = createPage({ home: shop.home, hub, door: { admits: async () => "hub" }, releases: { recordOf: () => ({ list: [], held: [] }), busy: new Map(), also: new Map() }, copies: { states: {} } });
+  const port = await page.listen(Number(process.env.PORT) || 0, "127.0.0.1");
+  shop.ends.push(() => page.close());
+  const key = "k".repeat(43);
+  const line = remoteLine({ url: `http://127.0.0.1:${port}`, key, name: "PC" });
+  hub.askToJoin({ name: "PC", proof: proofOf(key) });
+  hub.allowMachine(hub.joining()[0]);
+  shop.plan("AP-1", { builder: [{ write: { "words.txt": "new words\n" } }] });
+  hub.add({ project: "app", text: "New words" });
+  await shop.worker(hub, { hub: line, folder: join(shop.root, "pc") }).start();
+  await shop.reaches(hub, "AP-1", "merged");
+  assert.equal(await git(join(shop.root, "pc", "work", "app", "clone"), "config", "--local", "user.email"), "777+hub@users.noreply.github.com");
+  await assert.rejects(line.hasCommit({ project: "app", sha: "../../user" }), /no commit/);
 });
 
 test("two computers never work on the same request, and a request can move on", async (t) => {
