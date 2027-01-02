@@ -152,7 +152,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     else store.save(one);
     if (kind === "pushed") {
       one.quickTries = 0;
-      await openPull(one);
+      await openPull(one, () => Boolean(held(id, job)));
       if (!held(id, job)) return { order: "leave" };
     }
     if (kind === "ready") {
@@ -185,11 +185,14 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     return { order: one.status === "stopped" ? "leave" : "go on", tries: one.tries };
   }
 
-  async function openPull(one) {
+  async function openPull(one, mayWrite) {
     if (one.pull) return;
     const where = project(one.project);
     const body = [`> ${one.text.slice(0, 3000).replaceAll("\n", "\n> ")}`, one.summary, `Lane: ${one.lane}, because ${one.why}.`, "Built by Achentic."].filter(Boolean).join("\n\n");
-    one.pull = await github.open(where, { branch: branchOf(one), title: `${one.id}: ${one.title}`, body });
+    const pull = await github.open(where, { branch: branchOf(one), title: `${one.id}: ${one.title}`, body }, mayWrite);
+    if (!pull) return;
+    if (one.status === "dropped") return github.close(where, pull).catch((error) => log(`${one.id}: ${error.message}`));
+    one.pull = pull;
     store.step(one, { who: "Achentic", what: `Opened pull request ${one.pull}` });
   }
 
@@ -206,8 +209,9 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     }
     if (state.head !== one.head) return stop(one, "Its branch at GitHub was changed by somebody else, so it was not merged.");
     const head = one.head;
+    const mayMerge = () => one.status === "github" && one.ready && !isPaused(one) && one.head === head;
     const tests = await github.tests(where, head);
-    if (one.status !== "github" || !one.ready || isPaused(one) || one.head !== head) return;
+    if (!mayMerge()) return;
     one.tested = { head, state: tests.state, done: tests.done, total: tests.total };
     if (tests.state === "red") {
       one.redTests = (one.redTests ?? 0) + 1;
@@ -222,7 +226,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     if (one.lane !== "fast" && one.verdict !== "PASS") return stop(one, "It needs the checker's yes and does not have it.");
     if (!state.mergeable) return;
     const work = (async () => {
-      const commit = await github.merge(where, one.pull, head, `${one.id}: ${one.title} (#${one.pull})`);
+      const commit = await github.merge(where, one.pull, head, `${one.id}: ${one.title} (#${one.pull})`, mayMerge);
       if (commit) await merged(one, commit);
     })();
     merging.set(one.id, work);

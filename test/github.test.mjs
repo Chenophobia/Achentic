@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { createGithub, wrongLines } from "../src/github.mjs";
+import { createHub } from "../src/hub.mjs";
 
 const project = { repo: "owner/app", base: "main" };
 const pull = { branch: "agent/AP-1", title: "Change a", body: "" };
@@ -8,6 +12,58 @@ const reply = (status, body = "", headers = "") => ({
   code: status >= 400 ? 1 : 0,
   stdout: `HTTP/2.0 ${status}\n${headers}\r\n${body}`,
   stderr: "",
+});
+
+function ticket(t, github) {
+  const home = mkdtempSync(join(tmpdir(), "achentic-github-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const hub = createHub({ home, github });
+  hub.store.projects.value.app = { ...project, key: "AP" };
+  const one = hub.add({ project: "app", text: "Change a" });
+  const { request } = hub.claim("builder", { ai: "claude" });
+  return { hub, one, report: (kind) => hub.report("builder", { kind, request: one.id, claim: request.claim }) };
+}
+
+test("dropping a ticket blocks another pull request creation", async (t) => {
+  const failed = Promise.withResolvers();
+  let posts = 0;
+  const github = createGithub(async (_, { method }) => {
+    if (method !== "POST") return [];
+    if (++posts > 1) return { number: 7 };
+    failed.resolve();
+    throw Object.assign(new Error("lost reply"), { transient: true });
+  });
+  const { hub, one, report } = ticket(t, github);
+  const opening = report("pushed");
+  await failed.promise;
+  hub.change(one.id, "drop");
+  assert.deepEqual(await opening, { order: "leave" });
+  assert.equal(one.status, "dropped");
+  assert.equal(posts, 1);
+});
+
+test("pausing everything blocks another merge attempt", async (t) => {
+  const failed = Promise.withResolvers();
+  let puts = 0;
+  const github = createGithub(async (path, { method }) => {
+    if (method === "PUT") {
+      if (++puts > 1) return { sha: "merged" };
+      failed.resolve();
+      throw Object.assign(new Error("lost reply"), { transient: true });
+    }
+    if (path.includes("/rules/")) return [];
+    if (path.endsWith("check-runs?per_page=100")) return { check_runs: [{ name: "test", status: "completed", conclusion: "success" }] };
+    return { merged: false, state: "open", mergeable_state: "clean", head: { sha: "head" } };
+  });
+  const { hub, one, report } = ticket(t, github);
+  Object.assign(one, { pull: 7, head: "head", lane: "fast" });
+  await report("ready");
+  const looking = hub.look();
+  await failed.promise;
+  hub.set({ paused: true });
+  await looking;
+  assert.equal(one.status, "github");
+  assert.equal(puts, 1);
 });
 
 for (const opened of [true, false]) {
@@ -30,7 +86,7 @@ test("a lost merge reply is checked before any second merge", async () => {
   const calls = [];
   const github = createGithub(undefined, async (_, args) => {
     calls.push(args[2]);
-    if (calls.length === 1) return { code: 1, stdout: "", stderr: "connection reset by peer" };
+    if (calls.length === 1) return { code: 1, stdout: "", stderr: "An existing connection was forcibly closed by the remote host" };
     if (calls.length === 2) return reply(502);
     return reply(200, '{"merged":true,"merge_commit_sha":"abc"}');
   });
@@ -62,8 +118,19 @@ test("a failed Node test is shown even 200 lines before the end", () => {
   const failure = [
     "    not ok 3 - reads the saved request",
     "      ---",
+    "      duration_ms: 0.7",
+    "      type: 'test'",
     "      location: 'test/hub.test.mjs:5:1'",
-    "      error: 'the request is missing'",
+    "      failureType: 'testCodeFailure'",
+    "      error: |-",
+    "        Expected values to be strictly equal:",
+    "",
+    "        2 !== 1",
+    "",
+    "      code: 'ERR_ASSERTION'",
+    "      name: 'AssertionError'",
+    "      expected: 1",
+    "      actual: 2",
     "      ...",
   ];
   const passing = Array.from({ length: 200 }, (_, i) => `ok ${i + 4} - passing test`);

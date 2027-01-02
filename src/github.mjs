@@ -5,7 +5,7 @@ const BAD = new Set(["failure", "timed_out", "cancelled", "startup_failure", "ac
 const KEPT_MS = 10 * 60_000;
 const ASK_MS = 60_000;
 const LOG_LINES = 60;
-const OFFLINE = /\bEOF\b|\bi\/o timeout\b|\bdial (?:tcp|udp)\b|connection (?:refused|reset|aborted|closed|timed out)|broken pipe|network is unreachable|no route to host|no such host|temporary failure in name resolution|server misbehaving|(?:tls handshake|awaiting headers|deadline) (?:timeout|exceeded)|unexpected end of JSON/i;
+const OFFLINE = /\bEOF\b|\bi\/o timeout\b|\bdial (?:tcp|udp)\b|connection (?:refused|reset|aborted|closed|timed out|was forcibly closed)|broken pipe|network is unreachable|no route to host|no such host|temporary failure in name resolution|server misbehaving|(?:tls handshake|awaiting headers|deadline) (?:timeout|exceeded)|unexpected end of JSON/i;
 export const GITHUB_RETRY_MS = 10 * 60_000;
 
 function limitDelay(status, headers) {
@@ -56,9 +56,9 @@ export function wrongLines(log) {
     blocks++;
     failures.set(i, lines[i].slice(0, 300));
     const indent = failed[1].length;
-    for (let j = i + 1; j < Math.min(end, i + 12); j++) {
+    for (let j = i + 1; j < Math.min(end, i + 24); j++) {
       const line = lines[j];
-      if (line.search(/\S/) <= indent) break;
+      if (line.trim() && line.search(/\S/) <= indent) break;
       failures.set(j, line.slice(0, 300));
       if (line.trim() === "...") break;
     }
@@ -72,7 +72,7 @@ export function createGithub(api, command = run) {
   api ??= (path, options) => gh(command, path, options);
   const required = new Map();
 
-  async function request(path, options, check, checkFirst = false) {
+  async function request(path, { mayWrite, ...options } = {}, check, checkFirst = false) {
     const deadline = performance.now() + GITHUB_RETRY_MS;
     const ask = async (route, { valid, ...settings } = {}) => {
       const timeoutMs = Math.min(ASK_MS, deadline - performance.now());
@@ -87,6 +87,7 @@ export function createGithub(api, command = run) {
           const found = await check(ask);
           if (found !== undefined) return found;
         }
+        if (mayWrite && !mayWrite()) return;
         return await ask(path, options);
       } catch (error) {
         const wait = Math.max(pause, error.retryAfter || 0);
@@ -116,12 +117,12 @@ export function createGithub(api, command = run) {
     return names;
   }
 
-  async function open({ repo, base }, { branch, title, body }) {
+  async function open({ repo, base }, { branch, title, body }, mayWrite) {
     const owner = repo.split("/")[0];
     const path = `repos/${repo}/pulls`;
     const valid = (one) => Number.isInteger(one?.number);
     const find = async (ask) => (await ask(`${path}?state=open&head=${owner}:${encodeURIComponent(branch)}`, { valid: (pulls) => Array.isArray(pulls) && (pulls.length === 0 || valid(pulls[0])) }))[0];
-    return (await request(path, { method: "POST", fields: { title, body, head: branch, base }, valid }, find, true)).number;
+    return (await request(path, { method: "POST", fields: { title, body, head: branch, base }, valid, mayWrite }, find, true))?.number;
   }
 
   async function state({ repo }, pull) {
@@ -151,14 +152,14 @@ export function createGithub(api, command = run) {
     return { state, done, total };
   }
 
-  async function merge({ repo }, pull, sha, title) {
+  async function merge({ repo }, pull, sha, title, mayWrite) {
     const path = `repos/${repo}/pulls/${pull}`;
     const merged = async (ask) => {
       const one = await ask(path, { valid: (one) => one?.merged === false || (one?.merged === true && typeof one.merge_commit_sha === "string") });
       if (one.merged) return { sha: one.merge_commit_sha };
     };
     try {
-      return (await request(`${path}/merge`, { method: "PUT", fields: { sha, merge_method: "squash", commit_title: title }, valid: (one) => typeof one?.sha === "string" }, merged)).sha;
+      return (await request(`${path}/merge`, { method: "PUT", fields: { sha, merge_method: "squash", commit_title: title }, valid: (one) => typeof one?.sha === "string", mayWrite }, merged))?.sha;
     } catch (error) {
       if ([405, 409].includes(error.status)) return undefined;
       throw error;
