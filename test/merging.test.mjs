@@ -203,10 +203,14 @@ test("the checker and its verdict have deadlines, and silence never lets a chang
   for (const { pid } of calls()) assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
 });
 
-test("configured check folders still count toward size and exclude only their own files from delicate checks", () => {
-  const script = { path: "tools/nested/check.mjs", lines: 101, changed: "rm(scratch); authorization;" };
+test("a check script that deletes something never skips the checker", () => {
+  const script = { path: "tools/nested/check.mjs", lines: 20, changed: "rm(scratch);" };
   const options = { checks: ["./tools/"], careful: ["tools"] };
-  const large = pickLane([script], options);
+  const deleting = pickLane([script], options);
+  assert.equal(deleting.lane, "full");
+  assert.equal(deleting.deep, false);
+  assert.equal(deleting.why, "a check script touches deleting");
+  const large = pickLane([{ ...script, lines: 101 }], options);
   assert.equal(large.lane, "full");
   assert.equal(large.deep, false);
   assert.equal(pickLane([{ ...script, path: "tools-app/check.mjs" }], options).deep, true);
