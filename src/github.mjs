@@ -13,6 +13,23 @@ async function gh(path, { method = "GET", fields, raw = false } = {}) {
   throw Object.assign(new Error(`GitHub: ${method} ${path}: ${tail(outcome.stderr, 3) || "no answer"}`), { status });
 }
 
+export async function githubAccount() {
+  const { id, login, name } = (await gh("user").catch(() => undefined)) ?? {};
+  if (!Number.isSafeInteger(id) || id < 1 || typeof login !== "string" || !/^[a-z\d_-]+$/i.test(login)) return;
+  return { name: typeof name === "string" && name.trim() && !/[<>\r\n\0]/.test(name) ? name.trim() : login, email: `${id}+${login}@users.noreply.github.com` };
+}
+
+export async function githubHasCommit({ repo }, sha) {
+  try {
+    const commit = await gh(`repos/${repo}/git/commits/${sha}`);
+    if (commit?.sha !== sha) throw new Error("GitHub did not confirm the commit.");
+    return true;
+  } catch (error) {
+    if (error.status === 404) return false;
+    throw error;
+  }
+}
+
 export function wrongLines(log) {
   const lines = log.split("\n").map((line) => line.replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z /, "").replace(/\x1b\[[0-9;]*m/g, ""));
   const at = lines.findIndex((line) => line.startsWith("##[error]"));

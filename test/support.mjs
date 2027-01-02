@@ -10,6 +10,7 @@ import { createWorker } from "../src/worker.mjs";
 
 const AGENT = fileURLToPath(new URL("./fake-agent.mjs", import.meta.url));
 const IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
+const readAccount = async () => ({ name: "Builder", email: "123+builder@users.noreply.github.com" });
 
 export async function until(work, what = "it", ms = process.platform === "win32" ? 90_000 : 30_000) {
   const deadline = Date.now() + ms;
@@ -105,8 +106,16 @@ export function workshop(t, { project = {}, files = {} } = {}) {
   const open = (more = {}) => createHub({ home, github: createGithub(github.api), alerts, log, ...more });
   const workers = [];
   const ends = [];
+  const hasCommit = (_, sha) => {
+    try {
+      at(origin)("cat-file", "-e", sha);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   function worker(hub, { name = "mac-mini", folder = home, ...more } = {}) {
-    const made = createWorker({ home: folder, hub: localLine(hub, name), ai: { kind: "claude", command: [process.execPath, AGENT], unboxed: true }, slots: 4, log, computer: () => ({ disk: 100, memory: 100 }), everyMs: 20, ...more });
+    const made = createWorker({ home: folder, hub: localLine(hub, name), ai: { kind: "claude", command: [process.execPath, AGENT], unboxed: true }, slots: 4, log, computer: () => ({ disk: 100, memory: 100 }), everyMs: 20, readAccount, hasCommit, ...more });
     workers.push(made);
     return made;
   }

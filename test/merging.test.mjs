@@ -1,10 +1,74 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { cloneOf } from "../src/git.mjs";
 import { createGithub } from "../src/github.mjs";
 import { until, workshop } from "./support.mjs";
 
 const SIGN_IN = { "src/login.js": "export const open = false;\n" };
+
+test("only private author and committer addresses can reach the remote", async (t) => {
+  const shop = workshop(t);
+  const hub = shop.open();
+  const address = "123+builder@users.noreply.github.com";
+  const other = ["other", "example.invalid"].join("@");
+  const global = join(shop.root, "gitconfig");
+  const previous = process.env.GIT_CONFIG_GLOBAL;
+  process.env.GIT_CONFIG_GLOBAL = global;
+  t.after(() => {
+    if (previous === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+    else process.env.GIT_CONFIG_GLOBAL = previous;
+  });
+  writeFileSync(global, `[user]\nname = Other\nemail = ${other}\n`);
+  await cloneOf(shop.home, { id: "app", url: shop.origin }, { name: "Old account", email: "456+old@users.noreply.github.com" });
+  const base = shop.git("rev-parse", "main").trim();
+  shop.plan("AP-1", { builder: [{ write: { "words.txt": "new words\n" }, waitFor: "go" }] });
+  hub.add({ project: "app", text: "New words" });
+  await shop.worker(hub).start();
+  await until(() => existsSync(join(shop.agents, "AP-1.waits")), "the first commit");
+  const cwd = join(shop.home, "work", "app", "trees", "AP-1");
+  const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const first = git("rev-parse", "HEAD");
+  git("commit", "-q", "--allow-empty", "--author", `Other <${other}>`, "-m", "Already on the remote");
+  const published = git("rev-parse", "HEAD");
+  shop.git("fetch", "-q", cwd, published);
+  git("commit", "-q", "--allow-empty", "--author", `Other <${other}>`, "-m", "Wrong author");
+  const wrongAuthor = git("rev-parse", "HEAD");
+  git("-c", `committer.email=${other}`, "commit", "-q", "--allow-empty", "-m", "Wrong committer");
+  const wrongCommitter = git("rev-parse", "HEAD");
+  writeFileSync(join(shop.agents, "go"), "");
+  const one = await shop.reaches(hub, "AP-1", "merged");
+  const sent = shop.git("log", "--format=%ae %ce", `${published}..${one.head}`).trim().split(/\r?\n/);
+  assert.deepEqual(sent.map((line) => line === `${address} ${address}`), [true, true]);
+  assert.equal(shop.git("show", "-s", "--format=%ae %ce", first).trim() === `${address} ${address}`, true);
+  assert.equal(git("config", "--local", "user.email") === address, true);
+  assert.equal(git("config", "--local", "user.name"), "Builder");
+  assert.equal(git("config", "--global", "user.email") === other, true);
+  assert.equal(shop.git("rev-parse", `${one.head}~2`).trim(), published);
+  assert.equal(shop.git("rev-parse", `${one.head}~3`).trim(), first);
+  assert.equal(shop.git("rev-parse", `${one.head}~4`).trim(), base);
+  assert.throws(() => shop.git("cat-file", "-e", wrongAuthor));
+  assert.throws(() => shop.git("cat-file", "-e", wrongCommitter));
+  assert.equal(JSON.stringify([one, shop.logs, shop.sent]).includes(other), false);
+});
+
+test("losing the GitHub account during a build prevents the push", async (t) => {
+  const shop = workshop(t);
+  const hub = shop.open();
+  let account = { name: "Builder", email: "123+builder@users.noreply.github.com" };
+  shop.plan("AP-1", { builder: [{ write: { "words.txt": "new words\n" }, waitFor: "go" }] });
+  hub.add({ project: "app", text: "New words" });
+  await shop.worker(hub, { readAccount: () => account }).start();
+  await until(() => existsSync(join(shop.agents, "AP-1.waits")), "the first commit");
+  account = undefined;
+  writeFileSync(join(shop.agents, "go"), "");
+  const one = await shop.reaches(hub, "AP-1", "stopped");
+  assert.equal(one.stopReason, "Nothing was sent to GitHub because Achentic could not read the signed-in GitHub account.");
+  assert.equal(shop.git("branch", "--list", "agent/*"), "");
+  assert.equal(shop.github.pulls.length, 0);
+});
 
 test("a risky change never goes in without the checker's yes, and a small one goes in alone", async (t) => {
   const shop = workshop(t);

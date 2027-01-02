@@ -173,7 +173,7 @@ export async function cannotCheck(config) {
   return (await outcomeOf("unsafe code", () => codeCheck(files, { projects, config }))).problem;
 }
 
-export function keysLeaving(repo, base) {
+export function keysLeaving(repo, base, head = "HEAD") {
   const allowed = allowedAt(repo, base);
-  return keysAdded(repo, "HEAD", "--not", "--remotes=origin").filter((one) => !allowed(one)).slice(0, SHOWN_PLACES).map((one) => `${one.rule} in ${placeOf(one)}`);
+  return keysAdded(repo, head, "--not", "--remotes=origin").filter((one) => !allowed(one)).slice(0, SHOWN_PLACES).map((one) => `${one.rule} in ${placeOf(one)}`);
 }

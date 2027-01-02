@@ -1,16 +1,23 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { removeAll } from "./files.mjs";
+import { githubAccount } from "./github.mjs";
 import { run, tail } from "./run.mjs";
 
 const SAFE = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", "-c", "safe.bareRepository=all"];
 const LIMIT_MS = 120_000;
+const ORIGIN_TAGS = "refs/achentic/origin/tags/*";
 
-export async function git(cwd, ...args) {
-  const outcome = await run("git", [...SAFE, ...args], { cwd, timeoutMs: LIMIT_MS, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } });
+async function gitWith(cwd, env, args) {
+  const outcome = await run("git", [...SAFE, ...args], { cwd, timeoutMs: LIMIT_MS, env: { ...process.env, ...env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } });
   if (outcome.code === 0 && !outcome.timedOut) return outcome.stdout.trimEnd();
   throw new Error(`git ${args.slice(0, 3).join(" ")} ${outcome.timedOut ? "took too long" : "failed"}: ${tail(outcome.stderr || outcome.stdout, 5)}`);
 }
+
+export const git = (cwd, ...args) => gitWith(cwd, {}, args);
+export const gitIdentity = ({ name, email }) => ({ GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email });
+export const gitAs = (cwd, account, ...args) => gitWith(cwd, gitIdentity(account), args);
 
 export const quiet = (cwd, ...args) => git(cwd, ...args).catch(() => undefined);
 
@@ -27,30 +34,82 @@ async function makeClone(home, project) {
   }
   await git(clone, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
   await git(clone, "config", "core.autocrlf", "false");
-  if ((await quiet(clone, "config", "user.email")) === undefined) {
-    await git(clone, "config", "user.name", "Achentic");
-    await git(clone, "config", "user.email", "achentic@users.noreply.github.com");
-  }
-  return clone;
+  return { clone, identified: false };
 }
 
-export async function cloneOf(home, project) {
+export async function cloneOf(home, project, account) {
   const key = folderOf(home, project);
-  if (!cloning.has(key)) cloning.set(key, makeClone(home, project));
-  try {
-    return await cloning.get(key);
-  } catch (error) {
+  if (!cloning.has(key)) cloning.set(key, makeClone(home, project).catch((error) => {
     cloning.delete(key);
     throw error;
-  }
+  }));
+  const state = await cloning.get(key);
+  const { clone } = state;
+  if (!account && !state.identified) account = await githubAccount();
+  if (account) await inTurn(clone, async () => {
+    try {
+      await git(clone, "config", "--local", "--replace-all", "user.name", account.name);
+      await git(clone, "config", "--local", "--replace-all", "user.email", account.email);
+      state.identified = true;
+    } catch {
+      throw new Error("The clone could not be set to use the private GitHub address.");
+    }
+  });
+  return clone;
 }
 
 const turns = new Map();
 
-export function fetched(clone) {
-  const next = (turns.get(clone) ?? Promise.resolve()).catch(() => {}).then(() => git(clone, "fetch", "-q", "--prune", "--tags", "--force", "origin"));
+function inTurn(clone, action) {
+  const next = (turns.get(clone) ?? Promise.resolve()).catch(() => {}).then(action);
   turns.set(clone, next);
   return next;
+}
+
+export function fetched(clone, forPush = false) {
+  const refs = forPush ? ["+refs/heads/*:refs/remotes/origin/*", `+refs/tags/*:${ORIGIN_TAGS}`] : [];
+  return inTurn(clone, () => git(clone, "fetch", "-q", "--prune", "--tags", "--force", "origin", ...refs));
+}
+
+function commitData(cwd, args, input) {
+  return execFileSync("git", [...SAFE, ...args], { cwd, input, env: { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" }, timeout: LIMIT_MS, maxBuffer: 64 * 1024 * 1024, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+}
+
+export async function privateHead(tree, tip, account, published) {
+  const changed = new Map();
+  const onGitHub = new Set();
+  const history = (head) => commitData(tree, ["log", "--reverse", "--topo-order", "--no-show-signature", "--no-notes", "--no-patch", "--format=%H%x00%P%x00%ae%x00%ce", head, "--not", "--remotes=origin", `--glob=${ORIGIN_TAGS}`]).toString().split(/\r?\n/).filter(Boolean).map((line) => line.split("\0"));
+  const privateAddress = ([, , author, committer]) => author === account.email && committer === account.email;
+  let head;
+  try {
+    for (const commit of history(tip)) {
+      const [sha, parents] = commit;
+      const changedParent = parents.split(" ").some((parent) => changed.has(parent));
+      if (privateAddress(commit) && !changedParent) continue;
+      if (await published(sha)) {
+        if (changedParent) throw new Error();
+        onGitHub.add(sha);
+        continue;
+      }
+      const original = commitData(tree, ["cat-file", "commit", sha]);
+      const end = original.indexOf("\n\n");
+      if (end === -1) throw new Error();
+      const headers = original.subarray(0, end).toString("latin1").split(/\n(?=[^ ])/)
+        .filter((header) => !/^gpgsig(?:-sha256)? /.test(header) && !changed.has(/^mergetag object (\w+)/.exec(header)?.[1]))
+        .map((header) => header
+          .replace(/^parent (\w+)$/, (line, parent) => changed.has(parent) ? `parent ${changed.get(parent)}` : line)
+          .replace(/^((?:author|committer) [^\n]*<)[^<>\n]*(> [^\n]*)$/, (_, before, after) => before + account.email + after))
+        .join("\n");
+      const corrected = Buffer.concat([Buffer.from(headers, "latin1"), original.subarray(end)]);
+      changed.set(sha, commitData(tree, ["hash-object", "-t", "commit", "-w", "--stdin"], corrected).toString().trim());
+    }
+    head = changed.get(tip) ?? tip;
+    if (head !== tip && history(head).some((commit) => !onGitHub.has(commit[0]) && !privateAddress(commit))) throw new Error();
+    if (head !== tip) await gitAs(tree, account, "update-ref", "HEAD", head, tip);
+  } catch {
+    throw new Error("Nothing was sent to GitHub because the private commit addresses could not be set.");
+  }
+  return head;
 }
 
 export const commitAt = (clone, ref) => quiet(clone, "rev-parse", "--verify", "-q", `${ref}^{commit}`);

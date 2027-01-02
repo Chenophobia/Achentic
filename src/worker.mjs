@@ -5,7 +5,8 @@ import { join, resolve } from "node:path";
 import { askAgent } from "./agents.mjs";
 import { quickChecks, setupLine } from "./checks.mjs";
 import { removeAll } from "./files.mjs";
-import { cloneOf, commitAt, dropTree, fetched, folderOf, git, quiet } from "./git.mjs";
+import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitAs, gitIdentity, privateHead, quiet } from "./git.mjs";
+import { githubAccount, githubHasCommit } from "./github.mjs";
 import { branchOf } from "./hub.mjs";
 import { filesOf, pickLane } from "./lane.mjs";
 import { HubUnavailable } from "./line.mjs";
@@ -23,6 +24,11 @@ const LEAST_MEMORY_GB = 1.5;
 const NO_START_MS = 20_000;
 
 class Leave extends Error {}
+class NoAccount extends Error {
+  constructor() {
+    super("Nothing was sent to GitHub because Achentic could not read the signed-in GitHub account.");
+  }
+}
 
 function freeMemoryGb() {
   if (platform() !== "darwin") return freemem() / 1e9;
@@ -39,7 +45,7 @@ export function readComputer(home) {
   return { disk: Math.floor((bavail * bsize) / 1e9), memory: Math.round(memory * 10) / 10 };
 }
 
-export function createWorker({ home, hub, ai, slots = 2, log = () => {}, computer = readComputer, everyMs = PING_MS, installed, update }) {
+export function createWorker({ home, hub, ai, slots = 2, log = () => {}, computer = readComputer, everyMs = PING_MS, installed, update, readAccount = githubAccount, hasCommit = githubHasCommit }) {
   const running = join(home, "running");
   const jobs = new Map();
   const failing = new Map();
@@ -50,9 +56,25 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
 
   const roomFor = ({ disk, memory }) => !ending && jobs.size < slots && disk >= LEAST_DISK_GB && (memory >= LEAST_MEMORY_GB || jobs.size === 0);
 
+  async function accountForPush() {
+    const account = await readAccount();
+    if (!account) throw new NoAccount();
+    return account;
+  }
+
   async function work(job) {
     const { one, project } = job;
-    const clone = await cloneOf(home, project);
+    const report = async (kind, more = {}) => {
+      const answer = await hub.report({ request: one.id, claim: one.claim, kind, ...more });
+      if (answer.order === "leave") throw new Leave(kind);
+      return answer;
+    };
+    const account = one.job ? undefined : await accountForPush().catch(async (error) => {
+      if (!(error instanceof NoAccount)) throw error;
+      await hub.report({ request: one.id, claim: one.claim, kind: "stuck", reason: error.message });
+    });
+    if (!one.job && !account) return;
+    const clone = await cloneOf(home, project, account);
     const tree = join(folderOf(home, project), "trees", one.id);
     const scratch = join(folderOf(home, project), "scratch", one.id);
     const branch = branchOf(one);
@@ -61,16 +83,11 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     const hears = (said) => Object.assign(job, { heard: Date.now(), ...(said && { note: said.what, detail: said.detail }) });
     const npmCache = join(folderOf(home, project), "npm");
     const env = { PORT: String(job.port), TMPDIR: scratch, TMP: scratch, TEMP: scratch, ...(platform() === "win32" && { npm_config_cache: npmCache }) };
-    const shared = { tree, scratch, signal: job.stop.signal, writable: [realpathSync(clone), scratch, ...(platform() === "win32" ? [npmCache] : [])], env, onNote: hears };
+    const shared = { tree, scratch, signal: job.stop.signal, writable: [realpathSync(clone), scratch, ...(platform() === "win32" ? [npmCache] : [])], env: account ? { ...env, ...gitIdentity(account) } : env, onNote: hears };
     for (const folder of shared.writable) mkdirSync(folder, { recursive: true });
     mkdirSync(join(home, "logs"), { recursive: true });
     const write = (text) => appendFileSync(logFile, `${new Date().toISOString()} ${text}\n`);
     const watch = (name) => join(running, `${one.id}-${name}.json`);
-    const report = async (kind, more = {}) => {
-      const answer = await hub.report({ request: one.id, claim: one.claim, kind, ...more });
-      if (answer.order === "leave") throw new Leave(kind);
-      return answer;
-    };
     const head = () => git(tree, "rev-parse", "HEAD");
 
     async function saveWork() {
@@ -79,15 +96,35 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       const unsettled = await quiet(tree, "diff", "--name-only", "--diff-filter=U");
       if (unsettled === "" && (await git(tree, "status", "--porcelain")) !== "") {
         await git(tree, "add", "-A");
-        await git(tree, "commit", "-q", "--no-verify", "-m", `${one.id}: saved on the way`);
+        await gitAs(tree, account, "commit", "-q", "--no-verify", "-m", `${one.id}: saved on the way`);
       }
     }
 
-    async function push() {
-      const leaving = keysLeaving(tree, `origin/${project.base}`);
-      if (leaving.length > 0) return leaving;
-      await git(tree, "push", "-q", "--force-with-lease", "origin", `HEAD:refs/heads/${branch}`);
-      return [];
+    let sending = Promise.resolve();
+    function push() {
+      sending = sending.catch(() => {}).then(async () => {
+        const signedIn = await accountForPush();
+        if (signedIn.email !== account.email || signedIn.name !== account.name) await cloneOf(home, project, signedIn);
+        const ref = `refs/heads/${branch}`;
+        const expected = await commitAt(clone, `refs/remotes/origin/${branch}`);
+        await fetched(clone, true);
+        const at = await privateHead(tree, await head(), signedIn, (sha) => hasCommit(project, sha));
+        const leaving = keysLeaving(tree, `origin/${project.base}`, at);
+        if (leaving.length === 0) {
+          await git(tree, "push", "-q", "--no-follow-tags", "--recurse-submodules=no", `--force-with-lease=${ref}:${expected ?? ""}`, "origin", `${at}:${ref}`);
+        }
+        return { at, leaving };
+      });
+      return sending;
+    }
+
+    async function savePush() {
+      try {
+        return await push();
+      } catch (error) {
+        if (!(error instanceof NoAccount)) throw error;
+        await report("noted", { step: { who: "Achentic", what: error.message, bad: true } });
+      }
     }
 
     async function failsAnyway(line) {
@@ -165,7 +202,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         if (kind === "stopped") throw Object.assign(new Leave(kind), { patch });
         if (kind === "limit" || kind === "signin") {
           const words = kind === "limit" ? `The plan of ${ai.kind} is used up. It goes on at ${new Date(until).toISOString().slice(11, 16)} UTC.` : `The sign-in of ${ai.kind} on this computer has run out. Sign in there again.`;
-          if (!look) await push().catch(() => {});
+          if (!look) await savePush().catch(() => {});
           await report("hold", { until, reason: words, signIn: kind === "signin", patch });
           throw new Leave(kind);
         }
@@ -196,7 +233,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       await fetched(clone);
       const base = `refs/remotes/origin/${project.base}`;
       if ((await quiet(tree, "merge-base", "--is-ancestor", base, "HEAD")) !== undefined) return false;
-      if ((await quiet(tree, "merge", "-q", "--no-edit", base)) !== undefined) return false;
+      if ((await gitAs(tree, account, "merge", "-q", "--no-edit", base).catch(() => undefined)) !== undefined) return false;
       const files = (await git(tree, "diff", "--name-only", "--diff-filter=U")).split("\n").filter(Boolean);
       if (files.length === 0) throw new Error("The newest main branch could not be merged into it");
       const marks = ["grep", "-l", "-E", "^(<<<<<<<|>>>>>>>) ", "--"];
@@ -255,9 +292,8 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         if (quick.broken) throw new Error(quick.broken);
         const changes = await git(tree, "diff", "--no-color", "--no-ext-diff", `${base}...HEAD`);
         const { lane, why, deep, screen } = pickLane(filesOf(changes), { careful: project.careful, always: one.always });
-        const leaving = await push();
+        const { at: now, leaving } = await push();
         if (leaving.length > 0) throw new Error(`Nothing was sent to GitHub, because a key would have left this computer: ${leaving.join(", ")}`);
-        const now = await head();
         one.deep = deep;
         const sameLane = one.lane === lane;
         one.lane = lane;
@@ -287,7 +323,8 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       if (one.job || one.pull || !existsSync(tree)) return;
       const now = await quiet(tree, "rev-parse", "HEAD");
       if (!now || now === job.savedAt || (await quiet(tree, "merge-base", "--is-ancestor", now, `refs/remotes/origin/${project.base}`)) !== undefined) return;
-      if ((await push()).length === 0) job.savedAt = now;
+      const result = await savePush();
+      if (result?.leaving.length === 0) job.savedAt = result.at;
     };
 
     const service = await startLook({ port: job.port + PORTS - 1, folder: scratch, watch: watch("browser") }).catch((error) => write(`no browser: ${error.message}`));
@@ -310,10 +347,11 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         write(error.stack);
         await hub.report({ request: one.id, claim: one.claim, kind: "stuck", reason: error.message, patch: error.patch });
       } else if (job.stop.signal.aborted) {
-        if (!one.pull) await push().catch(() => {});
+        if (!one.pull) await savePush().catch(() => {});
         await hub.report({ request: one.id, claim: one.claim, kind: "paused", patch: error.patch });
       }
     } finally {
+      await sending.catch(() => {});
       await service?.close();
       removeAll(scratch);
     }
