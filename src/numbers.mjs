@@ -3,7 +3,9 @@ import { get as httpsGet } from "node:https";
 import { join } from "node:path";
 import { readJson, writeWhole } from "./files.mjs";
 
+const PROCESS_START = "process_start_time_seconds";
 const SCHEMA = new Map([
+  [PROCESS_START, { labels: [] }],
   ["app_info", { labels: ["version"] }],
   ["app_memory_bytes", { labels: [] }],
   ["app_requests_total", { labels: ["part", "result"], counter: true }],
@@ -57,14 +59,20 @@ function* samplesOf(text) {
   }
 }
 
-function metricsOf(text, state, timeUnixNano) {
+function metricsOf(text, state, at) {
+  const timeUnixNano = (BigInt(at) * 1_000_000n).toString();
   const samples = [...samplesOf(text)];
   const versions = new Set(samples.filter(({ name }) => name === "app_info").map(({ labels }) => labels[0]));
   const version = versions.size === 1 ? versions.values().next().value : state.version;
   const allowed = state.words && version === state.version ? state.words : new Map([["page", new Set()], ["part", new Set()]]);
   const metrics = new Map();
   const starts = new Map();
+  let started;
   for (const { name, spec, labels, asDouble } of samples) {
+    if (name === PROCESS_START) {
+      if (asDouble > 0 && asDouble * 1000 <= at) started = asDouble * 1000;
+      continue;
+    }
     const words = allowed.get(spec.labels[0]);
     if (words && !words.has(labels[0]) && words.size >= MAX_WORDS) continue;
     words?.add(labels[0]);
@@ -79,7 +87,7 @@ function metricsOf(text, state, timeUnixNano) {
     metrics.get(name).set(series, point);
   }
   return {
-    state: { address: state.address, version, words: allowed, starts },
+    state: { address: state.address, version, started, words: allowed, starts },
     metrics: [...metrics].map(([name, series]) => {
       const dataPoints = [...series.values()];
       return SCHEMA.get(name).counter
@@ -130,12 +138,14 @@ export function numberHistory(home) {
       const { at, days } = load(id);
       if (at !== undefined) return { at, days };
     },
-    record(id, at, { address, version, starts }) {
+    record(id, at, { address, version, started, starts }) {
       const before = load(id);
       const sameAddress = before.address === address;
       const last = sameAddress ? before.counters ?? {} : {};
       const lastVersion = sameAddress ? before.version : undefined;
-      const restart = (lastVersion && version && lastVersion !== version) ||
+      const lastStart = sameAddress ? before.started : undefined;
+      const processChanged = started !== undefined && (lastStart !== undefined ? started !== lastStart : started > before.at);
+      const restart = processChanged || (lastVersion && version && lastVersion !== version) ||
         [...starts].some(([series, { asDouble }]) => asDouble < last[series]);
       const counters = restart ? {} : { ...last };
       const date = new Date(at).toISOString().slice(0, 10);
@@ -167,7 +177,7 @@ export function numberHistory(home) {
         add("answers", count);
       }
       if (!reported) return;
-      const next = { address, version: version ?? lastVersion, counters, at, days: { ...before.days, [date]: day } };
+      const next = { address, version: version ?? lastVersion, started: started ?? lastStart, counters, at, days: { ...before.days, [date]: day } };
       writeWhole(file(id), JSON.stringify(next) + "\n");
       saved.set(id, next);
     },
@@ -204,8 +214,7 @@ export function collectNumbers({ hub, env, fetcher, log }) {
         const text = await readLocal(address);
         if (!text) return;
         const at = Date.now();
-        const timeUnixNano = (BigInt(at) * 1_000_000n).toString();
-        const { metrics, state } = metricsOf(text, previous?.address === address ? previous : { address }, timeUnixNano);
+        const { metrics, state } = metricsOf(text, previous?.address === address ? previous : { address }, at);
         if (metrics.length === 0) return;
         projects.set(id, state);
         try {

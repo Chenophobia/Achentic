@@ -118,17 +118,20 @@ button.open:hover { background: transparent; }
 .app-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px clamp(16px, 3.5vw, 56px); margin-block: 4px 36px; }
 .app-chart figcaption strong, .app-chart figcaption .soft { display: block; }
 .app-chart figcaption strong { font-size: 20px; font-variant-numeric: tabular-nums; }
-.app-plot { overflow-x: auto; margin-top: 8px; border-bottom: 1px solid var(--line); }
+.app-plot { overflow-x: auto; margin-top: 8px; }
 .app-plot svg { display: block; min-width: 100%; }
 .app-plot-fit svg { touch-action: pan-y; }
 .app-mark { fill: var(--tone); }
 .app-mark.selected { fill: var(--text); }
 .app-trace { fill: none; stroke: var(--tone); stroke-width: 2; }
-.app-chart-dates { display: flex; justify-content: space-between; gap: 6px; margin-top: 4px; font-size: 12px; }
+.app-axis { stroke: var(--line); vector-effect: non-scaling-stroke; }
+.app-axis-date { fill: var(--soft); font-size: 12px; }
+.app-chart-dates { display: flex; justify-content: space-between; gap: 6px; border-top: 1px solid var(--line); padding-top: 4px; font-size: 12px; }
 .app-chart-table { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (min-width: 1000px) {
   .app-charts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .app-plot svg { height: 128px; }
+  .app-plot:not(.app-plot-fit) svg { height: 148px; }
 }
 .project-back { display: inline-flex; align-items: center; min-height: 44px; margin: -4px 0 8px; text-decoration: none; }
 .project-tabs { margin-bottom: 24px; }

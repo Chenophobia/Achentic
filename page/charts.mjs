@@ -41,18 +41,29 @@ function chart([kind, title], days, summary, all, make) {
   const caption = make("figcaption", {}, heading, make("div", { "aria-live": "polite", "aria-atomic": "true" }, value, label));
   const width = days.length * SLOT;
   const fits = days.length <= 30;
+  const first = all ? fullDate.format(days[0].date) : shortDate.format(days[0].date);
+  const height = fits ? HEIGHT : HEIGHT + 20;
   const plot = svg("svg", {
-    width: fits ? "100%" : width, height: HEIGHT,
-    viewBox: `0 0 ${width} ${HEIGHT}`, preserveAspectRatio: "none", "aria-hidden": "true",
+    width: fits ? "100%" : width, height,
+    viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none", "aria-hidden": "true",
   });
   const targets = [];
   const pointIndices = new Map();
   const top = days.reduce((max, { number }) => Math.max(max, number ?? 0), 0) || 1;
+  const dates = fits && make("div", { class: "app-chart-dates soft", "aria-hidden": "true" }, first, make("span", {}, "Today"));
+  if (!fits) {
+    plot.append(svg("line", { x1: 0, x2: width, y1: HEIGHT, y2: HEIGHT, class: "app-axis" }));
+    for (const [x, anchor, text] of [[0, "start", first], [width, "end", "Today"]]) {
+      const date = svg("text", { x, y: HEIGHT + 15, "text-anchor": anchor, class: "app-axis-date" });
+      date.textContent = text;
+      plot.append(date);
+    }
+  }
   const scroll = make("div", {
     id: `app-chart-${kind}`, class: `app-plot ${fits ? "app-plot-fit" : ""} ${kind === "errors" ? "red" : "blue"}`,
     role: "group", tabIndex: days.some(({ number }) => number !== undefined) ? 0 : -1,
     "aria-label": `${title}. Use the left and right arrow keys to read each day.`,
-  }, plot);
+  }, plot, dates);
   let selected = -1;
   function show(index, keyboard = false) {
     if (index === selected) return;
@@ -79,8 +90,8 @@ function chart([kind, title], days, summary, all, make) {
       continue;
     }
     const x = (index + 0.5) * SLOT;
-    const height = number / top * (HEIGHT - 8);
-    const y = HEIGHT - Math.max(height, line ? 5 : 2);
+    const scaled = number / top * (HEIGHT - 8);
+    const y = HEIGHT - Math.max(scaled, line ? 5 : 2);
     if (line) path += `${previous ? "L" : "M"}${x} ${y} `;
     previous = true;
     const mark = line ? svg("circle", { cx: x, cy: y, r: 3, class: "app-mark" })
@@ -93,7 +104,8 @@ function chart([kind, title], days, summary, all, make) {
   const readPoint = (event) => {
     const bounds = plot.getBoundingClientRect();
     const index = Math.floor((event.clientX - bounds.left) / bounds.width * days.length);
-    show(pointIndices.get(index) ?? -1);
+    const inPlot = event.clientY - bounds.top < bounds.height * HEIGHT / height;
+    show(inPlot ? pointIndices.get(index) ?? -1 : -1);
   };
   plot.addEventListener("pointerdown", readPoint);
   plot.addEventListener("pointermove", (event) => {
@@ -109,9 +121,7 @@ function chart([kind, title], days, summary, all, make) {
     const step = event.key === "ArrowRight" ? 1 : -1;
     show(selected < 0 && step < 0 ? targets.length - 1 : Math.max(0, Math.min(targets.length - 1, selected + step)), true);
   });
-  return make("figure", { class: "app-chart" }, caption, scroll,
-    make("div", { class: "app-chart-dates soft", "aria-hidden": "true" },
-      all ? fullDate.format(days[0].date) : shortDate.format(days[0].date), make("span", {}, "Today")));
+  return make("figure", { class: "app-chart" }, caption, scroll);
 }
 
 export function appCharts(history, now, period, make) {
