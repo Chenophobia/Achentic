@@ -1,5 +1,6 @@
 import { withoutComputerPaths } from "./paths.mjs";
 import { leaveHive, projects } from "./projects.mjs";
+import { isReleaseKind, RELEASE_KINDS, versionDetails } from "./releases.mjs";
 import { holdWords, settings, shortOnRoom } from "./settings.mjs";
 import { board, finishedTickets, minutes, needsYou, openTicket, ticketState, ticketSummary, ticketTitle, workClock } from "./tickets.mjs";
 
@@ -94,20 +95,28 @@ async function act(input, button, onAnswer) {
 
 const press = (text, input, kind = "") => state.owner && make("button", { class: kind, onclick: (event) => act(typeof input === "function" ? input() : input, event.currentTarget) }, text);
 
-function sure(text, question, input) {
+function sure(text, question, input, onAnswer) {
   if (!state.owner) return false;
-  const key = JSON.stringify([input(), question]);
-  const button = make("button", { class: confirmations.has(key) ? "sure" : "", "data-confirm": key }, confirmations.has(key) ? question : text);
+  const key = onAnswer ? undefined : JSON.stringify([input(), question]);
+  const armed = confirmations.has(key);
+  const button = make("button", { class: armed ? "sure" : "", ...(key && { "data-confirm": key }) }, armed ? question : text);
+  let timer;
+  const reset = () => {
+    clearTimeout(key ? confirmations.get(key) : timer);
+    if (key) confirmations.delete(key);
+    for (const control of key ? document.querySelectorAll("button[data-confirm].sure") : [button]) {
+      if (key && control.dataset.confirm !== key) continue;
+      control.classList.remove("sure");
+      control.textContent = text;
+    }
+  };
   button.addEventListener("click", () => {
-    if (confirmations.has(key)) return act(input(), button);
-    confirmations.set(key, setTimeout(() => {
-      confirmations.delete(key);
-      for (const armed of document.querySelectorAll("button.sure")) {
-        if (armed.dataset.confirm !== key) continue;
-        armed.classList.remove("sure");
-        armed.textContent = text;
-      }
-    }, 5000));
+    if (button.classList.contains("sure")) {
+      reset();
+      return act(input(), button, onAnswer);
+    }
+    timer = setTimeout(reset, 5000);
+    if (key) confirmations.set(key, timer);
     button.classList.add("sure");
     button.textContent = question;
   });
@@ -193,24 +202,23 @@ function tickets() {
   return finishedTickets(state, { make, label, dayName, projectOf, byProject, onlyProject, search, find });
 }
 
-const GROUPS = [["new", "New", "green"], ["improved", "Improved", "blue"], ["fixed", "Fixed", "amber"], ["also", "Also in it", ""], ["held", "Taken back", ""]];
+const GROUPS = [...RELEASE_KINDS, ["also", "Also in it", ""], ["held", "Taken back", ""]];
 const LEVELS = [["new", "Normal"], ["fix", "Small fix"], ["big", "Big one"]];
-function releaseDate(at) {
+function releaseDate(at, month = "long") {
   const date = new Date(at);
   const now = new Date(state.now);
   const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1);
   const recent = date.getFullYear() === now.getFullYear()
     || (date.getFullYear() === lastMonth.getFullYear() && date.getMonth() === lastMonth.getMonth());
-  return dayName(at, recent ? {} : { year: "numeric" }, "en-GB");
+  return dayName(at, { month, ...(!recent && { year: "numeric" }) }, "en-GB");
 }
-const releaseLine = (notes) => (notes ?? "").split("\n").filter((line) => line.trim() && !line.startsWith("## ")).map((line) => line.replace(/^- /, "")).join(" · ");
 const closeButton = () => make("button", { class: "close plain", "aria-label": "Close", onclick: () => dialog.close() }, "×");
 
 function releaseGroups(project) {
-  const groups = { new: [], improved: [], fixed: [], also: project.releasable ? [...project.also] : [], held: [] };
+  const groups = Object.fromEntries(GROUPS.map(([key]) => [key, key === "also" && project.releasable ? [...project.also] : []]));
   for (const one of state.requests) {
     if (!project.releasable || one.project !== project.id || one.status !== "merged" || one.version || one.job) continue;
-    const kind = one.held ? "held" : ["new", "improved", "fixed"].includes(one.kind) ? one.kind : "also";
+    const kind = one.held ? "held" : isReleaseKind(one.kind) ? one.kind : "also";
     groups[kind].push(one);
   }
   return groups;
@@ -256,14 +264,74 @@ function confirmRelease(project, groups, trigger) {
 const releaseButton = (project, groups, pending) => project.releasable && state.owner && !project.busy && pending &&
   make("button", { id: "release-" + project.id, class: "main", disabled: !project.next, onclick: (event) => confirmRelease(project, groups, event.currentTarget) }, "Release");
 
+function pastVersions(project) {
+  const history = project.releases.toReversed();
+  if (!history.length) return false;
+  const current = history.find((one) => one.status === "live");
+  const previous = current && history.slice(history.indexOf(current) + 1).find((one) => one.status === "live");
+  const stateLabel = (one) => one === current ? label("Live", "green") :
+    one.status === "failed" ? label("Did not start", "red") :
+    one.status === "starting" ? label("Starting", "blue") :
+    one.status === "taken back" && label("Taken back", "");
+  const goBack = (one, onAnswer) => one === previous && project.url && !project.busy &&
+    sure("Go back", "Go back to " + one.version + "?", () => ({ act: "back", project: project.id, expected: one.version }), onAnswer);
+
+  function show(title, trigger, ...content) {
+    const heading = make("h2", { id: "title", tabIndex: -1 }, title);
+    dialog.className = "ticket version-dialog";
+    dialog.replaceChildren(make("div", { class: "top" }, heading, closeButton()), ...content.filter(Boolean));
+    if (!dialog.open) {
+      dialog.addEventListener("close", () => document.getElementById(trigger.id)?.focus(), { once: true });
+      dialog.showModal();
+    }
+    heading.focus();
+    dialog.scrollTop = 0;
+  }
+
+  function openVersion(one, trigger, fromList) {
+    const listScroll = dialog.scrollTop;
+    const { entries, empty } = versionDetails(one, state.requests.filter((ticket) => ticket.project === project.id));
+    const back = goBack(one, () => dialog.close());
+    show(project.name + " " + one.version, trigger,
+      make("p", { class: "ticket-id soft" }, releaseDate(one.at), stateLabel(one)),
+      fromList && make("button", { class: "plain version-back", "aria-label": "Back to all versions", onclick: () => {
+        openList();
+        document.getElementById(trigger.id)?.focus({ preventScroll: true });
+        dialog.scrollTop = listScroll;
+      } }, "‹ Back"),
+      one.status === "failed" && make("p", { class: "release-note" }, "This version did not start. ",
+        one.previousRestarted === true ? "The previous version restarted." :
+          one.previousRestarted === false ? "The previous version did not restart either." :
+            "There’s no confirmed restart of the previous version."),
+      ...entries.map(([key, items]) => {
+        const group = RELEASE_KINDS.find(([kind]) => kind === key);
+        return make("section", { class: "release-group" },
+          group && make("h3", {}, dot(group[2]), group[1]),
+          make("ul", { class: "release-items" + (group ? "" : " ungrouped") }, items.map((item) => releaseItem({ title: item.title, tldr: item.summary }))));
+      }),
+      empty && make("p", { class: "release-note soft" }, empty),
+      back && make("p", { class: "said bad", role: "alert" }),
+      back && make("div", { class: "buttons" }, back));
+  }
+
+  const rows = (items, fromList = false) => make("ul", { class: "version-list" }, items.map((one) => make("li", {},
+    make("button", { id: `version-${fromList ? "all-" : ""}${project.id}-${one.version}`, class: "version-row",
+      onclick: (event) => openVersion(one, event.currentTarget, fromList) },
+    make("span", { class: "version" }, one.version), make("span", { class: "soft version-date" }, releaseDate(one.at, "short")), stateLabel(one)),
+    goBack(one, fromList ? () => dialog.close() : undefined))));
+  const all = make("button", { id: "versions-" + project.id, class: "plain all-versions", onclick: () => openList() }, `All ${history.length} versions`);
+  function openList() {
+    show(project.name + " versions", all, rows(history, true), make("p", { class: "said bad", role: "alert" }));
+  }
+  return make("div", { class: "versions" }, make("h3", {}, "Versions"), rows(history.slice(0, 5)), history.length > 5 && all);
+}
+
 function releases() {
   return [make("h1", {}, "Releases"), make("div", { class: "columns releases" }, state.projects.filter((project) => project.releasable).map((project) => {
     const groups = releaseGroups(project);
     const pending = Object.values(groups).some((items) => items.length);
-    const canRelease = project.url && state.owner && !project.busy;
-    const history = project.releases.toReversed();
-    const current = history.find((one) => one.status === "live");
-    const previous = history.slice(history.indexOf(current) + 1).find((one) => one.status === "live");
+    const removed = [...groups.removed, ...Object.values(groups).flat().filter((one) => one.removed && one.kind !== "removed")
+      .map((one) => ({ ...one, tldr: one.removed, builtTldr: one.removed }))];
     return make("section", { class: "release" },
       make("div", { class: "top" }, make("div", {}, make("h2", {}, project.name),
         project.live ? label(project.live + " is live", "green") : make("p", { class: "soft" }, project.url ? "No version recorded" : "No live app set up")),
@@ -271,19 +339,13 @@ function releases() {
       (project.waitingForStep || project.busy) && make("p", { class: "release-note" }, label(project.waitingForStep ? `Waits for ${project.waitingForStep} to finish its step` : project.busy, "blue")),
       project.notice && make("p", { class: "release-note bad words" }, project.notice),
       project.copy && (project.copy.up ? make("a", { class: "release-note soft", href: project.copy.url, target: "_blank", rel: "noreferrer" }, "Open the test copy") : make("p", { class: "release-note soft" }, "The test copy is not running")),
-      pending ? GROUPS.map(([key, title, colour]) => groups[key].length > 0 && make("div", { class: "release-group" },
-        make("h3", {}, dot(colour), title), make("ul", { class: "release-items" }, groups[key].map((item) => releaseItem(item, true)))))
+      pending ? GROUPS.map(([key, title, colour]) => {
+        const items = key === "removed" ? removed : groups[key];
+        return items.length > 0 && make("div", { class: "release-group" },
+          make("h3", {}, dot(colour), title), make("ul", { class: "release-items" }, items.map((item) => releaseItem(item, true))));
+      })
         : project.live && make("p", { class: "release-note soft" }, "Everything is live."),
-      history.length > 0 && make("div", { class: "versions" }, make("h3", {}, "Versions"), make("ul", {}, history.map((one) => {
-        const line = releaseLine(one.notes);
-        const side = one === current ? label("Live", "green") : one === previous && canRelease
-          ? sure("Go back", "Go back to " + one.version + "?", () => ({ act: "back", project: project.id }))
-          : one.status !== "live" && label({ failed: "Did not start", starting: "Starting", "taken back": "Taken back" }[one.status], one.status === "failed" ? "red" : one.status === "starting" ? "blue" : "");
-        return make("li", {}, make("div", {}, make("span", { class: "version" }, one.version), make("span", { class: "soft date" }, releaseDate(one.at)),
-          one.from && make("p", { class: "soft" }, `Started via ${one.from}`),
-          one.backFrom && make("p", { class: "soft" }, `Taken back via ${one.backFrom}`),
-          line && make("p", { class: "soft release-line", title: line }, line)), side);
-      }))),
+      pastVersions(project),
     );
   }))];
 }

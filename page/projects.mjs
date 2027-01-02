@@ -106,7 +106,7 @@ export function projects(page, state, { make, label, press, clock, day, releaseB
           facts([...(project.releasable ? [["New since live", compact(pending)]] : []), ["Features added", compact(added ?? 0)], ["Tokens", tokens]]),
           notes.map((note) => make("p", { class: "soft" }, note))),
         section("Being built", "Nothing is being built.", tickets.filter(building)),
-        section("Waiting", "Nothing is waiting.", [...groups.new, ...groups.improved, ...groups.fixed, ...groups.also, ...groups.held,
+        section("Waiting", "Nothing is waiting.", [...Object.values(groups).flat(),
           ...tickets.filter((item) => ["queued", "idea", "stopped"].includes(item.status))]))];
   };
   return [

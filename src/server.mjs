@@ -17,6 +17,7 @@ const FILES = {
   "/": ["index.html", "text/html; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
   "/tickets.mjs": ["tickets.mjs", "text/javascript; charset=utf-8"],
+  "/releases.mjs": ["releases.mjs", "text/javascript; charset=utf-8"],
   "/paths.mjs": ["paths.mjs", "text/javascript; charset=utf-8"],
   "/projects.mjs": ["projects.mjs", "text/javascript; charset=utf-8"],
   "/hive.mjs": ["hive.mjs", "text/javascript; charset=utf-8"],
@@ -36,7 +37,7 @@ const HEADERS = {
 };
 const MOST_BYTES = 2_000_000;
 const SOON_MS = 4_000;
-const LISTED = ["id", "project", "title", "tldr", "builtTldr", "problem", "status", "by", "kind", "created", "mergedAt", "since", "waiting", "clockPausedAt", "note", "tested", "lane", "pull", "machine", "paused", "version", "after", "job"];
+const LISTED = ["id", "project", "title", "tldr", "builtTldr", "removed", "problem", "status", "by", "kind", "created", "mergedAt", "since", "waiting", "clockPausedAt", "note", "tested", "lane", "pull", "machine", "paused", "version", "after", "job"];
 const DETAILS = ["text", "summary", "stopReason", "remarks", "verdict", "lane", "why", "activity"];
 const COMMANDS = ["list", "show", "add", "tldr", "change", "pause", "release", "back", "features"];
 const commandFrom = ({ from }) => from === "Claude" ? "Claude" : "A command";
@@ -170,7 +171,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
       return {
         id, name, ais, workers, repo, url: live?.url, releasable: canRelease({ id, live }),
         copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] },
-        releases: record.list.map(({ version, at, status, notes, from, backFrom }) => ({ version, at, status, notes, from, backFrom })),
+        releases: record.list.map(({ version, at, status, notes, requests, previousRestarted }) => ({ version, at, status, notes, requests, previousRestarted })),
         live: current, next: releases.next?.get(id), also: releases.also.get(id) ?? [], busy: releases.busy.get(id),
         waitingForStep: id === SELF && hub.waitingForStep(),
         notice: notices.has(id) ? notices.get(id) : notice?.(id),
@@ -255,7 +256,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
     "remove computer": ({ id }) => hub.dropMachine(id),
     release: ({ project, level, withHeld, expected }, from) => soon(hub.project(project).id, releases.release(project, { level, withHeld, expected, from })),
     features: ({ project }) => hub.findFeatures(project, releases.liveOf(project)),
-    back: ({ project }, from) => soon(hub.project(project).id, releases.back(project, { from })),
+    back: ({ project, expected }, from) => soon(hub.project(project).id, releases.back(project, { from, expected })),
   };
 
   async function read(req, limit = MOST_BYTES) {

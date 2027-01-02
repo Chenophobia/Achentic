@@ -191,13 +191,15 @@ input { width: min(100%, 24rem); min-height: 44px; padding: 8px 12px; border: 1p
 .release-items a:hover, .release-items a:focus-visible { text-decoration: underline; }
 .versions { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
 .versions h3 { color: var(--soft); font-weight: 400; }
-.versions ul { padding: 0; list-style: none; }
-.versions li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; }
-.versions li + li { border-top: 1px solid var(--line); }
-.versions li > div { min-width: 0; }
-.version { font-weight: 500; font-variant-numeric: tabular-nums; }
-.date { margin-left: 8px; }
-.release-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 2px; }
+.version-list { padding: 0; list-style: none; }
+.version-list li { display: flex; align-items: center; gap: 4px; }
+.version-list button, .all-versions, .version-back { min-height: 44px; }
+.version-list .version-row { flex: 1; min-width: 0; gap: 8px; padding: 0 4px; border-color: transparent; text-align: left; }
+.version-row .state { margin-left: auto; white-space: nowrap; gap: 4px; }
+.version-date { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 400; }
+.version-list li > button:not(.version-row) { padding-inline: 8px; }
+.all-versions, .version-back { padding-inline: 4px; }
+.version { min-width: 3.25em; font-weight: 500; font-variant-numeric: tabular-nums; }
 
 .words { white-space: pre-wrap; overflow-wrap: anywhere; }
 .bad, #trouble { color: light-dark(#b91c1c, #f87171); }
@@ -205,6 +207,11 @@ input { width: min(100%, 24rem); min-height: 44px; padding: 8px 12px; border: 1p
 dialog { width: min(42rem, calc(100% - 32px)); max-width: none; max-height: 88dvh; margin: auto; border: 1px solid var(--line); border-radius: 16px; padding: 32px; background: var(--back); color: var(--text); }
 dialog::backdrop { background: rgb(0 0 0 / .4); }
 dialog.ticket { height: min(38rem, 88dvh); }
+dialog.ticket.version-dialog { height: fit-content; }
+.version-dialog .version-list { margin-top: 12px; }
+.version-dialog .release-group h3 { font-size: 16px; }
+.version-dialog .release-items li + li { margin-top: 12px; }
+.version-dialog .ungrouped { padding-left: 0; }
 .ticket { overflow-y: auto; overscroll-behavior: contain; }
 .top { display: flex; justify-content: space-between; gap: 16px; align-items: start; }
 .top button, .versions button { flex: none; }

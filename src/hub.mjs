@@ -1,4 +1,5 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { isReleaseKind } from "../page/releases.mjs";
 import { GITHUB_WAIT, legacyCodex, ownerSource, roundWords, ticketActor, workClock } from "../page/tickets.mjs";
 import { featureNote, featuresDiscovered, finderProblems, recordFeature, reportedFeatures, saveFeatures, screenPath } from "./features.mjs";
 import { LEAST_DISK_GB } from "./files.mjs";
@@ -15,7 +16,6 @@ const MOST_CLASHES = 5;
 const NO_TESTS_MS = 15 * 60_000;
 const RERUN_NOTE = "The failed test runs once more";
 const OPEN = new Set(["idea", "queued", "working", "github", "stopped"]);
-const KINDS = new Set(["new", "improved", "fixed"]);
 const ADDED_LATER = "\n\nAdded later: ";
 const WORK_ERRORS = {
   Preparing: "The computer could not get ready.",
@@ -102,7 +102,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     for (const id of after) request(id);
     const id = job === "features" ? `${where.key}-${randomUUID()}-features`
       : job ? `${where.key}-check-${Date.now().toString(36)}` : store.nextId(where);
-    const made = { id, project: name, text: text.trim(), title: title?.trim() || firstLine(text), tldr: shortWords(tldr) ?? shortWords(text.trim().replace(/^#+\s*/, ""), 1), by, kind: KINDS.has(kind) ? kind : "improved", status: idea ? "idea" : "queued", created: Date.now(), after, always: full, hard, source, job, from, tries: 0, steps: [], ...rest };
+    const made = { id, project: name, text: text.trim(), title: title?.trim() || firstLine(text), tldr: shortWords(tldr) ?? shortWords(text.trim().replace(/^#+\s*/, ""), 1), by, kind: isReleaseKind(kind) ? kind : "improved", status: idea ? "idea" : "queued", created: Date.now(), after, always: full, hard, source, job, from, tries: 0, steps: [], ...rest };
     store.step(made, { who: ticketActor(from) ?? (by === "owner" ? "You" : by), from, what: idea ? "Suggested. It waits for your yes" : "Asked" });
     if (idea) tell(made, "Waits for your yes", made.tldr, "amber", { decision: "idea" });
     return made;
@@ -331,8 +331,10 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       const builtTldr = shortWords(patch.builtTldr);
       if (builtTldr) one.builtTldr = builtTldr;
     }
+    const removed = shortWords(patch.removed, 1);
+    if (removed || (kind === "built" && patch.changed && patch.removed === null)) one.removed = removed;
     remember(one, job.activity);
-    if (!KINDS.has(one.kind)) one.kind = "improved";
+    if (!isReleaseKind(one.kind)) one.kind = "improved";
     const failedCount = job.quick ? "quickTries" : "tries";
     if (kind === "failed") {
       one[failedCount] = (one[failedCount] ?? 0) + 1;

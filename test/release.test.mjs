@@ -5,13 +5,49 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
+import { versionDetails } from "../page/releases.mjs";
 import { createAlerts } from "../src/alerts.mjs";
 import { createGithub } from "../src/github.mjs";
 import { readJson, writeJson } from "../src/files.mjs";
 import { HubUnavailable, localLine } from "../src/line.mjs";
-import { SELF, SELF_PROJECT, createReleases } from "../src/release.mjs";
+import { SELF, SELF_PROJECT, createReleases, notesOf } from "../src/release.mjs";
+import { builderSaid, checkerSaid, releaseRemovals } from "../src/prompts.mjs";
 import { runningPage, supervise, switchFile, treeFor } from "../src/supervise.mjs";
 import { until, workshop } from "./support.mjs";
+
+test("past versions keep ticket wording and removals, without pull request titles or numbers", () => {
+  const builder = builderSaid("KIND: improved\nTLDR: Maps open sooner.\nREMOVED: The map switch is gone.\nDONE: Open a map.");
+  assert.equal(builder.tldr, "Maps open sooner.");
+  assert.equal(builder.removed, "The map switch is gone.");
+  const checker = checkerSaid("TLDR: Routes appear faster.\nREMOVED: The old map switch is gone.\nVERDICT: PASS");
+  assert.equal(checker.verdict, "PASS");
+  assert.deepEqual(releaseRemovals("REMOVED: MT-1 | The old map switch is gone.\nVERDICT: PASS"), { "MT-1": checker.removed });
+  const versionTickets = [
+    { id: "MT-1", kind: builder.kind, title: "Faster routes", builtTldr: checker.tldr, removed: checker.removed, pull: 35 },
+    { id: "MT-2", kind: builderSaid("KIND: removed\nDONE: The quiz is gone.").kind, title: "Weekly quiz", tldr: "The weekly quiz is gone.", pull: 36 },
+  ];
+  const notes = notesOf(versionTickets, ["Private pull request title (#37)"]);
+  assert.match(notes, /## Removed\n\n- Weekly quiz \(#36\) — The weekly quiz is gone\.\n- Faster routes \(#35\) — The old map switch is gone\./);
+  const version = { notes, requests: ["MT-1", "MT-2"] };
+  assert.deepEqual(versionDetails(version, versionTickets).entries, [
+    ["improved", [{ title: "Faster routes", summary: "Routes appear faster." }]],
+    ["removed", [{ title: "Faster routes", summary: "The old map switch is gone." }, { title: "Weekly quiz", summary: "The weekly quiz is gone." }]],
+  ]);
+  assert.deepEqual(versionDetails({ notes }, []).entries, [
+    ["improved", [{ title: "Faster routes", summary: "Routes appear faster." }]],
+    ["removed", [{ title: "Weekly quiz", summary: "The weekly quiz is gone." }, { title: "Faster routes", summary: "The old map switch is gone." }]],
+  ]);
+  assert.deepEqual(versionDetails({ notes: [
+    "- [Save your route](https://trails.example/guide) (MT-3, #38)",
+    "- [Private pull request title](https://github.com/acme/trails/pull/39)",
+    "- Update dependencies (#40)",
+    "- Bump lodash from 4.17.20 to 4.17.21",
+    "- [All changes](https://github.com/acme/trails/compare/v1...v2)",
+    "**Full Changelog**: https://github.com/acme/trails/compare/v1...v2",
+  ].join("\n") }, []).entries, [["", [{ title: "Save your route", summary: undefined }]]]);
+  assert.equal(versionDetails({ notes: "## Also in it\n- Private pull request title (#41)" }, []).empty, "Small changes inside. Nothing you would notice.");
+  assert.equal(versionDetails({}, []).empty, "No description from that time.");
+});
 
 async function shopWithLiveApp(t) {
   const shop = workshop(t);
@@ -124,6 +160,7 @@ test("a version that does not start is replaced by the one before, and going bac
   await shop.merge("AP-2", "two");
   writeFileSync(shop.broken, "1.1.0");
   await assert.rejects(shop.releases.release("app"), /did not start\. The version before it runs again/);
+  assert.equal(shop.releases.recordOf("app").list.at(-1).previousRestarted, true);
   assert.equal(shop.live(), good);
   const { version } = await shop.releases.release("app", { level: "fix" });
   assert.equal(version, "1.1.1");
