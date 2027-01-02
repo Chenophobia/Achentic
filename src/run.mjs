@@ -110,7 +110,8 @@ function workingIn(folder, since, table) {
   if (WINDOWS || !folder || !existsSync(folder)) return [];
   const root = realpathSync(folder);
   const inside = (path) => path === root || path.startsWith(root + sep);
-  const candidates = table.filter((one) => one.started >= Math.floor(since / 1000) * 1000);
+  const earliest = Math.floor(since / 1000) * 1000 - (LINUX ? 1000 : 0);
+  const candidates = table.filter((one) => one.started >= earliest);
   if (existsSync("/proc/self/cwd")) {
     return candidates.filter(({ pid }) => {
       try {
@@ -157,12 +158,13 @@ export function family(file, { folder, since = Date.now(), root, id, known = [],
   const members = new Map(known.map(([pid, started, birth]) => [pid, { started, birth }]));
   const mine = ({ pid, started, birth }) => {
     const seen = members.get(pid);
-    return seen?.started === started && (!LINUX || (birth && seen.birth === birth));
+    return seen && (LINUX ? birth && seen.birth === birth : seen.started === started);
   };
+  const startOf = (one) => LINUX ? Number(one.birth) : one.started;
   const keep = () => file && writeJson(file, { boot: bootedAt(), owner: process.pid, folder, since, id, known: [...members].map(([pid, { started, birth }]) => [pid, started, birth]) });
   const groupName = WINDOWS && file && (id ?? randomUUID());
   let group;
-  let first = true;
+  let learnedRoot = false;
 
   function attach(pid) {
     root = pid;
@@ -173,15 +175,14 @@ export function family(file, { folder, since = Date.now(), root, id, known = [],
   function learn(table, markedMembers = []) {
     let changed = false;
     function add(one) {
-      if (one.pid === process.pid || !Number.isFinite(one.started) || (LINUX && !one.birth) || mine(one)) return false;
+      if (one.pid === process.pid || !(LINUX ? one.birth : Number.isFinite(one.started)) || mine(one)) return false;
       members.set(one.pid, { started: one.started, birth: one.birth });
       changed = true;
       return true;
     }
-    if (first && root !== undefined) {
-      const current = table.find((one) => one.pid === root && one.parent === process.pid && one.started >= Math.floor(since / 1000) * 1000);
-      if (current) add(current);
-      first = false;
+    if (!learnedRoot && root !== undefined) {
+      const current = table.find((one) => one.pid === root && one.parent === process.pid);
+      if (current) learnedRoot = add(current) || mine(current);
     }
     for (const one of markedMembers) add(one);
     if (root > 0 && table.some((one) => one.group === root && mine(one))) {
@@ -190,8 +191,8 @@ export function family(file, { folder, since = Date.now(), root, id, known = [],
     let found;
     do {
       found = false;
-      const parents = new Map(table.filter(mine).map((one) => [one.pid, one.started]));
-      for (const one of table) if (one.started >= parents.get(one.parent) && add(one)) found = true;
+      const parents = new Map(table.filter(mine).map((one) => [one.pid, startOf(one)]));
+      for (const one of table) if (startOf(one) >= parents.get(one.parent) && add(one)) found = true;
     } while (found);
     if (changed) keep();
     return table.filter(mine);

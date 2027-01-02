@@ -12,7 +12,7 @@ import { computerOf } from "../src/main.mjs";
 import { proofOf } from "../src/hub.mjs";
 import { remoteLine } from "../src/line.mjs";
 import { builderSaid, checkerFirst, checkerSaid } from "../src/prompts.mjs";
-import { endLeftovers, run, shimTarget } from "../src/run.mjs";
+import { endLeftovers, family, run, shimTarget } from "../src/run.mjs";
 import { createPage } from "../src/server.mjs";
 import { until, workshop } from "./support.mjs";
 
@@ -315,6 +315,29 @@ test("ending a ticket stops its detached program and leaves the other ticket run
   await until(() => !isRunning(detachedPid), "the detached program ends", 5000);
   detachedPid = undefined;
   assert.equal(isRunning(otherPid), true);
+});
+
+test("an agent is written down when its reported start is a second early", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "achentic-processes-"));
+  t.after(() => rmSync(folder, { force: true, recursive: true }));
+  const since = 20_000;
+  const agent = { pid: process.pid + 1, parent: process.pid, started: since - 1000, birth: "100" };
+  for (const missed of [false, true]) {
+    const watch = process.platform !== "win32" ? join(folder, `${missed}.json`) : undefined;
+    const people = family(watch, { since, root: agent.pid });
+    if (missed) people.learn([]);
+    assert.deepEqual(people.learn([agent]), [agent]);
+    if (watch) {
+      const saved = JSON.parse(readFileSync(watch, "utf8"));
+      assert.deepEqual(saved.known.map(([pid]) => pid), [agent.pid]);
+      if (process.platform === "linux") {
+        const reopened = family(undefined, saved);
+        const orphan = { ...agent, parent: 1, started: NaN };
+        assert.deepEqual(reopened.learn([orphan]), [orphan]);
+        assert.deepEqual(reopened.learn([{ ...orphan, birth: "101" }]), []);
+      }
+    }
+  }
 });
 
 test("agents that outlive a crash are ended at the next start", async (t) => {
