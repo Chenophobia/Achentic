@@ -8,6 +8,53 @@ test("a hung Docker command finishes within its deadline", { timeout: 5_000 }, a
   assert.equal(result, null);
 });
 
+test("a crash seen before Docker restarts still raises an alert after its history is gone", async () => {
+  const project = { id: "budget" };
+  let saved = "{}";
+  const active = {};
+  const sent = [];
+  let at = Date.parse("2026-01-01T00:01:00Z");
+  let online = true;
+  let event = () => {};
+  let finished;
+  const open = () => {
+    const value = JSON.parse(saved);
+    const state = { value, save: () => { saved = JSON.stringify(value); } };
+    return createHostWatch({
+      state, active, clock: () => at,
+      listen: (receive) => { event = receive; return async () => {}; },
+      docker: async ({ args } = {}) => {
+        if (args?.[0] === "events") return [];
+        if (args?.[0] === "inspect") return ["crashed", "stopped"].map((id) => [
+          id, "exited", "1", "false", finished, "2026-01-01T00:00:00Z",
+        ]);
+        if (!online) return null;
+        return ["crashed", "stopped"].map((id) => [id, `budget-${id}`, finished ? "exited" : "running", finished ? "Exited (1)" : "Up"]);
+      },
+      notice: async (key, problem, _project, message) => {
+        if (problem && !active[key]) sent.push(message.text);
+        active[key] = problem;
+      },
+    });
+  };
+  let watch = open();
+  await (await watch.checkDocker([project])).report();
+  at += 1000;
+  event([at - 1, "kill", "stopped"]);
+  finished = new Date(at).toISOString();
+  event([at + 1, "die", "crashed"]);
+  event([at + 2, "die", "stopped"]);
+  online = false;
+  await (await watch.checkDocker([project])).report();
+  await watch.stop();
+  watch = open();
+  at += 60_000;
+  online = true;
+  await (await watch.checkDocker([project])).report();
+  assert.deepEqual(sent, ["budget-crashed stopped with exit code 1."]);
+  await watch.stop();
+});
+
 test("Docker alerts reach Budget, survive a restart, and do not treat expired stop history as a crash", async () => {
   const projects = [{ id: "budget" }, { id: "production" }];
   const state = { value: {}, save: () => {} };
@@ -26,6 +73,7 @@ test("Docker alerts reach Budget, survive a restart, and do not treat expired st
   let events = [event(-1), event(1, "die", "broken"), event(2, "die", "stopped"), event(3, "stop", "stopped")];
   const open = () => createHostWatch({
     state, active, clock: () => at,
+    listen: () => async () => {},
     docker: async ({ args } = {}) => {
       if (args?.[0] === "events") return events;
       if (args?.[0] === "inspect") return [

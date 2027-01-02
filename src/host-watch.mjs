@@ -1,6 +1,7 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import { freeDiskGb, LEAST_DISK_GB } from "./files.mjs";
 
@@ -9,6 +10,22 @@ const OUTAGE_MS = 3 * 60_000;
 const PS = ["ps", "-a", "--no-trunc", "--format", '{{.ID}}\t{{.Names}}\t{{.State}}\t{{.Status}}\t{{.Label "achentic.project"}}\t{{.Label "com.docker.compose.project"}}'];
 const STATE = ["inspect", "--type", "container", "--format", "{{.Id}}\t{{.State.Status}}\t{{.State.ExitCode}}\t{{.State.OOMKilled}}\t{{.State.FinishedAt}}\t{{.State.StartedAt}}\t{{if .State.Error}}error{{end}}"];
 const EVENTS = '{{.TimeNano}}{{if and (eq .Type "container") (or (eq .Action "die") (eq .Action "stop"))}}\t{{.Action}}\t{{.Actor.ID}}{{end}}';
+
+function listenDocker(receive, disconnected) {
+  const child = spawn("docker", ["events", "--filter", "type=container", "--filter", "event=kill", "--filter", "event=die", "--filter", "event=stop",
+    "--format", "{{.TimeNano}}\t{{.Action}}\t{{.Actor.ID}}"], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+  child.on("error", () => {});
+  createInterface({ input: child.stdout }).on("line", (line) => {
+    const [time, action, id] = line.split("\t");
+    if (/^[a-f0-9]{64}$/.test(id ?? "") && Number.isFinite(Number(time))) receive([Number(time) / 1e6, action, id]);
+  });
+  const closed = new Promise((resolve) => child.once("close", resolve));
+  closed.then(disconnected);
+  return async () => {
+    child.kill("SIGKILL");
+    await closed;
+  };
+}
 
 export async function dockerList({ file = "docker", args = PS, timeout = 5_000 } = {}) {
   try {
@@ -53,8 +70,20 @@ async function largestFolders(home) {
     .map(({ name, bytes }) => `${name}: ${bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.ceil(bytes / 1e6)} MB`}`);
 }
 
-export function createHostWatch({ home, state, active, notice, clock = Date.now, docker = dockerList, free = freeDiskGb }) {
+export function createHostWatch({ home, state, active, notice, clock = Date.now, docker = dockerList, listen = listenDocker, free = freeDiskGb }) {
+  const observed = (state.value.dockerEvents ??= {});
   let diskDetails;
+  let listening;
+  let stopped = false;
+
+  function remember([time, action, id]) {
+    const events = (observed[id] ??= {});
+    if ((events[action] ?? 0) >= time) return;
+    events[action] = time;
+    try {
+      state.save();
+    } catch {}
+  }
 
   async function checkDocker(projects) {
     const at = clock();
@@ -76,9 +105,12 @@ export function createHostWatch({ home, state, active, notice, clock = Date.now,
       } };
     }
 
+    if (!stopped && !listening) listening = listen(remember, () => { listening = undefined; });
     const containers = new Map(rows.map(([id, name, status, detail, label, compose]) => [id, { name, status, detail, project: projectFor(name, label, compose, projects) }]));
     const dockerProjects = [...new Set([...containers.values()].map(({ project }) => project?.id).filter(Boolean))].sort();
-    if (state.value.dockerSince !== undefined || dockerProjects.join("\n") !== (state.value.dockerProjects ?? []).join("\n")) {
+    const gone = Object.keys(observed).filter((id) => !containers.has(id) && Math.max(...Object.values(observed[id])) < at);
+    for (const id of gone) delete observed[id];
+    if (gone.length || state.value.dockerSince !== undefined || dockerProjects.join("\n") !== (state.value.dockerProjects ?? []).join("\n")) {
       delete state.value.dockerSince;
       state.value.dockerProjects = dockerProjects;
       state.save();
@@ -105,10 +137,12 @@ export function createHostWatch({ home, state, active, notice, clock = Date.now,
         let failed = status === "restarting";
         if (["exited", "dead"].includes(status)) {
           const saw = (action) => events?.some(([time, what, actor]) => actor === id && what === action && Number(time) / 1e6 >= finish);
-          if (saw("stop")) failed = false;
+          const known = observed[id];
+          if (saw("stop") || known?.stop >= finish || known?.kill >= Date.parse(started)) failed = false;
           else if (oom === "true" || error) failed = true;
           else if (Number(code) && !["130", "137", "143"].includes(code)) {
-            if (finish > at - 5_000 || historyStarts >= finish || !saw("die")) continue;
+            const recorded = known?.die >= finish;
+            if (finish > at - 5_000 || (!recorded && (historyStarts >= finish || !saw("die")))) continue;
             failed = true;
           }
         }
@@ -128,5 +162,10 @@ export function createHostWatch({ home, state, active, notice, clock = Date.now,
     await notice("disk", true, undefined, { title: "Little room", text: [`The hub has ${room} GB free and needs ${LEAST_DISK_GB} GB to build.`, ...diskDetails].join("\n"), colour: "amber" });
   }
 
-  return { checkDocker, disk };
+  async function stop() {
+    stopped = true;
+    await listening?.();
+  }
+
+  return { checkDocker, disk, stop };
 }
