@@ -453,6 +453,26 @@ test("online helpers cannot be removed with an array in place of their ID", (t) 
   assert.equal(hub.computers()[0].on, true);
 });
 
+test("a removed computer's AI cannot count as a project's last choice", (t) => {
+  const hub = workshop(t).open();
+  hub.askToJoin({ name: "Grok PC", proof: proofOf("test Grok PC") });
+  hub.allowMachine(hub.joining()[0]);
+  hub.ping("grok-pc", { ai: "grok" });
+  hub.set({ project: "app", ai: "grok", allow: true });
+
+  const later = Date.now() + 120_000;
+  t.mock.method(Date, "now", () => later);
+  hub.ping("mac-mini", { ai: "claude" });
+  const { undo } = hub.dropMachine("grok-pc");
+  assert.throws(() => hub.set({ project: "app", ai: "claude", allow: false }), /needs at least one AI/);
+  const waiting = hub.add({ project: "app", text: "Build it" });
+  assert.equal(hub.claim("mac-mini", { ai: "claude" }).request.id, waiting.id);
+
+  hub.undo(undo);
+  hub.set({ project: "app", ai: "claude", allow: false });
+  assert.deepEqual(hub.project("app").ais, ["grok"]);
+});
+
 test("old settings carry over and All follows changes in computer places", (t) => {
   const shop = workshop(t);
   writeFileSync(join(shop.home, "settings.json"), JSON.stringify({

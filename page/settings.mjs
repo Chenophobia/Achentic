@@ -124,14 +124,15 @@ export function settings(state, { make, act, dialog, day }) {
     const where = new Intl.ListFormat("en").format(eligible.map((computer) => `the ${computer.name}`));
     const limit = all ? places ? `All ${places} ${places === 1 ? "place" : "places"} of ${where}.` : undefined
       : `Never more than ${workers}, so the others get a place.`;
+    const selectedAIs = choices.filter((ai) => ais.includes(ai));
     const builtBy = choices.map((ai) => {
-      const selected = ais.includes(ai);
+      const selected = selectedAIs.includes(ai);
       const input = { project: id, ai, allow: !selected };
       return button(AIS[ai], `${id}-ai-${ai}`, input, {
         "aria-pressed": String(selected),
         onclick: (event) => {
           if (!selected) return confirmAI(name, ai, input, event.currentTarget);
-          if (ais.length === 1) return say(`${name} needs at least one AI. To stop it, press Pause.`);
+          if (selectedAIs.length === 1) return say(`${name} needs at least one AI. To stop it, press Pause.`);
           return change({ act: "set", ...input }, event.currentTarget);
         },
       });
@@ -140,7 +141,7 @@ export function settings(state, { make, act, dialog, day }) {
     return card(name, details, pause(name, `${id}-project-pause`, off, { project: id, pausedProject: !off }),
       off && soft("Paused. Nothing new starts."),
       line(make("span", {}, "Built by"), make("div", { class: "settings-ais", role: "group", "aria-label": `Built by for ${name}` },
-        state.owner ? builtBy : choices.filter((ai) => ais.includes(ai)).map((ai) => AIS[ai]).join(", ")), true),
+        state.owner ? builtBy : selectedAIs.map((ai) => AIS[ai]).join(", ")), true),
       line(make("div", {}, "At once", soft(limit), !places && soft("No computers are on for these AIs."),
         !all && count > workers && soft(`${count} being finished. ${finishing(workers)}`)),
         dial(name, `${id}-workers`, all ? "All" : workers, places > 1 && (all || workers > 1), !all && workers < places, { project: id })));

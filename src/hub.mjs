@@ -696,9 +696,11 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
         saveSettings();
       });
     }
-    if (!Object.hasOwn(AI_NAMES, ai) || !computers().some((one) => one.ai === ai)) throw new Refused("No computer has that AI.");
+    const available = computers().map((one) => one.ai);
+    if (!Object.hasOwn(AI_NAMES, ai) || !available.includes(ai)) throw new Refused("No computer has that AI.");
     if (typeof allow !== "boolean" || ais.includes(ai) === allow) throw new Refused("That choice has already changed. Look again.");
-    if (!allow && ais.length === 1) throw new Refused(`${name} needs at least one AI. To stop it, press Pause.`);
+    const next = allow ? [...ais, ai] : ais.filter((one) => one !== ai);
+    if (!next.some((choice) => available.includes(choice))) throw new Refused(`${name} needs at least one AI. To stop it, press Pause.`);
     const words = AI_NAMES[ai];
     if (!Object.hasOwn(settings.projectLimits, id) && !Object.hasOwn(settings.projectWorkers, id)) {
       settings.projectWorkers[id] = workers;
@@ -708,7 +710,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       store.projects.value[id].ais = choices;
       store.projects.save();
     };
-    choose(allow ? [...ais, ai] : ais.filter((one) => one !== ai));
+    choose(next);
     const message = allow ? `${words} may build ${name}.` : `${words} takes no new tickets of ${name}.`;
     return changed(`project-ai/${id}`, message, () => choose(ais));
   }
