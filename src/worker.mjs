@@ -5,7 +5,7 @@ import { freemem, platform, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { askAgent } from "./agents.mjs";
 import { quickChecks, setupLine } from "./checks.mjs";
-import { freeDiskGb, removeAll } from "./files.mjs";
+import { diskSpace, removeAll } from "./files.mjs";
 import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitAs, gitIdentity, gitInput, gitRemote, outgoingCommits, privateHead, quiet, remoteHistory } from "./git.mjs";
 import { branchOf, lowRoom } from "./hub.mjs";
 import { filesOf, pickLane } from "./lane.mjs";
@@ -57,7 +57,7 @@ export function readComputer(home) {
   try {
     memory = freeMemoryGb();
   } catch {}
-  return { disk: freeDiskGb(home), memory: Math.round(memory * 10) / 10 };
+  return { ...diskSpace(home), memory: Math.round(memory * 10) / 10, totalMemory: totalmem() / 1e9 };
 }
 
 export function createWorker({ home, hub, ai, slots, log = () => {}, computer = readComputer, everyMs = PING_MS, installed, update, look = startLook, readAccount = () => hub.account(), hasCommit = ({ id }, sha) => hub.hasCommit({ project: id, sha }) }) {
