@@ -13,11 +13,10 @@ async function copyPort() {
       const server = createServer();
       servers.push(server);
       await once(server.listen(port, "127.0.0.1"), "listening");
-      return server.address().port;
     };
     try {
-      const port = await listen(0);
-      if (port > 65533) return;
+      const port = 20_000 + Math.floor(Math.random() * 9_999);
+      await listen(port);
       await listen(port + 1);
       await listen(port + 2);
       return port;
