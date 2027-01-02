@@ -1,0 +1,12 @@
+{
+  "mac-mini": {
+    "id": "mac-mini",
+    "name": "Mac mini",
+    "ai": "claude"
+  },
+  "helper": {
+    "id": "helper",
+    "name": "helper",
+    "ai": "codex"
+  }
+}

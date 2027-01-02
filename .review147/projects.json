@@ -1,0 +1,16 @@
+{
+  "cards": {
+    "key": "CA",
+    "ais": [
+      "codex"
+    ],
+    "name": "Cards"
+  },
+  "sample": {
+    "key": "CA",
+    "ais": [
+      "codex"
+    ],
+    "name": "Cards"
+  }
+}

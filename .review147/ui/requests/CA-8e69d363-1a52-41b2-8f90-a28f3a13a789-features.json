@@ -1,0 +1,40 @@
+{
+  "id": "CA-8e69d363-1a52-41b2-8f90-a28f3a13a789-features",
+  "project": "cards",
+  "text": "Find the features",
+  "title": "Find the features",
+  "tldr": "Find the features",
+  "by": "Achentic",
+  "kind": "improved",
+  "status": "working",
+  "created": 1798862686240,
+  "after": [],
+  "always": false,
+  "hard": false,
+  "job": "features",
+  "tries": 0,
+  "steps": [
+    {
+      "at": 1798862686240,
+      "who": "Achentic",
+      "what": "Asked"
+    }
+  ],
+  "live": {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "at": 100
+  },
+  "sourceAt": 100,
+  "reported": [],
+  "front": 1798862686240,
+  "machine": "helper",
+  "claim": "74fdfd2f-3f66-461f-b64d-d685331b1a13",
+  "note": "Starts",
+  "now": {
+    "phase": "Checking",
+    "since": 1798862700009
+  },
+  "since": 1798862700009,
+  "workedMs": 0,
+  "findingWith": "codex"
+}
