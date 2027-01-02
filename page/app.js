@@ -1,5 +1,5 @@
 import { AIS, holdWords, settings, shortOnRoom } from "./settings.mjs";
-import { atGithub, board, live, minutes, needsYou, STAGES, ticketState } from "./tickets.mjs";
+import { atGithub, board, live, minutes, needsYou, STAGES, ticketState, ticketTldr } from "./tickets.mjs";
 
 const PAGES = [["Home", "#/"], ["Tickets", "#/tickets"], ["Releases", "#/releases"], ["Settings", "#/settings"]];
 const EVERY_MS = 3000;
@@ -93,7 +93,8 @@ const opens = (one) => () => (location.hash = `#/request/${one.id}`);
 
 const finished = (one, date) => {
   const { words, colour } = ticketState(one, state);
-  return make("div", { class: `row ${colour}` }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "name" }, one.title), make("span", { class: "soft" }, dots(one.id, projectOf(one.project).name))), make("span", { class: "state", title: words }, dot(colour), date));
+  const tldr = ticketTldr(one);
+  return make("div", { class: `row ${colour}` }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "name" }, one.title), tldr && make("span", { class: "ticket-short" }, tldr), make("span", { class: "soft" }, dots(one.id, projectOf(one.project).name))), make("span", { class: "state", title: words }, dot(colour), date));
 };
 
 function card(one, { colour, what }, side) {
@@ -152,7 +153,7 @@ function dayName(at, format = { weekday: "long" }, locale) {
 
 function tickets() {
   const ended = (one) => one.mergedAt ?? one.created;
-  const list = state.requests.filter((one) => ["merged", "dropped"].includes(one.status) && !one.job && (!onlyProject || one.project === onlyProject) && `${one.id} ${one.title}`.toLowerCase().includes(search.toLowerCase())).sort((a, b) => ended(b) - ended(a));
+  const list = state.requests.filter((one) => ["merged", "dropped"].includes(one.status) && !one.job && (!onlyProject || one.project === onlyProject) && `${one.id} ${one.title} ${ticketTldr(one) ?? ""}`.toLowerCase().includes(search.toLowerCase())).sort((a, b) => ended(b) - ended(a));
   const find = make("input", { type: "search", id: "search", placeholder: "Search", "aria-label": "Search", value: search, oninput: (event) => { search = event.target.value; draw(true); } });
   return [make("h1", {}, "Finished tickets"), make("div", { class: "filter" }, find, byProject()),
     list.length ? make("div", { class: "finished" }, list.slice(0, 200).map((one) => finished(one, dayName(ended(one))))) : make("p", { class: "soft" }, "No finished ticket found.")];
@@ -181,6 +182,12 @@ function releaseGroups(project) {
   return groups;
 }
 
+function releaseItem(item, linked = false) {
+  const tldr = item.builtTldr ?? item.tldr;
+  const title = linked && item.id ? make("a", { href: "#/request/" + item.id }, item.title) : item.title ?? item;
+  return make("li", {}, title, tldr && tldr !== item.title && make("p", { class: "soft ticket-short" }, tldr));
+}
+
 function confirmRelease(project, groups, trigger) {
   let level = "new";
   const title = make("h2", { id: "title" });
@@ -198,7 +205,11 @@ function confirmRelease(project, groups, trigger) {
   dialog.className = "release-question";
   dialog.replaceChildren(
     make("div", { class: "top" }, title, closeButton()),
-    make("ul", { class: "release-items preview" }, Object.entries(groups).flatMap(([kind, items]) => items.map((item) => make("li", {}, item.title ?? item, kind === "held" && make("span", { class: "soft" }, " · Taken back"))))),
+    make("ul", { class: "release-items preview" }, Object.values(groups).flatMap((items) => items.map((item) => {
+      const line = releaseItem(item);
+      if (item.held) line.append(make("span", { class: "soft" }, "Taken back"));
+      return line;
+    }))),
     make("div", { class: "choices", role: "group", "aria-label": "Release size" }, choices),
     message,
     make("div", { class: "buttons" }, confirm, make("button", { onclick: () => dialog.close() }, "Cancel")),
@@ -223,7 +234,7 @@ function releases() {
       project.notice && make("p", { class: "release-note bad words" }, project.notice),
       project.copy && (project.copy.up ? make("a", { class: "release-note soft", href: project.copy.url, target: "_blank", rel: "noreferrer" }, "Open the test copy") : make("p", { class: "release-note soft" }, "The test copy is not running")),
       pending ? GROUPS.map(([key, title, colour]) => groups[key].length > 0 && make("div", { class: "release-group" },
-        make("h3", {}, dot(colour), title), make("ul", { class: "release-items" }, groups[key].map((item) => make("li", {}, item.id ? make("a", { href: "#/request/" + item.id }, item.title) : item)))))
+        make("h3", {}, dot(colour), title), make("ul", { class: "release-items" }, groups[key].map((item) => releaseItem(item, true)))))
         : project.live && make("p", { class: "release-note soft" }, "Everything is live."),
       history.length > 0 && make("div", { class: "versions" }, make("h3", {}, "Versions"), make("ul", {}, history.map((one) => {
         const line = releaseLine(one.notes);
@@ -243,16 +254,22 @@ const lines = (entries) => entries.length > 0 && make("ul", { class: "ticket-lin
 const events = (list) => lines((list ?? []).map(({ text, at }) => [text, hour(at)]));
 
 const SHOWS = {
-  Summary: (one, status) => [
-    one.status === "stopped" && fact("Why it stopped", one.stopReason),
-    fact("What was asked", one.text), fact("What was built", one.summary),
-    nowBox(one, status),
+  Summary: (one) => needsYou(one) && decisions(one),
+  Request: (one) => make("p", { class: "words" }, one.text),
+  Report: (one) => [
+    fact("Why it stopped", one.stopReason),
+    fact("Builder", one.summary),
+    ...one.steps.filter((step) => step.detail && step.detail !== one.summary && step.detail !== one.stopReason && (step.bad || ["Builder", "Checker"].includes(step.who)))
+      .map((step) => fact(step.who, step.detail)),
+    !one.steps.some((step) => step.who === "Checker" && step.detail) && fact("Checker", one.remarks),
   ],
-  History: (one) => one.steps.map((step) => make("div", { class: "step" }, dot(step.bad ? "red" : ""), make("div", {}, step.what, make("div", { class: "soft" }, dots(step.who, step.from, day(step.at), step.ms && minutes(step.ms))), step.detail && make("p", { class: "soft words" }, step.detail)))),
+  History: (one, status) => [
+    nowBox(one, status),
+    one.steps.map((step) => make("div", { class: "step" }, dot(step.bad ? "red" : ""), make("div", {}, step.what.startsWith("Stopped:") ? "Stopped" : step.what, make("div", { class: "soft" }, dots(step.who, step.from, day(step.at), step.ms && minutes(step.ms)))))),
+  ],
   Checks: (one) => [
     fact("GitHub", atGithub(one).replace(/^GitHub: /, "")),
     one.verdict && fact("Checker", one.verdict === "PASS" ? "It works" : "Sent it back"),
-    fact("Remarks", one.remarks),
     one.lane && fact(one.lane === "fast" ? "Fast lane" : "Full lane", one.why),
   ],
   Agents: (one) => {
@@ -290,12 +307,14 @@ function openRequest(one, again) {
   const project = projectOf(one.project);
   const status = ticketState(one, state);
   const panel = (name) => [SHOWS[name](one, status)].flat(3).filter((part) => part instanceof Node);
-  const panels = Object.fromEntries(Object.keys(SHOWS).map((name) => [name, panel(name)]).filter(([, nodes]) => nodes.length));
-  tab = Object.hasOwn(panels, tab) ? tab : Object.keys(panels)[0];
-  const head = make("div", { class: "ticket-head", "data-view": JSON.stringify([one.title, project.name, status.at, status.words, status.colour, state.owner, one.paused]) },
+  const panels = Object.fromEntries(Object.keys(SHOWS).map((name) => [name, panel(name)]).filter(([name, nodes]) => name === "Summary" || name === "Report" || nodes.length));
+  const selectedTab = Object.hasOwn(panels, tab) ? tab : Object.keys(panels)[0];
+  const tldr = ticketTldr(one);
+  const head = make("div", { class: "ticket-head", "data-view": JSON.stringify([one.title, tldr, project.name, status.at, status.words, status.colour, state.owner, one.status, one.paused]) },
     make("div", { class: "top" }, make("h2", { id: "title", tabIndex: -1, autofocus: true }, one.title), closeButton()),
+    tldr && make("p", { class: "ticket-tldr" }, tldr),
     make("div", { class: "soft ticket-id" }, dots(one.id, project.name), label(status.words, status.colour)),
-    decisions(one), stage(status.at, one.status === "stopped"));
+    !needsYou(one) && state.owner && decisions(one), stage(status.at, one.status === "stopped"));
   if (!again || !dialog.open) {
     dialog.className = "ticket";
     dialog.replaceChildren(head, make("p", { class: "said bad", role: "alert" }), make("div", { class: "tabs", role: "group", "aria-label": "Ticket details" }), make("div", { class: "ticket-panel" }));
@@ -308,21 +327,23 @@ function openRequest(one, again) {
   const tabs = dialog.querySelector(".tabs");
   const body = dialog.querySelector(".ticket-panel");
   const choose = (name) => {
+    const changed = tab !== name;
     tab = name;
     for (const button of tabs.children) {
       const selected = button.textContent === tab;
       if (selected && button.getAttribute("aria-pressed") !== "true" && dialog.open) button.scrollIntoView({ block: "nearest", inline: "nearest" });
       button.setAttribute("aria-pressed", String(selected));
     }
-    if (!Array.from(body.childNodes).every((node, i) => node.isEqualNode(panels[name]?.[i])) || body.childNodes.length !== panels[name]?.length) body.replaceChildren(...(panels[name] ?? []));
+    if (changed || (!body.querySelector(".sure") && (!Array.from(body.childNodes).every((node, i) => node.isEqualNode(panels[name]?.[i])) || body.childNodes.length !== panels[name]?.length))) body.replaceChildren(...(panels[name] ?? []));
+    if (changed) body.scrollTop = 0;
   };
   if (Object.keys(panels).join("|") !== [...tabs.children].map((button) => button.textContent).join("|")) {
     const focused = tabs.contains(document.activeElement);
     tabs.replaceChildren(...Object.keys(panels).map((name) => make("button", {}, name)));
-    if (focused) [...tabs.children].find((button) => button.textContent === tab)?.focus();
+    if (focused) [...tabs.children].find((button) => button.textContent === selectedTab)?.focus();
   }
   for (const button of tabs.children) button.onclick = () => choose(button.textContent);
-  choose(tab);
+  choose(selectedTab);
   if (!dialog.open) dialog.showModal();
   else if (!again) head.querySelector("#title").focus();
 }

@@ -9,10 +9,12 @@ You did not build this change. Believe that it works when you have seen it work.
 - Send it back only for a problem that could really happen to somebody who uses the app, for something that was asked for and is missing, or for something unsafe. Rare cases and matters of taste are remarks and stop nothing.
 - Describe how to see the problem, not how to fix it.
 - On a second look, check only the fix and what it touches.
+- Rewrite the builder's TLDR when someone who does not read code would struggle with it. Say what the owner will notice in at most two short sentences and 200 characters. Never send work back because of its TLDR.
 
 End with exactly this form:
 
 CHECKED: what you tried, in one or two plain sentences
 REMARKS: small things that stop nothing, or "none"
+TLDR: the rewritten summary, or leave this blank
 VERDICT: PASS or FAIL
 PROBLEM: only with FAIL, what goes wrong and how to see it

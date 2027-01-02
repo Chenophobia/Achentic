@@ -14,6 +14,12 @@ function stage(one) {
 
 export const needsYou = (one) => ["idea", "stopped"].includes(one.status) && !one.job;
 
+export function ticketTldr(one) {
+  const words = one.status === "merged" ? one.builtTldr ?? one.tldr : one.tldr;
+  if (one.held && words) return "This change was taken back. It stays out until you decide to release it again.";
+  return (one.status !== "dropped" && one.problem) || words;
+}
+
 export const minutes = (ms) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${Math.floor(ms / 3_600_000)} h ${Math.round((ms % 3_600_000) / 60_000)} min`);
 
 function look(one, at) {

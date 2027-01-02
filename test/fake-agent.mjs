@@ -42,5 +42,5 @@ if (step.waitFor) {
   while (!existsSync(join(folder, step.waitFor))) await new Promise((resolve) => setTimeout(resolve, 20));
 }
 if (step.fail) end(step.fail, { is_error: true });
-if (role === "checker") end(`CHECKED: tried it\nREMARKS: none\nVERDICT: ${step.verdict ?? "PASS"}\nPROBLEM: ${step.problem ?? ""}`);
-end(`TITLE: ${step.title ?? "A change"}\nKIND: new\nDONE: it is done\nNOT CHECKED: nothing`);
+if (role === "checker") end(`CHECKED: tried it\nREMARKS: none\nTLDR: ${step.tldr ?? ""}\nVERDICT: ${step.verdict ?? "PASS"}\nPROBLEM: ${step.problem ?? ""}`);
+end(`TITLE: ${step.title ?? "A change"}\nKIND: new\nTLDR: ${step.tldr ?? ""}\nDONE: it is done\nNOT CHECKED: nothing`);
