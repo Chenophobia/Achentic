@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { askAgent } from "./agents.mjs";
 import { quickChecks, setupLine } from "./checks.mjs";
 import { removeAll } from "./files.mjs";
-import { cloneOf, commitAt, dropTree, fetched, folderOf, git, quiet } from "./git.mjs";
+import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitRemote, quiet } from "./git.mjs";
 import { branchOf } from "./hub.mjs";
 import { filesOf, pickLane } from "./lane.mjs";
 import { HubUnavailable } from "./line.mjs";
@@ -84,21 +84,24 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       return answer;
     };
     const head = () => git(tree, "rev-parse", "HEAD");
+    const merging = () => commitAt(tree, "MERGE_HEAD");
 
     async function saveWork() {
       if (one.job || !existsSync(tree)) return;
       removeAll(resolve(tree, await git(tree, "rev-parse", "--git-path", "index.lock")));
       const unsettled = await quiet(tree, "diff", "--name-only", "--diff-filter=U");
-      if (unsettled === "" && (await git(tree, "status", "--porcelain")) !== "") {
+      if (unsettled === "" && (await git(tree, "status", "--porcelain")) !== "" && !(await merging())) {
         await git(tree, "add", "-A");
         await git(tree, "commit", "-q", "--no-verify", "-m", `${one.id}: saved on the way`);
       }
     }
 
-    async function push() {
+    async function push(retry = true) {
       const leaving = keysLeaving(tree, `origin/${project.base}`);
       if (leaving.length > 0) return leaving;
-      await git(tree, "push", "-q", "--force-with-lease", "origin", `HEAD:refs/heads/${branch}`);
+      const args = ["push", "-q", "--force-with-lease", "origin", `HEAD:refs/heads/${branch}`];
+      if (retry) await gitRemote(tree, args, job.stop.signal);
+      else await git(tree, ...args);
       return [];
     }
 
@@ -127,7 +130,8 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     async function rehearse() {
       if (rehearsed.has(project.id)) return;
       enter("Preparing", "Tries every later step once");
-      const sent = await git(tree, "push", "-q", "--dry-run", "origin", `HEAD:refs/heads/agent/rehearsal`).then(() => undefined, (error) => `it cannot send work to GitHub (${error.message})`);
+      const sent = await gitRemote(tree, ["push", "-q", "--dry-run", "origin", "HEAD:refs/heads/agent/rehearsal"], job.stop.signal).then(() => undefined, (error) => `it cannot send work to GitHub (${error.message})`);
+      job.stop.signal.throwIfAborted();
       const checked = await cannotCheck({ repo: tree });
       const problem = [sent, checked && `its search for unsafe code does not start (${checked})`].filter(Boolean).join(", and ");
       if (!problem) return void rehearsed.add(project.id);
@@ -138,7 +142,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
 
     async function prepare() {
       if (existsSync(join(tree, ".git"))) await saveWork();
-      await fetched(clone);
+      await fetched(clone, job.stop.signal);
       const there = await commitAt(clone, `refs/remotes/origin/${branch}`);
       if (one.job) {
         await dropTree(clone, tree);
@@ -147,7 +151,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         await dropTree(clone, tree);
         await quiet(clone, "branch", "-D", branch);
         await git(clone, "worktree", "add", "-q", "--force", "-b", branch, tree, there ?? `refs/remotes/origin/${project.base}`);
-      } else if (there && (await quiet(tree, "merge-base", "--is-ancestor", "HEAD", there)) !== undefined) await quiet(tree, "merge", "-q", "--ff-only", there);
+      } else if (there && !(await merging()) && (await quiet(tree, "merge-base", "--is-ancestor", "HEAD", there)) !== undefined) await quiet(tree, "merge", "-q", "--ff-only", there);
       const line = setupLine(tree, project);
       if (!line) return;
       enter("Preparing", "Gets the packages");
@@ -204,28 +208,52 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       return (await head()) !== before;
     }
 
-    async function freshen() {
-      await fetched(clone);
-      const base = `refs/remotes/origin/${project.base}`;
-      if ((await quiet(tree, "merge-base", "--is-ancestor", base, "HEAD")) !== undefined) return false;
-      if ((await quiet(tree, "merge", "-q", "--no-edit", base)) !== undefined) return false;
-      const files = (await git(tree, "diff", "--name-only", "--diff-filter=U")).split("\n").filter(Boolean);
-      if (files.length === 0) throw new Error("The newest main branch could not be merged into it");
-      const marks = ["grep", "-l", "-E", "^(<<<<<<<|>>>>>>>) ", "--"];
-      const readable = ((await quiet(tree, ...marks, ...files)) ?? "").split("\n");
-      const clash = say.builderClash(files);
-      const fresh = `${say.builderFirst(one, job)}\n\n${clash}`;
-      const known = one.session && one.sessionAt === hub.name;
-      await ask("builder", known ? clash : fresh, known ? one.session : undefined, fresh);
-      const marked = await quiet(tree, ...marks, ...files);
-      const unsettled = async () => (await git(tree, "diff", "--name-only", "--diff-filter=U")).split("\n").filter(Boolean);
-      if (!marked) for (const file of await unsettled()) if (readable.includes(file)) await git(tree, "add", "--", file);
-      const left = await unsettled();
-      if (left.length > 0 || marked) {
-        await quiet(tree, "merge", "--abort");
-        throw new Error(`The builder left a clash in ${left.join(", ") || marked}`);
+    async function freshen(resuming = false) {
+      if (!resuming) {
+        await fetched(clone, job.stop.signal);
+        const base = `refs/remotes/origin/${project.base}`;
+        if ((await quiet(tree, "merge-base", "--is-ancestor", base, "HEAD")) !== undefined) return false;
+        if ((await quiet(tree, "merge", "-q", "--no-edit", base)) !== undefined) return false;
+        if (!(await merging())) throw new Error("The newest main branch could not be merged into it");
       }
-      await saveWork();
+      const unsettled = async () => (await git(tree, "diff", "--name-only", "--diff-filter=U", "-z")).split("\0").filter(Boolean);
+      const marker = "^(<<<<<<<|>>>>>>>) ";
+      const markedFiles = async (files, ...where) => files.length
+        ? ((await quiet(tree, "--literal-pathspecs", "grep", "-I", "-l", "-z", "-E", "-e", marker, ...where, "--", ...files)) ?? "").split("\0").filter(Boolean)
+        : [];
+      const rejectClashes = (files) => {
+        if (files.length) throw new Error(`The builder left a clash in ${[...new Set(files)].join(", ")}`);
+      };
+      const before = await head();
+      try {
+        const files = await unsettled();
+        if (files.length) {
+          const readable = (await markedFiles(files, ...(resuming ? ["AUTO_MERGE"] : []))).map((file) => resuming ? file.slice("AUTO_MERGE:".length) : file);
+          const stages = (await git(tree, "ls-files", "-u", "-z")).split("\0");
+          const onSide = (side) => new Set(stages.filter((entry) => entry.split("\t", 1)[0].endsWith(` ${side}`)).map((entry) => entry.slice(entry.indexOf("\t") + 1)));
+          const ours = onSide(2);
+          const theirs = onSide(3);
+          const clash = say.builderClash(files);
+          const fresh = `${say.builderFirst(one, job)}\n\n${clash}`;
+          const known = one.session && one.sessionAt === hub.name;
+          await ask("builder", known ? clash : fresh, known ? one.session : undefined, fresh);
+          const marked = await markedFiles(files);
+          const left = (await unsettled()).filter((file) => !readable.includes(file) || !ours.has(file) || !theirs.has(file));
+          rejectClashes([...left, ...marked]);
+        }
+        if (await merging()) {
+          await git(tree, "add", "-A");
+          const changedMarkers = (await git(tree, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "-G", marker)).split("\0").filter(Boolean);
+          rejectClashes(await markedFiles(changedMarkers, "--cached"));
+          await git(tree, "commit", "-q", "--no-verify", "-m", `${one.id}: saved on the way`);
+        }
+      } catch (error) {
+        if (!(error instanceof Leave || error instanceof HubUnavailable)) {
+          await git(tree, "reset", "-q", "--hard", before);
+          await git(tree, "clean", "-fd");
+        }
+        throw error;
+      }
       return true;
     }
 
@@ -245,6 +273,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
 
     async function rounds() {
       let feedback = one.feedback;
+      let recovered = Boolean(await merging()) && await freshen(true);
       const firstHead = await commitAt(clone, `refs/remotes/origin/${project.base}`);
       for (;;) {
         const again = feedback || (await head()) === firstHead || !one.summary;
@@ -253,7 +282,8 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
           await report("stuck", { reason: `The builder changed nothing. It says: ${one.summary}` });
           return;
         }
-        const solved = await freshen();
+        const solved = (await freshen()) || recovered;
+        recovered = false;
         enter("Quick checks", "Runs the project's code checks");
         const base = `origin/${project.base}`;
         const quick = await quickChecks(tree, base, project, { signal: job.stop.signal, watch: watch("checks"), env, failsAnyway });
@@ -317,13 +347,14 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       }
     } catch (error) {
       await saveWork().catch(() => {});
+      if (job.stop.signal.aborted && error.name === "AbortError") error = new Leave("stopped");
       if (error instanceof HubUnavailable) {
         write(`The hub is out of reach. Work is saved here: ${error.message}`);
       } else if (!(error instanceof Leave)) {
         write(error.stack);
         await hub.report({ request: one.id, claim: one.claim, kind: "stuck", reason: error.message, patch: error.patch, activity: job.activity });
       } else if (job.stop.signal.aborted) {
-        if (!one.pull) await push().catch(() => {});
+        if (!one.pull) await push(false).catch(() => {});
         await hub.report({ request: one.id, claim: one.claim, kind: "paused", patch: error.patch, activity: job.activity });
       }
     } finally {
