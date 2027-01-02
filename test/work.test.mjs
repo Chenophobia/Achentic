@@ -91,13 +91,13 @@ test("a paused first build gets the added words when it resumes", async (t) => {
   assert.match(resumed.prompt, /Mention the opening hours/);
 });
 
-test("a solved clash is saved when an interrupted worker starts again", async (t) => {
+async function interruptedClash(t, resolution) {
   const shop = workshop(t);
   const hub = shop.open();
   const tree = join(shop.home, "work", "app", "trees", "AP-1");
   shop.plan("AP-1", { builder: [
     { write: { "readme.txt": "ticket\n" }, waitFor: "base changed" },
-    { write: { "readme.txt": "joined\n" }, commit: false, waitFor: "never" },
+    { write: { "readme.txt": resolution }, commit: false, waitFor: "never" },
     { commit: false },
   ] });
   hub.add({ project: "app", text: "Change the greeting" });
@@ -107,14 +107,36 @@ test("a solved clash is saved when an interrupted worker starts again", async (t
   const first = await until(() => existsSync(waits) && readFileSync(waits, "utf8"), "the first build waits");
   shop.commit("readme.txt", "main\n");
   writeFileSync(join(shop.agents, "base changed"), "");
-  await until(() => readFileSync(waits, "utf8") !== first && readFileSync(join(tree, "readme.txt"), "utf8") === "joined\n", "the builder solves the clash");
+  await until(() => readFileSync(waits, "utf8") !== first && readFileSync(join(tree, "readme.txt"), "utf8") === resolution, "the builder solves the clash");
   await before.stop();
   assert.equal(await git(tree, "diff", "--name-only", "--diff-filter=U"), "readme.txt");
 
-  const restarted = shop.open();
-  await shop.worker(restarted).start();
-  await shop.reaches(restarted, "AP-1", "merged");
+  return { shop, tree };
+}
+
+async function finishInterruptedClash(shop) {
+  const hub = shop.open();
+  await shop.worker(hub).start();
+  await shop.reaches(hub, "AP-1", "merged");
+}
+
+test("a solved clash is saved when an interrupted worker starts again", async (t) => {
+  const { shop } = await interruptedClash(t, "joined\n");
+  await finishInterruptedClash(shop);
   assert.equal(shop.main("readme.txt"), "joined\n");
+});
+
+test("an interrupted merge is committed even when its staged resolution changes no files", async (t) => {
+  const { shop, tree } = await interruptedClash(t, "ticket\n");
+  await git(tree, "add", "--", "readme.txt");
+  assert.equal(await git(tree, "status", "--porcelain"), "");
+  const otherParent = await git(tree, "rev-parse", "MERGE_HEAD");
+  const before = await git(tree, "rev-parse", "HEAD^{tree}");
+
+  await finishInterruptedClash(shop);
+  assert.equal(await git(tree, "rev-parse", "HEAD^2"), otherParent);
+  assert.equal(await git(tree, "rev-parse", "HEAD^{tree}"), before);
+  assert.equal(shop.main("readme.txt"), "ticket\n");
 });
 
 test("agents that outlive a crash are ended at the next start", async (t) => {
