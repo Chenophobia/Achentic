@@ -212,7 +212,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   }
 
   function ping(id, { jobs = [], ...facts }) {
-    live.set(id, { ...live.get(id), ...facts, seen: Date.now() });
+    const finishing = jobs.filter((job) => job.finishing && held(id, job)).map((job) => job.request);
+    live.set(id, { ...live.get(id), ...facts, finishing, seen: Date.now() });
     return jobs.map((job) => {
       const one = held(id, job);
       if (!one) return { request: job.request, order: "leave" };
@@ -221,6 +222,14 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       if (remember(one, job.activity)) store.save(one);
       return { request: job.request, order: isPaused(one) ? "pause" : "go on" };
     });
+  }
+
+  function waitingForStep() {
+    for (const [id, { finishing }] of live) {
+      if (!isOn(id)) continue;
+      const request = finishing?.find((name) => store.requests.get(name)?.status === "working");
+      if (request) return request;
+    }
   }
 
   async function report(id, job) {
@@ -586,7 +595,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     });
   }
 
-  return { store, project, request, order, add, claim, ping, report, account, hasCommit, look, change, set, merging: (id) => merging.get(id), askToJoin, joining, allowMachine, dropMachine, machineOf, computers, askCheck, isPaused, isOn };
+  return { store, project, request, order, add, claim, ping, report, account, hasCommit, look, change, set, merging: (id) => merging.get(id), askToJoin, joining, allowMachine, dropMachine, machineOf, computers, askCheck, isPaused, isOn, waitingForStep };
 }
 
 export const branchOf = (one) => `agent/${one.id}`;

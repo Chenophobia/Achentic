@@ -7,6 +7,7 @@ import { writeWhole } from "./files.mjs";
 import { Refused } from "./hub.mjs";
 import { CALLS, answer } from "./line.mjs";
 import { folderOf, quiet } from "./git.mjs";
+import { SELF } from "./release.mjs";
 import { settingsDetails } from "./settings.mjs";
 
 const PAGE = new URL("../page/", import.meta.url);
@@ -101,7 +102,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
   function projects() {
     return Object.keys(hub.store.projects.value).map((id) => {
       const { name, ais, workers, live, copy, repo } = hub.project(id);
-      return { id, name, ais, workers, repo, url: live?.url, copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] }, releases: releases.recordOf(id).list.map(({ version, at, status, notes }) => ({ version, at, status, notes })), live: releases.liveOf(id)?.version, next: releases.next?.get(id), also: releases.also.get(id) ?? [], busy: releases.busy.get(id), notice: notices.has(id) ? notices.get(id) : notice?.(id) };
+      return { id, name, ais, workers, repo, url: live?.url, copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] }, releases: releases.recordOf(id).list.map(({ version, at, status, notes, from, backFrom }) => ({ version, at, status, notes, from, backFrom })), live: releases.liveOf(id)?.version, next: releases.next?.get(id), also: releases.also.get(id) ?? [], busy: releases.busy.get(id), waitingForStep: id === SELF && hub.waitingForStep(), notice: notices.has(id) ? notices.get(id) : notice?.(id) };
     });
   }
 

@@ -336,7 +336,7 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
       else confirmations.delete(yes.id);
       return;
     }
-    hub.change(one.id, choice.action);
+    hub.change(one.id, choice.action, { from: "Discord" });
     if (confirm) {
       confirmations.delete(pressed);
       await call(`${followup}/messages/@original`, { method: "PATCH", data: { content: decided(card.answer), components: [] } });

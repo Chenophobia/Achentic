@@ -59,7 +59,7 @@ export function readComputer(home) {
   return { disk: freeDiskGb(home), memory: Math.round(memory * 10) / 10 };
 }
 
-export function createWorker({ home, hub, ai, slots, log = () => {}, computer = readComputer, everyMs = PING_MS, installed, update, readAccount = () => hub.account(), hasCommit = ({ id }, sha) => hub.hasCommit({ project: id, sha }) }) {
+export function createWorker({ home, hub, ai, slots, log = () => {}, computer = readComputer, everyMs = PING_MS, installed, update, look = startLook, readAccount = () => hub.account(), hasCommit = ({ id }, sha) => hub.hasCommit({ project: id, sha }) }) {
   const running = join(home, "running");
   const jobs = new Map();
   const failing = new Map();
@@ -67,6 +67,8 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
   let fresh = true;
   let ending = false;
   let started;
+  let draining;
+  let claiming;
 
   async function accountForPush() {
     const account = await readAccount();
@@ -76,6 +78,17 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
 
   async function work(job) {
     const { one, project } = job;
+    const active = job.stop.signal;
+    async function step(work) {
+      active.throwIfAborted();
+      job.finishing = true;
+      try {
+        return await work();
+      } finally {
+        job.finishing = false;
+        if (draining) job.stop.abort();
+      }
+    }
     job.activity = one.activity ?? { serial: 0, steps: [], commands: [] };
     const report = async (kind, more = {}) => {
       const answer = await hub.report({ request: one.id, claim: one.claim, kind, activity: job.activity, wordsEdited: one.wordsEdited, ...more });
@@ -336,36 +349,37 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         if (files.length) throw new Error(`The builder left a clash in ${[...new Set(files)].join(", ")}`);
       };
       const before = await head();
-      try {
-        const files = await unsettled();
-        if (files.length) {
-          const readable = (await markedFiles(files, ...(resuming ? ["AUTO_MERGE"] : []))).map((file) => resuming ? file.slice("AUTO_MERGE:".length) : file);
-          const stages = (await git(tree, "ls-files", "-u", "-z")).split("\0");
-          const onSide = (side) => new Set(stages.filter((entry) => entry.split("\t", 1)[0].endsWith(` ${side}`)).map((entry) => entry.slice(entry.indexOf("\t") + 1)));
-          const ours = onSide(2);
-          const theirs = onSide(3);
-          const clash = say.builderClash(files);
-          const fresh = `${say.builderFirst(one, job)}\n\n${clash}`;
-          const known = one.session && one.sessionAt === hub.name;
-          await extraUsage("Builder", "Worked on a clash with another change", await ask("builder", known ? clash : fresh, known ? one.session : undefined, fresh));
-          const marked = await markedFiles(files);
-          const left = (await unsettled()).filter((file) => !readable.includes(file) || !ours.has(file) || !theirs.has(file));
-          rejectClashes([...left, ...marked]);
+      return step(async () => {
+        try {
+          const files = await unsettled();
+          if (files.length) {
+            const readable = (await markedFiles(files, ...(resuming ? ["AUTO_MERGE"] : []))).map((file) => resuming ? file.slice("AUTO_MERGE:".length) : file);
+            const stages = (await git(tree, "ls-files", "-u", "-z")).split("\0");
+            const onSide = (side) => new Set(stages.filter((entry) => entry.split("\t", 1)[0].endsWith(` ${side}`)).map((entry) => entry.slice(entry.indexOf("\t") + 1)));
+            const ours = onSide(2);
+            const theirs = onSide(3);
+            const clash = say.builderClash(files);
+            const fresh = `${say.builderFirst(one, job)}\n\n${clash}`;
+            const known = one.session && one.sessionAt === hub.name;
+            await extraUsage("Builder", "Worked on a clash with another change", await ask("builder", known ? clash : fresh, known ? one.session : undefined, fresh));
+            const marked = await markedFiles(files);
+            const left = (await unsettled()).filter((file) => !readable.includes(file) || !ours.has(file) || !theirs.has(file));
+            rejectClashes([...left, ...marked]);
+          }
+          if (await merging()) {
+            await stageWork();
+            const changedMarkers = (await git(tree, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "-G", marker)).split("\0").filter(Boolean);
+            rejectClashes(await markedFiles(changedMarkers, "--cached"));
+            await gitAs(tree, account, "commit", "-q", "--no-verify", "-m", `${one.id}: saved on the way`);
+          }
+        } catch (error) {
+          if (!(error instanceof Leave || error instanceof HubUnavailable)) {
+            await git(tree, "reset", "-q", "--hard", before);
+            await git(tree, "clean", "-fd");
+          }
+          throw error;
         }
-        if (await merging()) {
-          await stageWork();
-          const changedMarkers = (await git(tree, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "-G", marker)).split("\0").filter(Boolean);
-          rejectClashes(await markedFiles(changedMarkers, "--cached"));
-          await gitAs(tree, account, "commit", "-q", "--no-verify", "-m", `${one.id}: saved on the way`);
-        }
-      } catch (error) {
-        if (!(error instanceof Leave || error instanceof HubUnavailable)) {
-          await git(tree, "reset", "-q", "--hard", before);
-          await git(tree, "clean", "-fd");
-        }
-        throw error;
-      }
-      return true;
+      });
     }
 
     async function check(first, { session, again } = {}) {
@@ -391,21 +405,24 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
 
     async function rounds() {
       let feedback = one.feedback;
-      let recovered = Boolean(await merging()) && await freshen(true);
+      if (await merging()) await freshen(true);
       const firstHead = await commitAt(clone, `refs/remotes/origin/${project.base}`);
       for (;;) {
+        active.throwIfAborted();
         const again = feedback || (await head()) === firstHead || !one.summary;
-        const made = again ? await build(feedback) : true;
-        if (!made && !one.head && (await quiet(tree, "diff", "--quiet", `refs/remotes/origin/${project.base}...HEAD`)) !== undefined) {
+        if (again && !await step(async () => {
+          if (await build(feedback) || one.head || (await quiet(tree, "diff", "--quiet", `refs/remotes/origin/${project.base}...HEAD`)) === undefined) return true;
           await report("stuck", { phase: "No change", reason: `The builder changed nothing. It says: ${one.summary}` });
-          return;
-        }
-        const solved = (await freshen()) || recovered;
-        recovered = false;
+          return false;
+        })) return;
+        active.throwIfAborted();
+        await freshen();
+        active.throwIfAborted();
         enter("Quick checks", "Runs the project's code checks");
         const base = `origin/${project.base}`;
         const history = { account, published: (sha) => hasCommit(project, sha) };
         const quick = await quickChecks(tree, base, project, { signal: job.stop.signal, watch: watch("checks"), env, history, failsAnyway });
+        active.throwIfAborted();
         if (quick.stopped) throw new Leave("stopped");
         if (quick.problem) {
           await inspect(await head(), account);
@@ -423,12 +440,16 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         one.deep = deep;
         const sameLane = one.lane === lane;
         one.lane = lane;
-        const holds = !again && !solved && one.verdict === "PASS";
+        const holds = !again && one.checkedAt === now && one.verdict === "PASS";
         await report("pushed", { patch: { head: now, lane, why, deep, files: files.map(({ path }) => path).filter(Boolean), verdict: holds ? "PASS" : null }, step: sameLane ? undefined : { who: "Achentic", what: lane === "fast" ? `Fast lane: ${why}` : `Full lane: ${why}` } });
         if (lane === "fast" || holds) {
           await report("ready", { patch: {} });
           return;
         }
+        if (await step(() => checkChange(screen, base, now))) return;
+      }
+
+      async function checkChange(screen, base, now) {
         const second = one.checkedAt && one.checkSession && one.sessionAt === hub.name;
         const result = await check(({ port, look }) => say.checkerFirst(one, { port, look: screen && look, base, summary: one.summary }), second ? { session: one.checkSession, again: say.checkerAgain(one) } : {});
         const { answer } = result;
@@ -439,7 +460,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         const said = { verdict: result.verdict, remarks: result.remarks ?? null, checkSession: answer.session, checkedAt: now, ...(result.tldr && { builtTldr: result.tldr }) };
         if (result.verdict === "PASS") {
           await report("ready", { patch: said, step });
-          return;
+          return true;
         }
         feedback = `The checker found this problem:\n${result.problem}`;
         await report("failed", { reason: result.problem, patch: { ...said, feedback }, step });
@@ -454,13 +475,15 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       if (result?.leaving.length === 0) job.savedAt = result.at;
     };
 
-    const service = await startLook({ port: job.port + PORTS - 1, folder: scratch, watch: watch("browser") }).catch((error) => write(`no browser: ${error.message}`));
+    const service = await look({ port: job.port + PORTS - 1, folder: scratch, watch: watch("browser") }).catch((error) => write(`no browser: ${error.message}`));
     job.look = service && job.port + PORTS - 1;
     try {
       await prepare();
       if (one.job) {
-        const result = await check((place) => say.checkerRelease(one, place));
-        await report("checked", { outcome: { ok: result.verdict === "PASS", problem: result.problem, checked: result.checked }, step: { who: "Checker", what: result.verdict === "PASS" ? "The small changes work together" : "Found a problem", ...usage(result.answer) } });
+        await step(async () => {
+          const result = await check((place) => say.checkerRelease(one, place));
+          await report("checked", { outcome: { ok: result.verdict === "PASS", problem: result.problem, checked: result.checked }, step: { who: "Checker", what: result.verdict === "PASS" ? "The small changes work together" : "Found a problem", ...usage(result.answer) } });
+        });
         await dropTree(clone, tree);
       } else {
         await rehearse();
@@ -475,7 +498,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         write(error.stack);
         await hub.report({ request: one.id, claim: one.claim, kind: "stuck", phase: job.phase, reason: safeText(error.message), patch: error.patch, activity: job.activity });
       } else if (job.stop.signal.aborted) {
-        if (!one.pull) await savePush(false).catch(() => {});
+        if ((!draining || ending) && !one.pull) await savePush(false).catch(() => {});
         await hub.report({ request: one.id, claim: one.claim, kind: "paused", patch: error.patch, activity: job.activity });
       }
     } finally {
@@ -516,19 +539,26 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
   async function turn() {
     const reading = computer(home);
     const facts = { ...reading, installed, slots, ai: ai.kind, free: !lowRoom(reading) };
-    const orders = await hub.ping({ ...facts, jobs: [...jobs.values()].map(({ one, note, detail, phase, heard, activity }) => ({ request: one.id, claim: one.claim, note, detail, phase, quiet: heard && Date.now() - heard, activity })) });
+    const orders = await hub.ping({ ...facts, jobs: [...jobs.values()].map(({ one, note, detail, phase, heard, activity, finishing }) => ({ request: one.id, claim: one.claim, note, detail, phase, quiet: heard && Date.now() - heard, activity, finishing: Boolean(draining && finishing) })) });
     for (const { request, order } of orders) if (order !== "go on") jobs.get(request)?.stop.abort();
     for (const job of jobs.values()) {
-      if (Date.now() - job.saved < SAVE_MS || job.saving || !job.save) continue;
+      if (draining || Date.now() - job.saved < SAVE_MS || job.saving || !job.save) continue;
       job.saved = Date.now();
       job.saving = job.save().catch((error) => log(`${job.one.id}: ${error.message}`)).finally(() => (job.saving = undefined));
     }
-    if (ending) return false;
-    const next = await hub.claim({ ...facts, active: [...jobs.keys()], fresh });
+    if (ending || draining) return false;
+    claiming = hub.claim({ ...facts, active: [...jobs.keys()], fresh }).then(async (next) => {
+      if (draining && next?.request) {
+        await hub.report({ request: next.request.id, claim: next.request.claim, kind: "paused" });
+        return;
+      }
+      return next;
+    });
+    const next = await claiming;
     fresh = false;
-    if (ending) return false;
+    if (ending || draining) return false;
     if (next?.update) {
-      if (jobs.size === 0) await update?.(next.update);
+      update?.(next.update).catch((error) => log(error.message));
       return false;
     }
     if (next) begin(next);
@@ -549,7 +579,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       while (!ending) {
         try {
           const took = await turn();
-          if (round % 60 === 0) await clean();
+          if (!draining && round % 60 === 0) await clean();
           round += 1;
           if (took) continue;
         } catch (error) {
@@ -566,5 +596,17 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
     await Promise.all([started, ...[...jobs.values()].map((job) => job.done)]);
   }
 
-  return { prepare, start, stop, turn, jobs };
+  function drain(change) {
+    draining = Promise.resolve().then(async () => {
+      for (const job of jobs.values()) if (!job.finishing) job.stop.abort();
+      await Promise.all([claiming?.catch(() => {}), ...[...jobs.values()].map((job) => job.done)]);
+      if (!ending) await change();
+    }).catch((error) => {
+      draining = undefined;
+      throw error;
+    });
+    return draining;
+  }
+
+  return { prepare, start, stop, drain, turn, jobs };
 }
