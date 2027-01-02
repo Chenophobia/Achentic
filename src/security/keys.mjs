@@ -128,7 +128,7 @@ const KEY_BLOCK = new RegExp(`${PRIVATE_KEY}(?:[\\s\\S]{0,20000}?${PRIVATE_KEY_E
 const KEY_START = new RegExp(PRIVATE_KEY);
 
 const ADDRESS = /[\w.!#$%&'*+/=?^`{|}~-]{1,64}@[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,63}/.source;
-const ADDRESSES = new RegExp("((?<!_)_+|(?<!`)`+)(" + ADDRESS + ")\\1|(" + ADDRESS + ")(?![\\w-]|\\.[\\w-])", "gi");
+const ADDRESSES = new RegExp("((?<!_)_+|(?<!`)`+)(" + ADDRESS + ")\\1|(" + ADDRESS + ")(?![a-z\\d-]|\\.[a-z\\d-])", "gi");
 
 export const hideAddresses = (text, allowed) => text.replace(ADDRESSES, (match, marks = "", wrapped, plain) => {
   const address = wrapped ?? plain;

@@ -42,7 +42,7 @@ test("only private author and committer addresses can reach the remote", async (
   git("-c", `committer.email=${other}`, "commit", "-q", "-s", "--allow-empty", "-m", "Wrong committer");
   const wrongCommitter = git("rev-parse", "HEAD");
   const kept = "eslint@9.1.0, reviewer@users.noreply.github.com, `noreply@example.invalid`";
-  git("commit", "-q", "--allow-empty", "-m", "Credit a reviewer", "-m", `Reviewed-by: Reviewer <${other}>\n\nContact _${other}_ about ${kept}.`);
+  git("commit", "-q", "--allow-empty", "-m", "Credit a reviewer", "-m", `Reviewed-by: Reviewer <${other}>\n\nContact _${other}_ about ${kept}.\n\n_Contact ${other}_`);
   const wrongMessage = git("rev-parse", "HEAD");
   git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/agent/AP-1");
   writeFileSync(join(shop.agents, "go"), "");
@@ -52,6 +52,7 @@ test("only private author and committer addresses can reach the remote", async (
   const message = shop.git("log", "--format=%B", `${published}..${one.head}`);
   assert.equal(message.includes(other), false);
   assert.equal(message.includes("_[address hidden]_"), true);
+  assert.equal(message.includes("_Contact [address hidden]_"), true);
   assert.match(message, /Reviewed-by: Reviewer/);
   assert.equal(message.includes(kept), true);
   assert.equal(message.includes(`<${address}>`), true);
@@ -124,7 +125,7 @@ test("nothing goes in with a failed test", async (t) => {
   const shop = workshop(t);
   const other = ["other", "example.invalid"].join("@");
   const github = createGithub(async (path, options) => {
-    if (path.includes("/actions/jobs/")) return `##[error]one test is red for _${other}_ with eslint@9.1.0 and \`noreply@example.invalid\`\n`;
+    if (path.includes("/actions/jobs/")) return `##[error]one test is red for _${other}_ with eslint@9.1.0 and \`noreply@example.invalid\`. _Contact ${other}_\n`;
     const result = await shop.github.api(path, options);
     if (path.includes("/check-runs")) {
       result.check_runs[0].app.slug = "github-actions";
@@ -141,6 +142,7 @@ test("nothing goes in with a failed test", async (t) => {
   assert.match(one.stopReason, /one test is red/);
   assert.equal(one.stopReason.includes("eslint@9.1.0"), true);
   assert.equal(one.stopReason.includes("_[address hidden]_"), true);
+  assert.equal(one.stopReason.includes("_Contact [address hidden]_"), true);
   assert.equal(one.stopReason.includes("`noreply@example.invalid`"), true);
   assert.equal(shop.github.pulls[0].merged, false);
   assert.match(shop.calls()[1].prompt, /one test is red/);
