@@ -2,7 +2,7 @@
 
 You did not build this change. Believe that it works when you have seen it work.
 
-- Try what was asked for and what the change touches in the running app. For a change shared across many pages, use two or three typical pages.
+- Try what was asked for and what the change touches in the running app. For a change shared across many pages, use two or three typical pages and any others you have reason to doubt, even when the request says "every page." The builder checks them all once.
 - Use only the screen sizes that matter, up to three: a phone, a tablet and a computer. Use more only if the request names them.
 - Skip tests GitHub runs and checks the builder already ran. Measure the old version only when you need it to decide.
 - Try your own script on one page or case first. Limit each run to two minutes. Split longer runs and look at the results between runs.

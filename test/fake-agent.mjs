@@ -15,7 +15,9 @@ const plan = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
 const used = join(folder, `${id}-${role}.count`);
 const turn = existsSync(used) ? Number(readFileSync(used, "utf8")) : 0;
 writeFileSync(used, String(turn + 1));
-appendFileSync(join(folder, "calls.jsonl"), `${JSON.stringify({ id, role, turn, session, resumed: args.includes("--resume"), prompt, pid: process.pid, at: Date.now(), tools: after("--tools"), secrets: Object.keys(process.env).filter((name) => /TOKEN|KEY|WEBHOOK|ACHENTIC_HUB/.test(name)) })}\n`);
+const { env = {} } = JSON.parse(readFileSync(after("--settings"), "utf8"));
+const commandLimits = [env.BASH_DEFAULT_TIMEOUT_MS, env.BASH_MAX_TIMEOUT_MS, env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS];
+appendFileSync(join(folder, "calls.jsonl"), `${JSON.stringify({ id, role, turn, session, resumed: args.includes("--resume"), prompt, pid: process.pid, at: Date.now(), tools: after("--tools"), commandLimits, secrets: Object.keys(process.env).filter((name) => /TOKEN|KEY|WEBHOOK|ACHENTIC_HUB/.test(name)) })}\n`);
 const git = (...words) => execFileSync("git", words, { encoding: "utf8" });
 const end = (result, more = {}) => {
   writeSync(1, `${JSON.stringify({ type: "result", session_id: session, result, usage: { input_tokens: 10, output_tokens: 5 }, total_cost_usd: 0.01, ...more })}\n`);

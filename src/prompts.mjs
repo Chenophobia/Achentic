@@ -28,14 +28,13 @@ export const checkerFirst = (one, { port, look, base, summary }) => [
   summary && `The builder says:\n${summary}`,
   one.builderPlain && `The builder's PLAIN line: ${one.builderPlain}`,
   (one.builtTldr ?? one.tldr) && `The ticket's TLDR: ${one.builtTldr ?? one.tldr}`,
-  one.deep && "This change touches something delicate. Try the relevant behavior first. Where it applies, confirm that signed-out users and users without permission are denied and that invalid input is handled safely.",
   ports(port),
   look && browser(look),
 ].filter(Boolean).join("\n\n");
 
 export const checkerAgain = (one) => `The builder repaired it. Look only at the fix and what it touches: git diff ${one.checkedAt} HEAD. End with the same form. The ticket's TLDR: ${one.builtTldr ?? one.tldr ?? ""}${one.builderPlain ? `\nThe builder's PLAIN line: ${one.builderPlain}` : ""}`;
 
-export const checkerTime = (minutes) => `This round has ${minutes} minutes of checking time in total. Achentic stops your work when the time is up and gives you 2 minutes to decide from what you have seen.`;
+export const checkerTime = (minutes, deep) => `This round has ${minutes} minutes of checking time in total. Achentic stops your work when the time is up and gives you 2 minutes to decide from what you have seen.${deep ? " This change touches something delicate. Try the relevant behavior first. Where it applies, confirm that signed-out users and users without permission are denied and that invalid input is handled safely." : ""}`;
 
 export const checkerDecide = (deep) => `Time is up. Use the next 2 minutes only to give your verdict in the same form, based on what you have already seen. Start nothing new. Under CHECKED, say what you did not try. A skipped check alone is no reason to send the work back.${deep ? " If you did not try the delicate behavior, give VERDICT: FAIL and say so." : ""}`;
 

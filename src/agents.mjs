@@ -34,7 +34,15 @@ function claudeSettings({ tree, writable, boxed, look }) {
     filesystem: { denyRead: SECRET_PLACES, allowWrite: [tree, ...writable], denyWrite: writable.flatMap((path) => [join(path, "config"), join(path, "hooks")]) },
     network: { allowedDomains: ["registry.npmjs.org"], allowLocalBinding: true },
   };
-  return { permissions: { deny: [...closed, "Edit(~/.claude/**)", ...(look ? ["Edit", "Write"] : [])] }, ...(boxed ? { sandbox: box } : {}) };
+  return {
+    permissions: { deny: [...closed, "Edit(~/.claude/**)", ...(look ? ["Edit", "Write"] : [])] },
+    ...(boxed && { sandbox: box }),
+    ...(look && { env: {
+      BASH_DEFAULT_TIMEOUT_MS: "120000",
+      BASH_MAX_TIMEOUT_MS: "120000",
+      CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+    } }),
+  };
 }
 
 function claude(job, session) {
@@ -48,6 +56,7 @@ function claude(job, session) {
   let id = session;
   let answer;
   return {
+    env: job.look && job.reading ? { CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME: "1" } : undefined,
     args: ["-p", "--model", job.model, "--effort", job.effort, "--permission-mode", job.look || job.reading ? "dontAsk" : "acceptEdits", "--tools", tools.join(","), "--allowedTools", tools.join(","), "--strict-mcp-config", "--settings", settings, "--append-system-prompt-file", rules, ...(job.look || job.reading ? [] : ["--agents", helpers]), ...(session ? ["--resume", session] : ["--session-id", (id = randomUUID())]), "--output-format", "stream-json", "--verbose"],
     input: job.prompt,
     hear(event) {
@@ -166,7 +175,7 @@ export async function askAgent(ai, job) {
   const outcome = await run(program, [...before, ...connector.args], {
     cwd: job.tree,
     input: connector.input,
-    env: cleanEnv({ ...job.env, ACHENTIC_AGENT: "1" }, known.keys),
+    env: cleanEnv({ ...job.env, ...connector.env, ACHENTIC_AGENT: "1" }, known.keys),
     timeoutMs: LONGEST_MS,
     deadline: job.deadline,
     idleMs: ai.idleMs ?? IDLE_MS,

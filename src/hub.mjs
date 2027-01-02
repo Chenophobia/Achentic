@@ -67,7 +67,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   const project = (id) => {
     const found = Object.hasOwn(store.projects.value, id) && store.projects.value[id];
     if (!found) throw new Refused(`There is no project named ${id}. Known: ${Object.keys(store.projects.value).join(", ") || "none"}`);
-    const info = { id, name: id, ais: ["claude"], base: "main", ...found };
+    const info = { id, name: id, ais: ["claude"], base: "main", checks: [], ...found };
     const workers = Object.hasOwn(settings.projectLimits, id) ? settings.projectLimits[id]
       : Object.hasOwn(settings.projectWorkers, id) ? settings.projectWorkers[id]
       : id === "achentic" ? 8 : info.ais.length === 1 && info.ais[0] === "claude" ? 4 : 2;

@@ -503,7 +503,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         if (quick.broken) throw new Error(quick.broken);
         const changes = await git(tree, "diff", "--no-color", "--no-ext-diff", `${base}...HEAD`);
         const files = filesOf(changes);
-        const { lane, why, deep, screen } = pickLane(files, { careful: project.careful, always: one.always });
+        const { lane, why, deep, screen } = pickLane(files, { careful: project.careful, checks: project.checks, always: one.always });
         const { at: now, leaving } = await push();
         if (leaving.length > 0) throw new Error(`Nothing was sent to GitHub, because a key would have left this computer: ${leaving.join(", ")}`);
         one.deep = deep;

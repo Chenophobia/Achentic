@@ -16,8 +16,9 @@ const WHAT = [
 const TEST = /(^|\/)(test|tests|__tests__)\/|\.test\.[cm]?[jt]sx?$/;
 const SCREEN = /\.(css|scss|html|[jt]sx|vue|svelte)$|(^|\/)(public|page|static)\//;
 
-export function pickLane(files, { careful = [], always = false } = {}) {
-  const product = files.filter(({ path }) => !TEST.test(path));
+export function pickLane(files, { careful = [], checks = [], always = false } = {}) {
+  const folders = checks.map((folder) => folder.replaceAll("\\", "/").replace(/^(?:\.\/)+|\/+$/g, "")).filter(Boolean);
+  const product = files.filter(({ path }) => !TEST.test(path) && !folders.some((folder) => path.startsWith(`${folder}/`)));
   const risks = new Set();
   for (const { path, changed } of product) {
     for (const [name, pattern] of WHERE) if (pattern.test(path)) risks.add(name);
