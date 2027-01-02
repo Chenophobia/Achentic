@@ -6,9 +6,37 @@ import { createServer } from "node:http";
 import { test } from "node:test";
 import { git, gitRemote } from "../src/git.mjs";
 import { computerOf } from "../src/main.mjs";
-import { checkerFirst } from "../src/prompts.mjs";
+import { builderSaid, checkerFirst, checkerSaid } from "../src/prompts.mjs";
 import { endLeftovers, shimTarget } from "../src/run.mjs";
 import { until, workshop } from "./support.mjs";
+
+test("checker findings keep the whole list in the middle or at the end", () => {
+  const findings = "- First finding\n- Second finding\n\nBoth need a fix.";
+  const checked = "Tried the first case.\nTried the second case.";
+  const remarks = "One small thing.\n\nAnother small thing.";
+  for (const text of [
+    `CHECKED: ${checked}\nREMARKS: ${remarks}\nVERDICT: FAIL\nPROBLEM:\n${findings}`,
+    `CHECKED: ${checked}\nPROBLEM:\n${findings}\n**REMARKS:**\n${remarks}\nVERDICT: FAIL`,
+  ]) {
+    assert.deepEqual(checkerSaid(text), { verdict: "FAIL", checked, remarks, problem: findings });
+  }
+});
+
+test("the builder summary keeps multiline DONE and NOT CHECKED", () => {
+  const done = "Made two changes.\r\n- First change\r\n- Second change\r\n\r\nBoth work together.";
+  const open = "- Tablet\r\n- Phone";
+  const text = `TITLE: Two changes\r\nMore about the title\r\nKIND: improved\r\nDONE: ${done}\r\nNOT CHECKED:\r\n${open}`;
+  assert.deepEqual(builderSaid(text), { title: "Two changes", kind: "improved", summary: `${done}\n\nNot checked: ${open}` });
+});
+
+test("empty and missing form fields use the reply as a fallback", () => {
+  for (const text of ["VERDICT: FAIL", "PROBLEM:\n\nVERDICT: FAIL", "VERDICT: FAIL\nPROBLEM:  "]) {
+    assert.equal(checkerSaid(text).problem, text.trim());
+  }
+  for (const text of ["TITLE: A change", "DONE:  \n\nTITLE: A change", "TITLE: A change\nDONE:"]) {
+    assert.equal(builderSaid(text).summary, text.trim());
+  }
+});
 
 const isRunning = (pid) => {
   try {
