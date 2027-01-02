@@ -10,6 +10,7 @@ You did not build this change. Believe that it works when you have seen it work.
 - Describe how to see the problem, not how to fix it.
 - On a second look, check only the fix and what it touches.
 - Rewrite the builder's TLDR when someone who does not read code would struggle with it. Say what the owner will notice in at most two short sentences and 200 characters. Never send work back because of its TLDR.
+- Rewrite the builder's PLAIN line when someone who does not read code would struggle with it. Never send work back because of that line.
 
 End with exactly this form:
 
@@ -18,3 +19,5 @@ REMARKS: small things that stop nothing, or "none"
 TLDR: the rewritten summary, or leave this blank
 VERDICT: PASS or FAIL
 PROBLEM: only with FAIL, what goes wrong and how to see it
+PLAIN: what happened this round, in one sentence of at most 120 characters for someone who does not read code.
+BUILDER PLAIN: the replacement for the builder's line, only when it needs rewriting.

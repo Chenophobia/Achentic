@@ -1,5 +1,5 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import { workClock } from "../page/tickets.mjs";
+import { roundWords, workClock } from "../page/tickets.mjs";
 import { featureNote, recordFeature, screenPath } from "./features.mjs";
 import { LEAST_DISK_GB } from "./files.mjs";
 import { githubAccount, githubHasCommit } from "./github.mjs";
@@ -44,6 +44,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   if (ownProject) store.projects.value.achentic = { ...ownProject, ...store.projects.value.achentic, live: ownProject.live };
   const live = new Map();
   const merging = new Map();
+  const pullUpdates = new Map();
   const { value: settings, save: saveSettings } = store.settings;
   delete settings.most;
   for (const [limits, pauses] of [["projectWorkers", "pausedProjects"], ["computerWorkers", "pausedComputers"]]) {
@@ -53,6 +54,13 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       if (!settings[pauses].includes(id)) settings[pauses].push(id);
       saveSettings();
     }
+  }
+
+  function trackPull(id, work) {
+    pullUpdates.set(id, work);
+    const clear = () => { if (pullUpdates.get(id) === work) pullUpdates.delete(id); };
+    work.then(clear, clear);
+    return work;
   }
 
   const project = (id) => {
@@ -204,7 +212,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     own.hold = undefined;
     const counts = Map.groupBy(working, (one) => one.project);
     const next = order().find((one) => {
-      if (active.includes(one.id) || isPaused(one) || !isFree(one)) return false;
+      if (active.includes(one.id) || pullUpdates.has(one.id) || isPaused(one) || !isFree(one)) return false;
       const { ais, workers } = project(one.project);
       if (one.machine !== undefined && one.machine !== id) {
         const previousAI = store.machines.value[one.machine]?.ai;
@@ -221,6 +229,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     Object.assign(next, { status: "working", machine: id, claim: randomUUID(), note: "Starts", now: { phase: next.job ? "Checking" : "Preparing", since }, since, workedMs: worked });
     store.save(next);
     const claimed = structuredClone(next);
+    const builder = claimed.steps?.findLast((step) => step.who === "Builder" && step.detail);
+    claimed.builderPlain = builder?.plain ?? builder?.plainDraft;
     if (claimed.text.includes(ADDED_LATER)) claimed.text = `If the owner's instructions conflict, follow the most recent ones.\n\n${claimed.text}`;
     return { request: claimed, project: project(next.project), addresses: store.addresses.value[next.id] };
   }
@@ -315,7 +325,12 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       one[failedCount] = (one[failedCount] ?? 0) + 1;
       one.problem = `${job.quick ? "A check" : "The checker"} found a problem. The builder will fix it and try again.`;
     }
-    if (step) store.step(one, step);
+    const builderPlain = step?.who === "Checker" && roundWords(patch.builderPlain);
+    if (builderPlain) {
+      const builder = one.steps?.findLast((entry) => entry.who === "Builder" && entry.detail);
+      if (builder) builder.plain = builderPlain;
+    }
+    if (step) store.step(one, { ...step, plain: roundWords(step.plain) });
     else store.save(one);
     if (kind === "pushed") {
       one.quickTries = 0;
@@ -360,7 +375,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const where = project(one.project);
     const body = [`> ${one.text.slice(0, 3000).replaceAll("\n", "\n> ")}`, one.summary, `Lane: ${one.lane}, because ${one.why}.`, "Built by Achentic."].filter(Boolean).join("\n\n");
     const fields = { branch: branchOf(one), title: `${one.id}: ${one.title}`, body };
-    return afterGithub(one, (mayWrite) => one.pull ?? github.open(where, fields, mayWrite), (ticket, pull) => {
+    return afterGithub(one, (mayWrite) => one.pull ?? trackPull(one.id, github.open(where, fields, mayWrite)), (ticket, pull) => {
       if (pull && !ticket.pull) {
         ticket.pull = pull;
         store.step(ticket, { who: "Achentic", what: `Opened pull request ${pull}` });
@@ -505,10 +520,21 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       drop() {
         can("idea", "queued", "stopped", "working", "github");
         const pull = one.pull;
+        const opening = pullUpdates.get(id);
         endWork(one);
-        Object.assign(one, { status: "dropped", claim: undefined, note: undefined });
+        Object.assign(one, { status: "dropped", droppedAt: Date.now(), claim: undefined, note: undefined });
         say("Dropped it. Its branch is kept.");
-        if (pull) afterGithub(one, () => github.close(project(one.project), pull)).catch((error) => log(`${id}: ${error.message}`));
+        if (pull || opening) trackPull(id, Promise.resolve(opening).catch(() => undefined).then(async (opened) => {
+          if (pull || opened) await github.close(project(one.project), pull ?? opened);
+        }).catch((error) => log(`${id}: ${error.message}`)));
+      },
+      bring() {
+        can("dropped");
+        Object.assign(one, {
+          status: "queued", droppedAt: undefined, paused: false, pull: undefined, ready: false, tested: undefined,
+          tries: 0, quickTries: 0, clashes: 0, stopReason: undefined, problem: undefined,
+        });
+        say("Brought it back");
       },
       up() {
         can("queued");

@@ -1,7 +1,8 @@
-import { fileURLToPath } from "node:url";
+﻿import { fileURLToPath } from "node:url";
 import { textOf } from "./agents.mjs";
 import { featureNote, screenPath } from "./features.mjs";
 import { shortWords } from "./tldr.mjs";
+import { roundWords } from "../page/tickets.mjs";
 
 const numbersGuide = fileURLToPath(new URL("../agents/numbers.md", import.meta.url));
 const ports = (port) => `Use only the ports ${port} to ${port + 8} for servers you start. PORT is set to ${port}.${process.platform === "win32" ? " This is Windows: in PowerShell, start npm and npx as npm.cmd and npx.cmd." : ""}`;
@@ -24,13 +25,14 @@ export const checkerFirst = (one, { port, look, base, summary }) => [
   `## The request (${one.id})\n\n${one.text}`,
   `The change is everything between ${base} and HEAD: git diff ${base} HEAD`,
   summary && `The builder says:\n${summary}`,
+  one.builderPlain && `The builder's PLAIN line: ${one.builderPlain}`,
   (one.builtTldr ?? one.tldr) && `The ticket's TLDR: ${one.builtTldr ?? one.tldr}`,
   one.deep && "This change touches something delicate (sign-in, permissions, keys, money, personal data or deleting). Also try simple attacks: use it without being signed in, as somebody else, and with input that was made to break it.",
   ports(port),
   look && browser(look),
 ].filter(Boolean).join("\n\n");
 
-export const checkerAgain = (one) => `The builder repaired it. Look only at the fix and what it touches: git diff ${one.checkedAt} HEAD. End with the same form. The ticket's TLDR: ${one.builtTldr ?? one.tldr ?? ""}`;
+export const checkerAgain = (one) => `The builder repaired it. Look only at the fix and what it touches: git diff ${one.checkedAt} HEAD. End with the same form. The ticket's TLDR: ${one.builtTldr ?? one.tldr ?? ""}${one.builderPlain ? `\nThe builder's PLAIN line: ${one.builderPlain}` : ""}`;
 
 export const checkerRelease = (one, { port, look }) => [
   textOf("checker"),
@@ -40,7 +42,7 @@ export const checkerRelease = (one, { port, look }) => [
   look && browser(look),
 ].filter(Boolean).join("\n\n");
 
-const field = (text, name) => new RegExp(`^[*_ \\t]*${name}[*_]*:[*_]*[ \\t]*([^\\n]*(?:\\n(?![*_ \\t]*(?:TITLE|KIND|TLDR|DONE|NOT CHECKED|CHECKED|REMARKS|VERDICT|PROBLEM|CHANGED|FEATURE|SCREEN)[*_]*:)[^\\n]*)*)`, "m").exec(text)?.[1].trim();
+const field = (text, name) => new RegExp(`^[*_ \\t]*${name}[*_]*:[*_]*[ \\t]*([^\\n]*(?:\\n(?![*_ \\t]*(?:TITLE|KIND|TLDR|DONE|NOT CHECKED|CHECKED|REMARKS|VERDICT|PROBLEM|CHANGED|FEATURE|SCREEN|PLAIN|BUILDER PLAIN)[*_]*:)[^\\n]*)*)`, "m").exec(text)?.[1].trim();
 
 export function builderSaid(text) {
   const [name, point] = field(text, "FEATURE")?.split("\n", 1)[0].split("|", 2) ?? [];
@@ -49,12 +51,16 @@ export function builderSaid(text) {
   const open = field(text, "NOT CHECKED");
   const done = field(text, "DONE") || text.trim().slice(-600);
   const tldr = shortWords(field(text, "TLDR"));
+  const line = field(text, "PLAIN")?.split("\n", 1)[0];
+  const plain = roundWords(line);
   const changed = /^yes\.?$/i.test(field(text, "CHANGED") ?? "");
   return {
     title: field(text, "TITLE")?.split("\n", 1)[0].trimEnd().slice(0, 80),
     kind: field(text, "KIND")?.toLowerCase().match(/new|improved|fixed/)?.[0],
     summary: open && !/^"?nothing"?\.?$/i.test(open) ? `${done}\n\nNot checked: ${open}` : done,
     ...(tldr && { tldr }),
+    ...(plain && { plain }),
+    ...(line && !plain && { plainDraft: line }),
     ...(changed && { changed }),
     ...(feature && { feature }),
     ...(screen && { screen }),
@@ -65,11 +71,18 @@ export function checkerSaid(text) {
   const verdict = field(text, "VERDICT")?.match(/PASS|FAIL/)?.[0];
   const remarks = field(text, "REMARKS");
   const tldr = shortWords(field(text, "TLDR"));
+  const line = field(text, "PLAIN")?.split("\n", 1)[0];
+  const rewrite = field(text, "BUILDER PLAIN")?.split("\n", 1)[0];
+  const plain = roundWords(line);
+  const builderPlain = roundWords(rewrite);
   return {
     verdict,
     checked: field(text, "CHECKED") ?? "",
     remarks: remarks && !/^"?none"?\.?$/i.test(remarks) ? remarks : undefined,
     problem: field(text, "PROBLEM") || text.trim().slice(-1500),
     ...(tldr && { tldr }),
+    ...(plain && { plain }),
+    ...(line && !plain && { plainDraft: line.trim() }),
+    ...(builderPlain && { builderPlain }),
   };
 }

@@ -339,8 +339,8 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       one.session = answer.session;
       one.sessionAt = hub.name;
       const words = one.summary === undefined || said.changed ? { ...(said.title && (!one.titleEdited || said.changed) && { title: said.title }), ...(said.kind && { kind: said.kind }), ...(said.tldr && { builtTldr: said.tldr }) } : {};
-      Object.assign(one, words, { summary: said.summary });
-      await report("built", { patch: { session: answer.session, sessionAt: hub.name, summary: said.summary, feature: said.feature, screen: said.screen, feedback: null, changed: said.changed, ...words }, step: { who: "Builder", what: said.title ?? "Built it", detail: said.summary, ...usage(answer) } });
+      Object.assign(one, words, { summary: said.summary, builderPlain: said.plain ?? said.plainDraft });
+      await report("built", { patch: { session: answer.session, sessionAt: hub.name, summary: said.summary, feature: said.feature, screen: said.screen, feedback: null, changed: said.changed, ...words }, step: { who: "Builder", what: said.title ?? "Built it", detail: said.summary, plain: said.plain, plainDraft: said.plainDraft, ...usage(answer) } });
       return (await head()) !== before;
     }
 
@@ -467,9 +467,9 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         const { answer } = result;
         one.checkedAt = now;
         one.checkSession = answer.session;
-        const step = { who: "Checker", what: result.verdict === "PASS" ? "It works" : "Sent it back", detail: [result.checked, result.verdict === "FAIL" && result.problem, result.remarks && `Remarks: ${result.remarks}`].filter(Boolean).join("\n\n"), bad: result.verdict === "FAIL", ...usage(answer) };
+        const step = { who: "Checker", what: result.verdict === "PASS" ? "It works" : "Sent it back", detail: [result.checked, result.verdict === "FAIL" && result.problem, result.remarks && `Remarks: ${result.remarks}`].filter(Boolean).join("\n\n"), plain: result.plain, plainDraft: result.plainDraft, bad: result.verdict === "FAIL", ...usage(answer) };
         if (result.tldr) one.builtTldr = result.tldr;
-        const said = { verdict: result.verdict, remarks: result.remarks ?? null, checkSession: answer.session, checkedAt: now, ...(result.tldr && { builtTldr: result.tldr }) };
+        const said = { verdict: result.verdict, remarks: result.remarks ?? null, checkSession: answer.session, checkedAt: now, builderPlain: result.builderPlain, ...(result.tldr && { builtTldr: result.tldr }) };
         if (result.verdict === "PASS") {
           await report("ready", { patch: said, step });
           return true;
