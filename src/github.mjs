@@ -16,7 +16,7 @@ function limitDelay(status, headers) {
   return Number(reset) * 1000 - Date.now();
 }
 
-async function gh(command, path, { method = "GET", fields, raw = false, timeoutMs }) {
+async function gh(path, { method = "GET", fields, raw = false, timeoutMs = ASK_MS } = {}, command = run) {
   const input = fields && JSON.stringify(fields);
   const outcome = await command("gh", ["api", "-X", method, path, "--include", ...(fields ? ["--input", "-"] : [])], { input, timeoutMs });
   const response = /^HTTP\/\S+ (\d{3})[^\n]*\n((?:[^\r\n]+\r?\n)*)\r?\n/.exec(outcome.stdout);
@@ -40,6 +40,23 @@ async function gh(command, path, { method = "GET", fields, raw = false, timeoutM
   const retryAfter = limitDelay(status, response?.[2] ?? "");
   const transient = status === undefined || (status >= 500 && status < 600) || Number.isFinite(retryAfter) || (!httpError && outcome.code === 0 && !outcome.timedOut);
   throw Object.assign(new Error(`GitHub: ${method} ${path}: ${detail || (status ? `HTTP ${status}` : "no answer")}`), { status, transient, retryAfter });
+}
+
+export async function githubAccount() {
+  const { id, login, name } = (await gh("user").catch(() => undefined)) ?? {};
+  if (!Number.isSafeInteger(id) || id < 1 || typeof login !== "string" || !/^[a-z\d_-]+$/i.test(login)) return;
+  return { name: typeof name === "string" && name.trim() && !/[<>\r\n\0]/.test(name) ? name.trim() : login, email: `${id}+${login}@users.noreply.github.com` };
+}
+
+export async function githubHasCommit({ repo }, sha) {
+  try {
+    const commit = await gh(`repos/${repo}/git/commits/${sha}`);
+    if (commit?.sha !== sha) throw new Error("GitHub did not confirm the commit.");
+    return true;
+  } catch (error) {
+    if (error.status === 404) return false;
+    throw error;
+  }
 }
 
 export function wrongLines(log) {
@@ -66,7 +83,7 @@ export function wrongLines(log) {
 }
 
 export function createGithub(api, command = run) {
-  api ??= (path, options) => gh(command, path, options);
+  api ??= (path, options) => gh(path, options, command);
   const required = new Map();
 
   async function request(path, { mayWrite, ...options } = {}, check, checkFirst = false) {
@@ -136,7 +153,12 @@ export function createGithub(api, command = run) {
     const count = { done: ended.length, total: runs.length };
     if (bad.length > 0) {
       if (!logs) return { state: "red", ...count };
-      const failed = await Promise.all(bad.slice(0, 3).map(async (one) => ({ name: one.name, log: one.app?.slug === "github-actions" ? wrongLines(await request(`repos/${repo}/actions/jobs/${one.id}/logs`, { raw: true }).catch((error) => error.message)) : (one.output?.summary ?? one.conclusion) })));
+      const failed = await Promise.all(bad.slice(0, 3).map(async (one) => {
+        const log = one.app?.slug === "github-actions"
+          ? wrongLines(await request(`repos/${repo}/actions/jobs/${one.id}/logs`, { raw: true }).catch((error) => error.message))
+          : (one.output?.summary ?? one.conclusion);
+        return { name: one.name, log };
+      }));
       return { state: "red", failed, ...count };
     }
     const wanted = names.length > 0 ? names : runs.map((one) => one.name);

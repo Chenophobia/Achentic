@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGithub } from "../src/github.mjs";
 import { createHub } from "../src/hub.mjs";
@@ -10,6 +10,7 @@ import { createWorker } from "../src/worker.mjs";
 
 const AGENT = fileURLToPath(new URL("./fake-agent.mjs", import.meta.url));
 const IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
+const readAccount = async () => ({ name: "Builder", email: "123+builder@users.noreply.github.com" });
 
 export async function until(work, what = "it", ms = process.platform === "win32" ? 90_000 : 30_000) {
   const deadline = Date.now() + ms;
@@ -80,7 +81,12 @@ function fakeApi(git) {
 }
 
 export function workshop(t, { project = {}, files = {} } = {}) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "achentic-test-")));
+  const temporary = realpathSync(tmpdir());
+  const fromProject = relative(realpathSync(fileURLToPath(new URL("../", import.meta.url))), temporary);
+  if (!isAbsolute(fromProject) && fromProject !== ".." && !fromProject.startsWith(`..${sep}`)) {
+    throw new Error("The test temporary folder must be outside the project.");
+  }
+  const root = realpathSync(mkdtempSync(join(temporary, "achentic-test-")));
   const origin = join(root, "origin.git");
   const seed = join(root, "seed");
   const agents = join(root, "agents");
@@ -105,15 +111,26 @@ export function workshop(t, { project = {}, files = {} } = {}) {
   const open = (more = {}) => createHub({ home, github: createGithub(github.api), alerts, log, ...more });
   const workers = [];
   const ends = [];
+  const hasCommit = (_, sha) => {
+    try {
+      at(origin)("cat-file", "-e", sha);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   function worker(hub, { name = "mac-mini", folder = home, ...more } = {}) {
-    const made = createWorker({ home: folder, hub: localLine(hub, name), ai: { kind: "claude", command: [process.execPath, AGENT], unboxed: true }, slots: 4, log, computer: () => ({ disk: 100, memory: 100 }), everyMs: 20, ...more });
+    const made = createWorker({ home: folder, hub: localLine(hub, name), ai: { kind: "claude", command: [process.execPath, AGENT], unboxed: true }, slots: 4, log, computer: () => ({ disk: 100, memory: 100 }), everyMs: 20, readAccount, hasCommit, ...more });
     workers.push(made);
     return made;
   }
   t.after(async () => {
-    await Promise.all([...workers.map((one) => one.stop()), ...ends.map((end) => end())]);
-    if (t.passed === false) console.log(logs.join("\n"));
-    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    try {
+      await Promise.all([...workers.map((one) => one.stop()), ...ends.map((end) => end())]);
+      if (t.passed === false) console.log(logs.join("\n"));
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }
   });
   const plan = (id, steps) => writeFileSync(join(agents, `${id}.json`), JSON.stringify(steps));
   const calls = () => (existsSync(join(agents, "calls.jsonl")) ? readFileSync(join(agents, "calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
