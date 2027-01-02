@@ -1,6 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { roundWords, workClock } from "../page/tickets.mjs";
-import { featureNote, recordFeature, screenPath } from "./features.mjs";
+import { featureNote, featuresFound, finderFailed, recordFeature, reportedFeatures, saveFeatures, screenPath } from "./features.mjs";
 import { LEAST_DISK_GB } from "./files.mjs";
 import { githubAccount, githubHasCommit } from "./github.mjs";
 import { openStore } from "./store.mjs";
@@ -100,7 +100,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     if (!text?.trim()) throw new Refused("The request has no words");
     if (source && store.all().some((one) => one.source === source)) return undefined;
     for (const id of after) request(id);
-    const id = job ? `${where.key}-check-${Date.now().toString(36)}` : store.nextId(where);
+    const id = job === "features" ? `${where.key}-${randomUUID()}-features`
+      : job ? `${where.key}-check-${Date.now().toString(36)}` : store.nextId(where);
     const made = { id, project: name, text: text.trim(), title: title?.trim() || firstLine(text), tldr: shortWords(tldr) ?? shortWords(text.trim().replace(/^#+\s*/, ""), 1), by, kind: KINDS.has(kind) ? kind : "improved", status: idea ? "idea" : "queued", created: Date.now(), after, always: full, hard, source, job, from, tries: 0, steps: [], ...rest };
     store.step(made, { who: by === "owner" ? "You" : by, from, what: idea ? "Suggested. It waits for your yes" : "Asked" });
     if (idea) tell(made, "Waits for your yes", made.tldr, "amber", { decision: "idea" });
@@ -199,6 +200,10 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     }
     for (const one of store.all()) {
       if (one.status !== "working" || one.machine !== id || active.includes(one.id)) continue;
+      if (one.job === "features") {
+        releaseFinder(one);
+        continue;
+      }
       endWork(one, Math.max(lastSeen ?? 0, one.now?.since ?? 0, one.since ?? 0, one.steps?.at(-1)?.at ?? 0,
         one.activity?.steps?.at(-1)?.at ?? 0, one.activity?.commands?.at(-1)?.at ?? 0));
       Object.assign(one, { status: "queued", claim: undefined, note: undefined });
@@ -219,7 +224,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
         const previousAI = store.machines.value[one.machine]?.ai;
         if (!previousAI || ais.includes(previousAI)) return false;
       }
-      return ais.includes(ai) && (workers === null || (counts.get(one.project)?.length ?? 0) < workers);
+      return ais.includes(ai) && (workers === null || (counts.get(one.project)?.length ?? 0) < workers)
+        && (one.job !== "features" || (facts.features === true && Object.hasOwn(AI_NAMES, ai)));
     });
     if (!next) return undefined;
     const { worked } = workClock(next);
@@ -280,6 +286,9 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     return jobs.map((job) => {
       const one = held(id, job);
       if (!one) return { request: job.request, order: "leave" };
+      if (one.job === "features" && one.findingWith && !project(one.project).ais.includes(one.findingWith)) {
+        return { request: job.request, order: "pause" };
+      }
       if (job.phase && job.phase !== one.now?.phase) one.now = { phase: job.phase, since: Date.now() };
       if (job.note) Object.assign(one, { note: job.note, now: { ...one.now, detail: job.detail, quiet: job.quiet } });
       if (remember(one, job.activity)) store.save(one);
@@ -298,6 +307,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   async function report(id, job) {
     const one = held(id, job);
     if (!one) return { order: "leave" };
+    if (one.job === "features") return reportFinder(id, one, job);
     const { kind, patch = {}, step } = job;
     if ((kind === "built" || kind === "failed") && typeof job.stepReport === "string" && job.stepReport.length === 36) {
       if (one.stepReport === job.stepReport) return { order: "go on", tries: one.tries };
@@ -514,15 +524,83 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   }
   function askCheck(details) {
     const made = add({ ...details, by: "Achentic", front: Date.now() });
+    if (made.job === "features") return made;
     return new Promise((resolve) => waiting.set(made.id, resolve));
   }
   for (const one of store.all()) {
-    if (one.job && OPEN.has(one.status)) store.save(Object.assign(one, { status: "dropped" }));
+    if (one.job && one.job !== "features" && OPEN.has(one.status)) store.save(Object.assign(one, { status: "dropped" }));
     else if (syncGithubClock(one)) store.save(one);
+  }
+
+  function featureStatus(id) {
+    if (featuresFound(store, id)) return { status: "The features have already been found." };
+    const { ais } = project(id);
+    if (!Object.values(store.machines.value).some(({ ai }) => Object.hasOwn(AI_NAMES, ai) && ais.includes(ai))) {
+      const names = ais.filter((ai) => Object.hasOwn(AI_NAMES, ai)).map((ai) => AI_NAMES[ai]);
+      const missing = names.length ? `Finding the features needs a computer with ${new Intl.ListFormat("en", { type: "disjunction" }).format(names)}.`
+        : "Allow an AI to build this project before finding its features.";
+      return { status: missing, missing };
+    }
+    const jobs = store.all().filter((one) => one.project === id && one.job === "features");
+    const one = jobs.find((one) => one.status === "queued" || one.status === "working");
+    if (one?.status === "working" && isOn(one.machine)) return { status: "Finding the features." };
+    if (one) return { status: "Waiting for a computer that can find the features." };
+    return { canFind: true, problem: jobs.find((one) => one.status === "stopped")?.problem };
+  }
+
+  function findFeatures(id, live) {
+    const { status, missing, canFind } = featureStatus(id);
+    if (missing) throw new Refused(missing);
+    if (!canFind) return { status };
+    askCheck({ project: id, text: "Find the features", job: "features", live: live && { commit: live.commit, at: live.at },
+      sourceAt: live?.at ?? Date.now(), reported: reportedFeatures(store, id) });
+    return { status: featureStatus(id).status };
+  }
+
+  function finishFinder(one, problem) {
+    endWork(one);
+    Object.assign(one, { status: problem ? "stopped" : "merged", problem, claim: undefined });
+    store.save(one);
+  }
+
+  function releaseFinder(one) {
+    if (featuresFound(store, one.project)) finishFinder(one);
+    else if (one.findingWith) finishFinder(one, finderFailed);
+    else {
+      endWork(one);
+      store.save(Object.assign(one, { status: "queued", claim: undefined, machine: undefined }));
+    }
+  }
+
+  function reportFinder(id, one, { kind, ai, outcome }) {
+    const allowed = (kind) => Object.hasOwn(AI_NAMES, kind) && project(one.project).ais.includes(kind);
+    if (kind === "finding") {
+      if (one.findingWith || live.get(id)?.ai !== ai || !allowed(ai) || isPaused(one)) return { order: "leave" };
+      one.findingWith = ai;
+      store.save(one);
+    } else if (kind === "paused") releaseFinder(one);
+    else if (kind === "checked") {
+      if (featuresFound(store, one.project)) {
+        finishFinder(one);
+        return { order: "go on" };
+      }
+      let problem = finderFailed;
+      if (outcome && allowed(one.findingWith)) {
+        try {
+          saveFeatures(store, one.project, one.sourceAt, outcome);
+          problem = undefined;
+        } catch (error) {
+          log(`${one.id}: ${error.message}`);
+        }
+      }
+      finishFinder(one, problem);
+    } else return { order: "leave" };
+    return { order: "go on" };
   }
 
   function change(id, action, input = {}) {
     const one = request(id);
+    if (one.job === "features") throw new Refused("Use the project's Features page for this job.");
     const say = (what) => {
       const at = Date.now();
       answerCards(one, action, what, at);
@@ -794,6 +872,9 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     delete store.machines.value[id];
     live.delete(id);
     store.machines.save();
+    for (const job of store.all()) {
+      if (job.job === "features" && job.status === "working" && job.machine === id) releaseFinder(job);
+    }
     return changed(`remove/${id}`, `${one.name} removed.`, () => {
       if (store.machines.value[id]) throw new Refused("That computer has already joined again.");
       store.machines.value[id] = one;
@@ -819,7 +900,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     });
   }
 
-  return { store, project, request, order, add, claim, ping, report, account, hasCommit, look, change, set, undo, migrateProjectLimits, merging: (id) => merging.get(id), askToJoin, joining, allowMachine, dropMachine, machineOf, computers, askCheck, isPaused, isOn, waitingForStep };
+  return { store, project, request, order, add, claim, ping, report, account, hasCommit, look, change, set, undo, migrateProjectLimits, merging: (id) => merging.get(id), askToJoin, joining, allowMachine, dropMachine, machineOf, computers, askCheck, findFeatures, featureStatus, isPaused, isOn, waitingForStep };
 }
 
 export const branchOf = (one) => `agent/${one.id}`;
