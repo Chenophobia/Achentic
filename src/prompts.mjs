@@ -15,7 +15,7 @@ export const builderAgain = (feedback) => `${feedback}\n\nRepair this at its cau
 
 export const builderNudge = "There is no commit from you yet. If a helper is still working, wait for it here. Finish the work, commit it, and end with the form. If nothing has to change, say why under DONE.";
 
-export const builderClash = (files) => `The main branch was merged into your branch, and these files clash: ${files.join(", ")}. The marks of the clash are in the files. Resolve them so that both changes keep working, run the tests that cover them, and commit.`;
+export const builderClash = (files) => `The main branch was merged into your branch, and these files clashed: ${files.join(", ")}. Keep any resolutions already made and resolve any remaining clashes so that both changes keep working. Run the tests that cover them, and commit.`;
 
 export const checkerFirst = (one, { port, look, base, summary }) => [
   textOf("checker"),

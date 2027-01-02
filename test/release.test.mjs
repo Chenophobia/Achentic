@@ -93,7 +93,10 @@ test("nothing goes live or is deleted without the owner's yes, and small changes
   assert.equal(shop.calls().some((one) => one.role === "checker"), false);
   await shop.releases.look(shop.hub.project("app"));
   assert.deepEqual(shop.releases.also.get("app"), ["Put in by hand"]);
-  const { version, notes } = await shop.releases.release("app");
+  assert.deepEqual(shop.releases.next.get("app"), { new: "1.0.0", fix: "1.0.0", big: "1.0.0" });
+  await assert.rejects(shop.releases.release("app", { expected: "2.0.0" }), /The next version changed/);
+  assert.equal(shop.live(), shop.first);
+  const { version, notes } = await shop.releases.release("app", { expected: shop.releases.next.get("app").new });
   assert.equal(version, "1.0.0");
   assert.match(notes, /Made one[\s\S]*Put in by hand/);
   assert.deepEqual(shop.releases.also.get("app"), []);
@@ -137,13 +140,14 @@ test("a message reaches the project's own Discord channel", async () => {
 });
 
 test("Achentic looks at master and counts only changes since the installed version", async (t) => {
-  const shop = workshop(t);
+  const shop = workshop(t, { files: { "achentic.mjs": 'process.on("message", () => {}); process.send({ ready: true });' } });
   const installed = shop.git("rev-parse", "main").trim();
   shop.git("branch", "-m", "main", "master");
   const hub = shop.open({ ownProject: { ...SELF_PROJECT, url: shop.origin, live: { url: "http://localhost" } } });
   const merged = (title, commit) => hub.store.save(Object.assign(hub.add({ project: SELF, text: title }), { status: "merged", commit }));
   const old = merged("Already installed", installed);
-  const releases = createReleases({ home: shop.home, hub, self: { switching: () => false } });
+  let switched;
+  const releases = createReleases({ home: shop.home, hub, self: { switching: () => false, change: (change) => { switched = change; } } });
   releases.recover({ current: { commit: installed, version: "installed" } });
   await releases.look(hub.project(SELF));
   assert.equal(old.version, "installed");
@@ -153,9 +157,19 @@ test("Achentic looks at master and counts only changes since the installed versi
   const next = shop.git("commit-tree", "master^{tree}", "-p", "master", "-m", "New change").trim();
   shop.git("update-ref", "refs/heads/master", next);
   const fresh = merged("New change", next);
+  shop.git("tag", "v1.1.0", installed);
+  releases.recover({ current: { commit: installed, version: "installed" }, result: { record: { version: "2.2.3" }, why: "The trial failed" } });
   await releases.look(hub.project(SELF));
   assert.deepEqual(releases.waiting(SELF).fresh.map((one) => one.id), [fresh.id]);
   assert.deepEqual(releases.also.get(SELF), []);
+  const preview = releases.next.get(SELF);
+  assert.deepEqual(preview, { big: "3.0.0", new: "2.3.0", fix: "2.2.4" });
+  await assert.rejects(releases.release(SELF, { expected: "1.2.0" }), /The next version changed/);
+  await assert.rejects(releases.release(SELF, { level: "big", expected: "2.0.0" }), /The next version changed/);
+  assert.equal(switched, undefined);
+  const released = await releases.release(SELF, { level: "big", expected: preview.big });
+  assert.equal(released.version, preview.big);
+  assert.deepEqual(switched.target, { version: preview.big, commit: next });
 });
 
 test("the supervisor brings mission control back when the new hub cannot start", async (t) => {

@@ -1,22 +1,46 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { removeAll } from "./files.mjs";
 import { githubAccount } from "./github.mjs";
 import { run, tail } from "./run.mjs";
 
 const SAFE = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", "-c", "safe.bareRepository=all"];
 const LIMIT_MS = 120_000;
+const RETRY_MS = 10 * 60_000;
+const OFFLINE = /could not resolve (?:host|proxy|hostname)|failed to connect|connection (?:refused|(?:was )?reset|timed out|closed by)|network is unreachable|no route to host|empty reply from server|(?:operation|request) timed out|remote end hung up unexpectedly|(?:returned error:|HTTP(?:\/\d(?:\.\d)?)?\s+)\s*5\d\d\b|\bcurl (?:5|6|7|18|28|52|55|56)\b/i;
+const REFUSED = /\[(?:remote )?rejected\]|permission denied|access denied|authentication failed|authorization failed|(?:returned error:|HTTP\s+)\s*40[13]\b/i;
 
-async function gitWith(cwd, env, args) {
-  const outcome = await run("git", [...SAFE, ...args], { cwd, timeoutMs: LIMIT_MS, env: { ...process.env, ...env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } });
+async function gitRun(cwd, args, { timeoutMs = LIMIT_MS, signal, env } = {}) {
+  signal?.throwIfAborted();
+  const outcome = await run("git", [...SAFE, ...args], { cwd, timeoutMs, signal, env: { ...process.env, ...env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } });
+  signal?.throwIfAborted();
   if (outcome.code === 0 && !outcome.timedOut) return outcome.stdout.trimEnd();
-  throw new Error(`git ${args.slice(0, 3).join(" ")} ${outcome.timedOut ? "took too long" : "failed"}: ${tail(outcome.stderr || outcome.stdout, 5)}`);
+  const detail = `${outcome.stderr}\n${outcome.stdout}`;
+  const error = new Error(`git ${args.slice(0, 3).join(" ")} ${outcome.timedOut ? "took too long" : "failed"}: ${tail(outcome.stderr || outcome.stdout, 5)}`);
+  error.transient = !REFUSED.test(detail) && (outcome.timedOut || OFFLINE.test(detail));
+  throw error;
 }
 
-export const git = (cwd, ...args) => gitWith(cwd, {}, args);
+export const git = (cwd, ...args) => gitRun(cwd, args);
+
+export async function gitRemote(cwd, args, signal) {
+  const deadline = performance.now() + RETRY_MS;
+  for (let pause = 1_000; ; pause = Math.min(pause * 2, 60_000)) {
+    try {
+      const timeoutMs = Math.max(1, Math.min(LIMIT_MS, deadline - performance.now()));
+      return await gitRun(cwd, args, { timeoutMs, signal });
+    } catch (error) {
+      const remaining = deadline - performance.now();
+      if (!error.transient || remaining <= pause) throw error;
+      await delay(pause, undefined, { signal });
+    }
+  }
+}
+
 export const gitIdentity = ({ name, email }) => ({ GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email });
-export const gitAs = (cwd, account, ...args) => gitWith(cwd, gitIdentity(account), args);
+export const gitAs = (cwd, account, ...args) => gitRun(cwd, args, { env: gitIdentity(account) });
 
 export const quiet = (cwd, ...args) => git(cwd, ...args).catch(() => undefined);
 
@@ -66,8 +90,9 @@ function inTurn(clone, action) {
   return next;
 }
 
-export function fetched(clone) {
-  return inTurn(clone, () => git(clone, "fetch", "-q", "--prune", "--tags", "--force", "origin"));
+export function fetched(clone, signal) {
+  const args = ["fetch", "-q", "--prune", "--tags", "--force", "origin"];
+  return inTurn(clone, () => signal ? gitRemote(clone, args, signal) : git(clone, ...args));
 }
 
 function commitData(cwd, args, input) {

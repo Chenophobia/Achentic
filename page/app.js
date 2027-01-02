@@ -1,7 +1,6 @@
-import { board, current, isChecked, live, look, minutes, needsYou } from "./tickets.mjs";
+import { atGithub, board, live, minutes, needsYou, STAGES, ticketState } from "./tickets.mjs";
 
 const PAGES = [["Home", "#/"], ["Tickets", "#/tickets"], ["Releases", "#/releases"], ["Settings", "#/settings"]];
-const STAGES = ["Queued", "Building", "Checking", "Merged", "Live"];
 const AIS = { claude: "Claude", codex: "ChatGPT", grok: "Grok" };
 const EVERY_MS = 3000;
 
@@ -11,6 +10,7 @@ const trouble = document.querySelector("#trouble");
 let state;
 let shown = "";
 let opened;
+let refreshId = 0;
 let tab = "Summary";
 let search = "";
 let onlyProject = "";
@@ -56,7 +56,8 @@ async function act(input, button) {
     await refresh(true);
     return answer ?? {};
   } catch (error) {
-    if (dialog.open) dialog.querySelector(".said").textContent = error.message;
+    const message = dialog.open && dialog.querySelector(".said");
+    if (message) message.textContent = error.message;
     else say(error.message);
     return undefined;
   } finally {
@@ -81,17 +82,20 @@ function sure(text, question, input) {
   return button;
 }
 
-function nowBox(one) {
-  const now = live(one, state);
-  return make("div", { class: "live", hidden: !now, "aria-live": "polite" }, now && [make("p", {}, dot(look(one)[1]), now.what), make("p", { class: "soft" }, dots(...now.more)), now.detail && make("p", { class: "soft detail" }, now.detail)]);
+function nowBox(one, { what, colour }) {
+  const activity = live(one, state);
+  return activity && make("div", {}, make("h3", {}, "Right now"), make("p", {}, label(what, colour)), make("p", { class: "soft" }, dots(...activity.more)));
 }
 
 const opens = (one) => () => (location.hash = `#/request/${one.id}`);
 
-const row = (one, side, extra) => make("div", { class: `row ${look(one)[1] ?? ""}` }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "name" }, one.title), make("span", { class: "soft" }, dots(one.id, projectOf(one.project).name, extra))), side);
+const finished = (one, date) => {
+  const { words, colour } = ticketState(one, state);
+  return make("div", { class: `row ${colour}` }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "name" }, one.title), make("span", { class: "soft" }, dots(one.id, projectOf(one.project).name))), make("span", { class: "state", title: words }, dot(colour), date));
+};
 
-function card(one, colour, says, side) {
-  return make("div", { class: "row" }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "soft" }, one.job ? "Before a release" : one.id), make("span", { class: "name" }, one.title), says && make("span", { class: `doing ${["working", "github"].includes(one.status) && !one.paused ? "busy" : ""}` }, dot(colour), says)), side);
+function card(one, { colour, what }, side) {
+  return make("div", { class: `row ${colour}` }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "number" }, one.id), make("span", { class: "name" }, one.title), make("span", { class: "doing" }, dot(colour), what)), side);
 }
 
 const column = (title, colour, rows, empty) => make("section", { class: colour ?? "" }, make("h2", {}, colour !== undefined && dot(colour), title, rows.length > 0 && make("small", {}, rows.length)), rows.length > 0 ? rows : make("p", { class: "soft empty" }, empty));
@@ -103,7 +107,7 @@ function waiting() {
   const asks = state.requests.filter(needsYou);
   return [
     ...state.joining.map((one) => line(`${one.name} wants to help build`, `Code ${one.code}`, press("Allow", { act: "allow computer", id: one.id, code: one.code }, "main"))),
-    ...asks.map((one) => line(one.title, dots(one.id, one.status === "stopped" ? "Stuck" : one.by === "error" ? "Found in the live app" : "Claude's idea"), make("button", { onclick: () => (location.hash = `#/request/${one.id}`) }, state.owner ? "Decide" : "Open"))),
+    ...asks.map((one) => line(one.title, dots(one.id, one.status === "stopped" ? "Stuck" : one.by === "error" ? "Found in the live app" : "Idea"), make("button", { onclick: opens(one) }, state.owner ? "Decide" : "Open"))),
     ...state.computers.filter((one) => one.hold?.until > state.now).map((one) => line(`${one.name} waits`, one.hold.why)),
   ];
 }
@@ -122,22 +126,17 @@ function up(one) {
   return button;
 }
 
-const byProject = () => state.projects.length > 1 && make("div", { class: "pills", role: "group", "aria-label": "Project" }, [{ id: "", name: "All projects" }, ...state.projects].map(({ id, name }) => make("button", { "aria-pressed": String(id === onlyProject), onclick: () => { onlyProject = id; draw(true); } }, name)));
+const byProject = () => state.projects.length > 1 && make("div", { class: "pills", role: "group", "aria-label": "Project" }, [{ id: "", name: "All" }, ...state.projects].map(({ id, name }) => make("button", { id: `filter-${id}`, "aria-pressed": String(id === onlyProject), onclick: () => { onlyProject = id; draw(true); } }, name)));
 
 function home() {
   const groups = board(state, onlyProject);
-  const shownAs = (some, colour) => some.map((one) => {
-    const words = current(one, state);
-    return card(one, words === "Paused" ? "amber" : colour, words);
-  });
-  const merged = groups.Merged.slice(0, 5).map((one) => card(one, look(one)[1], one.version || one.held ? current(one, state) : ""));
+  const cards = (list) => list.map((one) => card(one, ticketState(one, state)));
   const queue = groups.Queue.map((one) => {
-    const words = current(one, state);
-    if (needsYou(one) || words === "Paused") return card(one, "amber", words);
-    return card(one, "", words, words !== "Next" && up(one));
+    const status = ticketState(one, state);
+    return card(one, status, one.status === "queued" && status.words !== "Paused" && one.id !== state.queue[0] && up(one));
   });
   const paused = state.settings.paused && make("p", { class: "buttons" }, label("Everything is paused", "amber"), press("Go on", { act: "set", paused: false }, "main"));
-  return [banner(), paused, byProject(), make("div", { class: "columns board" }, column("Queue", "", queue, "Nothing waits."), column("Building", "blue", shownAs(groups.Building, "blue"), "Nothing is being built."), column("Checking", "violet", shownAs(groups.Checking, "violet"), "Nothing is being checked."), column("Merged", "green", merged, "Nothing yet."))];
+  return [banner(), paused, byProject(), make("div", { class: "columns board" }, column("Queue", "", queue, "Nothing waits."), column("Building", "blue", cards(groups.Building), "Nothing is being built."), column("Checking", "violet", cards(groups.Checking), "Nothing is being checked."), column("Merged", "green", cards(groups.Merged.slice(0, 5)), "Nothing yet."))];
 }
 
 function dayName(at) {
@@ -149,32 +148,79 @@ function dayName(at) {
 function tickets() {
   const ended = (one) => one.mergedAt ?? one.created;
   const list = state.requests.filter((one) => ["merged", "dropped"].includes(one.status) && !one.job && (!onlyProject || one.project === onlyProject) && `${one.id} ${one.title}`.toLowerCase().includes(search.toLowerCase())).sort((a, b) => ended(b) - ended(a));
-  const latest = list.slice(0, 200);
-  const days = [...new Set(latest.map((one) => dayName(ended(one))))];
   const find = make("input", { type: "search", id: "search", placeholder: "Search", "aria-label": "Search", value: search, oninput: (event) => { search = event.target.value; draw(true); } });
-  return [make("h1", {}, "Tickets"), byProject(), make("div", { class: "filter" }, find), make("div", { class: "days" }, days.length > 0 ? days.map((name) => column(name, undefined, latest.filter((one) => dayName(ended(one)) === name).map((one) => row(one, label(...look(one)), one.mergedAt && hour(one.mergedAt))))) : column("Nothing found", undefined, [], "No finished ticket."))];
+  return [make("h1", {}, "Finished tickets"), make("div", { class: "filter" }, find, byProject()),
+    list.length ? make("div", { class: "finished" }, list.slice(0, 200).map((one) => finished(one, dayName(ended(one))))) : make("p", { class: "soft" }, "No finished ticket found.")];
+}
+
+const GROUPS = [["new", "New", "green"], ["improved", "Improved", "blue"], ["fixed", "Fixed", "amber"], ["also", "Also in it", ""], ["held", "Taken back", ""]];
+const LEVELS = [["new", "Normal"], ["fix", "Small fix"], ["big", "Big one"]];
+const releaseDate = (at) => new Date(at).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" });
+const releaseLine = (notes) => (notes ?? "").split("\n").filter((line) => line.trim() && !line.startsWith("## ")).map((line) => line.replace(/^- /, "")).join(" · ");
+const closeButton = () => make("button", { class: "close plain", "aria-label": "Close", onclick: () => dialog.close() }, "×");
+
+function releaseGroups(project) {
+  const groups = { new: [], improved: [], fixed: [], also: [...project.also], held: [] };
+  for (const one of state.requests) {
+    if (one.project !== project.id || one.status !== "merged" || one.version || one.job) continue;
+    const kind = one.held ? "held" : ["new", "improved", "fixed"].includes(one.kind) ? one.kind : "also";
+    groups[kind].push(one);
+  }
+  return groups;
+}
+
+function confirmRelease(project, groups, trigger) {
+  let level = "new";
+  const title = make("h2", { id: "title" });
+  const message = make("p", { class: "said bad", role: "alert" });
+  const confirm = make("button", { class: "main", onclick: async () => {
+    const answer = await act({ act: "release", project: project.id, level, withHeld: groups.held.length > 0, expected: project.next[level] }, confirm);
+    if (answer !== undefined) dialog.close();
+  } }, "Release");
+  const choices = LEVELS.map(([key, text]) => make("button", { onclick: () => { level = key; choose(); } }, text, make("span", { class: "soft" }, project.next[key])));
+  const choose = () => {
+    title.textContent = "Release " + project.name + " " + project.next[level] + "?";
+    choices.forEach((button, index) => button.setAttribute("aria-pressed", String(LEVELS[index][0] === level)));
+  };
+  choose();
+  dialog.className = "release-question";
+  dialog.replaceChildren(
+    make("div", { class: "top" }, title, closeButton()),
+    make("ul", { class: "release-items preview" }, Object.entries(groups).flatMap(([kind, items]) => items.map((item) => make("li", {}, item.title ?? item, kind === "held" && make("span", { class: "soft" }, " · Taken back"))))),
+    make("div", { class: "choices", role: "group", "aria-label": "Release size" }, choices),
+    message,
+    make("div", { class: "buttons" }, confirm, make("button", { onclick: () => dialog.close() }, "Cancel")),
+  );
+  dialog.addEventListener("close", () => (document.getElementById(trigger.id) ?? trigger).focus(), { once: true });
+  dialog.showModal();
 }
 
 function releases() {
-  return [make("h1", {}, "Releases"), make("div", { class: "columns" }, state.projects.map((project) => {
-    const waiting = state.requests.filter((one) => one.project === project.id && one.status === "merged" && !one.version && !one.job);
-    const held = waiting.filter((one) => one.held);
-    const fresh = waiting.filter((one) => !one.held);
-    const also = project.also ?? [];
-    const count = fresh.length + also.length;
-    const live = project.releases.filter((one) => one.status === "live");
-    const choice = make("select", { "aria-label": "Size" }, make("option", { value: "new" }, "Normal"), make("option", { value: "fix" }, "Small fix"), make("option", { value: "big" }, "Big one"));
-    return make("section", {},
-      make("h2", {}, project.name),
-      make("p", { class: "soft" }, project.url ? dots(project.live ? `${project.live} is live` : "Live", count > 0 ? `${count} new` : "nothing new") : "No live app is set up here."),
-      project.copy && make("p", { class: "soft" }, project.copy.up ? make("a", { href: project.copy.url, target: "_blank", rel: "noreferrer" }, "Open the test copy") : "The test copy is not running", project.copy.note ? `: ${project.copy.note.split("\n")[0]}` : ""),
-      project.busy && make("p", {}, label(project.busy, "blue")),
-      project.notice && make("p", { class: "bad words" }, project.notice),
-      fresh.length > 0 && [make("h3", {}, "New since then"), ...fresh.map((one) => row(one, make("span")))],
-      also.length > 0 && [make("h3", {}, "Also goes live"), ...also.map((title) => make("div", { class: "row" }, make("span", { class: "name" }, title)))],
-      held.length > 0 && [make("h3", {}, "Taken back"), ...held.map((one) => row(one, make("span")))],
-      project.url && !project.busy && state.owner && make("div", { class: "buttons" }, count > 0 && choice, count > 0 && press("Release", () => ({ act: "release", project: project.id, level: choice.value }), "main"), held.length > 0 && sure("Release with what was taken back", "Yes, everything", () => ({ act: "release", project: project.id, level: choice.value, withHeld: true })), live.length > 1 && sure("Go back", `Go back to ${live.at(-2).version}?`, () => ({ act: "back", project: project.id }))),
-      project.releases.length > 0 && [make("h3", {}, "Earlier"), ...project.releases.toReversed().slice(0, 6).map((one) => make("div", { class: "row" }, make("div", {}, make("span", { class: "name" }, one.version), make("span", { class: "soft words" }, one.notes.replace(/^## /gm, "").replace(/\n\n/g, "\n"))), label({ live: day(one.at), failed: "Did not start", starting: "Starting" }[one.status] ?? "Taken back", one.status === "live" ? "green" : one.status === "starting" ? "blue" : "red")))],
+  return [make("h1", {}, "Releases"), make("div", { class: "columns releases" }, state.projects.map((project) => {
+    const groups = releaseGroups(project);
+    const pending = Object.values(groups).some((items) => items.length);
+    const canRelease = project.url && state.owner && !project.busy;
+    const history = project.releases.toReversed();
+    const current = history.find((one) => one.status === "live");
+    const previous = history.slice(history.indexOf(current) + 1).find((one) => one.status === "live");
+    return make("section", { class: "release" },
+      make("div", { class: "top" }, make("div", {}, make("h2", {}, project.name),
+        project.live ? label(project.live + " is live", "green") : make("p", { class: "soft" }, project.url ? "No version recorded" : "No live app set up")),
+        canRelease && pending && make("button", { id: "release-" + project.id, class: "main", disabled: !project.next, onclick: (event) => confirmRelease(project, groups, event.currentTarget) }, "Release")),
+      project.busy && make("p", { class: "release-note" }, label(project.busy, "blue")),
+      project.notice && make("p", { class: "release-note bad words" }, project.notice),
+      project.copy && (project.copy.up ? make("a", { class: "release-note soft", href: project.copy.url, target: "_blank", rel: "noreferrer" }, "Open the test copy") : make("p", { class: "release-note soft" }, "The test copy is not running")),
+      pending ? GROUPS.map(([key, title, colour]) => groups[key].length > 0 && make("div", { class: "release-group" },
+        make("h3", {}, dot(colour), title), make("ul", { class: "release-items" }, groups[key].map((item) => make("li", {}, item.id ? make("a", { href: "#/request/" + item.id }, item.title) : item)))))
+        : project.live && make("p", { class: "release-note soft" }, "Everything is live."),
+      history.length > 0 && make("div", { class: "versions" }, make("h3", {}, "Versions"), make("ul", {}, history.map((one) => {
+        const line = releaseLine(one.notes);
+        const side = one === current ? label("Live", "green") : one === previous && canRelease
+          ? sure("Go back", "Go back to " + one.version + "?", () => ({ act: "back", project: project.id }))
+          : one.status !== "live" && label({ failed: "Did not start", starting: "Starting", "taken back": "Taken back" }[one.status], one.status === "failed" ? "red" : one.status === "starting" ? "blue" : "");
+        return make("li", {}, make("div", {}, make("span", { class: "version" }, one.version), make("span", { class: "soft date" }, releaseDate(one.at)),
+          line && make("p", { class: "soft release-line", title: line }, line)), side);
+      }))),
     );
   }))];
 }
@@ -199,24 +245,40 @@ function settings() {
   )];
 }
 
-function stage(one) {
-  const at = one.version ? 4 : one.status === "merged" ? 3 : isChecked(one) ? 2 : one.status === "working" || one.steps.length > 1 ? 1 : 0;
-  return make("div", { class: "bar" }, STAGES.map((name, place) => make("span", { class: `${place <= at ? "done" : ""} ${place === at ? "now" : ""}` }, name)));
-}
+const stage = (at) => make("div", { class: "bar", "aria-label": "Progress" }, STAGES.map((name, place) => make("span", { class: place <= at ? "done" : "", ...(place === at ? { "aria-current": "step" } : {}) }, name)));
+const fact = (title, text) => text && [make("h3", {}, title), make("p", { class: "words" }, text)];
+const lines = (entries) => entries.length > 0 && make("ul", { class: "ticket-lines" }, entries.map(([text, detail]) => make("li", {}, make("span", { class: "words" }, text), detail && make("span", { class: "soft" }, detail))));
+const events = (list) => lines((list ?? []).map(({ text, at }) => [text, hour(at)]));
 
 const SHOWS = {
-  Summary: (one) => [
-    one.stopReason && one.status === "stopped" && [make("h3", {}, "Why it stopped"), make("p", { class: "words bad" }, one.stopReason)],
-    one.summary && [make("h3", {}, "What was built"), make("p", { class: "words" }, one.summary)],
-    one.remarks && [make("h3", {}, "The checker's remarks"), make("p", { class: "words" }, one.remarks)],
-    make("h3", {}, "What was asked"), make("p", { class: "words" }, one.text),
-    one.lane && make("p", { class: "soft" }, `${one.lane === "fast" ? "Fast lane" : "Full lane"}, because ${one.why}.`),
+  Summary: (one, status) => [
+    one.status === "stopped" && fact("Why it stopped", one.stopReason),
+    fact("What was asked", one.text), fact("What was built", one.summary),
+    nowBox(one, status),
   ],
   History: (one) => one.steps.map((step) => make("div", { class: "step" }, dot(step.bad ? "red" : ""), make("div", {}, step.what, make("div", { class: "soft" }, dots(step.who, step.from, day(step.at), step.ms && minutes(step.ms))), step.detail && make("p", { class: "soft words" }, step.detail)))),
+  Checks: (one) => [
+    fact("GitHub", atGithub(one).replace(/^GitHub: /, "")),
+    one.verdict && fact("Checker", one.verdict === "PASS" ? "It works" : "Sent it back"),
+    fact("Remarks", one.remarks),
+    one.lane && fact(one.lane === "fast" ? "Fast lane" : "Full lane", one.why),
+  ],
+  Agents: (one) => {
+    const used = one.steps.filter((step) => ["Builder", "Checker"].includes(step.who));
+    const agents = new Map(used.map(({ who, model, effort }) => [dots(who, model, effort), [who, dots(model, effort)]]));
+    const computer = state.computers.find(({ id }) => id === one.machine);
+    return [lines([...agents.values()]), computer && fact("Computer", dots(computer.name, AIS[computer.ai]))];
+  },
+  Files: (one) => lines((one.files ?? []).map((file) => [file])),
+  Commands: (one) => events(one.activity?.commands),
+  Steps: (one) => events(one.activity?.steps),
   "Time & cost": (one) => {
     const list = one.steps.filter((step) => step.ms);
+    if (!list.length) return false;
     const total = (name) => list.reduce((sum, step) => sum + (step[name] ?? 0), 0);
-    return make("table", {}, make("tr", {}, ["Step", "Model", "Time", "Cost"].map((name) => make("th", {}, name))), list.map((step) => make("tr", {}, [step.who, dots(step.model, step.effort), minutes(step.ms), money(step.cost) || (step.tokens ? `${Math.round(step.tokens / 1000)}k tokens` : "")].map((text) => make("td", {}, text)))), make("tr", {}, ["Together", "", list.length > 0 ? minutes(total("ms")) : "", money(total("cost"))].map((text) => make("td", {}, text))));
+    return make("table", {}, make("thead", {}, make("tr", {}, ["Step", "Model", "Time", "Cost"].map((name) => make("th", { scope: "col" }, name)))), make("tbody", {},
+      list.map((step) => make("tr", {}, [step.who, dots(step.model, step.effort), minutes(step.ms), money(step.cost) || (step.tokens ? Math.round(step.tokens / 1000) + "k tokens" : "")].map((text) => make("td", {}, text)))),
+      make("tr", {}, ["Together", "", minutes(total("ms")), money(total("cost"))].map((text) => make("td", {}, text)))));
   },
 };
 
@@ -232,75 +294,101 @@ function decisions(one) {
     sure(one.status === "idea" ? "No" : "Drop it", "Yes, drop it", () => to("drop")));
 }
 
-async function openRequest(id, again = false) {
-  const one = await ask(`/request/${encodeURIComponent(id)}`);
-  if (opened !== id) return;
-  if (again && dialog.querySelector(".sure")) return;
-  const { now, note, tested, ...still } = one;
-  const text = JSON.stringify([still, now?.phase]);
-  if (again && dialog.dataset.shown === text) return dialog.querySelector(".live").replaceWith(nowBox(one));
-  dialog.dataset.shown = text;
+function openRequest(one, again) {
   const project = projectOf(one.project);
-  const [words, colour] = look(one);
-  const body = make("div", { role: "tabpanel" });
-  const tabs = make("div", { class: "tabs", role: "tablist" });
+  const status = ticketState(one, state);
+  const panel = (name) => [SHOWS[name](one, status)].flat(3).filter((part) => part instanceof Node);
+  const panels = Object.fromEntries(Object.keys(SHOWS).map((name) => [name, panel(name)]).filter(([, nodes]) => nodes.length));
+  tab = Object.hasOwn(panels, tab) ? tab : Object.keys(panels)[0];
+  const head = make("div", { class: "ticket-head", "data-view": JSON.stringify([one.title, project.name, status.at, status.words, status.colour, state.owner, one.paused]) },
+    make("div", { class: "top" }, make("h2", { id: "title" }, one.title), closeButton()),
+    make("div", { class: "soft ticket-id" }, dots(one.id, project.name), label(status.words, status.colour)),
+    decisions(one), stage(status.at));
+  if (!again || !dialog.open) {
+    dialog.className = "ticket";
+    dialog.replaceChildren(head, make("p", { class: "said bad", role: "alert" }), make("div", { class: "tabs", role: "group", "aria-label": "Ticket details" }), make("div", { class: "ticket-panel" }));
+  } else if (dialog.querySelector(".ticket-head").dataset.view !== head.dataset.view) {
+    const focus = [...dialog.querySelectorAll(".ticket-head button")].indexOf(document.activeElement);
+    dialog.querySelector(".ticket-head").replaceWith(head);
+    if (focus !== -1) head.querySelectorAll("button")[focus]?.focus();
+  }
+  const tabs = dialog.querySelector(".tabs");
+  const body = dialog.querySelector(".ticket-panel");
   const choose = (name) => {
     tab = name;
-    tabs.replaceChildren(...Object.keys(SHOWS).map((title) => make("button", { role: "tab", "aria-selected": String(title === name), onclick: () => choose(title) }, title)));
-    body.replaceChildren(...[SHOWS[name](one)].flat(3).filter((part) => part instanceof Node));
+    for (const button of tabs.children) button.setAttribute("aria-pressed", String(button.textContent === tab));
+    if (!Array.from(body.childNodes).every((node, i) => node.isEqualNode(panels[name]?.[i])) || body.childNodes.length !== panels[name]?.length) body.replaceChildren(...(panels[name] ?? []));
   };
-  const at = dialog.scrollTop;
-  dialog.replaceChildren(
-    make("div", { class: "top" }, make("div", {}, make("h2", { id: "title" }, one.title), make("p", { class: "soft" }, dots(one.id, project.name, state.computers.find(({ id }) => id === one.machine)?.name ?? one.machine), " \u00a0", label(words, colour)), one.pull && project.repo && make("a", { class: "soft", href: `https://github.com/${project.repo}/pull/${one.pull}`, target: "_blank", rel: "noreferrer" }, `Pull request ${one.pull}`)), make("button", { class: "plain", "aria-label": "Close", onclick: () => dialog.close() }, "✕")),
-    ...[decisions(one)].filter(Boolean), make("p", { class: "said bad", role: "alert" }), stage(one), nowBox(one), tabs, body,
-  );
+  if (Object.keys(panels).join("|") !== [...tabs.children].map((button) => button.textContent).join("|")) {
+    const focused = tabs.contains(document.activeElement);
+    tabs.replaceChildren(...Object.keys(panels).map((name) => make("button", {}, name)));
+    if (focused) [...tabs.children].find((button) => button.textContent === tab)?.focus();
+  }
+  for (const button of tabs.children) button.onclick = () => choose(button.textContent);
   choose(tab);
   if (!dialog.open) dialog.showModal();
-  dialog.scrollTop = again ? at : 0;
 }
+
+const route = () => location.hash || "#/";
+const ticketId = () => /^#\/request\/(.+)$/.exec(route())?.[1];
 
 function draw(force = false) {
   if (!state) return;
-  const hash = location.hash || "#/";
-  const request = /^#\/request\/(.+)$/.exec(hash)?.[1];
-  const page = request ? (main.dataset.page ?? "#/") : hash;
-  const text = JSON.stringify([state.owner, state.achentic, state.settings, state.queue, state.requests, state.projects, state.joining, state.computers.map(({ seen, ...one }) => one), page, Math.floor(state.now / 60_000)]);
-  const busy = main.contains(document.activeElement) && ["INPUT", "SELECT"].includes(document.activeElement.tagName);
-  if (force || (text !== shown && !busy && !main.querySelector(".sure"))) {
-    const held = document.activeElement?.id;
+  const request = ticketId();
+  const page = request ? (main.dataset.page ?? "#/") : route();
+  const cards = state.requests.map(({ now, tested, ...one }) => [one, now?.phase, tested?.state]);
+  const text = JSON.stringify([state.owner, state.achentic, state.settings, state.queue, cards, state.projects, state.joining, state.computers.map(({ seen, ...one }) => one), page, Math.floor(state.now / 60_000)]);
+  if (force || page !== main.dataset.page || (text !== shown && !main.querySelector(".sure"))) {
+    const active = document.activeElement;
+    const selection = active.id === "search" && [active.selectionStart, active.selectionEnd];
     shown = text;
     main.dataset.page = page;
     main.replaceChildren(...[({ "#/tickets": tickets, "#/releases": releases, "#/settings": settings }[page] ?? home)()].flat(3).filter(Boolean));
-    if (held && held !== "title") document.getElementById(held)?.focus();
+    const held = active.id && document.getElementById(active.id);
+    if (held) {
+      held.focus();
+      if (selection) held.setSelectionRange(...selection);
+    }
     const waits = waiting().length;
-    const isNew = state.requests.some((one) => one.status === "merged" && !one.version && !one.held && projectOf(one.project).url) || state.projects.some((one) => one.also?.length > 0);
+    const isNew = state.projects.some((project) => project.url && Object.values(releaseGroups(project)).some((items) => items.length));
     document.querySelector("nav").replaceChildren(...PAGES.map(([name, link]) => make("a", { href: link, ...(link === page ? { "aria-current": "page" } : {}) }, name, name === "Releases" && isNew && dot("green"), name === "Home" && waits > 0 && make("small", { class: "count" }, waits))));
   }
-  const again = opened === request;
-  opened = request;
-  if (request) openRequest(request, again).catch((error) => say(error.message));
-  else if (dialog.open) dialog.close();
+  if (request && state.ticket?.id === request) {
+    const again = opened === request && dialog.open;
+    if (!again) tab = "Summary";
+    opened = request;
+    openRequest({ ...state.requests.find((one) => one.id === request), ...state.ticket }, again);
+  } else if (opened && request !== opened) {
+    opened = undefined;
+    dialog.close();
+  }
 }
 
 async function refresh(force) {
+  const requested = ticketId();
+  const id = ++refreshId;
   try {
-    const latest = await ask("/state");
-    if (state?.achentic && state.achentic.commit !== latest.achentic?.commit) return location.reload();
-    state = latest;
-    say();
+    const answer = await ask(requested ? "/state?ticket=" + encodeURIComponent(requested) : "/state");
+    if (id !== refreshId) return;
+    if (state?.achentic && state.achentic.commit !== answer.achentic?.commit) return location.reload();
+    state = answer;
+    say(requested && !state.ticket ? "There is no ticket " + requested : undefined);
     draw(force);
   } catch (error) {
-    say(error.message === "Failed to fetch" ? "Mission control does not answer. It tries again by itself." : error.message);
+    if (id === refreshId) say(error.message === "Failed to fetch" ? "Mission control does not answer. It tries again by itself." : error.message);
   }
 }
 
 dialog.addEventListener("close", () => {
-  if (opened) location.hash = main.dataset.page ?? "#/";
+  if (opened && ticketId() === opened) location.hash = main.dataset.page ?? "#/";
 });
 dialog.addEventListener("click", (event) => {
-  if (event.target === dialog) dialog.close();
+  if (event.target === dialog) {
+    const { left, right, top, bottom } = dialog.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) dialog.close();
+  }
 });
-addEventListener("hashchange", () => draw());
+addEventListener("hashchange", () => { draw(); refresh(); });
 setInterval(() => document.hidden || refresh(), EVERY_MS);
 document.addEventListener("visibilitychange", () => document.hidden || refresh());
 refresh();
