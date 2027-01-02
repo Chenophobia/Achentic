@@ -15,7 +15,7 @@ export function openStore(home) {
   const projects = side("projects", {});
   const features = side("features", {});
   const machines = side("private/machines", {});
-  const settings = side("settings", { paused: false, pausedProjects: [], most: 12, projectWorkers: {}, computerWorkers: {} });
+  const settings = side("settings", { paused: false, pausedProjects: [], pausedComputers: [], projectWorkers: {}, projectLimits: {}, computerWorkers: {}, computerFloors: {} });
   const releases = side("releases", {});
   const discord = side("private/discord-deliveries", {});
   const addresses = side("private/feedback-addresses", {});
