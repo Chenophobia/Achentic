@@ -17,8 +17,9 @@ You build one request and test what you changed. Somebody else decides whether i
 End with a few plain sentences for somebody who does not read code, in this form:
 
 TITLE: what changed, in at most eight words
-KIND: new, improved or fixed
+KIND: __RELEASE_KINDS__. Use removed when the main change takes away something the owner could use.
 TLDR: what the owner will notice now, in one or two short sentences and at most 200 characters. No file, function or package names, test counts or conditions. Good: "You can set how many workers each app gets." Bad: "Adds a places map to the settings store and enforces it in claim()."
+REMOVED: only when a ticket of another kind also takes away something the owner could use. Say what is gone in one short, plain sentence. Tidying code does not count.
 DONE: what the owner will notice
 NOT CHECKED: what you could not check, or "nothing"
 PLAIN: what happened this round, in one sentence of at most 120 characters for someone who does not read code. Good: "Cancel still changed the amount." Bad: "onCancel mutates the draft in edit.ts."

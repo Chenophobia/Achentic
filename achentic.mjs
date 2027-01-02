@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { RELEASE_KINDS } from "./page/releases.mjs";
 import { homeOf, readJson, writeJson } from "./src/files.mjs";
 import { startAtLogin } from "./src/login.mjs";
 import { PORT, computerOf, lineFrom, startHelper, startHub } from "./src/main.mjs";
@@ -13,7 +14,7 @@ achentic helper                       takes requests from the Mac mini's list
 achentic at-login hub|helper          starts it with this computer
 achentic computer --ai claude|codex|grok [--slots number] [--name "Windows PC"] [--hub address] [--unboxed]
 achentic project <id> --repo owner/name --key ABC [--name "..."] [--base main] [--from 36] [--gates "..."] [--old folder] [--copy]
-achentic add <project> "what you want" [--tldr "..."] [--idea] [--first] [--full] [--hard] [--after ABC-1]
+achentic add <project> "what you want" [--kind ${RELEASE_KINDS.map(([kind]) => kind).join("|")}] [--tldr "..."] [--idea] [--first] [--full] [--hard] [--after ABC-1]
 achentic tldr <id> "short summary" [--title "..."]
 achentic list [--json]
 achentic show <id>
@@ -89,7 +90,7 @@ function setProject(id, { repo, key, name, base, from, gates, old, copy }) {
   return all[id];
 }
 
-const options = Object.fromEntries(["ai", "slots", "hub", "name", "repo", "key", "base", "from", "gates", "old", "title", "tldr"].map((name) => [name, { type: "string" }]));
+const options = Object.fromEntries(["ai", "slots", "hub", "name", "repo", "key", "base", "from", "gates", "old", "title", "tldr", "kind"].map((name) => [name, { type: "string" }]));
 for (const name of ["unboxed", "idea", "first", "full", "hard", "copy", "with-taken-back", "json", "both"]) options[name] = { type: "boolean" };
 options.after = { type: "string", multiple: true };
 
@@ -153,7 +154,7 @@ async function main() {
     return computerOf(home).hub ? lineFrom(home).command(act, input) : ask({ act, ...input });
   }
   if (command === "add" && first && words) {
-    const asked = { project: first, text: words, title: values.title, tldr: values.tldr, idea: values.idea, front: values.first, full: values.full, hard: values.hard, after: values.after };
+    const asked = { project: first, text: words, title: values.title, tldr: values.tldr, kind: values.kind, idea: values.idea, front: values.first, full: values.full, hard: values.hard, after: values.after };
     const made = await send("add", asked);
     return console.log(`${made.id}: ${made.title}`);
   }

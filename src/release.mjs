@@ -1,18 +1,19 @@
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
+import { isReleaseKind, RELEASE_KINDS } from "../page/releases.mjs";
 import { answers } from "./copies.mjs";
 import { removeAll, writeJson } from "./files.mjs";
 import { cloneOf, commitAt, dropTree, fetched, git, quiet } from "./git.mjs";
 import { cleanEnv, run, sleep, tail } from "./run.mjs";
 import { Refused } from "./hub.mjs";
 import { launch, readyWithin, treeFor } from "./supervise.mjs";
+import { shortWords } from "./tldr.mjs";
 
 export const SELF = "achentic";
 export const canRelease = ({ id, live }) => Boolean(id === SELF ? live : live?.deploy?.length);
 export const SELF_PROJECT = { name: "Achentic", key: "ACH", repo: "Chenophobia/Achentic", base: "master" };
 const TESTS = ["--test", "--test-timeout=150000", "test/*.test.mjs"];
 const VALID_VERSION = /^\d+\.\d+\.\d+$/;
-const HEADINGS = [["new", "New"], ["improved", "Improved"], ["fixed", "Fixed"]];
 const LEVELS = { big: 0, new: 1, fix: 2 };
 const WITHIN_MINUTES = 10;
 
@@ -26,9 +27,11 @@ const ticketLine = (one) => {
   const tldr = one.builtTldr ?? one.tldr;
   return `- ${one.title}${one.pull ? ` (#${one.pull})` : ""}${tldr && tldr !== one.title ? ` — ${tldr}` : ""}`;
 };
+const removedLine = (one) => ticketLine({ ...one, builtTldr: one.removed });
 
-export const notesOf = (requests, also = []) => [...HEADINGS, ["also", "Also in it"]].flatMap(([kind, title]) => {
-  const lines = requests.filter((one) => kind === "also" ? !HEADINGS.some(([name]) => name === one.kind) : one.kind === kind).map(ticketLine);
+export const notesOf = (requests, also = []) => [...RELEASE_KINDS, ["also", "Also in it"]].flatMap(([kind, title]) => {
+  const lines = requests.filter((one) => kind === "also" ? !isReleaseKind(one.kind) : one.kind === kind).map(ticketLine);
+  if (kind === "removed") lines.push(...requests.filter((one) => one.removed && one.kind !== "removed").map(removedLine));
   if (kind === "also") lines.push(...also.map((title) => `- ${title}`));
   return lines.length > 0 ? [`## ${title}\n\n${lines.join("\n")}`] : [];
 }).join("\n\n") || "Small changes.";
@@ -87,7 +90,10 @@ export function createReleases({ home, hub, github, copies, alerts, self, drain,
     for (const record of records) {
       const previous = ticketLine(before);
       const legacy = ticketLine({ title: before.title, pull: before.pull });
-      record.notes = record.notes.split("\n").map((line) => [previous, legacy].includes(line) ? ticketLine(one) : line).join("\n");
+      record.notes = record.notes.split("\n").map((line) => {
+        if (before.removed && line === removedLine(before)) return removedLine(one);
+        return [previous, legacy].includes(line) ? ticketLine(one) : line;
+      }).join("\n");
     }
     releases.save();
     if (project.repo && !(self && one.project === SELF)) {
@@ -188,13 +194,16 @@ export function createReleases({ home, hub, github, copies, alerts, self, drain,
     if (quick.length === 0) return;
     const from = liveOf(project.id)?.commit ?? (await git(clone, "rev-parse", `${quick.toSorted((a, b) => a.mergedAt - b.mergedAt)[0].commit}^`));
     busy.set(project.id, "The checker looks at the small changes");
-    const outcome = await hub.askCheck({ project: project.id, title: "Look at the small changes before the release", text: quick.map((one) => `- ${one.id}: ${one.title}\n  ${one.summary ?? ""}`).join("\n"), job: true, commit, from });
+    const outcome = await hub.askCheck({ project: project.id, title: "Look at the small changes before the release", text: quick.map((one) => `- ${one.id}: ${one.title} (${one.kind})\n  ${one.builtTldr ?? one.tldr ?? ""}${one.removed ? `\n  Already recorded as removed: ${one.removed}` : ""}\n  ${one.summary ?? ""}`).join("\n"), job: true, commit, from });
     if (!outcome.ok) {
       if (outcome.broken) throw new Error(`The check before the release could not be done: ${outcome.problem}`);
       const fix = hub.add({ project: project.id, by: "Achentic", kind: "fixed", title: "Repair what the check before the release found", text: `The checker looked at the small changes together before a release and found this problem:\n\n${outcome.problem}` });
       throw new Error(`The checker found a problem, so nothing was released. ${fix.id} repairs it:\n${outcome.problem}`);
     }
-    for (const one of quick) hub.store.save(Object.assign(one, { checkedIn: commit }));
+    for (const one of quick) {
+      const removed = shortWords(outcome.removals?.[one.id], 1);
+      hub.store.save(Object.assign(one, { checkedIn: commit, ...(removed && { removed }) }));
+    }
   }
 
   async function once(id, name, work) {
@@ -216,7 +225,7 @@ export function createReleases({ home, hub, github, copies, alerts, self, drain,
 
   function takeBack(book, taken, from) {
     if (taken.status === "taken back") return;
-    for (const id of taken.requests) {
+    for (const id of taken.requests ?? []) {
       const one = hub.store.requests.get(id);
       if (one?.version === taken.version) {
         one.version = undefined;
@@ -328,13 +337,14 @@ export function createReleases({ home, hub, github, copies, alerts, self, drain,
     return record;
   });
 
-  const back = (id, { from } = {}) => once(id, hub.project(id).name, async () => {
+  const back = (id, { from, expected } = {}) => once(id, hub.project(id).name, async () => {
     const project = hub.project(id);
     const book = recordOf(id);
     const { list } = book;
     const now = liveOf(id);
     const before = list.slice(0, list.indexOf(now)).findLast((one) => one.status === "live");
     if (!canRelease(project) || !now || !before) throw new Refused("There is no version before this one that Achentic knows");
+    if (expected !== undefined && before.version !== expected) throw new Refused("The previous version changed. Close this card and open it again.");
     if (self && id === SELF) {
       const target = { version: before.version, commit: before.commit };
       const clone = await cloneOf(home, project);

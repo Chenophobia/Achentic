@@ -2,6 +2,7 @@
 import { textOf } from "./agents.mjs";
 import { featureNote, screenPath } from "./features.mjs";
 import { shortWords } from "./tldr.mjs";
+import { isReleaseKind, RELEASE_KINDS } from "../page/releases.mjs";
 import { roundWords } from "../page/tickets.mjs";
 
 const numbersGuide = fileURLToPath(new URL("../agents/numbers.md", import.meta.url));
@@ -13,11 +14,13 @@ const browser = (port, sizes) => [
   sizes,
 ].filter(Boolean).join("\n");
 
-export const builderFirst = (one, { port, look }) => [textOf("builder").replace("agents/numbers.md", () => numbersGuide), `## The request (${one.id})\n\n${one.text}`, ports(port), look && browser(look, "Look at a phone size and a computer size.")].filter(Boolean).join("\n\n");
+const kinds = new Intl.ListFormat("en", { type: "disjunction" }).format(RELEASE_KINDS.map(([kind]) => kind));
+export const builderFirst = (one, { port, look }) => [textOf("builder").replace("agents/numbers.md", () => numbersGuide).replace("__RELEASE_KINDS__", kinds), `## The request (${one.id})\n\n${one.text}`, ports(port), look && browser(look, "Look at a phone size and a computer size.")].filter(Boolean).join("\n\n");
 
 export const builderFiles = "Keep your tools and scratch files in TEMP on Windows or TMPDIR elsewhere. For each new file that belongs to the change, list its exact project-relative path with forward slashes in save-files.txt in that temporary folder, one file per line in UTF-8, even if you stage it yourself. Achentic can stage and save those files for you. It lists anything it skips in save-notices.txt in the same folder.";
 
-export const builderAgain = (feedback, one) => `${feedback}\n\nRepair this at its cause, run the check that failed once more, and commit. End with the same form as before. Keep the whole ticket's title and TLDR unless what the owner will notice has changed.\nTitle: ${one.title}\nTLDR: ${one.builtTldr ?? one.tldr ?? ""}`;
+const removal = (one) => one.removed ? `\nREMOVED: ${one.removed}` : "";
+export const builderAgain = (feedback, one) => `${feedback}\n\nRepair this at its cause, run the check that failed once more, and commit. End with the same form as before. Keep the whole ticket's title and TLDR unless what the owner will notice has changed.\nTitle: ${one.title}\nTLDR: ${one.builtTldr ?? one.tldr ?? ""}${removal(one)}`;
 
 export const builderNudge = "There is no commit from you yet. If a helper is still working, wait for it here. Finish the work, commit it, and end with the form. If nothing has to change, say why under DONE.";
 
@@ -30,11 +33,12 @@ export const checkerFirst = (one, { port, look, base, summary }) => [
   summary && `The builder says:\n${summary}`,
   one.builderPlain && `The builder's PLAIN line: ${one.builderPlain}`,
   (one.builtTldr ?? one.tldr) && `The ticket's TLDR: ${one.builtTldr ?? one.tldr}`,
+  `KIND: ${one.kind ?? "improved"}${removal(one)}`,
   ports(port),
   look && browser(look),
 ].filter(Boolean).join("\n\n");
 
-export const checkerAgain = (one) => `The builder repaired it. Look only at the fix and what it touches: git diff ${one.checkedAt} HEAD. End with the same form. The ticket's TLDR: ${one.builtTldr ?? one.tldr ?? ""}${one.builderPlain ? `\nThe builder's PLAIN line: ${one.builderPlain}` : ""}`;
+export const checkerAgain = (one) => `The builder repaired it. Look only at the fix and what it touches: git diff ${one.checkedAt} HEAD. End with the same form. The ticket's TLDR: ${one.builtTldr ?? one.tldr ?? ""}\nKIND: ${one.kind ?? "improved"}${removal(one)}${one.builderPlain ? `\nThe builder's PLAIN line: ${one.builderPlain}` : ""}`;
 
 export const checkerTime = (minutes, deep) => `This round has ${minutes} minutes of checking time in total. Achentic stops your work when the time is up and gives you 2 minutes to decide from what you have seen.${deep ? " This change touches something delicate. Try the relevant behavior first. Where it applies, confirm that signed-out users and users without permission are denied and that invalid input is handled safely." : ""}`;
 
@@ -43,12 +47,17 @@ export const checkerDecide = (deep) => `Time is up. Use the next 2 minutes only 
 export const checkerRelease = (one, { port, look }) => [
   textOf("checker"),
   `## These small changes go live together\n\nEach went in without a second look. Try each one in the running app, and that they work together.\n\n${one.text}`,
+  "To record a missing removal, use REMOVED: ABC-1 | what is gone, using the ticket number. Give one line per ticket that needs it.",
   `The change is everything between ${one.from} and HEAD: git diff ${one.from} HEAD`,
   ports(port),
   look && browser(look),
 ].filter(Boolean).join("\n\n");
 
-const field = (text, name) => new RegExp(`^[*_ \\t]*${name}[*_]*:[*_]*[ \\t]*([^\\n]*(?:\\n(?![*_ \\t]*(?:TITLE|KIND|TLDR|DONE|NOT CHECKED|CHECKED|REMARKS|VERDICT|PROBLEM|CHANGED|FEATURE|SCREEN|PLAIN|BUILDER PLAIN)[*_]*:)[^\\n]*)*)`, "m").exec(text)?.[1].trim();
+const field = (text, name) => new RegExp(`^[*_ \\t]*${name}[*_]*:[*_]*[ \\t]*([^\\n]*(?:\\n(?![*_ \\t]*(?:TITLE|KIND|TLDR|REMOVED|DONE|NOT CHECKED|CHECKED|REMARKS|VERDICT|PROBLEM|CHANGED|FEATURE|SCREEN|PLAIN|BUILDER PLAIN)[*_]*:)[^\\n]*)*)`, "m").exec(text)?.[1].trim();
+const removedWords = (text) => {
+  const words = field(text, "REMOVED")?.split("\n", 1)[0];
+  return /^"?none"?\.?$/i.test(words ?? "") ? undefined : shortWords(words, 1);
+};
 
 export function builderSaid(text) {
   const [name, point] = field(text, "FEATURE")?.split("\n", 1)[0].split("|", 2) ?? [];
@@ -60,11 +69,14 @@ export function builderSaid(text) {
   const line = field(text, "PLAIN")?.split("\n", 1)[0];
   const plain = roundWords(line);
   const changed = /^yes\.?$/i.test(field(text, "CHANGED") ?? "");
+  const kind = field(text, "KIND")?.toLowerCase().match(/^[_*]*([a-z]+)/)?.[1];
+  const removed = removedWords(text);
   return {
     title: field(text, "TITLE")?.split("\n", 1)[0].trimEnd().slice(0, 80),
-    kind: field(text, "KIND")?.toLowerCase().match(/new|improved|fixed/)?.[0],
+    kind: isReleaseKind(kind) ? kind : undefined,
     summary: open && !/^"?nothing"?\.?$/i.test(open) ? `${done}\n\nNot checked: ${open}` : done,
     ...(tldr && { tldr }),
+    ...(removed && { removed }),
     ...(plain && { plain }),
     ...(line && !plain && { plainDraft: line }),
     ...(changed && { changed }),
@@ -81,14 +93,20 @@ export function checkerSaid(text) {
   const rewrite = field(text, "BUILDER PLAIN")?.split("\n", 1)[0];
   const plain = roundWords(line);
   const builderPlain = roundWords(rewrite);
+  const removed = removedWords(text);
   return {
     verdict,
     checked: field(text, "CHECKED") ?? "",
     remarks: remarks && !/^"?none"?\.?$/i.test(remarks) ? remarks : undefined,
     problem: field(text, "PROBLEM") || text.trim().slice(-1500),
     ...(tldr && { tldr }),
+    ...(removed && { removed }),
     ...(plain && { plain }),
     ...(line && !plain && { plainDraft: line.trim() }),
     ...(builderPlain && { builderPlain }),
   };
 }
+
+export const releaseRemovals = (text) => Object.fromEntries(
+  [...text.matchAll(/^[*_ \t]*REMOVED[*_]*:[*_ \t]*([A-Z]+-\d+)\s*\|([^\r\n]+)/gm)]
+    .map(([, id, words]) => [id, shortWords(words, 1)]));
