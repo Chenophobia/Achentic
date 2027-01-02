@@ -38,8 +38,8 @@ function fakeApi(git) {
   const routes = [
     [/^rules\/branches\/main/, () => [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "tests" }] } }]],
     [/^pulls\?state=open&head=t:(.+)$/, (_, branch) => pulls.filter((one) => !one.merged && one.branch === decodeURIComponent(branch))],
-    [/^pulls$/, ({ title, head }) => {
-      const pull = { number: pulls.length + 1, title, branch: head, state: "open", merged: false };
+    [/^pulls$/, ({ title, body, head }) => {
+      const pull = { number: pulls.length + 1, title, body, branch: head, state: "open", merged: false };
       pulls.push(pull);
       return pull;
     }],

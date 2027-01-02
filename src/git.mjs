@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { withoutComputerPaths } from "../page/paths.mjs";
 import { removeAll } from "./files.mjs";
 import { githubAccount } from "./github.mjs";
 import { run, tail } from "./run.mjs";
@@ -117,13 +118,14 @@ export function outgoingCommits(tree, head, remote) {
 export async function privateHead(tree, tip, account, { commits, published, remote, addresses }) {
   const changed = new Map();
   const onGitHub = new Set();
-  const privateAddress = ([, , author, committer, message]) => author === account.email && committer === account.email && hideAddresses(message, addresses) === message;
+  const safeMessage = (message) => withoutComputerPaths(hideAddresses(message, addresses));
+  const privateCommit = ([, , author, committer, message]) => author === account.email && committer === account.email && safeMessage(message) === message;
   let head;
   try {
     for (const commit of commits) {
       const [sha, parents] = commit;
       const changedParent = parents.split(" ").some((parent) => changed.has(parent));
-      if (privateAddress(commit) && !changedParent) continue;
+      if (privateCommit(commit) && !changedParent) continue;
       if (await published(sha)) {
         if (changedParent) throw new Error();
         onGitHub.add(sha);
@@ -138,14 +140,14 @@ export async function privateHead(tree, tip, account, { commits, published, remo
           .replace(/^parent (\w+)$/, (line, parent) => changed.has(parent) ? `parent ${changed.get(parent)}` : line)
           .replace(/^((?:author|committer) [^\n]*<)[^<>\n]*(> [^\n]*)$/, (_, before, after) => before + account.email + after))
         .join("\n");
-      const body = original.subarray(end);
+      const body = original.subarray(end + 2);
       const encoding = isUtf8(body) ? "utf8" : "latin1";
-      const message = hideAddresses(body.toString(encoding), addresses);
-      const corrected = Buffer.concat([Buffer.from(headers, "latin1"), Buffer.from(message, encoding)]);
+      const message = safeMessage(body.toString(encoding)) || "Save the current ticket work\n";
+      const corrected = Buffer.concat([Buffer.from(headers + "\n\n", "latin1"), Buffer.from(message, encoding)]);
       changed.set(sha, commitData(tree, ["hash-object", "-t", "commit", "-w", "--stdin"], corrected).toString().trim());
     }
     head = changed.get(tip) ?? tip;
-    if (head !== tip && outgoingCommits(tree, head, remote).some((commit) => !onGitHub.has(commit[0]) && !privateAddress(commit))) throw new Error();
+    if (head !== tip && outgoingCommits(tree, head, remote).some((commit) => !onGitHub.has(commit[0]) && !privateCommit(commit))) throw new Error();
     if (head !== tip) await gitAs(tree, account, "update-ref", "HEAD", head, tip);
   } catch {
     throw new Error("Nothing was sent to GitHub because the private commit addresses could not be set.");

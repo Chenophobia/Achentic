@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { gitAs, outgoingCommits, remoteHistory } from "../git.mjs";
 import { isPackageFile, packageCheck } from "./holes.mjs";
@@ -60,7 +61,7 @@ function addedLines(log) {
       files.push({ path: "commit author", commit, added: [[1, who]] }, message);
       if (end !== undefined) message = undefined;
     } else if (raw.startsWith("diff --")) {
-      file = { path: "", commit, added: [] };
+      file = { path: "", commit, added: [], content: true };
       hunk = undefined;
       files.push(file);
     } else if (file === undefined && raw.startsWith(":")) {
@@ -81,16 +82,30 @@ function addedLines(log) {
   return files;
 }
 
-const keysAdded = (repo, ...range) => keyCheck(addedLines(ask(repo, ...HISTORY, ...range)));
-const outgoingKeys = (repo, head, remote) => keyCheck(addedLines(execFileSync("git", [...HISTORY, head, "--stdin"], {
+const outgoingChanges = (repo, head, remote) => addedLines(execFileSync("git", [...HISTORY, head, "--stdin"], {
   cwd: repo, input: remote, encoding: "utf8", maxBuffer: 1 << 30,
   env: { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" }, stdio: ["pipe", "pipe", "pipe"],
-})));
+}));
 
-async function repairHistory(repo, allowed, { account, published }) {
+const slash = (path) => path.replace(/[\\/]+/g, "/");
+
+function privateChanges(files, home) {
+  const normalize = (text) => process.platform === "win32" ? slash(text).toLowerCase() : slash(text);
+  const roots = [homedir(), home].filter(Boolean).map(normalize).filter((path) => path !== "/");
+  const places = roots.map((path) => new RegExp(`(?<![\\w/])${path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\w.-])`));
+  const paths = files.filter(({ content }) => content).flatMap(({ path, commit, added }) =>
+    added.filter(([, text]) => {
+      const line = normalize(text).replace(/\bfile:\/(?=[a-z]:\/)/gi, "");
+      return places.some((place) => place.test(line));
+    })
+      .map(([line]) => ({ rule: "paths/local", path, line, commit, what: "An added line contains this computer's home or Achentic folder." })));
+  return [...keyCheck(files), ...paths];
+}
+
+async function repairHistory(repo, allowed, home, { account, published }) {
   const head = ask(repo, "rev-parse", "HEAD").trim();
   const remote = remoteHistory(repo);
-  const found = outgoingKeys(repo, head, remote).filter((one) => !allowed(one));
+  const found = privateChanges(outgoingChanges(repo, head, remote), home).filter((one) => !allowed(one));
   if (!found.length) return;
   const local = new Map();
   for (const [commit, parents] of outgoingCommits(repo, head, remote)) {
@@ -102,7 +117,7 @@ async function repairHistory(repo, allowed, { account, published }) {
   const parents = [...new Set([first, ...[...local.values()].flat()].filter((parent) => parent && !local.has(parent)))];
   const tree = ask(repo, "rev-parse", `${head}^{tree}`).trim();
   const repaired = await gitAs(repo, account, "commit-tree", tree, ...parents.flatMap((parent) => ["-p", parent]), "-m", "Save the current ticket work");
-  if (outgoingKeys(repo, repaired, remote).some((one) => !allowed(one))) return;
+  if (privateChanges(outgoingChanges(repo, repaired, remote), home).some((one) => !allowed(one))) return;
   await gitAs(repo, account, "update-ref", "HEAD", repaired, head);
   return true;
 }
@@ -110,7 +125,7 @@ async function repairHistory(repo, allowed, { account, published }) {
 function allowedAt(repo, ref) {
   const lines = (textAt(repo, ref, ALLOWED) ?? "").split("\n").map((line) => /^([a-z]+\/\S+)\s+(\S.*?:\d+)\s+\S/.exec(line)).filter(Boolean);
   const places = new Set(lines.map(([, rule, place]) => `${rule} ${place}`));
-  return ({ rule, path, line }) => places.has(`${rule} ${path}:${line}`);
+  return ({ rule, path, line }) => rule !== "paths/local" && places.has(`${rule} ${path}:${line}`);
 }
 
 function usesLinter(text) {
@@ -176,6 +191,7 @@ function adviceFor(config, findings) {
   return [
     ...accepted.map(([name, forms]) => `Accepted for unsafe/${name}: ${forms}.`),
     has("keys/") ? "Take the key out of the files and commit the work again. Achentic repairs unpublished file history before sending it. Read the value from the environment instead. In a test, put a made-up value together while the test runs." : undefined,
+    has("paths/") ? "Use a project-relative path or get the folder at runtime. Commit the repair so Achentic can repair the unpublished history." : undefined,
     has("biome/") ? "Accepted for a biome/ rule: what the linter's own line above asks for." : undefined,
     has("packages/") ? "Take a version of the package without the hole, or do without the package." : undefined,
     `If a finding is a false alarm, write the line in an accepted form that does the same job. Only when none does, write into your report which line it is and why it is safe, and do not touch ${ALLOWED}, which only the owner may change.`,
@@ -183,17 +199,18 @@ function adviceFor(config, findings) {
 }
 
 export async function securityCheck(config) {
-  const { repo, base, history } = config;
+  const { repo, base, history, home } = config;
   const allowed = allowedAt(repo, base);
+  const findingsAtHead = () => privateChanges(addedLines(ask(repo, ...HISTORY, `${base}..HEAD`)), home);
   const keys = async () => {
-    const found = keysAdded(repo, `${base}..HEAD`);
+    const found = findingsAtHead();
     if (!history || !found.some((one) => !allowed(one))) return found;
     try {
-      if (!(await repairHistory(repo, allowed, history))) return found;
+      if (!(await repairHistory(repo, allowed, home, history))) return found;
     } catch {
       throw Object.assign(new CannotRun("Achentic could not repair the unpublished file history."), { found });
     }
-    return keysAdded(repo, `${base}..HEAD`);
+    return findingsAtHead();
   };
   const outcomes = await allThree(config, keys, ticketFiles(repo, base));
   const findings = outcomes.flatMap((one) => one.findings).filter((one) => !allowed(one));
@@ -208,7 +225,7 @@ export async function cannotCheck(config) {
   return (await outcomeOf("unsafe code", () => codeCheck(files, { projects, config }))).problem;
 }
 
-export function keysLeaving(repo, base, head, remote) {
+export function privateLeaving(repo, base, head, remote, home) {
   const allowed = allowedAt(repo, base);
-  return outgoingKeys(repo, head, remote).filter((one) => !allowed(one)).slice(0, SHOWN_PLACES).map((one) => `${one.rule} in ${placeOf(one)}`);
+  return privateChanges(outgoingChanges(repo, head, remote), home).filter((one) => !allowed(one)).slice(0, SHOWN_PLACES).map((one) => `${one.rule} in ${placeOf(one)}`);
 }

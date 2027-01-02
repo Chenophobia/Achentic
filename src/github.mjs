@@ -1,11 +1,16 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { withoutComputerPaths } from "../page/paths.mjs";
 import { run, tail } from "./run.mjs";
 
 const BAD = new Set(["failure", "timed_out", "cancelled", "startup_failure", "action_required", "stale"]);
 const KEPT_MS = 10 * 60_000;
 const ASK_MS = 60_000;
 const LOG_LINES = 60;
+const TEXT_FIELDS = new Set(["title", "body", "commit_title", "commit_message", "name"]);
 export const GITHUB_RETRY_MS = 10 * 60_000;
+
+const publicFields = (fields) => Object.fromEntries(Object.entries(fields)
+  .map(([key, value]) => [key, TEXT_FIELDS.has(key) ? withoutComputerPaths(value) : value]));
 
 function limitDelay(status, headers) {
   if (status !== 429 && status !== 403) return undefined;
@@ -71,6 +76,7 @@ export function createGithub(api, command = run) {
   const required = new Map();
 
   async function request(path, { mayWrite, ...options } = {}, check, checkFirst = false) {
+    if (options.fields) options.fields = publicFields(options.fields);
     const deadline = performance.now() + GITHUB_RETRY_MS;
     const ask = async (route, { valid, ...settings } = {}) => {
       const timeoutMs = Math.min(ASK_MS, deadline - performance.now());
@@ -179,7 +185,7 @@ export function createGithub(api, command = run) {
       if (one.merged) return { sha: one.merge_commit_sha };
     };
     try {
-      return (await request(`${path}/merge`, { method: "PUT", fields: { sha, merge_method: "squash", commit_title: title }, valid: (one) => typeof one?.sha === "string", mayWrite }, merged))?.sha;
+      return (await request(`${path}/merge`, { method: "PUT", fields: { sha, merge_method: "squash", commit_title: title, commit_message: "Built by Achentic." }, valid: (one) => typeof one?.sha === "string", mayWrite }, merged))?.sha;
     } catch (error) {
       if ([405, 409].includes(error.status)) return undefined;
       throw error;
@@ -214,7 +220,7 @@ export function createGithub(api, command = run) {
     const releases = `repos/${repo}/releases`;
     const { id } = await request(`${releases}/tags/${tag}`);
     const path = `${releases}/${id}`;
-    const { make_latest, ...values } = fields;
+    const { make_latest, ...values } = publicFields(fields);
     await request(path, { method: "PATCH", fields }, async (ask) => {
       const one = await ask(path);
       if (Object.entries(values).some(([key, value]) => one[key] !== value)) return;

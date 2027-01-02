@@ -268,7 +268,7 @@ function technicalPanels(one, { make, dots, day, hour, money }) {
   const reports = steps.filter(({ detail, who, bad }) => detail || bad || ["Builder", "Checker"].includes(who));
   const log = steps.filter((step) => !reports.includes(step));
   return make("div", { class: "technical-panels" }, [
-    block("What the AI was told", [words(one.text?.trim()), !readable(one.title, 200) && words(one.title), !readable(one.tldr, 200) && words(one.tldr)]),
+    block("What the AI was told", [words(one.text?.trim()), ...Array.from(new Set([one.title, one.tldr, one.builtTldr].filter((text) => !readable(text, 200))), words)]),
     block("Who worked on it", [list(work.map((step) => fact(dots(step.who, step.model, step.effort),
       dots(step.ms && minutes(step.ms), money(step.cost) || (step.tokens ? Math.round(step.tokens / 1000) + "k tokens" : ""), day(step.at)))))]),
     block("Reports", [
@@ -338,7 +338,7 @@ export function openTicket(one, state, dialog, same, ui) {
   const panel = dialog.querySelector(".ticket-panel");
   function choose(button) {
     tabs.forEach((tab) => tab.setAttribute("aria-pressed", String(tab === button)));
-    const content = button === tabs[1] ? technicalPanels(one, ui) : make("ol", { class: "ticket-moments" },
+    const content = button === tabs[1] ? technicalPanels(one, { ...ui, make: ui.makeTechnical }) : make("ol", { class: "ticket-moments" },
       ticketMoments(one, state).map(({ words, colour, at }, index, list) => make("li", index === list.length - 1 ? { "aria-current": "step" } : {}, dot(colour), make("span", {}, words),
         make("time", { class: "soft", dateTime: new Date(at).toISOString() }, dayName(at, {}) === "Today" ? hour(at) : dots(dayName(at, { weekday: undefined }), hour(at))))));
     if (!content.isEqualNode(panel.firstChild)) panel.replaceChildren(content);

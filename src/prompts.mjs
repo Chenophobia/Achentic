@@ -12,7 +12,7 @@ const browser = (port) => [
   "It answers with the page's text, its errors, whether it scrolls sideways, and the path of a picture, which you can open with Read. Leave url out to go on with the same page. Look at a phone size and a computer size.",
 ].join("\n");
 
-export const builderFirst = (one, { port, look }) => [textOf("builder").replace("agents/numbers.md", () => numbersGuide), "Put downloaded tools and temporary test files in your own temporary folder (TEMP on Windows, TMPDIR elsewhere), never in the project. If Achentic leaves a file out when saving, it names the file in save-notices.txt in that temporary folder.", `## The request (${one.id})\n\n${one.text}`, ports(port), look && browser(look)].filter(Boolean).join("\n\n");
+export const builderFirst = (one, { port, look }) => [textOf("builder").replace("agents/numbers.md", () => numbersGuide), "Put downloaded tools and temporary test files in your temporary folder (TEMP on Windows, TMPDIR elsewhere). Stage only the files that belong to the change, naming them in git add. Achentic saves new files only after you stage them. If Achentic leaves a file out, it lists it in save-notices.txt in that temporary folder.", `## The request (${one.id})\n\n${one.text}`, ports(port), look && browser(look)].filter(Boolean).join("\n\n");
 
 export const builderAgain = (feedback, one) => `${feedback}\n\nRepair this at its cause, run the check that failed once more, and commit. End with the same form as before. Keep the whole ticket's title and TLDR unless what the owner will notice has changed.\nTitle: ${one.title}\nTLDR: ${one.builtTldr ?? one.tldr ?? ""}`;
 
