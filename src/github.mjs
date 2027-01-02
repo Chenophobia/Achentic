@@ -45,6 +45,7 @@ async function gh(path, { method = "GET", fields, raw = false, emptyStatus, time
 }
 
 const logLines = (log) => log.split(/\r?\n/).map((line) => line.replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z /, "").replace(/\x1b\[[0-9;]*m/g, ""));
+const tapFailure = /^(\s*)not ok \d+ - (.+?)\s*$/;
 
 export function wrongLines(log) {
   const lines = logLines(log);
@@ -52,7 +53,7 @@ export function wrongLines(log) {
   const end = at === -1 ? lines.length : at + 1;
   const failures = new Map();
   for (let i = 0, blocks = 0; i < lines.length && blocks < 3; i++) {
-    const failed = /^(\s*)not ok \d+ - /.exec(lines[i]);
+    const failed = tapFailure.exec(lines[i]);
     if (!failed) continue;
     blocks++;
     failures.set(i, lines[i].slice(0, 300));
@@ -155,12 +156,12 @@ export function createGithub(api, command = run) {
     const failure = { name, log: wrongLines(raw) };
     if (!listNames) return failure;
     const lines = logLines(raw);
-    const names = lines.flatMap((line) => {
-      const match = /^\s*(?:not ok \d+ - (.+?)|✖ (.+?) \([\d.]+ms\))\s*$/u.exec(line)
-        ?? /^\s*FAIL\s+(.+\.(?:test|spec)\.[cm]?[jt]sx?|(?:.*[/\\])?__tests__[/\\].+\.[cm]?[jt]sx?)(?:\s+\([\d.]+\s*s\))?\s*$/u.exec(line)
-        ?? /^\s*FAILED\s+(.+?\.py::.+?)(?:\s+-\s+.*)?\s*$/u.exec(line);
-      return match ? [match[1] ?? match[2]] : [];
-    });
+    const names = lines.flatMap((line) => tapFailure.exec(line)?.[2] ?? []);
+    if (!names.length && lines.some((line) => /^\s*✖ .+? \([\d.]+ms\)\s*$/u.test(line)
+      || /^\s*FAIL\s+(?:.+\.(?:test|spec)\.[cm]?[jt]sx?|(?:.*[/\\])?__tests__[/\\].+\.[cm]?[jt]sx?)(?:\s+\([\d.]+\s*s\))?\s*$/u.test(line)
+      || /^\s*FAILED\s+.+?\.py::.+\s*$/u.test(line))) {
+      names.push(`${name}\n${failure.log}`);
+    }
     const summary = name === "All checks passed"
       && lines.some((line) => /^(?:##\[group\])?Run test "\$RESULT" = success$/.test(line))
       && lines.some((line) => /^\s*RESULT: failure\s*$/.test(line));

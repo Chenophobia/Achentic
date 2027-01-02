@@ -178,9 +178,11 @@ test("failed jobs rerun once per commit, even across a hub restart", async (t) =
   const reruns = [];
   const merges = [];
   const reports = {
-    jest: ["FAIL src/cart.test.js", "src/cart.test.js"],
-    pytest: ["FAILED tests/test_cart.py::test_add", "tests/test_cart.py::test_add"],
+    jest: "FAIL src/cart.test.js\n  ✕ Cart adds an item\n  ✕ Cart removes an item",
+    pytest: "FAILED tests/test_cart.py::test_add",
+    "node-spec": "✖ Saves the form (12.3ms)",
   };
+  const nodeFailures = ["Opens the app", "Saves the form", "Adds an item", "Removes an item"];
   let head = "first";
   let attempt = 1;
   let result = "failure";
@@ -217,7 +219,7 @@ test("failed jobs rerun once per commit, even across a hub restart", async (t) =
     if (path.endsWith("/actions/jobs/13/logs") || (head === "lint" && path.endsWith("/actions/jobs/11/logs"))) {
       return "Run npm run lint\n  7:3  error  Unexpected console statement  no-console\n✖ 1 problem (1 error, 0 warnings)";
     }
-    if (path.endsWith("/actions/jobs/11/logs")) return reports[head]?.[0] ?? "not ok 1 - Opens the app\n✖ Saves the form (12.3ms)";
+    if (path.endsWith("/actions/jobs/11/logs")) return reports[head] ?? nodeFailures.map((name, i) => `not ok ${i + 1} - ${name}`).join("\n");
     if (path.endsWith("/actions/jobs/12/logs")) return '##[group]Run test "$RESULT" = success\n  RESULT: failure';
     if (path.includes("/rules/branches/")) {
       return [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: head === "lint" ? "Lint" : "Tests" }] } }];
@@ -263,7 +265,7 @@ test("failed jobs rerun once per commit, even across a hub restart", async (t) =
   const one = hub.request(id);
   assert.equal(one.status, "merged");
   assert.equal(one.tries, 1);
-  assert.match(JSON.stringify(one.steps), /Opens the app.*Saves the form/);
+  assert.ok(one.steps.some((step) => step.detail === nodeFailures.join("\n")));
 
   attempt = 1;
   result = "failure";
@@ -280,7 +282,7 @@ test("failed jobs rerun once per commit, even across a hub restart", async (t) =
   assert.deepEqual(reruns, ["first", "second", "refused"]);
   assert.deepEqual(merges, ["second"]);
 
-  for (const [runner, [, name]] of Object.entries(reports)) {
+  for (const [runner, report] of Object.entries(reports)) {
     await t.test(runner, async () => {
       head = runner;
       attempt = 1;
@@ -297,7 +299,7 @@ test("failed jobs rerun once per commit, even across a hub restart", async (t) =
       await hub.look();
       assert.equal(ticket.status, "merged");
       assert.equal(ticket.tries, 0);
-      assert.ok(ticket.steps.some((step) => step.detail === name));
+      assert.ok(ticket.steps.some((step) => step.detail === `Tests\n${report}`));
     });
   }
 });
