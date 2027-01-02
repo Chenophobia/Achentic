@@ -104,6 +104,12 @@ test("nothing goes live or is deleted without the owner's yes, and small changes
   const looked = shop.calls().filter((one) => one.role === "checker");
   assert.equal(looked.length, 1);
   assert.match(looked[0].prompt, /Made one[\s\S]*Made three/);
+  const before = { ...shop.hub.request("AP-1") };
+  const corrected = shop.hub.change("AP-1", "tldr", { title: "A clearer welcome", note: "You get a clearer welcome." });
+  await shop.releases.correctNotes(before, corrected);
+  const updated = shop.releases.recordOf("app").list[0].notes;
+  assert.match(updated, /A clearer welcome.*You get a clearer welcome\.[\s\S]*Put in by hand/);
+  assert.equal(shop.github.releases[0].body, updated);
 });
 
 test("a version that does not start is replaced by the one before, and going back keeps what was taken back out", async (t) => {

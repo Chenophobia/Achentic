@@ -13,7 +13,8 @@ achentic helper                       takes requests from the Mac mini's list
 achentic at-login hub|helper          starts it with this computer
 achentic computer --ai claude|codex|grok [--slots 2] [--name "Windows PC"] [--hub address] [--unboxed]
 achentic project <id> --repo owner/name --key ABC [--name "..."] [--base main] [--from 36] [--gates "..."] [--old folder] [--copy]
-achentic add <project> "what you want" [--idea] [--first] [--full] [--hard] [--after ABC-1]
+achentic add <project> "what you want" [--tldr "..."] [--idea] [--first] [--full] [--hard] [--after ABC-1]
+achentic tldr <id> "short summary" [--title "..."]
 achentic list [--json]
 achentic show <id>
 achentic <yes|drop|again|over|check> <id> ["words"]
@@ -87,7 +88,7 @@ function setProject(id, { repo, key, name, base, from, gates, old, copy }) {
   return all[id];
 }
 
-const options = Object.fromEntries(["ai", "slots", "hub", "name", "repo", "key", "base", "from", "gates", "old", "title"].map((name) => [name, { type: "string" }]));
+const options = Object.fromEntries(["ai", "slots", "hub", "name", "repo", "key", "base", "from", "gates", "old", "title", "tldr"].map((name) => [name, { type: "string" }]));
 for (const name of ["unboxed", "idea", "first", "full", "hard", "copy", "with-taken-back", "json", "both"]) options[name] = { type: "boolean" };
 options.after = { type: "string", multiple: true };
 
@@ -95,6 +96,7 @@ const dots = (...parts) => parts.filter(Boolean).join(" · ");
 
 function show(one) {
   console.log(dots(one.id, one.projectName, one.title, one.state));
+  if (one.tldr) console.log(one.tldr);
   console.log(`Now: ${one.current}`);
   if (one.activity && one.current === one.activity.what) {
     const more = dots(...one.activity.more);
@@ -119,7 +121,7 @@ function list(board, json) {
   for (const [name, tickets] of Object.entries(board.groups)) {
     if (name === "Dropped" && tickets.length === 0) continue;
     console.log(name);
-    for (const one of tickets) console.log(dots(one.id, one.projectName, one.title, one.state, one.state !== one.current && one.current, one.stopReason));
+    for (const one of tickets) console.log(dots(one.id, one.projectName, one.title, one.state, one.state !== one.current && one.current, one.problem));
   }
 }
 
@@ -150,12 +152,16 @@ async function main() {
     return computerOf(home).hub ? lineFrom(home).command(act, input) : ask({ act, ...input });
   }
   if (command === "add" && first && words) {
-    const asked = { project: first, text: words, title: values.title, idea: values.idea, front: values.first, full: values.full, hard: values.hard, after: values.after };
+    const asked = { project: first, text: words, title: values.title, tldr: values.tldr, idea: values.idea, front: values.first, full: values.full, hard: values.hard, after: values.after };
     const made = await send("add", asked);
     return console.log(`${made.id}: ${made.title}`);
   }
   if (command === "list") return list(await send("list"), values.json);
   if (command === "show" && first) return show(await send("show", { id: first }));
+  if (command === "tldr" && first && words) {
+    const updated = await send("tldr", { id: first, tldr: words, title: values.title });
+    return console.log(`${first}: ${updated.title}\n${updated.tldr}`);
+  }
   if (command === "pause" || command === "resume") {
     const result = await send("pause", { target: first, paused: command === "pause" });
     return console.log(result.status);

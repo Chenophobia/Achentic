@@ -21,8 +21,13 @@ export function nextVersion(last, level) {
   return last.split(".").map(Number).map((number, place) => (place < at ? number : place === at ? number + 1 : 0)).join(".");
 }
 
+const ticketLine = (one) => {
+  const tldr = one.builtTldr ?? one.tldr;
+  return `- ${one.title}${one.pull ? ` (#${one.pull})` : ""}${tldr && tldr !== one.title ? ` — ${tldr}` : ""}`;
+};
+
 export const notesOf = (requests, also = []) => [...HEADINGS, ["also", "Also in it"]].flatMap(([kind, title]) => {
-  const lines = requests.filter((one) => kind === "also" ? !HEADINGS.some(([name]) => name === one.kind) : one.kind === kind).map((one) => `- ${one.title}${one.pull ? ` (#${one.pull})` : ""}`);
+  const lines = requests.filter((one) => kind === "also" ? !HEADINGS.some(([name]) => name === one.kind) : one.kind === kind).map(ticketLine);
   if (kind === "also") lines.push(...also.map((title) => `- ${title}`));
   return lines.length > 0 ? [`## ${title}\n\n${lines.join("\n")}`] : [];
 }).join("\n\n") || "Small changes.";
@@ -73,6 +78,21 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
   const next = new Map();
   const recordOf = (id) => (releases.value[id] ??= { list: [], held: [] });
   const liveOf = (id) => recordOf(id).list.findLast((one) => one.status === "live");
+
+  async function correctNotes(before, one) {
+    const project = hub.project(one.project);
+    const records = recordOf(one.project).list.filter((record) => record.requests?.includes(one.id) && record.notes);
+    if (!records.length) return;
+    for (const record of records) {
+      const previous = ticketLine(before);
+      const legacy = ticketLine({ title: before.title, pull: before.pull });
+      record.notes = record.notes.split("\n").map((line) => [previous, legacy].includes(line) ? ticketLine(one) : line).join("\n");
+    }
+    releases.save();
+    if (project.repo && !(self && one.project === SELF)) {
+      for (const record of records) await github.settle(project, `v${record.version}`, { body: record.notes });
+    }
+  }
 
   async function command([file, ...args], more, project, minutes) {
     const running = join(home, "running");
@@ -332,5 +352,5 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
     return before;
   });
 
-  return { release, back, look, also, waiting, liveOf, recordOf, busy, next, recover };
+  return { release, back, look, also, waiting, liveOf, recordOf, busy, next, recover, correctNotes };
 }

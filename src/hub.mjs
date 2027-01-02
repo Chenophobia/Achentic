@@ -1,5 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { openStore } from "./store.mjs";
+import { shortWords } from "./tldr.mjs";
 
 const OFFLINE_MS = 90_000;
 const ASKS_MS = 60_000;
@@ -10,6 +11,13 @@ const NO_TESTS_MS = 15 * 60_000;
 const OPEN = new Set(["idea", "queued", "working", "github", "stopped"]);
 const KINDS = new Set(["new", "improved", "fixed"]);
 const ADDED_LATER = "\n\nAdded later: ";
+const WORK_ERRORS = {
+  Preparing: "The computer could not get ready.",
+  Building: "The builder could not finish.",
+  Checking: "The checker could not finish.",
+  "Quick checks": "Achentic could not finish its checks.",
+  "No change": "The builder could not make a change.",
+};
 
 const digest = (key) => createHash("sha256").update(key).digest();
 export const proofOf = (key) => digest(key).toString("hex");
@@ -40,23 +48,24 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     return store.all().filter((one) => one.status === "queued").sort((a, b) => (b.front ?? 0) - (a.front ?? 0) || a.created - b.created);
   }
 
-  function add({ project: name, text, title, by = "owner", idea = false, after = [], full = false, kind, hard = false, source, job, from, ...rest }) {
+  function add({ project: name, text, title, tldr, by = "owner", idea = false, after = [], full = false, kind, hard = false, source, job, from, ...rest }) {
     const where = project(name);
     if (!text?.trim()) throw new Refused("The request has no words");
     if (source && store.all().some((one) => one.source === source)) return undefined;
     for (const id of after) request(id);
     const id = job ? `${where.key}-check-${Date.now().toString(36)}` : store.nextId(where);
-    const made = { id, project: name, text: text.trim(), title: title?.trim() || firstLine(text), by, kind: KINDS.has(kind) ? kind : "improved", status: idea ? "idea" : "queued", created: Date.now(), after, always: full, hard, source, job, from, tries: 0, steps: [], ...rest };
+    const made = { id, project: name, text: text.trim(), title: title?.trim() || firstLine(text), tldr: shortWords(tldr) ?? shortWords(text.trim().replace(/^#+\s*/, ""), 1), by, kind: KINDS.has(kind) ? kind : "improved", status: idea ? "idea" : "queued", created: Date.now(), after, always: full, hard, source, job, from, tries: 0, steps: [], ...rest };
     store.step(made, { who: by === "owner" ? "You" : by, from, what: idea ? "Suggested. It waits for your yes" : "Asked" });
-    if (idea) tell(made, "Waits for your yes", made.text, "amber");
+    if (idea) tell(made, "Waits for your yes", made.tldr, "amber");
     return made;
   }
 
-  function stop(one, why) {
-    Object.assign(one, { status: "stopped", stopReason: why, claim: undefined, note: undefined });
-    store.step(one, { who: "Achentic", what: `Stopped: ${firstLine(why)}`, bad: true });
+  function stop(one, why, cause) {
+    const problem = `${cause} Choose whether to try again.`;
+    Object.assign(one, { status: "stopped", stopReason: why, problem, claim: undefined, note: undefined });
+    store.step(one, { who: "Achentic", what: problem, detail: why, bad: true });
     if (one.job) return jobEnded(one, { ok: false, broken: true, problem: why });
-    tell(one, "Stuck", why, "red", { facts: { Tries: one.tries } });
+    tell(one, "Stuck", problem, "red");
   }
 
   function sendBack(one, reason, { counts = true, clash = false } = {}) {
@@ -64,8 +73,9 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     one.ready = false;
     if (clash) one.clashes = (one.clashes ?? 0) + 1;
     if (counts) one.tries += 1;
-    if (one.tries >= MOST_TRIES) return stop(one, `It did not work after ${MOST_TRIES} tries. The last problem:\n${reason}`);
-    if ((one.clashes ?? 0) > MOST_CLASHES) return stop(one, "Other changes touched the same place again and again.");
+    if (one.tries >= MOST_TRIES) return stop(one, `It did not work after ${MOST_TRIES} tries. The last problem:\n${reason}`, "The tests kept finding a problem.");
+    if ((one.clashes ?? 0) > MOST_CLASHES) return stop(one, "Other changes touched the same place again and again.", "Other changes kept getting in the way.");
+    one.problem = clash ? "Another change got in the way. Achentic will fit the changes together." : "A test found a problem. The builder will fix it and try again.";
     Object.assign(one, { status: "queued", claim: undefined, note: undefined });
     store.save(one);
   }
@@ -134,7 +144,12 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const one = held(id, job);
     if (!one) return { order: "leave" };
     const { kind, patch = {}, step } = job;
-    for (const name of ["session", "sessionAt", "checkSession", "checkedAt", "head", "lane", "why", "deep", "summary", "verdict", "title", "kind", "remarks", "feedback", "files"]) if (name in patch) one[name] = patch[name] ?? undefined;
+    for (const name of ["session", "sessionAt", "checkSession", "checkedAt", "head", "lane", "why", "deep", "summary", "verdict", "kind", "remarks", "feedback", "files"]) if (name in patch) one[name] = patch[name] ?? undefined;
+    if (one.wordsEdited === job.wordsEdited) {
+      if ((!one.titleEdited || patch.changed === true) && patch.title) one.title = patch.title;
+      const builtTldr = shortWords(patch.builtTldr);
+      if (builtTldr) one.builtTldr = builtTldr;
+    }
     remember(one, job.activity);
     if (!KINDS.has(one.kind)) one.kind = "improved";
     if (step) store.step(one, step);
@@ -145,27 +160,33 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       if (!held(id, job)) return { order: "leave" };
     }
     if (kind === "ready") {
-      Object.assign(one, { ready: true, feedback: undefined, status: "github", claim: undefined, note: "Waits for the tests at GitHub", waiting: Date.now() });
+      Object.assign(one, { ready: true, feedback: undefined, problem: undefined, status: "github", claim: undefined, note: "Waits for the tests at GitHub", waiting: Date.now() });
       store.save(one);
     }
     if (kind === "failed") {
       const count = job.quick ? "quickTries" : "tries";
       one[count] = (one[count] ?? 0) + 1;
-      if (one[count] >= MOST_TRIES) stop(one, `It did not work after ${MOST_TRIES} tries. The last problem:\n${job.reason}`);
-      else store.save(one);
+      if (one[count] >= MOST_TRIES) stop(one, `It did not work after ${MOST_TRIES} tries. The last problem:\n${job.reason}`, job.quick ? "The checks kept finding a problem." : "The checker kept finding a problem.");
+      else {
+        one.problem = `${job.quick ? "A check" : "The checker"} found a problem. The builder will fix it and try again.`;
+        store.save(one);
+      }
     }
     if (kind === "hold") {
       machine(id).hold = { until: job.until, why: job.reason, broken: job.broken };
       store.machines.save();
       Object.assign(one, { status: "queued", claim: undefined, note: undefined, ...(job.broken && !one.summary && { machine: undefined }) });
-      store.step(one, { who: "Achentic", what: job.reason });
-      if (job.signIn || job.broken) await alerts.send(project(one.project), { title: `${job.broken ? "Cannot build" : "Sign in again"}: ${machine(id).name}`, text: job.reason, colour: "red" }).catch(() => {});
+      one.problem = job.broken ? "This computer could not start the work. Achentic will try again." : job.signIn
+        ? "The builder needs you to sign in again. Achentic will try again later."
+        : "The builder had to pause. Achentic will try again later.";
+      store.step(one, { who: "Achentic", what: one.problem, detail: job.reason, bad: true });
+      if (job.signIn || job.broken) await tell(one, job.broken ? "Cannot build" : "Sign in again", one.problem, "red");
     }
     if (kind === "paused") {
       Object.assign(one, { status: "queued", claim: undefined, note: undefined });
       store.save(one);
     }
-    if (kind === "stuck") stop(one, job.reason);
+    if (kind === "stuck") stop(one, job.reason, Object.hasOwn(WORK_ERRORS, job.phase) ? WORK_ERRORS[job.phase] : "Achentic could not finish the work.");
     if (kind === "checked") {
       Object.assign(one, { status: "merged", claim: undefined });
       store.save(one);
@@ -186,14 +207,14 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const where = project(one.project);
     const state = await github.state(where, one.pull);
     if (state.merged) return merged(one, state.commit);
-    if (state.closed) return stop(one, "Its pull request was closed at GitHub without merging.");
+    if (state.closed) return stop(one, "Its pull request was closed at GitHub without merging.", "Someone closed the change before it could go in.");
     if (one.status === "working" && one.head && (one.tested?.head !== one.head || one.tested.state === "waiting")) one.tested = { head: one.head, ...(await github.progress(where, one.head)) };
     if (one.status !== "github" || !one.ready || isPaused(one)) return;
     if (state.clash) {
       store.step(one, { who: "Achentic", what: "Another change touched the same place. It is adapted." });
       return sendBack(one, undefined, { counts: false, clash: true });
     }
-    if (state.head !== one.head) return stop(one, "Its branch at GitHub was changed by somebody else, so it was not merged.");
+    if (state.head !== one.head) return stop(one, "Its branch at GitHub was changed by somebody else, so it was not merged.", "Someone edited the change while Achentic was checking it.");
     const head = one.head;
     const tests = await github.tests(where, head);
     if (one.status !== "github" || !one.ready || isPaused(one) || one.head !== head) return;
@@ -201,14 +222,15 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     if (tests.state === "red") {
       one.redTests = (one.redTests ?? 0) + 1;
       if (one.redTests >= 2) one.always = true;
-      store.step(one, { who: "GitHub", what: `A test failed: ${tests.failed.map((test) => test.name).join(", ")}`, bad: true });
-      return sendBack(one, `These tests failed at GitHub:\n${tests.failed.map((test) => `## ${test.name}\n${test.log}`).join("\n\n")}`);
+      const reason = `These tests failed at GitHub:\n${tests.failed.map((test) => `## ${test.name}\n${test.log}`).join("\n\n")}`;
+      store.step(one, { who: "GitHub", what: "A test failed", detail: reason, bad: true });
+      return sendBack(one, reason);
     }
     if (tests.state !== "green") {
-      if (tests.none && Date.now() - one.waiting > NO_TESTS_MS) stop(one, "GitHub started no tests for it, so it was not merged.");
+      if (tests.none && Date.now() - one.waiting > NO_TESTS_MS) stop(one, "GitHub started no tests for it, so it was not merged.", "The tests never started.");
       return;
     }
-    if (one.lane !== "fast" && one.verdict !== "PASS") return stop(one, "It needs the checker's yes and does not have it.");
+    if (one.lane !== "fast" && one.verdict !== "PASS") return stop(one, "It needs the checker's yes and does not have it.", "The checker still needs to say the change works.");
     if (!state.mergeable) return;
     const work = (async () => {
       const commit = await github.merge(where, one.pull, head, `${one.id}: ${one.title} (#${one.pull})`);
@@ -223,9 +245,9 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   }
 
   async function merged(one, commit) {
-    Object.assign(one, { status: "merged", mergedAt: Date.now(), commit, claim: undefined, note: undefined });
+    Object.assign(one, { status: "merged", mergedAt: Date.now(), commit, claim: undefined, note: undefined, problem: undefined });
     store.step(one, { who: "GitHub", what: "All tests passed. It went in." });
-    tell(one, "Merged", `${one.summary || one.title}\n\nIt waits for the next release.`, "green", { facts: { "Pull request": one.pull && `#${one.pull}` }, links: { "See the change": one.pull && `https://github.com/${project(one.project).repo}/pull/${one.pull}` } });
+    tell(one, "Merged", one.builtTldr ?? one.tldr, "green", { facts: { "Pull request": one.pull && `#${one.pull}` }, links: { "See the change": one.pull && `https://github.com/${project(one.project).repo}/pull/${one.pull}` } });
     await github.dropBranch(project(one.project), branchOf(one)).catch((error) => log(`${one.id}: ${error.message}`));
     onMerged(project(one.project), one);
   }
@@ -316,7 +338,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
         can("stopped");
         const words = input.note?.trim();
         if (words) addWords(words);
-        Object.assign(one, { status: "queued", tries: 0, quickTries: 0, clashes: 0, stopReason: undefined, feedback: [words && `The owner says: ${words}`, one.feedback].filter(Boolean).join("\n\n") || "Go on from the work that is there." });
+        Object.assign(one, { status: "queued", tries: 0, quickTries: 0, clashes: 0, stopReason: undefined, problem: undefined, feedback: [words && `The owner says: ${words}`, one.feedback].filter(Boolean).join("\n\n") || "Go on from the work that is there." });
         say(words ? `Try again: ${firstLine(words)}` : "Try again");
       },
       note() {
@@ -337,6 +359,16 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       check() {
         one.always = true;
         say("Asked for the full check");
+      },
+      tldr() {
+        const words = shortWords(input.note);
+        const title = typeof input.title === "string" && firstLine(input.title).trim();
+        if (!words || (input.title !== undefined && !title)) throw new Refused("Give the ticket a short summary and, if supplied, a title.");
+        one.tldr = words;
+        if (one.builtTldr || one.status === "merged") one.builtTldr = words;
+        if (title) Object.assign(one, { title, titleEdited: true });
+        one.wordsEdited = (one.wordsEdited ?? 0) + 1;
+        say("Corrected the ticket’s words");
       },
     };
     if (!Object.hasOwn(acts, action)) throw new Refused(`Achentic does not know ${action}`);

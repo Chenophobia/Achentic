@@ -7,6 +7,7 @@ This repository is the tool that builds the owner's apps. Read [README.md](READM
 - Run these commands with `node achentic.mjs` on the hub or any joined computer.
 - For an app change, run `list` first. If an open ticket asks for the same result, use `add-to <id> "<the owner's own words>"`. Otherwise use `add <project> "<the owner's own words>"`. Give the owner the ticket number. Two things that can be finished separately are two tickets without a dependency.
 - "How is it going" means `list` (or `list --json` for the AI). "What happened with this ticket" means `show <id>`. Say what changed and which decisions are waiting.
+- Give each new ticket a `--tldr "…"` in plain words. Say what the owner will notice in one or two short sentences, up to 200 characters. Leave out code names, test counts and conditions. Use `tldr <id> "…" --title "…"` to correct the words later.
 - "Yes", "drop it", "try again", "pause", "go on", and "move it up" mean `yes`, `drop`, `again`, `pause`, `resume`, and `up` with the ticket number. Use `up <id> --both` to move its prerequisites too. Use a project name or `everything` with `pause` and `resume` for a wider scope.
 - "Release", "release this as a fix", "release this as a big one", and "go back" mean `release <project> [new|fix|big]` and `back <project>`.
 - Use `add --idea` for something you thought of yourself. Get the owner's explicit yes in this chat before building your idea, dropping or deleting anything, releasing, or going back.

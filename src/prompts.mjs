@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { textOf } from "./agents.mjs";
+import { shortWords } from "./tldr.mjs";
 
 const numbersGuide = fileURLToPath(new URL("../agents/numbers.md", import.meta.url));
 const ports = (port) => `Use only the ports ${port} to ${port + 8} for servers you start. PORT is set to ${port}.${process.platform === "win32" ? " This is Windows: in PowerShell, start npm and npx as npm.cmd and npx.cmd." : ""}`;
@@ -11,7 +12,7 @@ const browser = (port) => [
 
 export const builderFirst = (one, { port, look }) => [textOf("builder").replace("agents/numbers.md", () => numbersGuide), `## The request (${one.id})\n\n${one.text}`, ports(port), look && browser(look)].filter(Boolean).join("\n\n");
 
-export const builderAgain = (feedback) => `${feedback}\n\nRepair this at its cause, run the check that failed once more, and commit. End with the same form as before.`;
+export const builderAgain = (feedback, one) => `${feedback}\n\nRepair this at its cause, run the check that failed once more, and commit. End with the same form as before. Keep the whole ticket's title and TLDR unless what the owner will notice has changed.\nTitle: ${one.title}\nTLDR: ${one.builtTldr ?? one.tldr ?? ""}`;
 
 export const builderNudge = "There is no commit from you yet. If a helper is still working, wait for it here. Finish the work, commit it, and end with the form. If nothing has to change, say why under DONE.";
 
@@ -22,12 +23,13 @@ export const checkerFirst = (one, { port, look, base, summary }) => [
   `## The request (${one.id})\n\n${one.text}`,
   `The change is everything between ${base} and HEAD: git diff ${base} HEAD`,
   summary && `The builder says:\n${summary}`,
+  (one.builtTldr ?? one.tldr) && `The ticket's TLDR: ${one.builtTldr ?? one.tldr}`,
   one.deep && "This change touches something delicate (sign-in, permissions, keys, money, personal data or deleting). Also try simple attacks: use it without being signed in, as somebody else, and with input that was made to break it.",
   ports(port),
   look && browser(look),
 ].filter(Boolean).join("\n\n");
 
-export const checkerAgain = (from) => `The builder repaired it. Look only at the fix and what it touches: git diff ${from} HEAD. End with the same form.`;
+export const checkerAgain = (one) => `The builder repaired it. Look only at the fix and what it touches: git diff ${one.checkedAt} HEAD. End with the same form. The ticket's TLDR: ${one.builtTldr ?? one.tldr ?? ""}`;
 
 export const checkerRelease = (one, { port, look }) => [
   textOf("checker"),
@@ -37,16 +39,16 @@ export const checkerRelease = (one, { port, look }) => [
   look && browser(look),
 ].filter(Boolean).join("\n\n");
 
-const field = (text, name) => new RegExp(`^[*_\\s]*${name}[*_]*:[*_]*[ \\t]*([\\s\\S]*?)(?=\\n[*_\\s]*(?:TITLE|KIND|DONE|NOT CHECKED|CHECKED|REMARKS|VERDICT|PROBLEM)[*_]*:|$)`, "m").exec(text)?.[1].trim();
+const field = (text, name) => new RegExp(`^[*_ \\t]*${name}[*_]*:[*_]*[ \\t]*([^\\n]*(?:\\n(?![*_ \\t]*(?:TITLE|KIND|TLDR|DONE|NOT CHECKED|CHECKED|REMARKS|VERDICT|PROBLEM|CHANGED)[*_]*:)[^\\n]*)*)`, "m").exec(text)?.[1].trim();
 
 export function builderSaid(text) {
   const open = field(text, "NOT CHECKED");
   const done = field(text, "DONE") ?? text.trim().slice(-600);
-  return { title: field(text, "TITLE")?.split("\n")[0].slice(0, 80), kind: field(text, "KIND")?.toLowerCase().match(/new|improved|fixed/)?.[0], summary: open && !/^"?nothing"?\.?$/i.test(open) ? `${done}\n\nNot checked: ${open}` : done };
+  return { title: field(text, "TITLE")?.split("\n")[0].slice(0, 80), tldr: shortWords(field(text, "TLDR")), changed: /^yes\.?$/i.test(field(text, "CHANGED") ?? ""), kind: field(text, "KIND")?.toLowerCase().match(/new|improved|fixed/)?.[0], summary: open && !/^"?nothing"?\.?$/i.test(open) ? `${done}\n\nNot checked: ${open}` : done };
 }
 
 export function checkerSaid(text) {
   const verdict = field(text, "VERDICT")?.match(/PASS|FAIL/)?.[0];
   const remarks = field(text, "REMARKS");
-  return { verdict, checked: field(text, "CHECKED") ?? "", remarks: remarks && !/^"?none"?\.?$/i.test(remarks) ? remarks : undefined, problem: field(text, "PROBLEM") ?? text.trim().slice(-1500) };
+  return { verdict, tldr: shortWords(field(text, "TLDR")), checked: field(text, "CHECKED") ?? "", remarks: remarks && !/^"?none"?\.?$/i.test(remarks) ? remarks : undefined, problem: field(text, "PROBLEM") ?? text.trim().slice(-1500) };
 }
