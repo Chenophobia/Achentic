@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 const folder = process.env.FAKE_AGENTS;
@@ -24,6 +24,7 @@ const end = (result, more = {}) => {
 
 const steps = plan[role] ?? [];
 const step = steps[Math.min(turn, steps.length - 1)] ?? {};
+for (const path of step.remove ?? []) if (existsSync(path)) unlinkSync(path);
 for (const [path, text] of Object.entries(step.write ?? {})) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
