@@ -15,6 +15,7 @@ const WHAT = [
 ];
 const TEST = /(^|\/)(test|tests|__tests__)\/|\.test\.[cm]?[jt]sx?$/;
 const SCREEN = /\.(css|scss|html|[jt]sx|vue|svelte)$|(^|\/)(public|page|static)\//;
+const PATH_ESCAPES = { a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r" };
 
 export function pickLane(files, { careful = [], checks = [], always = false } = {}) {
   const folders = checks.map((folder) => folder.replaceAll("\\", "/").replace(/^(?:\.\/)+|\/+$/g, "")).filter(Boolean);
@@ -42,9 +43,22 @@ export function pickLane(files, { careful = [], checks = [], always = false } = 
 
 export function filesOf(patch) {
   return patch.split(/^diff --git /m).slice(1).map((part) => {
-    const path = /^\+\+\+ b\/(.+?)\t?$/m.exec(part)?.[1] ?? /^--- a\/(.+?)\t?$/m.exec(part)?.[1] ?? /^a\/.+ b\/(.+)$/m.exec(part)?.[1] ?? "";
     const at = part.indexOf("\n@@");
+    const header = at === -1 ? part : part.slice(0, at);
+    const path = /^\+\+\+ ("?b\/.+?)\t?$/m.exec(header)?.[1]
+      ?? /^--- ("?a\/.+?)\t?$/m.exec(header)?.[1]
+      ?? /^.*? ("b\/(?:[^"\\\n]|\\.)*")(?=\n|$)/.exec(header)?.[1]
+      ?? /^.* (b\/.+)(?=\n|$)/.exec(header)?.[1]
+      ?? "";
     const changed = at === -1 ? [] : part.slice(at).split("\n").filter((line) => /^[+-]/.test(line));
-    return { path: path.replace(/^"|"$/g, ""), lines: changed.length, changed: changed.join("\n") };
+    return { path: patchPath(path), lines: changed.length, changed: changed.join("\n") };
   });
+}
+
+function patchPath(path) {
+  if (!path.startsWith('"')) return path.slice(2);
+  return path.slice(3, -1).replace(/(?:\\[0-7]{3})+|\\(.)/g, (escaped, char) =>
+    char === undefined
+      ? Buffer.from(escaped.split("\\").slice(1).map((byte) => Number.parseInt(byte, 8))).toString("utf8")
+      : PATH_ESCAPES[char] ?? char);
 }
