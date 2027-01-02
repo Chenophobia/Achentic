@@ -217,6 +217,23 @@ test("a check script that deletes something never skips the checker", () => {
   assert.equal(pickLane([script]).deep, true);
 });
 
+test("billing checks with accented paths never skip the checker", async (t) => {
+  const shop = workshop(t, { project: { checks: ["qa"] } });
+  const hub = shop.open();
+  const paths = ["qa/billing/precos/check.mjs", "qa/billing/preços/check.mjs"];
+  for (const [index, path] of paths.entries()) {
+    shop.plan(`AP-${index + 1}`, { builder: [{ write: { [path]: "export const ok = true;\n" } }] });
+    hub.add({ project: "app", text: `Add ${path}` });
+  }
+  await shop.worker(hub).start();
+  for (const [index, path] of paths.entries()) {
+    const one = await shop.reaches(hub, `AP-${index + 1}`, "merged");
+    assert.equal(one.lane, "full", path);
+    assert.equal(one.why, "a check script touches money");
+    assert.equal(one.verdict, "PASS");
+  }
+});
+
 test("nothing goes in with a failed test", async (t) => {
   const shop = workshop(t);
   const other = ["other", "example.invalid"].join("@");
