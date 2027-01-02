@@ -168,6 +168,7 @@ export async function askAgent(ai, job) {
     input: connector.input,
     env: cleanEnv({ ...job.env, ACHENTIC_AGENT: "1" }, known.keys),
     timeoutMs: LONGEST_MS,
+    deadline: job.deadline,
     idleMs: ai.idleMs ?? IDLE_MS,
     signal: job.signal,
     watch: job.watch,
@@ -183,6 +184,7 @@ export async function askAgent(ai, job) {
   const said = connector.read();
   const result = { ...said, model: asked.model ?? ai.kind, effort: asked.effort, ms: Date.now() - started };
   if (outcome.stopped) return { ...result, ok: false, trouble: { kind: "stopped" } };
+  if (outcome.expired) return { ...result, ok: false, trouble: { kind: "expired" } };
   if (outcome.timedOut) return { ...result, ok: false, trouble: { kind: "hang" } };
   if (!said.failed) return { ...result, ok: true };
   const words = `${said.text}\n${tail(outcome.stderr, 10)}`.trim() || `it ended with ${outcome.code} and said nothing`;

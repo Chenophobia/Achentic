@@ -132,9 +132,35 @@ test("a risky change never goes in without the checker's yes, and a small one go
   writeFileSync(`${shop.agents}/go`, "");
   const risky = await shop.reaches(hub, "AP-1", "merged");
   assert.equal(risky.verdict, "PASS");
+  for (const call of shop.calls().filter((one) => one.role === "checker")) assert.match(call.prompt, /20 minutes/);
   assert.equal(risky.title, "Sign in again");
   assert.equal(ticketTldr(risky), "You can sign in again.");
   assert.equal(shop.calls().some((one) => one.id === "AP-2" && one.role === "checker"), false);
+});
+
+test("the checker and its verdict have deadlines, and silence never lets a change through", async (t) => {
+  const shop = workshop(t);
+  const hub = shop.open();
+  const checkerMinuteMs = 500;
+  const calls = () => shop.calls().filter((call) => call.role === "checker");
+  shop.plan("AP-1", { builder: [{ write: { "words.txt": "new words\n" } }], checker: [{ waitFor: "never" }] });
+  hub.add({ project: "app", text: "New words", always: true });
+  await shop.worker(hub, { checkerMinuteMs }).start();
+  const first = await until(() => calls()[0], "the checker starts");
+  assert.match(first.prompt, /10 minutes/);
+  const last = await until(() => calls()[1], "the checker is asked to decide", 10_000);
+  assert.equal(last.session, first.session);
+  assert.equal(last.resumed, true);
+  assert.equal(last.tools, "");
+  assert.match(last.prompt, /2 minutes/);
+  const ticket = await until(() => {
+    const one = hub.request("AP-1");
+    return one.status === "stopped" && one;
+  }, "the checker stops without a verdict", 5_000);
+  assert.match(ticket.stopReason, /gave no answer that says PASS or FAIL/);
+  assert.equal(ticket.verdict, undefined);
+  assert.equal(calls().length, 2);
+  for (const { pid } of calls()) assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
 });
 
 test("nothing goes in with a failed test", async (t) => {

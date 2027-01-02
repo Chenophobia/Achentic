@@ -317,7 +317,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       store.addresses.value[one.id] = [...personalAddresses([...(store.addresses.value[one.id] ?? []), ...job.addresses])];
       store.addresses.save();
     }
-    for (const name of ["session", "sessionAt", "checkSession", "checkedAt", "head", "lane", "why", "deep", "summary", "verdict", "kind", "remarks", "feedback", "files"]) if (name in patch) one[name] = patch[name] ?? undefined;
+    for (const name of ["session", "sessionAt", "checkSession", "checkClock", "checkedAt", "head", "lane", "why", "deep", "summary", "verdict", "kind", "remarks", "feedback", "files"]) if (name in patch) one[name] = patch[name] ?? undefined;
     if (kind === "built") {
       const feature = featureNote(patch.feature);
       if (feature) one.feature = feature;
@@ -609,6 +609,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const addWords = (words) => {
       one.text += ADDED_LATER + words;
       one.checkSession = undefined;
+      one.checkClock = undefined;
       one.checkedAt = undefined;
     };
     const can = (...statuses) => {
