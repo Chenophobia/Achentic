@@ -121,7 +121,7 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
   const lifetime = new AbortController();
   const { discord: outbox } = hub.store;
   const confirmations = new Map();
-  let user, updating, updateTimer, close, started;
+  let user, updating, updateTimer, editing, editTimer, editAgain, close, started;
   let lastStamp = Math.max(0, ...Object.values(outbox.value).map(({ stamp }) => Date.parse(stamp)));
   const logFailure = () => log("Discord could not finish that operation");
   const stopped = () => lifetime.signal.aborted;
@@ -148,6 +148,7 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
     if (card && !card.channel) forget(one, card);
     delete outbox.value[delivery.stamp];
     outbox.save();
+    if (card?.answer) update();
   }
 
   async function deliver(delivery) {
@@ -223,12 +224,11 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
     if (!started || stopped() || updating) return;
     clearTimeout(updateTimer);
     updateTimer = setTimeout(() => {
-      updating = sync().then((retry) => {
+      updating = sync().then(() => {
         updating = undefined;
         const next = Object.values(outbox.value).reduce((time, delivery) =>
           Math.min(time, delivery.next ?? 0, Date.parse(delivery.stamp) + DAY), Infinity);
-        const delay = Math.max(0, next - Date.now());
-        if (retry || Number.isFinite(delay)) schedule(retry ? Math.min(5000, delay) : delay);
+        if (Number.isFinite(next)) schedule(Math.max(0, next - Date.now()));
       }, () => {
         updating = undefined;
         if (!stopped()) logFailure();
@@ -238,11 +238,34 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
   }
 
   async function sync() {
-    let retry = false;
     for (const delivery of Object.values(outbox.value)) {
-      if (stopped()) return false;
+      if (stopped()) return;
       if ((delivery.next ?? 0) <= Date.now() || Date.parse(delivery.stamp) + DAY <= Date.now()) await deliver(delivery);
     }
+  }
+
+  function update(delay = 0) {
+    if (!started || stopped() || !user) return;
+    if (editing) {
+      editAgain = true;
+      return;
+    }
+    clearTimeout(editTimer);
+    editTimer = setTimeout(() => {
+      editing = editCards().catch(() => {
+        if (!stopped()) logFailure();
+        return true;
+      }).then((retry) => {
+        editing = undefined;
+        const again = editAgain;
+        editAgain = false;
+        if (again || retry) update(again ? 0 : 5000);
+      });
+    }, delay).unref();
+  }
+
+  async function editCards() {
+    let retry = false;
     for (const one of hub.store.all()) {
       for (const card of one.discord ?? []) {
         if (!user || card.author !== user || !card.answer || stopped()) continue;
@@ -251,14 +274,13 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
           api(messagePath(card.channel, id), {
             method: "PATCH", data: { content: decided(card.answer), components: [], allowed_mentions: { parse: [] } },
           })));
-        if (edits.every((edited) => edited?.ok || edited?.status === 404)) {
-          if (!outbox.value[card.stamp]) forget(one, card);
-          else if (messages.length) {
-            delete card.message;
-            delete card.copies;
-            save(one);
-          }
-        } else retry = true;
+        if (stopped()) return false;
+        const edited = new Set(messages.filter((_, index) => edits[index]?.ok || edits[index]?.status === 404));
+        if (edited.has(card.message)) delete card.message;
+        if (card.copies) card.copies = card.copies.filter((id) => !edited.has(id));
+        if (!outbox.value[card.stamp] && !card.message && !card.copies?.length) forget(one, card);
+        else if (edited.size) save(one);
+        if (edited.size < messages.length) retry = true;
       }
     }
     return retry;
@@ -327,12 +349,12 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
     started = true;
     if (enabled) close = gateway({
       api, token, Socket, log,
-      ready(id) { user = id; schedule(); },
+      ready(id) { user = id; schedule(); update(); },
       disconnected() { user = undefined; },
       interaction(event, author) { void handle(event, author).catch(logFailure); },
     });
     if (Object.keys(outbox.value).length) schedule(enabled ? 5000 : 0);
   }
   if (active) start();
-  return { send, start, update: schedule, stop() { lifetime.abort(); clearTimeout(updateTimer); close?.(); } };
+  return { send, start, update, stop() { lifetime.abort(); clearTimeout(updateTimer); clearTimeout(editTimer); close?.(); } };
 }

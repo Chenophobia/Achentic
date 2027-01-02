@@ -244,6 +244,20 @@ test("three lost bot replies fall back and the bot copy can still decide", async
   assert.equal(idea.status, "queued");
 });
 
+test("mission control removes known buttons while another alert is still sending", async (t) => {
+  const fake = await discord(t);
+  const idea = fake.hub.add({ project: "app", text: "an idea", idea: true });
+  const card = await fake.card(idea);
+  fake.routing("lookup timeout");
+  fake.loseWebhookReply(true);
+  const blocked = fake.hub.add({ project: "app", text: "another idea", idea: true });
+  await until(() => fake.webhookCards.length === 1);
+  fake.hub.change(idea.id, "yes");
+  const edit = await until(() => fake.sent.find(({ method, url }) => method === "PATCH" && url.endsWith(`/messages/${card.message}`)), "the answered card is updated", 1000);
+  assert.deepEqual(edit.data.components, []);
+  assert.ok(Object.values(fake.hub.store.discord.value).some(({ request }) => request === blocked.id));
+});
+
 test("a bot alert retries with the same nonce after restart during delivery", async (t) => {
   const fake = await discord(t);
   const botPost = (instance) => fake.sent.find(({ url, method, generation }) => generation === instance && method === "POST" && url.endsWith("/channels/22/messages"));
