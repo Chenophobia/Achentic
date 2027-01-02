@@ -1,6 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import { roundWords, workClock } from "../page/tickets.mjs";
-import { featureNote, featuresFound, finderFailed, recordFeature, reportedFeatures, saveFeatures, screenPath } from "./features.mjs";
+import { legacyCodex, roundWords, workClock } from "../page/tickets.mjs";
+import { featureNote, featuresDiscovered, finderProblems, recordFeature, reportedFeatures, saveFeatures, screenPath } from "./features.mjs";
 import { LEAST_DISK_GB } from "./files.mjs";
 import { githubAccount, githubHasCommit } from "./github.mjs";
 import { openStore } from "./store.mjs";
@@ -149,6 +149,16 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     return true;
   }
   const isFree = (one) => (one.after ?? []).every((id) => ["merged", "dropped"].includes(store.requests.get(id)?.status ?? "merged"));
+  const canTake = (one, id, ai, facts, counts) => {
+    if (pullUpdates.has(one.id) || isPaused(one) || !isFree(one)) return false;
+    const { ais, workers } = project(one.project);
+    if (one.machine !== undefined && one.machine !== id) {
+      const previousAI = store.machines.value[one.machine]?.ai;
+      if (!previousAI || ais.includes(previousAI)) return false;
+    }
+    return ais.includes(ai) && (workers === null || (counts.get(one.project)?.length ?? 0) < workers)
+      && (one.job !== "features" || (facts.features === true && Object.hasOwn(AI_NAMES, ai)));
+  };
   const computerWorkers = (id, slots) => {
     const { computerWorkers } = settings;
     if (Object.hasOwn(computerWorkers, id)) return computerWorkers[id];
@@ -193,7 +203,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   function claim(id, { active = [], ai, free = true, fresh, installed, ...facts }) {
     const own = machine(id);
     const lastSeen = live.get(id)?.seen;
-    const reading = seeComputer(id, { ...facts, ai });
+    const reading = seeComputer(id, { ...facts, ai, free, installed });
     if (installed && (installed.commit !== own.installed?.commit || installed.version !== own.installed?.version)) {
       own.installed = { version: installed.version, commit: installed.commit };
       store.machines.save();
@@ -201,7 +211,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     for (const one of store.all()) {
       if (one.status !== "working" || one.machine !== id || active.includes(one.id)) continue;
       if (one.job === "features") {
-        releaseFinder(one);
+        releaseFinder(one, "offline");
         continue;
       }
       endWork(one, Math.max(lastSeen ?? 0, one.now?.since ?? 0, one.since ?? 0, one.steps?.at(-1)?.at ?? 0,
@@ -217,16 +227,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     if (working.filter((one) => one.machine === id).length >= computerWorkers(id, reading.slots)) return undefined;
     own.hold = undefined;
     const counts = Map.groupBy(working, (one) => one.project);
-    const next = order().find((one) => {
-      if (active.includes(one.id) || pullUpdates.has(one.id) || isPaused(one) || !isFree(one)) return false;
-      const { ais, workers } = project(one.project);
-      if (one.machine !== undefined && one.machine !== id) {
-        const previousAI = store.machines.value[one.machine]?.ai;
-        if (!previousAI || ais.includes(previousAI)) return false;
-      }
-      return ais.includes(ai) && (workers === null || (counts.get(one.project)?.length ?? 0) < workers)
-        && (one.job !== "features" || (facts.features === true && Object.hasOwn(AI_NAMES, ai)));
-    });
+    const next = order().find((one) => !active.includes(one.id) && canTake(one, id, ai, facts, counts));
     if (!next) return undefined;
     const { worked } = workClock(next);
     const since = Date.now();
@@ -280,9 +281,10 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     return true;
   }
 
-  function ping(id, { jobs = [], ...facts }) {
+  function ping(id, { jobs = [], cpu, ...facts }) {
     const finishing = jobs.filter((job) => job.finishing && held(id, job)).map((job) => job.request);
-    seeComputer(id, { ...facts, finishing });
+    const reading = cpu === null ? live.get(id)?.cpu : Number.isFinite(cpu) && cpu >= 0 && cpu <= 100 ? Math.round(cpu) : undefined;
+    seeComputer(id, { ...facts, cpu: reading, finishing });
     return jobs.map((job) => {
       const one = held(id, job);
       if (!one) return { request: job.request, order: "leave" };
@@ -341,7 +343,20 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       const builder = one.steps?.findLast((entry) => entry.who === "Builder" && entry.detail);
       if (builder) builder.plain = builderPlain;
     }
-    if (step) store.step(one, { ...step, plain: roundWords(step.plain) });
+    if (step) {
+      const { usageSession, resumed, cost, ...entry } = step;
+      if (["codex", "claude"].includes(entry.ai) && /^[0-9a-f-]{36}$/i.test(usageSession ?? "") && Number.isSafeInteger(entry.tokens) && entry.tokens >= 0) {
+        const totals = (one.sessionUsage ??= {});
+        const previous = totals[usageSession];
+        totals[usageSession] = entry.tokens;
+        if (previous !== undefined && entry.tokens >= previous) entry.tokens -= previous;
+        else if (previous === undefined && resumed && one.steps?.some((old) => old.who === entry.who && (
+          entry.ai === "codex" ? legacyCodex(old) : old.ai === "claude" && Number.isFinite(old.tokens)
+        ))) entry.tokens = undefined;
+        entry.counted = true;
+      }
+      store.step(one, { ...entry, plain: roundWords(step.plain) });
+    }
     else store.save(one);
     if (kind === "pushed") {
       one.quickTries = 0;
@@ -504,6 +519,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     looking = (async () => {
       for (const one of store.all()) {
         try {
+          if (one.job === "features" && one.status === "working" && finderOffline(one)) releaseFinder(one, "offline");
           await lookAt(one);
         } catch (error) {
           log(`${one.id}: ${error.message}`);
@@ -523,7 +539,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     waiting.delete(one.id);
   }
   function askCheck(details) {
-    const made = add({ ...details, by: "Achentic", front: Date.now() });
+    const made = add({ ...details, by: "Achentic", front: details.job === "features" ? undefined : Date.now() });
     if (made.job === "features") return made;
     return new Promise((resolve) => waiting.set(made.id, resolve));
   }
@@ -532,43 +548,92 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     else if (syncGithubClock(one)) store.save(one);
   }
 
+  const finderOffline = (one) => !isOn(one.machine) && Date.now() - Math.max(live.get(one.machine)?.seen ?? 0, one.since ?? 0) >= OFFLINE_MS;
+
   function featureStatus(id) {
-    if (featuresFound(store, id)) return { status: "The features have already been found." };
-    const { ais } = project(id);
-    if (!Object.values(store.machines.value).some(({ ai }) => Object.hasOwn(AI_NAMES, ai) && ais.includes(ai))) {
+    const where = project(id);
+    const { ais } = where;
+    const count = featuresDiscovered(store, id);
+    if (count) return { state: "done", count };
+    const jobs = store.all().filter((one) => one.project === id && one.job === "features").sort((a, b) => a.created - b.created);
+    const one = jobs.findLast((one) => ["queued", "working"].includes(one.status)) ?? jobs.at(-1);
+    if (one?.status === "working") {
+      if (finderOffline(one)) return { state: "failed", status: finderProblems.offline };
+      const computer = machine(one.machine);
+      return { state: "working", ai: AI_NAMES[one.findingWith ?? computer.ai] ?? "The AI",
+        computer: computer.name, since: one.since, reading: Boolean(one.findingWith) };
+    }
+    if (one?.status === "stopped") return { state: "failed", status: finderProblems[one.finderFailure] ?? finderProblems.answer };
+    if (one?.status === "merged") return { state: "empty", status: "No features were found in the code." };
+    const eligible = computers().filter(({ ai }) => Object.hasOwn(AI_NAMES, ai) && ais.includes(ai));
+    if (one?.status === "queued") {
+      const waiting = (status) => ({ state: "waiting", status });
+      if (settings.paused) return waiting("Everything is paused.");
+      if (settings.pausedProjects.includes(id)) return waiting(`${where.name} is paused.`);
+      const working = store.all().filter(({ status }) => status === "working");
+      const counts = Map.groupBy(working, (job) => job.project);
+      const active = Map.groupBy(working, (job) => job.machine);
+      const update = target();
+      const now = Date.now();
+      let candidates = eligible;
+      const reasons = [
+        [(pc) => !pc.paused, (pc) => `${pc.name} is paused.`],
+        [(pc) => pc.on, (pc) => `The ${pc.name} is switched off.`],
+        [(pc) => !(pc.hold?.plan && pc.hold.until > now), (pc) => `The ${AI_NAMES[pc.ai]} plan is used up.`, (pc) => ({ until: pc.hold.until })],
+        [(pc) => !pc.shortage, (pc) => `The ${pc.name} does not have enough ${pc.shortage}.`],
+        [(pc) => {
+          const installed = live.get(pc.id)?.installed;
+          return !pc.helper || !update || !installed || (installed.commit === update.commit && installed.version === update.version);
+        }, (pc) => `The ${pc.name} is being updated.`],
+        [(pc) => (active.get(pc.id)?.length ?? 0) < pc.slots, (pc) => pc.slots === 1
+          ? `The only place on the ${pc.name} is busy.` : `All ${pc.slots} places of the ${pc.name} are busy.`],
+      ];
+      for (const [available, reason, more] of reasons) {
+        const remaining = candidates.filter(available);
+        if (candidates.length && !remaining.length) return { ...waiting(reason(candidates[0])), ...more?.(candidates[0]) };
+        candidates = remaining;
+      }
+      const ready = candidates.filter((pc) => live.get(pc.id)?.features && live.get(pc.id)?.free !== false && !(pc.hold?.until > now));
+      if (where.workers !== null && (counts.get(id)?.length ?? 0) >= where.workers) return waiting(`All places for ${where.name} are busy.`);
+      const queue = order();
+      const before = queue.slice(0, queue.indexOf(one));
+      const tickets = before.filter((job) => !job.job && ready.some((pc) => canTake(job, pc.id, pc.ai, live.get(pc.id), counts))).length;
+      if (tickets) return waiting(tickets === 1 ? "1 ticket is before it." : `${tickets} tickets are before it.`);
+      if (ready.length) return waiting("It is next in line.");
+      return waiting("Waiting for a computer that can find the features.");
+    }
+    if (!eligible.length) {
       const names = ais.filter((ai) => Object.hasOwn(AI_NAMES, ai)).map((ai) => AI_NAMES[ai]);
       const missing = names.length ? `Finding the features needs a computer with ${new Intl.ListFormat("en", { type: "disjunction" }).format(names)}.`
         : "Allow an AI to build this project before finding its features.";
       return { status: missing, missing };
     }
-    const jobs = store.all().filter((one) => one.project === id && one.job === "features");
-    const one = jobs.find((one) => one.status === "queued" || one.status === "working");
-    if (one?.status === "working" && isOn(one.machine)) return { status: "Finding the features." };
-    if (one) return { status: "Waiting for a computer that can find the features." };
-    return { canFind: true, problem: jobs.find((one) => one.status === "stopped")?.problem };
+    return { canFind: true };
   }
 
   function findFeatures(id, live) {
-    const { status, missing, canFind } = featureStatus(id);
+    const existing = store.all().find((one) => one.project === id && one.job === "features" && one.status === "working");
+    if (existing && finderOffline(existing)) releaseFinder(existing, "offline");
+    const { status, state, missing, canFind } = featureStatus(id) ?? {};
     if (missing) throw new Refused(missing);
-    if (!canFind) return { status };
+    if (!canFind && !["empty", "failed"].includes(state)) return { status };
     askCheck({ project: id, text: "Find the features", job: "features", live: live && { commit: live.commit, at: live.at },
       sourceAt: live?.at ?? Date.now(), reported: reportedFeatures(store, id) });
     return { status: featureStatus(id).status };
   }
 
-  function finishFinder(one, problem) {
+  function finishFinder(one, failure) {
     endWork(one);
-    Object.assign(one, { status: problem ? "stopped" : "merged", problem, claim: undefined });
+    Object.assign(one, { status: failure ? "stopped" : "merged", finderFailure: failure, claim: undefined });
     store.save(one);
   }
 
-  function releaseFinder(one) {
-    if (featuresFound(store, one.project)) finishFinder(one);
-    else if (one.findingWith) finishFinder(one, finderFailed);
+  function releaseFinder(one, failure) {
+    if (featuresDiscovered(store, one.project)) finishFinder(one);
+    else if (failure) finishFinder(one, failure);
     else {
       endWork(one);
-      store.save(Object.assign(one, { status: "queued", claim: undefined, machine: undefined }));
+      store.save(Object.assign(one, { status: "queued", claim: undefined, machine: undefined, findingWith: undefined }));
     }
   }
 
@@ -580,20 +645,29 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       store.save(one);
     } else if (kind === "paused") releaseFinder(one);
     else if (kind === "checked") {
-      if (featuresFound(store, one.project)) {
+      if (featuresDiscovered(store, one.project)) {
         finishFinder(one);
         return { order: "go on" };
       }
-      let problem = finderFailed;
-      if (outcome && allowed(one.findingWith)) {
+      let failure = Object.hasOwn(finderProblems, outcome?.failure) ? outcome.failure : "answer";
+      if (!outcome?.failure && outcome && allowed(one.findingWith)) {
         try {
           saveFeatures(store, one.project, one.sourceAt, outcome);
-          problem = undefined;
+          failure = undefined;
         } catch (error) {
+          failure = "list";
           log(`${one.id}: ${error.message}`);
         }
       }
-      finishFinder(one, problem);
+      if (one.findingWith) {
+        const now = Date.now();
+        if (failure === "limit" && Number.isFinite(outcome.until) && outcome.until > now) {
+          machine(id).hold = { plan: true, until: Math.min(outcome.until, now + 6 * 60 * 60_000) };
+          store.machines.save();
+        }
+        one.steps.push({ at: now, ai: one.findingWith, tokens: Number.isSafeInteger(outcome?.tokens) && outcome.tokens >= 0 ? outcome.tokens : undefined, counted: true });
+      }
+      finishFinder(one, failure);
     } else return { order: "leave" };
     return { order: "go on" };
   }
@@ -874,7 +948,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     live.delete(id);
     store.machines.save();
     for (const job of store.all()) {
-      if (job.job === "features" && job.status === "working" && job.machine === id) releaseFinder(job);
+      if (job.job === "features" && job.status === "working" && job.machine === id) releaseFinder(job, "offline");
     }
     return changed(`remove/${id}`, `${one.name} removed.`, () => {
       if (store.machines.value[id]) throw new Refused("That computer has already joined again.");
@@ -894,8 +968,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const ids = new Set([...Object.keys(store.machines.value), ...live.keys()]);
     return [...ids].map((id) => {
       const { key, ...known } = store.machines.value[id] ?? machine(id);
-      const { ai = known.ai, memory, totalMemory, disk, totalDisk, version, slots, seen } = live.get(id) ?? {};
-      return { ...known, ai, memory, totalMemory, disk, totalDisk, shortage: lowRoom({ disk, memory }), version: known.installed?.version ?? version,
+      const { ai = known.ai, cpu, memory, totalMemory, disk, totalDisk, version, slots, seen } = live.get(id) ?? {};
+      return { ...known, ai, cpu, memory, totalMemory, disk, totalDisk, shortage: lowRoom({ disk, memory }), version: known.installed?.version ?? version,
         slots: computerWorkers(id, slots), maximum: computerMaximum(id, slots, totalMemory), paused: settings.pausedComputers.includes(id),
         seen, on: isOn(id), helper: id !== "mac-mini" && key !== undefined };
     });

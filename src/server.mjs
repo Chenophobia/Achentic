@@ -2,13 +2,13 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer as serve } from "node:http";
 import { join } from "node:path";
-import { board, live, ticketState, ticketTldr, workClock } from "../page/tickets.mjs";
+import { board, isAiWork, live, ticketState, ticketTldr, tokenUsage, workClock } from "../page/tickets.mjs";
 import { projectFeatures, screenPath } from "./features.mjs";
 import { writeWhole } from "./files.mjs";
 import { Refused } from "./hub.mjs";
 import { CALLS, answer } from "./line.mjs";
 import { folderOf, quiet } from "./git.mjs";
-import { SELF } from "./release.mjs";
+import { canRelease, SELF } from "./release.mjs";
 
 const PAGE = new URL("../page/", import.meta.url);
 const FILES = {
@@ -74,8 +74,8 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
     droppedAt: one.status === "dropped" ? one.droppedAt ?? one.steps?.findLast(({ what }) => what === "Dropped it. Its branch is kept.")?.at : undefined,
     workedMs: workClock(one).worked,
     now: one.now && pick(one.now, ["phase", "since", "quiet"]),
-    cost: one.steps?.reduce((sum, step) => sum + (step.cost ?? 0), 0) || undefined,
     repairing: Boolean(one.feedback),
+    releasable: canRelease(hub.project(one.project)),
     held: releases.recordOf(one.project).held.includes(one.id),
     see: seeIt(one),
   });
@@ -85,7 +85,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
     return { now: Date.now(), settings: { paused, pausedProjects }, queue: hub.order().filter(isTicket).map((one) => one.id),
       requests: hub.store.all().filter(isTicket).map(listed), computers: hub.computers() };
   };
-  const details = (one) => ({ ...pick(one, DETAILS), steps: one.steps ?? [] });
+  const details = (one) => ({ ...pick(one, DETAILS), steps: (one.steps ?? []).map(({ cost, ...step }) => step) });
   const ticketOf = (id) => {
     const one = hub.request(id);
     if (!isTicket(one)) throw new Refused("See the scan on the project's Features page.");
@@ -133,27 +133,20 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
       const record = releases.recordOf(id);
       const current = releases.liveOf(id)?.version;
       const tickets = requests.filter((one) => one.project === id && !one.job);
-      const { found, features, usage } = projectFeatures(hub.store, id, tickets, record.held, current);
-      const steps = requests.filter((one) => one.project === id).flatMap((one) => one.steps ?? []);
+      const { features, usage } = projectFeatures(hub.store, id, tickets, record.held, current);
+      const steps = requests.filter((one) => one.project === id).flatMap((one) => one.steps ?? []).filter(isAiWork);
       if (usage) steps.push(usage);
       const spans = [now - 7 * 86_400_000, now - 30 * 86_400_000, 0].map((since) => {
-        let cost = 0;
-        let tokens = 0;
-        for (const step of steps) {
-          if (step.at < since) continue;
-          if (Number.isFinite(step.cost)) cost += step.cost;
-          else if (Number.isFinite(step.tokens)) tokens += step.tokens;
-        }
-        return { cost: cost || undefined, tokens: tokens || undefined, added: features.filter((item) => item.added >= since).length };
+        return { ...tokenUsage(steps.filter((step) => step.at >= since)), added: features.filter((item) => item.added >= since).length };
       });
       return {
-        id, name, ais, workers, repo, url: live?.url,
+        id, name, ais, workers, repo, url: live?.url, releasable: canRelease({ id, live }),
         copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] },
         releases: record.list.map(({ version, at, status, notes, from, backFrom }) => ({ version, at, status, notes, from, backFrom })),
         live: current, next: releases.next?.get(id), also: releases.also.get(id) ?? [], busy: releases.busy.get(id),
         waitingForStep: id === SELF && hub.waitingForStep(),
         notice: notices.has(id) ? notices.get(id) : notice?.(id),
-        features, found, spans, finder: !found && hub.featureStatus(id),
+        features, spans, finder: hub.featureStatus(id),
       };
     });
   }

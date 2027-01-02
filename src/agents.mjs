@@ -55,15 +55,27 @@ function claude(job, session) {
   const tools = job.reading ? [] : job.look ? LOOKING : [...LOOKING, "Edit", "Write", "Agent"];
   let id = session;
   let answer;
+  let restoresUsage = false;
   return {
     env: job.look && job.reading ? { CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME: "1" } : undefined,
     args: ["-p", "--model", job.model, "--effort", job.effort, "--permission-mode", job.look || job.reading ? "dontAsk" : "acceptEdits", "--tools", tools.join(","), "--allowedTools", tools.join(","), "--strict-mcp-config", "--settings", settings, "--append-system-prompt-file", rules, ...(job.look || job.reading ? [] : ["--agents", helpers]), ...(session ? ["--resume", session] : ["--session-id", (id = randomUUID())]), "--output-format", "stream-json", "--verbose"],
     input: job.prompt,
     hear(event) {
+      if (event.type === "system" && event.subtype === "init") {
+        const [major, minor, patch] = String(event.claude_code_version ?? "").split(".").map(Number);
+        restoresUsage = major > 2 || (major === 2 && (minor > 1 || (minor === 1 && patch >= 277)));
+      }
       if (event.type === "result") answer = event;
       return event.type === "assistant" ? event.message?.content?.filter((one) => one.type === "tool_use").map((one) => doing(one.name, one.input)) : undefined;
     },
-    read: () => ({ session: answer?.session_id ?? id, text: String(answer?.result ?? ""), failed: answer === undefined || answer.is_error === true, tokens: sum(answer?.usage), cost: answer?.total_cost_usd }),
+    read() {
+      const byModel = sum(Object.values(answer?.modelUsage ?? {}).map(({ inputTokens, outputTokens, cacheReadInputTokens, cacheCreationInputTokens }) =>
+        sum([inputTokens, outputTokens, cacheReadInputTokens, cacheCreationInputTokens])));
+      const current = answer?.session_id ?? id;
+      return { session: current, text: String(answer?.result ?? ""), failed: answer === undefined || answer.is_error === true,
+        tokens: byModel ?? sum([answer?.usage?.input_tokens, answer?.usage?.output_tokens, answer?.usage?.cache_read_input_tokens, answer?.usage?.cache_creation_input_tokens]),
+        cumulative: restoresUsage && byModel !== undefined, resumed: Boolean(session && current === session) };
+    },
   };
 }
 
@@ -72,6 +84,7 @@ function codex(job, session) {
   let text = "";
   let error;
   let usage;
+  let completed = false;
   const box = job.reading ? ["-c", 'sandbox_mode="read-only"'] : job.boxed ? ["-c", `sandbox_mode="workspace-write"`, "-c", "sandbox_workspace_write.network_access=true", "-c", `sandbox_workspace_write.writable_roots=${JSON.stringify(job.writable)}`] : ["--dangerously-bypass-approvals-and-sandbox"];
   const shared = ["--json", "--skip-git-repo-check", ...(job.model ? ["-m", job.model] : []), "--effort", job.effort, "-c", `approval_policy="never"`, ...box];
   return {
@@ -79,12 +92,16 @@ function codex(job, session) {
     input: `${job.rules}\n\n${job.prompt}`,
     hear(event) {
       if (event.type === "thread.started") id = event.thread_id;
-      if (event.type === "turn.completed") usage = event.usage;
+      if (event.type === "turn.completed") {
+        completed = true;
+        usage = event.usage;
+      }
       if (event.type === "turn.failed" || event.type === "error") error = event.error?.message ?? event.message;
       if (event.type === "item.completed" && event.item?.type === "agent_message") text = event.item.text;
       return event.type === "item.started" && event.item?.type === "command_execution" ? running(event.item.command) : event.type === "item.started" && event.item?.type === "file_change" ? { what: "Changes the code" } : undefined;
     },
-    read: () => ({ session: id, text: text || String(error ?? ""), failed: usage === undefined, tokens: usage && (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0) }),
+    read: () => ({ session: id, text: text || String(error ?? ""), failed: !completed,
+      tokens: sum([usage?.input_tokens, usage?.output_tokens]), resumed: Boolean(session && id === session) }),
   };
 }
 
@@ -104,14 +121,18 @@ function grok(job, session) {
       if (event.type === "error") error = event.message;
       return event.type === "tool_call" ? { what: "Works", detail: event.toolName } : undefined;
     },
-    read: () => ({ session: ended?.sessionId ?? id, text: text || String(error ?? ""), failed: ended === undefined || error !== undefined, tokens: sum(ended?.usage) }),
+    read: () => ({ session: ended?.sessionId ?? id, text: text || String(error ?? ""), failed: ended === undefined || error !== undefined,
+      tokens: sum(Object.entries(ended?.usage ?? {}).filter(([name]) => /_?tokens$/i.test(name)).map(([, count]) => count)) }),
   };
 }
 
 const CONNECTORS = { claude, codex, grok };
 
 const short = (text) => String(text ?? "").split("\n")[0].slice(0, 90);
-const sum = (usage) => usage && Object.entries(usage).reduce((total, [name, count]) => total + (/_?tokens$/i.test(name) && Number.isFinite(count) ? count : 0), 0);
+const sum = (counts) => {
+  const known = counts.filter((count) => Number.isSafeInteger(count) && count >= 0);
+  return known.length ? known.reduce((total, count) => total + count, 0) : undefined;
+};
 
 const COMMANDS = [
   [/\/look\b/, "Looks at the app in the browser"],

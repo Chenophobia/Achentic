@@ -1,7 +1,7 @@
 import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { freemem, platform, totalmem } from "node:os";
+import { cpus, freemem, platform, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { askAgent } from "./agents.mjs";
 import { quickChecks, setupLine } from "./checks.mjs";
@@ -71,6 +71,22 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
   let started;
   let draining;
   let claiming;
+  let previousCpu;
+
+  function cpuUsed() {
+    const cores = cpus();
+    const current = { idle: 0, total: 0, cores: cores.length };
+    for (const { times } of cores) {
+      current.idle += times.idle;
+      current.total += times.user + times.nice + times.sys + times.idle + times.irq;
+    }
+    const previous = previousCpu;
+    previousCpu = current;
+    if (!previous || previous.cores !== current.cores) return;
+    const total = current.total - previous.total;
+    const idle = current.idle - previous.idle;
+    if (total > 0 && idle >= 0 && idle <= total) return Math.round(100 * (1 - idle / total));
+  }
 
   async function accountForPush() {
     const account = await readAccount();
@@ -119,6 +135,8 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
             await report("paused").catch(() => {});
             return;
           }
+          log(`${one.id}: ${redact(error.message)}`);
+          outcome = { failure: error.failure ?? "answer", tokens: error.tokens, until: error.until };
         }
         await report("checked", { outcome });
       });
@@ -321,9 +339,9 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
     }
 
     const sessions = (look, id) => ({ sessionAt: hub.name, [look ? "checkSession" : "session"]: id });
-    const usage = ({ ms, tokens, cost, model, effort }) => ({ ai: ai.kind, ms, tokens, cost, model, effort });
-    const extraUsage = (who, what, answer) => (answer.cost !== undefined || answer.tokens !== undefined)
-      && report("noted", { step: { who, what, ...usage(answer) } });
+    const usage = ({ ms, tokens, model, effort, session, resumed, cumulative }) => ({ ai: ai.kind, ms, tokens, model, effort,
+      ...((ai.kind === "codex" || cumulative) && { usageSession: session, resumed }) });
+    const extraUsage = (who, what, answer) => report("noted", { step: { who, what, ...usage(answer) } });
 
     async function talk(role, prompt, session, { deadline, reading, cwd = tree } = {}) {
       const look = role === "checker";
@@ -475,10 +493,10 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
             words = "End with the form, and with the line VERDICT: PASS or VERDICT: FAIL.";
             continue;
           }
+          await extraUsage("Checker", "The AI stopped before finishing", answer);
           const patch = await interrupted(answer, true, checkpoint());
           if (deciding) throw noVerdict();
           if (answer.trouble.kind === "expired" || performance.now() >= deadline) continue;
-          await extraUsage("Checker", "The AI stopped before finishing", answer);
           if (retried) throw Object.assign(new Error(answer.trouble.kind === "hang" ? "The checker gave no sign of life twice." : `The checker ended with an error twice: ${answer.error}`), { patch });
           retried = true;
           if (resumed && answer.ms < NO_START_MS) session = undefined;
@@ -624,7 +642,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
   async function turn() {
     const reading = computer(home);
     const facts = { ...reading, installed, slots, ai: ai.kind, features: true, free: !lowRoom(reading) };
-    const orders = await hub.ping({ ...facts, jobs: [...jobs.values()].map(({ one, note, detail, phase, heard, activity, finishing }) => ({ request: one.id, claim: one.claim, note, detail, phase, quiet: heard && Date.now() - heard, activity, finishing: Boolean(draining && finishing) })) });
+    const orders = await hub.ping({ ...facts, cpu: cpuUsed() ?? null, jobs: [...jobs.values()].map(({ one, note, detail, phase, heard, activity, finishing }) => ({ request: one.id, claim: one.claim, note, detail, phase, quiet: heard && Date.now() - heard, activity, finishing: Boolean(draining && finishing) })) });
     for (const { request, order } of orders) if (order !== "go on") jobs.get(request)?.stop.abort();
     for (const job of jobs.values()) {
       if (draining || Date.now() - job.saved < SAVE_MS || job.saving || !job.save) continue;

@@ -154,7 +154,9 @@ button.open:hover { background: transparent; }
 .project-facts { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 14px; }
 .project-facts div { display: flex; justify-content: space-between; gap: 12px; padding-block: 6px; }
 .project-facts dd { text-align: end; }
-.feature-finder { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
+.feature-finder { margin-bottom: 16px; }
+.feature-finder .clock { margin-left: 12px; }
+.finder-phase { display: block; }
 .feature-list .top { align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
 .feature-list h2 { font-size: 16px; }
 .feature-points { padding-left: 1.15em; margin-top: 8px; overflow-wrap: anywhere; }
@@ -263,12 +265,13 @@ dialog h2 { font-size: 20px; line-height: 28px; }
 .control-line.divided { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .control-line.divided + .control-line { margin-top: 8px; }
 .computer-meters { display: grid; gap: 12px 24px; margin-top: 16px; font-variant-numeric: tabular-nums; }
+.cpu-meter { grid-column: 1 / -1; }
 .computer-meters meter { display: block; width: 100%; height: 8px; margin-top: 6px; appearance: none; background: var(--line); border: 0; border-radius: 99px; overflow: hidden; }
 .computer-meters meter::-webkit-meter-bar { height: 8px; background: var(--line); border: 0; }
 .computer-meters meter::-webkit-meter-optimum-value { background: var(--tone); border-radius: 99px; }
 .computer-meters meter::-moz-meter-bar { background: var(--tone); }
 .worker-count { display: inline-flex; flex: none; align-items: center; border: 1px solid var(--line); border-radius: 8px; font-variant-numeric: tabular-nums; }
-.worker-count button { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+.worker-count button { width: 44px; min-height: 44px; padding: 0; justify-content: center; font-size: 20px; font-weight: 700; }
 .worker-count > span { min-width: 34px; padding-inline: 4px; text-align: center; }
 .settings-ais { display: flex; flex-wrap: wrap; gap: 4px; }
 .settings-ais button { padding-inline: 8px; border-color: transparent; color: var(--soft); }
