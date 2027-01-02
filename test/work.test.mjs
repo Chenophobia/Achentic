@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { git, gitRemote } from "../src/git.mjs";
+import { computerOf } from "../src/main.mjs";
 import { builderSaid, checkerFirst, checkerSaid } from "../src/prompts.mjs";
 import { endLeftovers, shimTarget } from "../src/run.mjs";
 import { until, workshop } from "./support.mjs";
@@ -241,6 +242,73 @@ test("a used-up plan pauses the work and it goes on later", async (t) => {
   const done = await shop.reaches(hub, "AP-1", "merged");
   assert.equal(done.tries, 0);
   assert.equal(shop.main("a.txt"), "whole\n");
+});
+
+test("projects cannot borrow past their limit, even across computers", (t) => {
+  const shop = workshop(t, { project: { ais: ["claude", "codex"] } });
+  const hub = shop.open();
+  hub.store.projects.value.other = { key: "OT" };
+  hub.store.projects.value.achentic = { key: "ACH" };
+  hub.store.projects.save();
+  assert.equal(hub.store.settings.value.most, 12);
+  assert.deepEqual(["app", "other", "achentic"].map((id) => hub.project(id).workers), [2, 4, 8]);
+  const add = (project) => hub.add({ project, text: "Build it" }).id;
+  const [first, second, third] = [add("app"), add("app"), add("app")];
+  const other = add("other");
+  const claim = (computer, active = []) => hub.claim(computer, { ai: "claude", active })?.request;
+
+  const one = claim("mac-mini");
+  const two = claim("windows-pc");
+  assert.deepEqual(hub.computers().map(({ slots }) => slots), [4, 8]);
+  assert.deepEqual([one.id, two.id], [first, second]);
+  assert.equal(claim("mac-mini", [first]).id, other);
+
+  hub.set({ project: "app", adjust: -1 });
+  hub.set({ project: "app", adjust: -1 });
+  for (let i = 0; i < 8; i++) hub.set({ computer: "windows-pc", adjust: -1 });
+  assert.deepEqual(hub.ping("windows-pc", { jobs: [{ request: second, claim: two.claim }] }),
+    [{ request: second, order: "go on" }]);
+  const extra = add("other");
+  assert.equal(claim("windows-pc", [second]), undefined);
+  assert.equal(hub.request(extra).status, "queued");
+  assert.equal(hub.request(third).status, "queued");
+  assert.equal(shop.open().project("app").workers, 0);
+
+  for (let i = 0; i < 3; i++) hub.set({ project: "app", adjust: 1 });
+  hub.set({ most: 3 });
+  assert.equal(claim("mac-mini", [first, other]), undefined);
+  hub.set({ most: 4 });
+  assert.equal(claim("mac-mini", [first, other]).id, third);
+});
+
+test("the Mac mini and Windows PC upgrade from the old two-worker default", (t) => {
+  const shop = workshop(t);
+  const hub = shop.open();
+  hub.store.projects.value.achentic = { key: "ACH" };
+  hub.store.projects.value.other = { key: "OT" };
+  hub.store.projects.save();
+  for (const [home, name] of [[shop.home, "Mac mini"], [shop.root, "Windows PC"]]) {
+    writeFileSync(join(home, "computer.json"), JSON.stringify({ ai: { kind: "claude" }, slots: 2, name }));
+  }
+  for (const [project, count] of [["achentic", 8], ["other", 4], ["app", 1]]) {
+    for (let i = 0; i < count; i++) hub.add({ project, text: "Build it" });
+  }
+  for (const [home, id, expected] of [[shop.home, "mac-mini", 4], [shop.root, "windows-pc", 8]]) {
+    const { ai, slots } = computerOf(home);
+    const active = [];
+    for (let i = 0; i < expected; i++) {
+      const assigned = hub.claim(id, { ai: ai.kind, slots, active });
+      assert.ok(assigned?.request, `${id} can take worker ${i + 1}`);
+      active.push(assigned.request.id);
+    }
+    assert.equal(hub.claim(id, { ai: ai.kind, slots, active }), undefined);
+  }
+  assert.deepEqual(hub.computers().map(({ slots }) => slots), [4, 8]);
+
+  for (let i = 0; i < 2; i++) hub.set({ computer: "mac-mini", adjust: -1 });
+  const reopened = shop.open();
+  reopened.ping("mac-mini", { slots: 2 });
+  assert.equal(reopened.computers().find(({ id }) => id === "mac-mini").slots, 2);
 });
 
 test("a full disk starts nothing new and keeps what was done", async (t) => {

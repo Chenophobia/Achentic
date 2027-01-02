@@ -11,7 +11,7 @@ import { supervise } from "./src/supervise.mjs";
 const USAGE = `achentic hub                          runs the list, mission control and this computer's agents
 achentic helper                       takes requests from the Mac mini's list
 achentic at-login hub|helper          starts it with this computer
-achentic computer --ai claude|codex|grok [--slots 2] [--name "Windows PC"] [--hub address] [--unboxed]
+achentic computer --ai claude|codex|grok [--slots number] [--name "Windows PC"] [--hub address] [--unboxed]
 achentic project <id> --repo owner/name --key ABC [--name "..."] [--base main] [--from 36] [--gates "..."] [--old folder] [--copy]
 achentic add <project> "what you want" [--tldr "..."] [--idea] [--first] [--full] [--hard] [--after ABC-1]
 achentic tldr <id> "short summary" [--title "..."]
@@ -143,7 +143,7 @@ async function main() {
     const now = computerOf(home);
     const kind = values.ai ?? now.ai.kind;
     if (!["claude", "codex", "grok"].includes(kind)) throw new Error("--ai is claude, codex or grok");
-    writeJson(join(home, "computer.json"), { ...now, name: values.name ?? now.name, hub: values.hub ?? now.hub, slots: Number(values.slots ?? now.slots), ai: { ...(kind === now.ai.kind ? now.ai : {}), kind, ...(values.unboxed ? { unboxed: true } : {}) } });
+    writeJson(join(home, "computer.json"), { ...now, name: values.name ?? now.name, hub: values.hub ?? now.hub, ...(values.slots !== undefined && { slots: Number(values.slots) }), ai: { ...(kind === now.ai.kind ? now.ai : {}), kind, ...(values.unboxed ? { unboxed: true } : {}) } });
     return console.log(readFileSync(join(home, "computer.json"), "utf8"));
   }
   if (command === "project" && first) return console.log(setProject(first, values), "\nRestart the hub so that it reads this.");

@@ -8,12 +8,12 @@ export function openStore(home) {
   const requests = new Map(files.map((name) => readJson(join(folder, name))).map((one) => [one.id, one]));
   const side = (name, fallback) => {
     const file = join(home, `${name}.json`);
-    const value = readJson(file, fallback);
+    const value = { ...fallback, ...readJson(file, fallback) };
     return { value, save: () => writeJson(file, value) };
   };
   const projects = side("projects", {});
   const machines = side("private/machines", {});
-  const settings = side("settings", { paused: false, pausedProjects: [], most: 6 });
+  const settings = side("settings", { paused: false, pausedProjects: [], most: 12, projectWorkers: {}, computerWorkers: {} });
   const releases = side("releases", {});
   const discord = side("private/discord-deliveries", {});
   const watch = side("watch", {});

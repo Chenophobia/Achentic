@@ -1,7 +1,7 @@
+import { AIS, holdWords, settings, shortOnRoom } from "./settings.mjs";
 import { atGithub, board, live, minutes, needsYou, STAGES, ticketState, ticketTldr } from "./tickets.mjs";
 
 const PAGES = [["Home", "#/"], ["Tickets", "#/tickets"], ["Releases", "#/releases"], ["Settings", "#/settings"]];
-const AIS = { claude: "Claude", codex: "ChatGPT", grok: "Grok" };
 const EVERY_MS = 3000;
 
 const main = document.querySelector("main");
@@ -49,6 +49,7 @@ function say(text) {
 }
 
 async function act(input, button) {
+  const focused = document.activeElement === button && button.id;
   if (button) button.disabled = true;
   try {
     const { answer } = await ask("/do", input);
@@ -62,6 +63,7 @@ async function act(input, button) {
     return undefined;
   } finally {
     if (button) button.disabled = false;
+    if (focused && document.activeElement === document.body) document.getElementById(focused)?.focus();
   }
 }
 
@@ -107,9 +109,10 @@ function waiting() {
   const line = (name, why, button) => make("li", {}, make("span", {}, make("span", { class: "name" }, name), make("span", { class: "soft" }, why)), button);
   const asks = state.requests.filter(needsYou);
   return [
+    ...state.computers.filter(shortOnRoom).map((one) => line(one.name, dots(shortOnRoom(one), holdWords(one, state.now, day)))),
     ...state.joining.map((one) => line(`${one.name} wants to help build`, `Code ${one.code}`, press("Allow", { act: "allow computer", id: one.id, code: one.code }, "main"))),
     ...asks.map((one) => line(one.title, dots(one.id, one.status === "stopped" ? "Stuck" : one.by === "error" ? "Found in the live app" : "Idea"), make("button", { onclick: opens(one) }, state.owner ? "Decide" : "Open"))),
-    ...state.computers.filter((one) => one.hold?.until > state.now).map((one) => line(`${one.name} waits`, one.hold.why)),
+    ...state.computers.filter((one) => !shortOnRoom(one) && holdWords(one, state.now, day)).map((one) => line(`${one.name} waits`, holdWords(one, state.now, day))),
   ];
 }
 
@@ -117,8 +120,9 @@ const MOST_WAITING = 3;
 
 function banner() {
   const all = waiting();
-  const more = all.length - MOST_WAITING;
-  return all.length > 0 && make("aside", { class: "needs amber", "aria-label": "Needs you" }, make("h2", {}, dot("amber"), "Needs you"), make("ul", {}, all.slice(0, MOST_WAITING), more > 0 && make("li", { class: "soft" }, `${more} more after these`)));
+  const visible = MOST_WAITING + state.computers.filter(shortOnRoom).length;
+  const more = all.length - visible;
+  return all.length > 0 && make("aside", { class: "needs amber", "aria-label": "Needs you" }, make("h2", {}, dot("amber"), "Needs you"), make("ul", {}, all.slice(0, visible), more > 0 && make("li", { class: "soft" }, `${more} more after these`)));
 }
 
 function up(one) {
@@ -236,26 +240,6 @@ function releases() {
   }))];
 }
 
-function room(one) {
-  if (!one.on) return label(one.seen ? `Off since ${day(one.seen)}` : "Never seen", "");
-  if (one.hold?.until > state.now) return label("Waits", "amber");
-  return one.room ? label("Has room", "green") : label("Full", "amber");
-}
-
-function settings() {
-  const { paused, pausedProjects, most } = state.settings;
-  return [make("h1", {}, "Settings"), make("div", { class: "columns" },
-    make("section", {}, make("h2", {}, "Work"),
-      make("div", { class: "row" }, make("div", {}, "Everything"), paused ? press("Go on", { act: "set", paused: false }, "main") : press("Pause", { act: "set", paused: true })),
-      state.projects.map((project) => make("div", { class: "row" }, make("div", {}, project.name), pausedProjects.includes(project.id) ? press("Go on", { act: "set", project: project.id, pausedProject: false }, "main") : press("Pause", { act: "set", project: project.id, pausedProject: true }))),
-      make("div", { class: "row" }, make("div", {}, "At the same time"), make("span", {}, press("−", { act: "set", most: most - 1 }, "plain"), ` ${most} `, press("+", { act: "set", most: most + 1 }, "plain")))),
-    make("section", {}, make("h2", {}, "Computers"),
-      state.computers.map((one) => make("div", { class: "row" }, make("div", {}, make("span", { class: "name" }, one.name), make("span", { class: "soft" }, dots(one.version ? `Version ${one.version}` : "Version unknown", AIS[one.ai], one.disk !== undefined && `${one.disk} GB free`, one.slots && `up to ${one.slots} at once`, one.hold?.until > state.now && one.hold.why))), state.achentic && (one.installed?.commit !== state.achentic.commit || one.version !== state.achentic.version) && label("Behind", "amber"), room(one), one.helper && sure("Remove", "Remove it?", () => ({ act: "remove computer", id: one.id }))))),
-    make("section", {}, make("h2", {}, "Who may build"),
-      state.projects.map((project) => make("div", { class: "row" }, make("div", {}, project.name), make("span", {}, Object.entries(AIS).map(([ai, words]) => press(words, () => ({ act: "set", project: project.id, ais: project.ais.includes(ai) ? project.ais.filter((one) => one !== ai) : [...project.ais, ai] }), project.ais.includes(ai) ? "main" : "plain")))))),
-  )];
-}
-
 const stage = (at) => make("div", { class: "bar", "aria-label": "Progress" }, STAGES.map((name, place) => make("span", { class: place <= at ? "done" : "", ...(place === at ? { "aria-current": "step" } : {}) }, name)));
 const fact = (title, text) => text && [make("h3", {}, title), make("p", { class: "words" }, text)];
 const lines = (entries) => entries.length > 0 && make("ul", { class: "ticket-lines" }, entries.map(([text, detail]) => make("li", {}, make("span", { class: "words" }, text), detail && make("span", { class: "soft" }, detail))));
@@ -358,13 +342,13 @@ function draw(force = false) {
   const request = ticketId();
   const page = request ? (main.dataset.page ?? "#/") : route();
   const cards = state.requests.map(({ now, tested, ...one }) => [one, now?.phase, tested?.state]);
-  const text = JSON.stringify([state.owner, state.achentic, state.settings, state.queue, cards, state.projects, state.joining, state.computers.map(({ seen, ...one }) => one), page, Math.floor(state.now / 60_000)]);
+  const text = JSON.stringify([state.owner, state.achentic, state.settings, state.queue, cards, state.projects, state.settingsDetails, state.joining, state.computers.map(({ seen, ...one }) => one), page, Math.floor(state.now / 60_000)]);
   if (force || page !== main.dataset.page || (text !== shown && !main.querySelector(".sure"))) {
     const active = document.activeElement;
     const selection = active.id === "search" && [active.selectionStart, active.selectionEnd];
     shown = text;
     main.dataset.page = page;
-    main.replaceChildren(...[({ "#/tickets": tickets, "#/releases": releases, "#/settings": settings }[page] ?? home)()].flat(3).filter(Boolean));
+    main.replaceChildren(...[({ "#/tickets": tickets, "#/releases": releases, "#/settings": () => settings(state, { make, press, sure, label, dots, day, money, draw }) }[page] ?? home)()].flat(3).filter(Boolean));
     const held = active.id && document.getElementById(active.id);
     if (held) {
       held.focus();
@@ -389,7 +373,10 @@ async function refresh(force) {
   const requested = ticketId();
   const id = ++refreshId;
   try {
-    const answer = await ask(requested ? "/state?ticket=" + encodeURIComponent(requested) : "/state");
+    const query = new URLSearchParams();
+    if (requested) query.set("ticket", requested);
+    if ((requested ? main.dataset.page : route()) === "#/settings") query.set("settings", "");
+    const answer = await ask("/state?" + query);
     if (id !== refreshId) return;
     if (state?.achentic && state.achentic.commit !== answer.achentic?.commit) return location.reload();
     state = answer;
