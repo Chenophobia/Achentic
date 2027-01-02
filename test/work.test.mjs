@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { workClock } from "../page/tickets.mjs";
@@ -10,7 +12,7 @@ import { computerOf } from "../src/main.mjs";
 import { proofOf } from "../src/hub.mjs";
 import { remoteLine } from "../src/line.mjs";
 import { builderSaid, checkerFirst, checkerSaid } from "../src/prompts.mjs";
-import { endLeftovers, shimTarget } from "../src/run.mjs";
+import { endLeftovers, run, shimTarget } from "../src/run.mjs";
 import { createPage } from "../src/server.mjs";
 import { until, workshop } from "./support.mjs";
 
@@ -276,15 +278,63 @@ test("the checker gets the owner's added words on its next look", async (t) => {
   }
 });
 
+test("ending a ticket stops its detached program and leaves the other ticket running", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "achentic-processes-"));
+  const running = join(root, "running");
+  const stop = new AbortController();
+  const otherFile = join(root, "other");
+  const pidFile = join(root, "detached");
+  let detachedPid;
+  const longer = "setTimeout(() => {}, 30000)";
+  const other = run(process.execPath, ["-e", `require("node:fs").writeFileSync(process.argv[1], String(process.pid)); ${longer}`, otherFile],
+    { cwd: root, watch: join(running, "other.json"), signal: stop.signal });
+  t.after(async () => {
+    stop.abort();
+    try {
+      if (detachedPid) {
+        try { process.kill(detachedPid, "SIGKILL"); } catch {}
+      }
+      await other;
+    } finally {
+      rmSync(root, { force: true, recursive: true, maxRetries: 10, retryDelay: 200 });
+    }
+  });
+  const otherPid = await until(() => existsSync(otherFile) && Number(readFileSync(otherFile, "utf8")), "the other ticket runs", 5000);
+  await endLeftovers(running);
+  assert.equal(isRunning(otherPid), true);
+  const program = `
+    const child = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(longer)}], {
+      cwd: require("node:os").tmpdir(), detached: true, stdio: "ignore"
+    });
+    require("node:fs").writeFileSync(process.argv[1], String(child.pid));
+    child.unref();
+  `;
+  const result = await run(process.execPath, ["-e", program, pidFile], { cwd: root, watch: join(running, "one.json") });
+  assert.equal(result.code, 0, result.stderr);
+  detachedPid = Number(readFileSync(pidFile, "utf8"));
+  await until(() => !isRunning(detachedPid), "the detached program ends", 5000);
+  detachedPid = undefined;
+  assert.equal(isRunning(otherPid), true);
+});
+
 test("agents that outlive a crash are ended at the next start", async (t) => {
   const { root } = workshop(t);
-  const agent = "require('fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000)";
+  const agent = `
+    const child = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], {
+      cwd: require("node:os").tmpdir(), detached: true, stdio: "ignore"
+    });
+    require("node:fs").writeFileSync("pid", String(child.pid));
+    child.unref();
+    setTimeout(() => {}, 60000);
+  `;
   const program = `import { run } from ${JSON.stringify(new URL("../src/run.mjs", import.meta.url).href)};\nawait run(process.execPath, ["-e", ${JSON.stringify(agent)}], { cwd: ${JSON.stringify(root)}, watch: ${JSON.stringify(join(root, "running", "one.json"))} });`;
   const hub = spawn(process.execPath, ["--input-type=module", "-e", program], { stdio: "ignore" });
   const file = join(root, "pid");
   const pid = await until(() => existsSync(file) && Number(readFileSync(file, "utf8")), "the agent runs");
   await until(() => JSON.parse(readFileSync(join(root, "running", "one.json"), "utf8")).known.length > 0, "it is written down");
+  const exited = once(hub, "exit");
   hub.kill("SIGKILL");
+  await exited;
   if (process.platform !== "win32") assert.equal(isRunning(pid), true);
   await endLeftovers(join(root, "running"));
   await until(() => !isRunning(pid), "the agent ends");
