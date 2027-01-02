@@ -17,8 +17,11 @@ function connections(features) {
   return { near, lines: near.flatMap((list, i) => list.filter((j) => j > i).map((j) => [i, j])) };
 }
 
-function spread(count, lines) {
+function spread(count, lines, previous, pinned) {
+  const updating = previous.some(Boolean);
+  const scale = updating ? Math.sqrt(count) * .8 : 1;
   const positions = Array.from({ length: count }, (_, i) => {
+    if (previous[i]) return previous[i].map((value) => value * scale);
     const y = 1 - 2 * (i + .5) / count;
     const radius = Math.sqrt(1 - y * y);
     return [Math.cos(i * 2.4) * radius, y, Math.sin(i * 2.4) * radius];
@@ -28,6 +31,7 @@ function spread(count, lines) {
     const cool = .12 * (1 - step / 260) + .01;
     for (let i = 0; i < count; i++) {
       for (let j = 0; j < i; j++) {
+        if (pinned[i] && pinned[j]) continue;
         const delta = positions[i].map((value, k) => value - positions[j][k]);
         const distance = delta[0] ** 2 + delta[1] ** 2 + delta[2] ** 2 + .01;
         for (let k = 0; k < 3; k++) {
@@ -45,9 +49,15 @@ function spread(count, lines) {
       }
     }
     for (let i = 0; i < count; i++) {
+      if (pinned[i]) continue;
       for (let k = 0; k < 3; k++) positions[i][k] += Math.max(-cool, Math.min(cool, forces[i][k]));
     }
   }
+  if (updating) return positions.map((point, i) => {
+    if (pinned[i]) return previous[i];
+    const radius = Math.max(scale, Math.hypot(...point));
+    return point.map((value) => value / radius);
+  });
   const middle = [0, 1, 2].map((k) => {
     const values = positions.map((point) => point[k]);
     return (Math.max(...values) + Math.min(...values)) / 2;
@@ -77,7 +87,8 @@ function hive(canvas, dialog, open) {
     pen.fillRect(0, 0, 128, 128);
     return [tone, image];
   }));
-  let features = [], lines = [], near = [], positions = [], sparks = [], topology, hub = -1;
+  let features = [], lines = [], near = [], positions = [], phases = [], sparks = [], topology, hub = -1;
+  let layout = new Map(), nextPhase = 0;
   let points = [], widths = [], ink, dark, width, height, density;
   let yaw = .5, pitch = .25, swingX = 0, swingY = 0, zoom = 1;
   let drag, hovered, focused, light = 0, seen = false, frame = 0, last = 0, clock = 0, born = motion.matches ? 1 : 0;
@@ -111,7 +122,7 @@ function hive(canvas, dialog, open) {
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(pitch), sx = Math.sin(pitch);
     points = positions.map(([x, y, z], i) => {
       const turned = z * cy - x * sy;
-      const breath = Math.sin(clock * .8 + i * 1.7) * .018;
+      const breath = Math.sin(clock * .8 + phases[i]) * .018;
       const depth = turned * cx + y * sx;
       const scale = 3.4 / (3.4 - depth);
       return [w / 2 + (x * cy + z * sy) * radius * wide * scale, h / 2 + (y * cx - turned * sx + breath) * radius * scale, scale, depth];
@@ -311,7 +322,14 @@ function hive(canvas, dialog, open) {
         topology = next;
         points = [];
         lines = graph.lines;
-        positions = spread(items.length, lines);
+        const names = items.map(({ name }) => name);
+        const neighbours = near.map((list) => JSON.stringify(list.map((i) => names[i]).sort()));
+        const previous = names.map((name) => layout.get(name));
+        const pinned = layout.size ? previous.map((entry, i) => entry?.neighbours === neighbours[i]) : [];
+        const seeds = previous.map((entry) => entry?.position);
+        positions = pinned.length && pinned.every(Boolean) ? seeds : spread(items.length, lines, seeds, pinned);
+        phases = previous.map((entry) => entry?.phase ?? nextPhase++ * 1.7);
+        layout = new Map(names.map((name, i) => [name, { neighbours: neighbours[i], position: positions[i], phase: phases[i] }]));
         const counts = near.map((list) => list.length);
         hub = counts.indexOf(Math.max(...counts));
         widths = items.map(({ name }) => [false, true].map((bold) => {
