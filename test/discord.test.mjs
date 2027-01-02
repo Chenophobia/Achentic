@@ -7,7 +7,7 @@ import { until, workshop } from "./support.mjs";
 async function discord(t) {
   const shop = workshop(t);
   const sent = [], sockets = [];
-  let denyPost = false, loseAnswer = false, offline = false, duplicate = false, lostWebhook = false;
+  let denyPost = false, lostBotReplies = 0, offline = false, duplicate = false, lostWebhook = false;
   const botCards = [], webhookCards = [];
   let routing;
   const response = (data, status = 200) => ({ ok: status < 400, status, json: async () => data });
@@ -18,7 +18,10 @@ async function discord(t) {
     if (url === "local webhook") {
       if (routing === "held" && method === "GET") return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
       if (routing === "offline" || (routing === "lookup timeout" && method === "GET")) {
-        if (method === "POST") routing = undefined;
+        if (method === "POST") {
+          routing = undefined;
+          throw new Error("Could not connect", { cause: { code: "ECONNREFUSED" } });
+        }
         throw new DOMException("Timed out", "TimeoutError");
       }
       if (method === "POST") {
@@ -35,10 +38,13 @@ async function discord(t) {
     if (url.endsWith("/channels/22/messages") && method === "POST") {
       if (offline) throw new DOMException("Timed out", "TimeoutError");
       if (denyPost) return response({}, 403);
-      if (loseAnswer && botCards.length && !duplicate) return response(botCards[0]);
-      const card = { ...data, id: String(88 + botCards.length), author: { id: "33" } };
-      botCards.push(card);
-      if (loseAnswer && botCards.length === 1) throw new DOMException("Reply lost", "TimeoutError");
+      const existing = !duplicate && botCards.find(({ nonce }) => nonce === data.nonce);
+      const card = existing || { ...data, id: String(88 + botCards.length), author: { id: "33" } };
+      if (!existing) botCards.push(card);
+      if (lostBotReplies > 0) {
+        lostBotReplies -= 1;
+        throw new DOMException("Reply lost", "TimeoutError");
+      }
       return response(card);
     }
     if (url.includes("/channels/22/messages?")) {
@@ -97,7 +103,7 @@ async function discord(t) {
     get hub() { return hub; }, shop, sent, sockets, hello, ready, card, press, botCards, webhookCards,
     restart() { bot.stop(); start(); },
     refused() { denyPost = true; },
-    lostAnswer(extraCopy = false) { loseAnswer = true; duplicate = extraCopy; },
+    lostAnswer(extraCopy = false, replies = 1) { lostBotReplies = replies; duplicate = extraCopy; },
     loseWebhookReply(held) { lostWebhook = held ? "held" : true; },
     offline(value) { offline = value; },
     routing(value) { routing = value; },
@@ -170,19 +176,19 @@ test("a refused bot send falls back once and a lost Gateway connection resumes",
   assert.equal(socket.frames[0].d.seq, 7);
 });
 
-test("a bot message whose answer was lost is kept without sending a webhook copy", async (t) => {
+test("a bot message whose first two replies were lost is kept without sending a webhook copy", async (t) => {
   const fake = await discord(t);
-  fake.lostAnswer();
+  fake.lostAnswer(false, 2);
   const idea = fake.hub.add({ project: "app", text: "an idea", idea: true });
   assert.equal((await fake.card(idea)).message, "88");
   const posts = fake.sent.filter(({ url, method }) => url.endsWith("/channels/22/messages") && method === "POST");
-  assert.equal(posts.length, 2);
-  assert.equal(posts[0].data.nonce, posts[1].data.nonce);
-  assert.ok(posts.every(({ data }) => data.enforce_nonce));
+  assert.equal(posts.length, 3);
+  assert.ok(posts.every(({ data }) => data.enforce_nonce && data.nonce === posts[0].data.nonce));
+  assert.equal(fake.botCards.length, 1);
   assert.equal(fake.sent.filter(({ url, method }) => url === "local webhook" && method === "POST").length, 0);
 });
 
-test("an alert falls back exactly once after a restart during a Discord timeout", async (t) => {
+test("an uncertain bot alert retries with the same nonce after restart", async (t) => {
   const fake = await discord(t);
   const botPost = (instance) => fake.sent.find(({ url, method, generation }) => generation === instance && method === "POST" && url.endsWith("/channels/22/messages"));
   const webhookPosts = () => fake.sent.filter(({ url, method }) => url === "local webhook" && method === "POST");
@@ -195,8 +201,9 @@ test("an alert falls back exactly once after a restart during a Discord timeout"
   fake.hello(socket);
   fake.ready(socket);
   await until(() => botPost(1));
-  await until(() => webhookPosts().length === 1, "the recovered alert", 8000);
-  assert.equal(webhookPosts()[0].data.embeds[0].title, "Waits for your yes: an idea");
+  fake.offline(false);
+  await fake.card(fake.hub.request(idea.id));
+  assert.equal(webhookPosts().length, 0);
   assert.equal(fake.hub.request(idea.id).status, "idea");
   assert.equal(botPost(0).data.nonce, botPost(1).data.nonce);
 });
@@ -220,7 +227,7 @@ test("either bot copy can decide once after a lost reply and both copies are upd
 });
 
 for (const restart of [false, true]) {
-  test(`a lost webhook reply is retried ${restart ? "after restart" : "while running"} without reading history`, async (t) => {
+  test(`an unconfirmed webhook is kept without a second send ${restart ? "after restart" : "while running"}`, async (t) => {
     const fake = await discord(t);
     fake.routing("lookup timeout");
     fake.loseWebhookReply(restart);
@@ -233,9 +240,11 @@ for (const restart of [false, true]) {
       fake.hello(socket);
       fake.ready(socket);
     }
-    await until(() => !Object.keys(fake.hub.store.discord.value).length, "the confirmed webhook delivery", 8000);
-    assert.equal(fake.webhookCards.length, 2);
-    assert.deepEqual(fake.webhookCards[0], fake.webhookCards[1]);
+    await new Promise((resolve) => setTimeout(resolve, 5200));
+    const pending = Object.values(fake.hub.store.discord.value);
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].webhookPending, true);
+    assert.equal(fake.webhookCards.length, 1);
     assert.equal(fake.botCards.length, 0);
     assert.ok(!fake.sent.some(({ url }) => url.includes("/channels/22/messages?")));
   });
@@ -257,7 +266,7 @@ test("a restart during channel lookup keeps the card queued for delivery", async
   assert.equal(fake.sent.filter(({ method }) => method === "POST").length, 1);
 });
 
-test("an alert survives timeouts from both channel lookup and webhook delivery", async (t) => {
+test("an alert retries after channel lookup times out and webhook cannot connect", async (t) => {
   const fake = await discord(t);
   fake.routing("offline");
   const idea = fake.hub.add({ project: "app", text: "an idea", idea: true });

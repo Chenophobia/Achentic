@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
-import { sendWebhook } from "./alerts.mjs";
+import { didNotConnect, sendWebhook, WebhookDeliveryUnknown } from "./alerts.mjs";
 
 const API = "https://discord.com/api/v10";
 const MINUTE = 60_000;
 const IDENTIFY_MS = 90_000;
-const NOT_CONNECTED = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"]);
 const snowflake = (id) => typeof id === "string" && /^\d{1,20}$/.test(id);
 const row = (buttons) => [{ type: 1, components: buttons.map(({ id, label, style }) => ({ type: 2, custom_id: id, label, style })) }];
 const button = (action, label, style) => ({ id: randomUUID(), action, label, style });
@@ -139,7 +138,7 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
     if (auth) headers.authorization = `Bot ${token}`;
     if (data) headers["content-type"] = "application/json";
     return fetcher(url, { method, headers, body: data && JSON.stringify(data), redirect: "error", signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(timeout)]) })
-      .catch((error) => NOT_CONNECTED.has(error.cause?.code) ? { ok: false, status: 503, notSent: true } : undefined);
+      .catch((error) => didNotConnect(error) ? { ok: false, status: 503, notSent: true } : undefined);
   }
   const api = (path, options) => call(API + path, { ...options, auth: true });
 
@@ -156,7 +155,8 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
       if (!Array.isArray(messages)) return;
       for (const message of messages) {
         if (!message.webhook_id && message.author?.id === card.author && snowflake(message.id) &&
-          card.buttons.some(({ id }) => hasButton(message, id))) copies.push(message.id);
+          (card.buttons ? card.buttons.some(({ id }) => hasButton(message, id)) :
+            message.embeds?.some(({ timestamp }) => Date.parse(timestamp) === Date.parse(card.stamp)))) copies.push(message.id);
       }
       const oldest = messages.at(-1)?.id;
       if (messages.length < 100 || (snowflake(oldest) && BigInt(oldest) <= after)) return copies;
@@ -182,7 +182,8 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
   async function recover(delivery) {
     const { request, stamp, setting, payload } = delivery;
     const url = env[setting];
-    if (!url || stopped()) return false;
+    if (stopped() || delivery.held || delivery.webhookPending || (delivery.webhookTried && delivery.webhookPending === undefined)) return true;
+    if (!url) return false;
     const one = hub.store.requests.get(request);
     let card = one?.discord?.find((item) => item.stamp === stamp);
     if (!card && !delivery.webhookTried && one && delivery.question?.status === one.status) {
@@ -191,6 +192,18 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
       save(one);
     }
     let message = card?.message;
+    if (!message && !delivery.webhookTried && delivery.channel && Date.now() >= (delivery.botAttemptedAt ?? Date.parse(stamp)) + MINUTE) {
+      if (user !== delivery.author) return false;
+      const copies = await copiesOf(card ?? delivery);
+      if (!copies || stopped()) return false;
+      [message] = copies;
+      if (!message) {
+        delivery.held = true;
+        outbox.save();
+        log(`Discord bot delivery is unconfirmed for ${request ?? stamp}. Alert kept pending.`);
+        return true;
+      }
+    }
     if (!message && !delivery.webhookTried && user && (!delivery.author || delivery.author === user)) {
       const author = user;
       const route = delivery.channel ? undefined : await call(url);
@@ -199,7 +212,7 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
       const channel = delivery.channel ?? webhook?.channel_id;
       if (snowflake(channel) && user === author) {
         const attempted = Boolean(delivery.channel);
-        Object.assign(delivery, { channel, author, nonce: delivery.nonce ?? randomUUID().slice(0, 25) });
+        Object.assign(delivery, { channel, author, nonce: delivery.nonce ?? randomUUID().slice(0, 25), botAttemptedAt: delivery.botAttemptedAt ?? Date.now() });
         if (card) {
           Object.assign(card, { channel, author });
           if (attempted) card.uncertain = true;
@@ -217,15 +230,27 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
           }
         });
         if (stopped()) return false;
+        if (message === undefined) return false;
         if (message === null && card) forget(one, card);
       }
     }
+    if (!message && !delivery.webhookTried && delivery.channel && message !== null) return false;
     if (!message) {
-      if (!delivery.webhookTried) {
-        delivery.webhookTried = true;
+      delivery.webhookTried = true;
+      delivery.webhookPending = true;
+      outbox.save();
+      try {
+        await sendWebhook(url, payload, fetcher, lifetime.signal);
+      } catch (error) {
+        if (stopped()) return false;
+        if (error instanceof WebhookDeliveryUnknown) {
+          log(`Discord webhook delivery is unconfirmed for ${request ?? stamp}. Alert kept pending.`);
+          return true;
+        }
+        delivery.webhookPending = false;
         outbox.save();
+        throw error;
       }
-      await sendWebhook(url, payload, fetcher, lifetime.signal);
       if (stopped()) return false;
       if (card && !card.channel) forget(one, card);
     } else if (card && !card.message) {
@@ -268,7 +293,8 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
     updateTimer = setTimeout(() => {
       updating = sync().catch(() => { logFailure(); return true; }).then((retry) => {
         updating = undefined;
-        if (retry || Object.keys(outbox.value).some((stamp) => !inFlight.has(stamp)) ||
+        if (retry || Object.values(outbox.value).some(({ stamp, held, webhookPending, webhookTried }) =>
+          !held && (!webhookTried || webhookPending === false) && !inFlight.has(stamp)) ||
             hub.store.all().some((one) => one.discord?.some((card) => card.author === user && card.answer && !inFlight.has(card.stamp)))) schedule(5000);
       });
     }, delay).unref();

@@ -1,18 +1,29 @@
+import { setTimeout as wait } from "node:timers/promises";
+
 const COLOURS = { red: 0xe5484d, amber: 0xd97706, green: 0x30a46c, blue: 0x0090ff };
 const field = (name, value, inline) => ({ name, value: String(value).slice(0, 1000), inline });
 const wide = (value) => field("\u200b", value, false);
 
 export const settingOf = (project) => `ACHENTIC_DISCORD_WEBHOOK_URL_${(project.repo?.split("/").at(-1) ?? project.id).toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
 
+const NOT_CONNECTED = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"]);
+export const didNotConnect = (error) => NOT_CONNECTED.has(error.cause?.code);
+export class WebhookDeliveryUnknown extends Error {}
+
 export async function sendWebhook(url, card, fetcher, stop) {
+  const endpoint = URL.canParse(url) ? new URL(url) : undefined;
+  endpoint?.searchParams.set("wait", "true");
   for (let again = 0; ; again += 1) {
     const timeout = AbortSignal.timeout(15_000);
     const signal = stop ? AbortSignal.any([stop, timeout]) : timeout;
-    const response = await fetcher(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "Achentic", ...card }), signal }).catch(() => { throw new Error("Discord webhook did not answer"); });
+    const response = await fetcher(endpoint?.href ?? url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "Achentic", ...card }), signal }).catch((error) => {
+      if (didNotConnect(error)) throw new Error("Could not connect to the Discord webhook");
+      throw new WebhookDeliveryUnknown("Discord webhook delivery is unconfirmed");
+    });
     if (response.ok) return true;
-    if (again === 2 || ![429, 500, 502, 503].includes(response.status)) throw new Error(`Discord answered ${response.status}`);
-    await new Promise((resolve) => setTimeout(resolve, Math.min(10, Number(response.headers.get("retry-after")) || 2) * 1000));
-    stop?.throwIfAborted();
+    if (response.status >= 500) throw new WebhookDeliveryUnknown("Discord webhook delivery is unconfirmed");
+    if (again === 2 || response.status !== 429) throw new Error(`Discord answered ${response.status}`);
+    await wait(Math.min(10, Number(response.headers.get("retry-after")) || 2) * 1000, undefined, { signal: stop });
   }
 }
 
