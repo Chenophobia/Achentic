@@ -3,14 +3,16 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { getSystemErrorMap } from "node:util";
 import { createHub } from "../src/hub.mjs";
 import { builderSaid, checkerSaid } from "../src/prompts.mjs";
 import { ticketMoments, ticketNow, ticketState, ticketSummary, ticketTitle } from "../page/tickets.mjs";
 
 test("the plain ticket keeps agent paths, commands and errors in Technical", () => {
   const state = { now: 50, queue: [], requests: [], settings: { pausedProjects: [] }, projects: [] };
+  const systemErrors = [...getSystemErrorMap().values()].map(([code]) => code).filter((code) => code !== "UNKNOWN");
   for (const raw of ["Open C:\\repo\\src\\app.js", "Run node --test", "Error: ENOENT", "onCancel mutates the draft in edit.ts.",
-    "Tests failed with ECONNREFUSED", "The check stopped with ECONNRESET", "The app did not open after ETIMEDOUT"]) {
+    "Saving failed with ENOSPC", "Saving failed with EBUSY", ...systemErrors.map((code) => `Saving failed with ${code}`)]) {
     const one = {
       status: "working", title: raw, tldr: raw, builtTldr: raw, problem: raw, stopReason: raw, summary: raw, note: raw,
       now: { phase: "Building", since: 20, detail: raw }, created: 5,
@@ -20,7 +22,7 @@ test("the plain ticket keeps agent paths, commands and errors in Technical", () 
     for (const status of ["working", "stopped", "merged", "dropped", "idea"]) {
       const ticket = { ...one, status };
       const publicWords = [ticketTitle(ticket), ticketSummary(ticket), ticketNow(ticket, state), ticketMoments(ticket, state), ticketState(ticket, state)];
-      assert.equal(JSON.stringify(publicWords).includes(JSON.stringify(raw).slice(1, -1)), false);
+      assert.equal(JSON.stringify(publicWords).includes(JSON.stringify(raw).slice(1, -1)), false, raw);
     }
     const report = builderSaid(`DONE: ${raw}\nPLAIN: ${raw}`);
     assert.equal(report.summary, raw);
@@ -42,6 +44,7 @@ test("plain reports have their own field and old rounds get fixed words", () => 
     "You asked for it", "Built it", "Sent it back", "Sent back once and repaired", "Tried it. It works", "Waits for a release",
   ]);
   assert.equal(builderSaid("DONE: Details\nPLAIN: Cancel keeps the old amount.").plain, "Cancel keeps the old amount.");
+  assert.equal(builderSaid("PLAIN: You can now download an EPUB.").plain, "You can now download an EPUB.");
   assert.deepEqual(checkerSaid("CHECKED: Details\nVERDICT: PASS\nPLAIN: I tried saving. | Cancel keeps the old amount."), {
     checked: "Details", verdict: "PASS", problem: "CHECKED: Details\nVERDICT: PASS\nPLAIN: I tried saving. | Cancel keeps the old amount.",
     remarks: undefined, plain: "I tried saving.", builderPlain: "Cancel keeps the old amount.",

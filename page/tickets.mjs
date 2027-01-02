@@ -1,12 +1,23 @@
 const STAGES = ["Queued", "Building", "Checking", "Merged", "Live"];
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
 const technical = /[\\/\x60<>]|[\w-]+\.[a-z][a-z0-9]{0,9}\b|\b(?:[a-z]+)?(?:Error|Exception):|\b(?:exit code|stack trace)\b|(?:^|\s)--[a-z]|(?:^|[.!?]\s+|\b(?:run|ran|using)\s+)(?:git|node|npm|npx|pnpm|yarn|curl|powershell|pwsh|python|bash|docker|rg|cat|sed)\s+\S+/i;
-const errorCode = /\b(?:E(?:CONN|ADDR|HOST|NET|AI_)[A-Z_]+|ENOENT|ENOTFOUND|EACCES|EPERM|ETIMEDOUT|EPIPE|EAGAIN|ERR_\w+)\b/i;
+const systemErrors = new Set((
+  "E2BIG EACCES EADDRINUSE EADDRNOTAVAIL EAFNOSUPPORT EAGAIN EALREADY EBADF EBUSY ECANCELED ECHARSET " +
+  "ECONNABORTED ECONNREFUSED ECONNRESET EDEADLK EDESTADDRREQ EDOM EDQUOT EEXIST EFAULT EFBIG EFTYPE EHOSTDOWN " +
+  "EHOSTUNREACH EIDRM EILSEQ EINPROGRESS EINTR EINVAL EIO EISCONN EISDIR ELOOP EMFILE EMLINK EMSGSIZE " +
+  "EMULTIHOP ENAMETOOLONG ENETDOWN ENETRESET ENETUNREACH ENFILE ENOBUFS ENODATA ENODEV ENOENT ENOEXEC " +
+  "ENOLCK ENOLINK ENOMEM ENOMSG ENONET ENOPROTOOPT ENOSPC ENOSR ENOSTR ENOSYS ENOTCONN ENOTDIR ENOTEMPTY " +
+  "ENOTFOUND ENOTRECOVERABLE ENOTSOCK ENOTSUP ENOTTY ENXIO EOF EOPNOTSUPP EOVERFLOW EOWNERDEAD EPERM EPIPE " +
+  "EPROTO EPROTONOSUPPORT EPROTOTYPE ERANGE EREMOTEIO EROFS ESHUTDOWN ESOCKTNOSUPPORT ESPIPE ESRCH ESTALE " +
+  "ETIME ETIMEDOUT ETXTBSY EUNATCH EWOULDBLOCK EXDEV"
+).split(" "));
+const errorPrefix = /\b(?:EAI_|ERR_|ERROR_|WSAE)\w+\b/i;
 
 function readable(text) {
   const words = typeof text === "string" && text.trim();
   const prose = words && words.replace(/\b(?:iPhone|iPad|macOS|eBay)\b/g, "");
-  return words && !/[\r\n]|\b[a-z]+[A-Z]\w*/.test(prose) && !technical.test(words) && !errorCode.test(words) ? words : undefined;
+  const hasErrorCode = words && (errorPrefix.test(words) || words.toUpperCase().match(/\bE[A-Z0-9_]+\b/g)?.some((word) => systemErrors.has(word)));
+  return words && !/[\r\n]|\b[a-z]+[A-Z]\w*/.test(prose) && !technical.test(words) && !hasErrorCode ? words : undefined;
 }
 
 export function roundWords(text) {
