@@ -5,15 +5,16 @@ import { join, resolve } from "node:path";
 import { askAgent } from "./agents.mjs";
 import { quickChecks, setupLine } from "./checks.mjs";
 import { freeDiskGb, removeAll } from "./files.mjs";
-import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitInput, gitRemote, quiet } from "./git.mjs";
+import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitAs, gitIdentity, gitInput, gitRemote, outgoingCommits, privateHead, quiet, remoteHistory } from "./git.mjs";
+import { githubAccount, githubHasCommit } from "./github.mjs";
 import { branchOf, lowRoom } from "./hub.mjs";
 import { filesOf, pickLane } from "./lane.mjs";
 import { HubUnavailable } from "./line.mjs";
 import { startLook } from "./look.mjs";
 import * as say from "./prompts.mjs";
 import { cleanEnv, endLeftovers, shell, sleep, tail } from "./run.mjs";
+import { hideAddresses, personalAddresses, redact } from "./security/keys.mjs";
 import { cannotCheck, keysLeaving } from "./security/security.mjs";
-import { redact } from "./security/keys.mjs";
 
 const PING_MS = 5_000;
 const SAVE_MS = 60_000;
@@ -22,6 +23,11 @@ const PORTS = 10;
 const NO_START_MS = 20_000;
 
 class Leave extends Error {}
+class NoAccount extends Error {
+  constructor() {
+    super("Nothing was sent to GitHub because Achentic could not read the signed-in GitHub account.");
+  }
+}
 
 function leaveOut(path) {
   const info = lstatSync(path, { throwIfNoEntry: false });
@@ -54,7 +60,7 @@ export function readComputer(home) {
   return { disk: freeDiskGb(home), memory: Math.round(memory * 10) / 10 };
 }
 
-export function createWorker({ home, hub, ai, slots, log = () => {}, computer = readComputer, everyMs = PING_MS, installed, update }) {
+export function createWorker({ home, hub, ai, slots, log = () => {}, computer = readComputer, everyMs = PING_MS, installed, update, readAccount = githubAccount, hasCommit = githubHasCommit }) {
   const running = join(home, "running");
   const jobs = new Map();
   const failing = new Map();
@@ -63,39 +69,53 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
   let ending = false;
   let started;
 
+  async function accountForPush() {
+    const account = await readAccount();
+    if (!account) throw new NoAccount();
+    return account;
+  }
+
   async function work(job) {
     const { one, project } = job;
-    const clone = await cloneOf(home, project);
-    const tree = join(folderOf(home, project), "trees", one.id);
-    const scratch = join(folderOf(home, project), "scratch", one.id);
-    const branch = branchOf(one);
-    const logFile = join(home, "logs", `${one.id}.log`);
     job.activity = one.activity ?? { serial: 0, steps: [], commands: [] };
-    const remember = (kind, text) => {
-      const { activity } = job;
-      activity.serial += 1;
-      activity[kind] = [...activity[kind].slice(-39), { text, at: Date.now() }];
-    };
-    const enter = (phase, note) => {
-      Object.assign(job, { phase, note, detail: undefined, heard: Date.now() });
-      remember("steps", note);
-    };
-    const hears = (said) => {
-      Object.assign(job, { heard: Date.now(), ...(said && { note: said.what, detail: said.detail }) });
-      if (said?.command) remember("commands", said.command);
-    };
-    const npmCache = join(folderOf(home, project), "npm");
-    const env = { PORT: String(job.port), TMPDIR: scratch, TMP: scratch, TEMP: scratch, ...(platform() === "win32" && { npm_config_cache: npmCache }) };
-    const shared = { tree, scratch, signal: job.stop.signal, writable: [realpathSync(clone), scratch, ...(platform() === "win32" ? [npmCache] : [])], env, onNote: hears };
-    for (const folder of shared.writable) mkdirSync(folder, { recursive: true });
-    mkdirSync(join(home, "logs"), { recursive: true });
-    const write = (text) => appendFileSync(logFile, `${new Date().toISOString()} ${text}\n`);
-    const watch = (name) => join(running, `${one.id}-${name}.json`);
     const report = async (kind, more = {}) => {
       const answer = await hub.report({ request: one.id, claim: one.claim, kind, activity: job.activity, wordsEdited: one.wordsEdited, ...more });
       if (answer.order === "leave") throw new Leave(kind);
       return answer;
     };
+    const account = one.job ? undefined : await accountForPush().catch(async (error) => {
+      if (!(error instanceof NoAccount)) throw error;
+      await hub.report({ request: one.id, claim: one.claim, kind: "stuck", reason: error.message });
+    });
+    if (!one.job && !account) return;
+    const clone = await cloneOf(home, project, account && (() => account));
+    const computerEmails = (await quiet(clone, "config", "--global", "--includes", "--get-all", "user.email") ?? "").split(/\r?\n/);
+    const feedbackAddresses = personalAddresses(job.addresses ?? [], account?.email);
+    const safeText = (text) => typeof text === "string" ? hideAddresses(text, feedbackAddresses) : text;
+    const tree = join(folderOf(home, project), "trees", one.id);
+    const scratch = join(folderOf(home, project), "scratch", one.id);
+    const branch = branchOf(one);
+    const logFile = join(home, "logs", `${one.id}.log`);
+    const remember = (kind, text) => {
+      const { activity } = job;
+      activity.serial += 1;
+      activity[kind] = [...activity[kind].slice(-39), { text: safeText(text), at: Date.now() }];
+    };
+    const enter = (phase, note) => {
+      Object.assign(job, { phase, note: safeText(note), detail: undefined, heard: Date.now() });
+      remember("steps", note);
+    };
+    const hears = (said) => {
+      Object.assign(job, { heard: Date.now(), ...(said && { note: safeText(said.what), detail: safeText(said.detail) }) });
+      if (said?.command) remember("commands", said.command);
+    };
+    const npmCache = join(folderOf(home, project), "npm");
+    const env = { PORT: String(job.port), TMPDIR: scratch, TMP: scratch, TEMP: scratch, ...(platform() === "win32" && { npm_config_cache: npmCache }) };
+    const shared = { tree, scratch, signal: job.stop.signal, writable: [realpathSync(clone), scratch, ...(platform() === "win32" ? [npmCache] : [])], env: account ? { ...env, ...gitIdentity(account) } : env, onNote: hears };
+    for (const folder of shared.writable) mkdirSync(folder, { recursive: true });
+    mkdirSync(join(home, "logs"), { recursive: true });
+    const write = (text) => appendFileSync(logFile, `${new Date().toISOString()} ${safeText(text)}\n`);
+    const watch = (name) => join(running, `${one.id}-${name}.json`);
     const head = () => git(tree, "rev-parse", "HEAD");
     const merging = () => commitAt(tree, "MERGE_HEAD");
     const skipped = new Set();
@@ -115,7 +135,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         blocked.push(path);
         if (skipped.has(path)) continue;
         skipped.add(path);
-        const notice = `Achentic left ${JSON.stringify(redact(path))} out of the save.`;
+        const notice = `Achentic left ${JSON.stringify(safeText(redact(path)))} out of the save.`;
         appendFileSync(join(scratch, "save-notices.txt"), `${notice}\n`);
         remember("steps", notice);
       }
@@ -127,6 +147,25 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       } else await git(tree, "add", "-A");
     }
 
+    async function inspect(tip, signedIn) {
+      const remote = remoteHistory(tree);
+      const commits = outgoingCommits(tree, tip, remote);
+      const checked = new Map();
+      const published = (sha) => {
+        if (!checked.has(sha)) checked.set(sha, hasCommit(project, sha));
+        return checked.get(sha);
+      };
+      const addresses = personalAddresses(computerEmails, signedIn.email);
+      for (const [sha, , author, committer] of commits) {
+        const found = personalAddresses([author, committer], signedIn.email);
+        if (found.size && !(await published(sha))) for (const address of found) addresses.add(address);
+      }
+      const added = [...addresses].filter((address) => !feedbackAddresses.has(address));
+      if (added.length) await report("noted", { addresses: added });
+      for (const address of added) feedbackAddresses.add(address);
+      return { commits, published, remote, addresses };
+    }
+
     async function saveWork() {
       if (one.job || !existsSync(tree)) return;
       removeAll(resolve(tree, await git(tree, "rev-parse", "--git-path", "index.lock")));
@@ -134,19 +173,41 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       if (unsettled === "" && (await git(tree, "status", "--porcelain")) !== "" && !(await merging())) {
         await stageWork();
         if ((await git(tree, "diff", "--cached", "--name-only", "-z")) !== "") {
-          await git(tree, "commit", "-q", "--no-verify", "-m", `${one.id}: saved on the way`);
+          await gitAs(tree, account, "commit", "-q", "--no-verify", "-m", `${one.id}: saved on the way`);
         }
       }
     }
 
-    async function push(retry = true) {
-      const at = await head();
-      const leaving = keysLeaving(tree, `origin/${project.base}`, at);
-      if (leaving.length > 0) return leaving;
-      const args = ["push", "-q", "--force-with-lease", "origin", `${at}:refs/heads/${branch}`];
-      if (retry) await gitRemote(tree, args, job.stop.signal);
-      else await git(tree, ...args);
-      return [];
+    let sending = Promise.resolve();
+    function push(retry = true) {
+      sending = sending.catch(() => {}).then(async () => {
+        const signedIn = await accountForPush();
+        await cloneOf(home, project, () => signedIn);
+        const ref = `refs/heads/${branch}`;
+        const expected = await commitAt(clone, `refs/remotes/origin/${branch}`);
+        const signal = retry ? job.stop.signal : undefined;
+        await fetched(clone, signal);
+        const tip = await head();
+        const plan = await inspect(tip, signedIn);
+        const at = await privateHead(tree, tip, signedIn, plan);
+        const leaving = keysLeaving(tree, `origin/${project.base}`, at, plan.remote);
+        if (leaving.length === 0) {
+          const args = ["push", "-q", "--no-follow-tags", "--recurse-submodules=no", `--force-with-lease=${ref}:${expected ?? ""}`, "origin", `${at}:${ref}`];
+          if (retry) await gitRemote(tree, args, signal);
+          else await git(tree, ...args);
+        }
+        return { at, leaving };
+      });
+      return sending;
+    }
+
+    async function savePush(retry = true) {
+      try {
+        return await push(retry);
+      } catch (error) {
+        if (!(error instanceof NoAccount)) throw error;
+        await report("noted", { step: { who: "Achentic", what: error.message, bad: true } });
+      }
     }
 
     async function failsAnyway(line) {
@@ -219,7 +280,8 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         const words = lost ? fresh : again ? "You were cut off. Go on from where you were and finish." : prompt;
         const resumed = lost ? undefined : again ? answer.session : session;
         const onSession = (id) => report("noted", { patch: sessions(look, id) }).catch(() => {});
-        answer = await askAgent(ai, { ...shared, onSession, look, prompt: words, session: resumed, deep: one.deep, hard: one.hard, watch: watch(role) });
+        answer = await askAgent(ai, { ...shared, onSession, look, prompt: safeText(words), session: resumed, deep: one.deep, hard: one.hard, watch: watch(role) });
+        answer.text = safeText(answer.text);
         write(`${role} ended after ${Math.round(answer.ms / 1000)} s\n${answer.text}`);
         if (answer.ok) return answer;
         await extraUsage(look ? "Checker" : "Builder", "The AI stopped before finishing", answer);
@@ -229,7 +291,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         if (kind === "stopped") throw Object.assign(new Leave(kind), { patch });
         if (kind === "limit" || kind === "signin") {
           const words = kind === "limit" ? `The plan of ${ai.kind} is used up. It goes on at ${new Date(until).toISOString().slice(11, 16)} UTC.` : `The sign-in of ${ai.kind} on this computer has run out. Sign in there again.`;
-          if (!look) await push().catch(() => {});
+          if (!look) await savePush().catch(() => {});
           await report("hold", { until, reason: words, plan: kind === "limit", signIn: kind === "signin", patch });
           throw new Leave(kind);
         }
@@ -263,7 +325,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         await fetched(clone, job.stop.signal);
         const base = `refs/remotes/origin/${project.base}`;
         if ((await quiet(tree, "merge-base", "--is-ancestor", base, "HEAD")) !== undefined) return false;
-        if ((await quiet(tree, "merge", "-q", "--no-edit", base)) !== undefined) return false;
+        if ((await gitAs(tree, account, "merge", "-q", "--no-edit", base).catch(() => undefined)) !== undefined) return false;
         if (!(await merging())) throw new Error("The newest main branch could not be merged into it");
       }
       const unsettled = async () => (await git(tree, "diff", "--name-only", "--diff-filter=U", "-z")).split("\0").filter(Boolean);
@@ -295,7 +357,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
           await stageWork();
           const changedMarkers = (await git(tree, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "-G", marker)).split("\0").filter(Boolean);
           rejectClashes(await markedFiles(changedMarkers, "--cached"));
-          await git(tree, "commit", "-q", "--no-verify", "-m", `${one.id}: saved on the way`);
+          await gitAs(tree, account, "commit", "-q", "--no-verify", "-m", `${one.id}: saved on the way`);
         }
       } catch (error) {
         if (!(error instanceof Leave || error instanceof HubUnavailable)) {
@@ -343,10 +405,12 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         recovered = false;
         enter("Quick checks", "Runs the project's code checks");
         const base = `origin/${project.base}`;
-        const quick = await quickChecks(tree, base, project, { signal: job.stop.signal, watch: watch("checks"), env, failsAnyway });
+        const history = { account, published: (sha) => hasCommit(project, sha) };
+        const quick = await quickChecks(tree, base, project, { signal: job.stop.signal, watch: watch("checks"), env, history, failsAnyway });
         if (quick.stopped) throw new Leave("stopped");
         if (quick.problem) {
-          feedback = quick.problem;
+          await inspect(await head(), account);
+          feedback = safeText(quick.problem);
           await report("failed", { reason: feedback, quick: true, patch: { feedback }, step: { who: "Quick checks", what: "Found something to repair", detail: feedback, bad: true } });
           continue;
         }
@@ -355,9 +419,8 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         const changes = await git(tree, "diff", "--no-color", "--no-ext-diff", `${base}...HEAD`);
         const files = filesOf(changes);
         const { lane, why, deep, screen } = pickLane(files, { careful: project.careful, always: one.always });
-        const leaving = await push();
+        const { at: now, leaving } = await push();
         if (leaving.length > 0) throw new Error(`Nothing was sent to GitHub, because a key would have left this computer: ${leaving.join(", ")}`);
-        const now = await head();
         one.deep = deep;
         const sameLane = one.lane === lane;
         one.lane = lane;
@@ -388,7 +451,8 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       if (one.job || one.pull || !existsSync(tree)) return;
       const now = await quiet(tree, "rev-parse", "HEAD");
       if (!now || now === job.savedAt || (await quiet(tree, "merge-base", "--is-ancestor", now, `refs/remotes/origin/${project.base}`)) !== undefined) return;
-      if ((await push()).length === 0) job.savedAt = now;
+      const result = await savePush();
+      if (result?.leaving.length === 0) job.savedAt = result.at;
     };
 
     const service = await startLook({ port: job.port + PORTS - 1, folder: scratch, watch: watch("browser") }).catch((error) => write(`no browser: ${error.message}`));
@@ -410,12 +474,13 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         write(`The hub is out of reach. Work is saved here: ${error.message}`);
       } else if (!(error instanceof Leave)) {
         write(error.stack);
-        await hub.report({ request: one.id, claim: one.claim, kind: "stuck", phase: job.phase, reason: error.message, patch: error.patch, activity: job.activity });
+        await hub.report({ request: one.id, claim: one.claim, kind: "stuck", phase: job.phase, reason: safeText(error.message), patch: error.patch, activity: job.activity });
       } else if (job.stop.signal.aborted) {
-        if (!one.pull) await push(false).catch(() => {});
+        if (!one.pull) await savePush(false).catch(() => {});
         await hub.report({ request: one.id, claim: one.claim, kind: "paused", patch: error.patch, activity: job.activity });
       }
     } finally {
+      await sending.catch(() => {});
       await service?.close();
       removeAll(scratch);
     }
@@ -426,8 +491,8 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
     for (let port = FIRST_PORT; ; port += PORTS) if (!taken.has(port)) return port;
   }
 
-  function begin({ request, project }) {
-    const job = { one: request, project, port: freePort(), stop: new AbortController(), note: "Starts", phase: "Preparing", savedAt: request.head, saved: Date.now() };
+  function begin({ request, project, addresses }) {
+    const job = { one: request, project, addresses, port: freePort(), stop: new AbortController(), note: "Starts", phase: "Preparing", savedAt: request.head, saved: Date.now() };
     jobs.set(request.id, job);
     job.done = work(job)
       .catch((error) => log(`${request.id}: ${error.stack}`))

@@ -32,7 +32,7 @@ test("a key in the code is found and never leaves the computer", async (t) => {
 });
 
 test("a removed key never reaches GitHub in an earlier commit", async (t) => {
-  const shop = workshop(t, { files: { "kept.exe": "MZ old\n" } });
+  const shop = workshop(t, { project: { gates: "" }, files: { "kept.exe": "MZ old\n" } });
   const hub = shop.open();
   const originalMain = shop.git("rev-parse", "main").trim();
   const tree = join(shop.home, "work", "app", "trees", "AP-1");

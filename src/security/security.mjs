@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { gitAs, outgoingCommits, remoteHistory } from "../git.mjs";
 import { isPackageFile, packageCheck } from "./holes.mjs";
 import { keyCheck, redact } from "./keys.mjs";
 import { ACCEPTED, CannotRun, codeCheck } from "./unsafe.mjs";
@@ -81,22 +82,28 @@ function addedLines(log) {
 }
 
 const keysAdded = (repo, ...range) => keyCheck(addedLines(ask(repo, ...HISTORY, ...range)));
-const OUTGOING = ["--not", "--remotes=origin"];
+const outgoingKeys = (repo, head, remote) => keyCheck(addedLines(execFileSync("git", [...HISTORY, head, "--stdin"], {
+  cwd: repo, input: remote, encoding: "utf8", maxBuffer: 1 << 30,
+  env: { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" }, stdio: ["pipe", "pipe", "pipe"],
+})));
 
-function repairHistory(repo, allowed) {
+async function repairHistory(repo, allowed, { account, published }) {
   const head = ask(repo, "rev-parse", "HEAD").trim();
-  if (!keysAdded(repo, head, ...OUTGOING).some((one) => !allowed(one))) return;
-  const rows = ask(repo, "rev-list", "--parents", "--topo-order", "--reverse", head, ...OUTGOING, "--remotes=origin-tags")
-    .trim().split("\n").filter(Boolean).map((line) => line.split(" "));
-  if (!rows.length) return;
-  const local = new Map(rows.map(([commit, ...parents]) => [commit, parents]));
+  const remote = remoteHistory(repo);
+  const found = outgoingKeys(repo, head, remote).filter((one) => !allowed(one));
+  if (!found.length) return;
+  const local = new Map();
+  for (const [commit, parents] of outgoingCommits(repo, head, remote)) {
+    if (!(await published(commit))) local.set(commit, parents.split(" ").filter(Boolean));
+  }
+  if (!found.some(({ commit }) => local.has(commit))) return;
   let first = head;
   while (local.has(first)) [first] = local.get(first);
-  const parents = new Set([first, ...rows.flatMap(([, ...parents]) => parents)].filter((parent) => parent && !local.has(parent)));
+  const parents = [...new Set([first, ...[...local.values()].flat()].filter((parent) => parent && !local.has(parent)))];
   const tree = ask(repo, "rev-parse", `${head}^{tree}`).trim();
-  const repaired = ask(repo, "-c", "commit.gpgsign=false", "commit-tree", tree, ...[...parents].flatMap((parent) => ["-p", parent]), "-m", "Save the current ticket work").trim();
-  if (keysAdded(repo, repaired, ...OUTGOING).some((one) => !allowed(one))) return;
-  ask(repo, "update-ref", "HEAD", repaired, head);
+  const repaired = await gitAs(repo, account, "commit-tree", tree, ...parents.flatMap((parent) => ["-p", parent]), "-m", "Save the current ticket work");
+  if (outgoingKeys(repo, repaired, remote).some((one) => !allowed(one))) return;
+  await gitAs(repo, account, "update-ref", "HEAD", repaired, head);
   return true;
 }
 
@@ -176,13 +183,13 @@ function adviceFor(config, findings) {
 }
 
 export async function securityCheck(config) {
-  const { repo, base } = config;
+  const { repo, base, history } = config;
   const allowed = allowedAt(repo, base);
-  const keys = () => {
+  const keys = async () => {
     const found = keysAdded(repo, `${base}..HEAD`);
-    if (!found.some((one) => !allowed(one))) return found;
+    if (!history || !found.some((one) => !allowed(one))) return found;
     try {
-      if (!repairHistory(repo, allowed)) return found;
+      if (!(await repairHistory(repo, allowed, history))) return found;
     } catch {
       throw Object.assign(new CannotRun("Achentic could not repair the unpublished file history."), { found });
     }
@@ -201,7 +208,7 @@ export async function cannotCheck(config) {
   return (await outcomeOf("unsafe code", () => codeCheck(files, { projects, config }))).problem;
 }
 
-export function keysLeaving(repo, base, head = "HEAD") {
+export function keysLeaving(repo, base, head, remote) {
   const allowed = allowedAt(repo, base);
-  return keysAdded(repo, head, ...OUTGOING).filter((one) => !allowed(one)).slice(0, SHOWN_PLACES).map((one) => `${one.rule} in ${placeOf(one)}`);
+  return outgoingKeys(repo, head, remote).filter((one) => !allowed(one)).slice(0, SHOWN_PLACES).map((one) => `${one.rule} in ${placeOf(one)}`);
 }
