@@ -195,7 +195,7 @@ export function createPage({ home, hub, door, releases, copies, finder, installe
     },
     change: async ({ id, what, note, both }, from) => {
       const work = hub.merging(id);
-      if (work) await work.catch(() => {});
+      if (work && what !== "pause" && what !== "drop") await work.catch(() => {});
       const { status } = hub.change(id, what, { note, both, from });
       return { status };
     },

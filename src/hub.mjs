@@ -184,6 +184,27 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     return one?.status === "working" && one.machine === id && one.claim === key ? one : undefined;
   }
 
+  async function afterGithub(one, wait, apply) {
+    const snapshot = { status: one.status, claim: one.claim, pull: one.pull, head: one.head, ready: one.ready };
+    if (one.status === "github") snapshot.now = one.now;
+    const current = () => {
+      const ticket = store.requests.get(one.id);
+      if (ticket && Object.entries(snapshot).every(([name, value]) => ticket[name] === value)) return ticket;
+    };
+    let result;
+    try {
+      result = await wait(() => {
+        const ticket = current();
+        return ticket && !isPaused(ticket);
+      });
+    } catch (error) {
+      if (current()) throw error;
+      return;
+    }
+    const ticket = current();
+    if (ticket) return apply?.(ticket, result);
+  }
+
   function remember(one, activity) {
     if (!Number.isSafeInteger(activity?.serial) || activity.serial <= (one.activity?.serial ?? 0)) return false;
     const entries = (kind) => Array.isArray(activity[kind]) ? activity[kind].slice(-40).filter((entry) => typeof entry?.text === "string" && Number.isFinite(entry.at)).map(({ text, at }) => ({ text: text.slice(0, 100), at })) : [];
@@ -229,8 +250,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     else store.save(one);
     if (kind === "pushed") {
       one.quickTries = 0;
-      await openPull(one);
-      if (!held(id, job)) return { order: "leave" };
+      return (await openPull(one)) ?? { order: "leave" };
     }
     if (kind === "ready") {
       const waiting = Date.now();
@@ -273,30 +293,49 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     return { order: one.status === "stopped" ? "leave" : "go on", tries: one.tries };
   }
 
-  async function openPull(one) {
-    if (one.pull) return;
+  function openPull(one) {
     const where = project(one.project);
     const body = [`> ${one.text.slice(0, 3000).replaceAll("\n", "\n> ")}`, one.summary, `Lane: ${one.lane}, because ${one.why}.`, "Built by Achentic."].filter(Boolean).join("\n\n");
-    one.pull = await github.open(where, { branch: branchOf(one), title: `${one.id}: ${one.title}`, body });
-    store.step(one, { who: "Achentic", what: `Opened pull request ${one.pull}` });
+    const fields = { branch: branchOf(one), title: `${one.id}: ${one.title}`, body };
+    return afterGithub(one, (mayWrite) => one.pull ?? github.open(where, fields, mayWrite), (ticket, pull) => {
+      if (pull && !ticket.pull) {
+        ticket.pull = pull;
+        store.step(ticket, { who: "Achentic", what: `Opened pull request ${pull}` });
+      }
+      if (!pull || isPaused(ticket)) {
+        endWork(ticket);
+        Object.assign(ticket, { status: "queued", claim: undefined, note: undefined });
+        store.save(ticket);
+        return { order: "leave" };
+      }
+      return { order: "go on", tries: ticket.tries };
+    });
   }
 
-  async function lookAt(one) {
+  function lookAt(one) {
+    if (!one.pull || !["github", "working"].includes(one.status)) return;
     const where = project(one.project);
-    const state = await github.state(where, one.pull);
+    return afterGithub(one, () => github.state(where, one.pull), (ticket, state) => usePullState(ticket, where, state));
+  }
+
+  function usePullState(one, where, state) {
     if (state.merged) return merged(one, state.commit);
     if (state.closed) return stop(one, "Its pull request was closed at GitHub without merging.", "Someone closed the change before it could go in.");
-    if (one.status === "working" && one.head && (one.tested?.head !== one.head || one.tested.state === "waiting")) one.tested = { head: one.head, ...(await github.progress(where, one.head)) };
+    if (one.status === "working" && one.head && (one.tested?.head !== one.head || one.tested.state === "waiting")) {
+      return afterGithub(one, () => github.progress(where, one.head), (ticket, progress) => { ticket.tested = { head: ticket.head, ...progress }; });
+    }
     if (one.status !== "github" || !one.ready || isPaused(one)) return;
     if (state.clash) {
       store.step(one, { who: "Achentic", what: "Another change touched the same place. It is adapted." });
       return sendBack(one, undefined, { counts: false, clash: true });
     }
     if (state.head !== one.head) return stop(one, "Its branch at GitHub was changed by somebody else, so it was not merged.", "Someone edited the change while Achentic was checking it.");
-    const head = one.head;
-    const tests = await github.tests(where, head);
-    if (one.status !== "github" || !one.ready || isPaused(one) || one.head !== head) return;
-    one.tested = { head, state: tests.state, done: tests.done, total: tests.total };
+    return afterGithub(one, () => github.tests(where, one.head), (ticket, tests) => useTests(ticket, where, state, tests));
+  }
+
+  async function useTests(one, where, state, tests) {
+    if (isPaused(one)) return;
+    one.tested = { head: one.head, state: tests.state, done: tests.done, total: tests.total };
     if (tests.state === "red") {
       const addresses = store.addresses.value[one.id] ?? [];
       const failed = tests.failed.map(({ name, log }) => ({ name: hideAddresses(name, addresses), log: hideAddresses(log, addresses) }));
@@ -312,10 +351,9 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     }
     if (one.lane !== "fast" && one.verdict !== "PASS") return stop(one, "It needs the checker's yes and does not have it.", "The checker still needs to say the change works.");
     if (!state.mergeable) return;
-    const work = (async () => {
-      const commit = await github.merge(where, one.pull, head, `${one.id}: ${one.title} (#${one.pull})`);
-      if (commit) await merged(one, commit);
-    })();
+    const work = afterGithub(one, (mayWrite) => github.merge(where, one.pull, one.head, `${one.id}: ${one.title} (#${one.pull})`, mayWrite), (ticket, commit) => {
+      if (commit) return merged(ticket, commit);
+    });
     merging.set(one.id, work);
     try {
       await work;
@@ -324,7 +362,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     }
   }
 
-  async function merged(one, commit) {
+  function merged(one, commit) {
     const mergedAt = Date.now();
     endWork(one, mergedAt);
     if (Object.hasOwn(store.addresses.value, one.id)) {
@@ -340,15 +378,18 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       log(`${one.id}: Could not save its project feature. ${error.message}`);
     }
     tell(one, "Merged", one.builtTldr ?? one.tldr, "green", { facts: { "Pull request": one.pull && `#${one.pull}` }, links: { "See the change": one.pull && `https://github.com/${project(one.project).repo}/pull/${one.pull}` } });
-    await github.dropBranch(project(one.project), branchOf(one)).catch((error) => log(`${one.id}: ${error.message}`));
-    onMerged(project(one.project), one);
+    const where = project(one.project);
+    return afterGithub(one, () => github.dropBranch(where, branchOf(one)).catch((error) => error), (ticket, error) => {
+      if (error) log(`${ticket.id}: ${error.message}`);
+      onMerged(where, ticket);
+    });
   }
 
   let looking;
   async function look() {
     if (looking) return looking;
     looking = (async () => {
-      for (const one of store.all().filter((item) => item.pull && ["github", "working"].includes(item.status))) {
+      for (const one of store.all()) {
         try {
           await lookAt(one);
         } catch (error) {
@@ -404,7 +445,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
         endWork(one);
         Object.assign(one, { status: "dropped", claim: undefined, note: undefined });
         say("Dropped it. Its branch is kept.");
-        if (pull) github.close(project(one.project), pull).catch((error) => log(`${id}: ${error.message}`));
+        if (pull) afterGithub(one, () => github.close(project(one.project), pull)).catch((error) => log(`${id}: ${error.message}`));
       },
       up() {
         can("queued");
