@@ -9,6 +9,7 @@ const MOST_CLASHES = 5;
 const NO_TESTS_MS = 15 * 60_000;
 const OPEN = new Set(["idea", "queued", "working", "github", "stopped"]);
 const KINDS = new Set(["new", "improved", "fixed"]);
+const ADDED_LATER = "\n\nAdded later: ";
 
 const digest = (key) => createHash("sha256").update(key).digest();
 export const proofOf = (key) => digest(key).toString("hex");
@@ -111,12 +112,21 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     if (!next) return undefined;
     Object.assign(next, { status: "working", machine: id, claim: randomUUID(), note: "Starts", now: { phase: next.job ? "Checking" : "Preparing", since: Date.now() }, since: Date.now() });
     store.save(next);
-    return { request: structuredClone(next), project: project(next.project) };
+    const claimed = structuredClone(next);
+    if (claimed.text.includes(ADDED_LATER)) claimed.text = `If the owner's instructions conflict, follow the most recent ones.\n\n${claimed.text}`;
+    return { request: claimed, project: project(next.project) };
   }
 
   function held(id, { request: name, claim: key }) {
     const one = store.requests.get(name);
     return one?.status === "working" && one.machine === id && one.claim === key ? one : undefined;
+  }
+
+  function remember(one, activity) {
+    if (!Number.isSafeInteger(activity?.serial) || activity.serial <= (one.activity?.serial ?? 0)) return false;
+    const entries = (kind) => Array.isArray(activity[kind]) ? activity[kind].slice(-40).filter((entry) => typeof entry?.text === "string" && Number.isFinite(entry.at)).map(({ text, at }) => ({ text: text.slice(0, 100), at })) : [];
+    one.activity = { serial: activity.serial, steps: entries("steps"), commands: entries("commands") };
+    return true;
   }
 
   function ping(id, { jobs = [], ...facts }) {
@@ -126,6 +136,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       if (!one) return { request: job.request, order: "leave" };
       if (job.phase && job.phase !== one.now?.phase) one.now = { phase: job.phase, since: Date.now() };
       if (job.note) Object.assign(one, { note: job.note, now: { ...one.now, detail: job.detail, quiet: job.quiet } });
+      if (remember(one, job.activity)) store.save(one);
       return { request: job.request, order: isPaused(one) ? "pause" : "go on" };
     });
   }
@@ -134,7 +145,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const one = held(id, job);
     if (!one) return { order: "leave" };
     const { kind, patch = {}, step } = job;
-    for (const name of ["session", "sessionAt", "checkSession", "checkedAt", "head", "lane", "why", "deep", "summary", "verdict", "title", "kind", "remarks", "feedback"]) if (name in patch) one[name] = patch[name] ?? undefined;
+    for (const name of ["session", "sessionAt", "checkSession", "checkedAt", "head", "lane", "why", "deep", "summary", "verdict", "title", "kind", "remarks", "feedback", "files"]) if (name in patch) one[name] = patch[name] ?? undefined;
+    remember(one, job.activity);
     if (!KINDS.has(one.kind)) one.kind = "improved";
     if (step) store.step(one, step);
     else store.save(one);
@@ -267,6 +279,11 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       answerCards(one, action, what, at);
       store.step(one, { who: "You", what, at, from: input.from });
     };
+    const addWords = (words) => {
+      one.text += ADDED_LATER + words;
+      one.checkSession = undefined;
+      one.checkedAt = undefined;
+    };
     const can = (...statuses) => {
       if (!statuses.includes(one.status)) throw new Refused(`${id} is ${one.status}, so this cannot be done now`);
     };
@@ -313,17 +330,20 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       again() {
         if (one.status === "merged") throw new Refused(`${id} is merged. Ask for the change as a new request`);
         can("stopped");
-        Object.assign(one, { status: "queued", tries: 0, quickTries: 0, clashes: 0, stopReason: undefined, feedback: [input.note && `The owner says: ${input.note}`, one.feedback].filter(Boolean).join("\n\n") || "Go on from the work that is there." });
-        say(input.note ? `Try again: ${firstLine(input.note)}` : "Try again");
+        const words = input.note?.trim();
+        if (words) addWords(words);
+        Object.assign(one, { status: "queued", tries: 0, quickTries: 0, clashes: 0, stopReason: undefined, feedback: [words && `The owner says: ${words}`, one.feedback].filter(Boolean).join("\n\n") || "Go on from the work that is there." });
+        say(words ? `Try again: ${firstLine(words)}` : "Try again");
       },
       note() {
         if (one.status === "merged") throw new Refused(`${id} is merged. Use add to ask for a new ticket.`);
         can("idea", "queued", "working", "github", "stopped");
-        if (!input.note?.trim()) throw new Refused("The note has no words");
-        one.text += `\n\nAdded later: ${input.note.trim()}`;
-        if (one.status === "github" || one.status === "working" || one.head || one.session || one.summary) one.feedback = [one.feedback, `The owner added: ${input.note.trim()}`].filter(Boolean).join("\n\n");
+        const words = input.note?.trim();
+        if (!words) throw new Refused("The note has no words");
+        addWords(words);
+        if (one.status === "github" || one.status === "working" || one.head || one.session || one.summary) one.feedback = [one.feedback, `The owner added: ${words}`].filter(Boolean).join("\n\n");
         if (["github", "working"].includes(one.status)) Object.assign(one, { status: "queued", ready: false, claim: undefined, note: undefined });
-        say(`Added: ${firstLine(input.note)}`);
+        say(`Added: ${firstLine(words)}`);
       },
       over() {
         can("queued", "stopped", "working");
