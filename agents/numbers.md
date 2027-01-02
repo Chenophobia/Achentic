@@ -29,6 +29,7 @@ Whether the app is up is not reported by the app. Grafana looks from outside.
 
 - With the setting `METRICS_PORT`, the server answers `GET /metrics` on that port in the Prometheus text format. Without it, nothing listens. The app's normal address never shows the numbers, and the port is open to the machine only, never to the internet.
 - The app sends nothing and holds no key. Achentic reads the numbers once a minute and sends them on.
+- Achentic reads its own numbers directly without `METRICS_PORT`.
 - The browser tells its own server about pages and faults, with fixed words and a time only. The server takes them from a signed-in person, or in an app without sign-in from its own pages with a limit on how many. It refuses everything else. When a message fails, nobody notices.
 - No package is needed for this.
 

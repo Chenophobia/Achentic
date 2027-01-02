@@ -4,7 +4,7 @@ import { collectNumbers } from "./numbers.mjs";
 
 const TIMES_DOWN = 3;
 
-export function createWatch({ home, hub, releases, alerts, env = process.env, fetcher = fetch, answer = answers, log = () => {} }) {
+export function createWatch({ home, hub, releases, alerts, env = process.env, fetcher = fetch, answer = answers, log = () => {}, ownNumbers }) {
   const missed = new Map();
   const state = hub.store.watch ?? { value: {}, save: () => {} };
   const active = (state.value.active ??= {});
@@ -30,7 +30,8 @@ export function createWatch({ home, hub, releases, alerts, env = process.env, fe
     const version = live.commit && releases?.liveOf(id);
     const skip = () => blocked.has(id) || releases?.busy.has(id) || (live.commit && (!version || releases?.liveOf(id) !== version));
     if (skip()) return missed.delete(id);
-    const [http, running] = await Promise.all([answer(live.url, 10_000), version ? releases.runs(project, true) : true]);
+    const headers = id === ownNumbers?.id ? { "x-achentic-refresh": "1" } : undefined;
+    const [http, running] = await Promise.all([answer(live.url, 10_000, headers), version ? releases.runs(project, true) : true]);
     if (skip()) return missed.delete(id);
 
     const key = `app:${id}`;
@@ -81,5 +82,5 @@ export function createWatch({ home, hub, releases, alerts, env = process.env, fe
     }
   }
 
-  return { live, errors, down, disk: host?.disk, numbers: collectNumbers({ hub, env, fetcher, log }) };
+  return { live, errors, down, disk: host?.disk, numbers: collectNumbers({ hub, env, fetcher, log, ownNumbers }) };
 }

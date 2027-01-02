@@ -13,7 +13,7 @@ const MINUTE = 60_000;
 
 export async function runningPage(port, commit) {
   try {
-    const response = await fetch(`http://127.0.0.1:${port}/state`, { signal: AbortSignal.timeout(1_000) });
+    const response = await fetch(`http://127.0.0.1:${port}/state`, { headers: { "x-achentic-refresh": "1" }, signal: AbortSignal.timeout(1_000) });
     return response.ok && (await response.json()).achentic?.commit === commit;
   } catch {
     return false;
