@@ -83,6 +83,7 @@ h3 { font-size: 14px; font-weight: 500; }
 .red { --tone: var(--red); }
 .finished { display: grid; gap: 8px; }
 .finished .row { margin: 0; padding-block: 12px; }
+.finished .ticket-short { display: block; margin-bottom: 4px; }
 
 button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 16px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
 button:hover { background: var(--hover); }
@@ -132,6 +133,9 @@ dialog.ticket { height: min(38rem, 88dvh); }
 dialog h2 { font-size: 20px; line-height: 28px; }
 .close { width: 44px; height: 44px; justify-content: center; padding: 0; margin: -8px -8px 0 0; font-size: 20px; font-weight: 400; }
 .ticket-id { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 4px; }
+.ticket-short, .ticket-tldr { overflow-wrap: anywhere; }
+.ticket-tldr { margin: 8px 0 16px; font-size: 1.25rem; line-height: 1.4; }
+.ticket-panel .buttons { margin-top: 8px; }
 .said:not(:empty) { margin-top: 12px; }
 .bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 20px; font-size: 12px; color: var(--soft); }
 .bar span { border-top: 4px solid var(--line); padding-top: 6px; }

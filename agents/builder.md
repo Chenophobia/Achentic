@@ -17,5 +17,8 @@ End with a few plain sentences for somebody who does not read code, in this form
 
 TITLE: what changed, in at most eight words
 KIND: new, improved or fixed
+TLDR: what the owner will notice now, in one or two short sentences and at most 200 characters. No file, function or package names, test counts or conditions. Good: "You can set how many workers each app gets." Bad: "Adds a places map to the settings store and enforces it in claim()."
 DONE: what the owner will notice
 NOT CHECKED: what you could not check, or "nothing"
+
+The title and TLDR cover the whole ticket. On a repair, add CHANGED: yes only when what the owner will notice has changed, and give the updated title and TLDR for the whole ticket.
