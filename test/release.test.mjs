@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { createAlerts } from "../src/alerts.mjs";
 import { createGithub } from "../src/github.mjs";
 import { readJson, writeJson } from "../src/files.mjs";
+import { HubUnavailable, localLine } from "../src/line.mjs";
 import { SELF, SELF_PROJECT, createReleases } from "../src/release.mjs";
 import { runningPage, supervise, switchFile, treeFor } from "../src/supervise.mjs";
 import { until, workshop } from "./support.mjs";
@@ -96,7 +97,8 @@ test("nothing goes live or is deleted without the owner's yes, and small changes
   assert.deepEqual(shop.releases.next.get("app"), { new: "1.0.0", fix: "1.0.0", big: "1.0.0" });
   await assert.rejects(shop.releases.release("app", { expected: "2.0.0" }), /The next version changed/);
   assert.equal(shop.live(), shop.first);
-  const { version, notes } = await shop.releases.release("app", { expected: shop.releases.next.get("app").new });
+  const { version, notes, from } = await shop.releases.release("app", { expected: shop.releases.next.get("app").new, from: "Mission control" });
+  assert.equal(from, "Mission control");
   assert.equal(version, "1.0.0");
   assert.match(notes, /Made one[\s\S]*Put in by hand/);
   assert.deepEqual(shop.releases.also.get("app"), []);
@@ -126,7 +128,8 @@ test("a version that does not start is replaced by the one before, and going bac
   const { version } = await shop.releases.release("app", { level: "fix" });
   assert.equal(version, "1.1.1");
   assert.notEqual(shop.live(), good);
-  await shop.releases.back("app");
+  await shop.releases.back("app", { from: "Hub" });
+  assert.equal(shop.releases.recordOf("app").list.at(-1).backFrom, "Hub");
   assert.equal(shop.live(), good);
   await shop.merge("AP-3", "three");
   await assert.rejects(shop.releases.release("app"), /taken back[\s\S]*AP-2/);
@@ -153,7 +156,8 @@ test("Achentic looks at master and counts only changes since the installed versi
   const merged = (title, commit) => hub.store.save(Object.assign(hub.add({ project: SELF, text: title }), { status: "merged", commit }));
   const old = merged("Already installed", installed);
   let switched;
-  const releases = createReleases({ home: shop.home, hub, self: { switching: () => false, change: (change) => { switched = change; } } });
+  const worker = shop.worker(hub);
+  const releases = createReleases({ home: shop.home, hub, drain: (change) => worker.drain(change), self: { switching: () => false, change: (change) => { switched = change; } } });
   releases.recover({ current: { commit: installed, version: "installed" } });
   await releases.look(hub.project(SELF));
   assert.equal(old.version, "installed");
@@ -173,9 +177,90 @@ test("Achentic looks at master and counts only changes since the installed versi
   await assert.rejects(releases.release(SELF, { expected: "1.2.0" }), /The next version changed/);
   await assert.rejects(releases.release(SELF, { level: "big", expected: "2.0.0" }), /The next version changed/);
   assert.equal(switched, undefined);
-  const released = await releases.release(SELF, { level: "big", expected: preview.big });
+  shop.git("branch", "main", installed);
+  hub.add({ project: "app", text: "Build before switching" });
+  shop.plan("AP-1", { builder: [{ write: { "words.txt": "new words\n" }, commit: false, waitFor: "go" }] });
+  await worker.start();
+  await until(() => existsSync(join(shop.agents, "AP-1.waits")), "the hub builder starts");
+  const releasing = releases.release(SELF, { level: "big", expected: preview.big });
+  const waiting = await until(() => hub.waitingForStep?.() || switched, "the release reaches the switch");
+  assert.equal(waiting, "AP-1");
+  assert.equal(switched, undefined);
+  hub.add({ project: "app", text: "Wait until after the switch" });
+  writeFileSync(join(shop.agents, "go"), "");
+  const released = await releasing;
+  await worker.stop();
+  assert.equal(hub.request("AP-1").status, "queued");
+  assert.equal(hub.request("AP-2").status, "queued");
+  assert.deepEqual(shop.calls().map(({ id, role }) => [id, role]), [["AP-1", "builder"]]);
   assert.equal(released.version, preview.big);
   assert.deepEqual(switched.target, { version: preview.big, commit: next });
+  await shop.worker(hub).start();
+  await shop.reaches(hub, "AP-1", "merged");
+  assert.equal(shop.calls().filter(({ id }) => id === "AP-1").length, 1);
+});
+
+test("a helper saves the checker's decision before switching, even when the hub restarts", async (t) => {
+  const shop = workshop(t, { project: { careful: ["words.txt"] } });
+  let hub = shop.open();
+  let line = localLine(hub, "helper");
+  const target = { commit: "a".repeat(40), version: "2.0.0" };
+  let offered = false;
+  let offline = false;
+  let missed = false;
+  let lostReply = false;
+  let switched;
+  const worker = shop.worker(hub, {
+    hub: {
+      ...line,
+      claim: async (input) => offered ? { update: target } : line.claim(input),
+      async ping(input) {
+        if (offline) throw new HubUnavailable("The hub is restarting");
+        return line.ping(input);
+      },
+      async report(input) {
+        if (input.kind === "failed" && offline) {
+          missed = true;
+          throw new HubUnavailable("The hub is restarting");
+        }
+        const answer = await line.report(input);
+        if (input.kind === "failed" && !lostReply) {
+          lostReply = true;
+          hub = shop.open();
+          line = localLine(hub, "helper");
+          throw new HubUnavailable("The reply was lost");
+        }
+        return answer;
+      },
+    },
+    update: (next) => worker.drain(() => { switched = next; }),
+  });
+  hub.add({ project: "app", text: "Check before switching" });
+  shop.plan("AP-1", {
+    builder: [{ write: { "words.txt": "first\n" } }, { write: { "words.txt": "repaired\n" } }],
+    checker: [{ waitFor: "go", verdict: "FAIL", problem: "Needs a repair" }, { verdict: "PASS" }],
+  });
+  await worker.start();
+  await until(() => existsSync(join(shop.agents, "AP-1.waits")), "the helper checker starts");
+  offered = true;
+  await until(() => hub.waitingForStep?.() === "AP-1", "the helper waits to switch");
+  assert.equal(switched, undefined);
+  offline = true;
+  writeFileSync(join(shop.agents, "go"), "");
+  await until(() => missed, "the checker finishes while the hub is down");
+  hub = shop.open();
+  line = localLine(hub, "helper");
+  offline = false;
+  await until(() => switched || shop.calls().length > 2, "the helper is ready to switch");
+  assert.deepEqual(switched, target);
+  await worker.stop();
+  assert.match(hub.request("AP-1").feedback, /Needs a repair/);
+  assert.equal(hub.request("AP-1").tries, 1);
+  assert.equal(hub.request("AP-1").steps.filter(({ who }) => who === "Checker").length, 1);
+  assert.deepEqual(shop.calls().map(({ role }) => role), ["builder", "checker"]);
+  await shop.worker(hub, { name: "helper" }).start();
+  await shop.reaches(hub, "AP-1", "merged");
+  assert.deepEqual(shop.calls().map(({ role }) => role), ["builder", "checker", "builder", "checker"]);
 });
 
 test("the supervisor brings mission control back when the new hub cannot start", async (t) => {

@@ -171,7 +171,7 @@ test("only the owner's press on a bot card counts, and a decision counts once", 
   assert.deepEqual(edit.data.components, []);
   assert.match(edit.data.content, /\*\*Yes\*\* · <t:\d+:F>/);
   assert.equal(idea.status, "queued");
-  assert.equal(idea.steps.filter(({ what }) => what === "Said yes").length, 1);
+  assert.deepEqual(idea.steps.filter(({ what }) => what === "Said yes").map(({ from }) => from), ["Discord"]);
 });
 
 test("a stopped request needs confirmation to drop and old cards expire across restarts", async (t) => {

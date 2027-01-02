@@ -213,7 +213,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   }
 
   function ping(id, { jobs = [], ...facts }) {
-    live.set(id, { ...live.get(id), ...facts, seen: Date.now() });
+    const finishing = jobs.filter((job) => job.finishing && held(id, job)).map((job) => job.request);
+    live.set(id, { ...live.get(id), ...facts, finishing, seen: Date.now() });
     return jobs.map((job) => {
       const one = held(id, job);
       if (!one) return { request: job.request, order: "leave" };
@@ -224,10 +225,22 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     });
   }
 
+  function waitingForStep() {
+    for (const [id, { finishing }] of live) {
+      if (!isOn(id)) continue;
+      const request = finishing?.find((name) => store.requests.get(name)?.status === "working");
+      if (request) return request;
+    }
+  }
+
   async function report(id, job) {
     const one = held(id, job);
     if (!one) return { order: "leave" };
     const { kind, patch = {}, step } = job;
+    if ((kind === "built" || kind === "failed") && typeof job.stepReport === "string" && job.stepReport.length === 36) {
+      if (one.stepReport === job.stepReport) return { order: "go on", tries: one.tries };
+      one.stepReport = job.stepReport;
+    }
     if (Array.isArray(job.addresses)) {
       store.addresses.value[one.id] = [...personalAddresses([...(store.addresses.value[one.id] ?? []), ...job.addresses])];
       store.addresses.save();
@@ -246,6 +259,11 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     }
     remember(one, job.activity);
     if (!KINDS.has(one.kind)) one.kind = "improved";
+    const failedCount = job.quick ? "quickTries" : "tries";
+    if (kind === "failed") {
+      one[failedCount] = (one[failedCount] ?? 0) + 1;
+      one.problem = `${job.quick ? "A check" : "The checker"} found a problem. The builder will fix it and try again.`;
+    }
     if (step) store.step(one, step);
     else store.save(one);
     if (kind === "pushed") {
@@ -258,14 +276,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       syncGithubClock(one, waiting);
       store.save(one);
     }
-    if (kind === "failed") {
-      const count = job.quick ? "quickTries" : "tries";
-      one[count] = (one[count] ?? 0) + 1;
-      if (one[count] >= MOST_TRIES) stop(one, `It did not work after ${MOST_TRIES} tries. The last problem:\n${job.reason}`, job.quick ? "The checks kept finding a problem." : "The checker kept finding a problem.");
-      else {
-        one.problem = `${job.quick ? "A check" : "The checker"} found a problem. The builder will fix it and try again.`;
-        store.save(one);
-      }
+    if (kind === "failed" && one[failedCount] >= MOST_TRIES) {
+      stop(one, `It did not work after ${MOST_TRIES} tries. The last problem:\n${job.reason}`, job.quick ? "The checks kept finding a problem." : "The checker kept finding a problem.");
     }
     if (kind === "hold") {
       machine(id).hold = { until: job.until, why: job.reason, broken: job.broken, plan: job.plan };
@@ -598,7 +610,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     });
   }
 
-  return { store, project, request, order, add, claim, ping, report, account, hasCommit, look, change, set, merging: (id) => merging.get(id), askToJoin, joining, allowMachine, dropMachine, machineOf, computers, askCheck, isPaused, isOn };
+  return { store, project, request, order, add, claim, ping, report, account, hasCommit, look, change, set, merging: (id) => merging.get(id), askToJoin, joining, allowMachine, dropMachine, machineOf, computers, askCheck, isPaused, isOn, waitingForStep };
 }
 
 export const branchOf = (one) => `agent/${one.id}`;

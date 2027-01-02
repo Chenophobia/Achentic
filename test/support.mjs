@@ -120,7 +120,7 @@ export function workshop(t, { project = {}, files = {} } = {}) {
     }
   };
   function worker(hub, { name = "mac-mini", folder = home, ...more } = {}) {
-    const made = createWorker({ home: folder, hub: localLine(hub, name), ai: { kind: "claude", command: [process.execPath, AGENT], unboxed: true }, slots: 4, log, computer: () => ({ disk: 100, memory: 100 }), everyMs: 20, ...more });
+    const made = createWorker({ home: folder, hub: localLine(hub, name), ai: { kind: "claude", command: [process.execPath, AGENT], unboxed: true }, slots: 4, log, computer: () => ({ disk: 100, memory: 100 }), look: async () => {}, everyMs: 20, ...more });
     workers.push(made);
     return made;
   }

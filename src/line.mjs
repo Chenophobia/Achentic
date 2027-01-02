@@ -30,7 +30,11 @@ export function remoteLine({ url, key, name, fetcher = fetch }) {
       await ask("join", { name, proof });
       throw new Error(`this computer waits for you: open mission control and press Allow for ${name}, code ${codeOf(proof)}`);
     }
-    const said = await response.json().catch(() => ({}));
+    if ([502, 503, 504].includes(response.status)) throw new HubUnavailable(`the Mac mini answered ${response.status}`);
+    const said = await response.json().catch((error) => {
+      if (response.ok || !(error instanceof SyntaxError)) throw new HubUnavailable(error.message);
+      return {};
+    });
     if (!response.ok) throw new Error(said.error ?? `the Mac mini answered ${response.status}`);
     return said.answer;
   };

@@ -8,6 +8,7 @@ import { writeWhole } from "./files.mjs";
 import { Refused } from "./hub.mjs";
 import { CALLS, answer } from "./line.mjs";
 import { folderOf, quiet } from "./git.mjs";
+import { SELF } from "./release.mjs";
 import { settingsDetails } from "./settings.mjs";
 
 const PAGE = new URL("../page/", import.meta.url);
@@ -136,8 +137,9 @@ export function createPage({ home, hub, door, releases, copies, finder, installe
       return {
         id, name, ais, workers, repo, url: live?.url,
         copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] },
-        releases: record.list.map(({ version, at, status, notes }) => ({ version, at, status, notes })),
+        releases: record.list.map(({ version, at, status, notes, from, backFrom }) => ({ version, at, status, notes, from, backFrom })),
         live: current, next: releases.next?.get(id), also: releases.also.get(id) ?? [], busy: releases.busy.get(id),
+        waitingForStep: id === SELF && hub.waitingForStep(),
         notice: notices.has(id) ? notices.get(id) : notice?.(id),
         features, found, spans, finding: finder?.running(id), featureNotice: notices.get(`features/${id}`),
       };

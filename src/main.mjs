@@ -55,12 +55,12 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
   let state;
   const hub = createHub({ home, github, alerts, log, ownProject, target: () => state?.released ? state.current : undefined, onChange: () => bot?.update(), onMerged: (project) => copies.follow(project).catch((error) => log(error.message)) });
   bot = createDiscordBot({ env, hub, log, active: false });
-  const releases = createReleases({ home, hub, github, copies, alerts, self, log });
   const { ai, slots } = computerOf(home);
+  const worker = createWorker({ home, hub: localLine(hub, "mac-mini"), ai, slots, log, installed: self?.installed });
+  const releases = createReleases({ home, hub, github, copies, alerts, self, log, drain: worker.drain });
   const finder = featureFinder({ home, store: hub.store, project: hub.project, ai, liveOf: releases.liveOf });
   const page = createPage({ home, hub, door, releases, copies, finder, log, installed: self?.installed, notice: (id) => id === SELF && state?.result?.why ? `The previous version is running again. ${state.result.why}` : undefined });
   const open = await page.listen(port, host);
-  const worker = createWorker({ home, hub: localLine(hub, "mac-mini"), ai, slots, log, installed: self?.installed });
   if (!smoke) await worker.prepare();
   const watch = createWatch({ home, hub, releases, alerts, env, log });
   const projects = () => Object.keys(hub.store.projects.value).map(hub.project);
@@ -126,10 +126,12 @@ export async function startHelper({ home, self, log = logTo(home) }) {
     const previous = last?.target.commit === target.commit ? last : failed?.why && failed.target.commit === target.commit ? failed : undefined;
     if (previous && Date.now() - previous.at < MINUTE) return;
     last = { target, at: Date.now() };
-    const clone = await cloneOf(home, { ...SELF_PROJECT, id: SELF }, () => undefined);
-    await fetched(clone);
-    await versionTree(home, clone, target.commit);
-    self.change({ target });
+    await worker.drain(async () => {
+      const clone = await cloneOf(home, { ...SELF_PROJECT, id: SELF }, () => undefined);
+      await fetched(clone);
+      await versionTree(home, clone, target.commit);
+      self.change({ target });
+    });
   }
   const worker = createWorker({ home, hub: line, ai, slots, log, installed: self?.installed, update: self && update });
   await worker.prepare();

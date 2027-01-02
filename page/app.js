@@ -281,7 +281,7 @@ function releases() {
       make("div", { class: "top" }, make("div", {}, make("h2", {}, project.name),
         project.live ? label(project.live + " is live", "green") : make("p", { class: "soft" }, project.url ? "No version recorded" : "No live app set up")),
         releaseButton(project, groups, pending)),
-      project.busy && make("p", { class: "release-note" }, label(project.busy, "blue")),
+      (project.waitingForStep || project.busy) && make("p", { class: "release-note" }, label(project.waitingForStep ? `Waits for ${project.waitingForStep} to finish its step` : project.busy, "blue")),
       project.notice && make("p", { class: "release-note bad words" }, project.notice),
       project.copy && (project.copy.up ? make("a", { class: "release-note soft", href: project.copy.url, target: "_blank", rel: "noreferrer" }, "Open the test copy") : make("p", { class: "release-note soft" }, "The test copy is not running")),
       pending ? GROUPS.map(([key, title, colour]) => groups[key].length > 0 && make("div", { class: "release-group" },
@@ -293,6 +293,8 @@ function releases() {
           ? sure("Go back", "Go back to " + one.version + "?", () => ({ act: "back", project: project.id }))
           : one.status !== "live" && label({ failed: "Did not start", starting: "Starting", "taken back": "Taken back" }[one.status], one.status === "failed" ? "red" : one.status === "starting" ? "blue" : "");
         return make("li", {}, make("div", {}, make("span", { class: "version" }, one.version), make("span", { class: "soft date" }, releaseDate(one.at)),
+          one.from && make("p", { class: "soft" }, `Started via ${one.from}`),
+          one.backFrom && make("p", { class: "soft" }, `Taken back via ${one.backFrom}`),
           line && make("p", { class: "soft release-line", title: line }, line)), side);
       }))),
     );

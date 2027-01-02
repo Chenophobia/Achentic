@@ -71,7 +71,7 @@ async function rehearse(home, clone, target) {
   }
 }
 
-export function createReleases({ home, hub, github, copies, alerts, self, log = () => {}, everyMs = 2_000 }) {
+export function createReleases({ home, hub, github, copies, alerts, self, drain, log = () => {}, everyMs = 2_000 }) {
   const { releases } = hub.store;
   const busy = new Map();
   const also = new Map();
@@ -209,7 +209,8 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
 
   function switchTo(change) {
     if (busy.size > 1) throw new Refused("Wait for the other app's release to finish.");
-    self.change(change);
+    busy.set(SELF, "Achentic is getting ready to restart");
+    return drain(() => self.change(change));
   }
 
   function takeBack(book, taken, from) {
@@ -223,6 +224,7 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
       if (!book.held.includes(id)) book.held.push(id);
     }
     taken.status = "taken back";
+    taken.backFrom = from;
   }
 
   function recover({ current, result }) {
@@ -252,7 +254,7 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
         }
       }
       book.held = book.held.filter((id) => !record.requests.includes(id));
-      book.list.push({ ...record, status: "live" });
+      book.list.push({ ...record, from: result.from, status: "live" });
     }
     releases.save();
   }
@@ -278,8 +280,8 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
       await check(project, clone, commit, requests);
       if (expected !== undefined && expected !== nextVersion(await lastVersion(clone, id), level)) throw changed();
       await versionTree(home, clone, commit);
-      const record = { ...target, at: Date.now(), notes: notesOf(requests, await others(project, clone, commit)), requests: requests.map((one) => one.id) };
-      switchTo({ target, record, from });
+      const record = { ...target, at: Date.now(), from, notes: notesOf(requests, await others(project, clone, commit)), requests: requests.map((one) => one.id) };
+      await switchTo({ target, record, from });
       return record;
     }
     const old = before ?? { version: last ?? "", commit: await runs(project) };
@@ -290,7 +292,7 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
       });
     }
     const notes = notesOf(requests, await others(project, clone, commit));
-    const record = { version, commit, at: Date.now(), status: "starting", notes, requests: requests.map((one) => one.id) };
+    const record = { version, commit, at: Date.now(), from, status: "starting", notes, requests: requests.map((one) => one.id) };
     if (project.repo) await github.publish(project, { tag: `v${version}`, commit, name: `${project.name} ${version}`, notes });
     recordOf(id).list.push(record);
     releases.save();
@@ -339,7 +341,7 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
       busy.set(id, `Tests and starts version ${before.version} on this computer`);
       await rehearse(home, clone, target);
       await versionTree(home, clone, target.commit);
-      switchTo({ target, back: now.version, from });
+      await switchTo({ target, back: now.version, from });
       return before;
     }
     busy.set(id, `Going back to version ${before.version}`);
