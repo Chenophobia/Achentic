@@ -4,7 +4,7 @@ Open `index.html` in a browser. Everything in it works and everything in it is m
 
 - `app.js`, `body.html`, `in.css`: the source of that page, easier to read than `index.html`.
 - Pictures: `w-` is a wide screen, `l-` a laptop in the light theme, `d-` a laptop in the dark theme, `m-` a phone. `home`, `releases`, `projects`, `words` (one project), `words-features`, `words-hive`, `tickets`, `settings`, `drelease` (the question before a release). `t-home` is Home on a tablet; every other `t-` is an opened ticket in one state, with `-phone` for the phone.
-- Tickets, an opened ticket, Settings and the hive (`spread` and `hive` in `app.js`) are the newest part. Where they differ from what runs today, the design is right.
+- Tickets, an opened ticket, Settings, the hive (`spread` and `hive` in `app.js`) and the versions on Releases are the newest part. Where they differ from what runs today, the design is right.
 
 The design is written with Tailwind. Mission control is not: take over the look and the measures as plain CSS, without a package and without a build step.
 
