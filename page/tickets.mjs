@@ -47,6 +47,11 @@ export function ticketTldr(one) {
 
 export const minutes = (ms) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${Math.floor(ms / 3_600_000)} h ${Math.round((ms % 3_600_000) / 60_000)} min`);
 
+export const ownerSource = (from) => from === "Mission control" || from === "Discord";
+export const ticketActor = (from) => from === undefined ? undefined : ownerSource(from) ? "You" : from === "Claude" ? "Claude" : "A command";
+export const GITHUB_WAIT = "Waiting for GitHub's tests";
+const GITHUB_NEXT = "When they pass, it goes in by itself.";
+
 export function workClock(one) {
   const active = one.status === "working" || one.status === "github";
   const since = one.since ?? one.now?.since ?? one.waiting;
@@ -62,7 +67,7 @@ export function workClock(one) {
 }
 
 function look(one, at) {
-  if (one.status === "github") return ["Being checked", "violet"];
+  if (one.status === "github") return [one.tested?.state === "rerunning" ? "Being checked" : GITHUB_WAIT, "violet"];
   if (one.status === "working") return at === 2 ? ["Being checked", "violet"] : ["Being built", "blue"];
   if (one.status === "merged") return one.releasable === false ? ["Finished", "green"] : one.version ? ["Live", "green"] : [one.held ? "Taken back" : "Merged", one.held ? "amber" : "green"];
   return { idea: ["Waits for your yes", "amber"], queued: ["Queued", ""], stopped: ["Stuck", "red"], dropped: ["Dropped", ""] }[one.status];
@@ -75,7 +80,7 @@ export function atGithub({ tested }) {
 }
 
 export function live(one, state) {
-  if (one.status === "github") return { what: one.tested?.state === "green" ? "Goes in now" : one.note ?? "Waits for the tests at GitHub", more: [atGithub(one)] };
+  if (one.status === "github") return { what: one.tested?.state === "green" ? "Goes in now" : progressWords(one), more: [atGithub(one)] };
   if (one.status !== "working") return undefined;
   const computer = state.computers.find(({ id }) => id === one.machine);
   const quiet = one.now?.quiet > 150_000 && `no sign of life for ${minutes(one.now.quiet)}`;
@@ -129,12 +134,13 @@ export function ticketState(one, state) {
   const at = stage(one);
   const paused = ["queued", "working", "github"].includes(one.status) && (one.paused || pausedElsewhere(one, state));
   const [words, colour] = paused ? ["Paused", "amber"] : look(one, at);
-  return { at, words, colour, what: paused ? words : current(one, state, words) };
+  return { at, words, colour, what: paused ? words : current(one, state, words),
+    ...(words === GITHUB_WAIT && { detail: GITHUB_NEXT, waitSince: workClock(one).step }) };
 }
 
 function progressWords(one) {
-  if (one.status === "github" && one.tested?.state === "rerunning") return one.note;
-  if (one.status === "github" || ["Checking", "Quick checks"].includes(one.now?.phase)
+  if (one.status === "github") return one.tested?.state === "rerunning" ? one.note : GITHUB_WAIT;
+  if (["Checking", "Quick checks"].includes(one.now?.phase)
     || ["Runs the code checks", "Runs tests", "Runs the browser test", "Looks at the app in the browser"].includes(one.note)) return "Trying it out";
   if (["Changes the code", "Builds the app", "Saves the work"].includes(one.note)) return "Making the change";
   return "Reading how it works today";
@@ -159,7 +165,7 @@ export function finishedState(one) {
 }
 
 export function ticketNow(one, state) {
-  const { words, colour } = ticketState(one, state);
+  const { words, colour, waitSince } = ticketState(one, state);
   const project = state.projects?.find(({ id }) => id === one.project);
   const result = (heading, detail, actions, tone = colour) => ({ heading, detail, actions, colour: tone });
   if (one.status === "dropped") return result("Dropped", "Nobody works on it. The work so far is kept.", ["bring"]);
@@ -180,7 +186,14 @@ export function ticketNow(one, state) {
   }
   if (words === "Paused") {
     const elsewhere = pausedElsewhere(one, state);
-    return result("Paused", "The work so far is kept. It goes on exactly there." + (elsewhere ? " Work is paused in Settings." : ""), elsewhere ? ["drop"] : ["resume", "drop"]);
+    const pauses = [
+      one.paused && "Paused it",
+      state.settings.paused && "Paused everything",
+      state.settings.pausedProjects.includes(one.project) && `Paused ${project?.name ?? one.project}`,
+    ];
+    const last = one.steps?.findLast(({ what }) => what && pauses.includes(what));
+    const detail = last && [momentWords(last) + ".", last.detail].filter(Boolean).join(" ");
+    return result("Paused", [detail ?? "The work so far is kept. It goes on exactly there.", elsewhere && "Work is paused in Settings."].filter(Boolean).join(" "), elsewhere ? ["drop"] : ["resume", "drop"]);
   }
   if (one.status === "queued") {
     const first = (one.after ?? []).map((id) => state.requests.find((ticket) => ticket.id === id))
@@ -190,7 +203,8 @@ export function ticketNow(one, state) {
     if (before > 0) return result("Waits for its turn", before === 1 ? "1 ticket is before it." : before + " tickets are before it.", ["up", "pause", "drop"]);
     return result("Next in line", "It starts as soon as a place is free.", ["pause", "drop"]);
   }
-  const next = one.status === "github" && one.tested?.state === "rerunning" ? progressWords(one)
+  if (words === GITHUB_WAIT) return { ...result(words, GITHUB_NEXT, ["pause", "drop"]), waitSince };
+  const next = one.status === "github" ? progressWords(one)
     : colour === "violet" ? "When the checks pass, it is finished." : "Next, the change is checked before it is finished.";
   return result(words, next, ["pause", "drop"]);
 }
@@ -203,9 +217,23 @@ const ownerMoments = new Map([
   ["Brought it back", "You brought it back"], ["Corrected the ticket’s words", "You updated the summary"],
 ]);
 
+function momentWords({ what, from }) {
+  const legacy = ownerMoments.get(what);
+  const actor = ticketActor(from);
+  if (!actor) return legacy;
+  if (what === "Asked" && actor !== "You") return `${actor} added it`;
+  if (what === "Suggested. It waits for your yes") return `${actor} suggested it`;
+  if (legacy) return legacy.replace(/^You /, actor + " ");
+  if (what?.startsWith("Try again:")) return `${actor} asked to try again`;
+  if (what?.startsWith("Added:")) return `${actor} added to the request`;
+  return what && `${actor} ${what[0].toLowerCase()}${what.slice(1)}`;
+}
+
 export function ticketMoments(one, state) {
   const moments = [];
-  const add = (words, at, colour = "") => moments.push({ words, at: Number.isFinite(at) ? at : one.created ?? state.now, colour });
+  const add = (words, at, colour = "", detail, waitSince) => moments.push({
+    words, at: Number.isFinite(at) ? at : one.created ?? state.now, colour, detail, waitSince,
+  });
   const steps = one.steps ?? [];
   if (steps[0]?.what !== "Asked" && steps[0]?.what !== "Suggested. It waits for your yes") {
     add(one.status === "idea" ? "An idea was suggested" : "The ticket was added", one.created);
@@ -213,9 +241,9 @@ export function ticketMoments(one, state) {
   let repairs = 0;
   let built = false;
   for (const step of steps) {
-    if (step.who === "You" || step === steps[0]) {
-      const words = ownerMoments.get(step.what);
-      if (words) add(words, step.at);
+    if (step.from !== undefined || step.who === "You" || step === steps[0]) {
+      const words = momentWords(step);
+      if (words) add(words, step.at, "", step.what?.startsWith("Paused ") ? step.detail : undefined);
     }
     const plain = stepWords(step, one);
     if (step.who === "Builder" && (step.detail || step.plain || plain || step.what === "Built it") && !step.bad) {
@@ -232,12 +260,13 @@ export function ticketMoments(one, state) {
   }
   if (!built && one.status === "merged" && one.mergedAt) add("Built it", one.mergedAt, "green");
   moments.sort((a, b) => a.at - b.at);
-  const { heading, colour } = ticketNow(one, state);
+  const { heading, colour, detail, waitSince } = ticketNow(one, state);
   const active = ["working", "github"].includes(one.status) && heading !== "Paused";
   const words = active ? progressWords(one) : one.status === "merged" ? finishedState(one)[0] : heading;
   const release = one.version && state.projects?.find(({ id }) => id === one.project)?.releases?.find(({ version }) => version === one.version);
   const at = active ? (one.status === "github" ? one.waiting : one.now?.since) : release?.at ?? one.droppedAt ?? one.mergedAt;
-  add(words, Math.max(at ?? 0, moments.at(-1)?.at ?? 0, one.created ?? 0) || state.now, colour);
+  add(words, Math.max(at ?? 0, moments.at(-1)?.at ?? 0, one.created ?? 0) || state.now, colour,
+    heading === GITHUB_WAIT ? detail : undefined, waitSince);
   return moments;
 }
 
@@ -309,6 +338,7 @@ function technicalPanels(one, { make, dots, day, hour }) {
   const tokens = (value) => Number.isFinite(value) ? `${number.format(value)} tokens` : "Not recorded";
   const reports = steps.filter(({ detail, who, bad }) => detail || bad || ["Builder", "Checker"].includes(who));
   const log = steps.filter((step) => !reports.includes(step));
+  const actor = (step) => ticketActor(step.from) ?? step.who;
   return make("div", { class: "technical-panels" }, [
     block("What the AI was told", [words(one.text?.trim()), ...Array.from(new Set([one.title, one.tldr, one.builtTldr].filter((text) => !readable(text, 200))), words)]),
     block("Who worked on it", [words(tokens(usage.tokens)), usageNotes(usage).map(words),
@@ -317,7 +347,7 @@ function technicalPanels(one, { make, dots, day, hour }) {
     block("Reports", [
       words(one.stopReason), !reports.some(({ who, detail }) => who === "Builder" && detail === one.summary) && words(one.summary),
       !reports.some(({ who, detail }) => who === "Checker" && detail) && words(one.remarks),
-      list(reports.map((step) => make("li", {}, make("span", { class: "soft" }, dots(step.who, day(step.at))),
+      list(reports.map((step) => make("li", {}, make("span", { class: "soft" }, dots(actor(step), day(step.at))),
         words(step.what), step.detail !== step.what && words(step.detail), !stepWords(step, one) && words(step.plainDraft ?? step.plain)))),
     ]),
     block("Tests and checks", [words(atGithub(one)),
@@ -326,7 +356,7 @@ function technicalPanels(one, { make, dots, day, hour }) {
     block("Changed files", [list((one.files ?? []).map((file) => make("li", {}, make("code", {}, file))))]),
     block("Commands", [events(one.activity?.commands)]),
     block("Work log", [words(one.note), events(one.activity?.steps),
-      list(log.map((step) => fact(step.what, dots(step.who, step.from, day(step.at)))))]),
+      list(log.map((step) => fact(step.what, dots(actor(step), ownerSource(step.from) && step.from, day(step.at)))))]),
   ].filter(Boolean));
 }
 
@@ -357,7 +387,7 @@ export function openTicket(one, state, dialog, same, ui) {
     make("div", { class: "ticket-id soft" }, dots(one.id, project.name), (worked > 0 || since) && clock(since, worked, true, pausedAt)),
     make("p", { class: "ticket-tldr" }, ticketSummary(one)),
     make("section", { class: ["ticket-now", now.colour, need ? "ticket-choice" : ""].join(" ") },
-      make("div", {}, label(now.heading, now.colour), make("p", { class: need ? "" : "soft" }, now.detail)),
+      make("div", {}, label(now.heading, now.colour), now.waitSince && [" ", clock(now.waitSince)], make("p", { class: need ? "" : "soft" }, now.detail)),
       actions.length > 0 && make("div", { class: "ticket-actions" }, actions)));
 
   if (!same) {
@@ -382,8 +412,9 @@ export function openTicket(one, state, dialog, same, ui) {
   function choose(button) {
     tabs.forEach((tab) => tab.setAttribute("aria-pressed", String(tab === button)));
     const content = button === tabs[1] ? technicalPanels(one, { ...ui, make: ui.makeTechnical }) : make("ol", { class: "ticket-moments" },
-      ticketMoments(one, state).map(({ words, colour, at }, index, list) => make("li", index === list.length - 1 ? { "aria-current": "step" } : {}, dot(colour), make("span", {}, words),
-        make("time", { class: "soft", dateTime: new Date(at).toISOString() }, dayName(at, {}) === "Today" ? hour(at) : dots(dayName(at, { weekday: undefined }), hour(at))))));
+      ticketMoments(one, state).map(({ words, colour, at, detail, waitSince }, index, list) => make("li", index === list.length - 1 ? { "aria-current": "step" } : {}, dot(colour),
+        make("div", {}, words, detail && make("p", { class: "soft" }, detail)),
+        waitSince ? clock(waitSince) : make("time", { class: "soft", dateTime: new Date(at).toISOString() }, dayName(at, {}) === "Today" ? hour(at) : dots(dayName(at, { weekday: undefined }), hour(at))))));
     if (!content.isEqualNode(panel.firstChild)) panel.replaceChildren(content);
   }
   for (const button of tabs) button.onclick = () => choose(button);

@@ -1,5 +1,5 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import { legacyCodex, roundWords, workClock } from "../page/tickets.mjs";
+import { GITHUB_WAIT, legacyCodex, ownerSource, roundWords, ticketActor, workClock } from "../page/tickets.mjs";
 import { featureNote, featuresDiscovered, finderProblems, recordFeature, reportedFeatures, saveFeatures, screenPath } from "./features.mjs";
 import { LEAST_DISK_GB } from "./files.mjs";
 import { githubAccount, githubHasCommit } from "./github.mjs";
@@ -103,7 +103,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const id = job === "features" ? `${where.key}-${randomUUID()}-features`
       : job ? `${where.key}-check-${Date.now().toString(36)}` : store.nextId(where);
     const made = { id, project: name, text: text.trim(), title: title?.trim() || firstLine(text), tldr: shortWords(tldr) ?? shortWords(text.trim().replace(/^#+\s*/, ""), 1), by, kind: KINDS.has(kind) ? kind : "improved", status: idea ? "idea" : "queued", created: Date.now(), after, always: full, hard, source, job, from, tries: 0, steps: [], ...rest };
-    store.step(made, { who: by === "owner" ? "You" : by, from, what: idea ? "Suggested. It waits for your yes" : "Asked" });
+    store.step(made, { who: ticketActor(from) ?? (by === "owner" ? "You" : by), from, what: idea ? "Suggested. It waits for your yes" : "Asked" });
     if (idea) tell(made, "Waits for your yes", made.tldr, "amber", { decision: "idea" });
     return made;
   }
@@ -344,7 +344,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       if (builder) builder.plain = builderPlain;
     }
     if (step) {
-      const { usageSession, resumed, cost, ...entry } = step;
+      const { usageSession, resumed, cost, from, who, ...entry } = step;
+      entry.who = ["Builder", "Checker", "Quick checks"].includes(who) ? who : "Achentic";
       if (["codex", "claude"].includes(entry.ai) && /^[0-9a-f-]{36}$/i.test(usageSession ?? "") && Number.isSafeInteger(entry.tokens) && entry.tokens >= 0) {
         const totals = (one.sessionUsage ??= {});
         const previous = totals[usageSession];
@@ -364,7 +365,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     }
     if (kind === "ready") {
       const waiting = Date.now();
-      Object.assign(one, { ready: true, feedback: undefined, problem: undefined, status: "github", claim: undefined, note: "Waits for the tests at GitHub", waiting });
+      Object.assign(one, { ready: true, feedback: undefined, problem: undefined, status: "github", claim: undefined, note: GITHUB_WAIT, waiting });
       syncGithubClock(one, waiting);
       store.save(one);
     }
@@ -473,7 +474,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     }
     if (rerun?.runs) {
       one.testReruns[head] = {};
-      one.note = "Waits for the tests at GitHub";
+      one.note = GITHUB_WAIT;
       if (tests.flaky?.length) store.step(one, { who: "GitHub", what: "These tests failed by chance and passed the second time", detail: [...new Set(tests.flaky)].join("\n") });
       else store.save(one);
     }
@@ -675,10 +676,12 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   function change(id, action, input = {}) {
     const one = request(id);
     if (one.job === "features") throw new Refused("Use the project's Features page for this job.");
-    const say = (what) => {
+    const { from } = input;
+    const who = ticketActor(from) ?? "You";
+    const say = (what, detail) => {
       const at = Date.now();
       answerCards(one, action, what, at);
-      store.step(one, { who: "You", what, at, from: input.from });
+      store.step(one, { who, what, at, from, detail });
     };
     const addWords = (words) => {
       one.text += ADDED_LATER + words;
@@ -729,14 +732,22 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
         let front = Math.max(Date.now(), queue[0]?.front ?? 0) + earlier.length;
         for (const ticket of earlier) {
           ticket.front = front--;
-          store.step(ticket, { who: "You", what: ticket === one ? "Moved it up" : `Moved it up for ${id}`, from: input.from });
+          store.step(ticket, { who, what: ticket === one ? "Moved it up" : `Moved it up for ${id}`, from });
         }
       },
       pause() {
         can("queued", "working", "github");
+        const detail = typeof input.note === "string" ? input.note.trim() : undefined;
+        if (from !== undefined && !ownerSource(from)) {
+          const last = one.steps?.findLast((step) => ownerSource(step.from) && ["Let it go on", "Paused it"].includes(step.what));
+          if (last?.what === "Let it go on" && input.ownerAsked !== true) {
+            throw new Refused(`The owner let it go on at ${new Date(last.at).toTimeString().slice(0, 5)}.`);
+          }
+          if (!detail) throw new Refused(`Give a reason in plain words: pause ${id} "why"`);
+        }
         one.paused = true;
         syncGithubClock(one);
-        say("Paused it");
+        say("Paused it", detail);
       },
       resume() {
         one.paused = false;
@@ -815,7 +826,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     if (paused) settings[list].push(id);
   }
 
-  function pauseWork(where, paused, from) {
+  function pauseWork(where, paused, from, note) {
     const before = where ? settings.pausedProjects.includes(where.id) : settings.paused;
     if (before === paused) return;
     if (where) setPause("pausedProjects", where.id, paused);
@@ -823,15 +834,16 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     saveSettings();
     const name = where?.name ?? "everything";
     const what = paused ? `Paused ${name}` : `Let ${name} go on`;
+    const detail = paused && typeof note === "string" ? note.trim() : undefined;
     const at = Date.now();
     for (const one of store.all()) {
       if (!OPEN.has(one.status) || (where && one.project !== where.id)) continue;
       syncGithubClock(one, at);
-      store.step(one, { who: "You", what, from, at });
+      store.step(one, { who: ticketActor(from) ?? "You", what, from, at, detail });
     }
   }
 
-  function set(input, from) {
+  function set(input, from, note) {
     const { adjust, computer, project: id, ai, allow, paused, pausedProject, pausedComputer } = input;
     if (computer !== undefined && typeof computer !== "string") throw new Refused("Give a computer ID as text.");
     if (id !== undefined && typeof id !== "string") throw new Refused("Give a project ID as text.");
@@ -876,7 +888,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       const before = where ? settings.pausedProjects.includes(id) : settings.paused;
       const next = where ? pausedProject : paused;
       const name = where?.name ?? "Everything";
-      pauseWork(where, next, from);
+      pauseWork(where, next, from, note);
       return changed(`pause/${id ?? ""}`, next ? `${name} is paused.` : `${name} goes on.`, () => pauseWork(where, before, from));
     }
 

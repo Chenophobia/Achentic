@@ -39,6 +39,7 @@ const SOON_MS = 4_000;
 const LISTED = ["id", "project", "title", "tldr", "builtTldr", "problem", "status", "by", "kind", "created", "mergedAt", "since", "waiting", "clockPausedAt", "note", "tested", "lane", "pull", "machine", "paused", "version", "after", "job"];
 const DETAILS = ["text", "summary", "stopReason", "remarks", "verdict", "lane", "why", "activity"];
 const COMMANDS = ["list", "show", "add", "tldr", "change", "pause", "release", "back", "features"];
+const commandFrom = ({ from }) => from === "Claude" ? "Claude" : "A command";
 const pick = (one, fields) => Object.fromEntries(fields.filter((name) => one[name] !== undefined).map((name) => [name, one[name]]));
 const isTicket = (one) => one.job !== "features";
 
@@ -235,17 +236,17 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
       await releases.correctNotes(before, one);
       return { title: one.title, tldr: one.tldr };
     },
-    change: async ({ id, what, note, both }, from) => {
+    change: async ({ id, what, note, both, ownerAsked }, from) => {
       const work = hub.merging(id);
       if (work && what !== "pause") await work.catch(() => {});
-      const { status } = hub.change(id, what, { note, both, from });
+      const { status } = hub.change(id, what, { note, both, from, ownerAsked });
       return { status };
     },
-    pause: async ({ target, paused }, from) => {
+    pause: async ({ target, paused, note, ownerAsked }, from) => {
       if (typeof paused !== "boolean") throw new Refused("Say whether work should pause or go on");
-      if (hub.store.requests.has(target)) await acts.change({ id: target, what: paused ? "pause" : "resume" }, from);
-      else if (target && target !== "everything") hub.set({ project: target, pausedProject: paused }, from);
-      else hub.set({ paused }, from);
+      if (hub.store.requests.has(target)) await acts.change({ id: target, what: paused ? "pause" : "resume", note, ownerAsked }, from);
+      else if (target && target !== "everything") hub.set({ project: target, pausedProject: paused }, from, note);
+      else hub.set({ paused }, from, note);
       return { status: paused ? "Paused" : "Goes on" };
     },
     set: (input, from) => hub.set(input, from),
@@ -322,7 +323,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
         known.address = from;
         hub.store.machines.save();
       }
-      const result = COMMANDS.includes(call) ? await acts[call](input, known.name) : await answer(hub, machine, call, input);
+      const result = COMMANDS.includes(call) ? await acts[call](input, commandFrom(input)) : await answer(hub, machine, call, input);
       return reply(200, { answer: result });
     }
     if (req.method === "GET" && FILES[pathname]) {
@@ -337,7 +338,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
     if (!owner || !fromPage(req)) return reply(403, { error: "Only you can do this, from the signed-in page." });
     const { act, ...input } = await read(req);
     if (!Object.hasOwn(acts, act)) return reply(400, { error: `There is no action ${act}` });
-    return reply(200, { answer: (await acts[act](input, person === "hub" ? "Hub" : "Mission control")) ?? {} });
+    return reply(200, { answer: (await acts[act](input, person === "hub" ? commandFrom(input) : "Mission control")) ?? {} });
   }
 
   const server = serve((req, res) => {

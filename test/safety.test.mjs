@@ -140,7 +140,17 @@ test("mission control is closed to strangers, and only joined computers can stee
   assert.equal(await steer("change", { id: "AP-1", what: "yes", from: "Someone else" }, "wrong"), 401);
   assert.equal(await steer("change", { id: "AP-1", what: "yes", from: "Someone else" }), 200);
   assert.equal(hub.request("AP-1").status, "queued");
-  assert.equal(hub.request("AP-1").steps.at(-1).from, "Windows PC");
+  assert.equal(hub.request("AP-1").steps.at(-1).from, "A command");
+  const pause = { target: "AP-1", paused: true, note: "Check the wording first." };
+  assert.equal(await steer("pause", { ...pause, from: "Claude" }), 200);
+  assert.equal(hub.request("AP-1").steps.at(-1).who, "Claude");
+  admitted = "owner";
+  assert.equal(await ask("/do", { body: { ...yes, what: "resume", from: "Claude" } }), 200);
+  assert.equal(hub.request("AP-1").steps.at(-1).from, "Mission control");
+  assert.equal(await steer("pause", { ...pause, from: "Mission control" }), 400);
+  assert.equal(hub.request("AP-1").paused, false);
+  assert.equal(await steer("pause", { ...pause, ownerAsked: true }), 200);
+  assert.equal(await steer("pause", { ...pause, paused: false }), 200);
   const claim = () => ask("/worker/claim", { body: { ai: "claude" }, headers: { authorization: `Bearer ${key}` }, json: true });
   assert.equal(await steer("pause", { target: "everything", paused: true }), 200);
   for (let poll = 0; poll < 2; poll++) {
