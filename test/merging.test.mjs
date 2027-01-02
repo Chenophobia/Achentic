@@ -36,12 +36,16 @@ test("only private author and committer addresses can reach the remote", async (
   shop.git("fetch", "-q", cwd, published);
   git("commit", "-q", "--allow-empty", "--author", `Other <${other}>`, "-m", "Wrong author");
   const wrongAuthor = git("rev-parse", "HEAD");
-  git("-c", `committer.email=${other}`, "commit", "-q", "--allow-empty", "-m", "Wrong committer");
+  git("-c", `committer.email=${other}`, "commit", "-q", "-s", "--allow-empty", "-m", "Wrong committer");
   const wrongCommitter = git("rev-parse", "HEAD");
+  git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/agent/AP-1");
   writeFileSync(join(shop.agents, "go"), "");
   const one = await shop.reaches(hub, "AP-1", "merged");
   const sent = shop.git("log", "--format=%ae %ce", `${published}..${one.head}`).trim().split(/\r?\n/);
   assert.deepEqual(sent.map((line) => line === `${address} ${address}`), [true, true]);
+  const message = shop.git("show", "-s", "--format=%B", one.head);
+  assert.equal(message.includes(other), false);
+  assert.equal(message.includes(`<${address}>`), true);
   assert.equal(shop.git("show", "-s", "--format=%ae %ce", first).trim() === `${address} ${address}`, true);
   assert.equal(git("config", "--local", "user.email") === address, true);
   assert.equal(git("config", "--local", "user.name"), "Builder");
@@ -52,6 +56,22 @@ test("only private author and committer addresses can reach the remote", async (
   assert.throws(() => shop.git("cat-file", "-e", wrongAuthor));
   assert.throws(() => shop.git("cat-file", "-e", wrongCommitter));
   assert.equal(JSON.stringify([one, shop.logs, shop.sent]).includes(other), false);
+});
+
+test("a failed project check never puts a commit address in the request", async (t) => {
+  const shop = workshop(t, { project: { gates: 'if git cat-file -e HEAD:words.txt; then git log -1; exit 1; fi' } });
+  const hub = shop.open();
+  const other = ["other", "example.invalid"].join("@");
+  shop.plan("AP-1", { builder: [{ write: { "words.txt": "new words\n" }, waitFor: "go" }] });
+  hub.add({ project: "app", text: "New words" });
+  await shop.worker(hub).start();
+  await until(() => existsSync(join(shop.agents, "AP-1.waits")), "the first commit");
+  const cwd = join(shop.home, "work", "app", "trees", "AP-1");
+  execFileSync("git", ["commit", "-q", "--allow-empty", "--author", `Other <${other}>`, "-m", "Inspect this commit"], { cwd, stdio: "pipe" });
+  writeFileSync(join(shop.agents, "go"), "");
+  const one = await shop.reaches(hub, "AP-1", "stopped");
+  assert.match(one.stopReason, /Inspect this commit/);
+  assert.equal(JSON.stringify([one, shop.logs, shop.sent, shop.calls()]).includes(other), false);
 });
 
 test("losing the GitHub account during a build prevents the push", async (t) => {
