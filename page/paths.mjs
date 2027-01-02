@@ -1,6 +1,6 @@
 const slash = String.raw`[/\\]+`;
-const root = String.raw`(?:[a-z]:${slash}|~${slash}|${slash}(?:Users|home|root|tmp|private${slash}(?:tmp|var${slash}folders)|var${slash}(?:tmp|folders))(?=${slash}|$|[^\w./\\-]))`;
-const local = String.raw`(?:file:[/\\]{2}(?:localhost)?(?:[/\\](?=[a-z]:)|(?=${root})))?${root}`;
+const root = String.raw`(?:(?:${slash})?[a-z]:${slash}|~${slash}|${slash}(?:Users|home|root|tmp|private${slash}(?:tmp|var${slash}folders)|var${slash}(?:tmp|folders))(?=${slash}|$|[^\w./\\-]))`;
+const local = String.raw`(?:file:[/\\]{2}(?:localhost)?(?=${root}))?${root}`;
 const pathStart = new RegExp(`^${local}`, "i");
 const links = /!?\[[^\]\r\n]*\]\(\s*(<[^>\r\n]*>|(?:[^()\r\n]|\([^()\r\n]*\))*)\)/g;
 const bare = String.raw`${local}[^\s<>()\[\]{}"'\x60]*`;

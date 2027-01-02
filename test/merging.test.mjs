@@ -144,18 +144,19 @@ test("computer paths never reach the pull request", async (t) => {
   const hub = shop.open();
   shop.plan("AP-1", { builder: [
     { title: "Fixed saving (C:/Users/Example/trial)", write: { "words.txt": JSON.stringify(shop.home) } },
-    { commit: false, stage: ["words.txt", "new.txt"],
+    { commit: false, saveFiles: ["new.txt"],
       write: { "words.txt": "new words\n", "new.txt": "keep this\n", "notes.txt": "builder only\n" } },
   ] });
-  hub.add({ project: "app", text: "Fix src/hub.mjs. ![Trial screenshot](<file:///Users/Example/Trial Copy.png>)\nSee /home/example/work and \\tmp\\trial." });
+  hub.add({ project: "app", text: "Fix src/hub.mjs. ![Trial screenshot](<file:///Users/Example/Trial Copy.png>) [Proof](/D:/work/check/screenshot.png)\nSee /home/example/work and \\tmp\\trial." });
   await shop.worker(hub).start();
   const one = await shop.reaches(hub, "AP-1", "merged");
   const [{ title, body }] = shop.github.pulls;
   assert.equal(title, "AP-1: Fixed saving");
   assert.match(body, /src\/hub\.mjs/);
-  assert.doesNotMatch(body, /Trial screenshot|Example|example|\\tmp/i);
+  assert.doesNotMatch(body, /Trial screenshot|Example|example|\\tmp|Proof|D:\/work/i);
   assert.match(shop.calls()[1].prompt, /paths\/local in words\.txt:1/);
   assert.equal(shop.main("new.txt"), "keep this\n");
+  assert.equal(shop.main("words.txt"), "new words\n");
   assert.equal(shop.git("log", one.head, "--format=%H", "--", "notes.txt"), "");
   assert.ok(one.activity.steps.some(({ text }) => text.includes('left "notes.txt" out')));
 });

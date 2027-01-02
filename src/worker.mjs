@@ -1,4 +1,4 @@
-import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, realpathSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { freemem, platform, totalmem } from "node:os";
@@ -165,10 +165,13 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       const staged = (await git(tree, "diff", "--cached", "--no-renames", "--diff-filter=AMT", "--name-only", "-z")).split("\0").filter(Boolean);
       const modified = (await git(tree, "diff", "--no-renames", "--diff-filter=AMT", "--name-only", "-z")).split("\0").filter(Boolean);
       const untracked = (await git(tree, "ls-files", "--others", "--exclude-standard", "-z")).split("\0").filter(Boolean);
-      const blocked = [];
+      const list = join(scratch, "save-files.txt");
+      const wanted = new Set(lstatSync(list, { throwIfNoEntry: false })?.isFile()
+        ? readFileSync(list, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/) : []);
+      const blocked = new Set();
       const newFiles = new Set(untracked);
       for (const path of new Set([...staged, ...modified, ...untracked])) {
-        if (!newFiles.has(path)) {
+        if (!newFiles.has(path) || wanted.has(path)) {
           if (!leaveOut(join(tree, path))) continue;
           const published = await Promise.all([`origin/${project.base}`, `origin/${branch}`].map(async (ref) => {
             const at = await commitAt(tree, ref);
@@ -176,19 +179,22 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
           }));
           if (published.some(Boolean)) continue;
         }
-        blocked.push(path);
+        blocked.add(path);
         if (skipped.has(path)) continue;
         skipped.add(path);
         const notice = `Achentic left ${JSON.stringify(safeText(redact(path)))} out of the save.`;
         appendFileSync(join(scratch, "save-notices.txt"), `${notice}\n`);
         remember("steps", notice);
       }
-      const unstage = blocked.filter((path) => staged.includes(path));
+      const unstage = staged.filter((path) => blocked.has(path));
       if (unstage.length) await gitInput(tree, `${unstage.join("\0")}\0`, "--literal-pathspecs", "restore", "--staged", "--pathspec-from-file=-", "--pathspec-file-nul");
-      if (blocked.length) {
-        const paths = [".", ...blocked.map((path) => `:(exclude,literal)${path}`)];
+      const excluded = [...blocked].filter((path) => !newFiles.has(path));
+      if (excluded.length) {
+        const paths = [".", ...excluded.map((path) => `:(exclude,literal)${path}`)];
         await gitInput(tree, `${paths.join("\0")}\0`, "add", "-u", "--pathspec-from-file=-", "--pathspec-file-nul");
       } else await git(tree, "add", "-u");
+      const chosen = untracked.filter((path) => wanted.has(path) && !blocked.has(path));
+      if (chosen.length) await gitInput(tree, `${chosen.join("\0")}\0`, "--literal-pathspecs", "add", "--pathspec-from-file=-", "--pathspec-file-nul");
     }
 
     async function inspect(tip, signedIn) {
@@ -325,7 +331,8 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         const words = lost ? fresh : again ? "You were cut off. Go on from where you were and finish." : prompt;
         const resumed = lost ? undefined : again ? answer.session : session;
         const onSession = (id) => report("noted", { patch: sessions(look, id) }).catch(() => {});
-        answer = await askAgent(ai, { ...shared, tree: cwd, onSession, onCleanup: write, look, prompt: safeText(words), session: resumed, deep: one.deep, hard: one.hard, watch: watch(role) });
+        const instructions = look ? words : `${words}\n\n${say.builderFiles}`;
+        answer = await askAgent(ai, { ...shared, tree: cwd, onSession, onCleanup: write, look, prompt: safeText(instructions), session: resumed, deep: one.deep, hard: one.hard, watch: watch(role) });
         answer.text = safeText(answer.text);
         write(`${role} ended after ${Math.round(answer.ms / 1000)} s\n${answer.text}`);
         if (answer.ok) return answer;

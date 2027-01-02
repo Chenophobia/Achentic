@@ -30,6 +30,7 @@ for (const [path, text] of Object.entries(step.write ?? {})) {
   writeFileSync(path, text);
 }
 if (role === "builder") {
+  if (step.saveFiles) writeFileSync(join(process.env.TEMP, "save-files.txt"), step.saveFiles.join("\n"));
   if (step.stage?.length) git("add", "--", ...step.stage);
   if (step.commit !== false && git("status", "--porcelain")) {
     if (!step.stage) git("add", "-A");
