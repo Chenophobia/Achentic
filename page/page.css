@@ -111,6 +111,39 @@ button.open:hover { background: transparent; }
 .pills button[aria-pressed="true"], .choices button[aria-pressed="true"] { background: var(--hover); color: var(--text); font-weight: 500; }
 .filter { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-bottom: 12px; }
 .filter .pills { margin: 0; }
+.project-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 20px; }
+.project-tools h1, .project-period.pills { margin: 0; }
+.project-back { display: inline-flex; align-items: center; min-height: 44px; margin: -4px 0 8px; text-decoration: none; }
+.project-tabs { margin-bottom: 24px; }
+.project-tabs a { display: flex; align-items: center; min-height: 44px; border-bottom: 2px solid transparent; color: var(--soft); font-size: 14px; text-decoration: none; }
+.project-tabs a[aria-current] { border-color: var(--text); color: var(--text); }
+.project-card { position: relative; }
+.project-card a { text-decoration: none; }
+.project-card a::after { position: absolute; inset: 0; border-radius: 16px; content: ""; }
+.project-card a:focus-visible::after { outline: 2px solid var(--blue); outline-offset: 2px; }
+.project-card a:hover { text-decoration: underline; }
+.project-facts { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 14px; }
+.project-facts div { display: flex; justify-content: space-between; gap: 12px; padding-block: 6px; }
+.project-facts dd { text-align: end; }
+.feature-finder { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
+.feature-list .top { align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.feature-list h2 { font-size: 16px; }
+.feature-points { padding-left: 1.15em; margin-top: 8px; overflow-wrap: anywhere; }
+.feature-tickets { display: flex; flex-wrap: wrap; gap: 4px 12px; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 14px; }
+.feature-tickets ul { display: flex; flex-wrap: wrap; gap: 4px 10px; list-style: none; padding: 0; }
+.feature-tickets a, .see-it { display: inline-flex; align-items: center; min-height: 44px; }
+.feature-tickets ul { margin-block: -10px; }
+.hive { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; padding: 0; margin: 0 auto; max-width: 62rem; list-style: none; }
+.hive li { flex: 0 0 min(10rem, 48%); min-width: 0; }
+.hive-cell { position: relative; isolation: isolate; display: flex; width: 100%; min-height: 112px; flex-direction: column; justify-content: center; gap: 4px; border: 0; padding: 12px 20px; background: transparent; text-align: center; overflow-wrap: anywhere; }
+.hive-cell::before { position: absolute; inset: 0; z-index: -1; clip-path: polygon(12% 0, 88% 0, 100% 50%, 88% 100%, 12% 100%, 0 50%); background: color-mix(in srgb, var(--tone, var(--neutral)) 15%, var(--panel)); content: ""; }
+.hive-cell:hover, .hive-cell[aria-pressed="true"] { background: transparent; }
+.hive-cell:hover::before, .hive-cell[aria-pressed="true"]::before { background: color-mix(in srgb, var(--tone, var(--neutral)) 32%, var(--panel)); }
+.hive-cell .state { justify-content: center; }
+.hive-detail { max-width: 36rem; margin: 20px auto 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; }
+.hive-detail h3 { margin-top: 14px; }
+.hive-back { margin-top: 12px; min-height: 44px; }
+.see-it { margin-top: 4px; padding-inline: 12px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; font-size: 14px; }
 input { width: min(100%, 24rem); min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--back); color: inherit; font: inherit; }
 
 .columns > .release { padding: 20px; border: 1px solid var(--line); background: var(--card); }

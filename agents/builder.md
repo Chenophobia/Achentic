@@ -21,4 +21,6 @@ TLDR: what the owner will notice now, in one or two short sentences and at most 
 DONE: what the owner will notice
 NOT CHECKED: what you could not check, or "nothing"
 
+When you add or change a feature, you can end with `FEATURE: Name | One short point about what it does`. For a screen you changed, you can give `SCREEN: /cards` with its path inside the app.
+
 The title and TLDR cover the whole ticket. On a repair, add CHANGED: yes only when what the owner will notice has changed, and give the updated title and TLDR for the whole ticket.

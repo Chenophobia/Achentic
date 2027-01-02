@@ -315,7 +315,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       one.sessionAt = hub.name;
       const words = one.summary === undefined || said.changed ? { ...(said.title && (!one.titleEdited || said.changed) && { title: said.title }), ...(said.kind && { kind: said.kind }), ...(said.tldr && { builtTldr: said.tldr }) } : {};
       Object.assign(one, words, { summary: said.summary });
-      await report("built", { patch: { session: answer.session, sessionAt: hub.name, summary: said.summary, feedback: null, changed: said.changed, ...words }, step: { who: "Builder", what: said.title ?? "Built it", detail: said.summary, ...usage(answer) } });
+      await report("built", { patch: { session: answer.session, sessionAt: hub.name, summary: said.summary, feature: said.feature, screen: said.screen, feedback: null, changed: said.changed, ...words }, step: { who: "Builder", what: said.title ?? "Built it", detail: said.summary, ...usage(answer) } });
       return (await head()) !== before;
     }
 
