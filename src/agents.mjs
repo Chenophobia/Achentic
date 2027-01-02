@@ -72,7 +72,7 @@ function codex(job, session) {
   let text = "";
   let error;
   let usage;
-  const box = job.reading ? ["--sandbox", "read-only"] : job.boxed ? ["-c", `sandbox_mode="workspace-write"`, "-c", "sandbox_workspace_write.network_access=true", "-c", `sandbox_workspace_write.writable_roots=${JSON.stringify(job.writable)}`] : ["--dangerously-bypass-approvals-and-sandbox"];
+  const box = job.reading ? ["-c", 'sandbox_mode="read-only"'] : job.boxed ? ["-c", `sandbox_mode="workspace-write"`, "-c", "sandbox_workspace_write.network_access=true", "-c", `sandbox_workspace_write.writable_roots=${JSON.stringify(job.writable)}`] : ["--dangerously-bypass-approvals-and-sandbox"];
   const shared = ["--json", "--skip-git-repo-check", ...(job.model ? ["-m", job.model] : []), "--effort", job.effort, "-c", `approval_policy="never"`, ...box];
   return {
     args: session ? ["exec", "resume", ...shared, session, "-"] : ["exec", ...shared, "-"],
