@@ -6,25 +6,26 @@ const wide = (value) => field("\u200b", value, false);
 
 export const settingOf = (project) => `ACHENTIC_DISCORD_WEBHOOK_URL_${(project.repo?.split("/").at(-1) ?? project.id).toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
 
-const NOT_CONNECTED = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"]);
-export const didNotConnect = (error) => NOT_CONNECTED.has(error.cause?.code);
-export class WebhookDeliveryUnknown extends Error {}
+export const refusedWebhook = (response) => response?.status >= 400 && response.status < 500 && response.status !== 429;
 
-export async function sendWebhook(url, card, fetcher, stop) {
+export async function trySending(send, stop, refused = () => false) {
+  let response;
+  for (let attempt = 0; attempt < 3 && !stop?.aborted; attempt += 1) {
+    response = await send().catch(() => undefined);
+    if (response?.ok || refused(response) || attempt === 2 || stop?.aborted) break;
+    await wait(Math.min(10, Number(response?.headers?.get("retry-after")) || 1) * 1000, undefined, { signal: stop });
+  }
+  return response;
+}
+
+export function sendWebhook(url, card, fetcher, stop) {
   const endpoint = URL.canParse(url) ? new URL(url) : undefined;
   endpoint?.searchParams.set("wait", "true");
-  for (let again = 0; ; again += 1) {
+  return trySending(() => {
     const timeout = AbortSignal.timeout(15_000);
     const signal = stop ? AbortSignal.any([stop, timeout]) : timeout;
-    const response = await fetcher(endpoint?.href ?? url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "Achentic", ...card }), signal }).catch((error) => {
-      if (didNotConnect(error)) throw new Error("Could not connect to the Discord webhook");
-      throw new WebhookDeliveryUnknown("Discord webhook delivery is unconfirmed");
-    });
-    if (response.ok) return true;
-    if (response.status >= 500 && response.status !== 503) throw new WebhookDeliveryUnknown("Discord webhook delivery is unconfirmed");
-    if (again === 2 || response.status !== 429) throw new Error(`Discord answered ${response.status}`);
-    await wait(Math.min(10, Number(response.headers.get("retry-after")) || 2) * 1000, undefined, { signal: stop });
-  }
+    return fetcher(endpoint?.href ?? url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "Achentic", ...card }), signal });
+  }, stop, refusedWebhook);
 }
 
 export function createAlerts({ env = process.env, page, fetcher = fetch, viaBot } = {}) {
@@ -39,7 +40,9 @@ export function createAlerts({ env = process.env, page, fetcher = fetch, viaBot 
     const embed = { title: title.slice(0, 250), fields, color: COLOURS[colour], timestamp: new Date().toISOString() };
     const card = { content: "", embeds: [embed], allowed_mentions: { parse: [] } };
     if (await viaBot?.(setting, card, id, decision)) return true;
-    return sendWebhook(url, card, fetcher);
+    const response = await sendWebhook(url, card, fetcher);
+    if (!response?.ok) throw new Error(response ? `Discord answered ${response.status}` : "Discord webhook did not answer");
+    return true;
   }
   return { send };
 }

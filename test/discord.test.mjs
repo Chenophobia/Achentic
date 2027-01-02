@@ -6,11 +6,11 @@ import { until, workshop } from "./support.mjs";
 
 async function discord(t) {
   const shop = workshop(t);
-  const sent = [], sockets = [];
+  const sent = [], sockets = [], logs = [];
   let denyPost = false, lostBotReplies = 0, offline = false, duplicate = false, lostWebhook = false, webhookStatus = 200;
   const botCards = [], webhookCards = [];
   let routing;
-  const response = (data, status = 200) => ({ ok: status < 400, status, json: async () => data });
+  const response = (data, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
   const fetcher = async (url, { method, body, signal }, generation) => {
     const data = body && JSON.parse(body);
     sent.push({ url, method, data, generation });
@@ -48,10 +48,6 @@ async function discord(t) {
       }
       return response(card);
     }
-    if (url.includes("/channels/22/messages?")) {
-      if (offline) throw new DOMException("Timed out", "TimeoutError");
-      return response([...botCards, ...webhookCards.map(() => ({ id: "55", webhook_id: "55" }))]);
-    }
     if (url.endsWith("?wait=true")) return response({ id: "77" });
     return response({});
   };
@@ -79,7 +75,7 @@ async function discord(t) {
     const generation = sockets.length;
     hub = shop.open({ alerts, onChange: () => bot.update() });
     bot = createDiscordBot({
-      env, hub, fetcher: (url, options) => fetcher(url, options, generation), Socket,
+      env, hub, log: (line) => logs.push(line), fetcher: (url, options) => fetcher(url, options, generation), Socket,
     });
   }
   t.after(() => bot.stop());
@@ -101,7 +97,7 @@ async function discord(t) {
     return (await until(() => sent.find(({ url }) => url.endsWith(`/interactions/${pressId}/interaction/callback`)))).data;
   }
   return {
-    get hub() { return hub; }, shop, sent, sockets, hello, ready, card, press, botCards, webhookCards,
+    get hub() { return hub; }, shop, sent, sockets, hello, ready, card, press, botCards, webhookCards, logs,
     restart() { bot.stop(); start(); },
     refused() { denyPost = true; },
     lostAnswer(extraCopy = false, replies = 1) { lostBotReplies = replies; duplicate = extraCopy; },
@@ -112,43 +108,47 @@ async function discord(t) {
   };
 }
 
-test("a webhook rejected with 503 is retried after restart", async (t) => {
+for (const status of [500, 502]) {
+  test(`a webhook returning ${status} is retried after restart`, async (t) => {
+    const fake = await discord(t);
+    const posts = () => fake.sent.filter(({ url, method }) => url === "local webhook" && method === "POST");
+    fake.routing("lookup timeout");
+    fake.webhookStatus(status);
+    fake.hub.add({ project: "app", text: "an idea", idea: true });
+    const pending = await until(() => Object.values(fake.hub.store.discord.value).find(({ next }) => next), "a scheduled retry", 3500);
+    assert.equal(posts().length, 3);
+    assert.equal(fake.webhookCards.length, 0);
+    fake.restart();
+    const socket = await until(() => fake.sockets[1]);
+    fake.webhookStatus(200);
+    fake.hello(socket);
+    fake.ready(socket);
+    assert.equal(Object.values(fake.hub.store.discord.value)[0].next, pending.next);
+    await until(() => !Object.keys(fake.hub.store.discord.value).length, "the webhook confirms delivery", 7500);
+    assert.equal(posts().length, 4);
+    assert.equal(fake.webhookCards.length, 1);
+  });
+}
+
+test("a permanent webhook refusal and a day-old alert finish with a log entry", async (t) => {
   const fake = await discord(t);
   fake.routing("lookup timeout");
-  fake.webhookStatus(503);
-  fake.hub.add({ project: "app", text: "an idea", idea: true });
-  await until(() => fake.sent.some(({ url, method }) => url === "local webhook" && method === "POST"));
-  assert.equal(fake.webhookCards.length, 0);
-  fake.restart();
-  const socket = await until(() => fake.sockets[1]);
-  fake.webhookStatus(200);
-  fake.hello(socket);
-  fake.ready(socket);
-  await until(() => !Object.keys(fake.hub.store.discord.value).length, "the webhook confirms delivery", 3500);
-  assert.equal(fake.webhookCards.length, 1);
-});
-
-test("an expired bot send retries after history confirms no card arrived", async (t) => {
-  const fake = await discord(t);
-  fake.offline(true);
+  fake.webhookStatus(403);
   const idea = fake.hub.add({ project: "app", text: "an idea", idea: true });
-  const posts = () => fake.sent.filter(({ url, method }) => url.endsWith("/channels/22/messages") && method === "POST");
-  await until(() => posts().length === 1);
+  await until(() => fake.logs.some((line) => line.includes(idea.id) && line.includes("403")));
+  const count = fake.sent.filter(({ method }) => method === "POST").length;
+  assert.equal(count, 1);
   const outbox = fake.hub.store.discord;
-  const [delivery] = Object.values(outbox.value);
-  delivery.botAttemptedAt = Date.now() - 61_000;
-  delivery.held = true;
+  const stamp = new Date(Date.now() - 86_400_001).toISOString();
+  outbox.value[stamp] = { stamp, setting: "ACHENTIC_DISCORD_WEBHOOK_URL_APP", payload: {} };
   outbox.save();
   fake.restart();
   const socket = await until(() => fake.sockets[1]);
-  fake.offline(false);
   fake.hello(socket);
   fake.ready(socket);
-  await until(() => fake.hub.request(idea.id).discord?.some(({ message }) => message), "the bot confirms delivery", 3500);
-  assert.ok(fake.sent.some(({ url }) => url.includes("/channels/22/messages?")));
-  assert.equal(fake.botCards.length, 1);
-  assert.equal(fake.webhookCards.length, 0);
-  assert.equal(posts()[0].data.nonce, posts().at(-1).data.nonce);
+  await until(() => fake.logs.some((line) => line.includes(stamp) && line.includes("expired")));
+  assert.deepEqual(fake.hub.store.discord.value, {});
+  assert.equal(fake.sent.filter(({ method }) => method === "POST").length, count);
 });
 
 test("only the owner's press on a bot card counts, and a decision counts once", async (t) => {
@@ -208,7 +208,8 @@ test("a refused bot send falls back once and a lost Gateway connection resumes",
   fake.refused();
   fake.hub.add({ project: "app", text: "an idea", idea: true });
   await until(() => fake.sent.find(({ url, method }) => url === "local webhook" && method === "POST"));
-  assert.deepEqual(fake.sent.filter(({ method }) => method === "POST").map(({ data }) => data.embeds[0].title), ["Waits for your yes: an idea", "Waits for your yes: an idea"]);
+  assert.equal(fake.sent.filter(({ url, method }) => url.endsWith("/channels/22/messages") && method === "POST").length, 3);
+  assert.equal(fake.webhookCards[0].embeds[0].title, "Waits for your yes: an idea");
   fake.sockets[0].close();
   const socket = await until(() => fake.sockets[1]);
   fake.hello(socket);
@@ -229,7 +230,21 @@ test("a bot message whose first two replies were lost is kept without sending a 
   assert.equal(fake.sent.filter(({ url, method }) => url === "local webhook" && method === "POST").length, 0);
 });
 
-test("an uncertain bot alert retries with the same nonce after restart", async (t) => {
+test("three lost bot replies fall back and the bot copy can still decide", async (t) => {
+  const fake = await discord(t);
+  fake.lostAnswer(false, 3);
+  const idea = fake.hub.add({ project: "app", text: "an idea", idea: true });
+  await until(() => fake.webhookCards.length === 1);
+  const [copy] = fake.botCards;
+  const [card] = idea.discord;
+  const press = { message: copy.id, components: copy.components };
+  assert.equal((await fake.press(card, card.buttons[0].id, press)).type, 6);
+  assert.equal((await fake.press(card, card.buttons[1].id, press)).type, 4);
+  await until(() => fake.sent.some(({ url, method }) => method === "PATCH" && url.endsWith(`/messages/${copy.id}`)));
+  assert.equal(idea.status, "queued");
+});
+
+test("a bot alert retries with the same nonce after restart during delivery", async (t) => {
   const fake = await discord(t);
   const botPost = (instance) => fake.sent.find(({ url, method, generation }) => generation === instance && method === "POST" && url.endsWith("/channels/22/messages"));
   const webhookPosts = () => fake.sent.filter(({ url, method }) => url === "local webhook" && method === "POST");
@@ -268,7 +283,7 @@ test("either bot copy can decide once after a lost reply and both copies are upd
 });
 
 for (const restart of [false, true]) {
-  test(`an unconfirmed webhook is kept without a second send ${restart ? "after restart" : "while running"}`, async (t) => {
+  test(`a lost webhook reply is retried ${restart ? "after restart" : "while running"}`, async (t) => {
     const fake = await discord(t);
     fake.routing("lookup timeout");
     fake.loseWebhookReply(restart);
@@ -281,11 +296,8 @@ for (const restart of [false, true]) {
       fake.hello(socket);
       fake.ready(socket);
     }
-    await new Promise((resolve) => setTimeout(resolve, 5200));
-    const pending = Object.values(fake.hub.store.discord.value);
-    assert.equal(pending.length, 1);
-    assert.equal(pending[0].webhookPending, true);
-    assert.equal(fake.webhookCards.length, 1);
+    await until(() => !Object.keys(fake.hub.store.discord.value).length, "the retry confirms delivery", 3500);
+    assert.equal(fake.webhookCards.length, 2);
     assert.equal(fake.botCards.length, 0);
     assert.ok(!fake.sent.some(({ url }) => url.includes("/channels/22/messages?")));
   });

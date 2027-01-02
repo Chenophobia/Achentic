@@ -53,6 +53,7 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
   const ownProject = self && { ...SELF_PROJECT, live: { url: env.ACHENTIC_PAGE ?? `http://127.0.0.1:${port}/` } };
   let state;
   const hub = createHub({ home, github, alerts, log, ownProject, target: () => state?.released ? state.current : undefined, onChange: () => bot?.update(), onMerged: (project) => copies.follow(project).catch((error) => log(error.message)) });
+  bot = createDiscordBot({ env, hub, log, active: false });
   const releases = createReleases({ home, hub, github, copies, alerts, self, log });
   const page = createPage({ home, hub, door, releases, copies, log, installed: self?.installed, notice: (id) => id === SELF && state?.result?.why ? `The previous version is running again. ${state.result.why}` : undefined });
   const open = await page.listen(port, host);
@@ -78,7 +79,7 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
       releases.recover(state);
       if (!workers) hub.claim("mac-mini", { ai: ai.kind, slots, installed: self.installed, free: false });
     }
-    bot = createDiscordBot({ env, hub, log });
+    bot.start();
     worker.start({ take: workers });
     timers.push(
       every(20 * SECOND, hub.look, log),
