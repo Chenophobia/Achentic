@@ -7,6 +7,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { workClock } from "../page/tickets.mjs";
+import { askAgent } from "../src/agents.mjs";
 import { git, gitRemote } from "../src/git.mjs";
 import { computerOf } from "../src/main.mjs";
 import { proofOf } from "../src/hub.mjs";
@@ -15,6 +16,26 @@ import { builderSaid, checkerFirst, checkerSaid } from "../src/prompts.mjs";
 import { endLeftovers, family, run, shimTarget } from "../src/run.mjs";
 import { createPage } from "../src/server.mjs";
 import { until, workshop } from "./support.mjs";
+
+test("Codex resumes the checker read-only to give its verdict", async () => {
+  const session = "12345678-1234-1234-1234-123456789abc";
+  const fake = `
+    const args = process.argv.slice(1);
+    if (args.includes("--sandbox")) throw new Error("resume rejects --sandbox");
+    const at = args.indexOf('sandbox_mode="read-only"');
+    if (args[0] !== "exec" || args[1] !== "resume" || at < 0 || args[at - 1] !== "-c" || args.at(-2) !== ${JSON.stringify(session)}) {
+      throw new Error("expected a read-only resume of the checker session");
+    }
+    console.log(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "VERDICT: PASS" } }));
+    console.log(JSON.stringify({ type: "turn.completed", usage: {} }));
+  `;
+  const answer = await askAgent({ kind: "codex", command: [process.execPath, "-e", fake, "--"] }, {
+    tree: process.cwd(), session, look: true, reading: true, prompt: "Give your verdict now.",
+  });
+  assert.equal(answer.ok, true, answer.error);
+  assert.equal(answer.session, session);
+  assert.equal(checkerSaid(answer.text).verdict, "PASS");
+});
 
 test("checker findings keep the whole list in the middle or at the end", () => {
   const findings = "- First finding\n- Second finding\n\nBoth need a fix.";

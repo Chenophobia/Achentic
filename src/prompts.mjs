@@ -6,13 +6,14 @@ import { roundWords } from "../page/tickets.mjs";
 
 const numbersGuide = fileURLToPath(new URL("../agents/numbers.md", import.meta.url));
 const ports = (port) => `Use only the ports ${port} to ${port + 8} for servers you start. PORT is set to ${port}.${process.platform === "win32" ? " This is Windows: in PowerShell, start npm and npx as npm.cmd and npx.cmd." : ""}`;
-const browser = (port) => [
+const browser = (port, sizes) => [
   `A browser stands ready for everything that is seen on a screen. Browsers you start yourself do not work here. Use it with curl at http://127.0.0.1:${port}/look, sending JSON:`,
   `{"url": "http://127.0.0.1:<port>/", "size": "390x844", "do": [{"click": "text or CSS selector"}, {"type": ["CSS selector", "words"]}, {"press": "Enter"}, {"wait": 500}]}`,
-  "It answers with the page's text, its errors, whether it scrolls sideways, and the path of a picture, which you can open with Read. Leave url out to go on with the same page. Look at a phone size and a computer size.",
-].join("\n");
+  "It answers with the page's text, its errors, whether it scrolls sideways, and the path of a picture, which you can open with Read. Leave url out to go on with the same page.",
+  sizes,
+].filter(Boolean).join("\n");
 
-export const builderFirst = (one, { port, look }) => [textOf("builder").replace("agents/numbers.md", () => numbersGuide), `## The request (${one.id})\n\n${one.text}`, ports(port), look && browser(look)].filter(Boolean).join("\n\n");
+export const builderFirst = (one, { port, look }) => [textOf("builder").replace("agents/numbers.md", () => numbersGuide), `## The request (${one.id})\n\n${one.text}`, ports(port), look && browser(look, "Look at a phone size and a computer size.")].filter(Boolean).join("\n\n");
 
 export const builderFiles = "Keep your tools and scratch files in TEMP on Windows or TMPDIR elsewhere. For each new file that belongs to the change, list its exact project-relative path with forward slashes in save-files.txt in that temporary folder, one file per line in UTF-8, even if you stage it yourself. Achentic can stage and save those files for you. It lists anything it skips in save-notices.txt in the same folder.";
 
@@ -29,12 +30,15 @@ export const checkerFirst = (one, { port, look, base, summary }) => [
   summary && `The builder says:\n${summary}`,
   one.builderPlain && `The builder's PLAIN line: ${one.builderPlain}`,
   (one.builtTldr ?? one.tldr) && `The ticket's TLDR: ${one.builtTldr ?? one.tldr}`,
-  one.deep && "This change touches something delicate (sign-in, permissions, keys, money, personal data or deleting). Also try simple attacks: use it without being signed in, as somebody else, and with input that was made to break it.",
   ports(port),
   look && browser(look),
 ].filter(Boolean).join("\n\n");
 
 export const checkerAgain = (one) => `The builder repaired it. Look only at the fix and what it touches: git diff ${one.checkedAt} HEAD. End with the same form. The ticket's TLDR: ${one.builtTldr ?? one.tldr ?? ""}${one.builderPlain ? `\nThe builder's PLAIN line: ${one.builderPlain}` : ""}`;
+
+export const checkerTime = (minutes, deep) => `This round has ${minutes} minutes of checking time in total. Achentic stops your work when the time is up and gives you 2 minutes to decide from what you have seen.${deep ? " This change touches something delicate. Try the relevant behavior first. Where it applies, confirm that signed-out users and users without permission are denied and that invalid input is handled safely." : ""}`;
+
+export const checkerDecide = (deep) => `Time is up. Use the next 2 minutes only to give your verdict in the same form, based on what you have already seen. Start nothing new. Under CHECKED, say what you did not try. A skipped check alone is no reason to send the work back.${deep ? " If you did not try the delicate behavior, give VERDICT: FAIL and say so." : ""}`;
 
 export const checkerRelease = (one, { port, look }) => [
   textOf("checker"),
@@ -70,7 +74,7 @@ export function builderSaid(text) {
 }
 
 export function checkerSaid(text) {
-  const verdict = field(text, "VERDICT")?.match(/PASS|FAIL/)?.[0];
+  const verdict = field(text, "VERDICT")?.match(/^(PASS|FAIL)\.?$/)?.[1];
   const remarks = field(text, "REMARKS");
   const tldr = shortWords(field(text, "TLDR"));
   const line = field(text, "PLAIN")?.split("\n", 1)[0];

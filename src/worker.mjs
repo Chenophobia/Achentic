@@ -61,7 +61,7 @@ export function readComputer(home) {
   return { ...diskSpace(home), memory: Math.round(memory * 10) / 10, totalMemory: totalmem() / 1e9 };
 }
 
-export function createWorker({ home, hub, ai, slots, log = () => {}, computer = readComputer, everyMs = PING_MS, installed, update, look = startLook, readAccount = () => hub.account(), hasCommit = ({ id }, sha) => hub.hasCommit({ project: id, sha }) }) {
+export function createWorker({ home, hub, ai, slots, log = () => {}, computer = readComputer, everyMs = PING_MS, checkerMinuteMs = 60_000, installed, update, look = startLook, readAccount = () => hub.account(), hasCommit = ({ id }, sha) => hub.hasCommit({ project: id, sha }) }) {
   const running = join(home, "running");
   const jobs = new Map();
   const failing = new Map();
@@ -325,33 +325,42 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
     const extraUsage = (who, what, answer) => (answer.cost !== undefined || answer.tokens !== undefined)
       && report("noted", { step: { who, what, ...usage(answer) } });
 
-    async function ask(role, prompt, session, fresh = prompt, cwd = tree) {
+    async function talk(role, prompt, session, { deadline, reading, cwd = tree } = {}) {
       const look = role === "checker";
+      enter(look ? "Checking" : "Building", reading ? "Decides from what it has seen" : look ? "Reads the change" : "Reads the request");
+      write(`${role} starts`);
+      const onSession = (id) => report("noted", { patch: sessions(look, id) }).catch(() => {});
+      const answer = await askAgent(ai, { ...shared, tree: cwd, onSession, onCleanup: write, look, prompt: safeText(prompt), session, deep: one.deep, hard: one.hard, deadline, reading, watch: watch(role) });
+      answer.text = safeText(answer.text);
+      write(`${role} ended after ${Math.round(answer.ms / 1000)} s\n${answer.text}`);
+      return answer;
+    }
+
+    async function interrupted(answer, look, clock) {
+      const { kind, until } = answer.trouble;
+      const patch = { ...sessions(look, answer.session), ...(clock && { checkClock: clock }) };
+      if (kind === "stopped") throw Object.assign(new Leave(kind), { patch });
+      if (kind === "limit" || kind === "signin") {
+        const words = kind === "limit" ? `The plan of ${ai.kind} is used up. It goes on at ${new Date(until).toISOString().slice(11, 16)} UTC.` : `The sign-in of ${ai.kind} on this computer has run out. Sign in there again.`;
+        if (!look) await savePush().catch(() => {});
+        await report("hold", { until, reason: words, plan: kind === "limit", signIn: kind === "signin", patch });
+        throw new Leave(kind);
+      }
+      return patch;
+    }
+
+    async function ask(prompt, session, fresh = prompt) {
       let answer;
       for (let again = false; ; again = true) {
-        enter(look ? "Checking" : "Building", look ? "Reads the change" : "Reads the request");
-        write(`${role} starts`);
         const lost = again && session !== undefined && answer.ms < NO_START_MS;
         const words = lost ? fresh : again ? "You were cut off. Go on from where you were and finish." : prompt;
         const resumed = lost ? undefined : again ? answer.session : session;
-        const onSession = (id) => report("noted", { patch: sessions(look, id) }).catch(() => {});
-        const instructions = look ? words : `${words}\n\n${say.builderFiles}`;
-        answer = await askAgent(ai, { ...shared, tree: cwd, onSession, onCleanup: write, look, prompt: safeText(instructions), session: resumed, deep: one.deep, hard: one.hard, watch: watch(role) });
-        answer.text = safeText(answer.text);
-        write(`${role} ended after ${Math.round(answer.ms / 1000)} s\n${answer.text}`);
+        answer = await talk("builder", `${words}\n\n${say.builderFiles}`, resumed);
         if (answer.ok) return answer;
-        await extraUsage(look ? "Checker" : "Builder", "The AI stopped before finishing", answer);
-        if (!look) await saveWork();
-        const { kind, until } = answer.trouble;
-        const patch = sessions(look, answer.session);
-        if (kind === "stopped") throw Object.assign(new Leave(kind), { patch });
-        if (kind === "limit" || kind === "signin") {
-          const words = kind === "limit" ? `The plan of ${ai.kind} is used up. It goes on at ${new Date(until).toISOString().slice(11, 16)} UTC.` : `The sign-in of ${ai.kind} on this computer has run out. Sign in there again.`;
-          if (!look) await savePush().catch(() => {});
-          await report("hold", { until, reason: words, plan: kind === "limit", signIn: kind === "signin", patch });
-          throw new Leave(kind);
-        }
-        if (again) throw Object.assign(new Error(kind === "hang" ? `The ${role} gave no sign of life twice.` : `The ${role} ended with an error twice: ${answer.error}`), { patch });
+        await extraUsage("Builder", "The AI stopped before finishing", answer);
+        await saveWork();
+        const patch = await interrupted(answer, false);
+        if (again) throw Object.assign(new Error(answer.trouble.kind === "hang" ? "The builder gave no sign of life twice." : `The builder ended with an error twice: ${answer.error}`), { patch });
       }
     }
 
@@ -360,11 +369,11 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       const fresh = [say.builderFirst(one, job), feedback && say.builderAgain(feedback, one)].filter(Boolean).join("\n\n");
       const more = feedback ? say.builderAgain(feedback, one) : "Go on from where you were and finish.";
       const before = await head();
-      let answer = await ask("builder", known ? more : fresh, known ? one.session : undefined, fresh);
+      let answer = await ask(known ? more : fresh, known ? one.session : undefined, fresh);
       await saveWork();
       if ((await head()) === before) {
         await extraUsage("Builder", "Asked to finish and commit", answer);
-        answer = await ask("builder", say.builderNudge, answer.session, `${fresh}\n\n${say.builderNudge}`);
+        answer = await ask(say.builderNudge, answer.session, `${fresh}\n\n${say.builderNudge}`);
         await saveWork();
       }
       const said = say.builderSaid(answer.text);
@@ -405,7 +414,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
             const clash = say.builderClash(files);
             const fresh = `${say.builderFirst(one, job)}\n\n${clash}`;
             const known = one.session && one.sessionAt === hub.name;
-            await extraUsage("Builder", "Worked on a clash with another change", await ask("builder", known ? clash : fresh, known ? one.session : undefined, fresh));
+            await extraUsage("Builder", "Worked on a clash with another change", await ask(known ? clash : fresh, known ? one.session : undefined, fresh));
             const marked = await markedFiles(files);
             const left = (await unsettled()).filter((file) => !readable.includes(file) || !ours.has(file) || !theirs.has(file));
             rejectClashes([...left, ...marked]);
@@ -426,26 +435,55 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       });
     }
 
-    async function check(first, { session, again } = {}) {
-      const at = one.job ? one.commit : await head();
+    async function check(first, at) {
       const checkout = join(scratch, "check", one.id);
       try {
         await dropTree(clone, checkout);
         await git(clone, "worktree", "add", "-q", "--detach", checkout, at);
         await setup(checkout);
-        const fresh = first(job);
-        let answer = await ask("checker", again ?? fresh, session, fresh, checkout);
-        let said = say.checkerSaid(answer.text);
-        if (!said.verdict) {
-          await extraUsage("Checker", "Asked for a decision", answer);
-          answer = await ask("checker", "End with the form, and with the line VERDICT: PASS or VERDICT: FAIL.", answer.session, fresh, checkout);
-          said = say.checkerSaid(answer.text);
+        const saved = one.checkClock?.at === at ? one.checkClock : undefined;
+        const repair = one.checkedAt && say.checkerAgain(one);
+        const budget = one.deep ? 20 : repair ? 5 : 10;
+        const fresh = [first(job), repair, say.checkerTime(budget, one.deep)].filter(Boolean).join("\n\n");
+        let session = (saved || repair) && one.sessionAt === hub.name ? one.checkSession : undefined;
+        let words = session ? [saved ? "Continue the same check from where you left off, using only the time remaining." : repair, say.checkerTime(budget, one.deep)].join("\n\n") : fresh;
+        let deciding = saved?.deciding ?? false;
+        let deadline = performance.now() + (saved?.left ?? budget * checkerMinuteMs);
+        let retried = false;
+        let nudged = false;
+        const noVerdict = () => new Error("The checker gave no answer that says PASS or FAIL");
+        for (;;) {
+          if (!deciding && performance.now() >= deadline) {
+            deciding = true;
+            deadline += 2 * checkerMinuteMs;
+          }
+          const checkpoint = () => ({ at, deciding, left: Math.max(0, deadline - performance.now()) });
+          if (active.aborted) await interrupted({ session, trouble: { kind: "stopped" } }, true, checkpoint());
+          if (deciding && (!session || performance.now() >= deadline)) throw noVerdict();
+          const resumed = session;
+          const answer = await talk("checker", deciding ? say.checkerDecide(one.deep) : words, session, { deadline, reading: deciding, cwd: checkout });
+          session = answer.session;
+          if (answer.ok) {
+            const said = say.checkerSaid(answer.text);
+            if (said.verdict) {
+              one.checkClock = undefined;
+              return { ...said, answer };
+            }
+            await extraUsage("Checker", deciding || nudged ? "Gave no decision" : "Asked for a decision", answer);
+            if (deciding || nudged) throw noVerdict();
+            nudged = true;
+            words = "End with the form, and with the line VERDICT: PASS or VERDICT: FAIL.";
+            continue;
+          }
+          const patch = await interrupted(answer, true, checkpoint());
+          if (deciding) throw noVerdict();
+          if (answer.trouble.kind === "expired" || performance.now() >= deadline) continue;
+          await extraUsage("Checker", "The AI stopped before finishing", answer);
+          if (retried) throw Object.assign(new Error(answer.trouble.kind === "hang" ? "The checker gave no sign of life twice." : `The checker ended with an error twice: ${answer.error}`), { patch });
+          retried = true;
+          if (resumed && answer.ms < NO_START_MS) session = undefined;
+          words = session ? "You were cut off. Go on from where you were and finish within the time remaining." : fresh;
         }
-        if (!said.verdict) {
-          await extraUsage("Checker", "Gave no decision", answer);
-          throw new Error("The checker gave no answer that says PASS or FAIL");
-        }
-        return { ...said, answer };
       } finally {
         await dropTree(clone, checkout);
       }
@@ -482,7 +520,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         if (quick.broken) throw new Error(quick.broken);
         const changes = await git(tree, "diff", "--no-color", "--no-ext-diff", `${base}...HEAD`);
         const files = filesOf(changes);
-        const { lane, why, deep, screen } = pickLane(files, { careful: project.careful, always: one.always });
+        const { lane, why, deep, screen } = pickLane(files, { careful: project.careful, checks: project.checks, always: one.always });
         const { at: now, leaving } = await push();
         if (leaving.length > 0) throw new Error(`Nothing was sent to GitHub, because a key or a computer path would have left this computer: ${leaving.join(", ")}`);
         one.deep = deep;
@@ -498,14 +536,13 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       }
 
       async function checkChange(screen, base, now) {
-        const second = one.checkedAt && one.checkSession && one.sessionAt === hub.name;
-        const result = await check(({ port, look }) => say.checkerFirst(one, { port, look: screen && look, base, summary: one.summary }), second ? { session: one.checkSession, again: say.checkerAgain(one) } : {});
+        const result = await check(({ port, look }) => say.checkerFirst(one, { port, look: screen && look, base, summary: one.summary }), now);
         const { answer } = result;
         one.checkedAt = now;
         one.checkSession = answer.session;
         const step = { who: "Checker", what: result.verdict === "PASS" ? "It works" : "Sent it back", detail: [result.checked, result.verdict === "FAIL" && result.problem, result.remarks && `Remarks: ${result.remarks}`].filter(Boolean).join("\n\n"), plain: result.plain, plainDraft: result.plainDraft, bad: result.verdict === "FAIL", ...usage(answer) };
         if (result.tldr) one.builtTldr = result.tldr;
-        const said = { verdict: result.verdict, remarks: result.remarks ?? null, checkSession: answer.session, checkedAt: now, builderPlain: result.builderPlain, ...(result.tldr && { builtTldr: result.tldr }) };
+        const said = { verdict: result.verdict, remarks: result.remarks ?? null, checkSession: answer.session, checkClock: null, checkedAt: now, builderPlain: result.builderPlain, ...(result.tldr && { builtTldr: result.tldr }) };
         if (result.verdict === "PASS") {
           await report("ready", { patch: said, step });
           return true;
@@ -529,7 +566,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       if (one.job) {
         await fetched(clone, job.stop.signal);
         await step(async () => {
-          const result = await check((place) => say.checkerRelease(one, place));
+          const result = await check((place) => say.checkerRelease(one, place), one.commit);
           await report("checked", { outcome: { ok: result.verdict === "PASS", problem: result.problem, checked: result.checked }, step: { who: "Checker", what: result.verdict === "PASS" ? "The small changes work together" : "Found a problem", ...usage(result.answer) } });
         });
       } else {

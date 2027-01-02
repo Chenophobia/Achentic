@@ -67,7 +67,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   const project = (id) => {
     const found = Object.hasOwn(store.projects.value, id) && store.projects.value[id];
     if (!found) throw new Refused(`There is no project named ${id}. Known: ${Object.keys(store.projects.value).join(", ") || "none"}`);
-    const info = { id, name: id, ais: ["claude"], base: "main", ...found };
+    const info = { id, name: id, ais: ["claude"], base: "main", checks: [], ...found };
     const workers = Object.hasOwn(settings.projectLimits, id) ? settings.projectLimits[id]
       : Object.hasOwn(settings.projectWorkers, id) ? settings.projectWorkers[id]
       : id === "achentic" ? 8 : info.ais.length === 1 && info.ais[0] === "claude" ? 4 : 2;
@@ -317,7 +317,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       store.addresses.value[one.id] = [...personalAddresses([...(store.addresses.value[one.id] ?? []), ...job.addresses])];
       store.addresses.save();
     }
-    for (const name of ["session", "sessionAt", "checkSession", "checkedAt", "head", "lane", "why", "deep", "summary", "verdict", "kind", "remarks", "feedback", "files"]) if (name in patch) one[name] = patch[name] ?? undefined;
+    for (const name of ["session", "sessionAt", "checkSession", "checkClock", "checkedAt", "head", "lane", "why", "deep", "summary", "verdict", "kind", "remarks", "feedback", "files"]) if (name in patch) one[name] = patch[name] ?? undefined;
     if (kind === "built") {
       const feature = featureNote(patch.feature);
       if (feature) one.feature = feature;
@@ -609,6 +609,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const addWords = (words) => {
       one.text += ADDED_LATER + words;
       one.checkSession = undefined;
+      one.checkClock = undefined;
       one.checkedAt = undefined;
     };
     const can = (...statuses) => {

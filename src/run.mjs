@@ -198,7 +198,7 @@ export function family(file, { folder, since = Date.now(), root, id, known = [],
     return table.filter(mine);
   }
 
-  async function end() {
+  async function end(force = false) {
     if (await group) {
       if (await endGroup(groupName)) return file && removeAll(file);
       note?.("Windows did not confirm that all processes in this run's job ended.");
@@ -208,7 +208,7 @@ export function family(file, { folder, since = Date.now(), root, id, known = [],
       return { table, left: learn(table, await marked(id, table)) };
     };
     let remaining = await inspect();
-    for (const name of ["SIGTERM", "SIGKILL"]) {
+    for (const name of force ? ["SIGKILL"] : ["SIGTERM", "SIGKILL"]) {
       const deadline = Date.now() + GRACE_MS;
       while (remaining.left.length) {
         for (const one of remaining.left) signal(one, name);
@@ -257,7 +257,7 @@ function tooBig(alive, root, limitKb) {
 }
 
 export async function run(command, args, options = {}) {
-  const { cwd, env = process.env, timeoutMs, idleMs, signal: stop, input, onLine, onSpawn, onCleanup, watch, memoryGb = 4 } = options;
+  const { cwd, env = process.env, timeoutMs, deadline, idleMs, signal: stop, input, onLine, onSpawn, onCleanup, watch, memoryGb = 4 } = options;
   const [file, list] = program(command, args);
   if (WINDOWS && watch) await openGroups();
   const since = Date.now();
@@ -278,7 +278,7 @@ export async function run(command, args, options = {}) {
   onSpawn?.(child.pid);
   const finish = (why) => {
     if (why) outcome[why] = true;
-    ending ??= people.end().catch((error) => {
+    ending ??= people.end(why === "expired").catch((error) => {
       const text = `Process cleanup could not finish: ${error.message}`;
       outcome.stderr += `\n${text}`;
       onCleanup?.(text);
@@ -297,6 +297,7 @@ export async function run(command, args, options = {}) {
   listen(child.stderr, "stderr");
   if (input !== undefined) child.stdin.on("error", () => {}).end(input);
   const onStop = () => finish("stopped");
+  const timer = deadline === undefined ? undefined : setTimeout(() => finish("expired"), Math.max(0, deadline - performance.now())).unref();
   if (stop?.aborted) onStop();
   stop?.addEventListener("abort", onStop, { once: true });
   const exited = new Promise((resolve) => {
@@ -335,6 +336,8 @@ export async function run(command, args, options = {}) {
     outcome.stderr += `\n${error.message}`;
   });
   outcome.code = await exited;
+  clearTimeout(timer);
+  if (deadline !== undefined && performance.now() >= deadline && !ending) finish("expired");
   closed = true;
   if (watch || ending) await finish();
   await Promise.race([drained, delay(watch ? 1000 : 5000, undefined, { ref: false })]);
