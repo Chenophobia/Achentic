@@ -9,7 +9,6 @@ import { Refused } from "./hub.mjs";
 import { CALLS, answer } from "./line.mjs";
 import { folderOf, quiet } from "./git.mjs";
 import { SELF } from "./release.mjs";
-import { settingsDetails } from "./settings.mjs";
 
 const PAGE = new URL("../page/", import.meta.url);
 const FILES = {
@@ -79,7 +78,10 @@ export function createPage({ home, hub, door, releases, copies, finder, installe
     see: seeIt(one),
   });
 
-  const queueState = () => ({ now: Date.now(), settings: hub.store.settings.value, queue: hub.order().map((one) => one.id), requests: hub.store.all().map(listed), computers: hub.computers() });
+  const queueState = () => {
+    const { paused, pausedProjects } = hub.store.settings.value;
+    return { now: Date.now(), settings: { paused, pausedProjects }, queue: hub.order().map((one) => one.id), requests: hub.store.all().map(listed), computers: hub.computers() };
+  };
   const details = (one) => ({ ...pick(one, DETAILS), steps: one.steps ?? [] });
   const readTicket = async (id) => {
     const one = hub.request(id);
@@ -149,9 +151,9 @@ export function createPage({ home, hub, door, releases, copies, finder, installe
   }
 
   async function state(owner, id, settings, project) {
+    if (settings && owner) hub.migrateProjectLimits();
     const queue = queueState();
     const snapshot = { owner, achentic: installed, pageVersion: version(), ...queue, projects: projects(queue.now), joining: hub.joining() };
-    if (settings) snapshot.settingsDetails = settingsDetails(hub.store.all(), snapshot.projects, snapshot.now);
     if (snapshot.projects.some(({ id }) => id === project)) {
       try {
         const history = hub.store.numbers?.read(project);
@@ -219,6 +221,7 @@ export function createPage({ home, hub, door, releases, copies, finder, installe
       return { status: paused ? "Paused" : "Goes on" };
     },
     set: (input, from) => hub.set(input, from),
+    "undo setting": ({ id }) => hub.undo(id),
     "allow computer": (input) => hub.allowMachine(input),
     "remove computer": ({ id }) => hub.dropMachine(id),
     release: ({ project, level, withHeld, expected }, from) => soon(hub.project(project).id, releases.release(project, { level, withHeld, expected, from })),

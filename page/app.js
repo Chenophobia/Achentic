@@ -63,12 +63,13 @@ function say(text) {
   trouble.hidden = !text;
 }
 
-async function act(input, button) {
+async function act(input, button, onAnswer) {
   const focused = document.activeElement === button && button.id;
   if (button) button.disabled = true;
   try {
     const { answer } = await ask("/do", input);
     say();
+    onAnswer?.(answer);
     await refresh(true);
     return answer ?? {};
   } catch (error) {
@@ -305,13 +306,13 @@ function draw(force = false) {
   const request = ticketId();
   const page = request ? (main.dataset.page ?? "#/") : route();
   const cards = state.requests.map(({ now, tested, ...one }) => [one, now?.phase, tested?.state]);
-  const text = JSON.stringify([state.owner, state.achentic, state.settings, state.queue, cards, state.projects, state.numbers, state.settingsDetails, state.joining, state.computers.map(({ seen, ...one }) => one), page, Math.floor(state.now / 60_000)]);
+  const text = JSON.stringify([state.owner, state.achentic, state.settings, state.queue, cards, state.projects, state.numbers, state.joining, state.computers.map(({ seen, ...one }) => one), page, Math.floor(state.now / 60_000)]);
   if (force || page !== main.dataset.page || text !== shown) {
     const active = document.activeElement;
     const scroll = [scrollX, scrollY];
     const onProjects = page === "#/projects" || page.startsWith("#/projects/");
     const children = [onProjects ? projects(page, state, { make, press, label, releaseButton, releaseGroups, releaseItem, draw })
-      : ({ "#/tickets": tickets, "#/releases": releases, "#/settings": () => settings(state, { make, press, sure, label, dots, day, money, draw }) }[page] ?? home)()].flat(3).filter(Boolean);
+      : ({ "#/tickets": tickets, "#/releases": releases, "#/settings": () => settings(state, { make, act, dialog, day }) }[page] ?? home)()].flat(3).filter(Boolean);
     const filter = page === main.dataset.page && main.querySelector(".filter");
     if (filter && page === "#/tickets") {
       const [heading, nextFilter, results] = children;
