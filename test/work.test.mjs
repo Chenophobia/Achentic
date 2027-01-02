@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { git, gitRemote } from "../src/git.mjs";
+import { checkerFirst } from "../src/prompts.mjs";
 import { endLeftovers, shimTarget } from "../src/run.mjs";
 import { until, workshop } from "./support.mjs";
 
@@ -154,6 +155,34 @@ test("a restarted worker discards a merge with staged conflict markers", async (
   assert.equal(await git(tree, "rev-parse", "HEAD"), before);
   assert.equal(await git(tree, "status", "--porcelain"), "");
   assert.equal(shop.main("readme.txt"), "main\n");
+});
+
+test("the checker gets the owner's added words on its next look", async (t) => {
+  const review = { checkSession: "first-check", checkedAt: "first-commit" };
+  for (const [action, note] of [["note", "Close at six"], ["again", "Close at seven"], ["again", ""]]) {
+    await t.test(note ? `${action} with words` : "again without words", async (t) => {
+      const hub = workshop(t).open();
+      const machine = "mac-mini";
+      const claim = () => hub.claim(machine, { ai: "claude" }).request;
+      const text = "Close at five";
+      const { id } = hub.add({ project: "app", text });
+      const first = claim();
+      const patch = { ...review, session: "builder", sessionAt: machine, feedback: "The old closing time was wrong" };
+      await hub.report(machine, { request: id, claim: first.claim, kind: action === "again" ? "stuck" : "noted", reason: patch.feedback, patch });
+      hub.change(id, action, { note });
+      const next = claim();
+      assert.equal(next.session, patch.session);
+      assert.equal(next.checkSession, note ? undefined : review.checkSession);
+      assert.equal(next.checkedAt, note ? undefined : review.checkedAt);
+      if (note) {
+        assert.ok(next.feedback.includes(note));
+        if (action === "again") assert.ok(next.feedback.startsWith(`The owner says: ${note}`));
+        const prompt = checkerFirst(next, { port: 4730, base: "origin/main" });
+        assert.match(prompt, /If the owner's instructions conflict, follow the most recent ones\./);
+        assert.ok(prompt.includes(`${text}\n\nAdded later: ${note}`));
+      } else assert.equal(next.text, text);
+    });
+  }
 });
 
 test("agents that outlive a crash are ended at the next start", async (t) => {
