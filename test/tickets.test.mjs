@@ -9,7 +9,8 @@ import { ticketMoments, ticketNow, ticketState, ticketSummary, ticketTitle } fro
 
 test("the plain ticket keeps agent paths, commands and errors in Technical", () => {
   const state = { now: 50, queue: [], requests: [], settings: { pausedProjects: [] }, projects: [] };
-  for (const raw of ["Open C:\\repo\\src\\app.js", "Run node --test", "Error: ENOENT", "onCancel mutates the draft in edit.ts."]) {
+  for (const raw of ["Open C:\\repo\\src\\app.js", "Run node --test", "Error: ENOENT", "onCancel mutates the draft in edit.ts.",
+    "Tests failed with ECONNREFUSED", "The check stopped with ECONNRESET", "The app did not open after ETIMEDOUT"]) {
     const one = {
       status: "working", title: raw, tldr: raw, builtTldr: raw, problem: raw, stopReason: raw, summary: raw, note: raw,
       now: { phase: "Building", since: 20, detail: raw }, created: 5,
@@ -21,8 +22,10 @@ test("the plain ticket keeps agent paths, commands and errors in Technical", () 
       const publicWords = [ticketTitle(ticket), ticketSummary(ticket), ticketNow(ticket, state), ticketMoments(ticket, state), ticketState(ticket, state)];
       assert.equal(JSON.stringify(publicWords).includes(JSON.stringify(raw).slice(1, -1)), false);
     }
-    assert.equal(builderSaid(`DONE: ${raw}\nPLAIN: ${raw}`).summary, raw);
-    assert.equal(builderSaid(`DONE: ${raw}\nPLAIN: ${raw}`).plain, undefined);
+    const report = builderSaid(`DONE: ${raw}\nPLAIN: ${raw}`);
+    assert.equal(report.summary, raw);
+    assert.equal(report.plainDraft, raw);
+    assert.equal(report.plain, undefined);
   }
 });
 

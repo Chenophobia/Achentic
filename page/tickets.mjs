@@ -1,11 +1,12 @@
 const STAGES = ["Queued", "Building", "Checking", "Merged", "Live"];
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
-const technical = /[\\/\x60<>]|[\w-]+\.[a-z][a-z0-9]{0,9}\b|\b(?:[a-z]+)?(?:Error|Exception):|\b(?:ENOENT|EACCES|EPERM|ERR_\w+|exit code|stack trace)\b|(?:^|\s)--[a-z]|(?:^|[.!?]\s+|\b(?:run|ran|using)\s+)(?:git|node|npm|npx|pnpm|yarn|curl|powershell|pwsh|python|bash|docker|rg|cat|sed)\s+\S+/i;
+const technical = /[\\/\x60<>]|[\w-]+\.[a-z][a-z0-9]{0,9}\b|\b(?:[a-z]+)?(?:Error|Exception):|\b(?:exit code|stack trace)\b|(?:^|\s)--[a-z]|(?:^|[.!?]\s+|\b(?:run|ran|using)\s+)(?:git|node|npm|npx|pnpm|yarn|curl|powershell|pwsh|python|bash|docker|rg|cat|sed)\s+\S+/i;
+const errorCode = /\b(?:E(?:CONN|ADDR|HOST|NET|AI_)[A-Z_]+|ENOENT|ENOTFOUND|EACCES|EPERM|ETIMEDOUT|EPIPE|EAGAIN|ERR_\w+)\b/i;
 
 function readable(text) {
   const words = typeof text === "string" && text.trim();
   const prose = words && words.replace(/\b(?:iPhone|iPad|macOS|eBay)\b/g, "");
-  return words && !/[\r\n]|\b[a-z]+[A-Z]\w*/.test(prose) && !technical.test(words) ? words : undefined;
+  return words && !/[\r\n]|\b[a-z]+[A-Z]\w*/.test(prose) && !technical.test(words) && !errorCode.test(words) ? words : undefined;
 }
 
 export function roundWords(text) {
@@ -279,7 +280,7 @@ function technicalPanels(one, { make, dots, day, hour, money }) {
       words(one.stopReason), !reports.some(({ who, detail }) => who === "Builder" && detail === one.summary) && words(one.summary),
       !reports.some(({ who, detail }) => who === "Checker" && detail) && words(one.remarks),
       list(reports.map((step) => make("li", {}, make("span", { class: "soft" }, dots(step.who, day(step.at))),
-        words(step.what), step.detail !== step.what && words(step.detail), words(step.plainDraft)))),
+        words(step.what), step.detail !== step.what && words(step.detail), words(step.plainDraft ?? (!roundWords(step.plain) && step.plain))))),
     ]),
     block("Tests and checks", [words(atGithub(one)),
       words(one.verdict && (one.verdict === "PASS" ? "Checker: It works" : "Checker: Sent it back")),
