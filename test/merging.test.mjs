@@ -177,6 +177,10 @@ test("failed jobs rerun once per commit, even across a hub restart", async (t) =
   const shop = workshop(t);
   const reruns = [];
   const merges = [];
+  const reports = {
+    jest: ["FAIL src/cart.test.js", "src/cart.test.js"],
+    pytest: ["FAILED tests/test_cart.py::test_add", "tests/test_cart.py::test_add"],
+  };
   let head = "first";
   let attempt = 1;
   let result = "failure";
@@ -191,7 +195,7 @@ test("failed jobs rerun once per commit, even across a hub restart", async (t) =
     if (path.includes("/check-runs")) {
       assert.ok(path.includes(`/commits/${head}/`));
       const check = {
-        id: updatedChecks ? 22 : 11, name: head === "lint" ? "Lint" : "tests", check_suite: { id: 7 }, app: { slug: "github-actions" },
+        id: updatedChecks ? 22 : 11, name: head === "lint" ? "Lint" : "Tests", check_suite: { id: 7 }, app: { slug: "github-actions" },
         status: "completed", conclusion: updatedChecks ? result : head === "cancelled" ? "cancelled" : "failure",
       };
       const summary = { ...check, id: updatedChecks ? 24 : 12, name: "All checks passed" };
@@ -213,10 +217,10 @@ test("failed jobs rerun once per commit, even across a hub restart", async (t) =
     if (path.endsWith("/actions/jobs/13/logs") || (head === "lint" && path.endsWith("/actions/jobs/11/logs"))) {
       return "Run npm run lint\n  7:3  error  Unexpected console statement  no-console\n✖ 1 problem (1 error, 0 warnings)";
     }
-    if (path.endsWith("/actions/jobs/11/logs")) return "not ok 1 - Opens the app\n✖ Saves the form (12.3ms)";
+    if (path.endsWith("/actions/jobs/11/logs")) return reports[head]?.[0] ?? "not ok 1 - Opens the app\n✖ Saves the form (12.3ms)";
     if (path.endsWith("/actions/jobs/12/logs")) return '##[group]Run test "$RESULT" = success\n  RESULT: failure';
-    if (head === "lint" && path.includes("/rules/branches/")) {
-      return [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "Lint" }] } }];
+    if (path.includes("/rules/branches/")) {
+      return [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: head === "lint" ? "Lint" : "Tests" }] } }];
     }
     if (path.endsWith("/actions/jobs/22/logs")) return "not ok 1 - The second run failed";
     return shop.github.api(path, { method, fields });
@@ -275,6 +279,27 @@ test("failed jobs rerun once per commit, even across a hub restart", async (t) =
   }
   assert.deepEqual(reruns, ["first", "second", "refused"]);
   assert.deepEqual(merges, ["second"]);
+
+  for (const [runner, [, name]] of Object.entries(reports)) {
+    await t.test(runner, async () => {
+      head = runner;
+      attempt = 1;
+      result = "failure";
+      updatedChecks = false;
+      const ticket = hub.add({ project: "app", text: "Change the cart", head, pull: 1, ready: true, lane: "fast", status: "github" });
+      await hub.look();
+      assert.equal(reruns.filter((commit) => commit === head).length, 1);
+      assert.equal(ticket.tries, 0);
+      assert.equal(ticket.tested.state, "rerunning");
+      attempt = 2;
+      result = "success";
+      updatedChecks = true;
+      await hub.look();
+      assert.equal(ticket.status, "merged");
+      assert.equal(ticket.tries, 0);
+      assert.ok(ticket.steps.some((step) => step.detail === name));
+    });
+  }
 });
 
 test("when GitHub requires an upgrade for branch rules, failed tests are sent back and passing tests merge", async (t) => {

@@ -156,7 +156,9 @@ export function createGithub(api, command = run) {
     if (!listNames) return failure;
     const lines = logLines(raw);
     const names = lines.flatMap((line) => {
-      const match = /^\s*(?:not ok \d+ - (.+?)|✖ (.+?) \([\d.]+ms\))\s*$/u.exec(line);
+      const match = /^\s*(?:not ok \d+ - (.+?)|✖ (.+?) \([\d.]+ms\))\s*$/u.exec(line)
+        ?? /^\s*FAIL\s+(.+\.(?:test|spec)\.[cm]?[jt]sx?|(?:.*[/\\])?__tests__[/\\].+\.[cm]?[jt]sx?)(?:\s+\([\d.]+\s*s\))?\s*$/u.exec(line)
+        ?? /^\s*FAILED\s+(.+?\.py::.+?)(?:\s+-\s+.*)?\s*$/u.exec(line);
       return match ? [match[1] ?? match[2]] : [];
     });
     const summary = name === "All checks passed"
