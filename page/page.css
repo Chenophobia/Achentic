@@ -83,6 +83,7 @@ h3 { font-size: 14px; font-weight: 500; }
 .red { --tone: var(--red); }
 .finished { display: grid; gap: 8px; }
 .finished .row { margin: 0; padding-block: 12px; }
+.finished .ticket-short { display: block; margin-bottom: 4px; }
 
 button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 16px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
 button:hover { background: var(--hover); }
