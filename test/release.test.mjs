@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { createAlerts } from "../src/alerts.mjs";
 import { createGithub } from "../src/github.mjs";
 import { readJson, writeJson } from "../src/files.mjs";
-import { localLine } from "../src/line.mjs";
+import { HubUnavailable, localLine } from "../src/line.mjs";
 import { SELF, SELF_PROJECT, createReleases } from "../src/release.mjs";
 import { runningPage, supervise, switchFile, treeFor } from "../src/supervise.mjs";
 import { until, workshop } from "./support.mjs";
@@ -200,15 +200,39 @@ test("Achentic looks at master and counts only changes since the installed versi
   assert.equal(shop.calls().filter(({ id }) => id === "AP-1").length, 1);
 });
 
-test("a helper saves the checker's decision before switching, leaving repair for the next version", async (t) => {
+test("a helper saves the checker's decision before switching, even when the hub restarts", async (t) => {
   const shop = workshop(t, { project: { careful: ["words.txt"] } });
-  const hub = shop.open();
-  const line = localLine(hub, "helper");
+  let hub = shop.open();
+  let line = localLine(hub, "helper");
   const target = { commit: "a".repeat(40), version: "2.0.0" };
   let offered = false;
+  let offline = false;
+  let missed = false;
+  let lostReply = false;
   let switched;
   const worker = shop.worker(hub, {
-    hub: { ...line, claim: async (input) => offered ? { update: target } : line.claim(input) },
+    hub: {
+      ...line,
+      claim: async (input) => offered ? { update: target } : line.claim(input),
+      async ping(input) {
+        if (offline) throw new HubUnavailable("The hub is restarting");
+        return line.ping(input);
+      },
+      async report(input) {
+        if (input.kind === "failed" && offline) {
+          missed = true;
+          throw new HubUnavailable("The hub is restarting");
+        }
+        const answer = await line.report(input);
+        if (input.kind === "failed" && !lostReply) {
+          lostReply = true;
+          hub = shop.open();
+          line = localLine(hub, "helper");
+          throw new HubUnavailable("The reply was lost");
+        }
+        return answer;
+      },
+    },
     update: (next) => worker.drain(() => { switched = next; }),
   });
   hub.add({ project: "app", text: "Check before switching" });
@@ -221,11 +245,18 @@ test("a helper saves the checker's decision before switching, leaving repair for
   offered = true;
   await until(() => hub.waitingForStep?.() === "AP-1", "the helper waits to switch");
   assert.equal(switched, undefined);
+  offline = true;
   writeFileSync(join(shop.agents, "go"), "");
+  await until(() => missed, "the checker finishes while the hub is down");
+  hub = shop.open();
+  line = localLine(hub, "helper");
+  offline = false;
   await until(() => switched || shop.calls().length > 2, "the helper is ready to switch");
   assert.deepEqual(switched, target);
   await worker.stop();
   assert.match(hub.request("AP-1").feedback, /Needs a repair/);
+  assert.equal(hub.request("AP-1").tries, 1);
+  assert.equal(hub.request("AP-1").steps.filter(({ who }) => who === "Checker").length, 1);
   assert.deepEqual(shop.calls().map(({ role }) => role), ["builder", "checker"]);
   await shop.worker(hub, { name: "helper" }).start();
   await shop.reaches(hub, "AP-1", "merged");

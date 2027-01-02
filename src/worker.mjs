@@ -1,5 +1,6 @@
 import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { freemem, platform, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { askAgent } from "./agents.mjs";
@@ -91,9 +92,20 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
     }
     job.activity = one.activity ?? { serial: 0, steps: [], commands: [] };
     const report = async (kind, more = {}) => {
-      const answer = await hub.report({ request: one.id, claim: one.claim, kind, activity: job.activity, wordsEdited: one.wordsEdited, ...more });
-      if (answer.order === "leave") throw new Leave(kind);
-      return answer;
+      const retry = job.finishing && ["built", "ready", "failed", "checked", "hold"].includes(kind);
+      const input = { request: one.id, claim: one.claim, kind, activity: job.activity, wordsEdited: one.wordsEdited, ...more };
+      if (retry && (kind === "built" || kind === "failed")) input.stepReport = randomUUID();
+      for (;;) {
+        try {
+          const answer = await hub.report(input);
+          if (answer.order === "leave") throw new Leave(kind);
+          return answer;
+        } catch (error) {
+          if (!retry || !(error instanceof HubUnavailable)) throw error;
+          await sleep(everyMs);
+          active.throwIfAborted();
+        }
+      }
     };
     const account = one.job ? undefined : await accountForPush().catch(async (error) => {
       if (!(error instanceof NoAccount)) throw error;
