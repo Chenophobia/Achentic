@@ -15,10 +15,10 @@ export const setupLine = (tree, project) => project.setup ?? (existsSync(join(tr
 
 export const rulesLine = (tree, project) => project.gates ?? guessed(tree);
 
-export async function quickChecks(tree, base, project, { signal, watch, env, failsAnyway = async () => false } = {}) {
+export async function quickChecks(tree, base, project, { signal, watch, env, scratch, failsAnyway = async () => false } = {}) {
   const line = rulesLine(tree, project);
   const [safe, rules] = await Promise.all([
-    securityCheck({ repo: tree, base }),
+    securityCheck({ repo: tree, base, scratch }),
     line ? shell(line, { cwd: tree, signal, watch, timeoutMs: LIMIT_MS, env: cleanEnv(env) }) : { code: 0 },
   ]);
   if (rules.stopped) return { stopped: true };

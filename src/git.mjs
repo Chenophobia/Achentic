@@ -10,9 +10,9 @@ const RETRY_MS = 10 * 60_000;
 const OFFLINE = /could not resolve (?:host|proxy|hostname)|failed to connect|connection (?:refused|(?:was )?reset|timed out|closed by)|network is unreachable|no route to host|empty reply from server|(?:operation|request) timed out|remote end hung up unexpectedly|(?:returned error:|HTTP(?:\/\d(?:\.\d)?)?\s+)\s*5\d\d\b|\bcurl (?:5|6|7|18|28|52|55|56)\b/i;
 const REFUSED = /\[(?:remote )?rejected\]|permission denied|access denied|authentication failed|authorization failed|(?:returned error:|HTTP\s+)\s*40[13]\b/i;
 
-async function gitRun(cwd, args, { timeoutMs = LIMIT_MS, signal } = {}) {
+async function gitRun(cwd, args, { timeoutMs = LIMIT_MS, signal, input } = {}) {
   signal?.throwIfAborted();
-  const outcome = await run("git", [...SAFE, ...args], { cwd, timeoutMs, signal, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } });
+  const outcome = await run("git", [...SAFE, ...args], { cwd, timeoutMs, signal, input, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } });
   signal?.throwIfAborted();
   if (outcome.code === 0 && !outcome.timedOut) return outcome.stdout.trimEnd();
   const detail = `${outcome.stderr}\n${outcome.stdout}`;
@@ -22,6 +22,7 @@ async function gitRun(cwd, args, { timeoutMs = LIMIT_MS, signal } = {}) {
 }
 
 export const git = (cwd, ...args) => gitRun(cwd, args);
+export const gitInput = (cwd, input, ...args) => gitRun(cwd, args, { input });
 
 export async function gitRemote(cwd, args, signal) {
   const deadline = performance.now() + RETRY_MS;
@@ -73,7 +74,7 @@ export async function cloneOf(home, project) {
 const turns = new Map();
 
 export function fetched(clone, signal) {
-  const args = ["fetch", "-q", "--prune", "--tags", "--force", "origin"];
+  const args = ["fetch", "-q", "--prune", "--tags", "--force", "origin", "+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/remotes/origin-tags/*"];
   const next = (turns.get(clone) ?? Promise.resolve()).catch(() => {}).then(() => signal ? gitRemote(clone, args, signal) : git(clone, ...args));
   turns.set(clone, next);
   return next;

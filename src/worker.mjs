@@ -1,11 +1,11 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { freemem, platform, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { askAgent } from "./agents.mjs";
 import { quickChecks, setupLine } from "./checks.mjs";
 import { freeDiskGb, LEAST_DISK_GB, removeAll } from "./files.mjs";
-import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitRemote, quiet } from "./git.mjs";
+import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitInput, gitRemote, quiet } from "./git.mjs";
 import { branchOf } from "./hub.mjs";
 import { filesOf, pickLane } from "./lane.mjs";
 import { HubUnavailable } from "./line.mjs";
@@ -13,6 +13,7 @@ import { startLook } from "./look.mjs";
 import * as say from "./prompts.mjs";
 import { cleanEnv, endLeftovers, shell, sleep, tail } from "./run.mjs";
 import { cannotCheck, keysLeaving } from "./security/security.mjs";
+import { redact } from "./security/keys.mjs";
 
 const PING_MS = 5_000;
 const SAVE_MS = 60_000;
@@ -22,6 +23,23 @@ const LEAST_MEMORY_GB = 1.5;
 const NO_START_MS = 20_000;
 
 class Leave extends Error {}
+
+function leaveOut(path) {
+  const info = lstatSync(path, { throwIfNoEntry: false });
+  if (!info?.isFile()) return false;
+  if (info.size > 5_000_000 || /\.(?:exe|com|dll|msi|appimage|dylib|so(?:\.\d+)*)$/i.test(path)) return true;
+  const header = Buffer.alloc(8);
+  const file = openSync(path, "r");
+  try {
+    if (readSync(file, header, 0, header.length, 0) < 4) return false;
+  } finally {
+    closeSync(file);
+  }
+  const magic = header.readUInt32BE();
+  return header.toString("ascii", 0, 2) === "MZ" || [0x7f454c46, 0xfeedface, 0xcefaedfe, 0xfeedfacf, 0xcffaedfe].includes(magic) ||
+    ([0xcafebabe, 0xcafebabf].includes(magic) && header.readUInt32BE(4) > 0 && header.readUInt32BE(4) < 256) ||
+    ([0xbebafeca, 0xbfbafeca].includes(magic) && header.readUInt32LE(4) > 0 && header.readUInt32LE(4) < 256);
+}
 
 function freeMemoryGb() {
   if (platform() !== "darwin") return freemem() / 1e9;
@@ -83,21 +101,51 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     };
     const head = () => git(tree, "rev-parse", "HEAD");
     const merging = () => commitAt(tree, "MERGE_HEAD");
+    const skipped = new Set();
+
+    async function stageWork() {
+      const staged = (await git(tree, "diff", "--cached", "--no-renames", "--diff-filter=A", "--name-only", "-z")).split("\0").filter(Boolean);
+      const untracked = (await git(tree, "ls-files", "--others", "--exclude-standard", "-z")).split("\0").filter(Boolean);
+      const blocked = [];
+      for (const path of new Set([...staged, ...untracked])) {
+        if (!leaveOut(join(tree, path))) continue;
+        const published = await Promise.all(["HEAD", `origin/${project.base}`, `origin/${branch}`].map(async (ref) => {
+          const at = await commitAt(tree, ref);
+          return at && await git(tree, "--literal-pathspecs", "ls-tree", "-z", at, "--", path);
+        }));
+        if (published.some(Boolean)) continue;
+        blocked.push(path);
+        if (skipped.has(path)) continue;
+        skipped.add(path);
+        const notice = `Achentic left ${JSON.stringify(redact(path))} out of the save.`;
+        appendFileSync(join(scratch, "save-notices.txt"), `${notice}\n`);
+        remember("steps", notice);
+      }
+      const unstage = blocked.filter((path) => staged.includes(path));
+      if (unstage.length) await gitInput(tree, `${unstage.join("\0")}\0`, "update-index", "--force-remove", "-z", "--stdin");
+      if (blocked.length) {
+        const paths = [".", ...blocked.map((path) => `:(exclude,literal)${path}`)];
+        await gitInput(tree, `${paths.join("\0")}\0`, "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul");
+      } else await git(tree, "add", "-A");
+    }
 
     async function saveWork() {
       if (one.job || !existsSync(tree)) return;
       removeAll(resolve(tree, await git(tree, "rev-parse", "--git-path", "index.lock")));
       const unsettled = await quiet(tree, "diff", "--name-only", "--diff-filter=U");
       if (unsettled === "" && (await git(tree, "status", "--porcelain")) !== "" && !(await merging())) {
-        await git(tree, "add", "-A");
-        await git(tree, "commit", "-q", "--no-verify", "-m", `${one.id}: saved on the way`);
+        await stageWork();
+        if ((await git(tree, "diff", "--cached", "--name-only", "-z")) !== "") {
+          await git(tree, "commit", "-q", "--no-verify", "-m", `${one.id}: saved on the way`);
+        }
       }
     }
 
     async function push(retry = true) {
-      const leaving = keysLeaving(tree, `origin/${project.base}`);
+      const at = await head();
+      const leaving = keysLeaving(tree, `origin/${project.base}`, at);
       if (leaving.length > 0) return leaving;
-      const args = ["push", "-q", "--force-with-lease", "origin", `HEAD:refs/heads/${branch}`];
+      const args = ["push", "-q", "--force-with-lease", "origin", `${at}:refs/heads/${branch}`];
       if (retry) await gitRemote(tree, args, job.stop.signal);
       else await git(tree, ...args);
       return [];
@@ -240,7 +288,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
           rejectClashes([...left, ...marked]);
         }
         if (await merging()) {
-          await git(tree, "add", "-A");
+          await stageWork();
           const changedMarkers = (await git(tree, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "-G", marker)).split("\0").filter(Boolean);
           rejectClashes(await markedFiles(changedMarkers, "--cached"));
           await git(tree, "commit", "-q", "--no-verify", "-m", `${one.id}: saved on the way`);
@@ -284,7 +332,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         recovered = false;
         enter("Quick checks", "Runs the project's code checks");
         const base = `origin/${project.base}`;
-        const quick = await quickChecks(tree, base, project, { signal: job.stop.signal, watch: watch("checks"), env, failsAnyway });
+        const quick = await quickChecks(tree, base, project, { signal: job.stop.signal, watch: watch("checks"), env, scratch, failsAnyway });
         if (quick.stopped) throw new Leave("stopped");
         if (quick.problem) {
           feedback = quick.problem;
