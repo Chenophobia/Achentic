@@ -26,6 +26,8 @@ function fromNotes(notes, groups) {
     const body = line.replace(/^(?:[-*+] |\d+\. )/, "");
     if (/^\[[^\]]+\]\(https?:\/\/github\.com\/[^/]+\/[^/]+\/(?:pull|commit)\/[^)]+\)(?:\s*\([^)]*\))?$/i.test(body)) continue;
     const words = historyWords(body);
+    if (/^(?:\*\*)?(?:all changes|full changelog)\b/i.test(words)
+        || /^(?:bump|update|upgrade)\s+.+\s+from\s+`?v?\d+\.\S+\s+to\s+`?v?\d+\./i.test(words)) continue;
     if (!words || /^(?:small changes\.?$|(?:bump|update|upgrade|fix)\b.*\b(?:dependencies|dependabot|devdependencies|build tooling)\b|(?:build|chore|ci|docs|refactor|style|test)(?:\([^)]*\))?!?:|(?:merge|revert)\b.*\b(?:branch|commit|pull request)\b)/i.test(words)) continue;
     const [title, summary] = words.split(/ — (.*)/s);
     if (title) items.push({ title, summary });

@@ -246,7 +246,7 @@ export function createReleases({ home, hub, github, copies, alerts, self, drain,
     if (!result?.record && !result?.back) return;
     if (result.why) {
       if (result.record && !book.list.some((one) => one.version === result.record.version)) {
-        book.list.push({ ...result.record, status: "failed", why: result.why });
+        book.list.push({ ...result.record, status: "failed", why: result.why, previousRestarted: true });
         releases.save();
       }
       return;
@@ -317,9 +317,12 @@ export function createReleases({ home, hub, github, copies, alerts, self, drain,
       let back = "The version before it runs again.";
       try {
         await put(project, old.version, old.commit);
+        record.previousRestarted = true;
       } catch (worse) {
+        record.previousRestarted = false;
         back = `The version before it did not start either: ${worse.message}`;
       }
+      releases.save();
       if (project.repo) await github.settle(project, `v${version}`, { name: `${project.name} ${version} (did not start)` }).catch((problem) => log(problem.message));
       await alerts.send(project, { title: `Did not start: ${project.name} ${version}`, text: `${back}\n${error.message}`, colour: "red" }).catch((problem) => log(problem.message));
       throw new Error(`Version ${version} did not start. ${back}\n${error.message}`);

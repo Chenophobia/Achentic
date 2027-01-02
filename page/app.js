@@ -97,18 +97,26 @@ const press = (text, input, kind = "") => state.owner && make("button", { class:
 
 function sure(text, question, input, onAnswer) {
   if (!state.owner) return false;
-  const key = JSON.stringify([input(), question]);
-  const button = make("button", { class: confirmations.has(key) ? "sure" : "", "data-confirm": key }, confirmations.has(key) ? question : text);
+  const key = onAnswer ? undefined : JSON.stringify([input(), question]);
+  const armed = confirmations.has(key);
+  const button = make("button", { class: armed ? "sure" : "", ...(key && { "data-confirm": key }) }, armed ? question : text);
+  let timer;
+  const reset = () => {
+    clearTimeout(key ? confirmations.get(key) : timer);
+    if (key) confirmations.delete(key);
+    for (const control of key ? document.querySelectorAll("button[data-confirm].sure") : [button]) {
+      if (key && control.dataset.confirm !== key) continue;
+      control.classList.remove("sure");
+      control.textContent = text;
+    }
+  };
   button.addEventListener("click", () => {
-    if (confirmations.has(key)) return act(input(), button, onAnswer);
-    confirmations.set(key, setTimeout(() => {
-      confirmations.delete(key);
-      for (const armed of document.querySelectorAll("button.sure")) {
-        if (armed.dataset.confirm !== key) continue;
-        armed.classList.remove("sure");
-        armed.textContent = text;
-      }
-    }, 5000));
+    if (button.classList.contains("sure")) {
+      reset();
+      return act(input(), button, onAnswer);
+    }
+    timer = setTimeout(reset, 5000);
+    if (key) confirmations.set(key, timer);
     button.classList.add("sure");
     button.textContent = question;
   });
@@ -291,7 +299,10 @@ function pastVersions(project) {
         document.getElementById(trigger.id)?.focus({ preventScroll: true });
         dialog.scrollTop = listScroll;
       } }, "‹ Back"),
-      one.status === "failed" && make("p", { class: "release-note" }, "This version did not start. The version before it runs again if it can."),
+      one.status === "failed" && make("p", { class: "release-note" }, "This version did not start. ",
+        one.previousRestarted === true ? "The previous version restarted." :
+          one.previousRestarted === false ? "The previous version did not restart either." :
+            "There’s no confirmed restart of the previous version."),
       ...entries.map(([key, items]) => {
         const group = RELEASE_KINDS.find(([kind]) => kind === key);
         return make("section", { class: "release-group" },

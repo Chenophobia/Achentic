@@ -41,6 +41,8 @@ test("past versions keep ticket wording and removals, without pull request title
     "- [Save your route](https://trails.example/guide) (MT-3, #38)",
     "- [Private pull request title](https://github.com/acme/trails/pull/39)",
     "- Update dependencies (#40)",
+    "- Bump lodash from 4.17.20 to 4.17.21",
+    "- [All changes](https://github.com/acme/trails/compare/v1...v2)",
     "**Full Changelog**: https://github.com/acme/trails/compare/v1...v2",
   ].join("\n") }, []).entries, [["", [{ title: "Save your route", summary: undefined }]]]);
   assert.equal(versionDetails({ notes: "## Also in it\n- Private pull request title (#41)" }, []).empty, "Small changes inside. Nothing you would notice.");
@@ -158,6 +160,7 @@ test("a version that does not start is replaced by the one before, and going bac
   await shop.merge("AP-2", "two");
   writeFileSync(shop.broken, "1.1.0");
   await assert.rejects(shop.releases.release("app"), /did not start\. The version before it runs again/);
+  assert.equal(shop.releases.recordOf("app").list.at(-1).previousRestarted, true);
   assert.equal(shop.live(), good);
   const { version } = await shop.releases.release("app", { level: "fix" });
   assert.equal(version, "1.1.1");

@@ -171,7 +171,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
       return {
         id, name, ais, workers, repo, url: live?.url, releasable: canRelease({ id, live }),
         copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] },
-        releases: record.list.map(({ version, at, status, notes, requests }) => ({ version, at, status, notes, requests })),
+        releases: record.list.map(({ version, at, status, notes, requests, previousRestarted }) => ({ version, at, status, notes, requests, previousRestarted })),
         live: current, next: releases.next?.get(id), also: releases.also.get(id) ?? [], busy: releases.busy.get(id),
         waitingForStep: id === SELF && hub.waitingForStep(),
         notice: notices.has(id) ? notices.get(id) : notice?.(id),
