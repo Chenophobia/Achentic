@@ -111,6 +111,13 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     return one?.status === "working" && one.machine === id && one.claim === key ? one : undefined;
   }
 
+  function remember(one, activity) {
+    if (!Number.isSafeInteger(activity?.serial) || activity.serial <= (one.activity?.serial ?? 0)) return false;
+    const entries = (kind) => Array.isArray(activity[kind]) ? activity[kind].slice(-40).filter((entry) => typeof entry?.text === "string" && Number.isFinite(entry.at)).map(({ text, at }) => ({ text: text.slice(0, 100), at })) : [];
+    one.activity = { serial: activity.serial, steps: entries("steps"), commands: entries("commands") };
+    return true;
+  }
+
   function ping(id, { jobs = [], ...facts }) {
     live.set(id, { ...live.get(id), ...facts, seen: Date.now() });
     return jobs.map((job) => {
@@ -118,6 +125,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       if (!one) return { request: job.request, order: "leave" };
       if (job.phase && job.phase !== one.now?.phase) one.now = { phase: job.phase, since: Date.now() };
       if (job.note) Object.assign(one, { note: job.note, now: { ...one.now, detail: job.detail, quiet: job.quiet } });
+      if (remember(one, job.activity)) store.save(one);
       return { request: job.request, order: isPaused(one) ? "pause" : "go on" };
     });
   }
@@ -126,7 +134,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const one = held(id, job);
     if (!one) return { order: "leave" };
     const { kind, patch = {}, step } = job;
-    for (const name of ["session", "sessionAt", "checkSession", "checkedAt", "head", "lane", "why", "deep", "summary", "verdict", "title", "kind", "remarks", "feedback"]) if (name in patch) one[name] = patch[name] ?? undefined;
+    for (const name of ["session", "sessionAt", "checkSession", "checkedAt", "head", "lane", "why", "deep", "summary", "verdict", "title", "kind", "remarks", "feedback", "files"]) if (name in patch) one[name] = patch[name] ?? undefined;
+    remember(one, job.activity);
     if (!KINDS.has(one.kind)) one.kind = "improved";
     if (step) store.step(one, step);
     else store.save(one);

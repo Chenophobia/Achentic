@@ -1,18 +1,24 @@
-export const isChecked = (one) => one.status === "github" || (one.status === "working" && (one.now ? one.now.phase === "Checking" : one.pull && !one.feedback && !one.repairing));
+export const STAGES = ["Queued", "Building", "Checking", "Merged", "Live"];
+
+function stage(one) {
+  if (one.status === "merged") return one.version ? 4 : 3;
+  if (one.status === "github") return 2;
+  if (one.status === "working") return (one.now ? one.now.phase === "Checking" : (one.job || one.pull) && !one.feedback && !one.repairing) ? 2 : 1;
+  return 0;
+}
 
 export const needsYou = (one) => ["idea", "stopped"].includes(one.status) && !one.job;
 
 export const minutes = (ms) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${Math.floor(ms / 3_600_000)} h ${Math.round((ms % 3_600_000) / 60_000)} min`);
 
-export function look(one) {
-  if (one.paused && ["queued", "working", "github"].includes(one.status)) return ["Paused", "amber"];
+function look(one, at) {
   if (one.status === "github") return ["Testing at GitHub", "violet"];
-  if (one.status === "working") return isChecked(one) ? ["Checking", "violet"] : [one.now?.phase ?? "Building", "blue"];
+  if (one.status === "working") return at === 2 ? ["Checking", "violet"] : [one.now?.phase ?? "Building", "blue"];
   if (one.status === "merged") return one.version ? [`Live in ${one.version}`, "green"] : [one.held ? "Taken back" : "Merged", one.held ? "amber" : "green"];
   return { idea: ["Waits for your yes", "amber"], queued: ["Queued", ""], stopped: ["Stuck", "red"], dropped: ["Dropped", ""] }[one.status];
 }
 
-function atGithub({ tested }) {
+export function atGithub({ tested }) {
   if (!tested?.total) return "";
   if (tested.state === "green") return "GitHub: all tests passed";
   return tested.state === "red" ? "GitHub: a test failed" : `GitHub: ${tested.done} of ${tested.total} tests`;
@@ -23,9 +29,9 @@ export function live(one, state) {
   if (one.status !== "working") return undefined;
   const computer = state.computers.find(({ id }) => id === one.machine);
   const quiet = one.now?.quiet > 150_000 && `no sign of life for ${minutes(one.now.quiet)}`;
-  const who = isChecked(one) ? "Checker" : ["Preparing", "Quick checks"].includes(one.now?.phase) ? "Achentic" : "Builder";
+  const who = stage(one) === 2 ? "Checker" : ["Preparing", "Quick checks"].includes(one.now?.phase) ? "Achentic" : "Builder";
   const time = one.now?.since && minutes(state.now - one.now.since);
-  return { what: one.note ?? "Works", more: [[who, computer?.name ?? one.machine].filter(Boolean).join(" · "), time && `for ${time}`, quiet, one.pull && atGithub(one)], detail: one.now?.detail };
+  return { what: one.note ?? one.now?.phase ?? STAGES[stage(one)], more: [[who, computer?.name ?? one.machine].filter(Boolean).join(" · "), time && `for ${time}`, quiet, one.pull && atGithub(one)], detail: one.now?.detail };
 }
 
 export function board(state, project) {
@@ -39,17 +45,16 @@ export function board(state, project) {
   }
   return {
     Queue: queue,
-    Building: open.filter((one) => !isChecked(one)),
-    Checking: open.filter(isChecked),
-    Merged: list.filter((one) => one.status === "merged" && !one.job).sort((a, b) => b.mergedAt - a.mergedAt),
+    Building: open.filter((one) => stage(one) === 1),
+    Checking: open.filter((one) => stage(one) === 2),
+    Merged: list.filter((one) => stage(one) >= 3 && !one.job).sort((a, b) => b.mergedAt - a.mergedAt),
     Dropped: list.filter((one) => one.status === "dropped" && !one.job).sort((a, b) => b.created - a.created),
   };
 }
 
-export function current(one, state) {
+function current(one, state, words) {
   if (needsYou(one)) return "Waits for you";
   if (["queued", "working", "github"].includes(one.status)) {
-    if (one.paused || state.settings.paused || state.settings.pausedProjects.includes(one.project)) return "Paused";
     if (one.status === "queued") {
       const waits = (one.after ?? []).filter((id) => state.requests.some((other) => other.id === id && !["merged", "dropped"].includes(other.status)));
       if (waits.length > 0) return `Waits for ${waits.join(", ")}`;
@@ -60,5 +65,12 @@ export function current(one, state) {
     }
     return live(one, state).what;
   }
-  return look(one)[0];
+  return one.status === "merged" && !one.held && !one.version ? "Waits for the release" : words;
+}
+
+export function ticketState(one, state) {
+  const at = stage(one);
+  const paused = ["queued", "working", "github"].includes(one.status) && (one.paused || state.settings.paused || state.settings.pausedProjects.includes(one.project));
+  const [words, colour] = paused ? ["Paused", "amber"] : look(one, at);
+  return { at, words, colour, what: paused ? words : current(one, state, words) };
 }

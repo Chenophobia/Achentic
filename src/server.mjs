@@ -1,11 +1,12 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer as serve } from "node:http";
 import { join } from "node:path";
-import { board, current, live, look } from "../page/tickets.mjs";
+import { board, live, ticketState } from "../page/tickets.mjs";
 import { writeWhole } from "./files.mjs";
 import { Refused } from "./hub.mjs";
 import { CALLS, answer } from "./line.mjs";
+import { folderOf, quiet } from "./git.mjs";
 
 const PAGE = new URL("../page/", import.meta.url);
 const FILES = {
@@ -25,8 +26,8 @@ const HEADERS = {
 };
 const MOST_BYTES = 2_000_000;
 const SOON_MS = 4_000;
-const LISTED = ["id", "project", "title", "status", "by", "kind", "created", "mergedAt", "since", "note", "now", "tested", "lane", "pull", "machine", "paused", "version", "stopReason", "after", "job"];
-const DETAILS = ["text", "summary", "remarks", "why", "steps"];
+const LISTED = ["id", "project", "title", "status", "by", "kind", "created", "mergedAt", "since", "note", "tested", "lane", "pull", "machine", "paused", "version", "stopReason", "after", "job"];
+const DETAILS = ["text", "summary", "stopReason", "remarks", "verdict", "lane", "why", "steps", "activity"];
 const COMMANDS = ["list", "show", "add", "change", "pause", "release", "back"];
 const pick = (one, fields) => Object.fromEntries(fields.filter((name) => one[name] !== undefined).map((name) => [name, one[name]]));
 
@@ -44,23 +45,54 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
   }
   const secret = digest(key);
   const notices = new Map();
+  const changed = new Map();
 
-  const listed = (one) => ({ ...pick(one, LISTED), cost: one.steps?.reduce((sum, step) => sum + (step.cost ?? 0), 0) || undefined, repairing: one.feedback !== undefined, held: releases.recordOf(one.project).held.includes(one.id) });
+  const listed = (one) => ({
+    ...pick(one, LISTED),
+    now: one.now && pick(one.now, ["phase", "since", "quiet"]),
+    cost: one.steps?.reduce((sum, step) => sum + (step.cost ?? 0), 0) || undefined,
+    repairing: Boolean(one.feedback),
+    held: releases.recordOf(one.project).held.includes(one.id),
+  });
+
   const queueState = () => ({ now: Date.now(), settings: hub.store.settings.value, queue: hub.order().map((one) => one.id), requests: hub.store.all().map(listed), computers: hub.computers() });
-  const readTicket = (id) => {
+  const details = (one) => ({ ...pick(one, DETAILS), steps: one.steps ?? [] });
+  const readTicket = async (id) => {
     const one = hub.request(id);
-    return { ...listed(one), ...pick(one, DETAILS), steps: one.steps ?? [] };
+    return { ...listed(one), ...details(one), files: await filesOf(one) };
   };
-  const describe = (one, state) => ({ ...one, state: look(one)[0], current: current(one, state), projectName: hub.project(one.project).name });
+  const describe = (one, state) => {
+    const { words, what } = ticketState(one, state);
+    return { ...one, state: words, current: what, projectName: hub.project(one.project).name };
+  };
+
+  async function filesOf(one) {
+    if (one.files || one.status !== "merged" || one.job || !/^[0-9a-f]{40,64}$/.test(one.commit ?? "")) return one.files;
+    const clone = join(folderOf(home, hub.project(one.project)), "clone");
+    if (!existsSync(join(clone, "HEAD"))) return undefined;
+    if (!changed.has(one.commit)) {
+      if (changed.size >= 100) changed.delete(changed.keys().next().value);
+      changed.set(one.commit, quiet(clone, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", one.commit).then((paths) => {
+        if (paths === undefined) changed.delete(one.commit);
+        return paths?.split("\0").filter(Boolean);
+      }));
+    }
+    return changed.get(one.commit);
+  }
 
   function projects() {
     return Object.keys(hub.store.projects.value).map((id) => {
       const { name, ais, live, copy, repo } = hub.project(id);
-      return { id, name, ais, repo, url: live?.url, copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] }, releases: releases.recordOf(id).list.slice(-20).map(({ version, at, status, notes }) => ({ version, at, status, notes })), live: releases.liveOf(id)?.version, also: releases.also.get(id) ?? [], busy: releases.busy.get(id), notice: notices.has(id) ? notices.get(id) : notice?.(id) };
+      return { id, name, ais, repo, url: live?.url, copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] }, releases: releases.recordOf(id).list.map(({ version, at, status, notes }) => ({ version, at, status, notes })), live: releases.liveOf(id)?.version, next: releases.next?.get(id), also: releases.also.get(id) ?? [], busy: releases.busy.get(id), notice: notices.has(id) ? notices.get(id) : notice?.(id) };
     });
   }
 
-  const state = (owner) => ({ owner, achentic: installed, ...queueState(), projects: projects(), joining: hub.joining() });
+  async function state(owner, id) {
+    const snapshot = { owner, achentic: installed, ...queueState(), projects: projects(), joining: hub.joining() };
+    const one = hub.store.requests.get(id);
+    if (one) snapshot.ticket = { ...details(one), id, files: await filesOf(one) };
+    return snapshot;
+  }
 
   async function soon(id, work) {
     notices.set(id, undefined);
@@ -85,9 +117,9 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
       };
     },
     show: ({ id }) => {
-      const one = readTicket(id);
+      const one = hub.request(id);
       const state = queueState();
-      return { ...describe(one, state), activity: live(one, state) };
+      return { ...describe({ ...listed(one), ...details(one) }, state), activity: live(one, state) };
     },
     add: ({ project, text, title, idea, after, kind, full, hard, front }, from) => {
       const made = hub.add({ project, text, title, idea, after, kind, full, hard, from, by: idea ? "ai" : "owner", ...(front ? { front: Math.max(Date.now(), hub.order()[0]?.front ?? 0) + 1 } : {}) });
@@ -109,7 +141,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
     set: (input, from) => hub.set(input, from),
     "allow computer": (input) => hub.allowMachine(input),
     "remove computer": ({ id }) => hub.dropMachine(id),
-    release: ({ project, level, withHeld }, from) => soon(hub.project(project).id, releases.release(project, { level, withHeld, from })),
+    release: ({ project, level, withHeld, expected }, from) => soon(hub.project(project).id, releases.release(project, { level, withHeld, expected, from })),
     back: ({ project }, from) => soon(hub.project(project).id, releases.back(project, { from })),
   };
 
@@ -142,7 +174,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
 
   async function handle(req, res) {
     const reply = (status, body) => res.writeHead(status, { ...HEADERS, "content-type": "application/json" }).end(JSON.stringify(body));
-    const { pathname } = new URL(req.url, "http://page");
+    const { pathname, searchParams } = new URL(req.url, "http://page");
     const person = await who(req);
     if (!person) return reply(403, { error: "Mission control is closed to this device." });
     const owner = person === "owner" || person === "hub";
@@ -166,8 +198,8 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
       const [file, type] = FILES[pathname];
       return res.writeHead(200, { ...HEADERS, "content-type": type }).end(readFileSync(new URL(file, PAGE)));
     }
-    if (req.method === "GET" && pathname === "/state") return reply(200, state(owner));
-    if (req.method === "GET" && pathname.startsWith("/request/")) return reply(200, readTicket(decodeURIComponent(pathname.slice(9))));
+    if (req.method === "GET" && pathname === "/state") return reply(200, await state(owner, searchParams.get("ticket")));
+    if (req.method === "GET" && pathname.startsWith("/request/")) return reply(200, await readTicket(decodeURIComponent(pathname.slice(9))));
     if (req.method !== "POST" || pathname !== "/do") return reply(404, { error: "There is nothing here" });
     if (!owner || !fromPage(req)) return reply(403, { error: "Only you can do this, from the signed-in page." });
     const { act, ...input } = await read(req);

@@ -22,7 +22,8 @@ export function nextVersion(last, level) {
 }
 
 export const notesOf = (requests, also = []) => [...HEADINGS, ["also", "Also in it"]].flatMap(([kind, title]) => {
-  const lines = kind === "also" ? also.map((title) => `- ${title}`) : requests.filter((one) => one.kind === kind).map((one) => `- ${one.title}${one.pull ? ` (#${one.pull})` : ""}`);
+  const lines = requests.filter((one) => kind === "also" ? !HEADINGS.some(([name]) => name === one.kind) : one.kind === kind).map((one) => `- ${one.title}${one.pull ? ` (#${one.pull})` : ""}`);
+  if (kind === "also") lines.push(...also.map((title) => `- ${title}`));
   return lines.length > 0 ? [`## ${title}\n\n${lines.join("\n")}`] : [];
 }).join("\n\n") || "Small changes.";
 
@@ -69,6 +70,7 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
   const { releases } = hub.store;
   const busy = new Map();
   const also = new Map();
+  const next = new Map();
   const recordOf = (id) => (releases.value[id] ??= { list: [], held: [] });
   const liveOf = (id) => recordOf(id).list.findLast((one) => one.status === "live");
 
@@ -130,7 +132,19 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
     const clone = await cloneOf(home, project);
     await fetched(clone);
     if (self && project.id === SELF) await markInstalled(clone);
-    also.set(project.id, await others(project, clone, `refs/remotes/origin/${project.base}`));
+    await Promise.all([
+      lastVersion(clone, project.id),
+      others(project, clone, `refs/remotes/origin/${project.base}`).then((titles) => also.set(project.id, titles)),
+    ]);
+  }
+
+  async function lastVersion(clone, id) {
+    const tag = (await git(clone, "tag", "--list", "v*", "--sort=-v:refname")).split("\n").map((name) => name.slice(1)).find((name) => VALID_VERSION.test(name));
+    const last = self && id === SELF
+      ? [tag, ...recordOf(id).list.map((one) => one.version)].filter((one) => VALID_VERSION.test(one ?? "")).sort((a, b) => b.localeCompare(a, "en", { numeric: true }))[0]
+      : tag;
+    next.set(id, Object.fromEntries(Object.keys(LEVELS).map((level) => [level, nextVersion(last, level)])));
+    return last;
   }
 
   async function plan(id) {
@@ -223,29 +237,32 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
     releases.save();
   }
 
-  const release = (id, { level = "new", withHeld = false, from } = {}) => once(id, hub.project(id).name, async () => {
+  const release = (id, { level = "new", withHeld = false, expected, from } = {}) => once(id, hub.project(id).name, async () => {
     if (!Object.hasOwn(LEVELS, level)) throw new Refused("A release is new, fix or big");
     const { project, clone, commit, fresh, held } = await plan(id);
     if (held.length > 0 && !withHeld) throw new Refused(`These were taken back and are still in the code: ${held.map((one) => `${one.id} ${one.title}`).join("; ")}. Say yes to them, or let them be repaired first.`);
     const requests = [...fresh, ...held];
     const before = liveOf(id);
     if (same(before?.commit, commit)) throw new Refused("Everything that is merged is live already");
-    if (!self || id !== SELF) await check(project, clone, commit, requests);
-    const tags = (await git(clone, "tag", "--list", "v*", "--sort=-v:refname")).split("\n").filter((tag) => VALID_VERSION.test(tag.slice(1)));
-    if (self && id === SELF) {
-      const latest = [tags[0]?.slice(1), ...recordOf(id).list.map((one) => one.version)].filter((one) => VALID_VERSION.test(one ?? "")).sort((a, b) => b.localeCompare(a, "en", { numeric: true }))[0];
-      const version = nextVersion(latest, level);
+    const changed = () => new Refused("The next version changed. Close this question and open Release again.");
+    if (expected !== undefined && expected !== nextVersion(await lastVersion(clone, id), level)) throw changed();
+    const own = self && id === SELF;
+    if (!own) await check(project, clone, commit, requests);
+    const last = await lastVersion(clone, id);
+    const version = nextVersion(last, level);
+    if (expected !== undefined && expected !== version) throw changed();
+    if (own) {
       const target = { version, commit };
       busy.set(id, "Tests and starts the new version on this computer");
       await rehearse(home, clone, target);
       await check(project, clone, commit, requests);
+      if (expected !== undefined && expected !== nextVersion(await lastVersion(clone, id), level)) throw changed();
       await versionTree(home, clone, commit);
       const record = { ...target, at: Date.now(), notes: notesOf(requests, await others(project, clone, commit)), requests: requests.map((one) => one.id) };
       switchTo({ target, record, from });
       return record;
     }
-    const version = nextVersion(tags[0]?.slice(1), level);
-    const old = before ?? { version: tags[0]?.slice(1) ?? "", commit: await runs(project) };
+    const old = before ?? { version: last ?? "", commit: await runs(project) };
     if (project.live.backup) {
       busy.set(id, "Saving the live app's data");
       await command(project.live.backup, [version, commit], project, WITHIN_MINUTES).catch((error) => {
@@ -264,6 +281,7 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
       record.status = "failed";
       record.why = error.message;
       releases.save();
+      await look(project).catch((problem) => log(problem.message));
       let back = "The version before it runs again.";
       try {
         await put(project, old.version, old.commit);
@@ -314,5 +332,5 @@ export function createReleases({ home, hub, github, copies, alerts, self, log = 
     return before;
   });
 
-  return { release, back, look, also, waiting, liveOf, recordOf, busy, recover };
+  return { release, back, look, also, waiting, liveOf, recordOf, busy, next, recover };
 }
