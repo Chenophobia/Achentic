@@ -43,12 +43,27 @@ const field = (text, name) => new RegExp(`^[*_ \\t]*${name}[*_]*:[*_]*[ \\t]*([^
 
 export function builderSaid(text) {
   const open = field(text, "NOT CHECKED");
-  const done = field(text, "DONE") ?? text.trim().slice(-600);
-  return { title: field(text, "TITLE")?.split("\n")[0].slice(0, 80), tldr: shortWords(field(text, "TLDR")), changed: /^yes\.?$/i.test(field(text, "CHANGED") ?? ""), kind: field(text, "KIND")?.toLowerCase().match(/new|improved|fixed/)?.[0], summary: open && !/^"?nothing"?\.?$/i.test(open) ? `${done}\n\nNot checked: ${open}` : done };
+  const done = field(text, "DONE") || text.trim().slice(-600);
+  const tldr = shortWords(field(text, "TLDR"));
+  const changed = /^yes\.?$/i.test(field(text, "CHANGED") ?? "");
+  return {
+    title: field(text, "TITLE")?.split("\n", 1)[0].trimEnd().slice(0, 80),
+    kind: field(text, "KIND")?.toLowerCase().match(/new|improved|fixed/)?.[0],
+    summary: open && !/^"?nothing"?\.?$/i.test(open) ? `${done}\n\nNot checked: ${open}` : done,
+    ...(tldr && { tldr }),
+    ...(changed && { changed }),
+  };
 }
 
 export function checkerSaid(text) {
   const verdict = field(text, "VERDICT")?.match(/PASS|FAIL/)?.[0];
   const remarks = field(text, "REMARKS");
-  return { verdict, tldr: shortWords(field(text, "TLDR")), checked: field(text, "CHECKED") ?? "", remarks: remarks && !/^"?none"?\.?$/i.test(remarks) ? remarks : undefined, problem: field(text, "PROBLEM") ?? text.trim().slice(-1500) };
+  const tldr = shortWords(field(text, "TLDR"));
+  return {
+    verdict,
+    checked: field(text, "CHECKED") ?? "",
+    remarks: remarks && !/^"?none"?\.?$/i.test(remarks) ? remarks : undefined,
+    problem: field(text, "PROBLEM") || text.trim().slice(-1500),
+    ...(tldr && { tldr }),
+  };
 }
