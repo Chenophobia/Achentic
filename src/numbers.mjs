@@ -1,7 +1,11 @@
 import { get as httpGet } from "node:http";
 import { get as httpsGet } from "node:https";
+import { join } from "node:path";
+import { readJson, writeWhole } from "./files.mjs";
 
+const PROCESS_START = "process_start_time_seconds";
 const SCHEMA = new Map([
+  [PROCESS_START, { labels: [] }],
   ["app_info", { labels: ["version"] }],
   ["app_memory_bytes", { labels: [] }],
   ["app_requests_total", { labels: ["part", "result"], counter: true }],
@@ -55,14 +59,20 @@ function* samplesOf(text) {
   }
 }
 
-function metricsOf(text, state, timeUnixNano) {
+function metricsOf(text, state, at) {
+  const timeUnixNano = (BigInt(at) * 1_000_000n).toString();
   const samples = [...samplesOf(text)];
   const versions = new Set(samples.filter(({ name }) => name === "app_info").map(({ labels }) => labels[0]));
   const version = versions.size === 1 ? versions.values().next().value : state.version;
   const allowed = state.words && version === state.version ? state.words : new Map([["page", new Set()], ["part", new Set()]]);
   const metrics = new Map();
   const starts = new Map();
+  let started;
   for (const { name, spec, labels, asDouble } of samples) {
+    if (name === PROCESS_START) {
+      if (asDouble > 0 && asDouble * 1000 <= at) started = asDouble * 1000;
+      continue;
+    }
     const words = allowed.get(spec.labels[0]);
     if (words && !words.has(labels[0]) && words.size >= MAX_WORDS) continue;
     words?.add(labels[0]);
@@ -77,7 +87,7 @@ function metricsOf(text, state, timeUnixNano) {
     metrics.get(name).set(series, point);
   }
   return {
-    state: { address: state.address, version, words: allowed, starts },
+    state: { address: state.address, version, started, words: allowed, starts },
     metrics: [...metrics].map(([name, series]) => {
       const dataPoints = [...series.values()];
       return SCHEMA.get(name).counter
@@ -116,12 +126,74 @@ function readLocal(address) {
   });
 }
 
-export function collectNumbers({ hub, env, fetcher }) {
+export function numberHistory(home) {
+  const saved = new Map();
+  const file = (id) => join(home, "numbers", `project-${encodeURIComponent(id)}.json`);
+  function load(id) {
+    if (!saved.has(id)) saved.set(id, readJson(file(id), { days: {} }));
+    return saved.get(id);
+  }
+  return {
+    read(id) {
+      const { at, days } = load(id);
+      if (at !== undefined) return { at, days };
+    },
+    record(id, at, { version, started, starts }) {
+      const before = load(id);
+      const last = before.counters ?? {};
+      const restart = (started !== undefined && before.started !== undefined && started !== before.started) ||
+        (before.version && version && version !== before.version) ||
+        [...starts].some(([series, { asDouble }]) => asDouble < last[series]);
+      const counters = restart ? {} : { ...last };
+      const date = new Date(at).toISOString().slice(0, 10);
+      const day = { ...before.days[date] };
+      const add = (name, value) => { day[name] = (day[name] ?? 0) + value; };
+      let reported = false;
+      const requests = new Map();
+      const seconds = new Map();
+      for (const [series, { asDouble }] of starts) {
+        const [name, part, result] = series.split(",");
+        const delta = asDouble - (counters[series] ?? 0);
+        counters[series] = asDouble;
+        if (name === "app_requests_total") {
+          requests.set(part, (requests.get(part) ?? 0) + delta);
+          add("requests", delta);
+          add("errors", result === "failed" ? delta : 0);
+          reported = true;
+        } else if (name === "app_request_seconds_total") {
+          seconds.set(part, delta);
+        } else if (name === "app_browser_errors_total" || name === "app_pages_total") {
+          add(name === "app_pages_total" ? "pages" : "errors", delta);
+          reported = true;
+        }
+      }
+      for (const [part, elapsed] of seconds) {
+        const count = requests.get(part);
+        if (!count) continue;
+        add("seconds", elapsed);
+        add("answers", count);
+      }
+      if (!reported) return;
+      const next = { version: version ?? before.version, started: started ?? before.started, counters, at, days: { ...before.days, [date]: day } };
+      writeWhole(file(id), JSON.stringify(next) + "\n");
+      saved.set(id, next);
+    },
+  };
+}
+
+function grafana(env) {
   const { ACHENTIC_GRAFANA_SEND_URL: send, ACHENTIC_GRAFANA_SEND_USER: user, ACHENTIC_GRAFANA_SEND_TOKEN: token } = env;
   const url = send && URL.parse(send);
-  if (!url || !user || !token || !["http:", "https:"].includes(url.protocol) || !url.pathname.endsWith("/otlp") || url.username || url.password || url.search || url.hash) return async () => {};
+  if (!url || !user || !token || !["http:", "https:"].includes(url.protocol) || !url.pathname.endsWith("/otlp") || url.username || url.password || url.search || url.hash) return;
   url.pathname += "/v1/metrics";
   const authorization = `Basic ${Buffer.from(`${user}:${token}`).toString("base64")}`;
+  return { url, authorization };
+}
+
+export function collectNumbers({ hub, env, fetcher, log }) {
+  const destination = grafana(env);
+  const history = hub.store.numbers;
+  if (!history && !destination) return async () => {};
   const projects = new Map();
 
   return async () => {
@@ -138,16 +210,22 @@ export function collectNumbers({ hub, env, fetcher }) {
         if (typeof address !== "string") return;
         const text = await readLocal(address);
         if (!text) return;
-        const timeUnixNano = (BigInt(Date.now()) * 1_000_000n).toString();
-        const { metrics, state } = metricsOf(text, previous?.address === address ? previous : { address }, timeUnixNano);
+        const at = Date.now();
+        const { metrics, state } = metricsOf(text, previous?.address === address ? previous : { address }, at);
         if (metrics.length === 0) return;
         projects.set(id, state);
-        return { resource: { attributes: [attribute("service.name", project.name)] }, scopeMetrics: [{ metrics }] };
+        try {
+          history?.record(id, at, state);
+        } catch (error) {
+          log(error.message);
+        }
+        if (destination) return { resource: { attributes: [attribute("service.name", project.name)] }, scopeMetrics: [{ metrics }] };
       } catch {}
     }));
     const resourceMetrics = batch.filter(Boolean);
     if (resourceMetrics.length === 0) return;
     try {
+      const { url, authorization } = destination;
       const response = await fetcher(url, {
         method: "POST",
         headers: { authorization, "content-type": "application/json" },

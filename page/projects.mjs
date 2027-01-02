@@ -1,3 +1,5 @@
+import { appCharts, appHealth } from "./charts.mjs";
+
 const ROOT = "#/projects";
 const VIEWS = [["Overview", ""], ["Features", "/features"], ["Hive", "/hive"]];
 const PERIODS = ["7 days", "Month", "All time"];
@@ -79,9 +81,12 @@ export function projects(page, state, { make, label, press, releaseButton, relea
     const section = (name, empty, items) => make("section", {},
       make("h2", {}, name), items.length ? make("ul", { class: "release-items" }, items.map((item) => releaseItem(item, true)))
         : make("p", { class: "soft" }, empty));
-    return [make("div", { class: "project-tools" }, label(project.live ? `Version ${project.live} is live` : "No live version recorded", project.live ? "green" : ""), times()),
+    const numbers = state.numbers?.project === project.id ? state.numbers : undefined;
+    return [make("div", { class: "project-tools" }, appHealth(numbers, state.now, make), times()),
+      numbers?.history && appCharts(numbers.history.days, state.now, period, make),
       make("div", { class: "columns" },
         make("section", {}, make("div", { class: "top" }, make("h2", {}, "Now"), releaseButton(project, groups, pending)),
+          label(project.live ? `Version ${project.live} is live` : "No live version recorded", project.live ? "green" : ""),
           project.busy && make("p", { class: "soft" }, project.busy),
           project.notice && make("p", { class: "bad" }, project.notice),
           facts([["New since live", pending], ["Features added", added], ["Cost", cost]])),

@@ -19,6 +19,8 @@ Every project reports the same few numbers under the same names, so that one pag
 - `result` is `ok`, `refused` (4xx) or `failed` (5xx).
 - `version` is a version number or a Git commit hash, which the hub sends without its optional `sha-` prefix.
 - Counts live in memory and start at 0 with the app. Every line is there with 0 before its first use.
+- On the local metrics endpoint, include the unlabelled `process_start_time_seconds` gauge with the Unix time in seconds when those counters started. Keep it fixed until the counters reset. The hub uses it to distinguish app runs and keeps it out of Grafana.
+- Without a start time, the hub cannot detect a same-version restart when every counter is at least as high as before. Send `process_start_time_seconds` so it can.
 - A page counts on a full load, not on a move inside the app.
 
 Whether the app is up is not reported by the app. Grafana looks from outside.

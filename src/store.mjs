@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { readJson, writeJson } from "./files.mjs";
+import { numberHistory } from "./numbers.mjs";
 
 export function openStore(home) {
   const folder = join(home, "requests");
@@ -37,5 +38,5 @@ export function openStore(home) {
     return `${project.key}-${Math.max(project.from ?? 0, ...used) + 1}`;
   }
 
-  return { requests, projects, features, machines, settings, releases, discord, addresses, watch, save, step, nextId, all: () => [...requests.values()] };
+  return { requests, projects, features, machines, settings, releases, discord, addresses, watch, numbers: numberHistory(home), save, step, nextId, all: () => [...requests.values()] };
 }
