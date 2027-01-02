@@ -50,7 +50,7 @@ test("only private author and committer addresses can reach the remote", async (
   git("-c", `committer.email=${other}`, "commit", "-q", "-s", "--allow-empty", "-m", "Wrong committer");
   const wrongCommitter = git("rev-parse", "HEAD");
   const kept = "eslint@9.1.0, reviewer@users.noreply.github.com, `noreply@example.invalid`, unrelated@example.invalid";
-  git("commit", "-q", "--allow-empty", "-m", "Credit a reviewer", "-m", `Reviewed-by: Reviewer <${other}>\n\nContact _${other}_ about ${kept}.\n\n_Contact ${other.toUpperCase()}_ or ${INCLUDED.join(", ")}`);
+  git("commit", "-q", "--allow-empty", "-m", "Credit a reviewer", "-m", `Reviewed-by: Reviewer <${other}>\n\nContact _${other}_ about ${kept}.\n\n_Contact ${other.toUpperCase()}_ or ${INCLUDED.join(", ")}\n\n[Trial log](/tmp/trace.txt)`);
   const wrongMessage = git("rev-parse", "HEAD");
   git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/agent/AP-1");
   writeFileSync(join(shop.agents, "go"), "");
@@ -64,6 +64,7 @@ test("only private author and committer addresses can reach the remote", async (
   assert.equal(message.includes("_Contact [address hidden]_"), true);
   assert.match(message, /Reviewed-by: Reviewer/);
   assert.equal(message.includes(kept), true);
+  assert.doesNotMatch(message, /Trial log|\/tmp\/trace/);
   assert.match(message, /Signed-off-by: .*<\[address hidden\]>/);
   assert.equal(shop.git("show", "-s", "--format=%ae %ce", first).trim() === `${address} ${address}`, true);
   assert.equal(git("config", "--local", "user.email") === address, true);
@@ -118,7 +119,7 @@ test("a risky change never goes in without the checker's yes, and a small one go
   shop.plan("AP-1", { builder: [
     { title: "Sign in again", tldr: "You can sign in again.", write: SIGN_IN },
     { title: "Fixed the check", tldr: "The sign-in check passes.", write: { "src/login.js": "export const open = true;\n" } },
-  ], checker: [{ verdict: "FAIL", problem: "nobody gets in" }, { waitFor: "go" }] });
+  ], checker: [{ verdict: "FAIL", problem: "nobody gets in", write: { "trial.txt": "checker only\n" } }, { waitFor: "go" }] });
   shop.plan("AP-2", { builder: [{ write: { "words.txt": "new words\n" } }] });
   const ticket = hub.add({ project: "app", text: "Change the sign-in. Keep the same screen." });
   assert.equal(ticketTldr(ticket), "Change the sign-in.");
@@ -135,8 +136,43 @@ test("a risky change never goes in without the checker's yes, and a small one go
   assert.equal(risky.verdict, "PASS");
   for (const call of shop.calls().filter((one) => one.role === "checker")) assert.match(call.prompt, /20 minutes/);
   assert.equal(risky.title, "Sign in again");
+  assert.equal(shop.git("log", risky.head, "--format=%H", "--", "trial.txt"), "");
   assert.equal(ticketTldr(risky), "You can sign in again.");
   assert.equal(shop.calls().some((one) => one.id === "AP-2" && one.role === "checker"), false);
+});
+
+test("computer paths never reach the pull request", async (t) => {
+  const shop = workshop(t);
+  const hub = shop.open();
+  shop.plan("AP-1", { builder: [
+    { title: "Fixed saving (C:/Users/Example/trial)", write: { "words.txt": JSON.stringify(shop.home) } },
+    { commit: false, saveFiles: ["new.txt"], stage: ["new.txt", "screenshot.png"],
+      write: { "words.txt": "new words\n", "new.txt": "keep this\n", "notes.txt": "builder only\n", "screenshot.png": "\u0089PNG\r\n" } },
+  ] });
+  hub.add({ project: "app", text: [
+    "Fix src/hub.mjs. ![Trial screenshot](<file:///Users/Example/Trial Copy.png>) [Proof](/D:/work/check/screenshot.png)",
+    "See /home/example/work and \\tmp\\trial.",
+    "Check C:\\Users\\Sam Jones\\Desktop\\screen.png and fix src/hub.mjs.",
+    "/Users/Sam/Private Work/Screen Captures/image.png",
+    "Check /home/Sam Jones/work and fix src/worker.mjs.",
+    'Paths in "D:\\Private Work\\One.png", [/Users/Sam/Hidden Folder/Two.png] and `/home/Sam/Other Folder/Three.png`.',
+  ].join("\n") });
+  await shop.worker(hub).start();
+  const one = await shop.reaches(hub, "AP-1", "merged");
+  for (const path of ["notes.txt", "screenshot.png"]) {
+    assert.equal(shop.git("log", one.head, "--format=%H", "--", path), "");
+    assert.ok(one.activity.steps.some(({ text }) => text.includes(`left "${path}" out`)));
+  }
+  const [{ title, body }] = shop.github.pulls;
+  assert.equal(title, "AP-1: Fixed saving");
+  assert.match(body, /src\/hub\.mjs/);
+  assert.doesNotMatch(body, /Trial screenshot|Example|example|\\tmp|Proof|D:\/work|\/Users\/Sam|\\Users\\Sam|Jones|Hidden Folder|Other Folder|Private Work/i);
+  assert.match(body, /^> Check and fix src\/hub\.mjs\.$/m);
+  assert.match(body, /^> Work\/Screen Captures\/image\.png$/m);
+  assert.match(body, /^> Check and fix src\/worker\.mjs\.$/m);
+  assert.match(shop.calls()[1].prompt, /paths\/local in words\.txt:1/);
+  assert.equal(shop.main("new.txt"), "keep this\n");
+  assert.equal(shop.main("words.txt"), "new words\n");
 });
 
 test("the checker and its verdict have deadlines, and silence never lets a change through", async (t) => {

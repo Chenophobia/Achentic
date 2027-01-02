@@ -15,6 +15,7 @@ const FILES = {
   "/": ["index.html", "text/html; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
   "/tickets.mjs": ["tickets.mjs", "text/javascript; charset=utf-8"],
+  "/paths.mjs": ["paths.mjs", "text/javascript; charset=utf-8"],
   "/projects.mjs": ["projects.mjs", "text/javascript; charset=utf-8"],
   "/charts.mjs": ["charts.mjs", "text/javascript; charset=utf-8"],
   "/settings.mjs": ["settings.mjs", "text/javascript; charset=utf-8"],

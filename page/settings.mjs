@@ -1,3 +1,5 @@
+import { withoutComputerPaths } from "./paths.mjs";
+
 export const AIS = { claude: "Claude", codex: "ChatGPT", grok: "Grok" };
 export const shortOnRoom = (one) => one.on && one.shortage && `Not enough ${one.shortage}`;
 export const holdWords = (one, now, day) => one.hold?.until > now && (one.hold.plan || one.hold.why?.includes("is used up")
@@ -33,7 +35,7 @@ export function settings(state, { make, act, dialog, day }) {
       make("span", { role: "status", "aria-live": "polite" })));
     notice.querySelector("button")?.remove();
     notice.hidden = false;
-    notice.firstChild.textContent = message;
+    notice.firstChild.textContent = withoutComputerPaths(message);
     if (undo) notice.append(make("button", { class: "plain", onclick: async (event) => {
       const result = await act({ act: "undo setting", id: undo }, event.currentTarget);
       if (result) say(result.message);

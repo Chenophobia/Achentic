@@ -31,9 +31,13 @@ for (const [path, text] of Object.entries(step.write ?? {})) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
 }
-if (step.commit !== false && role === "builder" && git("status", "--porcelain")) {
-  git("add", "-A");
-  git("commit", "-qm", "work");
+if (role === "builder") {
+  if (step.saveFiles) writeFileSync(join(process.env.TEMP, "save-files.txt"), step.saveFiles.join("\n"));
+  if (step.stage?.length) git("add", "--", ...step.stage);
+  if (step.commit !== false && git("status", "--porcelain")) {
+    if (!step.stage) git("add", "-A");
+    git("commit", "-qm", "work");
+  }
 }
 if (step.child) {
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" });

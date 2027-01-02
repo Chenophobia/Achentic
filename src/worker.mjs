@@ -1,4 +1,4 @@
-import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, realpathSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { freemem, platform, totalmem } from "node:os";
@@ -15,7 +15,7 @@ import { startLook } from "./look.mjs";
 import * as say from "./prompts.mjs";
 import { cleanEnv, endLeftovers, shell, sleep, tail } from "./run.mjs";
 import { hideAddresses, personalAddresses, redact } from "./security/keys.mjs";
-import { cannotCheck, keysLeaving } from "./security/security.mjs";
+import { cannotCheck, privateLeaving } from "./security/security.mjs";
 
 const PING_MS = 5_000;
 const SAVE_MS = 60_000;
@@ -162,30 +162,43 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
     const skipped = new Set();
 
     async function stageWork() {
-      const staged = (await git(tree, "diff", "--cached", "--no-renames", "--diff-filter=AMT", "--name-only", "-z")).split("\0").filter(Boolean);
+      const stagedChanges = (await git(tree, "diff", "--cached", "--no-renames", "--diff-filter=AMT", "--name-status", "-z")).split("\0");
+      const staged = stagedChanges.filter((_, index) => index % 2 === 1);
+      const added = staged.filter((_, index) => stagedChanges[2 * index] === "A");
       const modified = (await git(tree, "diff", "--no-renames", "--diff-filter=AMT", "--name-only", "-z")).split("\0").filter(Boolean);
       const untracked = (await git(tree, "ls-files", "--others", "--exclude-standard", "-z")).split("\0").filter(Boolean);
-      const blocked = [];
+      const list = join(scratch, "save-files.txt");
+      const wanted = new Set(lstatSync(list, { throwIfNoEntry: false })?.isFile()
+        ? readFileSync(list, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/) : []);
+      const blocked = new Set();
+      const otherParent = added.length && await merging();
+      const newToBoth = otherParent && new Set((await git(tree, "diff", "--cached", "--no-renames", "--diff-filter=A", "--name-only", "-z", otherParent)).split("\0"));
+      const newFiles = new Set([...untracked, ...added.filter((path) => !newToBoth || newToBoth.has(path))]);
       for (const path of new Set([...staged, ...modified, ...untracked])) {
-        if (!leaveOut(join(tree, path))) continue;
-        const published = await Promise.all([`origin/${project.base}`, `origin/${branch}`].map(async (ref) => {
-          const at = await commitAt(tree, ref);
-          return at && await git(tree, "--literal-pathspecs", "ls-tree", "-z", at, "--", path);
-        }));
-        if (published.some(Boolean)) continue;
-        blocked.push(path);
+        if (!newFiles.has(path) || wanted.has(path)) {
+          if (!leaveOut(join(tree, path))) continue;
+          const published = await Promise.all([`origin/${project.base}`, `origin/${branch}`].map(async (ref) => {
+            const at = await commitAt(tree, ref);
+            return at && await git(tree, "--literal-pathspecs", "ls-tree", "-z", at, "--", path);
+          }));
+          if (published.some(Boolean)) continue;
+        }
+        blocked.add(path);
         if (skipped.has(path)) continue;
         skipped.add(path);
         const notice = `Achentic left ${JSON.stringify(safeText(redact(path)))} out of the save.`;
         appendFileSync(join(scratch, "save-notices.txt"), `${notice}\n`);
         remember("steps", notice);
       }
-      const unstage = blocked.filter((path) => staged.includes(path));
+      const unstage = staged.filter((path) => blocked.has(path));
       if (unstage.length) await gitInput(tree, `${unstage.join("\0")}\0`, "--literal-pathspecs", "restore", "--staged", "--pathspec-from-file=-", "--pathspec-file-nul");
-      if (blocked.length) {
-        const paths = [".", ...blocked.map((path) => `:(exclude,literal)${path}`)];
-        await gitInput(tree, `${paths.join("\0")}\0`, "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul");
-      } else await git(tree, "add", "-A");
+      const excluded = [...blocked].filter((path) => !newFiles.has(path));
+      if (excluded.length) {
+        const paths = [".", ...excluded.map((path) => `:(exclude,literal)${path}`)];
+        await gitInput(tree, `${paths.join("\0")}\0`, "add", "-u", "--pathspec-from-file=-", "--pathspec-file-nul");
+      } else await git(tree, "add", "-u");
+      const chosen = untracked.filter((path) => wanted.has(path) && !blocked.has(path));
+      if (chosen.length) await gitInput(tree, `${chosen.join("\0")}\0`, "--literal-pathspecs", "add", "--pathspec-from-file=-", "--pathspec-file-nul");
     }
 
     async function inspect(tip, signedIn) {
@@ -231,7 +244,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         const tip = await head();
         const plan = await inspect(tip, signedIn);
         const at = await privateHead(tree, tip, signedIn, plan);
-        const leaving = keysLeaving(tree, `origin/${project.base}`, at, plan.remote);
+        const leaving = privateLeaving(tree, `origin/${project.base}`, at, plan.remote, home);
         if (leaving.length === 0) {
           const args = ["push", "-q", "--no-follow-tags", "--recurse-submodules=no", `--force-with-lease=${ref}:${expected ?? ""}`, "origin", `${at}:${ref}`];
           if (retry) await gitRemote(tree, args, signal);
@@ -290,18 +303,19 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       if (existsSync(join(tree, ".git"))) await saveWork();
       await fetched(clone, job.stop.signal);
       const there = await commitAt(clone, `refs/remotes/origin/${branch}`);
-      if (one.job) {
-        await dropTree(clone, tree);
-        await git(clone, "worktree", "add", "-q", "--detach", "--force", tree, one.commit);
-      } else if (!existsSync(join(tree, ".git"))) {
+      if (!existsSync(join(tree, ".git"))) {
         await dropTree(clone, tree);
         await quiet(clone, "branch", "-D", branch);
         await git(clone, "worktree", "add", "-q", "--force", "--no-track", "-b", branch, tree, there ?? `refs/remotes/origin/${project.base}`);
       } else if (there && !(await merging()) && (await quiet(tree, "merge-base", "--is-ancestor", "HEAD", there)) !== undefined) await quiet(tree, "merge", "-q", "--ff-only", there);
-      const line = setupLine(tree, project);
+      await setup(tree);
+    }
+
+    async function setup(cwd) {
+      const line = setupLine(cwd, project);
       if (!line) return;
       enter("Preparing", "Gets the packages");
-      const outcome = await shell(line, { cwd: tree, env: cleanEnv(env), timeoutMs: 10 * 60_000, signal: job.stop.signal, watch: watch("setup") });
+      const outcome = await shell(line, { cwd, env: cleanEnv(env), timeoutMs: 10 * 60_000, signal: job.stop.signal, watch: watch("setup") });
       if (outcome.stopped) throw new Leave("stopped");
       if (outcome.code !== 0) throw new Error(`The project could not be set up (${line}):\n${tail(outcome.stderr || outcome.stdout, 15)}`);
     }
@@ -311,12 +325,12 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
     const extraUsage = (who, what, answer) => (answer.cost !== undefined || answer.tokens !== undefined)
       && report("noted", { step: { who, what, ...usage(answer) } });
 
-    async function talk(role, prompt, session, { deadline, reading } = {}) {
+    async function talk(role, prompt, session, { deadline, reading, cwd = tree } = {}) {
       const look = role === "checker";
       enter(look ? "Checking" : "Building", reading ? "Decides from what it has seen" : look ? "Reads the change" : "Reads the request");
       write(`${role} starts`);
       const onSession = (id) => report("noted", { patch: sessions(look, id) }).catch(() => {});
-      const answer = await askAgent(ai, { ...shared, onSession, onCleanup: write, look, prompt: safeText(prompt), session, deep: one.deep, hard: one.hard, deadline, reading, watch: watch(role) });
+      const answer = await askAgent(ai, { ...shared, tree: cwd, onSession, onCleanup: write, look, prompt: safeText(prompt), session, deep: one.deep, hard: one.hard, deadline, reading, watch: watch(role) });
       answer.text = safeText(answer.text);
       write(`${role} ended after ${Math.round(answer.ms / 1000)} s\n${answer.text}`);
       return answer;
@@ -341,7 +355,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         const lost = again && session !== undefined && answer.ms < NO_START_MS;
         const words = lost ? fresh : again ? "You were cut off. Go on from where you were and finish." : prompt;
         const resumed = lost ? undefined : again ? answer.session : session;
-        answer = await talk("builder", words, resumed);
+        answer = await talk("builder", `${words}\n\n${say.builderFiles}`, resumed);
         if (answer.ok) return answer;
         await extraUsage("Builder", "The AI stopped before finishing", answer);
         await saveWork();
@@ -421,20 +435,23 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       });
     }
 
-    async function check(first) {
-      const at = await head();
-      const saved = one.checkClock?.at === at ? one.checkClock : undefined;
-      const repair = one.checkedAt && say.checkerAgain(one);
-      const budget = one.deep ? 20 : repair ? 5 : 10;
-      const fresh = [first(job), repair, say.checkerTime(budget, one.deep)].filter(Boolean).join("\n\n");
-      let session = (saved || repair) && one.sessionAt === hub.name ? one.checkSession : undefined;
-      let words = session ? [saved ? "Continue the same check from where you left off, using only the time remaining." : repair, say.checkerTime(budget, one.deep)].join("\n\n") : fresh;
-      let deciding = saved?.deciding ?? false;
-      let deadline = performance.now() + (saved?.left ?? budget * checkerMinuteMs);
-      let retried = false;
-      let nudged = false;
-      const noVerdict = () => new Error("The checker gave no answer that says PASS or FAIL");
+    async function check(first, at) {
+      const checkout = join(scratch, "check", one.id);
       try {
+        await dropTree(clone, checkout);
+        await git(clone, "worktree", "add", "-q", "--detach", checkout, at);
+        await setup(checkout);
+        const saved = one.checkClock?.at === at ? one.checkClock : undefined;
+        const repair = one.checkedAt && say.checkerAgain(one);
+        const budget = one.deep ? 20 : repair ? 5 : 10;
+        const fresh = [first(job), repair, say.checkerTime(budget, one.deep)].filter(Boolean).join("\n\n");
+        let session = (saved || repair) && one.sessionAt === hub.name ? one.checkSession : undefined;
+        let words = session ? [saved ? "Continue the same check from where you left off, using only the time remaining." : repair, say.checkerTime(budget, one.deep)].join("\n\n") : fresh;
+        let deciding = saved?.deciding ?? false;
+        let deadline = performance.now() + (saved?.left ?? budget * checkerMinuteMs);
+        let retried = false;
+        let nudged = false;
+        const noVerdict = () => new Error("The checker gave no answer that says PASS or FAIL");
         for (;;) {
           if (!deciding && performance.now() >= deadline) {
             deciding = true;
@@ -444,7 +461,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
           if (active.aborted) await interrupted({ session, trouble: { kind: "stopped" } }, true, checkpoint());
           if (deciding && (!session || performance.now() >= deadline)) throw noVerdict();
           const resumed = session;
-          const answer = await talk("checker", deciding ? say.checkerDecide(one.deep) : words, session, { deadline, reading: deciding });
+          const answer = await talk("checker", deciding ? say.checkerDecide(one.deep) : words, session, { deadline, reading: deciding, cwd: checkout });
           session = answer.session;
           if (answer.ok) {
             const said = say.checkerSaid(answer.text);
@@ -468,7 +485,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
           words = session ? "You were cut off. Go on from where you were and finish within the time remaining." : fresh;
         }
       } finally {
-        await git(tree, "reset", "-q", "--hard", at);
+        await dropTree(clone, checkout);
       }
     }
 
@@ -490,7 +507,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         enter("Quick checks", "Runs the project's code checks");
         const base = `origin/${project.base}`;
         const history = { account, published: (sha) => hasCommit(project, sha) };
-        const quick = await quickChecks(tree, base, project, { signal: job.stop.signal, watch: watch("checks"), env, history, failsAnyway });
+        const quick = await quickChecks(tree, base, project, { signal: job.stop.signal, watch: watch("checks"), env, history, home, failsAnyway });
         active.throwIfAborted();
         if (quick.stopped) throw new Leave("stopped");
         if (quick.problem) {
@@ -505,7 +522,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         const files = filesOf(changes);
         const { lane, why, deep, screen } = pickLane(files, { careful: project.careful, checks: project.checks, always: one.always });
         const { at: now, leaving } = await push();
-        if (leaving.length > 0) throw new Error(`Nothing was sent to GitHub, because a key would have left this computer: ${leaving.join(", ")}`);
+        if (leaving.length > 0) throw new Error(`Nothing was sent to GitHub, because a key or a computer path would have left this computer: ${leaving.join(", ")}`);
         one.deep = deep;
         const sameLane = one.lane === lane;
         one.lane = lane;
@@ -519,7 +536,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       }
 
       async function checkChange(screen, base, now) {
-        const result = await check(({ port, look }) => say.checkerFirst(one, { port, look: screen && look, base, summary: one.summary }));
+        const result = await check(({ port, look }) => say.checkerFirst(one, { port, look: screen && look, base, summary: one.summary }), now);
         const { answer } = result;
         one.checkedAt = now;
         one.checkSession = answer.session;
@@ -546,14 +563,14 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
     const service = await look({ port: job.port + PORTS - 1, folder: scratch, watch: watch("browser") }).catch((error) => write(`no browser: ${error.message}`));
     job.look = service && job.port + PORTS - 1;
     try {
-      await prepare();
       if (one.job) {
+        await fetched(clone, job.stop.signal);
         await step(async () => {
-          const result = await check((place) => say.checkerRelease(one, place));
+          const result = await check((place) => say.checkerRelease(one, place), one.commit);
           await report("checked", { outcome: { ok: result.verdict === "PASS", problem: result.problem, checked: result.checked }, step: { who: "Checker", what: result.verdict === "PASS" ? "The small changes work together" : "Found a problem", ...usage(result.answer) } });
         });
-        await dropTree(clone, tree);
       } else {
+        await prepare();
         await rehearse();
         await rounds();
       }

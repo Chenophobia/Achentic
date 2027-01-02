@@ -1,3 +1,4 @@
+import { withoutComputerPaths } from "./paths.mjs";
 import { projects } from "./projects.mjs";
 import { holdWords, settings, shortOnRoom } from "./settings.mjs";
 import { board, finishedTickets, minutes, needsYou, openTicket, ticketState, ticketSummary, ticketTitle, workClock } from "./tickets.mjs";
@@ -24,7 +25,7 @@ let signIn = false;
 let search = "";
 let onlyProject = "";
 
-function make(tag, props = {}, ...children) {
+function makeTechnical(tag, props = {}, ...children) {
   const { class: name, ...rest } = props;
   const one = document.createElement(tag);
   if (name) one.className = name;
@@ -35,6 +36,13 @@ function make(tag, props = {}, ...children) {
   }
   one.append(...children.flat().filter((child) => child !== undefined && child !== false && child !== ""));
   return one;
+}
+
+function make(tag, props = {}, ...children) {
+  const { title, href, ...rest } = props;
+  const link = href?.startsWith("#") ? href : withoutComputerPaths(href);
+  return makeTechnical(tag, { ...rest, ...(title && { title: withoutComputerPaths(title) }), ...(link && { href: link }) },
+    children.flat().map(withoutComputerPaths));
 }
 
 const dot = (colour) => make("span", { class: `dot ${colour}` });
@@ -59,8 +67,8 @@ async function ask(path, input) {
 }
 
 function say(text) {
-  trouble.textContent = text ?? "";
-  trouble.hidden = !text;
+  trouble.textContent = withoutComputerPaths(text) ?? "";
+  trouble.hidden = !trouble.textContent;
 }
 
 async function act(input, button, onAnswer) {
@@ -75,7 +83,7 @@ async function act(input, button, onAnswer) {
   } catch (error) {
     const message = dialog.open && dialog.querySelector(".said");
     const words = input.act === "change" ? "The ticket could not be updated. Please try again." : error.message;
-    if (message) message.textContent = words;
+    if (message) message.textContent = withoutComputerPaths(words);
     else say(words);
     return undefined;
   } finally {
@@ -224,7 +232,7 @@ function confirmRelease(project, groups, trigger) {
   } }, "Release");
   const choices = LEVELS.map(([key, text]) => make("button", { onclick: () => { level = key; choose(); } }, text, make("span", { class: "soft" }, project.next[key])));
   const choose = () => {
-    title.textContent = "Release " + project.name + " " + project.next[level] + "?";
+    title.textContent = withoutComputerPaths("Release " + project.name + " " + project.next[level] + "?");
     choices.forEach((button, index) => button.setAttribute("aria-pressed", String(LEVELS[index][0] === level)));
   };
   choose();
@@ -345,7 +353,7 @@ function draw(force = false) {
     const again = opened === request && dialog.open;
     opened = request;
     openTicket({ ...state.requests.find((one) => one.id === request), ...state.ticket }, state, dialog, again,
-      { make, dot, dots, label, clock, closeButton, projectOf, act, dropped, hour, day, dayName, money });
+      { make, makeTechnical, dot, dots, label, clock, closeButton, projectOf, act, dropped, hour, day, dayName, money });
   } else if (opened && request !== opened) {
     opened = undefined;
     dialog.close();
