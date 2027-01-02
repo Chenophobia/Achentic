@@ -1,6 +1,6 @@
 import { projects } from "./projects.mjs";
-import { AIS, holdWords, settings, shortOnRoom } from "./settings.mjs";
-import { atGithub, board, live, minutes, needsYou, STAGES, ticketState, ticketTldr, workClock } from "./tickets.mjs";
+import { holdWords, settings, shortOnRoom } from "./settings.mjs";
+import { board, finishedTickets, minutes, needsYou, openTicket, ticketState, ticketSummary, ticketTitle, workClock } from "./tickets.mjs";
 
 const PAGES = [["Home", "#/"], ["Tickets", "#/tickets"], ["Releases", "#/releases"], ["Projects", "#/projects"], ["Settings", "#/settings"]];
 const EVERY_MS = 2500;
@@ -21,7 +21,6 @@ let refreshId = 0;
 let answeredId = 0;
 let heardAt;
 let signIn = false;
-let tab;
 let search = "";
 let onlyProject = "";
 
@@ -75,8 +74,9 @@ async function act(input, button, onAnswer) {
     return answer ?? {};
   } catch (error) {
     const message = dialog.open && dialog.querySelector(".said");
-    if (message) message.textContent = error.message;
-    else say(error.message);
+    const words = input.act === "change" ? "The ticket could not be updated. Please try again." : error.message;
+    if (message) message.textContent = words;
+    else say(words);
     return undefined;
   } finally {
     if (button) button.disabled = false;
@@ -109,7 +109,7 @@ function sure(text, question, input) {
 function elapsed(since, worked, relative) {
   const now = state.now + performance.now() - heardAt;
   const ms = worked + (since ? Math.max(0, now - since) : 0);
-  if (relative) return "for " + minutes(ms);
+  if (relative) return minutes(ms) + " of work";
   const seconds = Math.floor(ms / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
@@ -122,38 +122,17 @@ function clock(since, worked = 0, relative = false, pausedAt) {
   return make("span", { class: relative ? "" : "clock", ...(since && { "data-since": since, "data-worked": worked, "data-relative": String(relative) }) }, elapsed(since, worked, relative));
 }
 
-function nowBox(one, { what, colour }) {
-  const activity = live(one, state);
-  if (!activity) return false;
-  const more = activity.more.map((part, index) => one.status === "working" && index === 1 && part ? clock(one.now.since, 0, true) : part)
-    .filter(Boolean).flatMap((part, index) => index ? [" · ", part] : [part]);
-  return make("div", {}, make("h3", {}, "Right now"), make("p", {}, label(what, colour)),
-    make("p", { class: "soft" }, more));
-}
-
 const opens = (one) => () => (location.hash = `#/request/${one.id}`);
-
-const finished = (one, date) => {
-  const { words, colour } = ticketState(one, state);
-  const { worked } = workClock(one);
-  const tldr = ticketTldr(one);
-  return make("div", { class: `row ${colour}` },
-    make("button", { class: "open", onclick: opens(one) }, make("span", { class: "name" }, one.title),
-      tldr && make("span", { class: "ticket-short" }, tldr), make("span", { class: "soft" }, dots(one.id, projectOf(one.project).name))),
-    make("span", { class: "state", title: words }, dot(colour), date, one.status === "merged" && clock(undefined, worked)));
-};
 
 function card(one, { at, colour, what }, side) {
   const { worked, since, pausedAt } = workClock(one);
   const moving = colour === "blue" || colour === "violet";
   return make("div", { class: `row ${colour}${moving ? " moving" : ""}${one.version ? " released" : ""}` },
-    make("button", { class: "open", onclick: opens(one) }, make("span", { class: "number" }, one.id), make("span", { class: "name" }, one.title),
+    make("button", { class: "open", onclick: opens(one) }, make("span", { class: "number" }, one.id), make("span", { class: "name" }, ticketTitle(one)),
       make("span", { class: "doing" }, dot(colour), what, at > 0 && clock(since, worked, false, pausedAt))), side);
 }
 
 const column = (title, colour, rows, empty) => make("section", { class: colour ?? "" }, make("h2", {}, colour !== undefined && dot(colour), title, rows.length > 0 && make("small", {}, rows.length)), rows.length > 0 ? rows : make("p", { class: "soft empty" }, empty));
-
-const LOOK_ONLY = "You can only look here. Decide in mission control on your PC or your phone.";
 
 function waiting() {
   const line = (name, why, button) => make("li", {}, make("span", {}, make("span", { class: "name" }, name), make("span", { class: "soft" }, why)), button);
@@ -161,7 +140,7 @@ function waiting() {
   return [
     ...state.computers.filter(shortOnRoom).map((one) => line(one.name, dots(shortOnRoom(one), holdWords(one, state.now, day)))),
     ...state.joining.map((one) => line(`${one.name} wants to help build`, `Code ${one.code}`, press("Allow", { act: "allow computer", id: one.id, code: one.code }, "main"))),
-    ...asks.map((one) => line(one.title, dots(one.id, one.status === "stopped" ? "Stuck" : one.by === "error" ? "Found in the live app" : "Idea"), make("button", { onclick: opens(one) }, state.owner ? "Decide" : "Open"))),
+    ...asks.map((one) => line(ticketTitle(one), dots(one.id, one.status === "stopped" ? "Stuck" : one.by === "error" ? "Found in the live app" : "Idea"), make("button", { onclick: opens(one) }, state.owner ? "Decide" : "Open"))),
     ...state.computers.filter((one) => !shortOnRoom(one) && holdWords(one, state.now, day)).map((one) => line(`${one.name} waits`, holdWords(one, state.now, day))),
   ];
 }
@@ -201,11 +180,8 @@ function dayName(at, format = { weekday: "long" }, locale) {
 }
 
 function tickets() {
-  const ended = (one) => one.mergedAt ?? one.created;
-  const list = state.requests.filter((one) => ["merged", "dropped"].includes(one.status) && !one.job && (!onlyProject || one.project === onlyProject) && `${one.id} ${one.title} ${ticketTldr(one) ?? ""}`.toLowerCase().includes(search.toLowerCase())).sort((a, b) => ended(b) - ended(a));
   const find = make("input", { type: "search", id: "search", placeholder: "Search", "aria-label": "Search", value: search, oninput: (event) => { search = event.target.value; draw(true); } });
-  return [make("h1", {}, "Finished tickets"), make("div", { class: "filter" }, find, byProject()),
-    list.length ? make("div", { class: "finished" }, list.slice(0, 200).map((one) => finished(one, dayName(ended(one))))) : make("p", { class: "soft" }, "No finished ticket found.")];
+  return finishedTickets(state, { make, label, dayName, projectOf, byProject, onlyProject, search, find });
 }
 
 const GROUPS = [["new", "New", "green"], ["improved", "Improved", "blue"], ["fixed", "Fixed", "amber"], ["also", "Also in it", ""], ["held", "Taken back", ""]];
@@ -232,9 +208,10 @@ function releaseGroups(project) {
 }
 
 function releaseItem(item, linked = false) {
-  const tldr = item.builtTldr ?? item.tldr;
-  const title = linked && item.id ? make("a", { href: "#/request/" + item.id }, item.title) : item.title ?? item;
-  return make("li", {}, title, tldr && tldr !== item.title && make("p", { class: "soft ticket-short" }, tldr));
+  const tldr = item.id ? ticketSummary(item) : item.builtTldr ?? item.tldr;
+  const title = item.id ? ticketTitle(item) : item.title ?? item;
+  const link = linked && item.id ? make("a", { href: "#/request/" + item.id }, title) : title;
+  return make("li", {}, link, tldr && tldr !== title && make("p", { class: "soft ticket-short" }, tldr));
 }
 
 function confirmRelease(project, groups, trigger) {
@@ -302,113 +279,23 @@ function releases() {
   }))];
 }
 
-const stage = (at, stopped) => make("div", { class: "bar", "aria-label": "Progress" }, STAGES.map((name, place) => make("span", { class: place === at && stopped && at > 0 ? "bad" : place <= at ? "done" : "", ...(place === at ? { "aria-current": "step" } : {}) }, name)));
-const fact = (title, text) => text && [make("h3", {}, title), make("p", { class: "words" }, text)];
-const lines = (entries) => entries.length > 0 && make("ul", { class: "ticket-lines" }, entries.map(([text, detail]) => make("li", {}, make("span", { class: "words" }, text), detail && make("span", { class: "soft" }, detail))));
-const events = (list) => lines((list ?? []).map(({ text, at }) => [text, hour(at)]));
+let undoTimer;
 
-const SHOWS = {
-  Summary: (one) => [
-    fact("Why it stopped", one.stopReason),
-    fact("Builder", one.summary),
-    ...one.steps.filter((step) => step.detail && step.detail !== one.summary && step.detail !== one.stopReason && (step.bad || ["Builder", "Checker"].includes(step.who)))
-      .map((step) => fact(step.who, step.detail)),
-    !one.steps.some((step) => step.who === "Checker" && step.detail) && fact("Checker", one.remarks),
-  ],
-  Request: (one) => one.text?.trim() && make("p", { class: "words" }, one.text),
-  History: (one, status) => [
-    nowBox(one, status),
-    one.steps.map((step) => make("div", { class: "step" }, dot(step.bad ? "red" : ""), make("div", {}, step.what.startsWith("Stopped:") ? "Stopped" : step.what, make("div", { class: "soft" }, dots(step.who, step.from, day(step.at), step.ms && minutes(step.ms)))))),
-  ],
-  Checks: (one) => [
-    fact("GitHub", atGithub(one).replace(/^GitHub: /, "")),
-    one.verdict && fact("Checker", one.verdict === "PASS" ? "It works" : "Sent it back"),
-    one.lane && fact(one.lane === "fast" ? "Fast lane" : "Full lane", one.why),
-  ],
-  Agents: (one) => {
-    const used = one.steps.filter((step) => ["Builder", "Checker"].includes(step.who));
-    const agents = new Map(used.map(({ who, model, effort }) => [dots(who, model, effort), [who, dots(model, effort)]]));
-    const computer = state.computers.find(({ id }) => id === one.machine);
-    return [lines([...agents.values()]), computer && fact("Computer", dots(computer.name, AIS[computer.ai]))];
-  },
-  Files: (one) => lines((one.files ?? []).map((file) => [file])),
-  Commands: (one) => events(one.activity?.commands),
-  Steps: (one) => events(one.activity?.steps),
-  "Time & cost": (one) => {
-    const list = one.steps.filter((step) => step.ms);
-    if (!list.length) return false;
-    const total = (name) => list.reduce((sum, step) => sum + (step[name] ?? 0), 0);
-    return make("table", {}, make("thead", {}, make("tr", {}, ["Step", "Model", "Time", "Cost"].map((name) => make("th", { scope: "col" }, name)))), make("tbody", {},
-      list.map((step) => make("tr", {}, [step.who, dots(step.model, step.effort), minutes(step.ms), money(step.cost) || (step.tokens ? Math.round(step.tokens / 1000) + "k tokens" : "")].map((text) => make("td", {}, text)))),
-      make("tr", {}, ["Together", "", minutes(total("ms")), money(total("cost"))].map((text) => make("td", {}, text)))));
-  },
-};
-
-function decisions(one) {
-  if (!state.owner) return needsYou(one) && make("p", { class: "soft" }, LOOK_ONLY);
-  const to = (what) => ({ act: "change", id: one.id, what });
-  const open = ["queued", "working", "github"].includes(one.status);
-  if (!open && !["idea", "stopped"].includes(one.status)) return false;
-  return make("div", { class: "buttons" },
-    one.status === "idea" && press("Yes, build it", to("yes"), "main"),
-    one.status === "stopped" && press("Try again", to("again"), "main"),
-    open && (one.paused ? press("Go on", to("resume"), "main") : press("Pause", to("pause"))),
-    sure(one.status === "idea" ? "No" : "Drop it", "Yes, drop it", () => to("drop")));
-}
-
-function openRequest(one, again) {
-  const project = projectOf(one.project);
-  const status = ticketState(one, state);
-  const panel = (name) => [SHOWS[name](one, status)].flat(3).filter((part) => part instanceof Node);
-  const panels = Object.fromEntries(Object.keys(SHOWS).map((name) => [name, panel(name)]).filter(([, nodes]) => nodes.length));
-  const selectedTab = again && Object.hasOwn(panels, tab) ? tab : Object.keys(panels)[0];
-  const { worked, since, step, pausedAt } = workClock(one);
-  const tldr = ticketTldr(one);
-  const words = one.status === "queued" ? status.what : status.words;
-  const head = make("div", { class: "ticket-head", "data-view": JSON.stringify([one.title, tldr, project.name, status.at, words, status.colour, state.owner, one.status, one.paused, worked, since, step, pausedAt, one.see]) },
-    make("div", { class: "top" }, make("h2", { id: "title", tabIndex: -1, autofocus: true }, one.title), closeButton()),
-    tldr && make("p", { class: "ticket-tldr" }, tldr),
-    make("div", { class: "soft ticket-id" }, dots(one.id, project.name), label(words, status.colour),
-      (status.at > 0 || worked > 0) && make("span", {}, "Total ", clock(since, worked, false, pausedAt)),
-      step && make("span", {}, "This step ", clock(step, 0, false, pausedAt))),
-    decisions(one),
-    one.see && make("a", { class: "see-it", href: one.see, target: "_blank", rel: "noreferrer" }, "See it"),
-    stage(status.at, one.status === "stopped"));
-  if (!again || !dialog.open) {
-    dialog.className = "ticket";
-    dialog.replaceChildren(head, make("p", { class: "said bad", role: "alert" }), make("div", { class: "tabs", role: "group", "aria-label": "Ticket details" }), make("div", { class: "ticket-panel" }));
-  } else if (dialog.querySelector(".ticket-head").dataset.view !== head.dataset.view) {
-    const focusable = "#title, button";
-    const focus = [...dialog.querySelector(".ticket-head").querySelectorAll(focusable)].indexOf(document.activeElement);
-    dialog.querySelector(".ticket-head").replaceWith(head);
-    if (focus !== -1) head.querySelectorAll(focusable)[focus]?.focus({ preventScroll: true });
-  }
-  const tabs = dialog.querySelector(".tabs");
-  const body = dialog.querySelector(".ticket-panel");
-  const scroll = again && selectedTab === tab ? body.scrollTop : 0;
-  const choose = (name) => {
-    const changed = tab !== name;
-    tab = name;
-    for (const button of tabs.children) {
-      const selected = button.textContent === tab;
-      if (selected && button.getAttribute("aria-pressed") !== "true" && dialog.open) button.scrollIntoView({ block: "nearest", inline: "nearest" });
-      button.setAttribute("aria-pressed", String(selected));
-    }
-    const content = panels[name] ?? [];
-    if (changed || body.childNodes.length !== content.length || content.some((node, i) => !node.isEqualNode(body.childNodes[i]))) body.replaceChildren(...content);
-    if (changed) body.scrollTop = 0;
-  };
-  if (Object.keys(panels).join("|") !== [...tabs.children].map((button) => button.textContent).join("|")) {
-    const focused = tabs.contains(document.activeElement);
-    tabs.replaceChildren(...Object.keys(panels).map((name) => make("button", {}, name)));
-    if (focused) [...tabs.children].find((button) => button.textContent === selectedTab)?.focus({ preventScroll: true });
-  }
-  for (const button of tabs.children) button.onclick = () => choose(button.textContent);
-  tabs.hidden = !tabs.children.length;
-  choose(selectedTab);
-  if (again) body.scrollTop = scroll;
-  if (!dialog.open) dialog.showModal();
-  else if (!again) head.querySelector("#title").focus();
+function dropped(id) {
+  if (ticketId() === id) dialog.close();
+  clearTimeout(undoTimer);
+  document.querySelector(".ticket-toast")?.remove();
+  const toast = make("div", { class: "ticket-toast" }, make("span", { role: "status" }, "Dropped. You find it under Tickets."),
+    make("button", { onclick: async (event) => {
+      const answer = await act({ act: "change", id, what: "bring" }, event.currentTarget);
+      if (answer && toast.isConnected) {
+        clearTimeout(undoTimer);
+        toast.replaceChildren(make("span", { role: "status" }, "Back in the queue."));
+        undoTimer = setTimeout(() => toast.remove(), 3000);
+      }
+    } }, "Undo"));
+  document.body.append(toast);
+  undoTimer = setTimeout(() => toast.remove(), 6000);
 }
 
 const route = () => location.hash || "#/";
@@ -457,7 +344,8 @@ function draw(force = false) {
   if (request && state.ticket?.id === request) {
     const again = opened === request && dialog.open;
     opened = request;
-    openRequest({ ...state.requests.find((one) => one.id === request), ...state.ticket }, again);
+    openTicket({ ...state.requests.find((one) => one.id === request), ...state.ticket }, state, dialog, again,
+      { make, dot, dots, label, clock, closeButton, projectOf, act, dropped, hour, day, dayName, money });
   } else if (opened && request !== opened) {
     opened = undefined;
     dialog.close();

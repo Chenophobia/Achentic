@@ -20,6 +20,7 @@ KIND: new, improved or fixed
 TLDR: what the owner will notice now, in one or two short sentences and at most 200 characters. No file, function or package names, test counts or conditions. Good: "You can set how many workers each app gets." Bad: "Adds a places map to the settings store and enforces it in claim()."
 DONE: what the owner will notice
 NOT CHECKED: what you could not check, or "nothing"
+PLAIN: what happened this round, in one sentence of at most 120 characters for someone who does not read code. Good: "Cancel still changed the amount." Bad: "onCancel mutates the draft in edit.ts."
 
 When you add or change a feature, you can end with `FEATURE: Name | One short point about what it does`. For a screen you changed, you can give `SCREEN: /cards` with its path inside the app.
 
