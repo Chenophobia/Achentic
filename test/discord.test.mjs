@@ -258,6 +258,44 @@ test("mission control removes known buttons while another alert is still sending
   assert.ok(Object.values(fake.hub.store.discord.value).some(({ request }) => request === blocked.id));
 });
 
+test("a delayed card cannot decide a later stop of the same request", async (t) => {
+  const fake = await discord(t);
+  fake.routing("lookup timeout");
+  fake.loseWebhookReply(true);
+  fake.hub.add({ project: "app", text: "an unrelated idea", idea: true });
+  await until(() => fake.webhookCards.length === 1);
+  fake.routing(undefined);
+
+  const one = fake.hub.add({ project: "app", text: "a request" });
+  const stop = async (reason) => {
+    const { request } = fake.hub.claim("mac-mini", { ai: "claude" });
+    await fake.hub.report("mac-mini", { request: one.id, claim: request.claim, kind: "stuck", reason });
+  };
+  await stop("first stop");
+  const old = one.discord?.[0];
+  fake.hub.change(one.id, "again");
+  await stop("second stop");
+
+  fake.restart();
+  const socket = await until(() => fake.sockets[1]);
+  fake.hello(socket);
+  fake.ready(socket);
+  await until(() => fake.botCards.length === 2, "both stop cards are sent", 3500);
+  const [first, second] = fake.botCards;
+  assert.equal(first.components, undefined);
+  assert.match(first.content, /Try again/);
+  assert.deepEqual(second.components[0].components.map(({ label }) => label), ["Try again", "Drop it"]);
+  const current = fake.hub.request(one.id);
+  const active = await until(() => current.discord?.find(({ message }) => message === second.id), "the second card is recorded");
+  const denied = await fake.press(active, old.buttons[1].id, { message: first.id });
+  assert.equal(denied.type, 4);
+  assert.match(denied.data.content, /already been answered/);
+  assert.equal(current.status, "stopped");
+  assert.equal(current.stopReason, "second stop");
+  assert.equal((await fake.press(active, active.buttons[0].id)).type, 6);
+  await until(() => current.status === "queued");
+});
+
 test("a bot copy with no delivery reply reports a decision made in mission control", async (t) => {
   const fake = await discord(t);
   fake.lostAnswer(false, 3);

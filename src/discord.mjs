@@ -154,14 +154,9 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
   async function deliver(delivery) {
     const { request, stamp, setting, payload } = delivery;
     const one = hub.store.requests.get(request);
-    let card = one?.discord?.find((item) => item.stamp === stamp);
+    const card = one?.discord?.find((item) => item.stamp === stamp);
     if (Date.now() >= Date.parse(stamp) + DAY) return finish(delivery, one, card, "expired after one day");
     const url = env[setting];
-    if (!card && user && one && delivery.question?.status === one.status) {
-      card = { ...delivery.question };
-      (one.discord ??= []).push(card);
-      save(one);
-    }
     let response;
     if (url && user && !delivery.webhookTried && (!delivery.author || delivery.author === user)) {
       const author = user;
@@ -211,11 +206,15 @@ export function createDiscordBot({ env, hub, log = () => {}, fetcher = fetch, So
       buttons: status === "idea" ? [button("yes", "Yes", 3), button("drop", "No", 4)] : [button("again", "Try again", 3), button("drop", "Drop it", 4)],
     } : undefined;
     const delivery = {
-      stamp, request: one ? id : undefined, setting, question,
+      stamp, request: one ? id : undefined, setting,
       payload: { ...payload, embeds: [{ ...payload.embeds[0], timestamp: stamp }] },
     };
     outbox.value[stamp] = delivery;
     outbox.save();
+    if (question) {
+      (one.discord ??= []).push(question);
+      save(one);
+    }
     schedule();
     return true;
   }
