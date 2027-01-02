@@ -1,6 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { LEAST_DISK_GB } from "./files.mjs";
 import { openStore } from "./store.mjs";
+import { hideAddresses, personalAddresses } from "./security/keys.mjs";
 import { shortWords } from "./tldr.mjs";
 
 const OFFLINE_MS = 90_000;
@@ -142,7 +143,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     store.save(next);
     const claimed = structuredClone(next);
     if (claimed.text.includes(ADDED_LATER)) claimed.text = `If the owner's instructions conflict, follow the most recent ones.\n\n${claimed.text}`;
-    return { request: claimed, project: project(next.project) };
+    return { request: claimed, project: project(next.project), addresses: store.addresses.value[next.id] };
   }
 
   function held(id, { request: name, claim: key }) {
@@ -173,6 +174,10 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const one = held(id, job);
     if (!one) return { order: "leave" };
     const { kind, patch = {}, step } = job;
+    if (Array.isArray(job.addresses)) {
+      store.addresses.value[one.id] = [...personalAddresses([...(store.addresses.value[one.id] ?? []), ...job.addresses])];
+      store.addresses.save();
+    }
     for (const name of ["session", "sessionAt", "checkSession", "checkedAt", "head", "lane", "why", "deep", "summary", "verdict", "kind", "remarks", "feedback", "files"]) if (name in patch) one[name] = patch[name] ?? undefined;
     if (one.wordsEdited === job.wordsEdited) {
       if ((!one.titleEdited || patch.changed === true) && patch.title) one.title = patch.title;
@@ -249,9 +254,11 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     if (one.status !== "github" || !one.ready || isPaused(one) || one.head !== head) return;
     one.tested = { head, state: tests.state, done: tests.done, total: tests.total };
     if (tests.state === "red") {
+      const addresses = store.addresses.value[one.id] ?? [];
+      const failed = tests.failed.map(({ name, log }) => ({ name: hideAddresses(name, addresses), log: hideAddresses(log, addresses) }));
       one.redTests = (one.redTests ?? 0) + 1;
       if (one.redTests >= 2) one.always = true;
-      const reason = `These tests failed at GitHub:\n${tests.failed.map((test) => `## ${test.name}\n${test.log}`).join("\n\n")}`;
+      const reason = `These tests failed at GitHub:\n${failed.map((test) => `## ${test.name}\n${test.log}`).join("\n\n")}`;
       store.step(one, { who: "GitHub", what: "A test failed", detail: reason, bad: true });
       return sendBack(one, reason);
     }
@@ -274,6 +281,10 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   }
 
   async function merged(one, commit) {
+    if (Object.hasOwn(store.addresses.value, one.id)) {
+      delete store.addresses.value[one.id];
+      store.addresses.save();
+    }
     Object.assign(one, { status: "merged", mergedAt: Date.now(), commit, claim: undefined, note: undefined, problem: undefined });
     answerCards(one, "merged", "Merged", one.mergedAt);
     store.step(one, { who: "GitHub", what: "All tests passed. It went in." });

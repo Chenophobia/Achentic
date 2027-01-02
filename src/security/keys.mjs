@@ -127,6 +127,16 @@ function spansOf(text) {
 const KEY_BLOCK = new RegExp(`${PRIVATE_KEY}(?:[\\s\\S]{0,20000}?${PRIVATE_KEY_END}|(?:(?:\\\\[nr]|[\\s"',+])*[A-Za-z0-9+/=]{16,})*)`, "g");
 const KEY_START = new RegExp(PRIVATE_KEY);
 
+export const personalAddresses = (addresses, allowed) => new Set(addresses
+  .filter((address) => typeof address === "string" && address)
+  .map((address) => address.toLowerCase())
+  .filter((address) => address !== allowed?.toLowerCase() && !address.startsWith("noreply@") && !address.endsWith("@users.noreply.github.com")));
+
+export function hideAddresses(text, addresses) {
+  const literals = [...addresses].sort((a, b) => b.length - a.length).map((address) => address.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return literals.length ? text.replace(new RegExp(literals.join("|"), "gi"), "[address hidden]") : text;
+}
+
 export function redact(text) {
   const open = String(text).replace(KEY_BLOCK, "[key: private-key]");
   let out = "";

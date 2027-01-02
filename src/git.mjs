@@ -1,8 +1,12 @@
+import { isUtf8 } from "node:buffer";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { removeAll } from "./files.mjs";
+import { githubAccount } from "./github.mjs";
 import { run, tail } from "./run.mjs";
+import { hideAddresses } from "./security/keys.mjs";
 
 const SAFE = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", "-c", "safe.bareRepository=all"];
 const LIMIT_MS = 120_000;
@@ -10,9 +14,9 @@ const RETRY_MS = 10 * 60_000;
 const OFFLINE = /could not resolve (?:host|proxy|hostname)|failed to connect|connection (?:refused|(?:was )?reset|timed out|closed by)|network is unreachable|no route to host|empty reply from server|(?:operation|request) timed out|remote end hung up unexpectedly|(?:returned error:|HTTP(?:\/\d(?:\.\d)?)?\s+)\s*5\d\d\b|\bcurl (?:5|6|7|18|28|52|55|56)\b/i;
 const REFUSED = /\[(?:remote )?rejected\]|permission denied|access denied|authentication failed|authorization failed|(?:returned error:|HTTP\s+)\s*40[13]\b/i;
 
-async function gitRun(cwd, args, { timeoutMs = LIMIT_MS, signal } = {}) {
+async function gitRun(cwd, args, { timeoutMs = LIMIT_MS, signal, env } = {}) {
   signal?.throwIfAborted();
-  const outcome = await run("git", [...SAFE, ...args], { cwd, timeoutMs, signal, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } });
+  const outcome = await run("git", [...SAFE, ...args], { cwd, timeoutMs, signal, env: { ...process.env, ...env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } });
   signal?.throwIfAborted();
   if (outcome.code === 0 && !outcome.timedOut) return outcome.stdout.trimEnd();
   const detail = `${outcome.stderr}\n${outcome.stdout}`;
@@ -37,6 +41,9 @@ export async function gitRemote(cwd, args, signal) {
   }
 }
 
+export const gitIdentity = ({ name, email }) => ({ GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email });
+export const gitAs = (cwd, account, ...args) => gitRun(cwd, args, { env: gitIdentity(account) });
+
 export const quiet = (cwd, ...args) => git(cwd, ...args).catch(() => undefined);
 
 export const folderOf = (home, project) => join(home, "work", project.id);
@@ -52,31 +59,97 @@ async function makeClone(home, project) {
   }
   await git(clone, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
   await git(clone, "config", "core.autocrlf", "false");
-  if ((await quiet(clone, "config", "user.email")) === undefined) {
-    await git(clone, "config", "user.name", "Achentic");
-    await git(clone, "config", "user.email", "achentic@users.noreply.github.com");
-  }
-  return clone;
+  return { clone, account: undefined };
 }
 
-export async function cloneOf(home, project) {
+export async function cloneOf(home, project, readAccount = githubAccount) {
   const key = folderOf(home, project);
-  if (!cloning.has(key)) cloning.set(key, makeClone(home, project));
-  try {
-    return await cloning.get(key);
-  } catch (error) {
+  if (!cloning.has(key)) cloning.set(key, makeClone(home, project).catch((error) => {
     cloning.delete(key);
     throw error;
-  }
+  }));
+  const state = await cloning.get(key);
+  const { clone } = state;
+  const account = await readAccount();
+  if (account) await inTurn(clone, async () => {
+    if (state.account?.email === account.email && state.account.name === account.name) return;
+    try {
+      await git(clone, "config", "--local", "--replace-all", "user.name", account.name);
+      await git(clone, "config", "--local", "--replace-all", "user.email", account.email);
+      state.account = account;
+    } catch {
+      throw new Error("The clone could not be set to use the private GitHub address.");
+    }
+  });
+  return clone;
 }
 
 const turns = new Map();
 
-export function fetched(clone, signal) {
-  const args = ["fetch", "-q", "--prune", "--tags", "--force", "origin"];
-  const next = (turns.get(clone) ?? Promise.resolve()).catch(() => {}).then(() => signal ? gitRemote(clone, args, signal) : git(clone, ...args));
+function inTurn(clone, action) {
+  const next = (turns.get(clone) ?? Promise.resolve()).catch(() => {}).then(action);
   turns.set(clone, next);
   return next;
+}
+
+export function fetched(clone, signal) {
+  const args = ["fetch", "-q", "--prune", "--tags", "--force", "origin"];
+  return inTurn(clone, () => signal ? gitRemote(clone, args, signal) : git(clone, ...args));
+}
+
+function commitData(cwd, args, input) {
+  return execFileSync("git", [...SAFE, ...args], { cwd, input, env: { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" }, timeout: LIMIT_MS, maxBuffer: 64 * 1024 * 1024, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+}
+
+export function remoteHistory(tree) {
+  const refs = commitData(tree, ["for-each-ref", "--format=%(symref)%00%(objectname)", "refs/remotes/origin/"]);
+  return refs.toString().split(/\r?\n/).filter((ref) => ref.startsWith("\0")).map((ref) => `^${ref.slice(1)}\n`).join("");
+}
+
+export function outgoingCommits(tree, head, remote) {
+  const fields = commitData(tree, ["log", "-z", "--reverse", "--topo-order", "--no-show-signature", "--no-notes", "--no-patch", "--format=%H%x00%P%x00%ae%x00%ce%x00%B", head, "--stdin"], remote).toString().split("\0");
+  const commits = [];
+  for (let at = 0; at < fields.length - 1; at += 5) commits.push(fields.slice(at, at + 5));
+  return commits;
+}
+
+export async function privateHead(tree, tip, account, { commits, published, remote, addresses }) {
+  const changed = new Map();
+  const onGitHub = new Set();
+  const privateAddress = ([, , author, committer, message]) => author === account.email && committer === account.email && hideAddresses(message, addresses) === message;
+  let head;
+  try {
+    for (const commit of commits) {
+      const [sha, parents] = commit;
+      const changedParent = parents.split(" ").some((parent) => changed.has(parent));
+      if (privateAddress(commit) && !changedParent) continue;
+      if (await published(sha)) {
+        if (changedParent) throw new Error();
+        onGitHub.add(sha);
+        continue;
+      }
+      const original = commitData(tree, ["cat-file", "commit", sha]);
+      const end = original.indexOf("\n\n");
+      if (end === -1) throw new Error();
+      const headers = original.subarray(0, end).toString("latin1").split(/\n(?=[^ ])/)
+        .filter((header) => !/^gpgsig(?:-sha256)? /.test(header) && !changed.has(/^mergetag object (\w+)/.exec(header)?.[1]))
+        .map((header) => header
+          .replace(/^parent (\w+)$/, (line, parent) => changed.has(parent) ? `parent ${changed.get(parent)}` : line)
+          .replace(/^((?:author|committer) [^\n]*<)[^<>\n]*(> [^\n]*)$/, (_, before, after) => before + account.email + after))
+        .join("\n");
+      const body = original.subarray(end);
+      const encoding = isUtf8(body) ? "utf8" : "latin1";
+      const message = hideAddresses(body.toString(encoding), addresses);
+      const corrected = Buffer.concat([Buffer.from(headers, "latin1"), Buffer.from(message, encoding)]);
+      changed.set(sha, commitData(tree, ["hash-object", "-t", "commit", "-w", "--stdin"], corrected).toString().trim());
+    }
+    head = changed.get(tip) ?? tip;
+    if (head !== tip && outgoingCommits(tree, head, remote).some((commit) => !onGitHub.has(commit[0]) && !privateAddress(commit))) throw new Error();
+    if (head !== tip) await gitAs(tree, account, "update-ref", "HEAD", head, tip);
+  } catch {
+    throw new Error("Nothing was sent to GitHub because the private commit addresses could not be set.");
+  }
+  return head;
 }
 
 export const commitAt = (clone, ref) => quiet(clone, "rev-parse", "--verify", "-q", `${ref}^{commit}`);
