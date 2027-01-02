@@ -1,9 +1,9 @@
 :root {
   color-scheme: light dark;
   --back: light-dark(#fff, #0a0a0a);
-  --panel: light-dark(#f8f8f8, #111);
-  --card: light-dark(#fff, #171717);
-  --line: light-dark(#e5e5e5, #262626);
+  --panel: light-dark(#f4f4f5, #161618);
+  --card: light-dark(#fff, #212124);
+  --line: light-dark(#dedee3, #36363b);
   --hover: light-dark(#f5f5f5, #262626);
   --text: light-dark(#171717, #f5f5f5);
   --soft: light-dark(#737373, #a1a1a1);
@@ -61,6 +61,7 @@ h3 { font-size: 14px; font-weight: 500; }
 .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 56px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .row + .row { margin-top: 8px; }
 .row:has(.open) { position: relative; }
+.board .moving { border-color: color-mix(in srgb, var(--tone) 50%, var(--line)); }
 .row:has(.open):hover { border-color: var(--tone, var(--soft)); }
 .row > :first-child { min-width: 0; flex: 1; }
 .row span button + button { margin-left: 4px; }
@@ -76,6 +77,12 @@ h3 { font-size: 14px; font-weight: 500; }
 .soft { color: var(--soft); font-size: 14px; }
 .state { display: inline-flex; align-items: center; gap: 8px; color: var(--soft); font-size: 14px; }
 .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tone, var(--neutral)); }
+.released .name { color: var(--soft); }
+.released .dot { background: var(--soft); }
+@media (prefers-reduced-motion: no-preference) {
+  .moving .dot { animation: breathe 1.6s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: .5; transform: scale(.8); } }
+}
 .blue { --tone: var(--blue); }
 .violet { --tone: var(--violet); }
 .green { --tone: var(--green); }
@@ -130,15 +137,19 @@ dialog.ticket { height: min(38rem, 88dvh); }
 .top { display: flex; justify-content: space-between; gap: 16px; align-items: start; }
 .top button, .versions button { flex: none; }
 dialog h2 { font-size: 20px; line-height: 28px; }
+.ticket h2:focus { outline: none; }
 .close { width: 44px; height: 44px; justify-content: center; padding: 0; margin: -8px -8px 0 0; font-size: 20px; font-weight: 400; }
 .ticket-id { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 4px; }
 .said:not(:empty) { margin-top: 12px; }
 .bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 20px; font-size: 12px; color: var(--soft); }
 .bar span { border-top: 4px solid var(--line); padding-top: 6px; }
 .bar .done { border-color: var(--text); }
-.bar [aria-current] { color: var(--text); font-weight: 500; }
-.tabs { display: flex; gap: 16px; flex-wrap: wrap; flex: none; margin-top: 16px; border-bottom: 1px solid var(--line); }
-.tabs button { margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 0; color: var(--soft); min-height: 44px; font-weight: 400; }
+.bar [aria-current] { font-weight: 500; }
+.bar [aria-current]:not(.bad) { color: var(--text); }
+.bar .bad { border-color: var(--red); }
+.tabs { display: flex; gap: 16px; flex: none; overflow-x: auto; margin-top: 16px; border-bottom: 1px solid var(--line); }
+.tabs button { flex: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 0; color: var(--soft); min-height: 44px; font-weight: 400; }
+.tabs button:focus-visible { outline-offset: -2px; }
 .tabs button:hover { color: var(--text); background: transparent; }
 .tabs [aria-pressed="true"] { color: var(--text); border-color: var(--text); }
 .ticket-panel { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; margin: 0 -12px; padding: 8px 12px 0; }
@@ -192,7 +203,8 @@ td:last-child, th:last-child { text-align: right; padding-right: 0; }
   .filter .pills { margin-left: -12px; }
   dialog { width: 100%; margin: auto 0 0; border-radius: 16px 16px 0 0; padding: 24px; }
   dialog.ticket { height: 88dvh; }
-  .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 8px; }
-  .tabs button { justify-self: start; font-size: 12px; text-align: left; }
+  .tabs { padding-bottom: 4px; }
+  .tabs button { font-size: 12px; }
+  .settings-ais { flex-basis: 100%; }
   .bar { font-size: 11px; }
 }
