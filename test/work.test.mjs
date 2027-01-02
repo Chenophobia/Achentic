@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { test } from "node:test";
+import { git, gitRemote } from "../src/git.mjs";
 import { checkerFirst } from "../src/prompts.mjs";
 import { endLeftovers, shimTarget } from "../src/run.mjs";
 import { until, workshop } from "./support.mjs";
@@ -15,6 +17,38 @@ const isRunning = (pid) => {
     return false;
   }
 };
+
+test("Git retries a broken connection but does not retry a refused push", async (t) => {
+  const shop = workshop(t);
+  const requests = new Map();
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const path = url.pathname;
+    const count = (requests.get(path) ?? 0) + 1;
+    requests.set(path, count);
+    if (path.startsWith("/refused/")) return res.writeHead(403).end();
+    if (count === 1) return req.socket.resetAndDestroy();
+    if (count === 2) return path.startsWith("/push/") ? req.socket.destroy() : res.writeHead(502).end();
+    const service = url.searchParams.get("service");
+    const announcement = `# service=${service}\n`;
+    const size = (Buffer.byteLength(announcement) + 4).toString(16).padStart(4, "0");
+    res.writeHead(200, { "content-type": `application/x-${service}-advertisement` }).end(`${size}${announcement}00000000`);
+  });
+  t.after(() => new Promise((resolve) => {
+    server.close(resolve);
+    server.closeAllConnections();
+  }));
+  await new Promise((resolve, reject) => server.once("error", reject).listen(4718, "127.0.0.1", resolve));
+  const url = "http://127.0.0.1:4718";
+  await gitRemote(shop.origin, ["push", "--dry-run", `${url}/push`, "main"]);
+  await gitRemote(shop.origin, ["fetch", `${url}/fetch`, "refs/heads/*:refs/remotes/test/*"]);
+  await assert.rejects(gitRemote(shop.origin, ["push", "--dry-run", `${url}/refused`, "main"]), /403/);
+  assert.deepEqual(Object.fromEntries(requests), {
+    "/push/info/refs": 3,
+    "/fetch/info/refs": 3,
+    "/refused/info/refs": 1,
+  });
+});
 
 test("a stop and a start lose nothing and leave no agent running", async (t) => {
   const shop = workshop(t);
@@ -57,6 +91,70 @@ test("a paused first build gets the added words when it resumes", async (t) => {
   const [, resumed] = shop.calls();
   assert.equal(resumed.resumed, true);
   assert.match(resumed.prompt, /Mention the opening hours/);
+});
+
+async function interruptedClash(t, resolution) {
+  const shop = workshop(t);
+  const hub = shop.open();
+  const tree = join(shop.home, "work", "app", "trees", "AP-1");
+  shop.plan("AP-1", { builder: [
+    { write: { "readme.txt": "ticket\n" }, waitFor: "base changed" },
+    { write: { "readme.txt": resolution }, commit: false, waitFor: "never" },
+    { commit: false },
+  ] });
+  hub.add({ project: "app", text: "Change the greeting" });
+  const before = shop.worker(hub);
+  await before.start();
+  const waits = join(shop.agents, "AP-1.waits");
+  const first = await until(() => existsSync(waits) && readFileSync(waits, "utf8"), "the first build waits");
+  shop.commit("readme.txt", "main\n");
+  writeFileSync(join(shop.agents, "base changed"), "");
+  await until(() => readFileSync(waits, "utf8") !== first && readFileSync(join(tree, "readme.txt"), "utf8") === resolution, "the builder solves the clash");
+  await before.stop();
+  assert.equal(await git(tree, "diff", "--name-only", "--diff-filter=U"), "readme.txt");
+
+  return { shop, tree };
+}
+
+async function finishInterruptedClash(shop) {
+  const hub = shop.open();
+  await shop.worker(hub).start();
+  await shop.reaches(hub, "AP-1", "merged");
+}
+
+test("a solved clash is saved when an interrupted worker starts again", async (t) => {
+  const { shop } = await interruptedClash(t, "joined\n");
+  await finishInterruptedClash(shop);
+  assert.equal(shop.main("readme.txt"), "joined\n");
+});
+
+test("an interrupted merge is committed even when its staged resolution changes no files", async (t) => {
+  const { shop, tree } = await interruptedClash(t, "ticket\n");
+  await git(tree, "add", "--", "readme.txt");
+  assert.equal(await git(tree, "status", "--porcelain"), "");
+  const otherParent = await git(tree, "rev-parse", "MERGE_HEAD");
+  const before = await git(tree, "rev-parse", "HEAD^{tree}");
+
+  await finishInterruptedClash(shop);
+  assert.equal(await git(tree, "rev-parse", "HEAD^2"), otherParent);
+  assert.equal(await git(tree, "rev-parse", "HEAD^{tree}"), before);
+  assert.equal(shop.main("readme.txt"), "ticket\n");
+});
+
+test("a restarted worker discards a merge with staged conflict markers", async (t) => {
+  const { shop, tree } = await interruptedClash(t, "<<<<<<< HEAD\nticket\n=======\nmain\n>>>>>>> main\n");
+  await git(tree, "add", "--", "readme.txt");
+  assert.equal(await git(tree, "diff", "--name-only", "--diff-filter=U"), "");
+  const before = await git(tree, "rev-parse", "HEAD");
+
+  const hub = shop.open();
+  await shop.worker(hub).start();
+  const ticket = await shop.reaches(hub, "AP-1", "stopped", "merged");
+  assert.equal(ticket.status, "stopped");
+  assert.match(ticket.stopReason, /left a clash in readme\.txt/);
+  assert.equal(await git(tree, "rev-parse", "HEAD"), before);
+  assert.equal(await git(tree, "status", "--porcelain"), "");
+  assert.equal(shop.main("readme.txt"), "main\n");
 });
 
 test("the checker gets the owner's added words on its next look", async (t) => {
