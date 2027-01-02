@@ -34,6 +34,7 @@ test("a key in the code is found and never leaves the computer", async (t) => {
 test("a removed key never reaches GitHub in an earlier commit", async (t) => {
   const shop = workshop(t, { files: { "kept.exe": "MZ old\n" } });
   const hub = shop.open();
+  const originalMain = shop.git("rev-parse", "main").trim();
   const tree = join(shop.home, "work", "app", "trees", "AP-1");
   shop.plan("AP-1", { builder: [
     { write: { "settings.js": `export const access = "${KEY}";\n`, "work.txt": "keep this\n", "download.txt": "small\n", "tool": "notes\n" }, waitFor: "main-moved" },
@@ -61,7 +62,8 @@ test("a removed key never reaches GitHub in an earlier commit", async (t) => {
   const one = await shop.reaches(hub, "AP-1", "merged");
   assert.throws(() => shop.git("cat-file", "-e", unsafe));
   assert.throws(() => shop.git("cat-file", "-e", wide));
-  assert.equal(shop.git("rev-parse", `${one.head}~1^2`).trim(), main);
+  assert.equal(shop.git("show", "-s", "--format=%P", one.head).trim(), `${originalMain} ${main}`);
+  assert.match(shop.calls().find(({ role, turn }) => role === "builder" && turn === 1).prompt, /keys\/github in wide\.txt/);
   assert.equal(shop.main("work.txt"), "keep this\n");
   assert.equal(shop.main("settings.js"), "export const access = process.env.APP_ACCESS;\n");
   assert.equal(shop.main("kept.exe"), "MZ changed\n");

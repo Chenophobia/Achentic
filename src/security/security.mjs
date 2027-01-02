@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { isPackageFile, packageCheck } from "./holes.mjs";
 import { keyCheck, redact } from "./keys.mjs";
@@ -50,7 +50,7 @@ function addedLines(log) {
     if (message !== undefined) {
       message.added.push([message.added.length + 1, raw.split("\0")[0]]);
       if (raw.includes("\0")) message = undefined;
-    } else if (raw.startsWith("\0")) {
+    } else if (/^\0[0-9a-f]{40,64}\0/.test(raw)) {
       const [, sha, who, first, end] = raw.split("\0");
       commit = sha;
       file = undefined;
@@ -83,63 +83,21 @@ function addedLines(log) {
 const keysAdded = (repo, ...range) => keyCheck(addedLines(ask(repo, ...HISTORY, ...range)));
 const OUTGOING = ["--not", "--remotes=origin"];
 
-function repairHistory(repo, scratch, allowed) {
+function repairHistory(repo, allowed) {
   const head = ask(repo, "rev-parse", "HEAD").trim();
-  const found = addedLines(ask(repo, ...HISTORY, head, ...OUTGOING)).flatMap((file) =>
-    keyCheck([file]).filter((one) => !allowed(one)).map((one) => ({ ...one, path: file.path })));
-  if (!found.length) return;
-  const order = ask(repo, "rev-list", "--topo-order", "--reverse", head, ...OUTGOING, "--remotes=origin-tags").trim().split("\n");
-  const unpublished = new Set(order);
-  const paths = [...new Set(found.map(({ path }) => path))];
-  if (found.some(({ commit, path }) => !unpublished.has(commit) || path === "commit author" || path === "commit message")) return;
-  const entryAt = (commit, path) => ask(repo, "--literal-pathspecs", "ls-tree", "-r", "-z", commit, "--", path)
-    .split("\0").find((entry) => entry.slice(entry.indexOf("\t") + 1) === path);
-  const checked = new Map();
-  function hasKey(entry, path) {
-    if (!entry) return false;
-    if (keyCheck([nameOf(path)]).length) return true;
-    const [, type, blob] = entry.split("\t", 1)[0].split(" ");
-    if (type !== "blob") return false;
-    if (!checked.has(blob)) {
-      const added = ask(repo, "cat-file", "blob", blob).split("\n").map((line, at) => [at + 1, line]);
-      checked.set(blob, keyCheck([{ path, added }]).length > 0);
-    }
-    return checked.get(blob);
-  }
-  const clean = new Map(paths.map((path) => [path, entryAt(head, path)]));
-  if (paths.some((path) => hasKey(clean.get(path), path))) return;
-  const folder = mkdtempSync(join(scratch, "history-"));
-  const edited = new Map();
-  const rewrite = (args, input, encoding = "utf8") => execFileSync("git", args, {
-    cwd: repo, input, encoding, env: { ...process.env, GIT_INDEX_FILE: join(folder, "index") }, stdio: ["pipe", "pipe", "pipe"],
-  });
-  try {
-    for (const commit of order) {
-      const raw = rewrite(["cat-file", "commit", commit], undefined, "latin1");
-      const end = raw.indexOf("\n\n");
-      const headers = raw.slice(0, end);
-      let next = headers.replace(/^parent (\w+)$/gm, (line, parent) => edited.has(parent) ? `parent ${edited.get(parent)}` : line);
-      const changes = paths.filter((path) => hasKey(entryAt(commit, path), path));
-      if (changes.length) {
-        rewrite(["read-tree", commit]);
-        const zero = "0".repeat(commit.length);
-        const removals = changes.map((path) => `0 ${zero}\t${path}\0`).join("");
-        const replacements = changes.map((path) => clean.get(path)).filter(Boolean).map((entry) => `${entry}\0`).join("");
-        rewrite(["update-index", "-z", "--index-info"], removals + replacements);
-        next = next.replace(/^tree \w+/m, `tree ${rewrite(["write-tree"]).trim()}`);
-      }
-      if (next === headers) continue;
-      next = next.replace(/\n(?:gpgsig(?:-sha256)?|mergetag) [^\n]*(?:\n [^\n]*)*/g, "");
-      edited.set(commit, rewrite(["hash-object", "-t", "commit", "-w", "--stdin"], Buffer.from(next + raw.slice(end), "latin1")).trim());
-    }
-    const repaired = edited.get(head);
-    if (!repaired || keysAdded(repo, repaired, ...OUTGOING).some((one) => !allowed(one))) return;
-    if (ask(repo, "rev-parse", `${head}^{tree}`) !== ask(repo, "rev-parse", `${repaired}^{tree}`)) return;
-    ask(repo, "update-ref", "HEAD", repaired, head);
-    return true;
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
+  if (!keysAdded(repo, head, ...OUTGOING).some((one) => !allowed(one))) return;
+  const rows = ask(repo, "rev-list", "--parents", "--topo-order", "--reverse", head, ...OUTGOING, "--remotes=origin-tags")
+    .trim().split("\n").filter(Boolean).map((line) => line.split(" "));
+  if (!rows.length) return;
+  const local = new Map(rows.map(([commit, ...parents]) => [commit, parents]));
+  let first = head;
+  while (local.has(first)) [first] = local.get(first);
+  const parents = new Set([first, ...rows.flatMap(([, ...parents]) => parents)].filter((parent) => parent && !local.has(parent)));
+  const tree = ask(repo, "rev-parse", `${head}^{tree}`).trim();
+  const repaired = ask(repo, "-c", "commit.gpgsign=false", "commit-tree", tree, ...[...parents].flatMap((parent) => ["-p", parent]), "-m", "Save the current ticket work").trim();
+  if (keysAdded(repo, repaired, ...OUTGOING).some((one) => !allowed(one))) return;
+  ask(repo, "update-ref", "HEAD", repaired, head);
+  return true;
 }
 
 function allowedAt(repo, ref) {
@@ -218,13 +176,13 @@ function adviceFor(config, findings) {
 }
 
 export async function securityCheck(config) {
-  const { repo, base, scratch } = config;
+  const { repo, base } = config;
   const allowed = allowedAt(repo, base);
   const keys = () => {
     const found = keysAdded(repo, `${base}..HEAD`);
-    if (!scratch || !found.some((one) => !allowed(one))) return found;
+    if (!found.some((one) => !allowed(one))) return found;
     try {
-      if (!repairHistory(repo, scratch, allowed)) return found;
+      if (!repairHistory(repo, allowed)) return found;
     } catch {
       throw Object.assign(new CannotRun("Achentic could not repair the unpublished file history."), { found });
     }

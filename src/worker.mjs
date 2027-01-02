@@ -101,12 +101,13 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
     const skipped = new Set();
 
     async function stageWork() {
-      const staged = (await git(tree, "diff", "--cached", "--no-renames", "--diff-filter=A", "--name-only", "-z")).split("\0").filter(Boolean);
+      const staged = (await git(tree, "diff", "--cached", "--no-renames", "--diff-filter=AMT", "--name-only", "-z")).split("\0").filter(Boolean);
+      const modified = (await git(tree, "diff", "--no-renames", "--diff-filter=AMT", "--name-only", "-z")).split("\0").filter(Boolean);
       const untracked = (await git(tree, "ls-files", "--others", "--exclude-standard", "-z")).split("\0").filter(Boolean);
       const blocked = [];
-      for (const path of new Set([...staged, ...untracked])) {
+      for (const path of new Set([...staged, ...modified, ...untracked])) {
         if (!leaveOut(join(tree, path))) continue;
-        const published = await Promise.all(["HEAD", `origin/${project.base}`, `origin/${branch}`].map(async (ref) => {
+        const published = await Promise.all([`origin/${project.base}`, `origin/${branch}`].map(async (ref) => {
           const at = await commitAt(tree, ref);
           return at && await git(tree, "--literal-pathspecs", "ls-tree", "-z", at, "--", path);
         }));
@@ -119,7 +120,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         remember("steps", notice);
       }
       const unstage = blocked.filter((path) => staged.includes(path));
-      if (unstage.length) await gitInput(tree, `${unstage.join("\0")}\0`, "update-index", "--force-remove", "-z", "--stdin");
+      if (unstage.length) await gitInput(tree, `${unstage.join("\0")}\0`, "--literal-pathspecs", "restore", "--staged", "--pathspec-from-file=-", "--pathspec-file-nul");
       if (blocked.length) {
         const paths = [".", ...blocked.map((path) => `:(exclude,literal)${path}`)];
         await gitInput(tree, `${paths.join("\0")}\0`, "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul");
@@ -341,7 +342,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         recovered = false;
         enter("Quick checks", "Runs the project's code checks");
         const base = `origin/${project.base}`;
-        const quick = await quickChecks(tree, base, project, { signal: job.stop.signal, watch: watch("checks"), env, scratch, failsAnyway });
+        const quick = await quickChecks(tree, base, project, { signal: job.stop.signal, watch: watch("checks"), env, failsAnyway });
         if (quick.stopped) throw new Leave("stopped");
         if (quick.problem) {
           feedback = quick.problem;
