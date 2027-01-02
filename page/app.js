@@ -143,7 +143,10 @@ const finished = (one, date) => {
 
 function card(one, { at, colour, what }, side) {
   const { worked, since, pausedAt } = workClock(one);
-  return make("div", { class: `row ${colour}` }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "number" }, one.id), make("span", { class: "name" }, one.title), make("span", { class: "doing" }, dot(colour), what, at > 0 && clock(since, worked, false, pausedAt))), side);
+  const moving = colour === "blue" || colour === "violet";
+  return make("div", { class: `row ${colour}${moving ? " moving" : ""}${one.version ? " released" : ""}` },
+    make("button", { class: "open", onclick: opens(one) }, make("span", { class: "number" }, one.id), make("span", { class: "name" }, one.title),
+      make("span", { class: "doing" }, dot(colour), what, at > 0 && clock(since, worked, false, pausedAt))), side);
 }
 
 const column = (title, colour, rows, empty) => make("section", { class: colour ?? "" }, make("h2", {}, colour !== undefined && dot(colour), title, rows.length > 0 && make("small", {}, rows.length)), rows.length > 0 ? rows : make("p", { class: "soft empty" }, empty));
@@ -189,10 +192,10 @@ function home() {
   return [banner(), paused, byProject(), make("div", { class: "columns board" }, column("Queue", "", queue, "Nothing waits."), column("Building", "blue", cards(groups.Building), "Nothing is being built."), column("Checking", "violet", cards(groups.Checking), "Nothing is being checked."), column("Merged", "green", cards(groups.Merged.slice(0, 5)), "Nothing yet."))];
 }
 
-function dayName(at) {
+function dayName(at, format = { weekday: "long" }, locale) {
   const date = new Date(at);
   const days = Math.round((new Date(state.now).setHours(0, 0, 0, 0) - date.setHours(0, 0, 0, 0)) / 86_400_000);
-  return ["Today", "Yesterday"][days] ?? date.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+  return ["Today", "Yesterday"][days] ?? date.toLocaleDateString(locale, { day: "numeric", month: "long", ...format });
 }
 
 function tickets() {
@@ -205,7 +208,14 @@ function tickets() {
 
 const GROUPS = [["new", "New", "green"], ["improved", "Improved", "blue"], ["fixed", "Fixed", "amber"], ["also", "Also in it", ""], ["held", "Taken back", ""]];
 const LEVELS = [["new", "Normal"], ["fix", "Small fix"], ["big", "Big one"]];
-const releaseDate = (at) => new Date(at).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" });
+function releaseDate(at) {
+  const date = new Date(at);
+  const now = new Date(state.now);
+  const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1);
+  const recent = date.getFullYear() === now.getFullYear()
+    || (date.getFullYear() === lastMonth.getFullYear() && date.getMonth() === lastMonth.getMonth());
+  return dayName(at, recent ? {} : { year: "numeric" }, "en-GB");
+}
 const releaseLine = (notes) => (notes ?? "").split("\n").filter((line) => line.trim() && !line.startsWith("## ")).map((line) => line.replace(/^- /, "")).join(" · ");
 const closeButton = () => make("button", { class: "close plain", "aria-label": "Close", onclick: () => dialog.close() }, "×");
 
@@ -285,7 +295,7 @@ function releases() {
   }))];
 }
 
-const stage = (at) => make("div", { class: "bar", "aria-label": "Progress" }, STAGES.map((name, place) => make("span", { class: place <= at ? "done" : "", ...(place === at ? { "aria-current": "step" } : {}) }, name)));
+const stage = (at, stopped) => make("div", { class: "bar", "aria-label": "Progress" }, STAGES.map((name, place) => make("span", { class: place === at && stopped && at > 0 ? "bad" : place <= at ? "done" : "", ...(place === at ? { "aria-current": "step" } : {}) }, name)));
 const fact = (title, text) => text && [make("h3", {}, title), make("p", { class: "words" }, text)];
 const lines = (entries) => entries.length > 0 && make("ul", { class: "ticket-lines" }, entries.map(([text, detail]) => make("li", {}, make("span", { class: "words" }, text), detail && make("span", { class: "soft" }, detail))));
 const events = (list) => lines((list ?? []).map(({ text, at }) => [text, hour(at)]));
@@ -345,44 +355,50 @@ function openRequest(one, again) {
   const status = ticketState(one, state);
   const panel = (name) => [SHOWS[name](one, status)].flat(3).filter((part) => part instanceof Node);
   const panels = Object.fromEntries(Object.keys(SHOWS).map((name) => [name, panel(name)]).filter(([name, nodes]) => name === "Summary" || name === "Report" || nodes.length));
-  tab = Object.hasOwn(panels, tab) ? tab : Object.keys(panels)[0];
+  const selectedTab = Object.hasOwn(panels, tab) ? tab : Object.keys(panels)[0];
   const { worked, since, step, pausedAt } = workClock(one);
   const tldr = ticketTldr(one);
   const words = one.status === "queued" ? status.what : status.words;
   const head = make("div", { class: "ticket-head", "data-view": JSON.stringify([one.title, tldr, project.name, status.at, words, status.colour, state.owner, one.status, one.paused, worked, since, step, pausedAt]) },
-    make("div", { class: "top" }, make("h2", { id: "title" }, one.title), closeButton()),
+    make("div", { class: "top" }, make("h2", { id: "title", tabIndex: -1, autofocus: true }, one.title), closeButton()),
     tldr && make("p", { class: "ticket-tldr" }, tldr),
     make("div", { class: "soft ticket-id" }, dots(one.id, project.name), label(words, status.colour),
       (status.at > 0 || worked > 0) && make("span", {}, "Total ", clock(since, worked, false, pausedAt)),
       step && make("span", {}, "This step ", clock(step, 0, false, pausedAt))),
-    !needsYou(one) && state.owner && decisions(one), stage(status.at));
+    !needsYou(one) && state.owner && decisions(one), stage(status.at, one.status === "stopped"));
   if (!again || !dialog.open) {
     dialog.className = "ticket";
     dialog.replaceChildren(head, make("p", { class: "said bad", role: "alert" }), make("div", { class: "tabs", role: "group", "aria-label": "Ticket details" }), make("div", { class: "ticket-panel" }));
   } else if (dialog.querySelector(".ticket-head").dataset.view !== head.dataset.view) {
-    const focus = [...dialog.querySelectorAll(".ticket-head button")].indexOf(document.activeElement);
+    const focusable = "#title, button";
+    const focus = [...dialog.querySelector(".ticket-head").querySelectorAll(focusable)].indexOf(document.activeElement);
     dialog.querySelector(".ticket-head").replaceWith(head);
-    if (focus !== -1) head.querySelectorAll("button")[focus]?.focus({ preventScroll: true });
+    if (focus !== -1) head.querySelectorAll(focusable)[focus]?.focus({ preventScroll: true });
   }
   const tabs = dialog.querySelector(".tabs");
   const body = dialog.querySelector(".ticket-panel");
-  const scroll = body.scrollTop;
+  const scroll = again && selectedTab === tab ? body.scrollTop : 0;
   const choose = (name) => {
     const changed = tab !== name;
     tab = name;
-    for (const button of tabs.children) button.setAttribute("aria-pressed", String(button.textContent === tab));
+    for (const button of tabs.children) {
+      const selected = button.textContent === tab;
+      if (selected && button.getAttribute("aria-pressed") !== "true" && dialog.open) button.scrollIntoView({ block: "nearest", inline: "nearest" });
+      button.setAttribute("aria-pressed", String(selected));
+    }
     if (changed || (!body.querySelector(".sure") && (!Array.from(body.childNodes).every((node, i) => node.isEqualNode(panels[name]?.[i])) || body.childNodes.length !== panels[name]?.length))) body.replaceChildren(...(panels[name] ?? []));
     if (changed) body.scrollTop = 0;
   };
   if (Object.keys(panels).join("|") !== [...tabs.children].map((button) => button.textContent).join("|")) {
     const focused = tabs.contains(document.activeElement);
     tabs.replaceChildren(...Object.keys(panels).map((name) => make("button", {}, name)));
-    if (focused) [...tabs.children].find((button) => button.textContent === tab)?.focus({ preventScroll: true });
+    if (focused) [...tabs.children].find((button) => button.textContent === selectedTab)?.focus({ preventScroll: true });
   }
   for (const button of tabs.children) button.onclick = () => choose(button.textContent);
-  choose(tab);
+  choose(selectedTab);
   if (again) body.scrollTop = scroll;
   if (!dialog.open) dialog.showModal();
+  else if (!again) head.querySelector("#title").focus();
 }
 
 const route = () => location.hash || "#/";

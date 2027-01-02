@@ -173,7 +173,8 @@ export async function cannotCheck(config) {
   return (await outcomeOf("unsafe code", () => codeCheck(files, { projects, config }))).problem;
 }
 
-export function keysLeaving(repo, base) {
+export function keysLeaving(repo, base, head, remote) {
   const allowed = allowedAt(repo, base);
-  return keysAdded(repo, "HEAD", "--not", "--remotes=origin").filter((one) => !allowed(one)).slice(0, SHOWN_PLACES).map((one) => `${one.rule} in ${placeOf(one)}`);
+  const log = execFileSync("git", [...HISTORY, head, "--stdin"], { cwd: repo, input: remote, encoding: "utf8", maxBuffer: 1 << 30, stdio: ["pipe", "pipe", "pipe"] });
+  return keyCheck(addedLines(log)).filter((one) => !allowed(one)).slice(0, SHOWN_PLACES).map((one) => `${one.rule} in ${placeOf(one)}`);
 }
