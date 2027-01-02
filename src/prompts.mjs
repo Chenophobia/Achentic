@@ -14,7 +14,7 @@ const browser = (port) => [
 
 export const builderFirst = (one, { port, look }) => [textOf("builder").replace("agents/numbers.md", () => numbersGuide), `## The request (${one.id})\n\n${one.text}`, ports(port), look && browser(look)].filter(Boolean).join("\n\n");
 
-export const builderFiles = "Keep your tools and scratch files in TEMP on Windows or TMPDIR elsewhere. As you create a new file that belongs to the change, list its exact project-relative path with forward slashes in save-files.txt in that temporary folder, one file per line in UTF-8. Achentic can stage and save those files for you. It lists anything it skips in save-notices.txt in the same folder.";
+export const builderFiles = "Keep your tools and scratch files in TEMP on Windows or TMPDIR elsewhere. For each new file that belongs to the change, list its exact project-relative path with forward slashes in save-files.txt in that temporary folder, one file per line in UTF-8, even if you stage it yourself. Achentic can stage and save those files for you. It lists anything it skips in save-notices.txt in the same folder.";
 
 export const builderAgain = (feedback, one) => `${feedback}\n\nRepair this at its cause, run the check that failed once more, and commit. End with the same form as before. Keep the whole ticket's title and TLDR unless what the owner will notice has changed.\nTitle: ${one.title}\nTLDR: ${one.builtTldr ?? one.tldr ?? ""}`;
 

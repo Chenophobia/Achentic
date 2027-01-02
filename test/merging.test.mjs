@@ -144,21 +144,24 @@ test("computer paths never reach the pull request", async (t) => {
   const hub = shop.open();
   shop.plan("AP-1", { builder: [
     { title: "Fixed saving (C:/Users/Example/trial)", write: { "words.txt": JSON.stringify(shop.home) } },
-    { commit: false, saveFiles: ["new.txt"],
-      write: { "words.txt": "new words\n", "new.txt": "keep this\n", "notes.txt": "builder only\n" } },
+    { commit: false, saveFiles: ["new.txt"], stage: ["new.txt", "screenshot.png"],
+      write: { "words.txt": "new words\n", "new.txt": "keep this\n", "notes.txt": "builder only\n", "screenshot.png": "\u0089PNG\r\n" } },
   ] });
-  hub.add({ project: "app", text: "Fix src/hub.mjs. ![Trial screenshot](<file:///Users/Example/Trial Copy.png>) [Proof](/D:/work/check/screenshot.png)\nSee /home/example/work and \\tmp\\trial." });
+  hub.add({ project: "app", text: "Fix src/hub.mjs. ![Trial screenshot](<file:///Users/Example/Trial Copy.png>) [Proof](/D:/work/check/screenshot.png)\nSee /home/example/work and \\tmp\\trial.\nSaved at D:\\Private Work\\Screen Captures\\Before Save.png. Fix src/worker.mjs too.\nThe folder is C:/Users/First Last/Extra Folder." });
   await shop.worker(hub).start();
   const one = await shop.reaches(hub, "AP-1", "merged");
+  for (const path of ["notes.txt", "screenshot.png"]) {
+    assert.equal(shop.git("log", one.head, "--format=%H", "--", path), "");
+    assert.ok(one.activity.steps.some(({ text }) => text.includes(`left "${path}" out`)));
+  }
   const [{ title, body }] = shop.github.pulls;
   assert.equal(title, "AP-1: Fixed saving");
   assert.match(body, /src\/hub\.mjs/);
-  assert.doesNotMatch(body, /Trial screenshot|Example|example|\\tmp|Proof|D:\/work/i);
+  assert.doesNotMatch(body, /Trial screenshot|Example|example|\\tmp|Proof|D:\/work|Screen Captures|Before Save|Extra Folder|First Last/i);
+  assert.match(body, /Fix src\/worker\.mjs too/);
   assert.match(shop.calls()[1].prompt, /paths\/local in words\.txt:1/);
   assert.equal(shop.main("new.txt"), "keep this\n");
   assert.equal(shop.main("words.txt"), "new words\n");
-  assert.equal(shop.git("log", one.head, "--format=%H", "--", "notes.txt"), "");
-  assert.ok(one.activity.steps.some(({ text }) => text.includes('left "notes.txt" out')));
 });
 
 test("nothing goes in with a failed test", async (t) => {

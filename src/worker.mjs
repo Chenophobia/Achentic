@@ -162,14 +162,18 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
     const skipped = new Set();
 
     async function stageWork() {
-      const staged = (await git(tree, "diff", "--cached", "--no-renames", "--diff-filter=AMT", "--name-only", "-z")).split("\0").filter(Boolean);
+      const stagedChanges = (await git(tree, "diff", "--cached", "--no-renames", "--diff-filter=AMT", "--name-status", "-z")).split("\0");
+      const staged = stagedChanges.filter((_, index) => index % 2 === 1);
+      const added = staged.filter((_, index) => stagedChanges[2 * index] === "A");
       const modified = (await git(tree, "diff", "--no-renames", "--diff-filter=AMT", "--name-only", "-z")).split("\0").filter(Boolean);
       const untracked = (await git(tree, "ls-files", "--others", "--exclude-standard", "-z")).split("\0").filter(Boolean);
       const list = join(scratch, "save-files.txt");
       const wanted = new Set(lstatSync(list, { throwIfNoEntry: false })?.isFile()
         ? readFileSync(list, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/) : []);
       const blocked = new Set();
-      const newFiles = new Set(untracked);
+      const otherParent = added.length && await merging();
+      const newToBoth = otherParent && new Set((await git(tree, "diff", "--cached", "--no-renames", "--diff-filter=A", "--name-only", "-z", otherParent)).split("\0"));
+      const newFiles = new Set([...untracked, ...added.filter((path) => !newToBoth || newToBoth.has(path))]);
       for (const path of new Set([...staged, ...modified, ...untracked])) {
         if (!newFiles.has(path) || wanted.has(path)) {
           if (!leaveOut(join(tree, path))) continue;

@@ -179,7 +179,7 @@ test("Achentic looks at master and counts only changes since the installed versi
   assert.equal(switched, undefined);
   shop.git("branch", "main", installed);
   hub.add({ project: "app", text: "Build before switching" });
-  shop.plan("AP-1", { builder: [{ write: { "words.txt": "new words\n" }, stage: ["words.txt"], commit: false, waitFor: "go" }] });
+  shop.plan("AP-1", { builder: [{ write: { "words.txt": "new words\n" }, saveFiles: ["words.txt"], stage: ["words.txt"], commit: false, waitFor: "go" }] });
   await worker.start();
   await until(() => existsSync(join(shop.agents, "AP-1.waits")), "the hub builder starts");
   const releasing = releases.release(SELF, { level: "big", expected: preview.big });

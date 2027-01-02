@@ -38,7 +38,7 @@ test("a removed key never reaches GitHub in an earlier commit", async (t) => {
   const tree = join(shop.home, "work", "app", "trees", "AP-1");
   shop.plan("AP-1", { builder: [
     { write: { "settings.js": `export const access = "${KEY}";\n`, "work.txt": "keep this\n", "download.txt": "small\n", "tool": "notes\n" }, waitFor: "main-moved" },
-    { write: { "settings.js": "export const access = process.env.APP_ACCESS;\n", "kept.exe": "MZ changed\n" }, stage: ["settings.js"], remove: ["renamed.txt", "wide.txt"], commit: false },
+    { write: { "settings.js": "export const access = process.env.APP_ACCESS;\n", "kept.exe": "MZ changed\n" }, saveFiles: ["settings.js"], remove: ["renamed.txt", "wide.txt"], commit: false },
   ] });
   hub.add({ project: "app", text: "Change it" });
   await shop.worker(hub).start();
