@@ -308,7 +308,9 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
     if (!person) return reply(403, { error: "Mission control is closed to this device." });
     const owner = person === "owner" || person === "hub";
     if (ownNumbers && pathname === "/page-number" && req.method === "POST") {
-      if (!req.headers.origin || req.headers["sec-fetch-site"] !== "same-origin" || !fromPage(req)) return reply(403, {});
+      const { origin, host, "sec-fetch-site": site } = req.headers;
+      const sameOrigin = site === undefined ? origin === URL.parse(`http://${host}`)?.origin : site === "same-origin";
+      if (!origin || !sameOrigin || !fromPage(req)) return reply(403, {});
       if (!ownNumbers.allows(browserDevice(req))) return reply(429, {});
       if (search || !ownNumbers.browser(await read(req, 256))) return reply(400, {});
       return res.writeHead(204, HEADERS).end();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -29,30 +29,34 @@ test("the hub records only fixed words and leaves background traffic out", async
     await response.arrayBuffer();
     return response.status;
   };
-  const post = async (path, input, headers) => {
-    const response = await fetch(origin + path, {
+  const post = (path, input, headers) => new Promise((resolve, reject) => {
+    const sent = request(origin + path, {
       method: "POST",
       headers: { "content-type": "application/json", ...headers },
-      body: JSON.stringify(input),
+    }, (response) => {
+      response.on("error", reject).on("end", () => resolve(response.statusCode)).resume();
     });
-    await response.arrayBuffer();
-    return response.status;
-  };
+    sent.on("error", reject).end(JSON.stringify(input));
+  });
   const headers = { origin, "sec-fetch-site": "same-origin" };
+  const tailscale = { host: `hub.example.ts.net:${app.port}`, origin: `http://hub.example.ts.net:${app.port}` };
   const event = { page: "projects", kind: "page", seconds: 0.125 };
   const report = (change = {}, source = headers) => post("/page-number", { ...event, ...change }, source);
   const privateName = "SamplePrivateProject";
   const { hub } = app;
   hub.store.projects.value.achentic.name = privateName;
   const ticket = hub.add({ project: "achentic", text: "Sample private ticket" });
-  assert.equal(await report(), 204);
+  assert.equal(await report({}, tailscale), 204);
   for (const change of [{ page: "made-up" }, { page: ticket.id }, { page: privateName }, { kind: "made-up" },
     { extra: privateName }, { seconds: -1 }, { seconds: 61 }]) {
     assert.equal(await report(change), 400);
   }
   assert.equal(await report({}, { ...headers, origin: "http://example.test" }), 403);
+  assert.equal(await report({}, { ...tailscale, origin: "http://other.example.ts.net" }), 403);
+  assert.equal(await report({}, { ...tailscale, origin: tailscale.origin.replace("http:", "https:") }), 403);
+  assert.equal(await report({}, { ...tailscale, "sec-fetch-site": "cross-site" }), 403);
   assert.equal(await report({}, {}), 403);
-  assert.equal(await report({ kind: "error", seconds: 0 }), 204);
+  assert.equal(await report({ kind: "error", seconds: 0 }, tailscale), 204);
   for (let count = 9; count < 30; count++) assert.equal(await report(), 204);
   assert.equal(await report(), 429);
 
