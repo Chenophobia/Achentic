@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { cloneOf } from "../src/git.mjs";
 import { createGithub } from "../src/github.mjs";
+import { ticketTldr } from "../page/tickets.mjs";
 import { until, workshop } from "./support.mjs";
 
 const SIGN_IN = { "src/login.js": "export const open = false;\n" };
@@ -113,9 +114,13 @@ test("losing the GitHub account during a build prevents the push", async (t) => 
 test("a risky change never goes in without the checker's yes, and a small one goes in alone", async (t) => {
   const shop = workshop(t);
   const hub = shop.open();
-  shop.plan("AP-1", { builder: [{ write: SIGN_IN }, { write: { "src/login.js": "export const open = true;\n" } }], checker: [{ verdict: "FAIL", problem: "nobody gets in" }, { waitFor: "go" }] });
+  shop.plan("AP-1", { builder: [
+    { title: "Sign in again", tldr: "You can sign in again.", write: SIGN_IN },
+    { title: "Fixed the check", tldr: "The sign-in check passes.", write: { "src/login.js": "export const open = true;\n" } },
+  ], checker: [{ verdict: "FAIL", problem: "nobody gets in" }, { waitFor: "go" }] });
   shop.plan("AP-2", { builder: [{ write: { "words.txt": "new words\n" } }] });
-  hub.add({ project: "app", text: "Change the sign-in" });
+  const ticket = hub.add({ project: "app", text: "Change the sign-in. Keep the same screen." });
+  assert.equal(ticketTldr(ticket), "Change the sign-in.");
   hub.add({ project: "app", text: "New words" });
   await shop.worker(hub).start();
   const small = await shop.reaches(hub, "AP-2", "merged");
@@ -127,6 +132,8 @@ test("a risky change never goes in without the checker's yes, and a small one go
   writeFileSync(`${shop.agents}/go`, "");
   const risky = await shop.reaches(hub, "AP-1", "merged");
   assert.equal(risky.verdict, "PASS");
+  assert.equal(risky.title, "Sign in again");
+  assert.equal(ticketTldr(risky), "You can sign in again.");
   assert.equal(shop.calls().some((one) => one.id === "AP-2" && one.role === "checker"), false);
 });
 
@@ -159,6 +166,7 @@ test("nothing goes in with a failed test", async (t) => {
   assert.equal(one.stopReason.includes("_[address hidden]_"), true);
   assert.equal(one.stopReason.includes("_Contact [address hidden]_"), true);
   assert.equal(one.stopReason.includes("`noreply@example.invalid`"), true);
+  assert.equal(ticketTldr(one), "The tests kept finding a problem. Choose whether to try again.");
   assert.equal(shop.github.pulls[0].merged, false);
   assert.match(shop.calls()[1].prompt, /one test is red/);
   const feedback = JSON.stringify([one, shop.sent, shop.logs, shop.calls()]).toLowerCase();
