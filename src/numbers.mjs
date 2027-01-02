@@ -138,14 +138,11 @@ export function numberHistory(home) {
       const { at, days } = load(id);
       if (at !== undefined) return { at, days };
     },
-    record(id, at, { address, version, started, starts }) {
+    record(id, at, { version, started, starts }) {
       const before = load(id);
-      const sameAddress = before.address === address;
-      const last = sameAddress ? before.counters ?? {} : {};
-      const lastVersion = sameAddress ? before.version : undefined;
-      const lastStart = sameAddress ? before.started : undefined;
-      const processChanged = started !== undefined && (lastStart !== undefined ? started !== lastStart : started > before.at);
-      const restart = processChanged || (lastVersion && version && lastVersion !== version) ||
+      const last = before.counters ?? {};
+      const restart = (started !== undefined && before.started !== undefined && started !== before.started) ||
+        (before.version && version && version !== before.version) ||
         [...starts].some(([series, { asDouble }]) => asDouble < last[series]);
       const counters = restart ? {} : { ...last };
       const date = new Date(at).toISOString().slice(0, 10);
@@ -177,7 +174,7 @@ export function numberHistory(home) {
         add("answers", count);
       }
       if (!reported) return;
-      const next = { address, version: version ?? lastVersion, started: started ?? lastStart, counters, at, days: { ...before.days, [date]: day } };
+      const next = { version: version ?? before.version, started: started ?? before.started, counters, at, days: { ...before.days, [date]: day } };
       writeWhole(file(id), JSON.stringify(next) + "\n");
       saved.set(id, next);
     },
