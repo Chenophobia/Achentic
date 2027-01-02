@@ -5,6 +5,31 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { projectFeatures, readFeatures, recordFeature, saveFeatures } from "../src/features.mjs";
 import { createHub } from "../src/hub.mjs";
+import { createPage } from "../src/server.mjs";
+
+test("a waiting feature scan appears on the project and stays out of the ticket queue", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "achentic-feature-page-"));
+  const hub = createHub({ home });
+  hub.store.projects.value.words = { key: "W", ais: ["codex"] };
+  hub.claim("helper", { ai: "codex", free: false });
+  hub.findFeatures("words");
+  const [scan] = hub.order();
+  const ticket = hub.add({ project: "words", text: "A normal request" });
+  const releases = { recordOf: () => ({ list: [], held: [] }), liveOf: () => undefined, busy: new Map(), also: new Map() };
+  const page = createPage({ home, hub, door: { admits: async () => "owner" }, releases, copies: { states: {} } });
+  t.after(() => {
+    page.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+  const port = await page.listen(Number(process.env.PORT) || 0, "127.0.0.1");
+  const url = `http://127.0.0.1:${port}`;
+  const state = await (await fetch(`${url}/state?ticket=${scan.id}`)).json();
+  assert.deepEqual(state.queue, [ticket.id]);
+  assert.deepEqual(state.requests.map(({ id }) => id), [ticket.id]);
+  assert.equal(state.ticket, undefined);
+  assert.match(state.projects[0].finder.status, /Waiting for a computer/);
+  assert.equal((await fetch(`${url}/request/${scan.id}`)).ok, false);
+});
 
 test("the hub only starts feature discovery on an allowed computer", async (t) => {
   const home = mkdtempSync(join(tmpdir(), "achentic-feature-test-"));

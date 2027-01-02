@@ -36,6 +36,7 @@ const LISTED = ["id", "project", "title", "tldr", "builtTldr", "problem", "statu
 const DETAILS = ["text", "summary", "stopReason", "remarks", "verdict", "lane", "why", "activity"];
 const COMMANDS = ["list", "show", "add", "tldr", "change", "pause", "release", "back", "features"];
 const pick = (one, fields) => Object.fromEntries(fields.filter((name) => one[name] !== undefined).map((name) => [name, one[name]]));
+const isTicket = (one) => one.job !== "features";
 
 const digest = (text) => createHash("sha256").update(String(text)).digest();
 
@@ -80,11 +81,17 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
 
   const queueState = () => {
     const { paused, pausedProjects } = hub.store.settings.value;
-    return { now: Date.now(), settings: { paused, pausedProjects }, queue: hub.order().map((one) => one.id), requests: hub.store.all().map(listed), computers: hub.computers() };
+    return { now: Date.now(), settings: { paused, pausedProjects }, queue: hub.order().filter(isTicket).map((one) => one.id),
+      requests: hub.store.all().filter(isTicket).map(listed), computers: hub.computers() };
   };
   const details = (one) => ({ ...pick(one, DETAILS), steps: one.steps ?? [] });
-  const readTicket = async (id) => {
+  const ticketOf = (id) => {
     const one = hub.request(id);
+    if (!isTicket(one)) throw new Refused("See the scan on the project's Features page.");
+    return one;
+  };
+  const readTicket = async (id) => {
+    const one = ticketOf(id);
     return { ...listed(one), ...details(one), files: await filesOf(one) };
   };
   const describe = (one, state) => {
@@ -163,7 +170,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
       }
     }
     const one = hub.store.requests.get(id);
-    if (one) snapshot.ticket = { ...details(one), id, files: await filesOf(one) };
+    if (one && isTicket(one)) snapshot.ticket = { ...details(one), id, files: await filesOf(one) };
     return snapshot;
   }
 
@@ -190,7 +197,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
       };
     },
     show: ({ id }) => {
-      const one = hub.request(id);
+      const one = ticketOf(id);
       const state = queueState();
       const ticket = listed(one);
       return { ...describe({ ...ticket, ...details(one) }, state), tldr: ticketTldr(ticket), activity: live(one, state) };
