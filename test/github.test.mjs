@@ -42,6 +42,23 @@ test("a missing commit lookup returns false without retrying", async () => {
   assert.equal(attempts, 1);
 });
 
+test("a failed-job rerun accepts an empty 201 and never resends a lost request", async () => {
+  for (const [outcome, accepted] of [
+    [reply(201), true],
+    [reply(403), false],
+    [reply(503), true],
+  ]) {
+    let posts = 0;
+    const github = createGithub(undefined, async (_, args) => {
+      assert.deepEqual(args.slice(1, 4), ["-X", "POST", "repos/owner/app/actions/runs/7/rerun-failed-jobs"]);
+      posts += 1;
+      return outcome;
+    });
+    assert.equal(await github.rerunFailed(project, 7, () => true), accepted);
+    assert.equal(posts, 1);
+  }
+});
+
 test("GitHub stops immediately when gh is signed out or missing", async () => {
   for (const outcome of [
     { code: 4, stdout: "", stderr: "not signed in" },

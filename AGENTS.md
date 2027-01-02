@@ -30,5 +30,5 @@ This repository is the tool that builds the owner's apps. Read [README.md](READM
 - Plain Node 22, no packages, no comments in code. Take something away before you add something.
 - The cycle stays light. Before you add a step, a rule or an agent, say what it costs every request, and look for one that can go.
 - `test/` holds what must never happen, and little else. Add a test only for something of that weight, and see it fail without your change.
-- Run the test file that covers your change: `node --test test/merging.test.mjs`. GitHub runs all of them on macOS, Windows and Linux.
+- Run the test file that covers your change: `node --test test/merging.test.mjs`. GitHub runs them on Windows and Linux. The hub runs them on macOS before a new version goes live.
 - Everyday work uses the newest Sonnet at medium effort, the checker the newest Opus. On ChatGPT that is Sol and Astra. The names stand in `src/agents.mjs`.

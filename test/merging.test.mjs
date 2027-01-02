@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { cloneOf } from "../src/git.mjs";
 import { createGithub } from "../src/github.mjs";
-import { ticketTldr } from "../page/tickets.mjs";
+import { ticketNow, ticketTldr } from "../page/tickets.mjs";
 import { until, workshop } from "./support.mjs";
 
 const SIGN_IN = { "src/login.js": "export const open = false;\n" };
@@ -194,6 +194,137 @@ test("nothing goes in with a failed test", async (t) => {
   assert.match(shop.calls()[1].prompt, /one test is red/);
   const feedback = JSON.stringify([one, shop.sent, shop.logs, shop.calls()]).toLowerCase();
   assert.equal([other, ...INCLUDED].some((address) => feedback.includes(address)), false);
+});
+
+test("failed jobs rerun once per commit, even across a hub restart", async (t) => {
+  const shop = workshop(t);
+  const reruns = [];
+  const merges = [];
+  const reports = {
+    jest: "FAIL src/cart.test.js\n  ✕ Cart adds an item\n  ✕ Cart removes an item",
+    pytest: "FAILED tests/test_cart.py::test_add",
+    "node-spec": "✖ Saves the form (12.3ms)",
+  };
+  const nodeFailures = ["Opens the app", "Saves the form", "Adds an item", "Removes an item"];
+  let head = "first";
+  let attempt = 1;
+  let result = "failure";
+  let updatedChecks = false;
+  const api = async (path, { method, fields }) => {
+    if (path.endsWith("/pulls/1")) return { head: { sha: head }, mergeable_state: "clean" };
+    if (path.endsWith("/pulls/1/merge")) {
+      merges.push(fields.sha);
+      return { sha: "merged" };
+    }
+    if (path.includes("/git/refs/")) return;
+    if (path.includes("/check-runs")) {
+      assert.ok(path.includes(`/commits/${head}/`));
+      const check = {
+        id: updatedChecks ? 22 : 11, name: head === "lint" ? "Lint" : "Tests", check_suite: { id: 7 }, app: { slug: "github-actions" },
+        status: "completed", conclusion: updatedChecks ? result : head === "cancelled" ? "cancelled" : "failure",
+      };
+      const summary = { ...check, id: updatedChecks ? 24 : 12, name: "All checks passed" };
+      if (head === "lint") return { check_runs: [check] };
+      return { check_runs: [check, summary, ...(head === "mixed" ? [{ ...check, id: 13, name: "Lint" }] : [])] };
+    }
+    const run = { id: 8, check_suite_id: 7, head_sha: head, run_attempt: attempt, status: result ? "completed" : "in_progress", conclusion: result };
+    if (path.endsWith("/actions/runs?check_suite_id=7")) return { workflow_runs: [run] };
+    if (path.endsWith("/actions/runs/8")) return run;
+    if (path.endsWith("/actions/runs/8/rerun-failed-jobs")) {
+      assert.equal(method, "POST");
+      reruns.push(head);
+      if (head === "refused") throw Object.assign(new Error("Actions write access required"), { status: 403 });
+      return {};
+    }
+    if (path.endsWith("/actions/runs/8/attempts/2/jobs?per_page=100")) {
+      return { jobs: [{ id: 22, name: "tests", conclusion: result }] };
+    }
+    if (path.endsWith("/actions/jobs/13/logs") || (head === "lint" && path.endsWith("/actions/jobs/11/logs"))) {
+      return "Run npm run lint\n  7:3  error  Unexpected console statement  no-console\n✖ 1 problem (1 error, 0 warnings)";
+    }
+    if (path.endsWith("/actions/jobs/11/logs")) return reports[head] ?? nodeFailures.map((name, i) => `not ok ${i + 1} - ${name}`).join("\n");
+    if (path.endsWith("/actions/jobs/12/logs")) return '##[group]Run test "$RESULT" = success\n  RESULT: failure';
+    if (path.includes("/rules/branches/")) {
+      return [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: head === "lint" ? "Lint" : "Tests" }] } }];
+    }
+    if (path.endsWith("/actions/jobs/22/logs")) return "not ok 1 - The second run failed";
+    return shop.github.api(path, { method, fields });
+  };
+  const open = () => shop.open({ github: createGithub(api) });
+  let hub = open();
+  const { id } = hub.add({ project: "app", text: "Change the app", head, pull: 1, ready: true, lane: "fast", status: "github" });
+  await hub.look();
+  assert.deepEqual(reruns, ["first"]);
+  assert.equal(hub.request(id).tries, 0);
+  assert.match(ticketNow(hub.request(id), { settings: { pausedProjects: [] } }).detail, /runs once more/i);
+  hub = open();
+  await hub.look();
+  assert.equal(hub.request(id).status, "github");
+  attempt = 2;
+  result = null;
+  await hub.look();
+  assert.deepEqual(reruns, ["first"]);
+  assert.equal(hub.request(id).tries, 0);
+  result = "failure";
+  await hub.look();
+  assert.equal(hub.request(id).status, "queued");
+  assert.equal(hub.request(id).tries, 1);
+  assert.match(hub.request(id).feedback, /The second run failed/);
+  assert.deepEqual(merges, []);
+  assert.deepEqual(reruns, ["first"]);
+
+  head = "second";
+  attempt = 1;
+  Object.assign(hub.request(id), { head, status: "github", ready: true });
+  await hub.look();
+  assert.deepEqual(reruns, ["first", "second"]);
+  attempt = 2;
+  result = "success";
+  await hub.look();
+  assert.deepEqual(merges, []);
+  updatedChecks = true;
+  await hub.look();
+  assert.deepEqual(merges, ["second"]);
+  const one = hub.request(id);
+  assert.equal(one.status, "merged");
+  assert.equal(one.tries, 1);
+  assert.ok(one.steps.some((step) => step.detail === nodeFailures.join("\n")));
+
+  attempt = 1;
+  result = "failure";
+  updatedChecks = false;
+  for (head of ["refused", "cancelled", "lint", "mixed"]) {
+    if (head === "lint" || head === "mixed") hub = open();
+    const ticket = hub.add({ project: "app", text: "Change another part", head, pull: 1, ready: true, lane: "fast", status: "github" });
+    await hub.look();
+    assert.equal(ticket.tries, 1);
+    assert.equal(ticket.status, "queued");
+    assert.match(ticket.feedback, ["lint", "mixed"].includes(head) ? /Unexpected console statement/ : /Opens the app/);
+    assert.notEqual(ticket.tested.state, "rerunning");
+  }
+  assert.deepEqual(reruns, ["first", "second", "refused"]);
+  assert.deepEqual(merges, ["second"]);
+
+  for (const [runner, report] of Object.entries(reports)) {
+    await t.test(runner, async () => {
+      head = runner;
+      attempt = 1;
+      result = "failure";
+      updatedChecks = false;
+      const ticket = hub.add({ project: "app", text: "Change the cart", head, pull: 1, ready: true, lane: "fast", status: "github" });
+      await hub.look();
+      assert.equal(reruns.filter((commit) => commit === head).length, 1);
+      assert.equal(ticket.tries, 0);
+      assert.equal(ticket.tested.state, "rerunning");
+      attempt = 2;
+      result = "success";
+      updatedChecks = true;
+      await hub.look();
+      assert.equal(ticket.status, "merged");
+      assert.equal(ticket.tries, 0);
+      assert.ok(ticket.steps.some((step) => step.detail === `Tests\n${report}`));
+    });
+  }
 });
 
 test("when GitHub requires an upgrade for branch rules, failed tests are sent back and passing tests merge", async (t) => {
