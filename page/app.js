@@ -415,7 +415,7 @@ function draw(force = false) {
   const request = ticketId();
   const page = request ? (main.dataset.page ?? "#/") : route();
   const cards = state.requests.map(({ now, tested, ...one }) => [one, now?.phase, tested?.state]);
-  const text = JSON.stringify([state.owner, state.achentic, state.settings, state.queue, cards, state.projects, state.settingsDetails, state.joining, state.computers.map(({ seen, ...one }) => one), page, Math.floor(state.now / 60_000)]);
+  const text = JSON.stringify([state.owner, state.achentic, state.settings, state.queue, cards, state.projects, state.numbers, state.settingsDetails, state.joining, state.computers.map(({ seen, ...one }) => one), page, Math.floor(state.now / 60_000)]);
   if (force || page !== main.dataset.page || text !== shown) {
     const active = document.activeElement;
     const scroll = [scrollX, scrollY];
@@ -496,7 +496,12 @@ async function refresh(force) {
   const id = ++refreshId;
   const query = new URLSearchParams();
   if (requested) query.set("ticket", requested);
-  if ((requested ? main.dataset.page : path) === "#/settings") query.set("settings", "");
+  const page = requested ? main.dataset.page : path;
+  if (page === "#/settings") query.set("settings", "");
+  const project = /^#\/projects\/([^/]+)$/.exec(page)?.[1];
+  if (project) {
+    try { query.set("numbers", decodeURIComponent(project)); } catch {}
+  }
   let answer;
   try {
     answer = await ask("/state?" + query);

@@ -16,13 +16,14 @@ const FILES = {
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
   "/tickets.mjs": ["tickets.mjs", "text/javascript; charset=utf-8"],
   "/projects.mjs": ["projects.mjs", "text/javascript; charset=utf-8"],
+  "/charts.mjs": ["charts.mjs", "text/javascript; charset=utf-8"],
   "/settings.mjs": ["settings.mjs", "text/javascript; charset=utf-8"],
   "/page.css": ["page.css", "text/css; charset=utf-8"],
   "/icon.svg": ["icon.svg", "image/svg+xml"],
   "/icon-180.png": ["icon-180.png", "image/png"],
   "/icon-192.png": ["icon-192.png", "image/png"],
 };
-const PAGE_FILES = ["/", "/app.js", "/tickets.mjs", "/projects.mjs", "/settings.mjs", "/page.css"].map((path) => new URL(FILES[path][0], PAGE));
+const PAGE_FILES = Object.values(FILES).filter(([, type]) => type.startsWith("text/")).map(([file]) => new URL(file, PAGE));
 const HEADERS = {
   "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   "x-content-type-options": "nosniff",
@@ -144,10 +145,18 @@ export function createPage({ home, hub, door, releases, copies, finder, installe
     });
   }
 
-  async function state(owner, id, settings) {
+  async function state(owner, id, settings, project) {
     const queue = queueState();
     const snapshot = { owner, achentic: installed, pageVersion: version(), ...queue, projects: projects(queue.now), joining: hub.joining() };
     if (settings) snapshot.settingsDetails = settingsDetails(hub.store.all(), snapshot.projects, snapshot.now);
+    if (snapshot.projects.some(({ id }) => id === project)) {
+      try {
+        const history = hub.store.numbers?.read(project);
+        snapshot.numbers = { project, history, down: Boolean(hub.store.watch.value.active?.[`app:${project}`]) };
+      } catch {
+        snapshot.numbers = { project, unavailable: true };
+      }
+    }
     const one = hub.store.requests.get(id);
     if (one) snapshot.ticket = { ...details(one), id, files: await filesOf(one) };
     return snapshot;
@@ -272,7 +281,7 @@ export function createPage({ home, hub, door, releases, copies, finder, installe
       const body = pathname === "/" ? readFileSync(PAGE_FILES[0], "utf8").replaceAll("__PAGE_VERSION__", version()) : readFileSync(new URL(file, PAGE));
       return res.writeHead(200, { ...HEADERS, "content-type": type }).end(body);
     }
-    if (req.method === "GET" && pathname === "/state") return reply(200, await state(owner, searchParams.get("ticket"), searchParams.has("settings")));
+    if (req.method === "GET" && pathname === "/state") return reply(200, await state(owner, searchParams.get("ticket"), searchParams.has("settings"), searchParams.get("numbers")));
     if (req.method === "GET" && pathname.startsWith("/request/")) return reply(200, await readTicket(decodeURIComponent(pathname.slice(9))));
     if (req.method !== "POST" || pathname !== "/do") return reply(404, { error: "There is nothing here" });
     if (!owner || !fromPage(req)) return reply(403, { error: "Only you can do this, from the signed-in page." });

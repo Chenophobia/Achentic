@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { openStore } from "../src/store.mjs";
 import { createWatch } from "../src/watch.mjs";
 
 test("only numbers and labels from the guideline reach Grafana", async (t) => {
@@ -112,4 +116,39 @@ ${extra}
   assert.equal(counters[0].startTimeUnixNano, counters[1].startTimeUnixNano);
   assert.equal(counters[2].startTimeUnixNano, counters[2].timeUnixNano);
   assert.notEqual(counters[2].startTimeUnixNano, counters[1].startTimeUnixNano);
+});
+
+test("daily numbers survive an app restart and a hub restart", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "achentic-numbers-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  let counters = [10, 4, 7, 3];
+  const server = createServer((request, response) => {
+    const [requests, seconds, pages, errors] = counters;
+    response.end(`app_info{version="1.0.0"} 1
+app_requests_total{part="study",result="ok"} ${requests}
+app_request_seconds_total{part="study"} ${seconds}
+app_pages_total{page="study"} ${pages}
+app_browser_errors_total{page="study"} ${errors}
+`);
+  });
+  server.listen(Number(process.env.PORT) || 0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  t.mock.method(Date, "now", () => Date.parse("2026-12-29T12:00:00Z"));
+  const day = () => new Date(Date.now()).toISOString().slice(0, 10);
+  const hub = { store: openStore(home), project: (id) => hub.store.projects.value[id] };
+  hub.store.projects.value.study = { live: { numbers: `http://127.0.0.1:${server.address().port}/metrics` } };
+  hub.store.projects.save();
+  const watch = createWatch({ hub, env: {} });
+  await watch.numbers();
+  counters = [15, 5, 9, 3];
+  await watch.numbers();
+  counters = [2, 1, 1, 4];
+  await watch.numbers();
+  hub.store = openStore(home);
+  await createWatch({ hub, env: {} }).numbers();
+  assert.deepEqual(hub.store.numbers.read("study"), {
+    at: Date.now(),
+    days: { [day()]: { requests: 17, errors: 7, seconds: 6, answers: 17, pages: 10 } },
+  });
 });
