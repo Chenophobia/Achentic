@@ -26,7 +26,7 @@ const firstLine = (text) => text.trim().split("\n")[0].replace(/^#+\s*/, "").sli
 
 export class Refused extends Error {}
 
-export function createHub({ home, github, alerts = { send: async () => {} }, onMerged = () => {}, ownProject, target = () => undefined, log = () => {} }) {
+export function createHub({ home, github, alerts = { send: async () => {} }, onMerged = () => {}, onChange = () => {}, ownProject, target = () => undefined, log = () => {} }) {
   const store = openStore(home);
   if (ownProject) store.projects.value.achentic = { ...ownProject, ...store.projects.value.achentic, live: ownProject.live };
   const live = new Map();
@@ -44,6 +44,17 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   };
   const tell = (one, what, text, colour, more) => alerts.send(project(one.project), { title: `${what}: ${one.title}`, text, colour, id: one.id, ...more }).catch((error) => log(`alert: ${error.message}`));
 
+  function answerCards(one, action, what, at) {
+    let answered = false;
+    for (const card of one.discord ?? []) {
+      if (card.answer || card.status === one.status) continue;
+      const label = { yes: "Yes", again: "Try again", drop: card.status === "idea" ? "No" : "Drop it" }[action] ?? what;
+      card.answer = { label, at };
+      answered = true;
+    }
+    if (answered) onChange();
+  }
+
   function order() {
     return store.all().filter((one) => one.status === "queued").sort((a, b) => (b.front ?? 0) - (a.front ?? 0) || a.created - b.created);
   }
@@ -56,7 +67,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const id = job ? `${where.key}-check-${Date.now().toString(36)}` : store.nextId(where);
     const made = { id, project: name, text: text.trim(), title: title?.trim() || firstLine(text), tldr: shortWords(tldr) ?? shortWords(text.trim().replace(/^#+\s*/, ""), 1), by, kind: KINDS.has(kind) ? kind : "improved", status: idea ? "idea" : "queued", created: Date.now(), after, always: full, hard, source, job, from, tries: 0, steps: [], ...rest };
     store.step(made, { who: by === "owner" ? "You" : by, from, what: idea ? "Suggested. It waits for your yes" : "Asked" });
-    if (idea) tell(made, "Waits for your yes", made.tldr, "amber");
+    if (idea) tell(made, "Waits for your yes", made.tldr, "amber", { decision: "idea" });
     return made;
   }
 
@@ -65,7 +76,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     Object.assign(one, { status: "stopped", stopReason: why, problem, claim: undefined, note: undefined });
     store.step(one, { who: "Achentic", what: problem, detail: why, bad: true });
     if (one.job) return jobEnded(one, { ok: false, broken: true, problem: why });
-    tell(one, "Stuck", problem, "red");
+    tell(one, "Stuck", problem, "red", { facts: { Tries: one.tries }, decision: "stopped" });
   }
 
   function sendBack(one, reason, { counts = true, clash = false } = {}) {
@@ -246,6 +257,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
 
   async function merged(one, commit) {
     Object.assign(one, { status: "merged", mergedAt: Date.now(), commit, claim: undefined, note: undefined, problem: undefined });
+    answerCards(one, "merged", "Merged", one.mergedAt);
     store.step(one, { who: "GitHub", what: "All tests passed. It went in." });
     tell(one, "Merged", one.builtTldr ?? one.tldr, "green", { facts: { "Pull request": one.pull && `#${one.pull}` }, links: { "See the change": one.pull && `https://github.com/${project(one.project).repo}/pull/${one.pull}` } });
     await github.dropBranch(project(one.project), branchOf(one)).catch((error) => log(`${one.id}: ${error.message}`));
@@ -284,7 +296,11 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
 
   function change(id, action, input = {}) {
     const one = request(id);
-    const say = (what) => store.step(one, { who: "You", what, from: input.from });
+    const say = (what) => {
+      const at = Date.now();
+      answerCards(one, action, what, at);
+      store.step(one, { who: "You", what, at, from: input.from });
+    };
     const addWords = (words) => {
       one.text += ADDED_LATER + words;
       one.checkSession = undefined;

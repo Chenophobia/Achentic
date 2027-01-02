@@ -4,6 +4,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { createAlerts } from "./alerts.mjs";
 import { createCopies } from "./copies.mjs";
+import { createDiscordBot } from "./discord.mjs";
 import { doorFrom } from "./door.mjs";
 import { readJson, writeJson } from "./files.mjs";
 import { createGithub } from "./github.mjs";
@@ -45,19 +46,21 @@ function every(ms, work, log) {
 export const computerOf = (home) => ({ ai: { kind: "claude" }, slots: 2, ...readJson(join(home, "computer.json"), {}) });
 
 export async function startHub({ home, env = process.env, log = logTo(home), github = createGithub(), door = doorFrom(env), port = Number(env.ACHENTIC_PORT) || PORT, host = "::", workers = true, self, smoke }) {
-  const alerts = createAlerts({ env, page: env.ACHENTIC_PAGE });
+  let bot;
+  const alerts = createAlerts({ env, page: env.ACHENTIC_PAGE, viaBot: (...args) => bot?.send(...args) });
   const tell = (project, message) => alerts.send(project, message).catch((error) => log(error.message));
   const copies = createCopies({ home, log, tell });
   const ownProject = self && { ...SELF_PROJECT, live: { url: env.ACHENTIC_PAGE ?? `http://127.0.0.1:${port}/` } };
   let state;
-  const hub = createHub({ home, github, alerts, log, ownProject, target: () => state?.released ? state.current : undefined, onMerged: (project) => copies.follow(project).catch((error) => log(error.message)) });
+  const hub = createHub({ home, github, alerts, log, ownProject, target: () => state?.released ? state.current : undefined, onChange: () => bot?.update(), onMerged: (project) => copies.follow(project).catch((error) => log(error.message)) });
+  bot = createDiscordBot({ env, hub, log, active: false });
   const releases = createReleases({ home, hub, github, copies, alerts, self, log });
   const page = createPage({ home, hub, door, releases, copies, log, installed: self?.installed, notice: (id) => id === SELF && state?.result?.why ? `The previous version is running again. ${state.result.why}` : undefined });
   const open = await page.listen(port, host);
   const { ai, slots } = computerOf(home);
   const worker = createWorker({ home, hub: localLine(hub, "mac-mini"), ai, slots, log, installed: self?.installed });
   if (!smoke) await worker.prepare();
-  const watch = createWatch({ hub, alerts, env, log });
+  const watch = createWatch({ home, hub, releases, alerts, env, log });
   const projects = () => Object.keys(hub.store.projects.value).map(hub.project);
 
   async function askedByBranch() {
@@ -76,11 +79,13 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
       releases.recover(state);
       if (!workers) hub.claim("mac-mini", { ai: ai.kind, slots, installed: self.installed, free: false });
     }
+    bot.start();
     worker.start({ take: workers });
     timers.push(
       every(20 * SECOND, hub.look, log),
       every(MINUTE, askedByBranch, log),
       every(MINUTE, watch.live, log),
+      every(MINUTE, watch.disk, log),
       every(MINUTE, watch.numbers, log),
       every(5 * MINUTE, watch.errors, log),
       every(MINUTE, () => Promise.all(projects().map((project) => copies.follow(project))), log),
@@ -90,6 +95,7 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
   }
 
   async function stop() {
+    bot?.stop();
     for (const timer of timers) clearInterval(timer);
     await Promise.all([worker.stop(), copies.stop()]);
     page.close();
