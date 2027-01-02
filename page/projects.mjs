@@ -46,9 +46,9 @@ export function projects(page, state, { make, label, press, releaseButton, relea
     ["Tickets", make("ul", { "aria-label": "Tickets" }, item.tickets.map((id) =>
       make("li", {}, make("a", { id: `feature-${project.features.indexOf(item)}-${id}`, href: "#/request/" + id }, id))))] : "No linked tickets");
   const find = [
-    project.finding ? make("p", { role: "status" }, "Finding the features…")
-      : !project.found && press("Find the features", { act: "find features", project: project.id }, "main"),
-    project.featureNotice && make("p", { class: "bad", role: "alert" }, project.featureNotice),
+    project.finder?.status ? make("p", { role: "status" }, project.finder.status)
+      : project.finder?.canFind && state.owner && press("Find the features", { act: "features", project: project.id }, "main"),
+    project.finder?.problem && make("p", { class: "bad", role: "alert" }, project.finder.problem),
   ].filter(Boolean);
   const features = () => make("div", { class: "columns project-cards feature-list" }, project.features.map((item) =>
     make("section", { class: "release" }, make("div", { class: "top" }, make("h2", {}, item.name), status(item)), points(item), links(item))));
@@ -102,7 +102,7 @@ export function projects(page, state, { make, label, press, releaseButton, relea
     page === path ? overview() : [
       find.length ? make("div", { class: "feature-finder" }, find) : undefined,
       project.features.length ? (page.endsWith("/hive") ? hive() : features())
-        : !project.finding && make("p", { class: "soft" }, "No features found yet."),
+        : !project.finder?.status && make("p", { class: "soft" }, "No features found yet."),
     ],
   ];
 }

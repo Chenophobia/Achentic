@@ -21,6 +21,7 @@ achentic <yes|drop|again|over|check> <id> ["words"]
 achentic up <id> [--both]
 achentic <pause|resume> [<id>|<project>|everything]
 achentic add-to <id> "what else"
+achentic features <project>
 achentic release <project> [new|fix|big] [--with-taken-back]
 achentic back <project>`;
 const CHANGES = ["yes", "drop", "up", "again", "note", "over", "check"];
@@ -171,6 +172,7 @@ async function main() {
     return console.log(`Added to ${first}.`);
   }
   if (CHANGES.includes(command) && first) return console.log((await send("change", { id: first, what: command, note: words, both: values.both })).status);
+  if (command === "features" && first) return console.log((await send("features", { project: first })).status);
   if (command === "release" && first) {
     await send("release", { project: first, level: words || "new", withHeld: values["with-taken-back"] });
     return console.log("The release has started. Mission control shows how it goes.");

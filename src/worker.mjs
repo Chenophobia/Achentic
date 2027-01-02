@@ -5,6 +5,7 @@ import { freemem, platform, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { askAgent } from "./agents.mjs";
 import { quickChecks, setupLine } from "./checks.mjs";
+import { readFeatures } from "./features.mjs";
 import { freeDiskGb, removeAll } from "./files.mjs";
 import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitAs, gitIdentity, gitInput, gitRemote, outgoingCommits, privateHead, quiet, remoteHistory } from "./git.mjs";
 import { branchOf, lowRoom } from "./hub.mjs";
@@ -107,6 +108,22 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         }
       }
     };
+    if (one.job === "features") {
+      await step(async () => {
+        let outcome;
+        try {
+          outcome = await readFeatures({ home, project, ai, live: one.live, reported: one.reported, signal: active,
+            start: () => report("finding", { ai: ai.kind }) });
+        } catch (error) {
+          if (active.aborted || error instanceof Leave || error instanceof HubUnavailable) {
+            await report("paused").catch(() => {});
+            return;
+          }
+        }
+        await report("checked", { outcome });
+      });
+      return;
+    }
     const account = one.job ? undefined : await accountForPush().catch(async (error) => {
       if (!(error instanceof NoAccount)) throw error;
       await hub.report({ request: one.id, claim: one.claim, kind: "stuck", reason: error.message });
@@ -550,7 +567,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
 
   async function turn() {
     const reading = computer(home);
-    const facts = { ...reading, installed, slots, ai: ai.kind, free: !lowRoom(reading) };
+    const facts = { ...reading, installed, slots, ai: ai.kind, features: true, free: !lowRoom(reading) };
     const orders = await hub.ping({ ...facts, jobs: [...jobs.values()].map(({ one, note, detail, phase, heard, activity, finishing }) => ({ request: one.id, claim: one.claim, note, detail, phase, quiet: heard && Date.now() - heard, activity, finishing: Boolean(draining && finishing) })) });
     for (const { request, order } of orders) if (order !== "go on") jobs.get(request)?.stop.abort();
     for (const job of jobs.values()) {

@@ -35,7 +35,7 @@ const MOST_BYTES = 2_000_000;
 const SOON_MS = 4_000;
 const LISTED = ["id", "project", "title", "tldr", "builtTldr", "problem", "status", "by", "kind", "created", "mergedAt", "since", "waiting", "clockPausedAt", "note", "tested", "lane", "pull", "machine", "paused", "version", "after", "job"];
 const DETAILS = ["text", "summary", "stopReason", "remarks", "verdict", "lane", "why", "steps", "activity"];
-const COMMANDS = ["list", "show", "add", "tldr", "change", "pause", "release", "back"];
+const COMMANDS = ["list", "show", "add", "tldr", "change", "pause", "release", "back", "features"];
 const pick = (one, fields) => Object.fromEntries(fields.filter((name) => one[name] !== undefined).map((name) => [name, one[name]]));
 
 const digest = (text) => createHash("sha256").update(String(text)).digest();
@@ -53,7 +53,7 @@ function versionOfPage() {
   return pageVersion;
 }
 
-export function createPage({ home, hub, door, releases, copies, finder, installed, notice, log = () => {} }) {
+export function createPage({ home, hub, door, releases, copies, installed, notice, log = () => {} }) {
   const version = () => digest(versionOfPage() + (installed?.commit ?? "")).toString("hex");
   const file = join(home, "private", "local-key");
   let key;
@@ -142,7 +142,7 @@ export function createPage({ home, hub, door, releases, copies, finder, installe
         live: current, next: releases.next?.get(id), also: releases.also.get(id) ?? [], busy: releases.busy.get(id),
         waitingForStep: id === SELF && hub.waitingForStep(),
         notice: notices.has(id) ? notices.get(id) : notice?.(id),
-        features, found, spans, finding: finder?.running(id), featureNotice: notices.get(`features/${id}`),
+        features, found, spans, finder: !found && hub.featureStatus(id),
       };
     });
   }
@@ -221,11 +221,7 @@ export function createPage({ home, hub, door, releases, copies, finder, installe
     "allow computer": (input) => hub.allowMachine(input),
     "remove computer": ({ id }) => hub.dropMachine(id),
     release: ({ project, level, withHeld, expected }, from) => soon(hub.project(project).id, releases.release(project, { level, withHeld, expected, from })),
-    "find features": ({ project }) => {
-      if (!finder) throw new Refused("The feature finder is unavailable.");
-      const { id } = hub.project(project);
-      return soon(`features/${id}`, finder.find(id));
-    },
+    features: ({ project }) => hub.findFeatures(project, releases.liveOf(project)),
     back: ({ project }, from) => soon(hub.project(project).id, releases.back(project, { from })),
   };
 
