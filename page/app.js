@@ -1,7 +1,8 @@
+import { projects } from "./projects.mjs";
 import { AIS, holdWords, settings, shortOnRoom } from "./settings.mjs";
 import { atGithub, board, live, minutes, needsYou, STAGES, ticketState, ticketTldr, workClock } from "./tickets.mjs";
 
-const PAGES = [["Home", "#/"], ["Tickets", "#/tickets"], ["Releases", "#/releases"], ["Settings", "#/settings"]];
+const PAGES = [["Home", "#/"], ["Tickets", "#/tickets"], ["Releases", "#/releases"], ["Projects", "#/projects"], ["Settings", "#/settings"]];
 const EVERY_MS = 2500;
 const QUIET_MS = 10_000;
 
@@ -265,6 +266,9 @@ function confirmRelease(project, groups, trigger) {
   dialog.showModal();
 }
 
+const releaseButton = (project, groups, pending) => project.url && state.owner && !project.busy && pending &&
+  make("button", { id: "release-" + project.id, class: "main", disabled: !project.next, onclick: (event) => confirmRelease(project, groups, event.currentTarget) }, "Release");
+
 function releases() {
   return [make("h1", {}, "Releases"), make("div", { class: "columns releases" }, state.projects.map((project) => {
     const groups = releaseGroups(project);
@@ -276,7 +280,7 @@ function releases() {
     return make("section", { class: "release" },
       make("div", { class: "top" }, make("div", {}, make("h2", {}, project.name),
         project.live ? label(project.live + " is live", "green") : make("p", { class: "soft" }, project.url ? "No version recorded" : "No live app set up")),
-        canRelease && pending && make("button", { id: "release-" + project.id, class: "main", disabled: !project.next, onclick: (event) => confirmRelease(project, groups, event.currentTarget) }, "Release")),
+        releaseButton(project, groups, pending)),
       (project.waitingForStep || project.busy) && make("p", { class: "release-note" }, label(project.waitingForStep ? `Waits for ${project.waitingForStep} to finish its step` : project.busy, "blue")),
       project.notice && make("p", { class: "release-note bad words" }, project.notice),
       project.copy && (project.copy.up ? make("a", { class: "release-note soft", href: project.copy.url, target: "_blank", rel: "noreferrer" }, "Open the test copy") : make("p", { class: "release-note soft" }, "The test copy is not running")),
@@ -361,13 +365,15 @@ function openRequest(one, again) {
   const { worked, since, step, pausedAt } = workClock(one);
   const tldr = ticketTldr(one);
   const words = one.status === "queued" ? status.what : status.words;
-  const head = make("div", { class: "ticket-head", "data-view": JSON.stringify([one.title, tldr, project.name, status.at, words, status.colour, state.owner, one.status, one.paused, worked, since, step, pausedAt]) },
+  const head = make("div", { class: "ticket-head", "data-view": JSON.stringify([one.title, tldr, project.name, status.at, words, status.colour, state.owner, one.status, one.paused, worked, since, step, pausedAt, one.see]) },
     make("div", { class: "top" }, make("h2", { id: "title", tabIndex: -1, autofocus: true }, one.title), closeButton()),
     tldr && make("p", { class: "ticket-tldr" }, tldr),
     make("div", { class: "soft ticket-id" }, dots(one.id, project.name), label(words, status.colour),
       (status.at > 0 || worked > 0) && make("span", {}, "Total ", clock(since, worked, false, pausedAt)),
       step && make("span", {}, "This step ", clock(step, 0, false, pausedAt))),
-    !needsYou(one) && state.owner && decisions(one), stage(status.at, one.status === "stopped"));
+    !needsYou(one) && state.owner && decisions(one),
+    one.see && make("a", { class: "see-it", href: one.see, target: "_blank", rel: "noreferrer" }, "See it"),
+    stage(status.at, one.status === "stopped"));
   if (!again || !dialog.open) {
     dialog.className = "ticket";
     dialog.replaceChildren(head, make("p", { class: "said bad", role: "alert" }), make("div", { class: "tabs", role: "group", "aria-label": "Ticket details" }), make("div", { class: "ticket-panel" }));
@@ -415,7 +421,9 @@ function draw(force = false) {
   if (force || page !== main.dataset.page || text !== shown) {
     const active = document.activeElement;
     const scroll = [scrollX, scrollY];
-    const children = [({ "#/tickets": tickets, "#/releases": releases, "#/settings": () => settings(state, { make, press, sure, label, dots, day, money, draw }) }[page] ?? home)()].flat(3).filter(Boolean);
+    const onProjects = page === "#/projects" || page.startsWith("#/projects/");
+    const children = [onProjects ? projects(page, state, { make, press, label, releaseButton, releaseGroups, releaseItem, draw })
+      : ({ "#/tickets": tickets, "#/releases": releases, "#/settings": () => settings(state, { make, press, sure, label, dots, day, money, draw }) }[page] ?? home)()].flat(3).filter(Boolean);
     const filter = page === main.dataset.page && main.querySelector(".filter");
     if (filter && page === "#/tickets") {
       const [heading, nextFilter, results] = children;
@@ -437,7 +445,7 @@ function draw(force = false) {
     const isNew = state.projects.some((project) => project.url && Object.values(releaseGroups(project)).some((items) => items.length));
     for (const [index, [name, link]] of PAGES.entries()) {
       const anchor = nav.children[index] ?? nav.appendChild(make("a", { href: link }));
-      if (link === page) anchor.setAttribute("aria-current", "page");
+      if (link === page || (onProjects && link === "#/projects")) anchor.setAttribute("aria-current", "page");
       else anchor.removeAttribute("aria-current");
       const next = make("a", {}, name, name === "Releases" && isNew && dot("green"), name === "Home" && waits > 0 && make("small", { class: "count" }, waits));
       if (anchor.innerHTML !== next.innerHTML) anchor.replaceChildren(...next.childNodes);

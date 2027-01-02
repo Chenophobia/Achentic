@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer as serve } from "node:http";
 import { join } from "node:path";
 import { board, live, ticketState, ticketTldr, workClock } from "../page/tickets.mjs";
+import { projectFeatures, screenPath } from "./features.mjs";
 import { writeWhole } from "./files.mjs";
 import { Refused } from "./hub.mjs";
 import { CALLS, answer } from "./line.mjs";
@@ -15,13 +16,14 @@ const FILES = {
   "/": ["index.html", "text/html; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
   "/tickets.mjs": ["tickets.mjs", "text/javascript; charset=utf-8"],
+  "/projects.mjs": ["projects.mjs", "text/javascript; charset=utf-8"],
   "/settings.mjs": ["settings.mjs", "text/javascript; charset=utf-8"],
   "/page.css": ["page.css", "text/css; charset=utf-8"],
   "/icon.svg": ["icon.svg", "image/svg+xml"],
   "/icon-180.png": ["icon-180.png", "image/png"],
   "/icon-192.png": ["icon-192.png", "image/png"],
 };
-const PAGE_FILES = ["/", "/app.js", "/tickets.mjs", "/settings.mjs", "/page.css"].map((path) => new URL(FILES[path][0], PAGE));
+const PAGE_FILES = ["/", "/app.js", "/tickets.mjs", "/projects.mjs", "/settings.mjs", "/page.css"].map((path) => new URL(FILES[path][0], PAGE));
 const HEADERS = {
   "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   "x-content-type-options": "nosniff",
@@ -50,7 +52,7 @@ function versionOfPage() {
   return pageVersion;
 }
 
-export function createPage({ home, hub, door, releases, copies, installed, notice, log = () => {} }) {
+export function createPage({ home, hub, door, releases, copies, finder, installed, notice, log = () => {} }) {
   const version = () => digest(versionOfPage() + (installed?.commit ?? "")).toString("hex");
   const file = join(home, "private", "local-key");
   let key;
@@ -72,6 +74,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
     cost: one.steps?.reduce((sum, step) => sum + (step.cost ?? 0), 0) || undefined,
     repairing: Boolean(one.feedback),
     held: releases.recordOf(one.project).held.includes(one.id),
+    see: seeIt(one),
   });
 
   const queueState = () => ({ now: Date.now(), settings: hub.store.settings.value, queue: hub.order().map((one) => one.id), requests: hub.store.all().map(listed), computers: hub.computers() });
@@ -99,15 +102,53 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
     return changed.get(one.commit);
   }
 
-  function projects() {
+  function seeIt(one) {
+    const path = screenPath(one.screen);
+    const copy = hub.project(one.project).copy;
+    if (one.status !== "merged" || !path || !copy || !copies.states[one.project]?.up) return;
+    const url = URL.parse(copy.url ?? `http://127.0.0.1:${copy.port}`);
+    if (url?.protocol !== "http:" && url?.protocol !== "https:") return;
+    url.pathname = url.pathname.replace(/\/$/, "") + path;
+    url.search = "";
+    url.hash = "";
+    return url.href;
+  }
+
+  function projects(now) {
+    const requests = hub.store.all();
     return Object.keys(hub.store.projects.value).map((id) => {
       const { name, ais, workers, live, copy, repo } = hub.project(id);
-      return { id, name, ais, workers, repo, url: live?.url, copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] }, releases: releases.recordOf(id).list.map(({ version, at, status, notes, from, backFrom }) => ({ version, at, status, notes, from, backFrom })), live: releases.liveOf(id)?.version, next: releases.next?.get(id), also: releases.also.get(id) ?? [], busy: releases.busy.get(id), waitingForStep: id === SELF && hub.waitingForStep(), notice: notices.has(id) ? notices.get(id) : notice?.(id) };
+      const record = releases.recordOf(id);
+      const current = releases.liveOf(id)?.version;
+      const tickets = requests.filter((one) => one.project === id && !one.job);
+      const { found, features, usage } = projectFeatures(hub.store, id, tickets, record.held, current);
+      const steps = requests.filter((one) => one.project === id).flatMap((one) => one.steps ?? []);
+      if (usage) steps.push(usage);
+      const spans = [now - 7 * 86_400_000, now - 30 * 86_400_000, 0].map((since) => {
+        let cost = 0;
+        let tokens = 0;
+        for (const step of steps) {
+          if (step.at < since) continue;
+          if (Number.isFinite(step.cost)) cost += step.cost;
+          else if (Number.isFinite(step.tokens)) tokens += step.tokens;
+        }
+        return { cost: cost || undefined, tokens: tokens || undefined, added: features.filter((item) => item.added >= since).length };
+      });
+      return {
+        id, name, ais, workers, repo, url: live?.url,
+        copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] },
+        releases: record.list.map(({ version, at, status, notes, from, backFrom }) => ({ version, at, status, notes, from, backFrom })),
+        live: current, next: releases.next?.get(id), also: releases.also.get(id) ?? [], busy: releases.busy.get(id),
+        waitingForStep: id === SELF && hub.waitingForStep(),
+        notice: notices.has(id) ? notices.get(id) : notice?.(id),
+        features, found, spans, finding: finder?.running(id), featureNotice: notices.get(`features/${id}`),
+      };
     });
   }
 
   async function state(owner, id, settings) {
-    const snapshot = { owner, achentic: installed, pageVersion: version(), ...queueState(), projects: projects(), joining: hub.joining() };
+    const queue = queueState();
+    const snapshot = { owner, achentic: installed, pageVersion: version(), ...queue, projects: projects(queue.now), joining: hub.joining() };
     if (settings) snapshot.settingsDetails = settingsDetails(hub.store.all(), snapshot.projects, snapshot.now);
     const one = hub.store.requests.get(id);
     if (one) snapshot.ticket = { ...details(one), id, files: await filesOf(one) };
@@ -171,6 +212,11 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
     "allow computer": (input) => hub.allowMachine(input),
     "remove computer": ({ id }) => hub.dropMachine(id),
     release: ({ project, level, withHeld, expected }, from) => soon(hub.project(project).id, releases.release(project, { level, withHeld, expected, from })),
+    "find features": ({ project }) => {
+      if (!finder) throw new Refused("The feature finder is unavailable.");
+      const { id } = hub.project(project);
+      return soon(`features/${id}`, finder.find(id));
+    },
     back: ({ project }, from) => soon(hub.project(project).id, releases.back(project, { from })),
   };
 

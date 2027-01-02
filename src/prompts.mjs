@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { textOf } from "./agents.mjs";
+import { featureNote, screenPath } from "./features.mjs";
 import { shortWords } from "./tldr.mjs";
 
 const numbersGuide = fileURLToPath(new URL("../agents/numbers.md", import.meta.url));
@@ -39,9 +40,12 @@ export const checkerRelease = (one, { port, look }) => [
   look && browser(look),
 ].filter(Boolean).join("\n\n");
 
-const field = (text, name) => new RegExp(`^[*_ \\t]*${name}[*_]*:[*_]*[ \\t]*([^\\n]*(?:\\n(?![*_ \\t]*(?:TITLE|KIND|TLDR|DONE|NOT CHECKED|CHECKED|REMARKS|VERDICT|PROBLEM|CHANGED)[*_]*:)[^\\n]*)*)`, "m").exec(text)?.[1].trim();
+const field = (text, name) => new RegExp(`^[*_ \\t]*${name}[*_]*:[*_]*[ \\t]*([^\\n]*(?:\\n(?![*_ \\t]*(?:TITLE|KIND|TLDR|DONE|NOT CHECKED|CHECKED|REMARKS|VERDICT|PROBLEM|CHANGED|FEATURE|SCREEN)[*_]*:)[^\\n]*)*)`, "m").exec(text)?.[1].trim();
 
 export function builderSaid(text) {
+  const [name, point] = field(text, "FEATURE")?.split("\n", 1)[0].split("|", 2) ?? [];
+  const feature = featureNote({ name, point });
+  const screen = screenPath(field(text, "SCREEN")?.split("\n", 1)[0].trim());
   const open = field(text, "NOT CHECKED");
   const done = field(text, "DONE") || text.trim().slice(-600);
   const tldr = shortWords(field(text, "TLDR"));
@@ -52,6 +56,8 @@ export function builderSaid(text) {
     summary: open && !/^"?nothing"?\.?$/i.test(open) ? `${done}\n\nNot checked: ${open}` : done,
     ...(tldr && { tldr }),
     ...(changed && { changed }),
+    ...(feature && { feature }),
+    ...(screen && { screen }),
   };
 }
 

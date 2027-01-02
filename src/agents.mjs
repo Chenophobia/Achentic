@@ -44,11 +44,11 @@ function claude(job, session) {
   writeWhole(settings, JSON.stringify(claudeSettings(job)));
   writeWhole(helpers, JSON.stringify(SEARCHER));
   writeWhole(rules, job.rules);
-  const tools = job.look ? LOOKING : [...LOOKING, "Edit", "Write", "Agent"];
+  const tools = job.reading ? [] : job.look ? LOOKING : [...LOOKING, "Edit", "Write", "Agent"];
   let id = session;
   let answer;
   return {
-    args: ["-p", "--model", job.model, "--effort", job.effort, "--permission-mode", job.look ? "dontAsk" : "acceptEdits", "--tools", tools.join(","), "--allowedTools", tools.join(","), "--strict-mcp-config", "--settings", settings, "--append-system-prompt-file", rules, ...(job.look ? [] : ["--agents", helpers]), ...(session ? ["--resume", session] : ["--session-id", (id = randomUUID())]), "--output-format", "stream-json", "--verbose"],
+    args: ["-p", "--model", job.model, "--effort", job.effort, "--permission-mode", job.look || job.reading ? "dontAsk" : "acceptEdits", "--tools", tools.join(","), "--allowedTools", tools.join(","), "--strict-mcp-config", "--settings", settings, "--append-system-prompt-file", rules, ...(job.look || job.reading ? [] : ["--agents", helpers]), ...(session ? ["--resume", session] : ["--session-id", (id = randomUUID())]), "--output-format", "stream-json", "--verbose"],
     input: job.prompt,
     hear(event) {
       if (event.type === "result") answer = event;
@@ -63,7 +63,7 @@ function codex(job, session) {
   let text = "";
   let error;
   let usage;
-  const box = job.boxed ? ["-c", `sandbox_mode="workspace-write"`, "-c", "sandbox_workspace_write.network_access=true", "-c", `sandbox_workspace_write.writable_roots=${JSON.stringify(job.writable)}`] : ["--dangerously-bypass-approvals-and-sandbox"];
+  const box = job.reading ? ["--sandbox", "read-only"] : job.boxed ? ["-c", `sandbox_mode="workspace-write"`, "-c", "sandbox_workspace_write.network_access=true", "-c", `sandbox_workspace_write.writable_roots=${JSON.stringify(job.writable)}`] : ["--dangerously-bypass-approvals-and-sandbox"];
   const shared = ["--json", "--skip-git-repo-check", ...(job.model ? ["-m", job.model] : []), "--effort", job.effort, "-c", `approval_policy="never"`, ...box];
   return {
     args: session ? ["exec", "resume", ...shared, session, "-"] : ["exec", ...shared, "-"],
@@ -87,7 +87,7 @@ function grok(job, session) {
   let ended;
   let error;
   return {
-    args: ["--prompt-file", asked, ...(job.model ? ["-m", job.model] : []), "--reasoning-effort", job.effort, "--always-approve", ...(job.boxed ? ["--sandbox", "enabled"] : []), ...(session ? ["-r", session] : ["-s", id]), "--output-format", "streaming-json"],
+    args: ["--prompt-file", asked, ...(job.model ? ["-m", job.model] : []), "--reasoning-effort", job.effort, "--always-approve", ...(job.boxed || job.reading ? ["--sandbox", "enabled"] : []), ...(session ? ["-r", session] : ["-s", id]), "--output-format", "streaming-json"],
     hear(event) {
       if (event.type === "text") text += event.data;
       if (event.type === "tool_call") text = "";

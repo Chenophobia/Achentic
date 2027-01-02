@@ -1,5 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { workClock } from "../page/tickets.mjs";
+import { featureNote, recordFeature, screenPath } from "./features.mjs";
 import { LEAST_DISK_GB } from "./files.mjs";
 import { githubAccount, githubHasCommit } from "./github.mjs";
 import { openStore } from "./store.mjs";
@@ -241,6 +242,12 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       store.addresses.save();
     }
     for (const name of ["session", "sessionAt", "checkSession", "checkedAt", "head", "lane", "why", "deep", "summary", "verdict", "kind", "remarks", "feedback", "files"]) if (name in patch) one[name] = patch[name] ?? undefined;
+    if (kind === "built") {
+      const feature = featureNote(patch.feature);
+      if (feature) one.feature = feature;
+      const screen = screenPath(patch.screen);
+      if (screen) one.screen = screen;
+    }
     if (one.wordsEdited === job.wordsEdited) {
       if ((!one.titleEdited || patch.changed === true) && patch.title) one.title = patch.title;
       const builtTldr = shortWords(patch.builtTldr);
@@ -374,6 +381,11 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     Object.assign(one, { status: "merged", mergedAt, commit, claim: undefined, note: undefined, problem: undefined });
     answerCards(one, "merged", "Merged", one.mergedAt);
     store.step(one, { who: "GitHub", what: "All tests passed. It went in." });
+    try {
+      recordFeature(store, one);
+    } catch (error) {
+      log(`${one.id}: Could not save its project feature. ${error.message}`);
+    }
     tell(one, "Merged", one.builtTldr ?? one.tldr, "green", { facts: { "Pull request": one.pull && `#${one.pull}` }, links: { "See the change": one.pull && `https://github.com/${project(one.project).repo}/pull/${one.pull}` } });
     const where = project(one.project);
     return afterGithub(one, () => github.dropBranch(where, branchOf(one)).catch((error) => error), (ticket, error) => {

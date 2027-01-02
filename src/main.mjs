@@ -11,6 +11,7 @@ import { createGithub } from "./github.mjs";
 import { cloneOf, fetched } from "./git.mjs";
 import { createHub } from "./hub.mjs";
 import { localLine, remoteLine } from "./line.mjs";
+import { featureFinder } from "./features.mjs";
 import { createReleases, SELF, SELF_PROJECT, versionTree } from "./release.mjs";
 import { createPage } from "./server.mjs";
 import { PORT, switchFile } from "./supervise.mjs";
@@ -57,7 +58,8 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
   const { ai, slots } = computerOf(home);
   const worker = createWorker({ home, hub: localLine(hub, "mac-mini"), ai, slots, log, installed: self?.installed });
   const releases = createReleases({ home, hub, github, copies, alerts, self, log, drain: worker.drain });
-  const page = createPage({ home, hub, door, releases, copies, log, installed: self?.installed, notice: (id) => id === SELF && state?.result?.why ? `The previous version is running again. ${state.result.why}` : undefined });
+  const finder = featureFinder({ home, store: hub.store, project: hub.project, ai, liveOf: releases.liveOf });
+  const page = createPage({ home, hub, door, releases, copies, finder, log, installed: self?.installed, notice: (id) => id === SELF && state?.result?.why ? `The previous version is running again. ${state.result.why}` : undefined });
   const open = await page.listen(port, host);
   if (!smoke) await worker.prepare();
   const watch = createWatch({ home, hub, releases, alerts, env, log });
@@ -97,7 +99,7 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
   async function stop() {
     bot?.stop();
     for (const timer of timers) clearInterval(timer);
-    await Promise.all([worker.stop(), copies.stop()]);
+    await Promise.all([worker.stop(), copies.stop(), finder.stop()]);
     page.close();
   }
   if (!self && !smoke) await activate();

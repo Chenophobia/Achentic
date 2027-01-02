@@ -12,6 +12,7 @@ export function openStore(home) {
     return { value, save: () => writeJson(file, value) };
   };
   const projects = side("projects", {});
+  const features = side("features", {});
   const machines = side("private/machines", {});
   const settings = side("settings", { paused: false, pausedProjects: [], most: 12, projectWorkers: {}, computerWorkers: {} });
   const releases = side("releases", {});
@@ -36,5 +37,5 @@ export function openStore(home) {
     return `${project.key}-${Math.max(project.from ?? 0, ...used) + 1}`;
   }
 
-  return { requests, projects, machines, settings, releases, discord, addresses, watch, save, step, nextId, all: () => [...requests.values()] };
+  return { requests, projects, features, machines, settings, releases, discord, addresses, watch, save, step, nextId, all: () => [...requests.values()] };
 }
