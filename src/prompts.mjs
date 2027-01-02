@@ -37,16 +37,16 @@ export const checkerRelease = (one, { port, look }) => [
   look && browser(look),
 ].filter(Boolean).join("\n\n");
 
-const field = (text, name) => new RegExp(`^[*_\\s]*${name}[*_]*:[*_]*[ \\t]*([\\s\\S]*?)(?=\\n[*_\\s]*(?:TITLE|KIND|DONE|NOT CHECKED|CHECKED|REMARKS|VERDICT|PROBLEM)[*_]*:|$)`, "m").exec(text)?.[1].trim();
+const field = (text, name) => new RegExp(`^[*_\\s]*${name}[*_]*:[*_]*[ \\t]*([\\s\\S]*?)(?=^[*_\\s]*(?:TITLE|KIND|DONE|NOT CHECKED|CHECKED|REMARKS|VERDICT|PROBLEM)[*_]*:|(?![\\s\\S]))`, "m").exec(text)?.[1].trim();
 
 export function builderSaid(text) {
   const open = field(text, "NOT CHECKED");
-  const done = field(text, "DONE") ?? text.trim().slice(-600);
-  return { title: field(text, "TITLE")?.split("\n")[0].slice(0, 80), kind: field(text, "KIND")?.toLowerCase().match(/new|improved|fixed/)?.[0], summary: open && !/^"?nothing"?\.?$/i.test(open) ? `${done}\n\nNot checked: ${open}` : done };
+  const done = field(text, "DONE") || text.trim().slice(-600);
+  return { title: field(text, "TITLE")?.match(/^.*/)[0].trimEnd().slice(0, 80), kind: field(text, "KIND")?.toLowerCase().match(/new|improved|fixed/)?.[0], summary: open && !/^"?nothing"?\.?$/i.test(open) ? `${done}\n\nNot checked: ${open}` : done };
 }
 
 export function checkerSaid(text) {
   const verdict = field(text, "VERDICT")?.match(/PASS|FAIL/)?.[0];
   const remarks = field(text, "REMARKS");
-  return { verdict, checked: field(text, "CHECKED") ?? "", remarks: remarks && !/^"?none"?\.?$/i.test(remarks) ? remarks : undefined, problem: field(text, "PROBLEM") ?? text.trim().slice(-1500) };
+  return { verdict, checked: field(text, "CHECKED") ?? "", remarks: remarks && !/^"?none"?\.?$/i.test(remarks) ? remarks : undefined, problem: field(text, "PROBLEM") || text.trim().slice(-1500) };
 }
