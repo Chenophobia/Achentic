@@ -7,7 +7,7 @@ import { run, tail } from "./run.mjs";
 const SAFE = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", "-c", "safe.bareRepository=all"];
 const LIMIT_MS = 120_000;
 const RETRY_MS = 10 * 60_000;
-const OFFLINE = /could not resolve (?:host|proxy|hostname)|failed to connect|connection (?:refused|reset|timed out|closed by)|network is unreachable|no route to host|empty reply from server|(?:operation|request) timed out|remote end hung up unexpectedly|(?:returned error:|HTTP(?:\/\d(?:\.\d)?)?\s+)\s*5\d\d\b|\bcurl (?:5|6|7|18|28|52|55|56)\b/i;
+const OFFLINE = /could not resolve (?:host|proxy|hostname)|failed to connect|connection (?:refused|(?:was )?reset|timed out|closed by)|network is unreachable|no route to host|empty reply from server|(?:operation|request) timed out|remote end hung up unexpectedly|(?:returned error:|HTTP(?:\/\d(?:\.\d)?)?\s+)\s*5\d\d\b|\bcurl (?:5|6|7|18|28|52|55|56)\b/i;
 const REFUSED = /\[(?:remote )?rejected\]|permission denied|access denied|authentication failed|authorization failed|(?:returned error:|HTTP\s+)\s*40[13]\b/i;
 
 async function gitRun(cwd, args, { timeoutMs = LIMIT_MS, signal } = {}) {

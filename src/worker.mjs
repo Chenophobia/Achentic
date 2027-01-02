@@ -205,13 +205,18 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
         if (!(await merging())) throw new Error("The newest main branch could not be merged into it");
       }
       const unsettled = async () => (await git(tree, "diff", "--name-only", "--diff-filter=U", "-z")).split("\0").filter(Boolean);
+      const marker = "^(<<<<<<<|>>>>>>>) ";
+      const markedFiles = async (files, ...where) => files.length
+        ? ((await quiet(tree, "--literal-pathspecs", "grep", "-I", "-l", "-z", "-E", "-e", marker, ...where, "--", ...files)) ?? "").split("\0").filter(Boolean)
+        : [];
+      const rejectClashes = (files) => {
+        if (files.length) throw new Error(`The builder left a clash in ${[...new Set(files)].join(", ")}`);
+      };
       const before = await head();
       try {
         const files = await unsettled();
         if (files.length) {
-          const marks = ["--literal-pathspecs", "grep", "-I", "-l", "-z", "-E", "^(<<<<<<<|>>>>>>>) "];
-          const markedFiles = async (...ref) => ((await quiet(tree, ...marks, ...ref, "--", ...files)) ?? "").split("\0").filter(Boolean);
-          const readable = (await markedFiles(...(resuming ? ["AUTO_MERGE"] : []))).map((file) => resuming ? file.slice("AUTO_MERGE:".length) : file);
+          const readable = (await markedFiles(files, ...(resuming ? ["AUTO_MERGE"] : []))).map((file) => resuming ? file.slice("AUTO_MERGE:".length) : file);
           const stages = (await git(tree, "ls-files", "-u", "-z")).split("\0");
           const onSide = (side) => new Set(stages.filter((entry) => entry.split("\t", 1)[0].endsWith(` ${side}`)).map((entry) => entry.slice(entry.indexOf("\t") + 1)));
           const ours = onSide(2);
@@ -220,12 +225,14 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
           const fresh = `${say.builderFirst(one, job)}\n\n${clash}`;
           const known = one.session && one.sessionAt === hub.name;
           await ask("builder", known ? clash : fresh, known ? one.session : undefined, fresh);
-          const marked = await markedFiles();
+          const marked = await markedFiles(files);
           const left = (await unsettled()).filter((file) => !readable.includes(file) || !ours.has(file) || !theirs.has(file));
-          if (left.length || marked.length) throw new Error(`The builder left a clash in ${[...new Set([...left, ...marked])].join(", ")}`);
+          rejectClashes([...left, ...marked]);
         }
         if (await merging()) {
           await git(tree, "add", "-A");
+          const changedMarkers = (await git(tree, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "-G", marker)).split("\0").filter(Boolean);
+          rejectClashes(await markedFiles(changedMarkers, "--cached"));
           await git(tree, "commit", "-q", "--no-verify", "-m", `${one.id}: saved on the way`);
         }
       } catch (error) {

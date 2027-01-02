@@ -26,7 +26,8 @@ test("Git retries a broken connection but does not retry a refused push", async 
     const count = (requests.get(path) ?? 0) + 1;
     requests.set(path, count);
     if (path.startsWith("/refused/")) return res.writeHead(403).end();
-    if (count === 1) return path.startsWith("/push/") ? req.socket.destroy() : res.writeHead(502).end();
+    if (count === 1) return req.socket.resetAndDestroy();
+    if (count === 2) return path.startsWith("/push/") ? req.socket.destroy() : res.writeHead(502).end();
     const service = url.searchParams.get("service");
     const announcement = `# service=${service}\n`;
     const size = (Buffer.byteLength(announcement) + 4).toString(16).padStart(4, "0");
@@ -42,8 +43,8 @@ test("Git retries a broken connection but does not retry a refused push", async 
   await gitRemote(shop.origin, ["fetch", `${url}/fetch`, "refs/heads/*:refs/remotes/test/*"]);
   await assert.rejects(gitRemote(shop.origin, ["push", "--dry-run", `${url}/refused`, "main"]), /403/);
   assert.deepEqual(Object.fromEntries(requests), {
-    "/push/info/refs": 2,
-    "/fetch/info/refs": 2,
+    "/push/info/refs": 3,
+    "/fetch/info/refs": 3,
     "/refused/info/refs": 1,
   });
 });
@@ -137,6 +138,22 @@ test("an interrupted merge is committed even when its staged resolution changes 
   assert.equal(await git(tree, "rev-parse", "HEAD^2"), otherParent);
   assert.equal(await git(tree, "rev-parse", "HEAD^{tree}"), before);
   assert.equal(shop.main("readme.txt"), "ticket\n");
+});
+
+test("a restarted worker discards a merge with staged conflict markers", async (t) => {
+  const { shop, tree } = await interruptedClash(t, "<<<<<<< HEAD\nticket\n=======\nmain\n>>>>>>> main\n");
+  await git(tree, "add", "--", "readme.txt");
+  assert.equal(await git(tree, "diff", "--name-only", "--diff-filter=U"), "");
+  const before = await git(tree, "rev-parse", "HEAD");
+
+  const hub = shop.open();
+  await shop.worker(hub).start();
+  const ticket = await shop.reaches(hub, "AP-1", "stopped", "merged");
+  assert.equal(ticket.status, "stopped");
+  assert.match(ticket.stopReason, /left a clash in readme\.txt/);
+  assert.equal(await git(tree, "rev-parse", "HEAD"), before);
+  assert.equal(await git(tree, "status", "--porcelain"), "");
+  assert.equal(shop.main("readme.txt"), "main\n");
 });
 
 test("agents that outlive a crash are ended at the next start", async (t) => {
