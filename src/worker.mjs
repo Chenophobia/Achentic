@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { askAgent } from "./agents.mjs";
 import { quickChecks, setupLine } from "./checks.mjs";
 import { removeAll } from "./files.mjs";
-import { cloneOf, commitAt, dropTree, fetched, folderOf, git, quiet } from "./git.mjs";
+import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitRemote, quiet } from "./git.mjs";
 import { branchOf } from "./hub.mjs";
 import { filesOf, pickLane } from "./lane.mjs";
 import { HubUnavailable } from "./line.mjs";
@@ -84,10 +84,12 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       }
     }
 
-    async function push() {
+    async function push(retry = true) {
       const leaving = keysLeaving(tree, `origin/${project.base}`);
       if (leaving.length > 0) return leaving;
-      await git(tree, "push", "-q", "--force-with-lease", "origin", `HEAD:refs/heads/${branch}`);
+      const args = ["push", "-q", "--force-with-lease", "origin", `HEAD:refs/heads/${branch}`];
+      if (retry) await gitRemote(tree, args, job.stop.signal);
+      else await git(tree, ...args);
       return [];
     }
 
@@ -116,7 +118,8 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
     async function rehearse() {
       if (rehearsed.has(project.id)) return;
       enter("Preparing", "Tries every later step once");
-      const sent = await git(tree, "push", "-q", "--dry-run", "origin", `HEAD:refs/heads/agent/rehearsal`).then(() => undefined, (error) => `it cannot send work to GitHub (${error.message})`);
+      const sent = await gitRemote(tree, ["push", "-q", "--dry-run", "origin", "HEAD:refs/heads/agent/rehearsal"], job.stop.signal).then(() => undefined, (error) => `it cannot send work to GitHub (${error.message})`);
+      job.stop.signal.throwIfAborted();
       const checked = await cannotCheck({ repo: tree });
       const problem = [sent, checked && `its search for unsafe code does not start (${checked})`].filter(Boolean).join(", and ");
       if (!problem) return void rehearsed.add(project.id);
@@ -127,7 +130,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
 
     async function prepare() {
       if (existsSync(join(tree, ".git"))) await saveWork();
-      await fetched(clone);
+      await fetched(clone, job.stop.signal);
       const there = await commitAt(clone, `refs/remotes/origin/${branch}`);
       if (one.job) {
         await dropTree(clone, tree);
@@ -195,7 +198,7 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
 
     async function freshen(resuming = false) {
       if (!resuming) {
-        await fetched(clone);
+        await fetched(clone, job.stop.signal);
         const base = `refs/remotes/origin/${project.base}`;
         if ((await quiet(tree, "merge-base", "--is-ancestor", base, "HEAD")) !== undefined) return false;
         if ((await quiet(tree, "merge", "-q", "--no-edit", base)) !== undefined) return false;
@@ -324,13 +327,14 @@ export function createWorker({ home, hub, ai, slots = 2, log = () => {}, compute
       }
     } catch (error) {
       await saveWork().catch(() => {});
+      if (job.stop.signal.aborted && error.name === "AbortError") error = new Leave("stopped");
       if (error instanceof HubUnavailable) {
         write(`The hub is out of reach. Work is saved here: ${error.message}`);
       } else if (!(error instanceof Leave)) {
         write(error.stack);
         await hub.report({ request: one.id, claim: one.claim, kind: "stuck", reason: error.message, patch: error.patch });
       } else if (job.stop.signal.aborted) {
-        if (!one.pull) await push().catch(() => {});
+        if (!one.pull) await push(false).catch(() => {});
         await hub.report({ request: one.id, claim: one.claim, kind: "paused", patch: error.patch });
       }
     } finally {

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { test } from "node:test";
-import { git } from "../src/git.mjs";
+import { git, gitRemote } from "../src/git.mjs";
 import { endLeftovers, shimTarget } from "../src/run.mjs";
 import { until, workshop } from "./support.mjs";
 
@@ -15,6 +16,37 @@ const isRunning = (pid) => {
     return false;
   }
 };
+
+test("Git retries a broken connection but does not retry a refused push", async (t) => {
+  const shop = workshop(t);
+  const requests = new Map();
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const path = url.pathname;
+    const count = (requests.get(path) ?? 0) + 1;
+    requests.set(path, count);
+    if (path.startsWith("/refused/")) return res.writeHead(403).end();
+    if (count === 1) return path.startsWith("/push/") ? req.socket.destroy() : res.writeHead(502).end();
+    const service = url.searchParams.get("service");
+    const announcement = `# service=${service}\n`;
+    const size = (Buffer.byteLength(announcement) + 4).toString(16).padStart(4, "0");
+    res.writeHead(200, { "content-type": `application/x-${service}-advertisement` }).end(`${size}${announcement}00000000`);
+  });
+  t.after(() => new Promise((resolve) => {
+    server.close(resolve);
+    server.closeAllConnections();
+  }));
+  await new Promise((resolve, reject) => server.once("error", reject).listen(4718, "127.0.0.1", resolve));
+  const url = "http://127.0.0.1:4718";
+  await gitRemote(shop.origin, ["push", "--dry-run", `${url}/push`, "main"]);
+  await gitRemote(shop.origin, ["fetch", `${url}/fetch`, "refs/heads/*:refs/remotes/test/*"]);
+  await assert.rejects(gitRemote(shop.origin, ["push", "--dry-run", `${url}/refused`, "main"]), /403/);
+  assert.deepEqual(Object.fromEntries(requests), {
+    "/push/info/refs": 2,
+    "/fetch/info/refs": 2,
+    "/refused/info/refs": 1,
+  });
+});
 
 test("a stop and a start lose nothing and leave no agent running", async (t) => {
   const shop = workshop(t);
