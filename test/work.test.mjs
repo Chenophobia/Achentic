@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { test } from "node:test";
+import { git } from "../src/git.mjs";
 import { endLeftovers, shimTarget } from "../src/run.mjs";
 import { until, workshop } from "./support.mjs";
 
@@ -56,6 +57,32 @@ test("a paused first build gets the added words when it resumes", async (t) => {
   const [, resumed] = shop.calls();
   assert.equal(resumed.resumed, true);
   assert.match(resumed.prompt, /Mention the opening hours/);
+});
+
+test("a solved clash is saved when an interrupted worker starts again", async (t) => {
+  const shop = workshop(t);
+  const hub = shop.open();
+  const tree = join(shop.home, "work", "app", "trees", "AP-1");
+  shop.plan("AP-1", { builder: [
+    { write: { "readme.txt": "ticket\n" }, waitFor: "base changed" },
+    { write: { "readme.txt": "joined\n" }, commit: false, waitFor: "never" },
+  ] });
+  hub.add({ project: "app", text: "Change the greeting" });
+  const before = shop.worker(hub);
+  await before.start();
+  const waits = join(shop.agents, "AP-1.waits");
+  const first = await until(() => existsSync(waits) && readFileSync(waits, "utf8"), "the first build waits");
+  shop.commit("readme.txt", "main\n");
+  writeFileSync(join(shop.agents, "base changed"), "");
+  await until(() => readFileSync(waits, "utf8") !== first && readFileSync(join(tree, "readme.txt"), "utf8") === "joined\n", "the builder solves the clash");
+  await before.stop();
+  assert.equal(await git(tree, "diff", "--name-only", "--diff-filter=U"), "readme.txt");
+
+  const restarted = shop.open();
+  await shop.worker(restarted).start();
+  await shop.reaches(restarted, "AP-1", "merged");
+  assert.equal(shop.main("readme.txt"), "joined\n");
+  assert.equal(shop.calls().length, 2);
 });
 
 test("agents that outlive a crash are ended at the next start", async (t) => {
