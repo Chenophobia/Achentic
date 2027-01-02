@@ -33,8 +33,16 @@ const pick = (one, fields) => Object.fromEntries(fields.filter((name) => one[nam
 
 const digest = (text) => createHash("sha256").update(String(text)).digest();
 
-export function createPage({ home, hub, door, releases, copies, log = () => {} }) {
-  const key = randomBytes(32).toString("base64url");
+export function createPage({ home, hub, door, releases, copies, installed, notice, log = () => {} }) {
+  const file = join(home, "private", "local-key");
+  let key;
+  try {
+    key = readFileSync(file, "utf8");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    key = randomBytes(32).toString("base64url");
+    writeWhole(file, key);
+  }
   const secret = digest(key);
   const notices = new Map();
   const changed = new Map();
@@ -75,19 +83,19 @@ export function createPage({ home, hub, door, releases, copies, log = () => {} }
   function projects() {
     return Object.keys(hub.store.projects.value).map((id) => {
       const { name, ais, live, copy, repo } = hub.project(id);
-      return { id, name, ais, repo, url: live?.url, copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] }, releases: releases.recordOf(id).list.map(({ version, at, status, notes }) => ({ version, at, status, notes })), live: releases.liveOf(id)?.version, next: releases.next?.get(id), also: releases.also.get(id) ?? [], busy: releases.busy.get(id), notice: notices.get(id) };
+      return { id, name, ais, repo, url: live?.url, copy: copy && { url: copy.url ?? `http://127.0.0.1:${copy.port}`, ...copies.states[id] }, releases: releases.recordOf(id).list.map(({ version, at, status, notes }) => ({ version, at, status, notes })), live: releases.liveOf(id)?.version, next: releases.next?.get(id), also: releases.also.get(id) ?? [], busy: releases.busy.get(id), notice: notices.has(id) ? notices.get(id) : notice?.(id) };
     });
   }
 
   async function state(owner, id) {
-    const snapshot = { owner, ...queueState(), projects: projects(), joining: hub.joining() };
+    const snapshot = { owner, achentic: installed, ...queueState(), projects: projects(), joining: hub.joining() };
     const one = hub.store.requests.get(id);
     if (one) snapshot.ticket = { ...details(one), id, files: await filesOf(one) };
     return snapshot;
   }
 
   async function soon(id, work) {
-    notices.delete(id);
+    notices.set(id, undefined);
     const ended = work.then(() => undefined, (error) => {
       notices.set(id, error.message);
       if (!(error instanceof Refused)) log(`${id}: ${error.message}`);
@@ -210,7 +218,6 @@ export function createPage({ home, hub, door, releases, copies, log = () => {} }
   return {
     async listen(port, host) {
       await new Promise((resolve, reject) => server.once("error", reject).listen(port, host, resolve));
-      writeWhole(join(home, "private", "local-key"), key);
       return server.address().port;
     },
     close() {
