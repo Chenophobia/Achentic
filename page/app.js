@@ -1,5 +1,5 @@
 import { withoutComputerPaths } from "./paths.mjs";
-import { projects } from "./projects.mjs";
+import { leaveHive, projects } from "./projects.mjs";
 import { holdWords, settings, shortOnRoom } from "./settings.mjs";
 import { board, finishedTickets, minutes, needsYou, openTicket, ticketState, ticketSummary, ticketTitle, workClock } from "./tickets.mjs";
 
@@ -52,10 +52,11 @@ const hour = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minu
 const day = (at) => new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const projectOf = (id) => state.projects.find((one) => one.id === id) ?? { id, name: id };
 
-async function ask(path, input) {
+async function ask(path, input, background = false) {
   const response = await fetch(path, {
     redirect: "manual", cache: "no-store",
-    ...(input ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) } : { signal: AbortSignal.timeout(4000) }),
+    ...(input ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }
+      : { signal: AbortSignal.timeout(4000), ...(background && { headers: { "x-achentic-refresh": "1" } }) }),
   });
   if (response.type === "opaqueredirect" || response.status === 401 || (!input && response.status === 403)) {
     throw new Error("Your sign-in has run out.", { cause: "sign-in" });
@@ -77,7 +78,7 @@ async function act(input, button, onAnswer) {
     const { answer } = await ask("/do", input);
     say();
     onAnswer?.(answer);
-    await refresh(true);
+    await refresh(true, true);
     return answer ?? {};
   } catch (error) {
     const message = dialog.open && dialog.querySelector(".said");
@@ -307,6 +308,21 @@ function dropped(id) {
 
 const route = () => location.hash || "#/";
 const ticketId = () => /^#\/request\/(.+)$/.exec(route())?.[1];
+const pageWord = (path) => path === "#/" ? "home"
+  : path.startsWith("#/projects/") ? "projects"
+  : PAGES.some(([, link]) => link === path) ? path.slice(2) : "other";
+const firstPage = pageWord(route());
+
+function pageNumber(page, kind, seconds) {
+  fetch("/page-number", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ page, kind, seconds }), keepalive: true, redirect: "error",
+  }).catch(() => {});
+}
+
+for (const event of ["error", "unhandledrejection"]) {
+  addEventListener(event, () => pageNumber(pageWord(route()), "error", 0));
+}
 
 function draw(force = false) {
   if (!state) return;
@@ -318,7 +334,9 @@ function draw(force = false) {
     const active = document.activeElement;
     const scroll = [scrollX, scrollY];
     const onProjects = page === "#/projects" || page.startsWith("#/projects/");
-    const children = [onProjects ? projects(page, state, { make, press, label, clock, day, releaseButton, releaseGroups, releaseItem, draw, samePage: page === main.dataset.page })
+    const children = [onProjects ? projects(page, state, {
+      make, press, label, clock, day, releaseButton, releaseGroups, releaseItem, draw, dialog, closeButton, samePage: page === main.dataset.page,
+    })
       : ({ "#/tickets": tickets, "#/releases": releases, "#/settings": () => settings(state, { make, act, dialog, day }) }[page] ?? home)()].flat(3).filter(Boolean);
     const filter = page === main.dataset.page && main.querySelector(".filter");
     if (filter && page === "#/tickets") {
@@ -331,7 +349,19 @@ function draw(force = false) {
       main.firstElementChild.replaceWith(heading);
       filter.nextElementSibling.replaceWith(results);
     } else {
-      main.replaceChildren(...children);
+      const hive = children.at(-1);
+      if (!hive?.matches(".hive")) leaveHive();
+      if (hive?.parentNode === main && hive.matches(".hive")) {
+        const before = children.slice(0, -1);
+        for (const [i, child] of before.entries()) {
+          const previous = main.children[i];
+          if (previous === hive) hive.before(child);
+          else if (!previous.isEqualNode(child)) previous.replaceWith(child);
+        }
+        while (main.children[before.length] !== hive) main.children[before.length].remove();
+      } else {
+        main.replaceChildren(...children);
+      }
     }
     shown = text;
     main.dataset.page = page;
@@ -388,7 +418,7 @@ function tick() {
       && !document.activeElement?.matches("input, textarea, select, [contenteditable]:not([contenteditable=false])")) location.reload();
 }
 
-async function refresh(force) {
+async function refresh(force = false, background = false) {
   const path = route();
   const requested = ticketId();
   const id = ++refreshId;
@@ -402,7 +432,7 @@ async function refresh(force) {
   }
   let answer;
   try {
-    answer = await ask("/state?" + query);
+    answer = await ask("/state?" + query, undefined, background);
   } catch (error) {
     if (id < answeredId || path !== route()) return;
     if (error.cause === "sign-in") {
@@ -415,9 +445,11 @@ async function refresh(force) {
   answeredId = id;
   heardAt = performance.now();
   signIn = false;
+  const first = !state;
   state = answer;
   say(requested && !state.ticket ? "There is no ticket " + requested : undefined);
   draw(force);
+  if (first) requestAnimationFrame(() => requestAnimationFrame(() => pageNumber(firstPage, "page", performance.now() / 1000)));
   tick();
 }
 
@@ -436,8 +468,8 @@ addEventListener("hashchange", () => {
   draw(true);
   refresh();
 });
-setInterval(refresh, EVERY_MS);
+setInterval(() => refresh(false, true), EVERY_MS);
 setInterval(tick, 1000);
-document.addEventListener("visibilitychange", () => document.hidden || refresh());
+document.addEventListener("visibilitychange", () => document.hidden || refresh(false, true));
 tick();
 refresh();

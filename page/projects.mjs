@@ -1,4 +1,5 @@
 import { appCharts, appHealth } from "./charts.mjs";
+import { projectHive } from "./hive.mjs";
 import { usageNotes } from "./tickets.mjs";
 
 const ROOT = "#/projects";
@@ -13,11 +14,16 @@ function compact(count) {
   return String(count);
 }
 let period = 0;
-let selection;
+let currentHive;
 let wasFinding = false;
 let foundAtSize;
 
-export function projects(page, state, { make, label, press, clock, day, releaseButton, releaseGroups, releaseItem, draw, samePage }) {
+export function leaveHive() {
+  currentHive?.view.stop();
+  currentHive = undefined;
+}
+
+export function projects(page, state, { make, label, press, clock, day, releaseButton, releaseGroups, releaseItem, draw, dialog, closeButton, samePage }) {
   const projectPath = (id) => ROOT + "/" + encodeURIComponent(id);
   const project = state.projects.find((item) => VIEWS.some(([, path]) => page === projectPath(item.id) + path));
   const values = (one) => {
@@ -52,9 +58,6 @@ export function projects(page, state, { make, label, press, clock, day, releaseB
   const path = projectPath(project.id);
   const status = (item) => label(item.state, COLOUR[item.state]);
   const points = (item) => item.points.length ? make("ul", { class: "feature-points soft" }, item.points.map((point) => make("li", {}, point))) : undefined;
-  const links = (item) => make("div", { class: "feature-tickets soft" }, item.tickets.length ?
-    ["Tickets", make("ul", { "aria-label": "Tickets" }, item.tickets.map((id) =>
-      make("li", {}, make("a", { id: `feature-${project.features.indexOf(item)}-${id}`, href: "#/request/" + id }, id))))] : "No linked tickets");
   const finder = project.finder;
   if (!samePage || finder?.state !== "done" || foundAtSize !== project.features.length) foundAtSize = undefined;
   if (samePage && wasFinding && finder?.state === "done") foundAtSize = project.features.length;
@@ -78,26 +81,12 @@ export function projects(page, state, { make, label, press, clock, day, releaseB
   const features = () => make("div", { class: "columns project-cards feature-list" }, project.features.map((item) =>
     make("section", { class: "release" }, make("div", { class: "top" }, make("h2", {}, item.name), status(item)), points(item))));
   const hive = () => {
-    const item = selection?.project === project.id && project.features.find((one) => one.name === selection.name);
-    const connected = item && project.features.filter((one) => one !== item && (
-      item.connections.some((name) => name.toLowerCase() === one.name.toLowerCase())
-      || one.connections.some((name) => name.toLowerCase() === item.name.toLowerCase())
-    ));
-    return [make("ul", { class: "hive", "aria-label": "Features in the hive" }, project.features.map((one, index) => make("li", {},
-      make("button", {
-        id: `hive-cell-${index}`, class: `hive-cell ${COLOUR[one.state]}`,
-        "aria-pressed": String(item === one), "aria-controls": "hive-detail",
-        onclick: () => {
-          selection = { project: project.id, name: one.name };
-          draw(true);
-          document.getElementById("hive-detail-title").focus();
-        },
-      }, make("strong", {}, one.name), status(one))))),
-    make("section", { id: "hive-detail", class: "hive-detail", hidden: !item, "aria-labelledby": "hive-detail-title" },
-      item && [make("h2", { id: "hive-detail-title", tabIndex: -1 }, item.name), status(item), points(item),
-        make("h3", {}, "Connected to"),
-        connected.length ? make("ul", { class: "feature-points" }, connected.map((one) => make("li", {}, one.name))) : make("p", { class: "soft" }, "No connections recorded."),
-        links(item), make("button", { class: "plain hive-back", onclick: () => document.getElementById(`hive-cell-${project.features.indexOf(item)}`).focus() }, "Back to hive")])];
+    if (currentHive?.id !== project.id) {
+      leaveHive();
+      currentHive = { id: project.id, view: projectHive({ make, label, dialog, closeButton, status, points }) };
+    }
+    currentHive.view.update(project.features);
+    return currentHive.view.root;
   };
   const overview = () => {
     const tickets = forProject(project);

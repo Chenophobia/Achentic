@@ -1,12 +1,94 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:http";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { startHub } from "../src/main.mjs";
+import { hubNumbers } from "../src/numbers.mjs";
 import { openStore } from "../src/store.mjs";
 import { createWatch } from "../src/watch.mjs";
+
+test("the hub records only fixed words and leaves background traffic out", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "achentic-own-numbers-"));
+  const app = await startHub({
+    home, env: {}, workers: false, smoke: true, host: "127.0.0.1",
+    port: Number(process.env.PORT) || 0,
+    self: { installed: { version: "1.2.3" } },
+    door: { admits: async () => "owner" },
+  });
+  let stopped = false;
+  t.after(async () => {
+    if (!stopped) await app.stop();
+    rmSync(home, { recursive: true, force: true });
+  });
+  const origin = `http://127.0.0.1:${app.port}`;
+  const get = async (path, headers) => {
+    const response = await fetch(origin + path, { headers });
+    await response.arrayBuffer();
+    return response.status;
+  };
+  const post = (path, input, headers) => new Promise((resolve, reject) => {
+    const sent = request(origin + path, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+    }, (response) => {
+      response.on("error", reject).on("end", () => resolve(response.statusCode)).resume();
+    });
+    sent.on("error", reject).end(JSON.stringify(input));
+  });
+  const headers = { origin, "sec-fetch-site": "same-origin" };
+  const tailscale = { host: `hub.example.ts.net:${app.port}`, origin: `http://hub.example.ts.net:${app.port}` };
+  const event = { page: "projects", kind: "page", seconds: 0.125 };
+  const report = (change = {}, source = headers) => post("/page-number", { ...event, ...change }, source);
+  const privateName = "SamplePrivateProject";
+  const { hub } = app;
+  hub.store.projects.value.achentic.name = privateName;
+  const ticket = hub.add({ project: "achentic", text: "Sample private ticket" });
+  assert.equal(await report({}, tailscale), 204);
+  for (const change of [{ page: "made-up" }, { page: ticket.id }, { page: privateName }, { kind: "made-up" },
+    { extra: privateName }, { seconds: -1 }, { seconds: 61 }]) {
+    assert.equal(await report(change), 400);
+  }
+  assert.equal(await report({}, { ...headers, origin: "http://example.test" }), 403);
+  assert.equal(await report({}, { ...tailscale, origin: "http://other.example.ts.net" }), 403);
+  assert.equal(await report({}, { ...tailscale, origin: tailscale.origin.replace("http:", "https:") }), 403);
+  assert.equal(await report({}, { ...tailscale, "sec-fetch-site": "cross-site" }), 403);
+  assert.equal(await report({}, {}), 403);
+  assert.equal(await report({ kind: "error", seconds: 0 }, tailscale), 204);
+  for (let count = 9; count < 30; count++) assert.equal(await report(), 204);
+  assert.equal(await report(), 429);
+
+  assert.equal(await get("/"), 200);
+  assert.equal(await get("/app.js"), 200);
+  assert.equal(await get(`/state?ticket=${ticket.id}`), 200);
+  assert.equal(await get("/state", { "x-achentic-refresh": "1" }), 200);
+  assert.equal(await get("/", { "x-achentic-refresh": "1" }), 200);
+  assert.equal(await get(`/request/${ticket.id}`), 200);
+  assert.equal(await post("/do", { act: "list" }, headers), 200);
+  assert.equal(await post("/worker/claim", {}), 401);
+  hub.machineOf = () => "helper";
+  hub.store.machines.value.helper = { name: privateName, address: "127.0.0.1" };
+  assert.equal(await post("/worker/show", { id: ticket.id }), 200);
+  assert.equal(await post("/worker/keep", {}), 200);
+  hub.claim = () => { throw new Error("Sample private fault"); };
+  assert.equal(await post("/worker/claim", {}), 500);
+  hub.order = hub.claim;
+  assert.equal(await get("/state", { "x-achentic-refresh": "1" }), 500);
+  assert.equal(await get("/metrics"), 404);
+  await app.stop();
+  stopped = true;
+
+  const history = readFileSync(join(home, "numbers", "project-achentic.json"), "utf8");
+  assert.doesNotMatch(history, new RegExp(`made-up|${ticket.id}|${privateName}|Sample private`));
+  const { days, counters } = JSON.parse(history);
+  assert.deepEqual(new Set(Object.keys(counters).map((series) => series.split(",")[1])),
+    new Set(["page", "state", "action", "command", "other", "home", "tickets", "releases", "projects", "settings"]));
+  const [day] = Object.values(days);
+  assert.deepEqual({ ...day, seconds: undefined }, { requests: 8, errors: 3, seconds: undefined, answers: 8, pages: 22 });
+  assert.ok(day.seconds > 0);
+});
 
 test("only numbers and labels from the guideline reach Grafana", async (t) => {
   let count = 4;
@@ -117,6 +199,22 @@ ${extra}
   assert.equal(counters[0].startTimeUnixNano, counters[1].startTimeUnixNano);
   assert.equal(counters[2].startTimeUnixNano, counters[2].timeUnixNano);
   assert.notEqual(counters[2].startTimeUnixNano, counters[1].startTimeUnixNano);
+
+  const ownNumbers = hubNumbers("achentic", "1.2.3");
+  ownNumbers.request("command", 200, 0.1);
+  const ownProject = { name: "SamplePrivateProject", live: { numbers: `${url}/metrics` } };
+  const ownHub = { store: { projects: { value: { achentic: ownProject } } }, project: () => ownProject };
+  await createWatch({ hub: ownHub, env, ownNumbers, fetcher: async (_url, options) => {
+    sent.push(JSON.parse(options.body));
+    return new Response();
+  } }).numbers();
+  assert.equal(read.length, 3);
+  const [{ resource, scopeMetrics }] = sent.at(-1).resourceMetrics;
+  assert.deepEqual(resource.attributes, [{ key: "service.name", value: { stringValue: "achentic" } }]);
+  const ownMetrics = scopeMetrics[0].metrics;
+  assert.equal(ownMetrics.length, 8);
+  const requests = ownMetrics.find(({ name }) => name === "app_requests_total").sum.dataPoints;
+  assert.equal(requests.reduce((sum, point) => sum + point.asDouble, 0), 1);
 });
 
 test("daily numbers survive an app restart and a hub restart", async (t) => {

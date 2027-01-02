@@ -11,6 +11,7 @@ import { createGithub } from "./github.mjs";
 import { cloneOf, fetched } from "./git.mjs";
 import { createHub } from "./hub.mjs";
 import { localLine, remoteLine } from "./line.mjs";
+import { hubNumbers } from "./numbers.mjs";
 import { createReleases, SELF, SELF_PROJECT, versionTree } from "./release.mjs";
 import { createPage } from "./server.mjs";
 import { PORT, switchFile } from "./supervise.mjs";
@@ -57,10 +58,13 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
   const { ai, slots } = computerOf(home);
   const worker = createWorker({ home, hub: localLine(hub, "mac-mini"), ai, slots, log, installed: self?.installed });
   const releases = createReleases({ home, hub, github, copies, alerts, self, log, drain: worker.drain });
-  const page = createPage({ home, hub, door, releases, copies, log, installed: self?.installed, notice: (id) => id === SELF && state?.result?.why ? `The previous version is running again. ${state.result.why}` : undefined });
+  const ownNumbers = hubNumbers(SELF, self?.installed?.version ?? self?.installed?.commit);
+  const page = createPage({ home, hub, door, releases, copies, log, ownNumbers, installed: self?.installed, notice: (id) => id === SELF && state?.result?.why ? `The previous version is running again. ${state.result.why}` : undefined });
   const open = await page.listen(port, host);
   if (!smoke) await worker.prepare();
-  const watch = createWatch({ home, hub, releases, alerts, env, log });
+  const watch = createWatch({ home, hub, releases, alerts, env, log, ownNumbers });
+  let collecting;
+  const numbers = () => (collecting ??= watch.numbers().finally(() => (collecting = undefined)));
   const projects = () => Object.keys(hub.store.projects.value).map(hub.project);
 
   async function askedByBranch() {
@@ -86,7 +90,7 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
       every(MINUTE, askedByBranch, log),
       every(MINUTE, watch.live, log),
       every(MINUTE, watch.disk, log),
-      every(MINUTE, watch.numbers, log),
+      every(MINUTE, numbers, log),
       every(5 * MINUTE, watch.errors, log),
       every(MINUTE, () => Promise.all(projects().map((project) => copies.follow(project))), log),
       every(5 * MINUTE, () => Promise.all(projects().map((project) => releases.look(project))), log),
@@ -99,6 +103,8 @@ export async function startHub({ home, env = process.env, log = logTo(home), git
     for (const timer of timers) clearInterval(timer);
     await Promise.all([worker.stop(), copies.stop()]);
     page.close();
+    await collecting;
+    await watch.numbers({ onlyOwn: true });
   }
   if (!self && !smoke) await activate();
   return { hub, releases, copies, worker, port: open, stop, activate };

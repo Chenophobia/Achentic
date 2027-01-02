@@ -1,7 +1,9 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer as serve } from "node:http";
+import { isIP } from "node:net";
 import { join } from "node:path";
+import { performance } from "node:perf_hooks";
 import { board, isAiWork, live, ticketState, ticketTldr, tokenUsage, workClock } from "../page/tickets.mjs";
 import { projectFeatures, screenPath } from "./features.mjs";
 import { writeWhole } from "./files.mjs";
@@ -17,6 +19,7 @@ const FILES = {
   "/tickets.mjs": ["tickets.mjs", "text/javascript; charset=utf-8"],
   "/paths.mjs": ["paths.mjs", "text/javascript; charset=utf-8"],
   "/projects.mjs": ["projects.mjs", "text/javascript; charset=utf-8"],
+  "/hive.mjs": ["hive.mjs", "text/javascript; charset=utf-8"],
   "/charts.mjs": ["charts.mjs", "text/javascript; charset=utf-8"],
   "/settings.mjs": ["settings.mjs", "text/javascript; charset=utf-8"],
   "/page.css": ["page.css", "text/css; charset=utf-8"],
@@ -54,7 +57,31 @@ function versionOfPage() {
   return pageVersion;
 }
 
-export function createPage({ home, hub, door, releases, copies, installed, notice, log = () => {} }) {
+function numberPart(req, path) {
+  if (path === "/page-number") return;
+  if (path.startsWith("/worker/")) return COMMANDS.includes(path.slice("/worker/".length)) ? "command" : undefined;
+  if (req.method === "GET") {
+    if (path === "/state" || path === "/") {
+      if (req.headers["x-achentic-refresh"] === "1") return;
+      return path === "/" ? "page" : "state";
+    }
+    if (Object.hasOwn(FILES, path)) return;
+    if (path.startsWith("/request/")) return "state";
+  }
+  return path === "/do" ? "action" : "other";
+}
+
+function browserDevice(req) {
+  const peer = req.socket.remoteAddress;
+  if (/^(::1$|(::ffff:)?127\.)/.test(peer)) {
+    const forwarded = req.headers["cf-access-jwt-assertion"] !== undefined ? req.headers["cf-connecting-ip"]
+      : req.headers["tailscale-user-login"] !== undefined ? req.headers["x-forwarded-for"]?.split(",").at(-1).trim() : undefined;
+    if (forwarded && isIP(forwarded)) return forwarded;
+  }
+  return peer;
+}
+
+export function createPage({ home, hub, door, releases, copies, installed, notice, ownNumbers, log = () => {} }) {
   const version = () => digest(versionOfPage() + (installed?.commit ?? "")).toString("hex");
   const file = join(home, "private", "local-key");
   let key;
@@ -230,15 +257,20 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
     back: ({ project }, from) => soon(hub.project(project).id, releases.back(project, { from })),
   };
 
-  async function read(req) {
+  async function read(req, limit = MOST_BYTES) {
     const parts = [];
     let size = 0;
     for await (const part of req) {
       size += part.length;
-      if (size > MOST_BYTES) throw new Refused("That is too long");
+      if (size > limit) throw new Refused("That is too long");
       parts.push(part);
     }
-    const input = JSON.parse(Buffer.concat(parts).toString("utf8") || "{}");
+    let input;
+    try {
+      input = JSON.parse(Buffer.concat(parts).toString("utf8") || "{}");
+    } catch {
+      throw new Refused("That is not a request");
+    }
     if (typeof input !== "object" || input === null || Array.isArray(input)) throw new Refused("That is not a request");
     return input;
   }
@@ -258,11 +290,25 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
   }
 
   async function handle(req, res) {
+    const began = performance.now();
     const reply = (status, body) => res.writeHead(status, { ...HEADERS, "content-type": "application/json" }).end(JSON.stringify(body));
-    const { pathname, searchParams } = new URL(req.url, "http://page");
+    const { pathname, search, searchParams } = new URL(req.url, "http://page");
+    let part = ownNumbers && numberPart(req, pathname);
+    if (ownNumbers) res.once("finish", () => {
+      if (part || res.statusCode >= 500) ownNumbers.request(part ?? (pathname === "/state" ? "state" : pathname === "/" ? "page" : "other"),
+        res.statusCode, (performance.now() - began) / 1000);
+    });
     const person = await who(req);
     if (!person) return reply(403, { error: "Mission control is closed to this device." });
     const owner = person === "owner" || person === "hub";
+    if (ownNumbers && pathname === "/page-number" && req.method === "POST") {
+      const { origin, host, "sec-fetch-site": site } = req.headers;
+      const sameOrigin = site === undefined ? origin === URL.parse(`http://${host}`)?.origin : site === "same-origin";
+      if (!origin || !sameOrigin || !fromPage(req)) return reply(403, {});
+      if (!ownNumbers.allows(browserDevice(req))) return reply(429, {});
+      if (search || !ownNumbers.browser(await read(req, 256))) return reply(400, {});
+      return res.writeHead(204, HEADERS).end();
+    }
     if (pathname === "/worker/join" && req.method === "POST") return reply(200, { answer: hub.askToJoin(await read(req)) ?? {} });
     if (pathname.startsWith("/worker/")) {
       const machine = hub.machineOf(String(req.headers.authorization ?? "").replace(/^Bearer /, ""));
@@ -287,6 +333,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
     if (req.method === "GET" && pathname === "/state") return reply(200, await state(owner, searchParams.get("ticket"), searchParams.has("settings"), searchParams.get("numbers")));
     if (req.method === "GET" && pathname.startsWith("/request/")) return reply(200, await readTicket(decodeURIComponent(pathname.slice(9))));
     if (req.method !== "POST" || pathname !== "/do") return reply(404, { error: "There is nothing here" });
+    if (person === "hub") part = "command";
     if (!owner || !fromPage(req)) return reply(403, { error: "Only you can do this, from the signed-in page." });
     const { act, ...input } = await read(req);
     if (!Object.hasOwn(acts, act)) return reply(400, { error: `There is no action ${act}` });
@@ -295,8 +342,9 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
 
   const server = serve((req, res) => {
     handle(req, res).catch((error) => {
-      if (!(error instanceof Refused) && !(error instanceof SyntaxError)) log(error.stack);
-      if (!res.headersSent) res.writeHead(400, { ...HEADERS, "content-type": "application/json" });
+      const refused = error instanceof Refused || error instanceof URIError;
+      if (!refused) log(error.stack);
+      if (!res.headersSent) res.writeHead(refused ? 400 : 500, { ...HEADERS, "content-type": "application/json" });
       res.end(JSON.stringify({ error: error.message }));
     });
   });

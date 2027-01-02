@@ -1,6 +1,7 @@
 import { get as httpGet } from "node:http";
 import { get as httpsGet } from "node:https";
 import { join } from "node:path";
+import { performance } from "node:perf_hooks";
 import { readJson, writeWhole } from "./files.mjs";
 
 const PROCESS_START = "process_start_time_seconds";
@@ -23,6 +24,68 @@ const SAMPLE = /^([a-z_][a-z0-9_]*)(?:\{([^}]*)\})?[ \t]+([+-]?(?:\d+(?:\.\d*)?|
 const LOOPBACK = /^(?:127(?:\.\d+){3}|\[::1\]|localhost)$/;
 const MAX_BYTES = 64 * 1024;
 const attribute = (key, stringValue) => ({ key, value: { stringValue } });
+
+export function hubNumbers(id, version) {
+  const started = Date.now() / 1000;
+  const requests = new Map(["page", "state", "action", "command", "other"].map((part) =>
+    [part, { ok: 0, refused: 0, failed: 0, seconds: 0, slow: 0 }]));
+  const pages = new Map(["home", "tickets", "releases", "projects", "settings", "other"].map((page) =>
+    [page, { count: 0, seconds: 0, errors: 0 }]));
+  const limited = new Map();
+  const minute = 60_000;
+  let swept = 0;
+  return {
+    id,
+    request(part, status, seconds) {
+      const count = requests.get(part);
+      count[status >= 500 ? "failed" : status >= 400 ? "refused" : "ok"]++;
+      count.seconds += seconds;
+      if (seconds > 1) count.slow++;
+    },
+    allows(device) {
+      const now = performance.now();
+      const cutoff = now - minute;
+      if (now - swept >= minute) {
+        for (const [address, times] of limited) if (times.at(-1) <= cutoff) limited.delete(address);
+        swept = now;
+      }
+      const times = (limited.get(device) ?? []).filter((time) => time > cutoff);
+      if (times.length >= 30) return false;
+      times.push(now);
+      limited.set(device, times);
+      return true;
+    },
+    browser({ page, kind, seconds, ...extra }) {
+      const count = pages.get(page);
+      if (!count || !["page", "error"].includes(kind) || !Number.isFinite(seconds) ||
+          seconds < 0 || seconds > 60 || Object.keys(extra).length > 0) return false;
+      if (kind === "error") count.errors++;
+      else {
+        count.count++;
+        count.seconds += seconds;
+      }
+      return true;
+    },
+    read() {
+      const lines = [
+        `${PROCESS_START} ${started}`,
+        `app_memory_bytes ${process.memoryUsage.rss()}`,
+      ];
+      const release = version && labelValue("version", version);
+      if (release) lines.push(`app_info{version="${release}"} 1`);
+      for (const [part, { ok, refused, failed, seconds, slow }] of requests) {
+        for (const [result, count] of Object.entries({ ok, refused, failed })) {
+          lines.push(`app_requests_total{part="${part}",result="${result}"} ${count}`);
+        }
+        lines.push(`app_request_seconds_total{part="${part}"} ${seconds}`, `app_slow_requests_total{part="${part}"} ${slow}`);
+      }
+      for (const [page, { count, seconds, errors }] of pages) {
+        lines.push(`app_pages_total{page="${page}"} ${count}`, `app_page_seconds_total{page="${page}"} ${seconds}`, `app_browser_errors_total{page="${page}"} ${errors}`);
+      }
+      return lines.join("\n") + "\n";
+    },
+  };
+}
 
 function labelValue(key, value) {
   if (key === "result") return ["ok", "refused", "failed"].includes(value) ? value : undefined;
@@ -62,24 +125,22 @@ function* samplesOf(text) {
 function metricsOf(text, state, at) {
   const timeUnixNano = (BigInt(at) * 1_000_000n).toString();
   const samples = [...samplesOf(text)];
+  const start = samples.findLast(({ name, asDouble }) => name === PROCESS_START && asDouble > 0 && asDouble * 1000 <= at);
+  const started = start && start.asDouble * 1000;
   const versions = new Set(samples.filter(({ name }) => name === "app_info").map(({ labels }) => labels[0]));
   const version = versions.size === 1 ? versions.values().next().value : state.version;
   const allowed = state.words && version === state.version ? state.words : new Map([["page", new Set()], ["part", new Set()]]);
   const metrics = new Map();
   const starts = new Map();
-  let started;
   for (const { name, spec, labels, asDouble } of samples) {
-    if (name === PROCESS_START) {
-      if (asDouble > 0 && asDouble * 1000 <= at) started = asDouble * 1000;
-      continue;
-    }
+    if (name === PROCESS_START) continue;
     const words = allowed.get(spec.labels[0]);
     if (words && !words.has(labels[0]) && words.size >= MAX_WORDS) continue;
     words?.add(labels[0]);
     const series = [name, ...labels].join(",");
     const point = { attributes: spec.labels.map((key, index) => attribute(key, labels[index])), timeUnixNano, asDouble };
     if (spec.counter) {
-      const last = state.starts?.get(series);
+      const last = started === state.started && version === state.version ? state.starts?.get(series) : undefined;
       point.startTimeUnixNano = last && asDouble >= last.asDouble ? last.startTimeUnixNano : timeUnixNano;
       starts.set(series, { asDouble, startTimeUnixNano: point.startTimeUnixNano });
     }
@@ -190,28 +251,28 @@ function grafana(env) {
   return { url, authorization };
 }
 
-export function collectNumbers({ hub, env, fetcher, log }) {
+export function collectNumbers({ hub, env, fetcher, log, ownNumbers }) {
   const destination = grafana(env);
   const history = hub.store.numbers;
   if (!history && !destination) return async () => {};
   const projects = new Map();
 
-  return async () => {
+  return async ({ onlyOwn = false } = {}) => {
     const ids = Object.keys(hub.store.projects.value);
     for (const id of projects.keys()) {
       if (!ids.includes(id)) projects.delete(id);
     }
-    const batch = await Promise.all(ids.map(async (id) => {
+    const batch = await Promise.all(ids.filter((id) => !onlyOwn || id === ownNumbers?.id).map(async (id) => {
       try {
         const project = hub.project(id);
-        const address = project.live?.numbers;
-        const previous = projects.get(id);
-        if (previous?.address !== address) projects.delete(id);
-        if (typeof address !== "string") return;
-        const text = await readLocal(address);
+        const own = id === ownNumbers?.id;
+        const address = own ? undefined : project.live?.numbers;
+        const previous = projects.get(id) ?? { address };
+        if (previous.address !== address) projects.delete(id);
+        const text = own ? ownNumbers.read() : typeof address === "string" ? await readLocal(address) : undefined;
         if (!text) return;
         const at = Date.now();
-        const { metrics, state } = metricsOf(text, previous?.address === address ? previous : { address }, at);
+        const { metrics, state } = metricsOf(text, previous.address === address ? previous : { address }, at);
         if (metrics.length === 0) return;
         projects.set(id, state);
         try {
@@ -219,7 +280,7 @@ export function collectNumbers({ hub, env, fetcher, log }) {
         } catch (error) {
           log(error.message);
         }
-        if (destination) return { resource: { attributes: [attribute("service.name", project.name)] }, scopeMetrics: [{ metrics }] };
+        if (destination) return { resource: { attributes: [attribute("service.name", own ? ownNumbers.id : project.name)] }, scopeMetrics: [{ metrics }] };
       } catch {}
     }));
     const resourceMetrics = batch.filter(Boolean);
