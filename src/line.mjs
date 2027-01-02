@@ -1,3 +1,4 @@
+import { GITHUB_RETRY_MS } from "./github.mjs";
 import { codeOf, proofOf } from "./hub.mjs";
 
 const OPEN = ["idea", "queued", "working", "github", "stopped"];
@@ -18,7 +19,8 @@ export const localLine = (hub, name) => ({ name, ...Object.fromEntries(CALLS.map
 
 export function remoteLine({ url, key, name, fetcher = fetch }) {
   const ask = async (call, input = {}) => {
-    const response = await fetcher(new URL(`/worker/${call}`, url), { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(input), redirect: "error", signal: AbortSignal.timeout(30_000) }).catch((error) => {
+    const timeout = call === "report" && input.kind === "pushed" ? GITHUB_RETRY_MS + 30_000 : 30_000;
+    const response = await fetcher(new URL(`/worker/${call}`, url), { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(input), redirect: "error", signal: AbortSignal.timeout(timeout) }).catch((error) => {
       throw new HubUnavailable(error.message);
     });
     if (response.status === 401 && call !== "join") {
