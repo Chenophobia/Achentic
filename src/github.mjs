@@ -1,4 +1,5 @@
 import { run, tail } from "./run.mjs";
+import { hideAddresses } from "./security/keys.mjs";
 
 const BAD = new Set(["failure", "timed_out", "cancelled", "startup_failure", "action_required", "stale"]);
 const KEPT_MS = 10 * 60_000;
@@ -74,7 +75,12 @@ export function createGithub(api = gh) {
     const count = { done: ended.length, total: runs.length };
     if (bad.length > 0) {
       if (!logs) return { state: "red", ...count };
-      const failed = await Promise.all(bad.slice(0, 3).map(async (one) => ({ name: one.name, log: one.app?.slug === "github-actions" ? wrongLines(await api(`repos/${repo}/actions/jobs/${one.id}/logs`, { raw: true }).catch((error) => error.message)) : (one.output?.summary ?? one.conclusion) })));
+      const failed = await Promise.all(bad.slice(0, 3).map(async (one) => {
+        const log = one.app?.slug === "github-actions"
+          ? wrongLines(await api(`repos/${repo}/actions/jobs/${one.id}/logs`, { raw: true }).catch((error) => error.message))
+          : (one.output?.summary ?? one.conclusion);
+        return { name: hideAddresses(one.name), log: hideAddresses(log) };
+      }));
       return { state: "red", failed, ...count };
     }
     const wanted = names.length > 0 ? names : runs.map((one) => one.name);

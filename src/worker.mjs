@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { askAgent } from "./agents.mjs";
 import { quickChecks, setupLine } from "./checks.mjs";
 import { removeAll } from "./files.mjs";
-import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitAs, gitIdentity, gitRemote, hideAddresses, privateHead, quiet, remoteHistory } from "./git.mjs";
+import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitAs, gitIdentity, gitRemote, privateHead, quiet, remoteHistory } from "./git.mjs";
 import { githubAccount, githubHasCommit } from "./github.mjs";
 import { branchOf } from "./hub.mjs";
 import { filesOf, pickLane } from "./lane.mjs";
@@ -13,6 +13,7 @@ import { HubUnavailable } from "./line.mjs";
 import { startLook } from "./look.mjs";
 import * as say from "./prompts.mjs";
 import { cleanEnv, endLeftovers, shell, sleep, tail } from "./run.mjs";
+import { hideAddresses } from "./security/keys.mjs";
 import { cannotCheck, keysLeaving } from "./security/security.mjs";
 
 const PING_MS = 5_000;

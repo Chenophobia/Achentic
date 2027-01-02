@@ -41,23 +41,27 @@ test("only private author and committer addresses can reach the remote", async (
   const wrongAuthor = git("rev-parse", "HEAD");
   git("-c", `committer.email=${other}`, "commit", "-q", "-s", "--allow-empty", "-m", "Wrong committer");
   const wrongCommitter = git("rev-parse", "HEAD");
+  git("commit", "-q", "--allow-empty", "-m", "Credit a contributor", "-m", `Co-authored-by: Contributor <${other}>`);
+  const wrongCoauthor = git("rev-parse", "HEAD");
   git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/agent/AP-1");
   writeFileSync(join(shop.agents, "go"), "");
   const one = await shop.reaches(hub, "AP-1", "merged");
   const sent = shop.git("log", "--format=%ae %ce", `${published}..${one.head}`).trim().split(/\r?\n/);
-  assert.deepEqual(sent.map((line) => line === `${address} ${address}`), [true, true]);
-  const message = shop.git("show", "-s", "--format=%B", one.head);
+  assert.deepEqual(sent.map((line) => line === `${address} ${address}`), [true, true, true]);
+  const message = shop.git("log", "--format=%B", `${published}..${one.head}`);
   assert.equal(message.includes(other), false);
+  assert.match(message, /Co-authored-by: Contributor/);
   assert.equal(message.includes(`<${address}>`), true);
   assert.equal(shop.git("show", "-s", "--format=%ae %ce", first).trim() === `${address} ${address}`, true);
   assert.equal(git("config", "--local", "user.email") === address, true);
   assert.equal(git("config", "--local", "user.name"), "Builder");
   assert.equal(git("config", "--global", "user.email") === other, true);
-  assert.equal(shop.git("rev-parse", `${one.head}~2`).trim(), published);
-  assert.equal(shop.git("rev-parse", `${one.head}~3`).trim(), first);
-  assert.equal(shop.git("rev-parse", `${one.head}~4`).trim(), base);
+  assert.equal(shop.git("rev-parse", `${one.head}~3`).trim(), published);
+  assert.equal(shop.git("rev-parse", `${one.head}~4`).trim(), first);
+  assert.equal(shop.git("rev-parse", `${one.head}~5`).trim(), base);
   assert.throws(() => shop.git("cat-file", "-e", wrongAuthor));
   assert.throws(() => shop.git("cat-file", "-e", wrongCommitter));
+  assert.throws(() => shop.git("cat-file", "-e", wrongCoauthor));
   assert.equal(JSON.stringify([one, shop.logs, shop.sent]).includes(other), false);
 });
 
@@ -115,7 +119,17 @@ test("a risky change never goes in without the checker's yes, and a small one go
 
 test("nothing goes in with a failed test", async (t) => {
   const shop = workshop(t);
-  const hub = shop.open();
+  const other = ["other", "example.invalid"].join("@");
+  const github = createGithub(async (path, options) => {
+    if (path.includes("/actions/jobs/")) return `##[error]one test is red for ${other}\n`;
+    const result = await shop.github.api(path, options);
+    if (path.includes("/check-runs")) {
+      result.check_runs[0].app.slug = "github-actions";
+      result.check_runs[0].name += ` for ${other}`;
+    }
+    return result;
+  });
+  const hub = shop.open({ github });
   shop.github.red.set("always", "failure");
   shop.plan("AP-1", { builder: [{ write: { "a.txt": "1\n" } }, { write: { "a.txt": "2\n" } }, { write: { "a.txt": "3\n" } }] });
   hub.add({ project: "app", text: "Change a" });
@@ -124,6 +138,7 @@ test("nothing goes in with a failed test", async (t) => {
   assert.match(one.stopReason, /one test is red/);
   assert.equal(shop.github.pulls[0].merged, false);
   assert.match(shop.calls()[1].prompt, /one test is red/);
+  assert.equal(JSON.stringify([one, shop.sent, shop.logs, shop.calls()]).includes(other), false);
 });
 
 test("when GitHub requires an upgrade for branch rules, failed tests are sent back and passing tests merge", async (t) => {
