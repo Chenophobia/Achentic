@@ -1,4 +1,5 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { LEAST_DISK_GB } from "./files.mjs";
 import { openStore } from "./store.mjs";
 
 const OFFLINE_MS = 90_000;
@@ -17,7 +18,7 @@ export const codeOf = (proof) => proof.slice(0, 6).toUpperCase();
 const firstLine = (text) => text.trim().split("\n")[0].replace(/^#+\s*/, "").slice(0, 80);
 const MAX_WORKERS = 50;
 const limit = (value) => Number.isInteger(value) && value >= 0 && value <= MAX_WORKERS;
-export const lowRoom = ({ disk, memory }) => [Number.isFinite(disk) && disk < 10 && "disk space", Number.isFinite(memory) && memory < 1.5 && "free memory"].filter(Boolean).join(" and ");
+export const lowRoom = ({ disk, memory }) => [Number.isFinite(disk) && disk < LEAST_DISK_GB && "disk space", Number.isFinite(memory) && memory < 1.5 && "free memory"].filter(Boolean).join(" and ");
 
 export class Refused extends Error {}
 

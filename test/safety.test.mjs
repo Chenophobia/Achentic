@@ -37,11 +37,11 @@ test("mission control is closed to strangers, and only joined computers can stee
   let admitted = "owner";
   const real = createDoor({ tailscale: async () => undefined, say: () => {} });
   const nobody = { recordOf: () => ({ list: [], held: [] }), liveOf: () => undefined, busy: new Map(), also: new Map() };
-  const openPage = async (door, at) => {
+  const openPage = async (door) => {
     const page = createPage({ home: shop.home, hub, door, releases: nobody, copies: { states: {} } });
-    const port = await page.listen(at, "127.0.0.1");
+    const port = await page.listen(Number(process.env.PORT) || 0, "127.0.0.1");
     t.after(() => page.close());
-    return (path, { body, headers = {}, host = `127.0.0.1:${port}`, json = false } = {}) => new Promise((resolve, reject) => {
+    const ask = (path, { body, headers = {}, host = `127.0.0.1:${port}`, json = false } = {}) => new Promise((resolve, reject) => {
       const asked = request({ port, host: "127.0.0.1", path, method: body ? "POST" : "GET", headers: { host, "content-type": "application/json", ...headers } }, (res) => {
         if (!json) return res.resume().on("end", () => resolve(res.statusCode));
         res.on("error", reject);
@@ -50,16 +50,17 @@ test("mission control is closed to strangers, and only joined computers can stee
       });
       asked.on("error", reject).end(body && JSON.stringify(body));
     });
+    return { ask, close: page.close };
   };
   const yes = { act: "change", id: "AP-1", what: "yes" };
-  const port = Number(process.env.PORT) || 0;
-  const here = await openPage(real, port);
+  const { ask: here, close } = await openPage(real);
   assert.equal(await here("/state"), 200);
   assert.equal(await here("/state", { headers: { "cf-access-jwt-assertion": "a.b.c" } }), 403);
   assert.equal(await here("/state", { headers: { "x-forwarded-for": "100.64.0.9" } }), 403);
   assert.equal(await here("/state", { host: "evil.example.com" }), 403);
   assert.equal(await here("/do", { body: yes }), 403);
-  const ask = await openPage({ admits: async () => admitted }, port && port + 1);
+  close();
+  const { ask } = await openPage({ admits: async () => admitted });
   assert.equal(await ask("/do", { body: yes, headers: { origin: "http://evil.example.com" } }), 403);
   assert.equal(await ask("/do", { body: yes, headers: { "content-type": "text/plain" } }), 403);
   const key = "a key of its own";

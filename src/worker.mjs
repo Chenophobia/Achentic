@@ -1,10 +1,10 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, realpathSync, statfsSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { freemem, platform, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { askAgent } from "./agents.mjs";
 import { quickChecks, setupLine } from "./checks.mjs";
-import { removeAll } from "./files.mjs";
+import { freeDiskGb, removeAll } from "./files.mjs";
 import { cloneOf, commitAt, dropTree, fetched, folderOf, git, gitRemote, quiet } from "./git.mjs";
 import { branchOf, lowRoom } from "./hub.mjs";
 import { filesOf, pickLane } from "./lane.mjs";
@@ -29,12 +29,11 @@ function freeMemoryGb() {
 }
 
 export function readComputer(home) {
-  const { bavail, bsize } = statfsSync(existsSync(home) ? home : "/");
   let memory = Infinity;
   try {
     memory = freeMemoryGb();
   } catch {}
-  return { disk: Math.floor((bavail * bsize) / 1e9), memory: Math.round(memory * 10) / 10 };
+  return { disk: freeDiskGb(home), memory: Math.round(memory * 10) / 10 };
 }
 
 export function createWorker({ home, hub, ai, slots, log = () => {}, computer = readComputer, everyMs = PING_MS, installed, update }) {
