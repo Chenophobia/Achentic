@@ -145,7 +145,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       } else if (!existsSync(join(tree, ".git"))) {
         await dropTree(clone, tree);
         await quiet(clone, "branch", "-D", branch);
-        await git(clone, "worktree", "add", "-q", "--force", "-b", branch, tree, there ?? `refs/remotes/origin/${project.base}`);
+        await git(clone, "worktree", "add", "-q", "--force", "--no-track", "-b", branch, tree, there ?? `refs/remotes/origin/${project.base}`);
       } else if (there && !(await merging()) && (await quiet(tree, "merge-base", "--is-ancestor", "HEAD", there)) !== undefined) await quiet(tree, "merge", "-q", "--ff-only", there);
       const line = setupLine(tree, project);
       if (!line) return;
