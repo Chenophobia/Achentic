@@ -114,7 +114,7 @@ const views=[['','Overview'],['-features','Features'],['-hive','Hive']];
 function project(a,v){
  const mine=tickets.filter(t=>t.app===a.id),now=mine.filter(t=>/ing$/.test(t.s)),done=mine.filter(t=>t.day),rows=ts=>cards(ts.map(t=>row(`data-open="${t.id}"`,t.t,t.id+(t.day?' · '+t.day:' · '+t.time),status(t.s))));
  const body={'':()=>`<div class="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">${health(a)}${period()}</div>${charts(a)}<div class="mt-10 grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">${col('Now','',cards([row(`data-rel="${a.id}"`,'Version '+a.version,a.news.length?a.news.length+' new since then':'Nothing new since then',a.news.length&&!waiting.has(a.id)?`<button data-release="${a.id}" class="${solid}">Release</button>`:''),row(`data-err="${a.id}"`,'App',a.up+' up'+[' in 7 days',' in a month',' in all'][span],`<span class="flex items-center gap-2 text-sm text-soft">${dot(a.errors?'bg-red-500':'bg-emerald-500')}${a.errors?'1 error':'Running'}</span>`),`<li class="px-4 py-3.5 ${face}"><div class="flex justify-between gap-4"><span>Features added</span><span>${added(a)}</span></div><div class="mt-2 flex justify-between gap-4"><span>Cost</span><span>${a.spent[span]}</span></div></li>`]))}${col('Being built',now.length,now.length?rows(now):none('Nothing is being built.'))}${col('Finished',done.length,done.length?list(done.map(t=>ended(t,t.id))):none('Nothing yet.'))}</div>`,
- '-features':()=>`<ul class="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">${a.features.map((f,i)=>`<li class="relative p-5 ${face}"><div class="flex items-start justify-between gap-4"><button data-feature="${a.id}/${i}" class="min-w-0 text-left font-semibold tracking-tight after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-blue-500">${f[0]}</button>${status(f[1])}</div><ul class="mt-3 space-y-1.5 text-sm text-soft">${f[3].map(p=>`<li class="flex items-baseline gap-2.5"><span class="size-1 flex-none -translate-y-0.5 rounded-full bg-soft"></span>${p}</li>`).join('')}</ul><p class="mt-4 border-t border-line pt-3 text-sm text-soft">${f[1]==='Building'?`1 of ${f[2]} tickets finished`:f[2]+(f[2]>1?' tickets':' ticket')}</p></li>`).join('')}</ul>`,
+ '-features':()=>`<ul class="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">${a.features.map((f,i)=>`<li class="relative p-5 ${face}"><div class="flex items-start justify-between gap-4"><button data-feature="${a.id}/${i}" class="min-w-0 text-left font-semibold tracking-tight after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-blue-500">${f[0]}</button>${status(f[1])}</div><ul class="mt-3 space-y-1.5 text-sm text-soft">${f[3].map(p=>`<li class="flex items-baseline gap-2.5"><span class="size-1 flex-none -translate-y-0.5 rounded-full bg-soft"></span>${p}</li>`).join('')}</ul></li>`).join('')}</ul>`,
  '-hive':()=>`<canvas id="hive" role="img" aria-label="Features of ${a.name} and how they connect. The Features tab lists them." class="mt-2 h-[62dvh] w-full lg:h-[calc(100dvh-22rem)] lg:min-h-96 cursor-grab touch-pan-y"></canvas><div class="flex items-center justify-between"><p class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-soft">${['Live','Ready','Building','Planned'].map(k=>status(k)).join('')}<span>Drag to turn. Press a dot to open it.</span></p><span class="flex"><button id="zo" aria-label="Zoom out" class="size-11 rounded-lg text-xl hover:bg-hover">−</button><button id="zi" aria-label="Zoom in" class="size-11 rounded-lg text-xl hover:bg-hover">+</button></span></div>`}[v]();
  return back('projects','Projects')+h1(a.name)+`<div class="mt-3">${tabs(views.map(x=>[x[0],x[1],a.id+x[0]]),v)}</div><div class="mt-2">${body}</div>`}
 const days=['Today','Yesterday'];
@@ -208,8 +208,8 @@ document.addEventListener('click',e=>{
 });
 const sizesOf=a=>{const[x,y,z]=a.version.split('.').map(Number);return[['Normal',`${x}.${y+1}.0`],['Small fix',`${x}.${y}.${z+1}`],['Big one',`${x+1}.0.0`]]};
 const order=q=>{tickets=[...tickets.filter(t=>t.s!=='Queued'),...q]};
-function feature(id,i){const f=app(id).features[i];show(f[0],`<p class="mt-3">${status(f[1])}</p>${facts([['Tickets',f[1]==='Building'?`1 of ${f[2]} finished`:f[2]],['What it has',f[3].join(', ')],['Connected to',links(app(id)).filter(l=>l.includes(+i)).map(l=>app(id).features[l[0]==i?l[1]:l[0]][0]).join(', ')]])}`)}
-function links(a){return a.features.flatMap((f,i)=>i?[[i<7?0:1+(i*5)%6,i],...(i%4===0?[[i,(i*3+2)%a.features.length]]:[])]:[]).filter(([m,n])=>m!==n)}
+function feature(id,i){const f=app(id).features[i];show(f[0],`<p class="mt-3">${status(f[1])}</p>${facts([['What it has',f[3].join(', ')],['Connected to',links(app(id)).filter(l=>l.includes(+i)).map(l=>app(id).features[l[0]==i?l[1]:l[0]][0]).join(', ')]])}`)}
+function links(a){return a.features.flatMap((f,i)=>i?[[i<7?0:1+(i*5)%6,i],...(i%2===0?[[i,(i*3+2)%a.features.length]]:[])]:[]).filter(([m,n])=>m!==n)}
 document.addEventListener('pointerover',e=>{const p=e.target.closest('[data-point]');if(p)point(p)});
 document.addEventListener('pointerdown',e=>{const p=e.target.closest('[data-point]');if(p)point(p)});
 document.addEventListener('pointerout',e=>{const f=e.target.closest('[data-chart]');if(f&&e.pointerType==='mouse'&&!f.contains(e.relatedTarget))unpoint(f)});
@@ -218,28 +218,51 @@ document.addEventListener('keydown',e=>{const f=e.target.closest('[data-chart]')
 document.addEventListener('input',e=>{if(e.target.id==='find')$('#found').innerHTML=found(e.target.value)});
 addEventListener('hashchange',()=>{if(dlg.open)dlg.close();draw(true)});
 
+function spread(N,L){
+ const P=Array.from({length:N},(_,i)=>{const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),t=i*2.4;return[Math.cos(t)*r,y,Math.sin(t)*r]});
+ for(let step=0;step<260;step++){const F=P.map(p=>p.map(v=>-v*.05)),cool=.12*(1-step/260)+.01;
+  for(let i=0;i<N;i++)for(let j=0;j<i;j++){const d=P[i].map((v,k)=>v-P[j][k]),q=d[0]**2+d[1]**2+d[2]**2+.01;for(let k=0;k<3;k++){const f=.09*d[k]/q;F[i][k]+=f;F[j][k]-=f}}
+  for(const[i,j]of L)for(let k=0;k<3;k++){const f=(P[j][k]-P[i][k])*.16;F[i][k]+=f;F[j][k]-=f}
+  for(let i=0;i<N;i++)for(let k=0;k<3;k++)P[i][k]+=Math.max(-cool,Math.min(cool,F[i][k]))}
+ const middle=[0,1,2].map(k=>(Math.max(...P.map(p=>p[k]))+Math.min(...P.map(p=>p[k])))/2),far=Math.max(.001,...P.map(p=>Math.hypot(...p.map((v,k)=>v-middle[k]))));
+ return P.map(p=>{const q=p.map((v,k)=>(v-middle[k])/far),r=Math.hypot(...q);return q.map(v=>v*Math.max(r,.001)**-.35)})}
 function hive(c,a){
- const x=c.getContext('2d'),L=links(a),N=a.features.length,hex={Live:'#10b981',Ready:'#f59e0b',Building:'#3b82f6',Planned:'#a3a3a3'};
- const count=a.features.map((_,i)=>L.filter(l=>l.includes(i)).length),hub=count.indexOf(Math.max(...count)),near=i=>L.flatMap(([m,n])=>m===i?[n]:n===i?[m]:[]);
- let k=0;const P=a.features.map((_,i)=>{if(i===hub)return[0,0,0];const n=k++,y=1-2*(n+.5)/(N-1),r=Math.sqrt(1-y*y),t=n*2.4,q=N>12&&n%3===0?.62:1;return[Math.cos(t)*r*q,y*.95*q,Math.sin(t)*r*q]});
- let ry=.5,rx=.25,zoom=1,drag=null,moved=0,raf,S=[],hot=-1;const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
- function paint(){const w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio;if(c.width!==Math.round(w*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}
-  x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);const Ry=h*.34*zoom,Rx=Math.min(w*.34,h*.72)*zoom,ink=getComputedStyle(c).color,lit=hot<0?[]:[hot,...near(hot)];
-  S=P.map(p=>{const X=p[0]*Math.cos(ry)+p[2]*Math.sin(ry),z=p[2]*Math.cos(ry)-p[0]*Math.sin(ry),Y=p[1]*Math.cos(rx)-z*Math.sin(rx),Z=z*Math.cos(rx)+p[1]*Math.sin(rx),k=3.4/(3.4-Z);return[w/2+X*Rx*k,h/2+Y*Ry*k,k,Z]});
-  for(const[i,j]of L){const on=i===hot||j===hot;x.strokeStyle=on?hex[a.features[hot][1]]:ink;x.lineWidth=on?2:1;x.globalAlpha=on?.9:hot<0?.1+.1*(S[i][3]+S[j][3]+2)/2:.06;x.beginPath();x.moveTo(S[i][0],S[i][1]);x.lineTo(S[j][0],S[j][1]);x.stroke()}
-  x.textAlign='center';const size=i=>(4+Math.min(8,count[i])*.9)*S[i][2],order=S.map((_,i)=>i).sort((m,n)=>S[m][3]-S[n][3]);
-  for(const i of order){x.globalAlpha=lit.length&&!lit.includes(i)?.25:S[i][3]<-.3?.55:1;x.fillStyle=hex[a.features[i][1]];x.beginPath();x.arc(S[i][0],S[i][1],size(i),0,7);x.fill()}
-  const taken=[],first=i=>i===hot?3:lit.includes(i)?2:i===hub?1:0;
-  for(const i of order.reverse().sort((m,n)=>first(n)-first(m))){if(lit.length&&!lit.includes(i))continue;x.font=`${i===hot||i===hub?600:400} 14px ui-sans-serif,system-ui,sans-serif`;const t=a.features[i][0],m=x.measureText(t).width/2,X=Math.max(m+2,Math.min(w-m-2,S[i][0])),Y=S[i][1]+size(i)+17,box=[X-m-6,Y-15,X+m+6,Y+6];
-   if(i!==hot&&(taken.some(b=>box[0]<b[2]&&b[0]<box[2]&&box[1]<b[3]&&b[1]<box[3])||S.some((s,j)=>j!==i&&s[3]>-.3&&s[0]>box[0]&&s[0]<box[2]&&s[1]>box[1]&&s[1]<box[3])))continue;taken.push(box);x.globalAlpha=lit.length||S[i][3]>-.3?1:.5;x.fillStyle=ink;x.fillText(t,X,Y)}}
- const at=e=>{const b=c.getBoundingClientRect();let best=-1,far=24;S.forEach((s,i)=>{const d=Math.hypot(s[0]-e.clientX+b.left,s[1]-e.clientY+b.top)-s[3]*4;if(d<far){far=d;best=i}});return best};
- function loop(){if(!drag&&!dlg.open&&hot<0)ry+=.0015;paint();raf=requestAnimationFrame(loop)}
- c.onpointerdown=e=>{drag=[e.clientX,e.clientY];moved=0;c.setPointerCapture(e.pointerId)};
- c.onpointermove=e=>{if(!drag){if(e.pointerType==='mouse'){hot=at(e);c.style.cursor=hot<0?'':'pointer';if(still)paint()}return}const dx=e.clientX-drag[0],dy=e.clientY-drag[1];moved+=Math.abs(dx)+Math.abs(dy);ry+=dx*.008;rx=Math.max(-1,Math.min(1,rx+dy*.006));drag=[e.clientX,e.clientY];if(still)paint()};
- c.onpointerleave=()=>{hot=-1;if(still)paint()};
+ const x=c.getContext('2d'),L=links(a),N=a.features.length,rgb={Live:'16,185,129',Ready:'245,158,11',Building:'59,130,246',Planned:'163,163,163'},tone=i=>rgb[a.features[i][1]];
+ const count=a.features.map((_,i)=>L.filter(l=>l.includes(i)).length),hub=count.indexOf(Math.max(...count)),near=i=>L.flatMap(([m,n])=>m===i?[n]:n===i?[m]:[]),P=spread(N,L);
+ const still=matchMedia('(prefers-reduced-motion:reduce)').matches,night=matchMedia('(prefers-color-scheme:dark)');
+ const halo=Object.fromEntries(Object.values(rgb).map(v=>{const o=document.createElement('canvas');o.width=o.height=128;const y=o.getContext('2d'),g=y.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,`rgba(${v},.9)`);g.addColorStop(.18,`rgba(${v},.42)`);g.addColorStop(.5,`rgba(${v},.1)`);g.addColorStop(1,`rgba(${v},0)`);y.fillStyle=g;y.fillRect(0,0,128,128);return[v,o]}));
+ const sparks=Array.from({length:Math.min(14,L.length)},(_,i)=>({line:(i*7)%L.length,at:i/14,speed:.25+(i%5)*.06,back:i%2}));
+ let ry=.5,rx=.25,vy=0,vx=0,zoom=1,drag=null,moved=0,raf=0,S=[],hot=-1,light=0,seen=true,last=0,clock=0,born=still?1:0;
+ function paint(){const w=c.clientWidth,h=c.clientHeight,d=Math.min(2,devicePixelRatio);if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}
+  const grow=1-(1-born)**3,dark=night.matches,R=Math.min(w*.4,h*.47)*zoom*grow,wide=Math.min(1.7,Math.max(1,w/h*.8)),ink=getComputedStyle(c).color,lit=hot<0?[]:[hot,...near(hot)],dim=i=>lit.length&&!lit.includes(i)?1-.65*light:1;
+  x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);
+  S=P.map((p,i)=>{const X=p[0]*Math.cos(ry)+p[2]*Math.sin(ry),z=p[2]*Math.cos(ry)-p[0]*Math.sin(ry),b=Math.sin(clock*.8+i*1.7)*.018,Y=p[1]*Math.cos(rx)-z*Math.sin(rx)+b,Z=z*Math.cos(rx)+p[1]*Math.sin(rx),k=3.4/(3.4-Z);return[w/2+X*R*wide*k,h/2+Y*R*k,k,Z]});
+  const front=i=>Math.min(1,.5+.5*(S[i][3]+1)/1.6),big=Math.max(1,Math.min(1.5,w/1000)),size=i=>(4+Math.min(8,count[i])*.9)*S[i][2]*big;
+  x.globalCompositeOperation=dark?'lighter':'source-over';
+  for(const[i,j]of L){const on=i===hot||j===hot,g=x.createLinearGradient(S[i][0],S[i][1],S[j][0],S[j][1]),q=(on?.35+.6*light:(dark?.5:.6)*(front(i)+front(j))/2*(lit.length?1-.75*light:1))*grow;g.addColorStop(0,`rgba(${tone(i)},${q})`);g.addColorStop(1,`rgba(${tone(j)},${q})`);x.strokeStyle=g;
+   if(on||dark){x.globalAlpha=.25;x.lineWidth=on?7:4;x.beginPath();x.moveTo(S[i][0],S[i][1]);x.lineTo(S[j][0],S[j][1]);x.stroke()}
+   x.globalAlpha=1;x.lineWidth=on?1.8:1;x.beginPath();x.moveTo(S[i][0],S[i][1]);x.lineTo(S[j][0],S[j][1]);x.stroke()}
+  if(!still&&L.length)for(const s of sparks){let[i,j]=L[s.line];if(s.back)[i,j]=[j,i];const t=s.at,X=S[i][0]+(S[j][0]-S[i][0])*t,Y=S[i][1]+(S[j][1]-S[i][1])*t,r=10*big;x.globalAlpha=Math.sin(Math.PI*t)*grow*Math.min(dim(i),dim(j))*front(i);x.drawImage(halo[tone(i)],X-r,Y-r,r*2,r*2);x.fillStyle=dark?'#fff':`rgb(${tone(i)})`;x.beginPath();x.arc(X,Y,1.7*big,0,7);x.fill()}
+  const order=S.map((_,i)=>i).sort((m,n)=>S[m][3]-S[n][3]);
+  for(const i of order){const beat=a.features[i][1]==='Building'&&!still?1+.25*Math.sin(clock*3):1,r=size(i)*(i===hot?1+.35*light:1),g=r*(dark?6.5:5)*beat;x.globalAlpha=front(i)*dim(i)*grow*(dark?1:.7);x.drawImage(halo[tone(i)],S[i][0]-g,S[i][1]-g,g*2,g*2)}
+  x.globalCompositeOperation='source-over';
+  for(const i of order){const r=size(i)*(i===hot?1+.35*light:1);x.globalAlpha=front(i)*dim(i)*grow;x.fillStyle=`rgb(${tone(i)})`;x.beginPath();x.arc(S[i][0],S[i][1],r,0,7);x.fill();x.globalAlpha*=dark?.75:.5;x.fillStyle='#fff';x.beginPath();x.arc(S[i][0],S[i][1],r*.42,0,7);x.fill()}
+  x.textAlign='center';const taken=[],first=i=>i===hot?3:lit.includes(i)?2:i===hub?1:0;
+  for(const i of order.reverse().sort((m,n)=>first(n)-first(m))){if(lit.length&&!lit.includes(i))continue;x.font=`${i===hot||i===hub?600:400} 14px ui-sans-serif,system-ui,sans-serif`;const t=a.features[i][0],m=x.measureText(t).width/2,X=Math.max(m+2,Math.min(w-m-2,S[i][0])),Y=S[i][1]+size(i)+18,box=[X-m-6,Y-15,X+m+6,Y+6];
+   if(i!==hot&&(taken.some(b=>box[0]<b[2]&&b[0]<box[2]&&box[1]<b[3]&&b[1]<box[3])||S.some((s,j)=>j!==i&&s[3]>-.3&&s[0]>box[0]&&s[0]<box[2]&&s[1]>box[1]&&s[1]<box[3])))continue;taken.push(box);x.globalAlpha=(lit.length?1:Math.max(.5,front(i)))*Math.max(0,grow*2-1);x.fillStyle=ink;x.fillText(t,X,Y)}}
+ const at=e=>{const b=c.getBoundingClientRect();let best=-1,far=26;S.forEach((s,i)=>{const d=Math.hypot(s[0]-e.clientX+b.left,s[1]-e.clientY+b.top)-s[3]*4;if(d<far){far=d;best=i}});return best};
+ function loop(now){raf=0;const t=Math.min(.05,(now-last)/1000||0);last=now;if(!dlg.open){clock+=t;born=Math.min(1,born+t/1.1);light=Math.max(0,Math.min(1,light+(hot<0?-t:t)*6));
+   if(!drag){ry+=vy+(hot<0?t*.1:0);rx=Math.max(-1,Math.min(1,rx+vx));vy*=.94;vx*=.94}
+   for(const s of sparks)if((s.at+=t*s.speed)>1){s.at=0;s.line=(s.line+5)%L.length}paint()}wake()}
+ const wake=()=>{if(!raf&&seen&&!document.hidden&&!still)raf=requestAnimationFrame(loop)},rest=()=>{cancelAnimationFrame(raf);raf=0;last=performance.now()},show=()=>{if(document.hidden||!seen)rest();else wake()};
+ const eye=new IntersectionObserver(([e])=>{seen=e.isIntersecting;show()}),fit=new ResizeObserver(()=>{if(still)paint()});eye.observe(c);fit.observe(c);document.addEventListener('visibilitychange',show);
+ const point=i=>{if(i===hot)return;hot=i;c.style.cursor=i<0?'':'pointer';if(still){light=i<0?0:1;paint()}};
+ c.onpointerdown=e=>{drag=[e.clientX,e.clientY];moved=vx=vy=0;c.setPointerCapture(e.pointerId)};
+ c.onpointermove=e=>{if(!drag){if(e.pointerType==='mouse')point(at(e));return}const dx=e.clientX-drag[0],dy=e.clientY-drag[1];moved+=Math.abs(dx)+Math.abs(dy);ry+=vy=dx*.006;vx=dy*.005;rx=Math.max(-1,Math.min(1,rx+vx));drag=[e.clientX,e.clientY];if(still)paint()};
+ c.onpointerleave=()=>point(-1);
  c.onpointercancel=()=>drag=null;
  c.onpointerup=e=>{drag=null;if(moved>6)return;const i=at(e);if(i>=0)feature(a.id,i)};
  const z=f=>{zoom=Math.max(.6,Math.min(2,zoom*f));if(still)paint()};$('#zi').onclick=()=>z(1.2);$('#zo').onclick=()=>z(1/1.2);
- still?paint():loop();return()=>cancelAnimationFrame(raf)}
+ if(still)paint();wake();return()=>{rest();seen=false;eye.disconnect();fit.disconnect();document.removeEventListener('visibilitychange',show)}}
 draw();
 }
