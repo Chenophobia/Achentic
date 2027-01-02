@@ -23,7 +23,12 @@ export function workClock(one) {
   const worked = one.workedMs ?? (one.status === "merged" && since && one.mergedAt
     ? Math.max(0, one.mergedAt - since)
     : active && since ? 0 : (one.steps ?? []).reduce((sum, step) => sum + (step.ms ?? 0), 0));
-  return { worked, since: active ? since : undefined, step: active ? (one.status === "github" ? one.waiting : one.now?.since) ?? since : undefined };
+  return {
+    worked,
+    since: active ? since : undefined,
+    step: active ? (one.status === "github" ? one.waiting : one.now?.since) ?? since : undefined,
+    ...(one.status === "github" && one.clockPausedAt !== undefined && { pausedAt: one.clockPausedAt }),
+  };
 }
 
 function look(one, at) {

@@ -32,8 +32,9 @@ export const lowRoom = ({ disk, memory }) => [Number.isFinite(disk) && disk < LE
 export class Refused extends Error {}
 
 function endWork(one, at = Date.now()) {
-  const { worked, since } = workClock(one);
-  if (since !== undefined) one.workedMs = worked + Math.max(0, at - since);
+  const { worked, since, pausedAt } = workClock(one);
+  if (since !== undefined) one.workedMs = worked + Math.max(0, Math.min(at, pausedAt ?? at) - since);
+  one.clockPausedAt = undefined;
 }
 
 export function createHub({ home, github, alerts = { send: async () => {} }, onMerged = () => {}, onChange = () => {}, ownProject, target = () => undefined, log = () => {} }) {
@@ -112,6 +113,18 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   };
   const isOn = (id) => Date.now() - (live.get(id)?.seen ?? 0) < OFFLINE_MS;
   const isPaused = (one) => store.settings.value.paused || store.settings.value.pausedProjects.includes(one.project) || one.paused === true;
+  function syncGithubClock(one, at = Date.now()) {
+    if (one.status !== "github" || isPaused(one) === (one.clockPausedAt !== undefined)) return false;
+    if (isPaused(one)) one.clockPausedAt = at;
+    else {
+      const { since, step, pausedAt } = workClock(one);
+      const idle = Math.max(0, at - pausedAt);
+      one.since = since === undefined ? undefined : since + idle;
+      one.waiting = step === undefined ? undefined : step + idle;
+      one.clockPausedAt = undefined;
+    }
+    return true;
+  }
   const isFree = (one) => (one.after ?? []).every((id) => ["merged", "dropped"].includes(store.requests.get(id)?.status ?? "merged"));
   const computerWorkers = (id, slots) => {
     const { computerWorkers } = store.settings.value;
@@ -202,7 +215,9 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       if (!held(id, job)) return { order: "leave" };
     }
     if (kind === "ready") {
-      Object.assign(one, { ready: true, feedback: undefined, problem: undefined, status: "github", claim: undefined, note: "Waits for the tests at GitHub", waiting: Date.now() });
+      const waiting = Date.now();
+      Object.assign(one, { ready: true, feedback: undefined, problem: undefined, status: "github", claim: undefined, note: "Waits for the tests at GitHub", waiting });
+      syncGithubClock(one, waiting);
       store.save(one);
     }
     if (kind === "failed") {
@@ -328,7 +343,10 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     const made = add({ ...details, by: "Achentic", front: Date.now() });
     return new Promise((resolve) => waiting.set(made.id, resolve));
   }
-  for (const one of store.all().filter((item) => item.job && OPEN.has(item.status))) store.save(Object.assign(one, { status: "dropped" }));
+  for (const one of store.all()) {
+    if (one.job && OPEN.has(one.status)) store.save(Object.assign(one, { status: "dropped" }));
+    else if (syncGithubClock(one)) store.save(one);
+  }
 
   function change(id, action, input = {}) {
     const one = request(id);
@@ -380,10 +398,12 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       pause() {
         can("queued", "working", "github");
         one.paused = true;
+        syncGithubClock(one);
         say("Paused it");
       },
       resume() {
         one.paused = false;
+        syncGithubClock(one);
         say("Let it go on");
       },
       again() {
@@ -457,9 +477,14 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       store.projects.save();
     }
     save();
-    if (scope && before !== paused) {
+    if (scope) {
       const what = paused ? `Paused ${scope.name ?? "everything"}` : `Let ${scope.name ?? "everything"} go on`;
-      for (const one of store.all().filter((one) => OPEN.has(one.status) && (!scope.id || one.project === scope.id))) store.step(one, { who: "You", what, from });
+      const at = Date.now();
+      for (const one of store.all().filter((one) => OPEN.has(one.status) && (!scope.id || one.project === scope.id))) {
+        const clockChanged = syncGithubClock(one, at);
+        if (before !== paused) store.step(one, { who: "You", what, from, at });
+        else if (clockChanged) store.save(one);
+      }
     }
   }
 

@@ -112,7 +112,11 @@ function elapsed(since, worked, relative) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function clock(since, worked = 0, relative = false) {
+function clock(since, worked = 0, relative = false, pausedAt) {
+  if (since !== undefined && pausedAt !== undefined) {
+    worked += Math.max(0, pausedAt - since);
+    since = undefined;
+  }
   return make("span", { class: relative ? "" : "clock", ...(since && { "data-since": since, "data-worked": worked, "data-relative": String(relative) }) }, elapsed(since, worked, relative));
 }
 
@@ -138,8 +142,8 @@ const finished = (one, date) => {
 };
 
 function card(one, { at, colour, what }, side) {
-  const { worked, since } = workClock(one);
-  return make("div", { class: `row ${colour}` }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "number" }, one.id), make("span", { class: "name" }, one.title), make("span", { class: "doing" }, dot(colour), what, at > 0 && clock(since, worked))), side);
+  const { worked, since, pausedAt } = workClock(one);
+  return make("div", { class: `row ${colour}` }, make("button", { class: "open", onclick: opens(one) }, make("span", { class: "number" }, one.id), make("span", { class: "name" }, one.title), make("span", { class: "doing" }, dot(colour), what, at > 0 && clock(since, worked, false, pausedAt))), side);
 }
 
 const column = (title, colour, rows, empty) => make("section", { class: colour ?? "" }, make("h2", {}, colour !== undefined && dot(colour), title, rows.length > 0 && make("small", {}, rows.length)), rows.length > 0 ? rows : make("p", { class: "soft empty" }, empty));
@@ -342,15 +346,15 @@ function openRequest(one, again) {
   const panel = (name) => [SHOWS[name](one, status)].flat(3).filter((part) => part instanceof Node);
   const panels = Object.fromEntries(Object.keys(SHOWS).map((name) => [name, panel(name)]).filter(([name, nodes]) => name === "Summary" || name === "Report" || nodes.length));
   tab = Object.hasOwn(panels, tab) ? tab : Object.keys(panels)[0];
-  const { worked, since, step } = workClock(one);
+  const { worked, since, step, pausedAt } = workClock(one);
   const tldr = ticketTldr(one);
   const words = one.status === "queued" ? status.what : status.words;
-  const head = make("div", { class: "ticket-head", "data-view": JSON.stringify([one.title, tldr, project.name, status.at, words, status.colour, state.owner, one.status, one.paused, worked, since, step]) },
+  const head = make("div", { class: "ticket-head", "data-view": JSON.stringify([one.title, tldr, project.name, status.at, words, status.colour, state.owner, one.status, one.paused, worked, since, step, pausedAt]) },
     make("div", { class: "top" }, make("h2", { id: "title" }, one.title), closeButton()),
     tldr && make("p", { class: "ticket-tldr" }, tldr),
     make("div", { class: "soft ticket-id" }, dots(one.id, project.name), label(words, status.colour),
-      (status.at > 0 || worked > 0) && make("span", {}, "Total ", clock(since, worked)),
-      step && make("span", {}, "This step ", clock(step))),
+      (status.at > 0 || worked > 0) && make("span", {}, "Total ", clock(since, worked, false, pausedAt)),
+      step && make("span", {}, "This step ", clock(step, 0, false, pausedAt))),
     !needsYou(one) && state.owner && decisions(one), stage(status.at));
   if (!again || !dialog.open) {
     dialog.className = "ticket";
