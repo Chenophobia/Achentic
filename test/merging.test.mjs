@@ -147,7 +147,14 @@ test("computer paths never reach the pull request", async (t) => {
     { commit: false, saveFiles: ["new.txt"], stage: ["new.txt", "screenshot.png"],
       write: { "words.txt": "new words\n", "new.txt": "keep this\n", "notes.txt": "builder only\n", "screenshot.png": "\u0089PNG\r\n" } },
   ] });
-  hub.add({ project: "app", text: "Fix src/hub.mjs. ![Trial screenshot](<file:///Users/Example/Trial Copy.png>) [Proof](/D:/work/check/screenshot.png)\nSee /home/example/work and \\tmp\\trial.\nSaved at D:\\Private Work\\Screen Captures\\Before Save.png. Fix src/worker.mjs too.\nThe folder is C:/Users/First Last/Extra Folder." });
+  hub.add({ project: "app", text: [
+    "Fix src/hub.mjs. ![Trial screenshot](<file:///Users/Example/Trial Copy.png>) [Proof](/D:/work/check/screenshot.png)",
+    "See /home/example/work and \\tmp\\trial.",
+    "Check C:\\Users\\Sam Jones\\Desktop\\screen.png and fix src/hub.mjs.",
+    "/Users/Sam/Private Work/Screen Captures/image.png",
+    "Check /home/Sam Jones/work and fix src/worker.mjs.",
+    'Paths in "D:\\Private Work\\One.png", [/Users/Sam/Hidden Folder/Two.png] and `/home/Sam/Other Folder/Three.png`.',
+  ].join("\n") });
   await shop.worker(hub).start();
   const one = await shop.reaches(hub, "AP-1", "merged");
   for (const path of ["notes.txt", "screenshot.png"]) {
@@ -157,8 +164,10 @@ test("computer paths never reach the pull request", async (t) => {
   const [{ title, body }] = shop.github.pulls;
   assert.equal(title, "AP-1: Fixed saving");
   assert.match(body, /src\/hub\.mjs/);
-  assert.doesNotMatch(body, /Trial screenshot|Example|example|\\tmp|Proof|D:\/work|Screen Captures|Before Save|Extra Folder|First Last/i);
-  assert.match(body, /Fix src\/worker\.mjs too/);
+  assert.doesNotMatch(body, /Trial screenshot|Example|example|\\tmp|Proof|D:\/work|\/Users\/Sam|\\Users\\Sam|Jones|Hidden Folder|Other Folder|Private Work/i);
+  assert.match(body, /^> Check and fix src\/hub\.mjs\.$/m);
+  assert.match(body, /^> Work\/Screen Captures\/image\.png$/m);
+  assert.match(body, /^> Check and fix src\/worker\.mjs\.$/m);
   assert.match(shop.calls()[1].prompt, /paths\/local in words\.txt:1/);
   assert.equal(shop.main("new.txt"), "keep this\n");
   assert.equal(shop.main("words.txt"), "new words\n");
