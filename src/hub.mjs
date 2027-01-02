@@ -204,13 +204,20 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     own.hold = undefined;
     const counts = Map.groupBy(working, (one) => one.project);
     const next = order().find((one) => {
-      if (active.includes(one.id) || isPaused(one) || !isFree(one) || (one.machine !== undefined && one.machine !== id)) return false;
+      if (active.includes(one.id) || isPaused(one) || !isFree(one)) return false;
       const { ais, workers } = project(one.project);
+      if (one.machine !== undefined && one.machine !== id) {
+        const previousAI = store.machines.value[one.machine]?.ai;
+        if (!previousAI || ais.includes(previousAI)) return false;
+      }
       return ais.includes(ai) && (workers === null || (counts.get(one.project)?.length ?? 0) < workers);
     });
     if (!next) return undefined;
     const { worked } = workClock(next);
     const since = Date.now();
+    if (next.machine !== undefined && next.machine !== id) {
+      Object.assign(next, { session: undefined, checkSession: undefined, sessionAt: undefined });
+    }
     Object.assign(next, { status: "working", machine: id, claim: randomUUID(), note: "Starts", now: { phase: next.job ? "Checking" : "Preparing", since }, since, workedMs: worked });
     store.save(next);
     const claimed = structuredClone(next);
@@ -622,6 +629,8 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
 
   function set(input, from) {
     const { adjust, computer, project: id, ai, allow, paused, pausedProject, pausedComputer } = input;
+    if (computer !== undefined && typeof computer !== "string") throw new Refused("Give a computer ID as text.");
+    if (id !== undefined && typeof id !== "string") throw new Refused("Give a project ID as text.");
     if ("most" in input || (adjust !== undefined && !computer && !id)) {
       throw new Refused("The total setting is gone. It is the sum of the computers that are on and taking tickets.");
     }
@@ -725,6 +734,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
   }
 
   function dropMachine(id) {
+    if (typeof id !== "string") throw new Refused("Give a computer ID as text.");
     const one = store.machines.value[id];
     if (id === "mac-mini" || !one?.key || isOn(id)) throw new Refused("Only a switched-off helper can be removed.");
     const reading = live.get(id);

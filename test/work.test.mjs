@@ -403,6 +403,33 @@ test("computer and project limits hold across helpers and only allowed AIs claim
   assert.equal(claim("windows-pc", pc, [other]).id, last);
 });
 
+test("unfinished tickets can resume when their computer's AI is removed", async (t) => {
+  const hub = workshop(t).open();
+  const first = hub.add({ project: "app", text: "Finish the first request" });
+  hub.add({ project: "app", text: "Start the second request" });
+  const { claim } = hub.claim("mac-mini", { ai: "claude" }).request;
+  hub.ping("windows-pc", { ai: "codex" });
+  hub.set({ project: "app", pausedProject: true });
+  hub.set({ project: "app", ai: "codex", allow: true });
+  hub.set({ project: "app", ai: "claude", allow: false });
+  await hub.report("mac-mini", { request: first.id, claim, kind: "paused", patch: { summary: "Saved work" } });
+  hub.set({ project: "app", pausedProject: false });
+  const next = hub.claim("windows-pc", { ai: "codex" }).request;
+  assert.equal(next.id, first.id);
+  assert.equal(next.summary, "Saved work");
+  assert.equal(hub.claim("mac-mini", { ai: "claude" }), undefined);
+});
+
+test("online helpers cannot be removed with an array in place of their ID", (t) => {
+  const hub = workshop(t).open();
+  const proof = proofOf("test Windows PC");
+  hub.askToJoin({ name: "Windows PC", proof });
+  hub.allowMachine(hub.joining()[0]);
+  hub.ping("windows-pc", { ai: "codex" });
+  assert.throws(() => hub.dropMachine(["windows-pc"]), /computer ID/);
+  assert.equal(hub.computers()[0].on, true);
+});
+
 test("old settings carry over and All follows changes in computer places", (t) => {
   const shop = workshop(t);
   writeFileSync(join(shop.home, "settings.json"), JSON.stringify({

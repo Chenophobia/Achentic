@@ -120,7 +120,7 @@ export function settings(state, { make, act, dialog, day }) {
     const count = byProject.get(id)?.length ?? 0;
     const eligible = online.filter((computer) => ais.includes(computer.ai));
     const places = sumPlaces(eligible);
-    const all = workers === null;
+    const all = workers === null || (places > 0 && workers >= places);
     const where = new Intl.ListFormat("en").format(eligible.map((computer) => `the ${computer.name}`));
     const limit = all ? places ? `All ${places} ${places === 1 ? "place" : "places"} of ${where}.` : undefined
       : `Never more than ${workers}, so the others get a place.`;
