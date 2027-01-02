@@ -53,10 +53,11 @@ const day = (at) => new Date(at).toLocaleString([], { day: "numeric", month: "sh
 const money = (cost) => (cost ? `$${cost.toFixed(2)}` : "");
 const projectOf = (id) => state.projects.find((one) => one.id === id) ?? { id, name: id };
 
-async function ask(path, input) {
+async function ask(path, input, background = false) {
   const response = await fetch(path, {
     redirect: "manual", cache: "no-store",
-    ...(input ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) } : { signal: AbortSignal.timeout(4000) }),
+    ...(input ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }
+      : { signal: AbortSignal.timeout(4000), ...(background && { headers: { "x-achentic-refresh": "1" } }) }),
   });
   if (response.type === "opaqueredirect" || response.status === 401 || (!input && response.status === 403)) {
     throw new Error("Your sign-in has run out.", { cause: "sign-in" });
@@ -78,7 +79,7 @@ async function act(input, button, onAnswer) {
     const { answer } = await ask("/do", input);
     say();
     onAnswer?.(answer);
-    await refresh(true);
+    await refresh(true, true);
     return answer ?? {};
   } catch (error) {
     const message = dialog.open && dialog.querySelector(".said");
@@ -308,6 +309,21 @@ function dropped(id) {
 
 const route = () => location.hash || "#/";
 const ticketId = () => /^#\/request\/(.+)$/.exec(route())?.[1];
+const pageWord = (path) => path === "#/" ? "home"
+  : path.startsWith("#/projects/") ? "projects"
+  : PAGES.some(([, link]) => link === path) ? path.slice(2) : "other";
+const firstPage = pageWord(route());
+
+function pageNumber(page, kind, seconds) {
+  fetch("/page-number", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ page, kind, seconds }), keepalive: true, redirect: "error",
+  }).catch(() => {});
+}
+
+for (const event of ["error", "unhandledrejection"]) {
+  addEventListener(event, () => pageNumber(pageWord(route()), "error", 0));
+}
 
 function draw(force = false) {
   if (!state) return;
@@ -389,7 +405,7 @@ function tick() {
       && !document.activeElement?.matches("input, textarea, select, [contenteditable]:not([contenteditable=false])")) location.reload();
 }
 
-async function refresh(force) {
+async function refresh(force = false, background = false) {
   const path = route();
   const requested = ticketId();
   const id = ++refreshId;
@@ -403,7 +419,7 @@ async function refresh(force) {
   }
   let answer;
   try {
-    answer = await ask("/state?" + query);
+    answer = await ask("/state?" + query, undefined, background);
   } catch (error) {
     if (id < answeredId || path !== route()) return;
     if (error.cause === "sign-in") {
@@ -416,9 +432,11 @@ async function refresh(force) {
   answeredId = id;
   heardAt = performance.now();
   signIn = false;
+  const first = !state;
   state = answer;
   say(requested && !state.ticket ? "There is no ticket " + requested : undefined);
   draw(force);
+  if (first) requestAnimationFrame(() => requestAnimationFrame(() => pageNumber(firstPage, "page", performance.now() / 1000)));
   tick();
 }
 
@@ -437,8 +455,8 @@ addEventListener("hashchange", () => {
   draw(true);
   refresh();
 });
-setInterval(refresh, EVERY_MS);
+setInterval(() => refresh(false, true), EVERY_MS);
 setInterval(tick, 1000);
-document.addEventListener("visibilitychange", () => document.hidden || refresh());
+document.addEventListener("visibilitychange", () => document.hidden || refresh(false, true));
 tick();
 refresh();

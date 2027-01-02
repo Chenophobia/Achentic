@@ -7,9 +7,9 @@ import { cleanEnv, shell, sleep, tail } from "./run.mjs";
 
 const START_MINUTES = 10;
 
-export async function answers(url, waitMs = 5_000) {
+export async function answers(url, waitMs = 5_000, headers) {
   try {
-    return (await fetch(url, { signal: AbortSignal.timeout(waitMs) })).status < 500;
+    return (await fetch(url, { headers, signal: AbortSignal.timeout(waitMs) })).status < 500;
   } catch {
     return false;
   }
