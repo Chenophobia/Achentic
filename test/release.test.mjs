@@ -46,6 +46,8 @@ test("past versions keep ticket wording and removals, without pull request title
     "**Full Changelog**: https://github.com/acme/trails/compare/v1...v2",
   ].join("\n") }, []).entries, [["", [{ title: "Save your route", summary: undefined }]]]);
   assert.equal(versionDetails({ notes: "## Also in it\n- Private pull request title (#41)" }, []).empty, "Small changes inside. Nothing you would notice.");
+  assert.deepEqual(versionDetails({ notes: "These notes cover everything since 1.1.0.\n\n## New\n\n- Save a trail" }, []).entries,
+    [["new", [{ title: "Save a trail", summary: undefined }]]]);
   assert.equal(versionDetails({}, []).empty, "No description from that time.");
 });
 

@@ -146,7 +146,7 @@ function card(one, { at, colour, what, detail, waitSince }, side) {
   const moving = colour === "blue" || colour === "violet";
   return make("div", { class: `row ${colour}${moving ? " moving" : ""}${one.version ? " released" : ""}` },
     make("button", { class: "open", onclick: opens(one) }, make("span", { class: "number" }, one.id), make("span", { class: "name" }, ticketTitle(one)),
-      make("span", { class: "doing" }, dot(colour), what, at > 0 && (waitSince ? clock(waitSince) : clock(since, worked, false, pausedAt))),
+      make("span", { class: "doing" }, dot(colour), what, at > 0 && one.status !== "merged" && (waitSince ? clock(waitSince) : clock(since, worked, false, pausedAt))),
       detail && make("span", { class: "soft ticket-short" }, detail)), side);
 }
 
@@ -299,10 +299,9 @@ function pastVersions(project) {
         document.getElementById(trigger.id)?.focus({ preventScroll: true });
         dialog.scrollTop = listScroll;
       } }, "‹ Back"),
-      one.status === "failed" && make("p", { class: "release-note" }, "This version did not start. ",
-        one.previousRestarted === true ? "The previous version restarted." :
-          one.previousRestarted === false ? "The previous version did not restart either." :
-            "There’s no confirmed restart of the previous version."),
+      one.status === "failed" && make("p", { class: "release-note" }, "This version did not start.",
+        one.previousRestarted === true ? " The previous version restarted." :
+          one.previousRestarted === false && " The previous version did not restart either."),
       ...entries.map(([key, items]) => {
         const group = RELEASE_KINDS.find(([kind]) => kind === key);
         return make("section", { class: "release-group" },

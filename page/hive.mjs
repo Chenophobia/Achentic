@@ -17,7 +17,21 @@ function connections(features) {
   return { near, lines: near.flatMap((list, i) => list.filter((j) => j > i).map((j) => [i, j])) };
 }
 
-function spread(count, lines, previous, pinned) {
+function spread({ near, lines }, previous, pinned) {
+  const count = near.length;
+  const groups = new Array(count);
+  for (let i = 0; i < count; i++) {
+    if (groups[i] !== undefined) continue;
+    const pending = [i];
+    groups[i] = i;
+    for (const point of pending) {
+      for (const neighbour of near[point]) {
+        if (groups[neighbour] !== undefined) continue;
+        groups[neighbour] = i;
+        pending.push(neighbour);
+      }
+    }
+  }
   const updating = previous.some(Boolean);
   const scale = updating ? Math.sqrt(count) * .8 : 1;
   const positions = Array.from({ length: count }, (_, i) => {
@@ -34,8 +48,9 @@ function spread(count, lines, previous, pinned) {
         if (pinned[i] && pinned[j]) continue;
         const delta = positions[i].map((value, k) => value - positions[j][k]);
         const distance = delta[0] ** 2 + delta[1] ** 2 + delta[2] ** 2 + .01;
+        const repulsion = groups[i] === groups[j] ? .09 : .0045;
         for (let k = 0; k < 3; k++) {
-          const force = .09 * delta[k] / distance;
+          const force = repulsion * delta[k] / distance;
           forces[i][k] += force;
           forces[j][k] -= force;
         }
@@ -327,7 +342,7 @@ function hive(canvas, dialog, open) {
         const previous = names.map((name) => layout.get(name));
         const pinned = layout.size ? previous.map((entry, i) => entry?.neighbours === neighbours[i]) : [];
         const seeds = previous.map((entry) => entry?.position);
-        positions = pinned.length && pinned.every(Boolean) ? seeds : spread(items.length, lines, seeds, pinned);
+        positions = pinned.length && pinned.every(Boolean) ? seeds : spread(graph, seeds, pinned);
         phases = previous.map((entry) => entry?.phase ?? nextPhase++ * 1.7);
         layout = new Map(names.map((name, i) => [name, { neighbours: neighbours[i], position: positions[i], phase: phases[i] }]));
         const counts = near.map((list) => list.length);
