@@ -1,5 +1,5 @@
 import { withoutComputerPaths } from "./paths.mjs";
-import { projects } from "./projects.mjs";
+import { leaveHive, projects } from "./projects.mjs";
 import { holdWords, settings, shortOnRoom } from "./settings.mjs";
 import { board, finishedTickets, minutes, needsYou, openTicket, ticketState, ticketSummary, ticketTitle, workClock } from "./tickets.mjs";
 
@@ -335,7 +335,7 @@ function draw(force = false) {
     const active = document.activeElement;
     const scroll = [scrollX, scrollY];
     const onProjects = page === "#/projects" || page.startsWith("#/projects/");
-    const children = [onProjects ? projects(page, state, { make, press, label, releaseButton, releaseGroups, releaseItem, draw })
+    const children = [onProjects ? projects(page, state, { make, press, label, releaseButton, releaseGroups, releaseItem, draw, dialog, closeButton })
       : ({ "#/tickets": tickets, "#/releases": releases, "#/settings": () => settings(state, { make, act, dialog, day }) }[page] ?? home)()].flat(3).filter(Boolean);
     const filter = page === main.dataset.page && main.querySelector(".filter");
     if (filter && page === "#/tickets") {
@@ -348,7 +348,19 @@ function draw(force = false) {
       main.firstElementChild.replaceWith(heading);
       filter.nextElementSibling.replaceWith(results);
     } else {
-      main.replaceChildren(...children);
+      const hive = children.at(-1);
+      if (!hive?.matches(".hive")) leaveHive();
+      if (hive?.parentNode === main && hive.matches(".hive")) {
+        const before = children.slice(0, -1);
+        for (const [i, child] of before.entries()) {
+          const previous = main.children[i];
+          if (previous === hive) hive.before(child);
+          else if (!previous.isEqualNode(child)) previous.replaceWith(child);
+        }
+        while (main.children[before.length] !== hive) main.children[before.length].remove();
+      } else {
+        main.replaceChildren(...children);
+      }
     }
     shown = text;
     main.dataset.page = page;
