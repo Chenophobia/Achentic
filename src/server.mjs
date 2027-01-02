@@ -1,8 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer as serve } from "node:http";
 import { join } from "node:path";
-import { board, live, ticketState, ticketTldr } from "../page/tickets.mjs";
+import { board, live, ticketState, ticketTldr, workClock } from "../page/tickets.mjs";
 import { writeWhole } from "./files.mjs";
 import { Refused } from "./hub.mjs";
 import { CALLS, answer } from "./line.mjs";
@@ -20,6 +20,7 @@ const FILES = {
   "/icon-180.png": ["icon-180.png", "image/png"],
   "/icon-192.png": ["icon-192.png", "image/png"],
 };
+const PAGE_FILES = ["/", "/app.js", "/tickets.mjs", "/settings.mjs", "/page.css"].map((path) => new URL(FILES[path][0], PAGE));
 const HEADERS = {
   "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   "x-content-type-options": "nosniff",
@@ -28,14 +29,28 @@ const HEADERS = {
 };
 const MOST_BYTES = 2_000_000;
 const SOON_MS = 4_000;
-const LISTED = ["id", "project", "title", "tldr", "builtTldr", "problem", "status", "by", "kind", "created", "mergedAt", "since", "note", "tested", "lane", "pull", "machine", "paused", "version", "after", "job"];
+const LISTED = ["id", "project", "title", "tldr", "builtTldr", "problem", "status", "by", "kind", "created", "mergedAt", "since", "waiting", "clockPausedAt", "note", "tested", "lane", "pull", "machine", "paused", "version", "after", "job"];
 const DETAILS = ["text", "summary", "stopReason", "remarks", "verdict", "lane", "why", "steps", "activity"];
 const COMMANDS = ["list", "show", "add", "tldr", "change", "pause", "release", "back"];
 const pick = (one, fields) => Object.fromEntries(fields.filter((name) => one[name] !== undefined).map((name) => [name, one[name]]));
 
 const digest = (text) => createHash("sha256").update(String(text)).digest();
 
+let pageStamp;
+let pageVersion;
+function versionOfPage() {
+  const stamp = PAGE_FILES.map((file) => statSync(file).mtimeMs).join(",");
+  if (stamp !== pageStamp) {
+    const hash = createHash("sha256");
+    for (const file of PAGE_FILES) hash.update(readFileSync(file));
+    pageVersion = hash.digest("hex");
+    pageStamp = stamp;
+  }
+  return pageVersion;
+}
+
 export function createPage({ home, hub, door, releases, copies, installed, notice, log = () => {} }) {
+  const version = () => digest(versionOfPage() + (installed?.commit ?? "")).toString("hex");
   const file = join(home, "private", "local-key");
   let key;
   try {
@@ -51,6 +66,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
 
   const listed = (one) => ({
     ...pick(one, LISTED),
+    workedMs: workClock(one).worked,
     now: one.now && pick(one.now, ["phase", "since", "quiet"]),
     cost: one.steps?.reduce((sum, step) => sum + (step.cost ?? 0), 0) || undefined,
     repairing: Boolean(one.feedback),
@@ -90,7 +106,7 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
   }
 
   async function state(owner, id, settings) {
-    const snapshot = { owner, achentic: installed, ...queueState(), projects: projects(), joining: hub.joining() };
+    const snapshot = { owner, achentic: installed, pageVersion: version(), ...queueState(), projects: projects(), joining: hub.joining() };
     if (settings) snapshot.settingsDetails = settingsDetails(hub.store.all(), snapshot.projects, snapshot.now);
     const one = hub.store.requests.get(id);
     if (one) snapshot.ticket = { ...details(one), id, files: await filesOf(one) };
@@ -208,7 +224,8 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
     }
     if (req.method === "GET" && FILES[pathname]) {
       const [file, type] = FILES[pathname];
-      return res.writeHead(200, { ...HEADERS, "content-type": type }).end(readFileSync(new URL(file, PAGE)));
+      const body = pathname === "/" ? readFileSync(PAGE_FILES[0], "utf8").replaceAll("__PAGE_VERSION__", version()) : readFileSync(new URL(file, PAGE));
+      return res.writeHead(200, { ...HEADERS, "content-type": type }).end(body);
     }
     if (req.method === "GET" && pathname === "/state") return reply(200, await state(owner, searchParams.get("ticket"), searchParams.has("settings")));
     if (req.method === "GET" && pathname.startsWith("/request/")) return reply(200, await readTicket(decodeURIComponent(pathname.slice(9))));
