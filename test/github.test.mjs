@@ -24,7 +24,7 @@ function ticket(t, github) {
   return { hub, one, report: (kind) => hub.report("builder", { kind, request: one.id, claim: request.claim }) };
 }
 
-test("dropping a ticket blocks another pull request creation", async (t) => {
+for (const action of ["drop", "pause"]) test(`${action} blocks another pull request creation`, async (t) => {
   const failed = Promise.withResolvers();
   let posts = 0;
   const github = createGithub(async (_, { method }) => {
@@ -36,13 +36,14 @@ test("dropping a ticket blocks another pull request creation", async (t) => {
   const { hub, one, report } = ticket(t, github);
   const opening = report("pushed");
   await failed.promise;
-  hub.change(one.id, "drop");
+  hub.change(one.id, action);
   assert.deepEqual(await opening, { order: "leave" });
-  assert.equal(one.status, "dropped");
+  assert.equal(one.status, action === "drop" ? "dropped" : "queued");
+  assert.equal(one.pull, undefined);
   assert.equal(posts, 1);
 });
 
-test("pausing everything blocks another merge attempt", async (t) => {
+for (const action of ["drop", "pause everything"]) test(`${action} blocks another merge attempt`, async (t) => {
   const failed = Promise.withResolvers();
   let puts = 0;
   const github = createGithub(async (path, { method }) => {
@@ -60,9 +61,10 @@ test("pausing everything blocks another merge attempt", async (t) => {
   await report("ready");
   const looking = hub.look();
   await failed.promise;
-  hub.set({ paused: true });
+  if (action === "drop") hub.change(one.id, "drop");
+  else hub.set({ paused: true });
   await looking;
-  assert.equal(one.status, "github");
+  assert.equal(one.status, action === "drop" ? "dropped" : "github");
   assert.equal(puts, 1);
 });
 
@@ -104,6 +106,15 @@ test("GitHub retries unreadable replies and rate limits with a wait time", async
   assert.deepEqual(await github.asked(project), []);
   assert.equal(replies.length, 0);
 });
+
+for (const stderr of ["http2: client connection lost", "An established connection was aborted by the software in your host machine"]) {
+  test(`GitHub retries ${stderr}`, async () => {
+    let attempts = 0;
+    const github = createGithub(undefined, async () => attempts++ === 0 ? { code: 1, stdout: "", stderr } : reply(200, "[]"));
+    assert.deepEqual(await github.asked(project), []);
+    assert.equal(attempts, 2);
+  });
+}
 
 test("GitHub refusals are returned immediately even with an empty body", async () => {
   for (const status of [401, 403, 404, 422]) {

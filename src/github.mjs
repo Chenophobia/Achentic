@@ -5,7 +5,6 @@ const BAD = new Set(["failure", "timed_out", "cancelled", "startup_failure", "ac
 const KEPT_MS = 10 * 60_000;
 const ASK_MS = 60_000;
 const LOG_LINES = 60;
-const OFFLINE = /\bEOF\b|\bi\/o timeout\b|\bdial (?:tcp|udp)\b|connection (?:refused|reset|aborted|closed|timed out|was forcibly closed)|broken pipe|network is unreachable|no route to host|no such host|temporary failure in name resolution|server misbehaving|(?:tls handshake|awaiting headers|deadline) (?:timeout|exceeded)|unexpected end of JSON/i;
 export const GITHUB_RETRY_MS = 10 * 60_000;
 
 function limitDelay(status, headers) {
@@ -39,9 +38,7 @@ async function gh(command, path, { method = "GET", fields, raw = false, timeoutM
     detail ||= body.trim() ? "invalid answer" : "empty answer";
   }
   const retryAfter = limitDelay(status, response?.[2] ?? "");
-  const transient = Number.isFinite(retryAfter) || status >= 500 || (!httpError && (
-    status >= 200 || outcome.code === 0 || outcome.timedOut || OFFLINE.test(outcome.stderr)
-  ));
+  const transient = status === undefined || (status >= 500 && status < 600) || Number.isFinite(retryAfter) || (!httpError && outcome.code === 0 && !outcome.timedOut);
   throw Object.assign(new Error(`GitHub: ${method} ${path}: ${detail || (status ? `HTTP ${status}` : "no answer")}`), { status, transient, retryAfter });
 }
 

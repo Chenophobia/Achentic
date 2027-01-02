@@ -152,7 +152,7 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
     else store.save(one);
     if (kind === "pushed") {
       one.quickTries = 0;
-      await openPull(one, () => Boolean(held(id, job)));
+      await openPull(one, () => Boolean(held(id, job)) && !isPaused(one));
       if (!held(id, job)) return { order: "leave" };
     }
     if (kind === "ready") {
@@ -172,9 +172,10 @@ export function createHub({ home, github, alerts = { send: async () => {} }, onM
       store.step(one, { who: "Achentic", what: job.reason });
       if (job.signIn || job.broken) await alerts.send(project(one.project), { title: `${job.broken ? "Cannot build" : "Sign in again"}: ${machine(id).name}`, text: job.reason, colour: "red" }).catch(() => {});
     }
-    if (kind === "paused") {
+    if (kind === "paused" || (kind === "pushed" && (!one.pull || isPaused(one)))) {
       Object.assign(one, { status: "queued", claim: undefined, note: undefined });
       store.save(one);
+      if (kind === "pushed") return { order: "leave" };
     }
     if (kind === "stuck") stop(one, job.reason);
     if (kind === "checked") {
