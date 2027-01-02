@@ -152,11 +152,17 @@ export function createGithub(api, command = run) {
     const { name } = job;
     if (job.app?.slug !== "github-actions") return { name, log: job.output?.summary ?? job.conclusion };
     const raw = await request(`repos/${repo}/actions/jobs/${job.id}/logs`, { raw: true }).catch((error) => error.message);
-    const names = listNames ? logLines(raw).flatMap((line) => {
-      const match = /^\s*(?:not ok \d+ - |✖ )(.+?)(?: \([\d.]+ms\))?\s*$/u.exec(line);
-      return match && !/^failing tests:$/i.test(match[1]) ? [match[1]] : [];
-    }) : [];
-    return { name, log: wrongLines(raw), names: names.length ? names : [name] };
+    const failure = { name, log: wrongLines(raw) };
+    if (!listNames) return failure;
+    const lines = logLines(raw);
+    const names = lines.flatMap((line) => {
+      const match = /^\s*(?:not ok \d+ - (.+?)|✖ (.+?) \([\d.]+ms\))\s*$/u.exec(line);
+      return match ? [match[1] ?? match[2]] : [];
+    });
+    const summary = name === "All checks passed"
+      && lines.some((line) => /^(?:##\[group\])?Run test "\$RESULT" = success$/.test(line))
+      && lines.some((line) => /^\s*RESULT: failure\s*$/.test(line));
+    return { ...failure, names, summary };
   }
 
   async function failedWorkflows(repo, sha, bad) {
@@ -214,14 +220,16 @@ export function createGithub(api, command = run) {
     const wanted = names.length > 0 ? names : runs.map((one) => one.name);
     if (bad.length > 0) {
       if (!logs) return { state: "red", ...count };
+      const eligible = mayRerun && bad.every((one) => one.conclusion === "failure" && one.app?.slug === "github-actions" && Number.isSafeInteger(one.check_suite?.id))
+        && wanted.every((name) => runs.some((one) => one.name === name));
+      const failures = await Promise.all((eligible ? bad : bad.slice(0, 3)).map((one) => testFailure(repo, one, eligible)));
+      const testSuites = new Set(bad.filter((_, i) => failures[i]?.names?.length).map((one) => one.check_suite.id));
       let retryRuns;
-      if (mayRerun && bad.every((one) => one.conclusion === "failure" && one.app?.slug === "github-actions" && Number.isSafeInteger(one.check_suite?.id))
-        && wanted.every((name) => runs.some((one) => one.name === name))) {
+      if (eligible && failures.every((failure, i) => (failure.names.length || failure.summary) && testSuites.has(bad[i].check_suite.id))) {
         if (ended.length < runs.length) return { state: "waiting", ...count };
         retryRuns = await failedWorkflows(repo, sha, bad);
         if (retryRuns?.length === 0) return { state: "waiting", ...count };
       }
-      const failures = await Promise.all((retryRuns ? bad : bad.slice(0, 3)).map((one) => testFailure(repo, one, Boolean(retryRuns))));
       const retry = retryRuns?.map((run) => ({
         ...run,
         names: failures.flatMap((failure, i) => run.checks.includes(bad[i].id) ? failure.names : []),
