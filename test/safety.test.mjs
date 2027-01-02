@@ -151,7 +151,12 @@ test("mission control is closed to strangers, and only joined computers can stee
   assert.equal(await steer("pause", { target: "everything", paused: false }), 200);
   assert.equal(JSON.parse((await claim()).body).answer.request.status, "working");
   admitted = "owner";
-  assert.equal(await ask("/do", { body: { act: "remove computer", id: allow.id } }), 200);
+  const remove = () => ask("/do", { body: { act: "remove computer", id: allow.id } });
+  assert.equal(await remove(), 400);
+  assert.equal(await keep(), 200);
+  const later = Date.now() + 120_000;
+  t.mock.method(Date, "now", () => later);
+  assert.equal(await remove(), 200);
   for (const [call, body] of commands) assert.equal(await steer(call, body), 401);
 });
 
