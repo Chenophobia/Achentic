@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer as serve } from "node:http";
 import { join } from "node:path";
-import { board, live, ticketState } from "../page/tickets.mjs";
+import { board, live, ticketState, ticketTldr } from "../page/tickets.mjs";
 import { writeWhole } from "./files.mjs";
 import { Refused } from "./hub.mjs";
 import { CALLS, answer } from "./line.mjs";
@@ -28,9 +28,9 @@ const HEADERS = {
 };
 const MOST_BYTES = 2_000_000;
 const SOON_MS = 4_000;
-const LISTED = ["id", "project", "title", "status", "by", "kind", "created", "mergedAt", "since", "note", "tested", "lane", "pull", "machine", "paused", "version", "stopReason", "after", "job"];
+const LISTED = ["id", "project", "title", "tldr", "builtTldr", "problem", "status", "by", "kind", "created", "mergedAt", "since", "note", "tested", "lane", "pull", "machine", "paused", "version", "after", "job"];
 const DETAILS = ["text", "summary", "stopReason", "remarks", "verdict", "lane", "why", "steps", "activity"];
-const COMMANDS = ["list", "show", "add", "change", "pause", "release", "back"];
+const COMMANDS = ["list", "show", "add", "tldr", "change", "pause", "release", "back"];
 const pick = (one, fields) => Object.fromEntries(fields.filter((name) => one[name] !== undefined).map((name) => [name, one[name]]));
 
 const digest = (text) => createHash("sha256").update(String(text)).digest();
@@ -122,11 +122,20 @@ export function createPage({ home, hub, door, releases, copies, installed, notic
     show: ({ id }) => {
       const one = hub.request(id);
       const state = queueState();
-      return { ...describe({ ...listed(one), ...details(one) }, state), activity: live(one, state) };
+      const ticket = listed(one);
+      return { ...describe({ ...ticket, ...details(one) }, state), tldr: ticketTldr(ticket), activity: live(one, state) };
     },
-    add: ({ project, text, title, idea, after, kind, full, hard, front }, from) => {
-      const made = hub.add({ project, text, title, idea, after, kind, full, hard, from, by: idea ? "ai" : "owner", ...(front ? { front: Math.max(Date.now(), hub.order()[0]?.front ?? 0) + 1 } : {}) });
+    add: ({ project, text, title, tldr, idea, after, kind, full, hard, front }, from) => {
+      const made = hub.add({ project, text, title, tldr, idea, after, kind, full, hard, from, by: idea ? "ai" : "owner", ...(front ? { front: Math.max(Date.now(), hub.order()[0]?.front ?? 0) + 1 } : {}) });
       return { id: made.id, title: made.title };
+    },
+    tldr: async ({ id, tldr, title }, from) => {
+      const work = hub.merging(id);
+      if (work) await work.catch(() => {});
+      const before = { ...hub.request(id) };
+      const one = hub.change(id, "tldr", { note: tldr, title, from });
+      await releases.correctNotes(before, one);
+      return { title: one.title, tldr: one.tldr };
     },
     change: async ({ id, what, note, both }, from) => {
       const work = hub.merging(id);

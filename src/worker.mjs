@@ -74,7 +74,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
     const write = (text) => appendFileSync(logFile, `${new Date().toISOString()} ${text}\n`);
     const watch = (name) => join(running, `${one.id}-${name}.json`);
     const report = async (kind, more = {}) => {
-      const answer = await hub.report({ request: one.id, claim: one.claim, kind, activity: job.activity, ...more });
+      const answer = await hub.report({ request: one.id, claim: one.claim, kind, activity: job.activity, wordsEdited: one.wordsEdited, ...more });
       if (answer.order === "leave") throw new Leave(kind);
       return answer;
     };
@@ -190,8 +190,8 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
 
     async function build(feedback) {
       const known = one.session && one.sessionAt === hub.name;
-      const fresh = [say.builderFirst(one, job), feedback && say.builderAgain(feedback)].filter(Boolean).join("\n\n");
-      const more = feedback ? say.builderAgain(feedback) : "Go on from where you were and finish.";
+      const fresh = [say.builderFirst(one, job), feedback && say.builderAgain(feedback, one)].filter(Boolean).join("\n\n");
+      const more = feedback ? say.builderAgain(feedback, one) : "Go on from where you were and finish.";
       const before = await head();
       let answer = await ask("builder", known ? more : fresh, known ? one.session : undefined, fresh);
       await saveWork();
@@ -203,8 +203,9 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
       const said = say.builderSaid(answer.text);
       one.session = answer.session;
       one.sessionAt = hub.name;
-      one.summary = said.summary;
-      await report("built", { patch: { session: answer.session, sessionAt: hub.name, summary: said.summary, feedback: null, ...(said.title && { title: said.title }), ...(said.kind && { kind: said.kind }) }, step: { who: "Builder", what: said.title ?? "Built it", detail: said.summary, ...usage(answer) } });
+      const words = one.summary === undefined || said.changed ? { ...(said.title && (!one.titleEdited || said.changed) && { title: said.title }), ...(said.kind && { kind: said.kind }), ...(said.tldr && { builtTldr: said.tldr }) } : {};
+      Object.assign(one, words, { summary: said.summary });
+      await report("built", { patch: { session: answer.session, sessionAt: hub.name, summary: said.summary, feedback: null, changed: said.changed, ...words }, step: { who: "Builder", what: said.title ?? "Built it", detail: said.summary, ...usage(answer) } });
       return (await head()) !== before;
     }
 
@@ -286,7 +287,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         const again = feedback || (await head()) === firstHead || !one.summary;
         const made = again ? await build(feedback) : true;
         if (!made && !one.head && (await quiet(tree, "diff", "--quiet", `refs/remotes/origin/${project.base}...HEAD`)) !== undefined) {
-          await report("stuck", { reason: `The builder changed nothing. It says: ${one.summary}` });
+          await report("stuck", { phase: "No change", reason: `The builder changed nothing. It says: ${one.summary}` });
           return;
         }
         const solved = (await freshen()) || recovered;
@@ -318,12 +319,13 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
           return;
         }
         const second = one.checkedAt && one.checkSession && one.sessionAt === hub.name;
-        const result = await check(({ port, look }) => say.checkerFirst(one, { port, look: screen && look, base, summary: one.summary }), second ? { session: one.checkSession, again: say.checkerAgain(one.checkedAt) } : {});
+        const result = await check(({ port, look }) => say.checkerFirst(one, { port, look: screen && look, base, summary: one.summary }), second ? { session: one.checkSession, again: say.checkerAgain(one) } : {});
         const { answer } = result;
         one.checkedAt = now;
         one.checkSession = answer.session;
         const step = { who: "Checker", what: result.verdict === "PASS" ? "It works" : "Sent it back", detail: [result.checked, result.verdict === "FAIL" && result.problem, result.remarks && `Remarks: ${result.remarks}`].filter(Boolean).join("\n\n"), bad: result.verdict === "FAIL", ...usage(answer) };
-        const said = { verdict: result.verdict, remarks: result.remarks ?? null, checkSession: answer.session, checkedAt: now };
+        if (result.tldr) one.builtTldr = result.tldr;
+        const said = { verdict: result.verdict, remarks: result.remarks ?? null, checkSession: answer.session, checkedAt: now, ...(result.tldr && { builtTldr: result.tldr }) };
         if (result.verdict === "PASS") {
           await report("ready", { patch: said, step });
           return;
@@ -359,7 +361,7 @@ export function createWorker({ home, hub, ai, slots, log = () => {}, computer = 
         write(`The hub is out of reach. Work is saved here: ${error.message}`);
       } else if (!(error instanceof Leave)) {
         write(error.stack);
-        await hub.report({ request: one.id, claim: one.claim, kind: "stuck", reason: error.message, patch: error.patch, activity: job.activity });
+        await hub.report({ request: one.id, claim: one.claim, kind: "stuck", phase: job.phase, reason: error.message, patch: error.patch, activity: job.activity });
       } else if (job.stop.signal.aborted) {
         if (!one.pull) await push(false).catch(() => {});
         await hub.report({ request: one.id, claim: one.claim, kind: "paused", patch: error.patch, activity: job.activity });
