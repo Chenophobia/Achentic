@@ -18,17 +18,21 @@ const SCREEN = /\.(css|scss|html|[jt]sx|vue|svelte)$|(^|\/)(public|page|static)\
 
 export function pickLane(files, { careful = [], checks = [], always = false } = {}) {
   const folders = checks.map((folder) => folder.replaceAll("\\", "/").replace(/^(?:\.\/)+|\/+$/g, "")).filter(Boolean);
-  const product = files.filter(({ path }) => !TEST.test(path) && !folders.some((folder) => path.startsWith(`${folder}/`)));
   const risks = new Set();
-  for (const { path, changed } of product) {
-    for (const [name, pattern] of WHERE) if (pattern.test(path)) risks.add(name);
-    for (const [name, pattern] of WHAT) if (pattern.test(changed)) risks.add(name);
-    if (careful.some((part) => path.includes(part))) risks.add(`${path}, which this project names as delicate`);
+  const checkRisks = new Set();
+  for (const { path, changed } of files) {
+    const check = folders.some((folder) => path.startsWith(`${folder}/`));
+    if (!check && TEST.test(path)) continue;
+    const found = check ? checkRisks : risks;
+    for (const [name, pattern] of WHERE) if (pattern.test(path)) found.add(name);
+    for (const [name, pattern] of WHAT) if (pattern.test(changed)) found.add(name);
+    if (!check && careful.some((part) => path.includes(part))) risks.add(`${path}, which this project names as delicate`);
   }
   const lines = files.filter(({ path }) => !LOCK.test(path)).reduce((sum, one) => sum + one.lines, 0);
   const packages = files.some(({ path, changed }) => LOCK.test(path) || (/(^|\/)package\.json$/.test(path) && changed !== ""));
   const reasons = [
     ...(risks.size > 0 ? [`it touches ${[...risks].join(", ")}`] : []),
+    ...(checkRisks.size > 0 ? [`a check script touches ${[...checkRisks].join(", ")}`] : []),
     ...(lines > MOST_LINES ? [`it changes ${lines} lines`] : []),
     ...(packages ? ["it changes the packages"] : []),
     ...(always ? ["a full check was asked for"] : []),
